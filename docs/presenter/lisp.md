@@ -815,7 +815,9 @@ lines too. `(initget [bits] [string])`, the two in either order, gives `nil`. Th
 
 The string is the keywords, separated by spaces, with capitals marking the shortest form: `"Yes No"` takes `y`, `ye` and `yes`
 for `Yes`; `"Def"` takes `d`, `de` and `def`. A keyword is typed in any case, and the function gives it as written in the
-string.
+string. A lone `_` (or leading `_` on a word, as `"Oui Non _ Yes No"` or `"Oui Non _Yes No"`) separates localized keywords from
+their global counterparts so typing either `"Oui"` or `"_Yes"` returns `"Yes"`. Calling `(initget)` with no arguments clears any
+pending bits and keywords and returns `nil`.
 A comma in a keyword gives its abbreviation: `"LTYPE,LT"` is the one keyword `LTYPE`, which `lt`, `lty`, `ltyp` and `ltype` all
 name, and the function gives `"LTYPE"`. The part after the comma is no keyword of its own, and where it is no start of the keyword
 (`"Linetype,LT"`) it is not taken, as in AutoCAD 2021.
@@ -863,6 +865,7 @@ ends. The first argument gives it a mode:
 | Mode | The set |
 |---|---|
 | `"X"` or `"_X"` | the whole drawing, every space, the newest object first |
+| `"A"` or `"_A"` | all objects in the current space whose layer is not frozen, the newest object first |
 | `"W"`, `"C"` | the window or crossing of two points: `(ssget "W" '(-1 -1) '(11 1))` |
 | `"WP"`, `"CP"`, `"F"` | a polygon, a crossing polygon or a fence through a list of points |
 | `"L"`, `"P"` | the last object, the previous selection |
@@ -1306,8 +1309,9 @@ drawing and under the grips and the cursor, and stay until REDRAW, REDRAWALL, RE
 takes them off; a zoom or a pan does not, and neither does `(grclear)`, which clears nothing in AutoCAD 2021 either (it calls the function obsolete, and the pixels of a `grdraw` were the same before and after it). A
 session with no window keeps them and draws nothing. The list of `grvecs` is made of vectors, each two points, with a whole
 number before one giving its colour and the colour of those after it, white where none is given:
-`(grvecs '(1 (0 0) (10 10) 3 (5 5) (6 6)))`. The matrix is four rows of four numbers, each point moved by it (the last number of a
-row is the shift) before it is taken as a point of the UCS: `'((2 0 0 5) (0 2 0 5) (0 0 2 0) (0 0 0 1))` takes `(0 0)` to `(5 5)`.
+`(grvecs '(1 (0 0) (10 10) 3 (5 5) (6 6)))`; a negative colour draws highlighted (dashed) in its absolute colour (`-1` is
+highlighted red). The matrix is four rows of four numbers, each point moved by it (the last number of a
+row is the shift, divided by the homogeneous weight of row 4 when non-zero) before it is taken as a point of the UCS: `'((2 0 0 5) (0 2 0 5) (0 0 2 0) (0 0 0 1))` takes `(0 0)` to `(5 5)`.
 A point left with no end is `; error: grvecs missing endpoint`, a list that is none `bad argument type: consp nil`, a matrix of
 three rows, or `nil`, `bad argument type: matrix: nil`, and a colour that is no whole number `bad argument type: fixnump: 1.5`
 (AutoCAD 2021, probe g1; its console draws nothing and says `nil`, so the drawing of the canvas is the presenter's own, tested
@@ -2704,9 +2708,9 @@ none.
 ### The rest of the functions
 
 `vlr-data` and `vlr-data-set` keep any value with the reactor. `vlr-owners`, `vlr-owner-add` and `vlr-owner-remove` are for an
-object reactor, the owners objects of the drawing: any other reactor is `bad argument type: Object reactor: #<VLR-Command-Reactor>`,
+object reactor, the owners objects of the drawing (`vlr-owner-add` and `vlr-owner-remove` return the owner object): any other reactor is `bad argument type: Object reactor: #<VLR-Command-Reactor>`,
 and an owner that is no object `parameter is not a valid dispatch interface (IDispatch) argument: 1`. `vlr-pers` marks a reactor
-persistent and `vlr-pers-p`, `vlr-pers-list` and `vlr-pers-release` read and clear the mark. **The mark is kept for the session
+persistent and `vlr-pers-p`, `vlr-pers-list` and `vlr-pers-release` read and clear the mark (`vlr-pers-release` returns `nil` when the reactor is not persistent). **The mark is kept for the session
 only**: nothing is written to the drawing and nothing is read back, so a routine must make its reactors again when it loads, as
 the common ones do. `vlr-pers-dictname` is `"VL-REACTORS"`. `vlr-notification` and `vlr-set-notification` keep
 `active-document-only` or `all-documents` and do nothing with it: a reactor belongs to the drawing whose routine made it, as

@@ -34,6 +34,7 @@ namespace OpenCAD2D.Lisp
             }
 
             LispSelectionSet pick = a.Length > 1 && a[1] != null ? SetOf(a[1]) : null;
+            DrawingState state = StateOf(lisp);
 
             lisp.OnOwner(() =>
             {
@@ -41,9 +42,14 @@ namespace OpenCAD2D.Lisp
 
                 if (pick != null)
                 {
-                    foreach (string handle in pick.Handles)
+                    foreach (string raw in pick.Handles)
                     {
-                        if (session.Document.FindEntity(handle) != null)
+                        string handle = state.Resolve(raw, session.Document);
+
+                        if (
+                            session.Document.FindEntity(handle) != null
+                            && ReferenceEquals(session.Document.FindSpace(handle), session.Document.WorkingSpace)
+                        )
                         {
                             live.Add(handle);
                         }

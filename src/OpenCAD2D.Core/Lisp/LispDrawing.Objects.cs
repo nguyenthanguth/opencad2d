@@ -119,7 +119,9 @@ namespace OpenCAD2D.Lisp
             var xdataGiven = new List<KeyValuePair<int, object>>();
             bool marked = false;
 
-            for (object cell = list; cell is LispCons item; cell = item.Cdr)
+            object cell = list;
+
+            for (; cell is LispCons item; cell = item.Cdr)
             {
                 if (!(item.Car is LispCons group) || !(group.Car is int code))
                 {
@@ -149,6 +151,11 @@ namespace OpenCAD2D.Lisp
                 {
                     head.Add(group);
                 }
+            }
+
+            if (cell != null)
+            {
+                throw new LispException("bad list in entity tail: " + LispInterpreter.Print(cell, true));
             }
 
             if (!marked)
@@ -346,7 +353,11 @@ namespace OpenCAD2D.Lisp
             {
                 kind = DataKind.Long;
             }
-            else if ((code >= 320 && code <= 369) || (code >= 390 && code <= 399) || code == 480 || code == 481)
+            else if ((code >= 320 && code <= 329))
+            {
+                kind = DataKind.Text;
+            }
+            else if ((code >= 330 && code <= 369) || (code >= 390 && code <= 399) || code == 480 || code == 481)
             {
                 kind = DataKind.Pointer;
             }
@@ -379,8 +390,9 @@ namespace OpenCAD2D.Lisp
                     return value;
                 case DataKind.Point when value is LispCons:
                     var coordinates = new List<double>(3);
+                    object pointCell = value;
 
-                    for (object cell = value; cell is LispCons next; cell = next.Cdr)
+                    for (; pointCell is LispCons next; pointCell = next.Cdr)
                     {
                         if (next.Car is int x)
                         {
@@ -396,7 +408,7 @@ namespace OpenCAD2D.Lisp
                         }
                     }
 
-                    if (coordinates.Count < 2 || coordinates.Count > 3)
+                    if (pointCell != null || coordinates.Count < 2 || coordinates.Count > 3)
                     {
                         throw BadGroup(group);
                     }
@@ -468,7 +480,11 @@ namespace OpenCAD2D.Lisp
                             return null;
                         }
 
-                        entries.Insert(PlaceFor(entries, name), new DictEntry(name, named.Handle, code));
+                        if (!entries.Exists(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            entries.Insert(PlaceFor(entries, name), new DictEntry(name, named.Handle, code));
+                        }
+
                         name = null;
                         break;
                     default:

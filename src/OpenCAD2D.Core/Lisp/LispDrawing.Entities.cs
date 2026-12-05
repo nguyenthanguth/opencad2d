@@ -27,6 +27,9 @@ namespace OpenCAD2D.Lisp
             /// <summary>The set <c>ssget</c> gave last, which the Previous set takes how it was selected from.</summary>
             internal LispSelectionSet LastSet { get; set; }
 
+            /// <summary>Maps localized <c>initget</c> keywords to their global counterparts (separated by <c>_</c>) for the next input wait.</summary>
+            internal Dictionary<string, string> KeywordMap { get; set; }
+
             /// <summary>The objects <c>entdel</c> erased, by their handle: what is needed to put one back, and the space it stood in.</summary>
             internal Dictionary<string, KeyValuePair<CadClipboardData, string>> Erased { get; } =
                 new Dictionary<string, KeyValuePair<CadClipboardData, string>>(StringComparer.OrdinalIgnoreCase);
@@ -36,11 +39,39 @@ namespace OpenCAD2D.Lisp
                 new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
             /// <summary>The handle an object has now: an entity brought back by <c>entdel</c> has a new one, and the name it had still reaches it.</summary>
-            internal string Resolve(string handle)
+            internal string Resolve(string handle, CadDocument document = null)
             {
-                for (int i = 0; i < 16 && _renamed.TryGetValue(handle, out string now); i++)
+                if (string.IsNullOrEmpty(handle))
                 {
+                    return handle;
+                }
+
+                // If UNDO restored the original handle live in the drawing, do not follow a stale rename to a vanished copy.
+                if (document != null && document.FindEntity(handle) != null)
+                {
+                    return handle;
+                }
+
+                HashSet<string> seen = null;
+
+                while (_renamed.TryGetValue(handle, out string now))
+                {
+                    if (seen == null)
+                    {
+                        seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    if (!seen.Add(handle))
+                    {
+                        break;
+                    }
+
                     handle = now;
+
+                    if (document != null && document.FindEntity(handle) != null)
+                    {
+                        return handle;
+                    }
                 }
 
                 return handle;
@@ -62,7 +93,16 @@ namespace OpenCAD2D.Lisp
 
             lisp.Define("ENTGET", 1, 2, a => EntGet(lisp, session, state, a));
             lisp.Define("ENTMOD", 1, 1, a => lisp.OnOwner(() => EntMod(lisp, session, state, a[0])));
-            lisp.Define("ENTMAKE", 0, 1, a => lisp.OnOwner(() => a.Length == 0 ? null : EntMake(lisp, session, a[0])));
+            lisp.Define("ENTMAKE", 0, 1, a => lisp.OnOwner(() =>
+                {
+                    if (a.Length == 0 || a[0] == null)
+                    {
+                        PendingOf(session.Document).Block = null;
+                        return null;
+                    }
+
+                    return EntMake(lisp, session, a[0]);
+                }));
             lisp.Define("ENTMAKEX", 0, 1, a =>
                 lisp.OnOwner(() => a.Length == 0 ? null : EntMakeX(lisp, session, a[0]))
             );
@@ -117,9 +157,15 @@ namespace OpenCAD2D.Lisp
                 if (IndexOf(block).Map.TryGetValue(handle, out KeyValuePair<int, int> at))
                 {
                     DxfItem main = IndexOf(block).Items[at.Key];
+
+                    if (at.Value > 0 && at.Value >= main.File.RecordCount(main))
+                    {
+                        continue;
+                    }
+
                     DxfItem found = at.Value == 0 ? main : main.File.FollowerOf(main, at.Value);
 
-                    if (!found.IsRemoved && SameHandle(found.Handle, handle))
+                    if (found != null && !found.IsRemoved && SameHandle(found.Handle, handle))
                     {
                         return found;
                     }
@@ -152,7 +198,7 @@ namespace OpenCAD2D.Lisp
                     {
                         DxfItem follower = file.FollowerOf(item, i);
 
-                        if (SameHandle(follower.Handle, handle))
+                        if (follower != null && !follower.IsRemoved && SameHandle(follower.Handle, handle))
                         {
                             return follower;
                         }
@@ -390,11 +436,11 @@ namespace OpenCAD2D.Lisp
 
                 foreach (var application in LispEntityData.ReadExtended(groups))
                 {
+                    string appUpper = application.Key.ToUpperInvariant();
+
                     if (
                         applications.Contains("*")
-                        || applications.Exists(n =>
-                            string.Equals(n, application.Key, StringComparison.OrdinalIgnoreCase)
-                        )
+                        || applications.Exists(n => LispInterpreter.WildcardMatch(appUpper, n.ToUpperInvariant()))
                     )
                     {
                         extended.Add(application);
@@ -409,20 +455,40 @@ namespace OpenCAD2D.Lisp
 
         #region entlast, entnext, handent, entupd
 
-        /// <summary>The name of the last entity made of the current space, nil for none.</summary>
+        /// <summary>The name of the last live entity made across Model and Paper spaces (by highest handle, or last in working space first when handles tie); nil for none.</summary>
         private static object EntLast(CadCommandSession session)
         {
-            IReadOnlyList<DxfItem> items = IndexOf(session.Document.WorkingSpace.Block).Items;
+            CadDocument document = session.Document;
+            string bestHandle = null;
+            ulong bestNumber = 0;
 
-            for (int i = items.Count - 1; i >= 0; i--)
+            foreach (CadSpace space in document.Spaces)
             {
-                if (!items[i].IsRemoved && !string.IsNullOrEmpty(items[i].Handle))
+                IReadOnlyList<DxfItem> items = IndexOf(space.Block).Items;
+
+                for (int i = items.Count - 1; i >= 0; i--)
                 {
-                    return new LispEntityName(items[i].Handle);
+                    if (!items[i].IsRemoved && !string.IsNullOrEmpty(items[i].Handle))
+                    {
+                        ulong.TryParse(
+                            items[i].Handle,
+                            NumberStyles.HexNumber,
+                            CultureInfo.InvariantCulture,
+                            out ulong number
+                        );
+
+                        if (bestHandle == null || number > bestNumber)
+                        {
+                            bestHandle = items[i].Handle;
+                            bestNumber = number;
+                        }
+
+                        break;
+                    }
                 }
             }
 
-            return null;
+            return bestHandle == null ? null : new LispEntityName(bestHandle);
         }
 
         private static object EntNext(LispInterpreter lisp, CadCommandSession session, DrawingState state, object[] a)
@@ -432,9 +498,9 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// The entity after the one named in the space it is in, the records that follow a polyline or a block reference with
-        /// attributes (its vertices, its attributes, its end) after it; with no name the first of the current space. Nil after the
-        /// last.
+        /// The entity after the one named in the space it is in (continuing across spaces, Model then Paper spaces, as AutoCAD
+        /// does), the records that follow a polyline or a block reference with attributes (its vertices, its attributes, its end)
+        /// after it; with no name the first entity of the drawing. Nil after the last.
         /// </summary>
         private static object EntNext(CadCommandSession session, DrawingState state, LispEntityName after)
         {
@@ -442,15 +508,18 @@ namespace OpenCAD2D.Lisp
 
             if (after == null)
             {
-                foreach (DxfItem item in Items(document.WorkingSpace.Block))
+                foreach (CadSpace space in document.Spaces)
                 {
-                    return new LispEntityName(item.Handle);
+                    foreach (DxfItem item in Items(space.Block))
+                    {
+                        return new LispEntityName(item.Handle);
+                    }
                 }
 
                 return null;
             }
 
-            string handle = state.Resolve(after.Handle);
+            string handle = state.Resolve(after.Handle, document);
             DxfItem found = FindItem(document, handle);
 
             if (found == null)
@@ -481,7 +550,8 @@ namespace OpenCAD2D.Lisp
             }
 
             DxfItem main = found.Parent ?? found;
-            DxfBlockTableRecord block = document.FindSpace(main.Handle)?.Block
+            CadSpace ownerSpace = document.FindSpace(main.Handle);
+            DxfBlockTableRecord block = ownerSpace?.Block
                 ?? (main.Space == null ? null : DxfEntity.Of(main)?.Owner as DxfBlockTableRecord);
 
             if (block == null)
@@ -496,13 +566,19 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            // The records that follow the entity come first, then the next entity of the block.
+            // The records that follow the entity come first, skipping any removed followers, then the next entity of the block.
             DxfFile file = main.File;
             int record = found.Parent == null ? 0 : found.Index;
+            int count = file.RecordCount(main);
 
-            if (record + 1 < file.RecordCount(main))
+            for (int next = record + 1; next < count; next++)
             {
-                return new LispEntityName(file.FollowerOf(main, record + 1).Handle);
+                DxfItem follower = file.FollowerOf(main, next);
+
+                if (follower != null && !follower.IsRemoved && !string.IsNullOrEmpty(follower.Handle))
+                {
+                    return new LispEntityName(follower.Handle);
+                }
             }
 
             for (int i = at.Key + 1; i < index.Items.Count; i++)
@@ -515,6 +591,30 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            // When at the end of a space, continue to the next space in the drawing (Model -> Paper spaces).
+            if (ownerSpace != null)
+            {
+                bool pastCurrent = false;
+
+                foreach (CadSpace space in document.Spaces)
+                {
+                    if (!pastCurrent)
+                    {
+                        if (ReferenceEquals(space, ownerSpace))
+                        {
+                            pastCurrent = true;
+                        }
+
+                        continue;
+                    }
+
+                    foreach (DxfItem item in Items(space.Block))
+                    {
+                        return new LispEntityName(item.Handle);
+                    }
+                }
+            }
+
             return null;
         }
 
@@ -523,8 +623,25 @@ namespace OpenCAD2D.Lisp
             LispEntityName name = NameOf(value);
             return lisp.OnOwner(() =>
             {
-                // An object of the OBJECTS section is not drawn: AutoCAD 2021 gives nil for one (C4b, probe d3).
-                if (IsObject(session.Document, state.Resolve(name.Handle)))
+                string resolved = state.Resolve(name.Handle, session.Document);
+
+                // Only a live graphical entity can be updated; erased entities, table records and OBJECTS items give nil (AutoCAD 2021).
+                if (IsObject(session.Document, resolved))
+                {
+                    return null;
+                }
+
+                DxfItem item = FindItem(session.Document, resolved);
+
+                if (
+                    item == null
+                    || item.IsRemoved
+                    || IsRecordType(item.Type)
+                    || item.Type == "BLOCK"
+                    || item.Type == "ENDBLK"
+                    || (item.Wrapper != null && !(item.Wrapper is DxfEntity))
+                    || !(DxfEntity.Of(item) is DxfEntity)
+                )
                 {
                     return null;
                 }
@@ -542,8 +659,16 @@ namespace OpenCAD2D.Lisp
         ) =>
             lisp.OnOwner(() =>
             {
-                DxfItem item = FindItem(session.Document, state.Resolve(text.Trim()));
-                return item == null ? null : new LispEntityName(item.Handle);
+                string resolved = state.Resolve(text.Trim(), session.Document);
+                DxfItem item = FindItem(session.Document, resolved);
+
+                if (item != null)
+                {
+                    return new LispEntityName(item.Handle);
+                }
+
+                // An entity erased by entdel in this session can still be reached by handent and restored with entdel (AutoCAD 2021).
+                return state.Erased.ContainsKey(resolved) ? new LispEntityName(resolved) : null;
             });
 
         #endregion
@@ -582,23 +707,18 @@ namespace OpenCAD2D.Lisp
             }
 
             CadSpace space = document.FindSpace(handle);
-            state.Extensions.Remove(handle);
+            CadClipboardData keptData = null;
+            string keptExtension = null;
 
             try
             {
-                CadClipboardData data = CadCommands.CopyToClipboard(document, new[] { handle }, null);
+                keptData = CadCommands.CopyToClipboard(document, new[] { handle }, null);
 
-                if (data != null)
+                if (keptData != null)
                 {
-                    state.Erased[handle] = new KeyValuePair<CadClipboardData, string>(data, space?.Name);
-                    string extension = document.Database.File.HoldsObjects
+                    keptExtension = document.Database.File.HoldsObjects
                         ? document.Database.File.ExtensionDictionaryOf(entity.Item)
                         : null;
-
-                    if (extension != null)
-                    {
-                        state.Extensions[handle] = extension;
-                    }
                 }
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
@@ -617,10 +737,10 @@ namespace OpenCAD2D.Lisp
                     {
                         // AutoCAD leaves the extension dictionary in the drawing, readable (probe m/entmod d1); the dictionary
                         // would go with its owner here, so it is let go of first (owner 0, until the entity is brought back).
-                        if (state.Extensions.TryGetValue(handle, out string extension))
+                        if (keptExtension != null)
                         {
                             DxfFile file = s.Database.File;
-                            DxfItem dictionary = file.ObjectItem(extension);
+                            DxfItem dictionary = file.ObjectItem(keptExtension);
                             file.SetExtensionDictionary(s.Document.FindEntity(handle).Item, null);
 
                             if (dictionary != null)
@@ -634,7 +754,26 @@ namespace OpenCAD2D.Lisp
                 }
             );
 
-            return result.Succeeded ? name : null;
+            if (!result.Succeeded)
+            {
+                return null;
+            }
+
+            if (keptData != null)
+            {
+                state.Erased[handle] = new KeyValuePair<CadClipboardData, string>(keptData, space?.Name);
+
+                if (keptExtension != null)
+                {
+                    state.Extensions[handle] = keptExtension;
+                }
+                else
+                {
+                    state.Extensions.Remove(handle);
+                }
+            }
+
+            return name;
         }
 
         /// <summary>Whether an entity is on a locked layer, which <c>entmod</c> and <c>entdel</c> leave as it is.</summary>
@@ -682,7 +821,7 @@ namespace OpenCAD2D.Lisp
                         s.Added(space, copy);
                         if (made == null && state.Extensions.TryGetValue(handle, out string extension))
                         {
-                            GiveExtensionBack(copy.Item, handle, extension);
+                            GiveExtensionBack(copy.Item, "0", extension);
                         }
 
                         made = made ?? copy.Handle;
@@ -727,6 +866,14 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object EntMod(LispInterpreter lisp, CadCommandSession session, DrawingState state, object list)
         {
+            // Check for an XRECORD before LispEntityData.TryRead so invalid XRECORD group values raise "bad DXF group" (AutoCAD 2021).
+            DxfItem earlyItem = TryFindNamedItem(session.Document, state, list);
+
+            if (earlyItem != null && earlyItem.Type == "XRECORD")
+            {
+                return ModifyRecord(lisp, session, earlyItem, null, list);
+            }
+
             if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> given))
             {
                 return null;
@@ -750,8 +897,9 @@ namespace OpenCAD2D.Lisp
                 return ModifyRecord(lisp, session, item, given, list);
             }
 
-            DxfEntity entity =
-                item == null || (item.Space == null && owner == null) ? null : DxfEntity.Of(item) as DxfEntity;
+            bool inBlock =
+                item != null && owner == null && !IsObject(document, handle) && document.FindEntity(handle) == null;
+            DxfEntity entity = item == null ? null : DxfEntity.Of(item) as DxfEntity;
 
             if (
                 entity == null
@@ -768,6 +916,8 @@ namespace OpenCAD2D.Lisp
             {
                 return null;
             }
+
+            RejectInvalidNegativeGroups(given);
 
             // An entity on a locked layer, or whose owner is, is not changed (AutoCAD 2021, review V6 probe p1: nil, nothing made).
             if (OnLockedLayer(document, entity) || (owner != null && OnLockedLayer(document, DxfEntity.Of(owner))))
@@ -790,6 +940,7 @@ namespace OpenCAD2D.Lisp
 
             List<KeyValuePair<int, object>> record = LispEntityData.Read(item.Groups, item.Type);
             List<KeyValuePair<int, object>> changes = EntityChangesOf(given);
+            CompletePoints(item.Type, changes);
 
             if (!Fits(document, item.Type, changes))
             {
@@ -797,6 +948,11 @@ namespace OpenCAD2D.Lisp
             }
 
             if (!TryXdata(lisp, document, given, out XdataChange xdata))
+            {
+                return null;
+            }
+
+            if (xdata != null && XdataExceedsLimit(MergedXdata(item.File, item, xdata)))
             {
                 return null;
             }
@@ -809,85 +965,85 @@ namespace OpenCAD2D.Lisp
             string failure = null;
             session.OpenLispStep();
             session.HoldLispStep();
-            CadEditResult result = session.Apply(
-                "ENTMOD",
-                new[] { new CadEditRecord(CadEditRecordKind.Reshaped, owner?.Handle ?? handle) },
-                s =>
+            CadEditRecord plannedRecord = inBlock
+                ? new CadEditRecord(CadEditRecordKind.TableChanged, null, "Modify BLOCK")
+                : new CadEditRecord(CadEditRecordKind.Reshaped, owner?.Handle ?? handle);
+            CadEditResult result = session.Apply("ENTMOD", new[] { plannedRecord }, s =>
+            {
+                if (!inBlock && s.IsHandled(owner?.Handle ?? handle))
                 {
-                    if (s.IsHandled(owner?.Handle ?? handle))
+                    return;
+                }
+
+                // An attribute is written through its block reference, as the Properties palette writes it.
+                DxfEntity target =
+                    inBlock ? entity
+                    : owner == null ? s.Document.FindEntity(handle)
+                    : item.Type == "VERTEX" ? entity
+                    : AttributeOf(s.Document, owner, handle);
+
+                if (target == null)
+                {
+                    failure = "The attribute is not there.";
+                    return;
+                }
+
+                List<KeyValuePair<int, string>> was = null;
+                List<DxfTypedValue> wasData = null;
+
+                if (target is DxfDimension)
+                {
+                    was = LispEntityData.ToGroups(
+                        target.Item.Type,
+                        LispEntityData.Read(target.Item.Groups, target.Item.Type)
+                    );
+                    wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
+                }
+
+                target.Item.File.ReplaceTail(target.Item, 0, LispEntityData.ToGroups(target.Item.Type, record));
+
+                if (xdata != null)
+                {
+                    WriteXdata(target.Item.File, target.Item, xdata);
+                }
+
+                if (target is DxfDBText text)
+                {
+                    AlignText(s.Document, text);
+                }
+                else if (
+                    target is DxfDimension changed
+                    && changed.DimBlock != null
+                    && changed.DimBlock.IsAnonymous
+                    && !CadCommands.Redraw(changed, s.Database)
+                )
+                {
+                    // A dimension whose picture cannot be made (parallel lines, an arc point on the vertex, or a non-finite
+                    // span) is given back as it was, with no new *D block made, so the answer nil and the drawing agree. One
+                    // with no anonymous picture block has nothing to draw and keeps the change.
+                    target.Item.File.ReplaceTail(target.Item, 0, was);
+                    target.Item.File.SetXData(target.Item, wasData);
+                    failure = "The dimension cannot be drawn with the groups it was given.";
+                    return;
+                }
+
+                // A radius or diameter dimension put on its centre reads 0 as the list says; kept tied, the circle would fit it
+                // back to its own radius at once, so the answer and the drawing would differ. It is let go of its circle here
+                // only: any other edit of it, a SCALE of the dimension alone among them, leaves the tie as it was.
+                if (target is DxfDimension round && round.DimAssoc != null && OnItsCentre(round))
+                {
+                    round.ReleaseDimAssoc();
+                }
+
+                // The layer a change names is made inside the edit, once it is sure to stay, so that an edit refused leaves no layer.
+                foreach (KeyValuePair<int, object> change in changes)
+                {
+                    if (change.Key == 8)
                     {
-                        return;
-                    }
-
-                    // An attribute is written through its block reference, as the Properties palette writes it.
-                    DxfEntity target =
-                        owner == null ? s.Document.FindEntity(handle)
-                        : item.Type == "VERTEX" ? entity
-                        : AttributeOf(s.Document, owner, handle);
-
-                    if (target == null)
-                    {
-                        failure = "The attribute is not there.";
-                        return;
-                    }
-
-                    List<KeyValuePair<int, string>> was = null;
-                    List<DxfTypedValue> wasData = null;
-
-                    if (target is DxfDimension)
-                    {
-                        was = LispEntityData.ToGroups(
-                            target.Item.Type,
-                            LispEntityData.Read(target.Item.Groups, target.Item.Type)
-                        );
-                        wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
-                    }
-
-                    target.Item.File.ReplaceTail(target.Item, 0, LispEntityData.ToGroups(target.Item.Type, record));
-
-                    if (xdata != null)
-                    {
-                        WriteXdata(target.Item.File, target.Item, xdata);
-                    }
-
-                    if (target is DxfDBText text)
-                    {
-                        AlignText(s.Document, text);
-                    }
-                    else if (
-                        target is DxfDimension changed
-                        && changed.DimBlock != null
-                        && changed.DimBlock.IsAnonymous
-                        && !CadCommands.Redraw(changed, s.Database)
-                    )
-                    {
-                        // A dimension whose picture cannot be made (parallel lines, an arc point on the vertex, or a non-finite
-                        // span) is given back as it was, with no new *D block made, so the answer nil and the drawing agree. One
-                        // with no anonymous picture block has nothing to draw and keeps the change.
-                        target.Item.File.ReplaceTail(target.Item, 0, was);
-                        target.Item.File.SetXData(target.Item, wasData);
-                        failure = "The dimension cannot be drawn with the groups it was given.";
-                        return;
-                    }
-
-                    // A radius or diameter dimension put on its centre reads 0 as the list says; kept tied, the circle would fit it
-                    // back to its own radius at once, so the answer and the drawing would differ. It is let go of its circle here
-                    // only: any other edit of it, a SCALE of the dimension alone among them, leaves the tie as it was.
-                    if (target is DxfDimension round && round.DimAssoc != null && OnItsCentre(round))
-                    {
-                        round.ReleaseDimAssoc();
-                    }
-
-                    // The layer a change names is made inside the edit, once it is sure to stay, so that an edit refused leaves no layer.
-                    foreach (KeyValuePair<int, object> change in changes)
-                    {
-                        if (change.Key == 8)
-                        {
-                            EnsureLayer(s.Document, (string)change.Value);
-                        }
+                        EnsureLayer(s.Document, (string)change.Value);
                     }
                 }
-            );
+            });
 
             return result.Succeeded && failure == null ? list : null;
         }
@@ -927,6 +1083,34 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
+        /// <summary>Finds the DXF item named by group -1 in a raw association list, or null.</summary>
+        private static DxfItem TryFindNamedItem(CadDocument document, DrawingState state, object list)
+        {
+            for (object cell = list; cell is LispCons cons; cell = cons.Cdr)
+            {
+                if (cons.Car is LispCons pair && pair.Car is int code && code == -1 && pair.Cdr is LispEntityName ename)
+                {
+                    return FindItem(document, state.Resolve(ename.Handle));
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Rejects negative DXF group codes other than -1 (entity name) and -3 (extended data) with <c>bad DXF group</c>.</summary>
+        private static void RejectInvalidNegativeGroups(List<KeyValuePair<int, object>> given)
+        {
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                if (pair.Key < 0 && pair.Key != -1 && pair.Key != -3)
+                {
+                    throw new LispException(
+                        "bad DXF group: " + LispInterpreter.Print(new LispCons(pair.Key, pair.Value), true)
+                    );
+                }
+            }
+        }
+
         /// <summary>The groups of a list that change an entity: not its name, type, handle, owner, space, subclass markers or reactors.</summary>
         private static List<KeyValuePair<int, object>> ChangesOf(List<KeyValuePair<int, object>> given)
         {
@@ -941,7 +1125,7 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                if (depth > 0 || pair.Key == -1 || pair.Key == -3 || pair.Key == 0 || pair.Key == 5 || pair.Key == 330)
+                if (depth > 0 || pair.Key < 0 || pair.Key == 0 || pair.Key == 5 || pair.Key == 330)
                 {
                     continue;
                 }
@@ -1009,26 +1193,11 @@ namespace OpenCAD2D.Lisp
         };
 
         /// <summary>
-        /// Whether a name can be the name of a layer: something, with no space at either end and none of the control characters
-        /// or the characters &lt; &gt; / \ " : ; ? * | = and ` the drawing refuses in a name.
+        /// Whether a name can be the name of a layer: reuses <see cref="CadLayerEditor.IsLayerName"/> (rejects commas, control
+        /// characters including DEL, and invalid symbol-table characters) with no leading or trailing whitespace.
         /// </summary>
-        private static bool IsLayerName(string name)
-        {
-            if (string.IsNullOrEmpty(name) || name.Trim().Length != name.Length)
-            {
-                return false;
-            }
-
-            foreach (char c in name)
-            {
-                if (c < ' ' || "<>/\\\":;?*|=`".IndexOf(c) >= 0)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+        private static bool IsLayerName(string name) =>
+            CadLayerEditor.IsLayerName(name) && name.Trim().Length == name.Length;
 
         /// <summary>
         /// Whether the layer and colour a list gives are ones AutoCAD takes: a layer that is in the drawing or has a name a layer can
@@ -1079,7 +1248,27 @@ namespace OpenCAD2D.Lisp
                     return false;
                 }
 
-                if (pair.Key == 7 && (type == "TEXT" || type == "MTEXT") && !database.TextStyleTable.Has(text))
+                if (
+                    pair.Key == 7
+                    && (type == "TEXT" || type == "MTEXT" || type == "ATTDEF" || type == "ATTRIB")
+                    && !string.Equals(text, "Standard", StringComparison.OrdinalIgnoreCase)
+                    && !database.TextStyleTable.Has(text)
+                )
+                {
+                    return false;
+                }
+
+                if (pair.Key == 2 && type == "INSERT" && (text == null || !database.BlockTable.Has(text)))
+                {
+                    return false;
+                }
+
+                if (
+                    pair.Key == 3
+                    && type == "DIMENSION"
+                    && !string.IsNullOrEmpty(text)
+                    && !database.DimStyleTable.Has(text)
+                )
                 {
                     return false;
                 }
@@ -1267,6 +1456,11 @@ namespace OpenCAD2D.Lisp
 
             if (TryMakeSpecial(lisp, session, type, given, list, out object special))
             {
+                if (special == null && type != "BLOCK" && type != "ENDBLK")
+                {
+                    PendingOf(session.Document).Block = null;
+                }
+
                 return special;
             }
 
@@ -1295,8 +1489,15 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            RejectInvalidNegativeGroups(given);
+
             // The extended data of a group -3 is checked first: an entity whose application is not registered is not made.
             if (!TryXdata(lisp, session.Document, given, out XdataChange xdata))
+            {
+                return null;
+            }
+
+            if (xdata != null && XdataExceedsLimit(xdata.Written))
             {
                 return null;
             }
@@ -1307,6 +1508,7 @@ namespace OpenCAD2D.Lisp
             TakeLinetypeAndColour(session.Document.Database, groups);
 
             DefaultRadius(lisp, type, groups);
+            DefaultInsertScales(lisp, type, groups);
 
             // A text left on its baseline has no second point: AutoCAD keeps group 11 of its list at 0,0,0 whatever the list gave.
             if (
@@ -1377,12 +1579,6 @@ namespace OpenCAD2D.Lisp
             session.OpenLispStep();
             session.HoldLispStep();
             Placement place = Place(session, type, layer, groups);
-
-            // The layer of a block reference is made before its step is applied, as it always was.
-            if (place != null && type == "INSERT")
-            {
-                EnsureLayer(document, layer);
-            }
 
             if (place == null || !Put(session, space, place))
             {
@@ -1527,7 +1723,7 @@ namespace OpenCAD2D.Lisp
                 return;
             }
 
-            int radiusAt = groups.FindIndex(p => p.Key == 40);
+            int radiusAt = groups.FindLastIndex(p => p.Key == 40);
             double radius =
                 radiusAt < 0 ? 0.0
                 : groups[radiusAt].Value is double real ? real
@@ -1544,6 +1740,47 @@ namespace OpenCAD2D.Lisp
                         + ") defaulted to 1.0000.\n"
                 );
                 groups[radiusAt] = new KeyValuePair<int, object>(40, 1.0);
+            }
+        }
+
+        /// <summary>
+        /// Replaces zero block reference scale factors (41, 42, 43) with 1.0 and writes AutoCAD 2021's diagnostic line
+        /// (<c>Invalid block reference scale (0.0000) defaulted to 1.0000.</c>).
+        /// </summary>
+        private static void DefaultInsertScales(
+            LispInterpreter lisp,
+            string type,
+            List<KeyValuePair<int, object>> groups
+        )
+        {
+            if (type != "INSERT")
+            {
+                return;
+            }
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                int code = groups[i].Key;
+
+                if (code != 41 && code != 42 && code != 43)
+                {
+                    continue;
+                }
+
+                double scale =
+                    groups[i].Value is double real ? real
+                    : groups[i].Value is int whole ? whole
+                    : 1.0;
+
+                if (Math.Abs(scale) <= Tolerance.Default.EqualPoint)
+                {
+                    lisp.Write(
+                        "Invalid block reference scale ("
+                            + scale.ToString("F4", CultureInfo.InvariantCulture)
+                            + ") defaulted to 1.0000.\n"
+                    );
+                    groups[i] = new KeyValuePair<int, object>(code, 1.0);
+                }
             }
         }
 
@@ -1589,11 +1826,19 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        /// <summary>A point of two coordinates gets the Z of 0, as AutoCAD keeps every point of an entity in three but the vertices of an LWPOLYLINE (<c>(10 0.0 20.0)</c> of a TEXT is <c>(10 0.0 20.0 0.0)</c> in its list).</summary>
+        /// <summary>A point of two coordinates gets the Z of 0 on 3D entities, while LWPOLYLINE code 10 vertices are stripped to 2D (AutoCAD 2021).</summary>
         private static void CompletePoints(string type, List<KeyValuePair<int, object>> groups)
         {
             if (type == "LWPOLYLINE")
             {
+                for (int i = 0; i < groups.Count; i++)
+                {
+                    if (groups[i].Key == 10 && groups[i].Value is double[] vertex && vertex.Length > 2)
+                    {
+                        groups[i] = new KeyValuePair<int, object>(10, new[] { vertex[0], vertex[1] });
+                    }
+                }
+
                 return;
             }
 
@@ -1729,6 +1974,18 @@ namespace OpenCAD2D.Lisp
                     insert.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)colour.Value);
                 }
 
+                if (groups.FindLast(p => p.Key == 210).Value is double[] normal && normal.Length >= 3)
+                {
+                    var vector = new GeoVector3(normal[0], normal[1], normal[2]);
+
+                    if (vector.Length > Tolerance.DefaultEqualVector)
+                    {
+                        insert.Normal = vector;
+                    }
+                }
+
+                ApplyCommonEntityLook(insert, groups);
+
                 if (space != null)
                 {
                     s.Append(space, insert);
@@ -1754,6 +2011,45 @@ namespace OpenCAD2D.Lisp
 
                 return insert;
             };
+        }
+
+        /// <summary>Applies common entity display groups (48 ltscale, 60 visibility, 370 lineweight, 420 true colour, 440 transparency) to a newly built entity.</summary>
+        private static void ApplyCommonEntityLook(DxfEntity entity, List<KeyValuePair<int, object>> groups)
+        {
+            object ltscaleVal = groups.FindLast(p => p.Key == 48).Value;
+
+            if (ltscaleVal is double scaleReal && scaleReal > 0.0)
+            {
+                entity.LinetypeScale = scaleReal;
+            }
+            else if (ltscaleVal is int scaleInt && scaleInt > 0)
+            {
+                entity.LinetypeScale = scaleInt;
+            }
+
+            if (groups.FindLast(p => p.Key == 60).Value is int invisible)
+            {
+                entity.Visible = invisible == 0;
+            }
+
+            if (groups.FindLast(p => p.Key == 370).Value is int weight && Enum.IsDefined(typeof(DxfLineWeight), weight))
+            {
+                entity.LineWeight = (DxfLineWeight)weight;
+            }
+
+            if (groups.FindLast(p => p.Key == 420).Value is int rgb)
+            {
+                entity.Color = DxfColor.FromRgb(
+                    (byte)((rgb >> 16) & 0xFF),
+                    (byte)((rgb >> 8) & 0xFF),
+                    (byte)(rgb & 0xFF)
+                );
+            }
+
+            if (groups.FindLast(p => p.Key == 440).Value is int transparency)
+            {
+                entity.Transparency = DxfTransparency.OfValue(transparency);
+            }
         }
 
         #endregion

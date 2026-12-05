@@ -24,7 +24,7 @@ namespace OpenCAD2D.Lisp
             lisp.Define("SSNAME", 2, 2, a =>
             {
                 LispSelectionSet set = SetOf(a[0]);
-                int at = LispInterpreter.Int(a[1]);
+                int at = SelectionIndex(a[1], "fixnump");
                 return at < 0 || at >= set.Handles.Count ? null : new LispEntityName(set.Handles[at]);
             });
             lisp.Define("SSADD", 0, 2, a => SsAdd(a));
@@ -33,12 +33,28 @@ namespace OpenCAD2D.Lisp
             {
                 LispEntityName name = NameOf(a[0]);
                 LispSelectionSet set = SetOf(a[1]);
-                return set.Remove(name.Handle) ? set : null;
+                return set.Remove(name.Handle) || set.Remove(state.Resolve(name.Handle)) ? set : null;
             });
             lisp.Define("SSMEMB", 2, 2, a =>
             {
                 LispEntityName name = NameOf(a[0]);
-                return SetOf(a[1]).Contains(name.Handle) ? name : null;
+                LispSelectionSet set = SetOf(a[1]);
+                string resolved = state.Resolve(name.Handle);
+
+                if (set.Contains(name.Handle) || set.Contains(resolved))
+                {
+                    return name;
+                }
+
+                foreach (string held in set.Handles)
+                {
+                    if (string.Equals(state.Resolve(held), resolved, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return name;
+                    }
+                }
+
+                return null;
             });
         }
 
@@ -102,6 +118,7 @@ namespace OpenCAD2D.Lisp
                 // The objects selected before the routine ran are the answer, as AutoCAD 2021 takes them: nothing is asked.
                 if (TakeImplied(lisp, session, request) is LispSelectionSet implied)
                 {
+                    state.LastSet = implied;
                     return implied;
                 }
 
@@ -125,7 +142,17 @@ namespace OpenCAD2D.Lisp
                     return keyword;
                 }
 
-                return lisp.OnOwner(() => Taken(session, answer as List<string> ?? new List<string>()));
+                return lisp.OnOwner(() =>
+                {
+                    object taken = Taken(session, answer as List<string> ?? new List<string>());
+
+                    if (taken is LispSelectionSet set)
+                    {
+                        state.LastSet = set;
+                    }
+
+                    return taken;
+                });
             }
 
             return lisp.OnOwner(() => HowSelected(state, request, Taken(session, Find(session, request))));
@@ -276,25 +303,26 @@ namespace OpenCAD2D.Lisp
         /// asked for. nil for a set with no entity. AutoCAD gives the points a fence crossed an entity at after each
         /// entity of a fence set; here the item of a fence has none.
         /// </summary>
+        /// <summary>Converts an <c>ssname</c>/<c>ssnamex</c> index argument (integer or real, truncated toward zero) and rejects non-numbers, NaN, infinity or out-of-range values.</summary>
+        private static int SelectionIndex(object value, string expectedType)
+        {
+            double number =
+                value is int whole ? whole
+                : value is double real ? real
+                : throw LispInterpreter.TypeError(expectedType, value, colon: true);
+
+            if (double.IsNaN(number) || double.IsInfinity(number) || number < int.MinValue || number > int.MaxValue)
+            {
+                throw new LispException("Invalid integer value: " + LispInterpreter.Print(value, true));
+            }
+
+            return (int)number;
+        }
+
         private static object SsNameX(object[] a)
         {
             LispSelectionSet set = SetOf(a[0]);
-            int index = -1;
-
-            if (a.Length > 1 && a[1] != null)
-            {
-                double number =
-                    a[1] is int whole ? whole
-                    : a[1] is double real ? real
-                    : throw LispInterpreter.TypeError("numberp", a[1], colon: true);
-
-                if (Math.Abs(number) >= int.MaxValue)
-                {
-                    throw new LispException("Invalid integer value: " + LispInterpreter.Print(a[1], true));
-                }
-
-                index = (int)number;
-            }
+            int index = a.Length > 1 && a[1] != null ? SelectionIndex(a[1], "numberp") : -1;
 
             if (set.Handles.Count == 0 || index >= set.Handles.Count)
             {
@@ -363,6 +391,11 @@ namespace OpenCAD2D.Lisp
 
                 if (mode.StartsWith(":", StringComparison.Ordinal))
                 {
+                    if (!IsValidColonMode(mode))
+                    {
+                        throw new LispException("bad ssget mode string");
+                    }
+
                     request.Interactive = true;
                     request.Single = mode.IndexOf('S') > 0;
                     request.Locked = mode.IndexOf('L') > 0;
@@ -381,6 +414,7 @@ namespace OpenCAD2D.Lisp
                 switch (mode)
                 {
                     case "X":
+                    case "A":
                     case "L":
                     case "P":
                     case "I":
@@ -411,7 +445,7 @@ namespace OpenCAD2D.Lisp
                         filter = a.Length > 2 ? a[2] : null;
                         break;
                     default:
-                        return false;
+                        throw new LispException("bad ssget mode string");
                 }
             }
             else if (a.Length > 0 && IsPointList(a[0]))
@@ -659,6 +693,7 @@ namespace OpenCAD2D.Lisp
             object owner = null;
             object name = string.Empty;
             object path = string.Empty;
+            object comments = null;
             object layer = "0";
             object flags = 0;
             object origin = new[] { 0.0, 0.0, 0.0 };
@@ -675,6 +710,9 @@ namespace OpenCAD2D.Lisp
                         break;
                     case 2:
                         name = pair.Value;
+                        break;
+                    case 4:
+                        comments = pair.Value;
                         break;
                     case 70:
                         flags = pair.Value;
@@ -706,6 +744,11 @@ namespace OpenCAD2D.Lisp
 
             if (table.Has(text) && table[text] is DxfBlockTableRecord block)
             {
+                if (comments == null && !string.IsNullOrEmpty(block.Comments))
+                {
+                    comments = block.Comments;
+                }
+
                 foreach (DxfItem entity in Items(block))
                 {
                     result.Add(LispEntityData.Pair(-2, new LispEntityName(entity.Handle)));
@@ -722,6 +765,12 @@ namespace OpenCAD2D.Lisp
 
             result.Add(LispEntityData.Pair(2, name));
             result.Add(LispEntityData.Pair(1, path));
+
+            if (comments is string desc && desc.Length > 0)
+            {
+                result.Add(LispEntityData.Pair(4, desc));
+            }
+
             return result;
         }
 
@@ -771,6 +820,13 @@ namespace OpenCAD2D.Lisp
                     }
 
                     break;
+                case "A":
+                    foreach (string handle in AllUnfrozenInCurrentSpace(document))
+                    {
+                        found.Add(handle);
+                    }
+
+                    break;
                 case "PICK":
                     GeoPoint2 at = session.Ucs.ToWorld(request.Point.Value);
 
@@ -780,8 +836,11 @@ namespace OpenCAD2D.Lisp
                             .Pick(at.X, at.Y, session.PickAperture)
                     )
                     {
-                        found.Add(handle);
-                        break;
+                        if (request.Filter == null || Accepted(session, request.Filter, handle))
+                        {
+                            found.Add(handle);
+                            break;
+                        }
                     }
 
                     break;
@@ -840,30 +899,7 @@ namespace OpenCAD2D.Lisp
 
                     break;
                 case "I":
-                    var implied = new List<ulong>();
-
-                    foreach (string handle in document.Selection.Handles)
-                    {
-                        if (
-                            ulong.TryParse(
-                                handle,
-                                NumberStyles.HexNumber,
-                                CultureInfo.InvariantCulture,
-                                out ulong value
-                            )
-                        )
-                        {
-                            implied.Add(value);
-                        }
-                    }
-
-                    implied.Sort();
-
-                    foreach (ulong value in implied)
-                    {
-                        found.Add(value.ToString("X", CultureInfo.InvariantCulture));
-                    }
-
+                    found.AddRange(PickFirstHandles(session));
                     break;
             }
 
@@ -885,6 +921,63 @@ namespace OpenCAD2D.Lisp
             return kept;
         }
 
+        /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD modifier letters (e.g. <c>:S</c>, <c>:L</c>, <c>:E</c>, <c>:N</c>, <c>:S:L</c>).</summary>
+        private static bool IsValidColonMode(string mode)
+        {
+            if (mode.Length < 2 || mode[0] != ':')
+            {
+                return false;
+            }
+
+            bool hasLetter = false;
+
+            for (int i = 1; i < mode.Length; i++)
+            {
+                char c = mode[i];
+
+                if (c == ':')
+                {
+                    continue;
+                }
+
+                if ("SLENDUV$KCRP".IndexOf(c) < 0)
+                {
+                    return false;
+                }
+
+                hasLetter = true;
+            }
+
+            return hasLetter;
+        }
+
+        /// <summary>The handles of every entity in the current space whose layer is not frozen, the newest first.</summary>
+        private static List<string> AllUnfrozenInCurrentSpace(CadDocument document)
+        {
+            var all = new List<KeyValuePair<ulong, string>>();
+            DxfDatabase database = document.Database;
+
+            foreach (DxfItem item in Items(document.WorkingSpace.Block))
+            {
+                DxfEntity entity = DxfEntity.Of(item) as DxfEntity;
+
+                if (
+                    entity != null
+                    && !string.IsNullOrEmpty(entity.Layer)
+                    && database.LayerTable.Has(entity.Layer)
+                    && database.LayerTable[entity.Layer].IsFrozen
+                )
+                {
+                    continue;
+                }
+
+                ulong.TryParse(item.Handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value);
+                all.Add(new KeyValuePair<ulong, string>(value, item.Handle));
+            }
+
+            return SortNewestFirst(all);
+        }
+
         /// <summary>The handles of every entity of every space, the newest first.</summary>
         private static List<string> Everything(CadDocument document)
         {
@@ -899,6 +992,11 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            return SortNewestFirst(all);
+        }
+
+        private static List<string> SortNewestFirst(List<KeyValuePair<ulong, string>> all)
+        {
             all.Sort(
                 (x, y) =>
                 {

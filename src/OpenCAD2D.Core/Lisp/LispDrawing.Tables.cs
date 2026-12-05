@@ -366,6 +366,11 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            if (!CadLayerEditor.IsLayerName(name))
+            {
+                return null;
+            }
+
             try
             {
                 DxfSymbolTable.CheckName(name, nameof(name));
@@ -382,10 +387,28 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            RejectInvalidNegativeGroups(given);
+
+            if (!TryXdata(lisp, document, given, out XdataChange xdata))
+            {
+                return null;
+            }
+
+            if (xdata != null && XdataExceedsLimit(xdata.Written))
+            {
+                return null;
+            }
+
+            // AutoCAD 2021 (accoreconsole): entmake of UCS with extended data (-3) returns nil.
+            if (xdata != null && type == "UCS")
+            {
+                return null;
+            }
+
             DxfDatabase database = document.Database;
             int flags = given.Find(p => p.Key == 70).Value is int own ? own : 0;
             var rest = given.FindAll(p =>
-                p.Key != -1
+                p.Key >= 0
                 && p.Key != 0
                 && p.Key != 2
                 && p.Key != 5
@@ -433,10 +456,29 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            if (make == null)
+            {
+                return null;
+            }
+
+            Action<CadEditScope> action =
+                xdata == null
+                    ? make
+                    : s =>
+                    {
+                        make(s);
+                        DxfItem created = FindTableRecord(s.Document, type, name);
+
+                        if (created != null)
+                        {
+                            WriteXdata(created.File, created, xdata);
+                        }
+                    };
+
             session.OpenLispStep();
             session.HoldLispStep();
             var planned = new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New " + type, null, name) };
-            CadEditResult result = session.Apply("ENTMAKE", planned, make);
+            CadEditResult result = session.Apply("ENTMAKE", planned, action);
             return result.Succeeded ? list : null;
         }
 
@@ -455,6 +497,43 @@ namespace OpenCAD2D.Lisp
                 : otherwise;
         }
 
+        /// <summary>Splits a layer's DXF group 62 colour into its ACI index (1 to 255) and off flag; false for out-of-range values including <see cref="int.MinValue"/>.</summary>
+        private static bool TryLayerColour(int colour, out int index, out bool isOff)
+        {
+            if (colour == int.MinValue)
+            {
+                index = 0;
+                isOff = false;
+                return false;
+            }
+
+            int abs = Math.Abs(colour);
+
+            if (abs < 1 || abs > 255)
+            {
+                index = 0;
+                isOff = false;
+                return false;
+            }
+
+            index = abs;
+            isOff = colour < 0;
+            return true;
+        }
+
+        /// <summary>Whether a DXF group 370 value is a valid lineweight for a layer (excludes ByLayer -1 and ByBlock -2).</summary>
+        private static bool IsLayerLineWeight(int weight) =>
+            weight != (int)DxfLineWeight.ByLayer
+            && weight != (int)DxfLineWeight.ByBlock
+            && Enum.IsDefined(typeof(DxfLineWeight), weight);
+
+        private static DxfItem FindTableRecord(CadDocument document, string type, string name)
+        {
+            List<DxfItem> records = RecordsOf(document, type);
+            int index = IndexOfRecord(records, name);
+            return index >= 0 ? records[index] : null;
+        }
+
         /// <summary>A layer of a list: its colour (a negative one is turned off), flags 1 (frozen) and 4 (locked), lineweight and whether it is plotted; the colour 7 and plotted where the list gives none.</summary>
         private static DxfLayerTableRecord NewLayer(
             string name,
@@ -464,19 +543,27 @@ namespace OpenCAD2D.Lisp
         )
         {
             int colour = rest.Find(p => p.Key == 62).Value is int given ? given : 7;
+
+            if (!TryLayerColour(colour, out int colourIndex, out bool isOff))
+            {
+                throw new ArgumentException(
+                    "A layer colour of " + colour.ToString(CultureInfo.InvariantCulture) + " is out of range."
+                );
+            }
+
             var layer = new DxfLayerTableRecord
             {
                 Name = name,
-                ColorIndex = Math.Abs(colour),
+                ColorIndex = colourIndex,
                 LinetypeName = linetype,
-                IsOff = colour < 0,
+                IsOff = isOff,
                 IsFrozen = (flags & 1) != 0,
                 IsLocked = (flags & 4) != 0,
             };
 
             if (rest.Find(p => p.Key == 370).Value is int weight)
             {
-                if (!Enum.IsDefined(typeof(DxfLineWeight), weight))
+                if (!IsLayerLineWeight(weight))
                 {
                     throw new ArgumentException(
                         "A lineweight of " + weight.ToString(CultureInfo.InvariantCulture) + " is not one."
@@ -494,6 +581,24 @@ namespace OpenCAD2D.Lisp
             return layer;
         }
 
+        /// <summary>Wraps a text style's obliquing angle in radians into (-pi, pi], so e.g. 2*pi - 15 deg maps to -15 deg.</summary>
+        private static double WrapObliqueAngle(double angle)
+        {
+            const double Turn = 2.0 * Math.PI;
+            double wrapped = angle % Turn;
+
+            if (wrapped > Math.PI)
+            {
+                wrapped -= Turn;
+            }
+            else if (wrapped <= -Math.PI)
+            {
+                wrapped += Turn;
+            }
+
+            return wrapped;
+        }
+
         /// <summary>A text style of a list: its font file (txt where none), big font, fixed height, width, slant (in radians, as the list of AutoCAD gives it) and the vertical flag.</summary>
         private static DxfTextStyleTableRecord NewTextStyle(
             string name,
@@ -501,6 +606,12 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> rest
         )
         {
+            // AutoCAD 2021: a STYLE with the shape-file bit (1) in group 70 cannot be made via entmake.
+            if ((flags & 1) != 0)
+            {
+                throw new ArgumentException("A shape-file text style cannot be created via entmake.");
+            }
+
             var style = new DxfTextStyleTableRecord
             {
                 Name = name,
@@ -508,7 +619,7 @@ namespace OpenCAD2D.Lisp
                 BigFontFileName = rest.Find(p => p.Key == 4).Value as string ?? string.Empty,
                 TextSize = RealOf(rest, 40, 0.0),
                 XScale = RealOf(rest, 41, 1.0),
-                ObliquingAngle = RealOf(rest, 50, 0.0),
+                ObliquingAngle = WrapObliqueAngle(RealOf(rest, 50, 0.0)),
                 IsVertical = (flags & 4) != 0,
             };
 
@@ -916,12 +1027,7 @@ namespace OpenCAD2D.Lisp
             {
                 if (group.TypeCode == 70)
                 {
-                    return int.TryParse(
-                        group.Value,
-                        NumberStyles.AllowLeadingSign,
-                        CultureInfo.InvariantCulture,
-                        out int flags
-                    )
+                    return int.TryParse(group.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int flags)
                         ? flags
                         : 0;
                 }
@@ -965,12 +1071,7 @@ namespace OpenCAD2D.Lisp
                 case DxfDimKind.Text:
                     return text ?? string.Empty;
                 default:
-                    return int.TryParse(
-                        text,
-                        NumberStyles.AllowLeadingSign,
-                        CultureInfo.InvariantCulture,
-                        out int whole
-                    )
+                    return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int whole)
                         ? whole
                         : 0;
             }

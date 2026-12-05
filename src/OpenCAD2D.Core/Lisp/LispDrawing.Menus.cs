@@ -15,7 +15,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>Defines the functions of this file; called with the others of the entity functions.</summary>
         private static void RegisterMenuFunctions(LispInterpreter lisp, CadCommandSession session)
         {
-            lisp.Define("MENUCMD", 1, 1, a => MenuCommand(session, LispInterpreter.Str(a[0])));
+            lisp.Define("MENUCMD", 1, 1, a => lisp.OnOwner(() => MenuCommand(session, LispInterpreter.Str(a[0]))));
             lisp.Define("GETCNAME", 1, 1, a => CommandName(session, LispInterpreter.Str(a[0])));
         }
 
@@ -46,8 +46,17 @@ namespace OpenCAD2D.Lisp
         {
             string name = typed.Trim();
             bool english = name.StartsWith("_", StringComparison.Ordinal);
-            name = english ? name.Substring(1) : name;
-            name = name.StartsWith(".", StringComparison.Ordinal) ? name.Substring(1) : name;
+
+            // AutoCAD 2021 (accoreconsole): "LINE" -> "_LINE", "_LINE" -> "LINE", ".LINE" -> "_LINE", "_.LINE" -> "LINE", "._LINE" -> "_LINE".
+            if (name.StartsWith("_.", StringComparison.Ordinal) || name.StartsWith("._", StringComparison.Ordinal))
+            {
+                name = name.Substring(2);
+            }
+            else if (name.StartsWith("_", StringComparison.Ordinal) || name.StartsWith(".", StringComparison.Ordinal))
+            {
+                name = name.Substring(1);
+            }
+
             CadCommand command = session.Registry.FindByName(name);
 
             if (command == null)

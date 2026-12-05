@@ -148,9 +148,13 @@ namespace OpenCAD2D.Lisp
 
             private static void ScreenPoint(object point, out int? x, out int? y)
             {
-                List<object> items = point is LispCons ? LispInterpreter.ItemsOf(point) : null;
-
-                if (items == null || items.Count != 2 || !items.All(item => item is int || item is double))
+                if (
+                    !(point is LispCons firstCell)
+                    || !(firstCell.Cdr is LispCons secondCell)
+                    || secondCell.Cdr != null
+                    || !TryScreenCoordinate(firstCell.Car, out int first)
+                    || !TryScreenCoordinate(secondCell.Car, out int second)
+                )
                 {
                     throw new LispException(
                         "bad argument value: dialog position: " + LispInterpreter.Print(point, true)
@@ -158,10 +162,35 @@ namespace OpenCAD2D.Lisp
                 }
 
                 // A coordinate below zero, as the -1 of '(-1 -1), leaves the dialog centred along that axis.
-                int first = Convert.ToInt32(Math.Round(Convert.ToDouble(items[0])));
-                int second = Convert.ToInt32(Math.Round(Convert.ToDouble(items[1])));
                 x = first < 0 ? (int?)null : first;
                 y = second < 0 ? (int?)null : second;
+            }
+
+            private static bool TryScreenCoordinate(object value, out int coordinate)
+            {
+                coordinate = 0;
+                double real;
+
+                if (value is int whole)
+                {
+                    coordinate = whole;
+                    return true;
+                }
+
+                if (!(value is double d) || double.IsNaN(d) || double.IsInfinity(d))
+                {
+                    return false;
+                }
+
+                real = Math.Round(d);
+
+                if (real < int.MinValue || real > int.MaxValue)
+                {
+                    return false;
+                }
+
+                coordinate = (int)real;
+                return true;
             }
 
             #endregion
@@ -370,6 +399,7 @@ namespace OpenCAD2D.Lisp
             {
                 string key = tile.Key;
                 string given = value;
+                string data = tile.ClientData;
                 string action = ActionOf(tile);
 
                 if (action == null && tile.Kind == "radio_button")
@@ -381,6 +411,7 @@ namespace OpenCAD2D.Lisp
                     {
                         key = cluster.Key;
                         given = tile.Key;
+                        data = cluster.ClientData;
                     }
                 }
 
@@ -391,7 +422,7 @@ namespace OpenCAD2D.Lisp
                     return false;
                 }
 
-                RunAction(dialog, action, key, given, reason, tile.ClientData, x, y);
+                RunAction(dialog, action, key, given, reason, data, x, y);
                 return true;
             }
 
@@ -498,7 +529,7 @@ namespace OpenCAD2D.Lisp
 
                 if (tile != null)
                 {
-                    tile.Action = action.Length == 0 ? null : action;
+                    tile.Action = action;
                 }
 
                 return _lisp.Bool(true);
@@ -725,8 +756,8 @@ namespace OpenCAD2D.Lisp
                     if (
                         x <= 0
                         && y <= 0
-                        && x + width >= Size(dialog, _image, width: true)
-                        && y + height >= Size(dialog, _image, width: false)
+                        && (long)x + width >= Size(dialog, _image, width: true)
+                        && (long)y + height >= Size(dialog, _image, width: false)
                     )
                     {
                         _image.Picture.Clear();

@@ -318,7 +318,6 @@ namespace OpenCAD2D.Lisp
                 case 1040:
                 case 1041:
                 case 1042:
-                case 1071:
                     if (value is int integer)
                     {
                         value = (double)integer;
@@ -329,6 +328,25 @@ namespace OpenCAD2D.Lisp
                     }
 
                     break;
+                case 1071:
+                    if (value is int)
+                    {
+                        break;
+                    }
+
+                    if (
+                        value is double realLong
+                        && !double.IsNaN(realLong)
+                        && !double.IsInfinity(realLong)
+                        && realLong >= int.MinValue
+                        && realLong <= int.MaxValue
+                    )
+                    {
+                        value = (int)realLong;
+                        break;
+                    }
+
+                    return false;
                 case 1070:
                     if (!(value is int))
                     {
@@ -403,11 +421,16 @@ namespace OpenCAD2D.Lisp
                     );
                 }
 
-                // A real that is no number, or a control character in a name or a layer (a 1000 string takes it in caret form): nil.
+                // Validate binary hex strings (1004) and storable values.
                 foreach (KeyValuePair<string, List<KeyValuePair<int, object>>> application in applications)
                 {
                     foreach (KeyValuePair<int, object> entry in application.Value)
                     {
+                        if (entry.Key == 1004 && !IsHex((string)entry.Value))
+                        {
+                            throw new LispException("invalid character in 1004 group");
+                        }
+
                         if (!LispEntityData.IsStorable(string.Empty, entry.Key, entry.Value))
                         {
                             return false;
@@ -471,23 +494,42 @@ namespace OpenCAD2D.Lisp
             || code == 1070
             || code == 1071;
 
-        /// <summary>Whether the braces (1002) of one application's groups are shut as they are opened, none shut before it was opened.</summary>
+        /// <summary>Whether the braces (1002) of each 1001 application segment are only "{" or "}" and shut cleanly without crossing 1001 boundaries.</summary>
         private static bool BracesAreShut(List<KeyValuePair<int, object>> groups)
         {
             int depth = 0;
 
             foreach (KeyValuePair<int, object> group in groups)
             {
+                if (group.Key == 1001)
+                {
+                    if (depth != 0)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
                 if (group.Key != 1002)
                 {
                     continue;
                 }
 
                 string brace = ((string)group.Value).Trim();
-                depth +=
-                    brace == "{" ? 1
-                    : brace == "}" ? -1
-                    : 0;
+
+                if (brace == "{")
+                {
+                    depth++;
+                }
+                else if (brace == "}")
+                {
+                    depth--;
+                }
+                else
+                {
+                    return false;
+                }
 
                 if (depth < 0)
                 {
@@ -584,12 +626,27 @@ namespace OpenCAD2D.Lisp
             change.Written.AddRange(groups);
         }
 
-        /// <summary>
-        /// Writes the extended data of a change into a record: the applications the change names lose their old data, then the
-        /// groups of the change come first and the data of the other applications after them, in the order they had (probe x2:
-        /// the application written last is the first <c>entget</c> gives).
-        /// </summary>
-        private static void WriteXdata(DxfFile file, DxfItem item, XdataChange change)
+        /// <summary>Extracts group -3 pairs directly from a raw DXF association list (used for XRECORD entmod before full DXF validation).</summary>
+        private static List<KeyValuePair<int, object>> ReadXdataPairs(object list)
+        {
+            var pairs = new List<KeyValuePair<int, object>>();
+
+            for (object cell = list; cell is LispCons cons; cell = cons.Cdr)
+            {
+                if (cons.Car is LispCons group && group.Car is int code && code == -3)
+                {
+                    pairs.Add(new KeyValuePair<int, object>(-3, group.Cdr));
+                }
+            }
+
+            return pairs;
+        }
+
+        /// <summary>Whether a serialized list of extended-data groups exceeds AutoCAD's 16 383-byte limit.</summary>
+        private static bool XdataExceedsLimit(IReadOnlyList<DxfTypedValue> groups) => XdataSize(groups) > XdataLimit;
+
+        /// <summary>The extended-data groups that result from merging <paramref name="change"/> onto <paramref name="item"/>'s existing extended data.</summary>
+        private static List<DxfTypedValue> MergedXdata(DxfFile file, DxfItem item, XdataChange change)
         {
             var groups = new List<DxfTypedValue>(change.Written);
             bool keeping = false;
@@ -607,8 +664,16 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            file.SetXData(item, groups);
+            return groups;
         }
+
+        /// <summary>
+        /// Writes the extended data of a change into a record: the applications the change names lose their old data, then the
+        /// groups of the change come first and the data of the other applications after them, in the order they had (probe x2:
+        /// the application written last is the first <c>entget</c> gives).
+        /// </summary>
+        private static void WriteXdata(DxfFile file, DxfItem item, XdataChange change) =>
+            file.SetXData(item, MergedXdata(file, item, change));
 
         #endregion
     }

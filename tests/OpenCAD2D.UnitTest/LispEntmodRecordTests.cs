@@ -578,9 +578,9 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = WithXrecord();
 
-            // AutoCAD 2021 (e3) raises "bad DXF group: (70 . \"s\")"; a list with a value of the wrong kind is nil here
+            // AutoCAD 2021 (e3) raises "bad DXF group: (70 . \"s\")" and leaves the XRECORD unchanged.
             Assert.Equal(
-                "nil",
+                "; error: bad DXF group: (70 . \"s\")",
                 V(
                     session,
                     "(entmod (list (cons -1 x) (quote (0 . \"XRECORD\")) (quote (100 . \"AcDbXrecord\")) (quote (70 . \"s\"))))"

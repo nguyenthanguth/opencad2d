@@ -30,9 +30,13 @@ namespace OpenCAD2D.Lisp
         /// <summary>The variable of a name, in any case; an alias (LTS for LTSCALE) is no name to AutoLISP.</summary>
         internal static CadSystemVariable Named(CadCommandSession session, string name)
         {
+            if (string.IsNullOrEmpty(name) || name.Trim().Length != name.Length)
+            {
+                return null;
+            }
+
             CadSystemVariable variable = session.Registry.FindVariable(name);
-            return
-                variable != null && string.Equals(variable.Name, name.Trim(), System.StringComparison.OrdinalIgnoreCase)
+            return variable != null && string.Equals(variable.Name, name, System.StringComparison.OrdinalIgnoreCase)
                 ? variable
                 : null;
         }
