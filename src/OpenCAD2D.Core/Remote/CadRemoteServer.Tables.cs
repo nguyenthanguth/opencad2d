@@ -79,18 +79,7 @@ namespace OpenCAD2D
             if (name != null)
             {
                 CadSpace space = SpaceNamed(document, name);
-                CadCommandSession session = _host.SessionOf(document);
-
-                if (document.IsInGroup || (session != null && session.IsRunning))
-                {
-                    throw new Refusal(
-                        "The drawing "
-                            + document.Title
-                            + " is busy with the command "
-                            + (session?.Current?.Name ?? "running in it")
-                            + ": end it, then switch the layout again."
-                    );
-                }
+                RefuseIfBusy(document, _host.SessionOf(document), "The layout was not switched.");
 
                 if (!ReferenceEquals(document, _host.ActiveDocument))
                 {

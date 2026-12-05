@@ -14,18 +14,7 @@ namespace OpenCAD2D
 
         private JsonObject Make(CadDocument document, JsonObject request)
         {
-            CadCommandSession session = _host.SessionOf(document);
-
-            if (session != null && session.IsRunning)
-            {
-                throw new Refusal(
-                    "The drawing "
-                        + document.Title
-                        + " is busy with the command "
-                        + (session.Current?.Name ?? "running in it")
-                        + ": end it, then make the edit again."
-                );
-            }
+            RefuseIfBusy(document, _host.SessionOf(document), "Nothing was changed.");
 
             var args = new CadMakeArgs();
             JsonObject given = request.GetObject("args");

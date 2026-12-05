@@ -251,16 +251,6 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        private static AddedResult Added(ModifiedResult made, string kind)
-        {
-            if (made.Created.Count == 0)
-            {
-                throw new InvalidOperationException("Nothing was made. The command line said: " + made.Output);
-            }
-
-            return new AddedResult { Handle = made.Created[0], Kind = kind };
-        }
-
         /// <summary>Gives made objects the layer and colour asked for, inside the undo step they were made in.</summary>
         private static void Look(IDrawingEditing editing, IReadOnlyList<string> handles, string layer, int? color)
         {
@@ -330,66 +320,44 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("The landing is not at the arrow.");
                 }
 
-                IDrawingEditing editing = Editing(drawing);
-                ModifiedResult made = null;
-                editing.Group(() => InLayout(drawing, layout, () =>
-                    {
-                        bool styled = !string.IsNullOrWhiteSpace(style);
-                        string was = styled
-                            ? Convert.ToString(drawing.Variable("CMLEADERSTYLE"), CultureInfo.InvariantCulture)
-                            : null;
+                if (scale.HasValue && (!(scale.Value > 0.0) || double.IsInfinity(scale.Value)))
+                {
+                    throw new ArgumentException("The scale is a number above nought.");
+                }
 
-                        // Making a style current sets MLEADERSCALE to the style's own scale, so the scale is kept for a style as well.
-                        object wasScale = styled || scale.HasValue ? drawing.Variable("MLEADERSCALE") : null;
+                if (color.HasValue)
+                {
+                    ColorRow(color.Value);
+                }
 
-                        bool switched = false;
+                CadMakeArgs args = new CadMakeArgs()
+                    .Set("arrow", new[] { a.X, a.Y })
+                    .Set("landing", new[] { b.X, b.Y })
+                    .Set("text", text)
+                    .Set("layout", Layout(drawing, layout));
 
-                        // The style and the scale the note is made in are put back whatever comes of it.
-                        try
-                        {
-                            if (styled)
-                            {
-                                editing.Make(
-                                    "current_style",
-                                    new CadMakeArgs().Set("kind", "mleader").Set("name", style.Trim())
-                                );
-                                switched = true;
-                            }
+                if (!string.IsNullOrWhiteSpace(style))
+                {
+                    args.Set("style", style.Trim());
+                }
 
-                            if (scale.HasValue)
-                            {
-                                if (!(scale.Value > 0.0) || double.IsInfinity(scale.Value))
-                                {
-                                    throw new ArgumentException("The scale is a number above nought.");
-                                }
+                if (scale.HasValue)
+                {
+                    args.Set("scale", scale.Value);
+                }
 
-                                editing.SetVariable("MLEADERSCALE", scale.Value);
-                            }
+                if (!string.IsNullOrWhiteSpace(layer))
+                {
+                    args.Set("layer", layer.Trim());
+                }
 
-                            made = Script(drawing, new List<string>(), true, () =>
-                                new CommandScript().Word("MLEADER").Point(a.X, a.Y).Point(b.X, b.Y).Text(text)
-                            );
-                            Look(editing, made.Created, layer, color);
-                        }
-                        finally
-                        {
-                            // The style first, which sets the scale again; then the scale. A drawing that had no multileader style (a new
-                            // one) is given Standard to go back to, as MLEADER gives it.
-                            if (switched && !string.IsNullOrEmpty(was))
-                            {
-                                editing.Make(
-                                    "current_style",
-                                    new CadMakeArgs().Set("kind", "mleader").Set("name", was)
-                                );
-                            }
+                if (color.HasValue)
+                {
+                    args.Set("color", (double)color.Value);
+                }
 
-                            if (wasScale != null)
-                            {
-                                editing.SetVariable("MLEADERSCALE", wasScale);
-                            }
-                        }
-                    }));
-                return Added(made, "MULTILEADER");
+                string handle = Editing(drawing).Make("add_mleader", args)[0];
+                return new AddedResult { Handle = handle, Kind = "MULTILEADER" };
             });
 
         [McpServerTool(
@@ -444,73 +412,45 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                IDrawingEditing editing = Editing(drawing);
-                ModifiedResult made = null;
-                editing.Group(() => InLayout(drawing, layout, () =>
-                    {
-                        string was = string.IsNullOrWhiteSpace(style)
-                            ? null
-                            : Convert.ToString(drawing.Variable("CTABLESTYLE"), CultureInfo.InvariantCulture);
+                if (color.HasValue)
+                {
+                    ColorRow(color.Value);
+                }
 
-                        // The style the table is made in is put back whatever comes of it.
-                        try
-                        {
-                            if (was != null)
-                            {
-                                editing.Make(
-                                    "current_style",
-                                    new CadMakeArgs().Set("kind", "table").Set("name", style.Trim())
-                                );
-                            }
+                CadMakeArgs args = new CadMakeArgs()
+                    .Set("at", new[] { p.X, p.Y })
+                    .Set("columns", (double)columns)
+                    .Set("rows", (double)rows)
+                    .Set("row_lines", (double)row_lines)
+                    .Set("layout", Layout(drawing, layout));
 
-                            made = Script(drawing, new List<string>(), true, () =>
-                            {
-                                CommandScript script = new CommandScript()
-                                    .Word("-TABLE")
-                                    .Word(columns.ToString(CultureInfo.InvariantCulture))
-                                    .Word(rows.ToString(CultureInfo.InvariantCulture));
+                if (column_width.HasValue)
+                {
+                    args.Set("column_width", column_width.Value);
+                }
 
-                                if (column_width.HasValue)
-                                {
-                                    script.Word("W").Number(column_width.Value);
-                                }
+                if (!string.IsNullOrWhiteSpace(style))
+                {
+                    args.Set("style", style.Trim());
+                }
 
-                                if (row_lines != 1)
-                                {
-                                    script.Word("H").Word(row_lines.ToString(CultureInfo.InvariantCulture));
-                                }
+                if (cells != null && cells.Length > 0)
+                {
+                    args.Set("cells", cells.Select(r => r.Select(c => c ?? string.Empty).ToArray()).ToArray());
+                }
 
-                                return script.Point(p.X, p.Y);
-                            });
-                            string handle = made.Created.FirstOrDefault()
-                                ?? throw new InvalidOperationException(
-                                    "The table was not made. The command line said: " + made.Output
-                                );
+                if (!string.IsNullOrWhiteSpace(layer))
+                {
+                    args.Set("layer", layer.Trim());
+                }
 
-                            if (cells != null && cells.Length > 0)
-                            {
-                                editing.Make(
-                                    "table_cells",
-                                    new CadMakeArgs()
-                                        .Set("handle", handle)
-                                        .Set(
-                                            "cells",
-                                            cells.Select(r => r.Select(c => c ?? string.Empty).ToArray()).ToArray()
-                                        )
-                                );
-                            }
+                if (color.HasValue)
+                {
+                    args.Set("color", (double)color.Value);
+                }
 
-                            Look(editing, new[] { handle }, layer, color);
-                        }
-                        finally
-                        {
-                            if (!string.IsNullOrEmpty(was))
-                            {
-                                editing.Make("current_style", new CadMakeArgs().Set("kind", "table").Set("name", was));
-                            }
-                        }
-                    }));
-                return Added(made, "ACAD_TABLE");
+                string handle = Editing(drawing).Make("add_table", args)[0];
+                return new AddedResult { Handle = handle, Kind = "ACAD_TABLE" };
             });
     }
 }

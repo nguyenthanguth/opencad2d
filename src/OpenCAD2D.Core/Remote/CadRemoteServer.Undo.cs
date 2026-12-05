@@ -35,13 +35,28 @@ namespace OpenCAD2D
         /// <summary>The words for the command running in a session, or for the group of edits it has open.</summary>
         private string BusyWordsOf(CadCommandSession session, string nothing)
         {
-            CadCommand current = session.Current;
+            CadCommand current = session?.Current;
             return BusyWords(current?.Name, nothing, current != null && current.IsProgramRun);
         }
 
         /// <summary>The words for a drawing that has a command running or a command's group of edits open, or null where it has neither.</summary>
         private string BusyWith(CadDocument document, CadCommandSession session, string nothing) =>
-            session.IsRunning || document.IsInGroup ? BusyWordsOf(session, nothing) : null;
+            (session != null && session.IsRunning) || document.IsInGroup ? BusyWordsOf(session, nothing) : null;
+
+        /// <summary>Refuses while a command runs in the drawing or a group of edits is open.</summary>
+        private void RefuseIfBusy(CadDocument document, CadCommandSession session, string nothing)
+        {
+            string busy = BusyWith(document, session, nothing);
+
+            if (busy != null)
+            {
+                throw new Refusal(busy);
+            }
+        }
+
+        /// <summary>Refuses while a command runs in the drawing or a group of edits is open.</summary>
+        private void Busy(CadDocument document, string ignored) =>
+            RefuseIfBusy(document, _host.SessionOf(document), "Nothing was changed.");
 
         /// <summary>
         /// Takes back steps of the drawing, or puts the step taken back forward again, as U and REDO do, with nothing written on the
@@ -57,12 +72,7 @@ namespace OpenCAD2D
                 throw new Refusal("The steps to undo are from 1 to " + MostUndoSteps + ".");
             }
 
-            string busy = BusyWith(document, session, redo ? "Nothing was redone." : "Nothing was undone.");
-
-            if (busy != null)
-            {
-                throw new Refusal(busy);
-            }
+            RefuseIfBusy(document, session, redo ? "Nothing was redone." : "Nothing was undone.");
 
             var names = new List<string>();
 
@@ -98,12 +108,7 @@ namespace OpenCAD2D
 
             if (action == "begin")
             {
-                string busy = BusyWith(document, _host.SessionOf(document), "Nothing was grouped.");
-
-                if (busy != null)
-                {
-                    throw new Refusal(busy);
-                }
+                RefuseIfBusy(document, _host.SessionOf(document), "Nothing was grouped.");
 
                 document.BeginUndoGroup();
             }

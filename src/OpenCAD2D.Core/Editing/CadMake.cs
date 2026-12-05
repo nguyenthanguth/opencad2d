@@ -117,6 +117,8 @@ namespace OpenCAD2D
     /// <item><term>add_table_style</term><description><c>name</c> (a name no table style has), <c>from</c> (the style whose settings it takes; AutoCAD's Standard where left out) and any of <c>text_style</c> (for the title, the header and the data), <c>title_height</c>, <c>header_height</c>, <c>data_height</c> (above 0), <c>horizontal_margin</c>, <c>vertical_margin</c> (0 or more) and <c>description</c>; all lengths in millimetres; the name. One undo step.</description></item>
     /// <item><term>set_table_style</term><description><c>name</c> of a table style and the settings <c>add_table_style</c> takes (not <c>from</c>); only those given are changed, and the tables written in the style are drawn again; the name. One undo step.</description></item>
     /// <item><term>current_style</term><description><c>kind</c> (<c>mleader</c> or <c>table</c>) and <c>name</c>; the name.</description></item>
+    /// <item><term>add_table</term><description><c>at</c> ([x, y]), <c>columns</c> (1 to 100), <c>rows</c> (1 to 500 data rows under the title and header), and any of <c>cells</c>, <c>column_width</c> (above 0; 63.5 where left out), <c>row_lines</c> (1 to 50; 1 where left out), <c>style</c> (a table style; the current one where left out), <c>layer</c>, <c>color</c> (0 to 256) and <c>layout</c> (Model where left out): a TABLE as -TABLE makes it, with its cells filled, without typing on the command line or changing CTABLESTYLE; one undo step; the handle.</description></item>
+    /// <item><term>add_mleader</term><description><c>arrow</c> ([x, y]), <c>landing</c> ([x, y]), <c>text</c>, and any of <c>style</c> (a multileader style; the current one where left out), <c>scale</c> (above 0), <c>layer</c>, <c>color</c> (0 to 256) and <c>layout</c> (Model where left out): a MULTILEADER as MLEADER makes it, without typing on the command line or changing CMLEADERSTYLE or MLEADERSCALE; one undo step; the handle.</description></item>
     /// </list>
     /// </remarks>
     public static partial class CadMake
@@ -185,6 +187,10 @@ namespace OpenCAD2D
                     return SetTableStyle(document, args);
                 case "current_style":
                     return CurrentStyle(document, args);
+                case "add_table":
+                    return AddTable(document, args);
+                case "add_mleader":
+                    return AddMLeader(document, args);
                 case "current_layer":
                     return One(
                         Check(CadLayerEditor.SetCurrent(document, Required(args, "name"))),
@@ -412,20 +418,22 @@ namespace OpenCAD2D
                 );
             }
 
-            Grouped(document, () =>
+            Grouped(document, () => WriteTableCells(document, handle, rows));
+            return new[] { handle };
+        }
+
+        private static void WriteTableCells(CadDocument document, string handle, IReadOnlyList<string[]> rows)
+        {
+            for (int r = 0; r < rows.Count; r++)
             {
-                for (int r = 0; r < rows.Count; r++)
+                for (int c = 0; c < rows[r].Length; c++)
                 {
-                    for (int c = 0; c < rows[r].Length; c++)
+                    if (!string.IsNullOrEmpty(rows[r][c]))
                     {
-                        if (!string.IsNullOrEmpty(rows[r][c]))
-                        {
-                            Check(CadTableEditor.SetText(document, handle, r, c, rows[r][c]));
-                        }
+                        Check(CadTableEditor.SetText(document, handle, r, c, rows[r][c]));
                     }
                 }
-            });
-            return new[] { handle };
+            }
         }
 
         private static IReadOnlyList<string> RenameLayout(CadDocument document, CadMakeArgs args)
@@ -796,14 +804,54 @@ namespace OpenCAD2D
 
         private static IReadOnlyList<string> Handles(CadDocument document, string layout)
         {
-            CadSpace space =
-                string.IsNullOrWhiteSpace(layout) || string.Equals(layout, "Model", StringComparison.OrdinalIgnoreCase)
-                    ? document.ModelSpace
-                    : Layout(document, layout.Trim());
+            CadSpace space = TargetSpace(document, layout);
             return space
                 .Block.Where(e => !e.IsErased && !string.IsNullOrEmpty(e.Handle))
                 .Select(e => e.Handle)
                 .ToList();
+        }
+
+        private static CadSpace TargetSpace(CadDocument document, string layout) =>
+            string.IsNullOrWhiteSpace(layout) || string.Equals(layout, "Model", StringComparison.OrdinalIgnoreCase)
+                ? document.ModelSpace
+                : Layout(document, layout.Trim());
+
+        private static GeoPoint3 Point2D(CadMakeArgs args, string name)
+        {
+            IReadOnlyList<double> at = args.Numbers(name);
+
+            if (at.Count != 2 || at.Any(v => double.IsNaN(v) || double.IsInfinity(v)))
+            {
+                throw new ArgumentException("The edit needs " + name + " as [x, y].");
+            }
+
+            return new GeoPoint3(at[0], at[1], 0.0);
+        }
+
+        private static string ColorLabel(double value)
+        {
+            if (value < 0.0 || value > 256.0 || value != Math.Floor(value))
+            {
+                throw new ArgumentException("A colour index is 0 to 256.");
+            }
+
+            int index = (int)value;
+            return index == 256 ? "ByLayer"
+                : index == 0 ? "ByBlock"
+                : index.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static void ApplyLook(CadDocument document, string handle, string layer, double? color)
+        {
+            if (!string.IsNullOrWhiteSpace(layer))
+            {
+                Check(CadPropertyEditor.Set(document, new[] { handle }, "Layer", layer.Trim()));
+            }
+
+            if (color.HasValue)
+            {
+                Check(CadPropertyEditor.Set(document, new[] { handle }, "Color", ColorLabel(color.Value)));
+            }
         }
 
         private static IReadOnlyList<string> SetTransparency(CadDocument document, CadMakeArgs args)
@@ -909,14 +957,9 @@ namespace OpenCAD2D
         private static IReadOnlyList<string> InsertBlock(CadDocument document, CadMakeArgs args)
         {
             string name = Required(args, "name");
-            IReadOnlyList<double> at = args.Numbers("at");
+            GeoPoint3 point = Point2D(args, "at");
             double scale = args.Number("scale") ?? 1.0;
             double rotation = args.Number("rotation") ?? 0.0;
-
-            if (at.Count != 2 || at.Any(v => double.IsNaN(v) || double.IsInfinity(v)))
-            {
-                throw new ArgumentException("The edit needs at as [x, y].");
-            }
 
             if (!(scale > 0.0) || double.IsInfinity(scale) || double.IsNaN(rotation) || double.IsInfinity(rotation))
             {
@@ -956,7 +999,6 @@ namespace OpenCAD2D
                 )
                 .ToList();
             CadSpace space = document.WorkingSpace;
-            var point = new GeoPoint3(at[0], at[1], 0.0);
             CadEditResult result = document.ApplyEdit(Step, null, scope =>
             {
                 DxfBlockTableRecord live = scope.Document.Database.BlockTable[block.Name];
@@ -995,6 +1037,346 @@ namespace OpenCAD2D
                 default:
                     throw new ArgumentException("The kind of style is mleader or table.");
             }
+        }
+
+        private static IReadOnlyList<string> AddTable(CadDocument document, CadMakeArgs args)
+        {
+            GeoPoint3 at = Point2D(args, "at");
+            double? colsArg = args.Number("columns");
+            double? rowsArg = args.Number("rows");
+            double linesArg = args.Number("row_lines") ?? 1.0;
+
+            if (
+                !colsArg.HasValue
+                || !rowsArg.HasValue
+                || colsArg.Value != Math.Floor(colsArg.Value)
+                || rowsArg.Value != Math.Floor(rowsArg.Value)
+                || linesArg != Math.Floor(linesArg)
+                || colsArg.Value < 1.0
+                || colsArg.Value > 100.0
+                || rowsArg.Value < 1.0
+                || rowsArg.Value > 500.0
+                || linesArg < 1.0
+                || linesArg > 50.0
+            )
+            {
+                throw new ArgumentException(
+                    "A table has 1 to 100 columns, 1 to 500 data rows and 1 to 50 lines to a row."
+                );
+            }
+
+            int columns = (int)colsArg.Value;
+            int dataRows = (int)rowsArg.Value;
+            int rowLines = (int)linesArg;
+            double columnWidth = args.Number("column_width") ?? 63.5;
+
+            if (!(columnWidth > 0.0) || double.IsInfinity(columnWidth))
+            {
+                throw new ArgumentException("The column width is a length above nought.");
+            }
+
+            IReadOnlyList<string[]> cells = args.Rows("cells");
+
+            if (cells.Count > dataRows + 2 || cells.Any(r => r == null || r.Length > columns))
+            {
+                throw new ArgumentException(
+                    "The table has "
+                        + (dataRows + 2)
+                        + " rows with the title and the header, and "
+                        + columns
+                        + " columns: the cells do not fit."
+                );
+            }
+
+            string requestedStyle = args.Text("style")?.Trim();
+
+            if (
+                !string.IsNullOrEmpty(requestedStyle)
+                && CadTableStyleEditor.Find(document.Database, requestedStyle) == null
+                && !string.Equals(requestedStyle, "Standard", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                throw new InvalidOperationException("The drawing has no table style \"" + requestedStyle + "\".");
+            }
+
+            string styleName = !string.IsNullOrEmpty(requestedStyle)
+                ? CadTableStyleEditor.Find(document.Database, requestedStyle)?.Name ?? "Standard"
+                : CadTableStyleEditor.Current(document.Database);
+            CadSpace space = TargetSpace(document, args.Text("layout"));
+            string layer = args.Text("layer");
+            double? color = args.Number("color");
+
+            if (color.HasValue)
+            {
+                ColorLabel(color.Value);
+            }
+
+            return InOneStep(document, Step, () =>
+            {
+                document.EnsureNamedObjectsDictionary();
+                string handle = null;
+                Check(document.ApplyEdit(Step, null, s =>
+                    {
+                        CadTableStyleEditor.EnsureStandard(s.Database);
+                        DxfTableStyle style = CadTableStyleEditor.Find(s.Database, styleName)
+                            ?? CadTableStyleEditor.Find(s.Database, "Standard");
+                        double margin = style.VerticalCellMargin;
+                        double RowHeight(DxfRowType kind, int count) =>
+                            count * style.TextHeight(kind) * 4.0 / 3.0 + 2.0 * margin;
+                        int totalRows = dataRows + 2;
+                        double titleHeight = RowHeight(DxfRowType.TitleRow, 1);
+                        double headerHeight = RowHeight(DxfRowType.HeaderRow, 1);
+                        double dataHeight = RowHeight(DxfRowType.DataRow, rowLines);
+                        var table = new DxfTable(at, totalRows, columns, dataHeight, columnWidth);
+                        table.SetDatabaseDefaults(s.Database);
+                        s.Append(space, table);
+                        table.TableStyle = style;
+                        table.SetRowHeight(0, titleHeight);
+                        table.SetRowHeight(1, headerHeight);
+                        CadTableEditor.Redraw(table, s.Document);
+                        handle = table.Handle;
+                    }));
+
+                if (cells.Count > 0)
+                {
+                    WriteTableCells(document, handle, cells);
+                }
+
+                ApplyLook(document, handle, layer, color);
+                return new[] { handle };
+            });
+        }
+
+        private static IReadOnlyList<string> AddMLeader(CadDocument document, CadMakeArgs args)
+        {
+            GeoPoint3 arrow = Point2D(args, "arrow");
+            GeoPoint3 landing = Point2D(args, "landing");
+            string text = args.Text("text");
+
+            if (string.IsNullOrEmpty(text))
+            {
+                throw new ArgumentException("A text needs words.");
+            }
+
+            if (
+                Math.Abs(arrow.X - landing.X) <= Tolerance.Default.EqualPoint
+                && Math.Abs(arrow.Y - landing.Y) <= Tolerance.Default.EqualPoint
+            )
+            {
+                throw new ArgumentException("The landing is not at the arrow.");
+            }
+
+            double? givenScale = args.Number("scale");
+
+            if (givenScale.HasValue && (!(givenScale.Value > 0.0) || double.IsInfinity(givenScale.Value)))
+            {
+                throw new ArgumentException("The scale is a number above nought.");
+            }
+
+            string requestedStyle = args.Text("style")?.Trim();
+
+            if (
+                !string.IsNullOrEmpty(requestedStyle)
+                && CadMLeaderStyleEditor.Find(document.Database, requestedStyle) == null
+                && !string.Equals(requestedStyle, "Standard", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                throw new InvalidOperationException("The drawing has no multileader style \"" + requestedStyle + "\".");
+            }
+
+            string styleName = !string.IsNullOrEmpty(requestedStyle)
+                ? CadMLeaderStyleEditor.Find(document.Database, requestedStyle)?.Name ?? "Standard"
+                : CadMLeaderStyleEditor.Current(document.Database);
+            DxfMLeaderStyle existing = CadMLeaderStyleEditor.Find(document.Database, styleName);
+            bool needsStandard = existing == null;
+
+            if (needsStandard && string.CompareOrdinal(document.Database.Version ?? string.Empty, "AC1021") < 0)
+            {
+                throw new InvalidOperationException(
+                    "The drawing has no multileader style to draw in: one made by AutoCAD's MLEADERSTYLE is needed."
+                );
+            }
+
+            CadSpace space = TargetSpace(document, args.Text("layout"));
+            string layer = args.Text("layer");
+            double? color = args.Number("color");
+
+            if (color.HasValue)
+            {
+                ColorLabel(color.Value);
+            }
+
+            DxfMLeaderStyle styleObj = existing ?? CadMLeaderStyleEditor.StandardApart(document.Database);
+            DxfAnnotationScale annotation =
+                styleObj.Annotative == DxfAnnotativeStates.True
+                    ? CadCommands.CurrentScale(document.Database, space.IsModel)
+                    : null;
+            double scale;
+
+            if (givenScale.HasValue)
+            {
+                scale = givenScale.Value;
+            }
+            else if (!string.IsNullOrEmpty(requestedStyle))
+            {
+                double styleScale = CadMLeaderStyleEditor.ScaleOf(styleObj);
+
+                if (styleScale > 0.0 && !double.IsInfinity(styleScale))
+                {
+                    scale = styleScale;
+                }
+                else
+                {
+                    double paper = document.ActiveViewport?.CustomScale ?? 0.0;
+                    scale =
+                        styleObj.Annotative != DxfAnnotativeStates.True
+                        && paper > 0.0
+                        && !double.IsInfinity(1.0 / paper)
+                            ? 1.0 / paper
+                            : 1.0;
+                }
+            }
+            else
+            {
+                scale = CadMLeaderStyleEditor.NewScale(document.Database, styleObj, document.ActiveViewport);
+            }
+
+            if (annotation != null && 1.0 / annotation.Scale > 0.0 && !double.IsInfinity(1.0 / annotation.Scale))
+            {
+                scale = 1.0 / annotation.Scale;
+            }
+
+            return InOneStep(document, Step, () =>
+            {
+                if (needsStandard)
+                {
+                    document.EnsureNamedObjectsDictionary();
+                    string previous = !string.IsNullOrEmpty(requestedStyle) ? document.Database.MLeaderstyle : null;
+                    Check(
+                        document.ApplyEdit(
+                            Step,
+                            new[]
+                            {
+                                new CadEditRecord(
+                                    CadEditRecordKind.TableChanged,
+                                    null,
+                                    "New multileader style",
+                                    null,
+                                    "Standard"
+                                ),
+                            },
+                            s =>
+                            {
+                                CadMLeaderStyleEditor.MakeStandard(s.Database);
+
+                                if (!string.IsNullOrEmpty(previous))
+                                {
+                                    s.Database.MLeaderstyle = previous;
+                                }
+                            }
+                        )
+                    );
+                }
+
+                string handle = null;
+                Check(document.ApplyEdit(Step, null, s =>
+                    {
+                        DxfMLeaderStyle found = CadMLeaderStyleEditor.Find(s.Database, styleName);
+                        bool none = found.ContentType == DxfContentType.NoneContent;
+                        string blockName =
+                            found.ContentType == DxfContentType.BlockContent && found.Block != null
+                                ? found.Block.Name
+                                : null;
+                        string words = !none && blockName == null ? text : null;
+                        DxfMLeader mleader = CadMLeaderStyleEditor.Make(found, scale, arrow, landing, words);
+                        mleader.SetDatabaseDefaults(s.Database);
+                        string wasStyle = CadMLeaderStyleEditor.Current(s.Database);
+                        bool restoreStyle = !string.Equals(wasStyle, found.Name, StringComparison.OrdinalIgnoreCase);
+
+                        if (restoreStyle)
+                        {
+                            s.Database.MLeaderstyle = found.Name;
+                        }
+
+                        try
+                        {
+                            s.Append(space, mleader);
+                        }
+                        finally
+                        {
+                            if (restoreStyle)
+                            {
+                                if (CadMLeaderStyleEditor.Find(s.Database, wasStyle) == null)
+                                {
+                                    CadMLeaderStyleEditor.MakeStandard(s.Database);
+                                }
+                                else
+                                {
+                                    s.Database.MLeaderstyle = wasStyle;
+                                }
+                            }
+                        }
+
+                        mleader.MLeaderStyle = found.Name;
+
+                        DxfBlockTableRecord record = blockName == null ? null : s.Database.BlockTable[blockName];
+
+                        if (record != null)
+                        {
+                            mleader.BlockContent = record;
+                        }
+
+                        mleader.SetFromStyle();
+
+                        if (record != null)
+                        {
+                            CadMLeaderStyleEditor.PlaceBlock(mleader, record, arrow, landing);
+                            List<DxfAttributeDefinition> definitions = CadCommands.Definitions(record);
+
+                            for (int i = 0; i < definitions.Count; i++)
+                            {
+                                mleader.SetBlockAttribute(
+                                    definitions[i],
+                                    new DxfAttributeReference
+                                    {
+                                        Tag = definitions[i].Tag,
+                                        TextString = definitions[i].TextString,
+                                    }
+                                );
+                            }
+                        }
+
+                        if (none)
+                        {
+                            mleader.ContentType = DxfContentType.NoneContent;
+                        }
+
+                        if (!scale.Equals(found.Scale))
+                        {
+                            mleader.Scale = scale;
+                        }
+
+                        if (words != null)
+                        {
+                            CadMLeaderStyleEditor.LandWords(mleader, arrow, landing, s.Database);
+                            mleader.AsTheCommandMakesIt(found.Scale, annotation != null);
+                        }
+
+                        if (record != null)
+                        {
+                            mleader.WriteBlockMatrix();
+                        }
+
+                        if (annotation != null)
+                        {
+                            mleader.Annotative = DxfAnnotativeStates.True;
+                        }
+
+                        handle = mleader.Handle;
+                    }));
+                ApplyLook(document, handle, layer, color);
+                return new[] { handle };
+            });
         }
     }
 }
