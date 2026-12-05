@@ -23,6 +23,7 @@
 
             <local:BoolToVisibilityConverter x:Key="Shown" />
             <local:BoolToVisibilityConverter x:Key="Hidden" Invert="True" />
+            <local:LayoutOverflowLabelConverter x:Key="LayoutOverflowLabel" />
             <local:RgbBrushConverter x:Key="RgbBrush" />
             <local:FontLocalNamesConverter x:Key="FontLocalNames" />
 
@@ -10468,75 +10469,193 @@ widths are those of the content: no panel has a floor of its own.
             TextElement.FontWeight="Medium"
             TextElement.Foreground="{StaticResource GhTextMuted}"
         >
-            <DockPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-                    <ItemsControl
-                        ItemsSource="{Binding SpaceTabs}"
-                        Focusable="False"
-                        Visibility="{Binding AreSpaceTabsShown, Converter={StaticResource Shown}}"
-                    >
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type local:SpaceTabViewModel}">
-                                <Button
-                                    Style="{StaticResource GhFlatButton}"
-                                    Margin="0,0,2,0"
-                                    Height="22"
-                                    VerticalAlignment="Bottom"
-                                    Command="{Binding DataContext.SelectSpaceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                    CommandParameter="{Binding}"
-                                >
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border
-                                                x:Name="Tab"
-                                                Background="Transparent"
-                                                CornerRadius="3,3,0,0"
-                                                Padding="12,0"
-                                                BorderThickness="0,2,0,0"
-                                                BorderBrush="Transparent"
-                                            >
-                                                <TextBlock
-                                                    x:Name="Name"
-                                                    Text="{Binding Name}"
-                                                    VerticalAlignment="Center"
-                                                    Foreground="{StaticResource GhTextMuted}"
-                                                />
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                    <Setter
-                                                        TargetName="Tab"
-                                                        Property="Background"
-                                                        Value="{StaticResource GhPanel}"
+            <Grid x:Name="StatusBarGrid">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="0" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid
+                    x:Name="SpaceTabsHost"
+                    Grid.Column="0"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,8,0"
+                    ClipToBounds="True"
+                >
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="0" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid Grid.Column="0" Visibility="{Binding AreSpaceTabsShown, Converter={StaticResource Shown}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="0" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl
+                            x:Name="SpaceTabsControl"
+                            Grid.Column="0"
+                            ItemsSource="{Binding SpaceTabs}"
+                            Focusable="False"
+                            ClipToBounds="True"
+                        >
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <local:SpaceTabsPanel Initialized="OnSpaceTabsPanelInitialized" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemContainerStyle>
+                                <Style TargetType="ContentPresenter">
+                                    <Setter Property="local:SpaceTabsPanel.IsActiveTab" Value="{Binding IsActive}" />
+                                </Style>
+                            </ItemsControl.ItemContainerStyle>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:SpaceTabViewModel}">
+                                    <Button
+                                        Style="{StaticResource GhFlatButton}"
+                                        Margin="0,0,2,0"
+                                        Height="22"
+                                        MaxWidth="160"
+                                        VerticalAlignment="Bottom"
+                                        ToolTip="{Binding Name}"
+                                        Command="{Binding DataContext.SelectSpaceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}"
+                                    >
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border
+                                                    x:Name="Tab"
+                                                    Background="Transparent"
+                                                    CornerRadius="3,3,0,0"
+                                                    Padding="12,0"
+                                                    BorderThickness="0,2,0,0"
+                                                    BorderBrush="Transparent"
+                                                >
+                                                    <TextBlock
+                                                        x:Name="Name"
+                                                        Text="{Binding Name}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{StaticResource GhTextMuted}"
                                                     />
-                                                    <Setter
-                                                        TargetName="Tab"
-                                                        Property="BorderBrush"
-                                                        Value="{StaticResource GhAccent}"
-                                                    />
-                                                    <Setter
-                                                        TargetName="Name"
-                                                        Property="Foreground"
-                                                        Value="{StaticResource GhText}"
-                                                    />
-                                                </DataTrigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                        <Setter
+                                                            TargetName="Tab"
+                                                            Property="Background"
+                                                            Value="{StaticResource GhPanel}"
+                                                        />
+                                                        <Setter
+                                                            TargetName="Tab"
+                                                            Property="BorderBrush"
+                                                            Value="{StaticResource GhAccent}"
+                                                        />
+                                                        <Setter
+                                                            TargetName="Name"
+                                                            Property="Foreground"
+                                                            Value="{StaticResource GhText}"
+                                                        />
+                                                    </DataTrigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button
+                            x:Name="SpaceOverflowButton"
+                            Grid.Column="1"
+                            Width="24"
+                            Height="22"
+                            Margin="0,0,2,0"
+                            VerticalAlignment="Bottom"
+                            Focusable="False"
+                            Visibility="Collapsed"
+                            ContextMenu="{x:Null}"
+                            Click="OnSpaceOverflowClick"
+                            ToolTip="{Binding SpaceTabs.Count, Converter={StaticResource LayoutOverflowLabel}}"
+                            AutomationProperties.Name="{Binding SpaceTabs.Count, Converter={StaticResource LayoutOverflowLabel}}"
+                        >
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border
+                                        x:Name="Chrome"
+                                        Background="Transparent"
+                                        BorderBrush="Transparent"
+                                        BorderThickness="1"
+                                        CornerRadius="2"
+                                    >
+                                        <Path
+                                            x:Name="Chevrons"
+                                            Width="12"
+                                            Height="12"
+                                            Data="M2.5 3 5.5 6 2.5 9M6.5 3 9.5 6 6.5 9"
+                                            Stroke="{StaticResource GhTextMuted}"
+                                            StrokeThickness="1.5"
+                                            StrokeStartLineCap="Round"
+                                            StrokeEndLineCap="Round"
+                                            StrokeLineJoin="Round"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                        />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter
+                                                TargetName="Chrome"
+                                                Property="Background"
+                                                Value="{StaticResource GhHover}"
+                                            />
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter
+                                                TargetName="Chrome"
+                                                Property="Background"
+                                                Value="{StaticResource GhSelected}"
+                                            />
+                                            <Setter
+                                                TargetName="Chrome"
+                                                Property="BorderBrush"
+                                                Value="{StaticResource GhAccent}"
+                                            />
+                                            <Setter
+                                                TargetName="Chevrons"
+                                                Property="Stroke"
+                                                Value="{StaticResource GhText}"
+                                            />
+                                        </Trigger>
+                                        <Trigger Property="Tag" Value="Open">
+                                            <Setter
+                                                TargetName="Chrome"
+                                                Property="Background"
+                                                Value="{StaticResource GhSelected}"
+                                            />
+                                            <Setter
+                                                TargetName="Chrome"
+                                                Property="BorderBrush"
+                                                Value="{StaticResource GhAccent}"
+                                            />
+                                            <Setter
+                                                TargetName="Chevrons"
+                                                Property="Stroke"
+                                                Value="{StaticResource GhText}"
+                                            />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                    </Grid>
                     <Button
+                        x:Name="NewLayoutButton"
+                        Grid.Column="1"
                         Style="{StaticResource GhFlatButton}"
                         Content="+"
                         Width="24"
                         Height="22"
+                        VerticalAlignment="Bottom"
                         Foreground="{StaticResource GhTextMuted}"
                         Command="{Binding NewLayoutCommand}"
                         ToolTip="New layout (LAYOUT New)"
@@ -10544,36 +10663,55 @@ widths are those of the content: no panel has a floor of its own.
                         VerticalContentAlignment="Center"
                         Visibility="{Binding CanAddLayout, Converter={StaticResource Shown}}"
                     />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding StatusText}" Margin="0,0,12,0" VerticalAlignment="Center">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{StaticResource GhOk}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding HasUnsavedChanges}" Value="True">
-                                        <Setter Property="Foreground" Value="{StaticResource GhWarn}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock
-                        Text="{Binding StatusNote}"
-                        Foreground="{StaticResource GhWarn}"
-                        Margin="0,0,12,0"
+                </Grid>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel
+                        x:Name="StatusMessages"
+                        Orientation="Horizontal"
                         VerticalAlignment="Center"
+                        Visibility="{Binding IsProgressShown, Converter={StaticResource Hidden}}"
                     >
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Style.Triggers>
-                                    <Trigger Property="Text" Value="">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                        <TextBlock
+                            x:Name="StatusTextBlock"
+                            Text="{Binding StatusText}"
+                            MaxWidth="160"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTip="{Binding StatusText}"
+                            Margin="0,0,12,0"
+                            VerticalAlignment="Center"
+                        >
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{StaticResource GhOk}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasUnsavedChanges}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource GhWarn}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock
+                            x:Name="StatusNoteBlock"
+                            Text="{Binding StatusNote}"
+                            MaxWidth="160"
+                            TextTrimming="CharacterEllipsis"
+                            ToolTip="{Binding StatusNote}"
+                            Foreground="{StaticResource GhWarn}"
+                            Margin="0,0,12,0"
+                            VerticalAlignment="Center"
+                        >
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
                     <!-- The progress meter, as AutoCAD's (design v128, StatusProgress): what runs, a bar 160 by 10, the percent, and
                          while a drawing opens in the background a button that stops it, as Esc does. A meter with no limit sweeps. -->
                     <StackPanel
@@ -10584,10 +10722,12 @@ widths are those of the content: no panel has a floor of its own.
                         Visibility="{Binding IsProgressShown, Converter={StaticResource Shown}}"
                     >
                         <TextBlock
+                            x:Name="ProgressLabelBlock"
                             Text="{Binding ProgressLabel}"
                             Foreground="{StaticResource GhText}"
-                            MaxWidth="220"
+                            MaxWidth="120"
                             TextTrimming="CharacterEllipsis"
+                            ToolTip="{Binding ProgressLabel}"
                             VerticalAlignment="Center"
                         />
                         <ProgressBar
@@ -10679,6 +10819,8 @@ widths are those of the content: no panel has a floor of its own.
                             ToolTip="Stop opening the drawing (Esc)"
                         />
                     </StackPanel>
+                </StackPanel>
+                <StackPanel x:Name="StatusControls" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock
                         Text="{Binding CursorText}"
                         Width="170"
@@ -10941,7 +11083,7 @@ widths are those of the content: no panel has a floor of its own.
                         </Button.ToolTip>
                     </Button>
                 </StackPanel>
-            </DockPanel>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>
