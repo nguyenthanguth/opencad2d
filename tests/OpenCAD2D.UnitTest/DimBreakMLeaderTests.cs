@@ -306,7 +306,9 @@ namespace OpenCAD2D.UnitTest
             lockedLine.Layer = "LOCKED";
             Line(document, 10, 0, 90, 0);
             Run(setup, "DIMLINEAR", P(10, 20), P(90, 20), P(50, 40));
+            DxfDimension dimension = Assert.Single(All<DxfDimension>(document.ModelSpace));
             Run(setup, "MLD", P(10, 60), P(50, 80), "ABC");
+            DxfMLeader mleader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
             Line(document, 50, -50, 50, 150);
 
             CadCommandSession mixed = Session(document);
@@ -314,8 +316,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("3 found", mixed.History);
             Assert.DoesNotContain("4 found", mixed.History);
             Assert.Contains("1 was on a locked layer.", mixed.History);
+            Assert.Equal(
+                new[] { lockedLine.Handle, dimension.Handle, mleader.Handle }.OrderBy(h => h).ToArray(),
+                mixed.Gathering.OrderBy(h => h).ToArray()
+            );
             Run(mixed, Enter, "A");
-            Assert.Contains("2 objects modified", mixed.History);
+            Assert.NotEmpty(Breaks(mleader));
+            Assert.NotNull(dimension.ExtensionDictionary);
 
             CadCommandSession lockedOnly = Session(document);
             Run(lockedOnly, "DIMBREAK", "M", "W", P(5, 5), P(95, 15));

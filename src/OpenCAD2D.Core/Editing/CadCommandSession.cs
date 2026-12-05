@@ -1745,8 +1745,7 @@ namespace OpenCAD2D
                             Prompt.EntityFilter(entity)
                             || (
                                 Prompt.AfterFound != null
-                                && (held == null || !held(h))
-                                && CadLayerEditor.IsLocked(Document.Database, entity.Layer)
+                                && CadCommandContext.IsOnLockedLayer(Document, entity, h, held)
                             )
                         );
                 });

@@ -745,7 +745,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(doc);
             // First reload brings ref|WALL into R2000 host (LineWeight comes across; TrueColor and Transparency are R2004+)
             Run(session, "-XREF", "R", "ref");
-            Assert.Equal(DxfLineWeight.LineWeight050, doc.Database.LayerTable["ref|WALL"].LineWeight);
+            DxfLayerTableRecord r2000Layer = doc.Database.LayerTable["ref|WALL"];
+            Assert.Equal(DxfLineWeight.LineWeight050, r2000Layer.LineWeight);
+            Assert.Null(r2000Layer.TrueColor);
+            Assert.Equal(new DxfTransparency(255), r2000Layer.Transparency);
             CadUndoStep afterFirst = doc.NextUndo;
 
             // Second reload when file unchanged must NOT add an empty undo step
@@ -770,6 +773,8 @@ namespace OpenCAD2D.UnitTest
             Assert.True(noVerDoc.Database.LayerTable.Has("ref|WALL"));
             DxfLayerTableRecord brought = noVerDoc.Database.LayerTable["ref|WALL"];
             Assert.Equal(DxfLineWeight.LineWeight050, brought.LineWeight);
+            Assert.Null(brought.TrueColor);
+            Assert.Equal(new DxfTransparency(255), brought.Transparency);
             CadUndoStep noVerUndo = noVerDoc.NextUndo;
             Run(noVerSession, "-XREF", "R", "ref");
             Assert.Same(noVerUndo, noVerDoc.NextUndo);

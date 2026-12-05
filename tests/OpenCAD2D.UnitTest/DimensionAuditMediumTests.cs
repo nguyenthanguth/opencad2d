@@ -711,7 +711,6 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row51_ApplyDimensional_RollsBackConstraintAndMoveWhenDimensionCreationFails()
         {
-            // Keep OBJECTS intact so ConstraintWork succeeds, while stripping DIMSTYLE entries so MakeConstraintDimension returns null.
             CadDocument seed = Blank();
             string dxf = seed.Database.ToText();
             int dimTable = dxf.IndexOf("\nDIMSTYLE\n", StringComparison.Ordinal);

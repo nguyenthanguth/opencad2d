@@ -24,7 +24,6 @@ namespace OpenCAD2D
         private const uint FileShareAll = 7;
         private const uint OpenExisting = 3;
         private const uint FileAttributeDirectory = 0x10;
-        private const uint FileAttributeReparsePoint = 0x400;
         private const int ErrorFileNotFound = 2;
         private const int ErrorPathNotFound = 3;
         private const int ErrorBadNetPath = 53;
@@ -153,8 +152,10 @@ namespace OpenCAD2D
             ByHandleInformation targetInfo
         )
         {
-            // A target with hard links or a file-level reparse point can alias a file of a different name.
-            if (targetInfo.NumberOfLinks > 1 || (targetInfo.FileAttributes & FileAttributeReparsePoint) != 0)
+            // A target with hard links can alias a file of a different name; LookupIdentity opens without
+            // FILE_FLAG_OPEN_REPARSE_POINT, so a symbolic link reports its target's attributes rather than
+            // FILE_ATTRIBUTE_REPARSE_POINT.
+            if (targetInfo.NumberOfLinks > 1)
             {
                 return true;
             }

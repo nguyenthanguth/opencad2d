@@ -385,7 +385,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.InRange(res.Values["B"][0], 500000.00019, 500000.00021);
             }
 
-            // #113: Angular 90 -> 270
+            // #113: Angular 90 -> 270; 267.44/272.56 deg are a guard (they pass on round 1 too).
             {
                 var set = new CadConstraintSet();
                 set.Geometric.Add(

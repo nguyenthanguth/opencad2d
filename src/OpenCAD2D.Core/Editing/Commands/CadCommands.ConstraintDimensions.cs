@@ -118,31 +118,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Makes the DIMENSION of a dimensional constraint from the numbers the work holds, its line through
-        /// <paramref name="location"/>, and adds it to the space; its handle, or null where the dimension measures nothing.
-        /// </summary>
-        internal static string MakeConstraintDimension(
-            CadCommandContext c,
-            CadConstraints.Work work,
-            CadDimConstraint constraint,
-            double value,
-            GeoPoint2 location
-        )
-        {
-            DxfDimStyleTableRecord style = DimStyle(c);
-
-            if (style == null)
-            {
-                return null;
-            }
-
-            CadEditResult result = c.Apply(null, s =>
-                AddConstraintDimension(s, c, work, constraint, value, location, style)
-            );
-            return result.Succeeded ? AddedHandle(result) : null;
-        }
-
-        /// <summary>
         /// Builds and appends the DIMENSION of a dimensional constraint inside an active <see cref="CadEditScope"/>.
         /// </summary>
         internal static string AddConstraintDimension(
