@@ -168,7 +168,11 @@ namespace OpenCAD2D
 
                 foreach (string handle in c.Input.Handles)
                 {
-                    viewport = viewport ?? c.Document.FindEntity(handle) as DxfViewport;
+                    if (c.Document.FindEntity(handle) is DxfViewport candidate && candidate.Number != 1)
+                    {
+                        viewport = candidate;
+                        break;
+                    }
                 }
 
                 if (viewport == null)

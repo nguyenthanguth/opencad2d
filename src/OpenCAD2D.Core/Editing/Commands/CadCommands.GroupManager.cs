@@ -20,61 +20,78 @@ namespace OpenCAD2D
             var request = new CadGroupManagerRequest(c.Document);
             CadGroupMark mark = null;
 
-            while (true)
+            bool accepted = false;
+            CadUndoStep stepBefore = c.Document.LastStep;
+
+            try
             {
-                ReadGroups(c, request);
-                request.Action = CadDialogAction.Cancel;
-                request.Pick = null;
-                request.Changing = (what, numbers) =>
+                while (true)
                 {
+                    ReadGroups(c, request);
+                    request.Action = CadDialogAction.Cancel;
+                    request.Pick = null;
+                    request.Changing = (what, numbers) =>
+                    {
+                        if (mark == null)
+                        {
+                            c.OpenUndoStep();
+                            mark = c.Document.MarkGroup();
+                        }
+
+                        string said = ChangeGroupInDialog(c, request, what, numbers);
+                        ReadGroups(c, request);
+                        return said;
+                    };
+
+                    bool asked = c.Session.Request("CLASSICGROUP", c.Document, request);
+                    request.Changing = null;
+
+                    if (!asked)
+                    {
+                        foreach (CadPrompt prompt in GroupTyped(c))
+                        {
+                            yield return prompt;
+                        }
+
+                        accepted = true;
+                        yield break;
+                    }
+
+                    if (request.Action == CadDialogAction.Ok)
+                    {
+                        accepted = true;
+                        yield break;
+                    }
+
+                    if (request.Action != CadDialogAction.SelectObjects)
+                    {
+                        yield break;
+                    }
+
                     if (mark == null)
                     {
                         c.OpenUndoStep();
                         mark = c.Document.MarkGroup();
                     }
 
-                    string said = ChangeGroupInDialog(c, request, what, numbers);
-                    ReadGroups(c, request);
-                    return said;
-                };
-
-                bool asked = c.Session.Request("CLASSICGROUP", c.Document, request);
-                request.Changing = null;
-
-                if (!asked)
-                {
-                    foreach (CadPrompt prompt in GroupTyped(c))
+                    foreach (CadPrompt prompt in GroupPick(c, request))
                     {
                         yield return prompt;
                     }
-
-                    yield break;
                 }
-
-                if (request.Action == CadDialogAction.Ok)
+            }
+            finally
+            {
+                if (!accepted && mark != null)
                 {
-                    yield break;
-                }
-
-                if (request.Action != CadDialogAction.SelectObjects)
-                {
-                    if (mark != null)
+                    if (c.Session.IsGrouped)
                     {
                         c.Document.BackTo(mark);
                     }
-
-                    yield break;
-                }
-
-                if (mark == null)
-                {
-                    c.OpenUndoStep();
-                    mark = c.Document.MarkGroup();
-                }
-
-                foreach (CadPrompt prompt in GroupPick(c, request))
-                {
-                    yield return prompt;
+                    else if (!ReferenceEquals(c.Document.LastStep, stepBefore))
+                    {
+                        c.Document.Undo();
+                    }
                 }
             }
         }
@@ -210,7 +227,7 @@ namespace OpenCAD2D
                     int to = numbers[1];
                     int many = numbers[2];
 
-                    if (from < 0 || to < 0 || many < 1 || from + many > count || to + many > count)
+                    if (from < 0 || to < 0 || many < 1 || (long)from + many > count || (long)to + many > count)
                     {
                         return "Invalid position number: the group holds "
                             + count.ToString(CultureInfo.InvariantCulture)
@@ -293,8 +310,16 @@ namespace OpenCAD2D
                         .Select(e => e.Handle)
                         .ToList();
                     c.Document.Selection.Set(shown);
-                    yield return CadPrompt.ForString("Press ENTER to continue");
-                    c.Document.Selection.Set(Array.Empty<string>());
+
+                    try
+                    {
+                        yield return CadPrompt.ForString("Press ENTER to continue");
+                    }
+                    finally
+                    {
+                        c.Document.Selection.Set(Array.Empty<string>());
+                    }
+
                     break;
                 case "Order Highlight":
                     if (group == null)
@@ -312,30 +337,36 @@ namespace OpenCAD2D
                         .ToList();
                     int at = 0;
 
-                    while (order.Count > 0)
+                    try
                     {
-                        c.Document.Selection.Set(new[] { order[at] });
-                        string last = (order.Count - 1).ToString(CultureInfo.InvariantCulture);
-                        yield return CadPrompt.ForKeyword(
-                            "Object " + at.ToString(CultureInfo.InvariantCulture) + " of " + last,
-                            new[] { "Next", "Previous", "eXit" }
-                        );
+                        while (order.Count > 0)
+                        {
+                            c.Document.Selection.Set(new[] { order[at] });
+                            string last = (order.Count - 1).ToString(CultureInfo.InvariantCulture);
+                            yield return CadPrompt.ForKeyword(
+                                "Object " + at.ToString(CultureInfo.InvariantCulture) + " of " + last,
+                                new[] { "Next", "Previous", "eXit" }
+                            );
 
-                        if (c.Input.Is("Next"))
-                        {
-                            at = (at + 1) % order.Count;
-                        }
-                        else if (c.Input.Is("Previous"))
-                        {
-                            at = (at + order.Count - 1) % order.Count;
-                        }
-                        else
-                        {
-                            break;
+                            if (c.Input.Is("Next"))
+                            {
+                                at = (at + 1) % order.Count;
+                            }
+                            else if (c.Input.Is("Previous"))
+                            {
+                                at = (at + order.Count - 1) % order.Count;
+                            }
+                            else
+                            {
+                                break;
+                            }
                         }
                     }
+                    finally
+                    {
+                        c.Document.Selection.Set(Array.Empty<string>());
+                    }
 
-                    c.Document.Selection.Set(Array.Empty<string>());
                     break;
                 case "New":
                     string name = request.NewUnnamed ? null : (request.GroupName ?? string.Empty).Trim();
