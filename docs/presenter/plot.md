@@ -621,7 +621,9 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
   lineweights. A scale not above nought is refused with `Enter a scale above nought.`; Override and its settings are kept
   for the next EXPORTPDF until the app closes. All layouts on ISO A1 portrait is a PDF whose pages are each 594 by 841 mm.
 - **Options…** shows Export to PDF Options. Include hyperlinks, on to start with, makes the first hyperlink of each object
-  plotted a link of the page over the box of the object, a file's address as a file URI. An object of model space seen
+  plotted a link of the page over the visible box of the object (clipped to both the plot area, such as a Window plot, and
+  any `XCLIP` block boundary, with no link for block geometry clipped completely away), a fully qualified file path written
+  as a file URI while other addresses (including drive-relative paths or addresses with punctuation) are kept as they are. An object of model space seen
   through a layout's viewport has a link in each viewport that shows it, over the box of what the viewport draws of it on
   the paper (a view twisted 30 degrees gives a line from (1 800, 1 200) to (2 200, 1 800) a box 2.3 wide, not the 32.3 wide
   box of its turned box) cut to the frame of the viewport (to the box of the outline where the viewport is clipped, and
@@ -762,8 +764,9 @@ font (`Segoe UI`), the height (`0.2000`) and `Place plot stamp on single line? [
 units [Inches/Millimeters/Pixels] <Inches>:`; the offset and the height are in those units, a pixel being 1/96 inch.
 
 While the stamp is on, PLOT, -PLOT, EXPORTPDF and -EXPORT give the PDF they write a copy of it
-([`CadPlotSettings.PlotStamp`](xref:OpenCAD2D.CadPlotSettings)), and OpenCAD2D PDF draws it as text, so
-that a reader finds it. The fields come in AutoCAD's order: the drawing (with its folder), the layout, the date and time
+([`CadPlotSettings.PlotStamp`](xref:OpenCAD2D.CadPlotSettings)), and OpenCAD2D PDF draws it as text using font fallback for
+characters outside the stamp's chosen font (such as Chinese, Japanese or Korean drawing paths under `Segoe UI`), so
+that a reader finds and displays it. The fields come in AutoCAD's order: the drawing (with its folder), the layout, the date and time
 (`2026-06-09 14:05:09`), the login name, the plotter, the sheet, the scale (`1:20`), then the two user fields that are not
 empty; each is a line, or all in one line set apart by two spaces with Single line. With AutoCAD's start-up values a plot of
 Plan.dxf on A3 is stamped with three lines of letters 0.2 inch (5.08 mm) high, their lower left corner 2.54 mm in from both

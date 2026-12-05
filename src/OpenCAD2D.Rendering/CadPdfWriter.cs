@@ -117,15 +117,25 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string log = stamp.LogPath(plotFile);
+            string log = null;
 
             try
             {
-                File.AppendAllText(log, CadPlotStamp.LogLine(stamped) + "\n");
+                log = stamp.LogPath(plotFile);
+                string full = CadSettingsFile.LongIfNeeded(Path.GetFullPath(log));
+                File.AppendAllText(full, CadPlotStamp.LogLine(stamped) + "\n");
             }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
             {
-                GeometryHelperLog.Warn("CadPdfWriter: the plot stamp was not written to " + log + ".", exception);
+                GeometryHelperLog.Warn(
+                    "CadPdfWriter: the plot stamp was not written to " + (log ?? stamp.LogFile ?? string.Empty) + ".",
+                    exception
+                );
             }
         }
 
@@ -404,12 +414,45 @@ namespace OpenCAD2D.Wpf
                             CadDocument document = documents[i];
                             CadPlotPage page = laid[i];
                             CadPlotSettings settings = jobs[i].Settings;
+                            double width = page.SheetWidthPoints;
                             double height = page.SheetHeightPoints;
+
+                            if (
+                                !CadRender.IsFinite(width)
+                                || !CadRender.IsFinite(height)
+                                || !(width > 0.0)
+                                || !(height > 0.0)
+                            )
+                            {
+                                throw new InvalidOperationException("The PDF page size must be positive and finite.");
+                            }
 
                             // SkiaSharp rounds a page to whole points and turns its Y over about the rounded height: the plot
                             // is drawn that much lower, so that it stands where it should once the page is given its exact size.
+                            float roundedWidth = Rounded(width);
                             float roundedHeight = Rounded(height);
-                            SKCanvas canvas = pdf.BeginPage(Rounded(page.SheetWidthPoints), roundedHeight);
+
+                            if (
+                                float.IsNaN(roundedWidth)
+                                || float.IsInfinity(roundedWidth)
+                                || float.IsNaN(roundedHeight)
+                                || float.IsInfinity(roundedHeight)
+                                || roundedWidth <= 0f
+                                || roundedHeight <= 0f
+                            )
+                            {
+                                throw new InvalidOperationException("The PDF page size is out of range.");
+                            }
+
+                            SKCanvas canvas = pdf.BeginPage(roundedWidth, roundedHeight);
+
+                            if (canvas == null)
+                            {
+                                throw new InvalidOperationException(
+                                    "SkiaSharp could not start a PDF page of this size."
+                                );
+                            }
+
                             canvas.Translate(0f, (float)(roundedHeight - height));
                             renderer.RenderPlot(
                                 canvas,
@@ -488,12 +531,24 @@ namespace OpenCAD2D.Wpf
 
             foreach (DisplayItem2 item in items)
             {
-                if (
-                    item.Handle == null
-                    || item is DisplayViewport2
-                    || item.IsNotPlotted
-                    || !item.Bounds.Intersects(page.Area)
-                )
+                if (item.Handle == null || item is DisplayViewport2 || item.IsNotPlotted || item.Bounds.IsEmpty)
+                {
+                    continue;
+                }
+
+                DisplayBox itemBox = item.Bounds;
+
+                if (item.BlockClip != null)
+                {
+                    if (!item.BlockClip.Meets(itemBox))
+                    {
+                        continue;
+                    }
+
+                    itemBox = Cut(itemBox, item.BlockClip.Bounds);
+                }
+
+                if (itemBox.IsEmpty || !itemBox.Intersects(page.Area))
                 {
                     continue;
                 }
@@ -504,7 +559,7 @@ namespace OpenCAD2D.Wpf
                     box = DisplayBox.Empty;
                 }
 
-                boxes[item.Handle] = box.Union(item.Bounds);
+                boxes[item.Handle] = box.Union(itemBox);
             }
 
             foreach (string handle in order)
@@ -567,7 +622,19 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                DisplayBox shown = Cut(PaperBox(item, toPaper), window);
+                if (item.BlockClip != null && !item.BlockClip.Meets(item.Bounds))
+                {
+                    continue;
+                }
+
+                DisplayBox paperBox = PaperBox(item, toPaper);
+
+                if (item.BlockClip != null)
+                {
+                    paperBox = Cut(paperBox, toPaper.Transform(item.BlockClip.Bounds));
+                }
+
+                DisplayBox shown = Cut(paperBox, window);
 
                 // Where the viewport is clipped, an object inside the box of the outline but outside the outline is not seen.
                 if (shown.IsEmpty || (outline != null && !outline.Meets(shown)))
@@ -626,12 +693,7 @@ namespace OpenCAD2D.Wpf
 
                     return box;
                 default:
-                    foreach (double[] corner in Corners(item.Bounds))
-                    {
-                        box = box.Add(toPaper.X(corner[0], corner[1]), toPaper.Y(corner[0], corner[1]));
-                    }
-
-                    return box;
+                    return toPaper.Transform(item.Bounds);
             }
         }
 
@@ -663,7 +725,7 @@ namespace OpenCAD2D.Wpf
             {
                 foreach (DxfHyperLink link in links)
                 {
-                    string name = link.Name.Trim();
+                    string name = link?.Name?.Trim() ?? string.Empty;
                     url = name.Length == 0 ? null : Address(name);
 
                     if (url != null)
@@ -677,19 +739,17 @@ namespace OpenCAD2D.Wpf
             return url;
         }
 
-        /// <summary>A link of the page over a box of the space, within the printable area; none where the box lies outside it.</summary>
+        /// <summary>A link of the page over a box of the space, within the plot area and printable area; none where the box lies outside either.</summary>
         private static void DrawLink(SKCanvas canvas, CadPlotPage page, DisplayBox box, string url)
         {
-            DisplayBox sheet = DisplayBox.Empty;
+            DisplayBox visible = Cut(box, page.Area);
 
-            foreach (double[] corner in Corners(box))
+            if (visible.IsEmpty)
             {
-                sheet = sheet.Add(
-                    page.DrawingToSheet.X(corner[0], corner[1]),
-                    page.DrawingToSheet.Y(corner[0], corner[1])
-                );
+                return;
             }
 
+            DisplayBox sheet = page.DrawingToSheet.Transform(visible);
             DisplayBox shown = Cut(sheet, page.Printable);
 
             if (shown.IsEmpty)
@@ -733,20 +793,10 @@ namespace OpenCAD2D.Wpf
             return box;
         }
 
-        /// <summary>The four corners of a box, as pairs of X and Y.</summary>
-        private static IEnumerable<double[]> Corners(DisplayBox box) =>
-            new[]
-            {
-                new[] { box.MinX, box.MinY },
-                new[] { box.MaxX, box.MinY },
-                new[] { box.MaxX, box.MaxY },
-                new[] { box.MinX, box.MaxY },
-            };
-
         /// <summary>A hyperlink's address as a PDF link takes it: a rooted file path as a file URI, anything else as it is.</summary>
         private static string Address(string name)
         {
-            if (name.IndexOf("://", StringComparison.Ordinal) < 0 && Path.IsPathRooted(name))
+            if (name.IndexOf("://", StringComparison.Ordinal) < 0 && CadSettingsFile.IsFullyQualifiedPath(name))
             {
                 try
                 {
@@ -761,8 +811,8 @@ namespace OpenCAD2D.Wpf
             return name;
         }
 
-        /// <summary>A size in points rounded to whole points, as SkiaSharp gives a page.</summary>
-        private static float Rounded(double points) => (float)Math.Floor(points + 0.5);
+        /// <summary>A size in points rounded to whole points of at least 1, as SkiaSharp gives a page.</summary>
+        private static float Rounded(double points) => (float)Math.Max(1.0, Math.Floor(points + 0.5));
 
         /// <summary>From the sheet's millimetres, Y upward, to a PDF page's points, Y downward from its top.</summary>
         internal static Affine2 SheetToPoints(CadPlotPage page) =>
@@ -822,57 +872,32 @@ namespace OpenCAD2D.Wpf
                     out int xref
                 )
                 || xref <= 0
-                || xref >= text.Length
-                || string.CompareOrdinal(text, xref, "xref", 0, 4) != 0
+                || xref >= startxref
             )
             {
                 return pdf;
             }
 
             // The entries of the table: each 20 bytes, an offset of 10 digits, a generation of 5, n or f.
-            var entries = new List<int>();
-            var offsets = new List<int>();
-            var objectAt = new Dictionary<int, int>();
-            int at = text.IndexOf('\n', xref) + 1;
+            var rawEntries = new List<CadPdfOutline.XrefEntry>();
 
-            while (at > 0 && at < startxref && string.CompareOrdinal(text, at, "trailer", 0, 7) != 0)
+            if (!CadPdfOutline.TryReadXref(text, xref, startxref, rawEntries))
             {
-                int lineEnd = text.IndexOf('\n', at);
-                string[] head = text.Substring(at, lineEnd - at).Trim().Split(' ');
+                return pdf;
+            }
 
-                if (
-                    head.Length != 2
-                    || !int.TryParse(head[0], NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-                    || !int.TryParse(head[1], NumberStyles.None, CultureInfo.InvariantCulture, out int count)
-                )
+            var entries = new List<int>(rawEntries.Count);
+            var offsets = new List<int>(rawEntries.Count);
+            var objectAt = new Dictionary<int, int>();
+
+            foreach (CadPdfOutline.XrefEntry entry in rawEntries)
+            {
+                entries.Add(entry.Line);
+                offsets.Add(entry.InUse ? entry.Offset : -1);
+
+                if (entry.InUse)
                 {
-                    return pdf;
-                }
-
-                at = lineEnd + 1;
-
-                for (int i = 0; i < count; i++, at += 20, number++)
-                {
-                    if (
-                        at + 20 > text.Length
-                        || !int.TryParse(
-                            text.Substring(at, 10),
-                            NumberStyles.None,
-                            CultureInfo.InvariantCulture,
-                            out int offset
-                        )
-                    )
-                    {
-                        return pdf;
-                    }
-
-                    entries.Add(at);
-                    offsets.Add(text[at + 17] == 'n' ? offset : -1);
-
-                    if (text[at + 17] == 'n')
-                    {
-                        objectAt[number] = offset;
-                    }
+                    objectAt[entry.Number] = entry.Offset;
                 }
             }
 
@@ -894,10 +919,16 @@ namespace OpenCAD2D.Wpf
 
             // The box in the dictionary of each page object, before a stream or the end of the object.
             var places = new List<BoxEdit>();
+            var seenPages = new HashSet<int>();
 
             for (int p = 0; p < pages.Count; p++)
             {
-                if (!objectAt.TryGetValue(pageObjects[p], out int offset) || offset <= 0 || offset >= xref)
+                if (
+                    !seenPages.Add(pageObjects[p])
+                    || !objectAt.TryGetValue(pageObjects[p], out int offset)
+                    || offset <= 0
+                    || offset >= xref
+                )
                 {
                     continue;
                 }
@@ -921,9 +952,16 @@ namespace OpenCAD2D.Wpf
                 }
 
                 int end = text.IndexOf("endobj", offset, StringComparison.Ordinal);
-                int stream = text.IndexOf("stream", offset, StringComparison.Ordinal);
-                end = stream >= 0 && (end < 0 || stream < end) ? stream : end;
-                int box = end < 0 ? -1 : text.IndexOf(was, offset, end - offset, StringComparison.Ordinal);
+
+                if (end < 0)
+                {
+                    continue;
+                }
+
+                string body = text.Substring(offset, end - offset);
+                int streamInBody = CadPdfOutline.FindStreamKeyword(body);
+                int searchEnd = streamInBody >= 0 ? offset + streamInBody : end;
+                int box = text.IndexOf(was, offset, searchEnd - offset, StringComparison.Ordinal);
 
                 if (box >= 0)
                 {
@@ -936,12 +974,23 @@ namespace OpenCAD2D.Wpf
                 return pdf;
             }
 
-            places.Sort((a, b) => a.Position.CompareTo(b.Position));
+            places.Sort(
+                (a, b) =>
+                {
+                    int c = a.Position.CompareTo(b.Position);
+                    return c != 0 ? c : string.CompareOrdinal(a.Was, b.Was);
+                }
+            );
             var built = new StringBuilder(text.Length + places.Count * 8);
             int from = 0;
 
             foreach (BoxEdit place in places)
             {
+                if (place.Position < from)
+                {
+                    return pdf;
+                }
+
                 built.Append(text, from, place.Position - from).Append(place.Now);
                 from = place.Position + place.Was.Length;
             }
