@@ -425,50 +425,119 @@ namespace OpenCAD2D
             return Math.Sqrt(qx * qx + qy * qy);
         }
 
+        /// <summary>Whether the segment from (ax, ay) to (bx, by) meets a box, including corners and collinear edges (Liang-Barsky).</summary>
         internal static bool SegmentTouchesBox(double ax, double ay, double bx, double by, DisplayBox box)
         {
-            if (box.Contains(ax, ay) || box.Contains(bx, by))
-            {
-                return true;
-            }
-
-            if (
-                (ax < box.MinX && bx < box.MinX)
-                || (ax > box.MaxX && bx > box.MaxX)
-                || (ay < box.MinY && by < box.MinY)
-                || (ay > box.MaxY && by > box.MaxY)
-            )
+            if (box.IsEmpty)
             {
                 return false;
             }
 
-            return Crosses(ax, ay, bx, by, box.MinX, box.MinY, box.MaxX, box.MinY)
-                || Crosses(ax, ay, bx, by, box.MaxX, box.MinY, box.MaxX, box.MaxY)
-                || Crosses(ax, ay, bx, by, box.MaxX, box.MaxY, box.MinX, box.MaxY)
-                || Crosses(ax, ay, bx, by, box.MinX, box.MaxY, box.MinX, box.MinY);
+            double t0 = 0.0;
+            double t1 = 1.0;
+            double dx = bx - ax;
+            double dy = by - ay;
+            return ClipAxis(-dx, ax - box.MinX, ref t0, ref t1)
+                && ClipAxis(dx, box.MaxX - ax, ref t0, ref t1)
+                && ClipAxis(-dy, ay - box.MinY, ref t0, ref t1)
+                && ClipAxis(dy, box.MaxY - ay, ref t0, ref t1);
         }
 
-        private static bool Crosses(
-            double ax,
-            double ay,
-            double bx,
-            double by,
-            double cx,
-            double cy,
-            double dx,
-            double dy
+        private static bool ClipAxis(double p, double q, ref double t0, ref double t1)
+        {
+            if (p == 0.0)
+            {
+                return q >= 0.0;
+            }
+
+            double t = q / p;
+
+            if (p < 0.0)
+            {
+                if (!(t <= t1))
+                {
+                    return false;
+                }
+
+                if (t > t0)
+                {
+                    t0 = t;
+                }
+            }
+            else
+            {
+                if (!(t >= t0))
+                {
+                    return false;
+                }
+
+                if (t < t1)
+                {
+                    t1 = t;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether a point lies inside a closed ring of x, y pairs by the even-odd ray-casting rule.</summary>
+        internal static bool PointInRing(double[] ring, double x, double y)
+        {
+            int n = ring.Length / 2;
+            bool inside = false;
+
+            for (int i = 0, j = n - 1; i < n; j = i++)
+            {
+                double xi = ring[2 * i];
+                double yi = ring[2 * i + 1];
+                double xj = ring[2 * j];
+                double yj = ring[2 * j + 1];
+
+                if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+                {
+                    inside = !inside;
+                }
+            }
+
+            return inside;
+        }
+
+        /// <summary>Computes the circular arc of a bulged 2D segment from (x0, y0) to (x1, y1); false when the chord has zero length.</summary>
+        internal static bool TryBulgeArc(
+            double x0,
+            double y0,
+            double x1,
+            double y1,
+            double bulge,
+            out double cx,
+            out double cy,
+            out double radius,
+            out double start,
+            out double sweep
         )
         {
-            double d1 = Cross(cx, cy, dx, dy, ax, ay);
-            double d2 = Cross(cx, cy, dx, dy, bx, by);
-            double d3 = Cross(ax, ay, bx, by, cx, cy);
-            double d4 = Cross(ax, ay, bx, by, dx, dy);
-            return ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
-                && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0));
-        }
+            double dx = x1 - x0;
+            double dy = y1 - y0;
+            double chord = Math.Sqrt(dx * dx + dy * dy);
 
-        private static double Cross(double ax, double ay, double bx, double by, double px, double py) =>
-            (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+            if (!(chord > 0.0))
+            {
+                cx = x0;
+                cy = y0;
+                radius = 0.0;
+                start = 0.0;
+                sweep = 0.0;
+                return false;
+            }
+
+            sweep = 4.0 * Math.Atan(bulge);
+            double h = chord / 2.0 / Math.Tan(sweep / 2.0);
+            cx = (x0 + x1) / 2.0 - dy / chord * h;
+            cy = (y0 + y1) / 2.0 + dx / chord * h;
+            radius = Math.Sqrt((x0 - cx) * (x0 - cx) + (y0 - cy) * (y0 - cy));
+            start = Math.Atan2(y0 - cy, x0 - cx);
+            return true;
+        }
     }
 
     /// <summary>A chain of straight segments, open or closed: a LINE, a polyline, a flattened spline or ellipse.</summary>
@@ -1169,19 +1238,9 @@ namespace OpenCAD2D
 
             foreach (double[] ring in _rings)
             {
-                int n = ring.Length / 2;
-
-                for (int i = 0, j = n - 1; i < n; j = i++)
+                if (PointInRing(ring, x, y))
                 {
-                    double xi = ring[2 * i];
-                    double yi = ring[2 * i + 1];
-                    double xj = ring[2 * j];
-                    double yj = ring[2 * j + 1];
-
-                    if (((yi > y) != (yj > y)) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
-                    {
-                        inside = !inside;
-                    }
+                    inside = !inside;
                 }
             }
 
@@ -1196,7 +1255,12 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (Contains(box.MinX, box.MinY) || Contains(box.MaxX, box.MaxY))
+            if (
+                Contains(box.MinX, box.MinY)
+                || Contains(box.MaxX, box.MinY)
+                || Contains(box.MaxX, box.MaxY)
+                || Contains(box.MinX, box.MaxY)
+            )
             {
                 return true;
             }
@@ -1645,9 +1709,9 @@ namespace OpenCAD2D
             {
                 DisplayBox box = part.Bounds;
 
-                if (box.Width >= 0.0 && box.Height >= 0.0)
+                if (!box.IsEmpty && box.Width >= 0.0 && box.Height >= 0.0)
                 {
-                    all = all.Add(box.MinX, box.MinY).Add(box.MaxX, box.MaxY);
+                    all = all.Union(box);
                     any = true;
                 }
             }

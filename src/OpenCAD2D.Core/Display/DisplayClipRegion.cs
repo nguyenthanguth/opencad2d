@@ -13,6 +13,7 @@ namespace OpenCAD2D
     public sealed class DisplayClipRegion
     {
         private readonly double[] _ring;
+        private readonly double[][] _rings;
         private readonly bool _isRect;
 
         // Shared clipped looks keyed by the unclipped shared look they derive from, so every item of one style, layer and
@@ -29,22 +30,34 @@ namespace OpenCAD2D
         {
             Outline = outline ?? throw new ArgumentNullException(nameof(outline));
             Parent = parent;
-            _ring = outline.Flatten(1.0);
+            IReadOnlyList<DisplayClip2> others = outline.Others;
+            _rings = new double[1 + others.Count][];
+            _rings[0] = outline.RegionRing();
+
+            for (int k = 0; k < others.Count; k++)
+            {
+                _rings[k + 1] = others[k].RegionRing();
+            }
+
+            _ring = _rings[0];
             double minX = double.MaxValue,
                 minY = double.MaxValue,
                 maxX = double.MinValue,
                 maxY = double.MinValue;
 
-            for (int i = 0; i + 1 < _ring.Length; i += 2)
+            foreach (double[] ring in _rings)
             {
-                minX = Math.Min(minX, _ring[i]);
-                maxX = Math.Max(maxX, _ring[i]);
-                minY = Math.Min(minY, _ring[i + 1]);
-                maxY = Math.Max(maxY, _ring[i + 1]);
+                for (int i = 0; i + 1 < ring.Length; i += 2)
+                {
+                    minX = Math.Min(minX, ring[i]);
+                    maxX = Math.Max(maxX, ring[i]);
+                    minY = Math.Min(minY, ring[i + 1]);
+                    maxY = Math.Max(maxY, ring[i + 1]);
+                }
             }
 
             var own = new DisplayBox(minX, minY, maxX, maxY);
-            _isRect = IsAxisAlignedRectangle(_ring, own);
+            _isRect = _rings.Length == 1 && IsAxisAlignedRectangle(_ring, own);
 
             if (parent != null)
             {
@@ -115,16 +128,6 @@ namespace OpenCAD2D
                 return true;
             }
 
-            int n = _ring.Length / 2;
-
-            for (int i = 0; i < n; i++)
-            {
-                if (box.Contains(_ring[2 * i], _ring[2 * i + 1]))
-                {
-                    return true;
-                }
-            }
-
             if (
                 Outline.Contains(box.MinX, box.MinY)
                 || Outline.Contains(box.MaxX, box.MinY)
@@ -135,65 +138,28 @@ namespace OpenCAD2D
                 return true;
             }
 
-            for (int i = 0, j = n - 1; i < n; j = i++)
+            foreach (double[] ring in _rings)
             {
-                if (SegmentMeets(box, _ring[2 * j], _ring[2 * j + 1], _ring[2 * i], _ring[2 * i + 1]))
+                int n = ring.Length / 2;
+
+                for (int i = 0; i < n; i++)
                 {
-                    return true;
+                    if (box.Contains(ring[2 * i], ring[2 * i + 1]))
+                    {
+                        return true;
+                    }
+                }
+
+                for (int i = 0, j = n - 1; i < n; j = i++)
+                {
+                    if (DisplayItem2.SegmentTouchesBox(ring[2 * j], ring[2 * j + 1], ring[2 * i], ring[2 * i + 1], box))
+                    {
+                        return true;
+                    }
                 }
             }
 
             return false;
-        }
-
-        /// <summary>Whether the segment from one point to another passes through a box (Liang and Barsky).</summary>
-        private static bool SegmentMeets(DisplayBox box, double x0, double y0, double x1, double y1)
-        {
-            double t0 = 0.0;
-            double t1 = 1.0;
-            double dx = x1 - x0;
-            double dy = y1 - y0;
-            return ClipAxis(-dx, x0 - box.MinX, ref t0, ref t1)
-                && ClipAxis(dx, box.MaxX - x0, ref t0, ref t1)
-                && ClipAxis(-dy, y0 - box.MinY, ref t0, ref t1)
-                && ClipAxis(dy, box.MaxY - y0, ref t0, ref t1);
-        }
-
-        private static bool ClipAxis(double p, double q, ref double t0, ref double t1)
-        {
-            if (p == 0.0)
-            {
-                return q >= 0.0;
-            }
-
-            double t = q / p;
-
-            if (p < 0.0)
-            {
-                if (t > t1)
-                {
-                    return false;
-                }
-
-                if (t > t0)
-                {
-                    t0 = t;
-                }
-            }
-            else
-            {
-                if (t < t0)
-                {
-                    return false;
-                }
-
-                if (t < t1)
-                {
-                    t1 = t;
-                }
-            }
-
-            return true;
         }
 
         /// <summary>Whether a flattened ring is the exact four-corner boundary of its axis-aligned box.</summary>
@@ -261,20 +227,7 @@ namespace OpenCAD2D
         /// <param name="dx">How far along X.</param>
         /// <param name="dy">How far along Y.</param>
         /// <returns>The moved region.</returns>
-        public DisplayClipRegion Moved(double dx, double dy)
-        {
-            int n = Outline.Count;
-            var xy = new double[2 * n];
-            var bulges = new double[n];
-
-            for (int i = 0; i < n; i++)
-            {
-                xy[2 * i] = Outline.X(i) + dx;
-                xy[2 * i + 1] = Outline.Y(i) + dy;
-                bulges[i] = Outline.Bulge(i);
-            }
-
-            return new DisplayClipRegion(new DisplayClip2(xy, bulges), Parent?.Moved(dx, dy));
-        }
+        public DisplayClipRegion Moved(double dx, double dy) =>
+            new DisplayClipRegion(Outline.Transformed(new Affine2(1.0, 0.0, 0.0, 1.0, dx, dy)), Parent?.Moved(dx, dy));
     }
 }

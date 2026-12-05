@@ -571,13 +571,13 @@ namespace OpenCAD2D
             {
                 case DxfCircle circle:
                     curve = circle;
-                    return CircleCuts(slab, circle.Center, circle.Normal, circle.Radius, 0.0, 2.0 * Math.PI);
+                    return CircleCuts(slab, circle.Center, circle.Normal, circle.Radius, 0.0, 2.0 * Math.PI, true);
                 case DxfArc arc:
                     curve = arc;
-                    return CircleCuts(slab, arc.Center, arc.Normal, arc.Radius, arc.StartParam, arc.EndParam);
+                    return CircleCuts(slab, arc.Center, arc.Normal, arc.Radius, arc.StartParam, arc.EndParam, false);
                 case DxfPolyline polyline:
                     curve = polyline;
-                    return PolylineCuts(slab, polyline);
+                    return ChainCuts(slab, polyline.DrawnChain(), polyline.Closed);
                 case DxfEllipse ellipse:
                     curve = ellipse;
                     return EllipseCuts(slab, ellipse);
@@ -610,7 +610,11 @@ namespace OpenCAD2D
 
             if (Math.Abs(rise) <= tolerance)
             {
-                into.Add(line);
+                if (IsInsideSlab(slab, 0.5 * (ha + hb), tolerance))
+                {
+                    into.Add(line);
+                }
+
                 return;
             }
 
@@ -677,12 +681,21 @@ namespace OpenCAD2D
             else
             {
                 cuts.Sort();
-                pieces = curve.GetSplitCurves(cuts);
+                var unique = new List<double>(cuts.Count);
+
+                foreach (double cut in cuts)
+                {
+                    if (unique.Count == 0 || cut - unique[unique.Count - 1] > 1E-9)
+                    {
+                        unique.Add(cut);
+                    }
+                }
+
+                pieces = curve.GetSplitCurves(unique);
 
                 if (pieces.Count < 2)
                 {
-                    into.Add(curve);
-                    return;
+                    pieces = new[] { curve };
                 }
             }
 
@@ -692,37 +705,78 @@ namespace OpenCAD2D
             for (int i = 0; i < pieces.Count; i++)
             {
                 DxfCurve piece = pieces[i];
-                GeoPoint3 middle = piece.GetPointAtParameter(0.5 * (piece.StartParam + piece.EndParam));
-                double h = slab.HeightAt(middle.X, middle.Y, middle.Z);
+                double start = piece.StartParam;
+                double end = piece.EndParam;
+                double h = HeightOf(slab, piece.GetPointAtParameter(0.5 * (start + end)));
 
+                if (!IsInsideSlab(slab, h, tolerance))
+                {
+                    continue;
+                }
+
+                // An unsplit curve that merely touched a plane at one point (which might fall on the midpoint)
+                // is only kept when the rest of the curve also lies between the planes.
                 if (
-                    (!slab.Front.HasValue || h <= slab.Front.Value + tolerance)
-                    && (!slab.Back.HasValue || h >= slab.Back.Value - tolerance)
+                    pieces.Count == 1
+                    && cuts.Count > 0
+                    && (
+                        !IsInsideSlab(
+                            slab,
+                            HeightOf(slab, piece.GetPointAtParameter(start + 0.25 * (end - start))),
+                            tolerance
+                        )
+                        || !IsInsideSlab(
+                            slab,
+                            HeightOf(slab, piece.GetPointAtParameter(start + 0.75 * (end - start))),
+                            tolerance
+                        )
+                    )
                 )
                 {
-                    if (i == wrap && TrySplitAtSeam(curve, piece, into))
-                    {
-                        continue;
-                    }
-
-                    if (!ReferenceEquals(piece, curve))
-                    {
-                        RememberCut(piece, curve);
-                    }
-
-                    into.Add(piece);
+                    continue;
                 }
+
+                if (i == wrap && TrySplitAtSeam(curve, piece, into))
+                {
+                    continue;
+                }
+
+                if (!ReferenceEquals(piece, curve))
+                {
+                    RememberCut(piece, curve);
+                }
+
+                into.Add(piece);
             }
         }
+
+        private static bool IsInsideSlab(DxfSpatialFilter.Slab slab, double h, double tolerance) =>
+            (!slab.Front.HasValue || h <= slab.Front.Value + tolerance)
+            && (!slab.Back.HasValue || h >= slab.Back.Value - tolerance);
 
         /// <summary>
         /// The piece of a closed curve cut at the planes that runs on round the place its parameter starts: the last, which
         /// <c>GetSplitCurves</c> takes from the last cut round to the first. -1 for any other curve, and where a cut stands at the
         /// start, so that no piece runs past it.
         /// </summary>
+        private static bool IsClosed(DxfCurve curve)
+        {
+            switch (curve)
+            {
+                case DxfPolyline polyline:
+                    return polyline.Closed;
+                case DxfPolyline2d heavy:
+                    return heavy.Closed;
+                case DxfPolyline3d space:
+                    return space.Closed;
+                default:
+                    return curve.Closed;
+            }
+        }
+
         private static int WrapIndex(DxfCurve curve, IReadOnlyList<DxfCurve> pieces)
         {
-            if (pieces.Count < 2 || !curve.Closed)
+            if (pieces.Count < 2 || !IsClosed(curve))
             {
                 return -1;
             }
@@ -782,7 +836,8 @@ namespace OpenCAD2D
             GeoVector3 normal,
             double radius,
             double from,
-            double to
+            double to,
+            bool closed
         )
         {
             var circle = new DxfCircle(centre, normal, radius);
@@ -790,7 +845,7 @@ namespace OpenCAD2D
             double h90 = HeightOf(slab, circle.GetPointAtParameter(0.5 * Math.PI));
             double h180 = HeightOf(slab, circle.GetPointAtParameter(Math.PI));
             var cuts = new List<double>();
-            AddWaveCuts(slab, h0, h90, h180, from, to, cuts);
+            AddWaveCuts(slab, h0, h90, h180, from, to, closed, cuts);
             return cuts;
         }
 
@@ -802,6 +857,7 @@ namespace OpenCAD2D
             double h180,
             double from,
             double to,
+            bool closed,
             List<double> cuts
         )
         {
@@ -816,6 +872,7 @@ namespace OpenCAD2D
             }
 
             double phase = Math.Atan2(b, a);
+            double twoPi = 2.0 * Math.PI;
 
             foreach (double plane in Planes(slab))
             {
@@ -828,11 +885,35 @@ namespace OpenCAD2D
 
                 double spread = Math.Acos(k);
 
+                if (closed)
+                {
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        double offset = (phase + side * spread - from) % twoPi;
+
+                        if (offset < 0.0)
+                        {
+                            offset += twoPi;
+                        }
+
+                        double angle = from + offset;
+
+                        if (to - angle <= 1E-12)
+                        {
+                            angle = from;
+                        }
+
+                        cuts.Add(angle);
+                    }
+
+                    continue;
+                }
+
                 for (int side = -1; side <= 1; side += 2)
                 {
                     for (int turn = -2; turn <= 2; turn++)
                     {
-                        double angle = phase + side * spread + turn * 2.0 * Math.PI;
+                        double angle = phase + side * spread + turn * twoPi;
 
                         if (angle > from && angle < to)
                         {
@@ -841,85 +922,6 @@ namespace OpenCAD2D
                     }
                 }
             }
-        }
-
-        /// <summary>
-        /// The parameters at which a polyline meets the planes: on a line segment where the height passes a plane between its
-        /// ends, on an arc segment where its wave does (a fraction of the segment from its first vertex, as the parameter of a
-        /// polyline runs), and at each vertex that lies on a plane, so that a piece of it is wholly on one side.
-        /// </summary>
-        private static List<double> PolylineCuts(DxfSpatialFilter.Slab slab, DxfPolyline polyline)
-        {
-            var cuts = new List<double>();
-            int count = polyline.NumberOfVertices;
-
-            if (count < 2)
-            {
-                return cuts;
-            }
-
-            double tolerance = Tolerance.Default.EqualPoint;
-            bool closed = polyline.Closed;
-            int segments = closed ? count : count - 1;
-            var heights = new double[count];
-
-            for (int i = 0; i < count; i++)
-            {
-                heights[i] = HeightOf(slab, polyline.GetPoint3dAt(i));
-            }
-
-            foreach (double plane in Planes(slab))
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    // A vertex on the plane is a place to cut at; the ends of an open polyline cut nothing.
-                    if (Math.Abs(heights[i] - plane) <= tolerance && (closed || (i > 0 && i < count - 1)))
-                    {
-                        cuts.Add(i);
-                    }
-                }
-            }
-
-            for (int i = 0; i < segments; i++)
-            {
-                DxfSegmentType type = polyline.GetSegmentType(i);
-                double ha = heights[i];
-                double hb = heights[(i + 1) % count];
-
-                if (type == DxfSegmentType.Line)
-                {
-                    foreach (double plane in Planes(slab))
-                    {
-                        if (
-                            (ha < plane - tolerance && hb > plane + tolerance)
-                            || (ha > plane + tolerance && hb < plane - tolerance)
-                        )
-                        {
-                            cuts.Add(i + (plane - ha) / (hb - ha));
-                        }
-                    }
-                }
-                else if (type == DxfSegmentType.Arc)
-                {
-                    GeoArc3 arc = polyline.GetArcSegmentAt(i);
-                    GeoPoint3 first = polyline.GetPoint3dAt(i);
-                    bool reversed = arc.StartPoint.DistanceTo(first) > arc.EndPoint.DistanceTo(first);
-                    double sweep = arc.SweptAngle;
-                    double h0 = HeightOf(slab, arc.GetPointAtAngle(arc.StartAngle));
-                    double h90 = HeightOf(slab, arc.GetPointAtAngle(arc.StartAngle + 0.5 * Math.PI));
-                    double h180 = HeightOf(slab, arc.GetPointAtAngle(arc.StartAngle + Math.PI));
-                    var angles = new List<double>();
-                    AddWaveCuts(slab, h0, h90, h180, Math.Min(0.0, sweep), Math.Max(0.0, sweep), angles);
-
-                    foreach (double angle in angles)
-                    {
-                        double fraction = angle / sweep;
-                        cuts.Add(i + (reversed ? 1.0 - fraction : fraction));
-                    }
-                }
-            }
-
-            return cuts;
         }
 
         /// <summary>
@@ -934,7 +936,7 @@ namespace OpenCAD2D
             double h90 = HeightOf(slab, centre.Add(ellipse.MinorAxis));
             double h180 = HeightOf(slab, centre.Subtract(major));
             var cuts = new List<double>();
-            AddWaveCuts(slab, h0, h90, h180, ellipse.StartParam, ellipse.EndParam, cuts);
+            AddWaveCuts(slab, h0, h90, h180, ellipse.StartParam, ellipse.EndParam, ellipse.Closed, cuts);
             return cuts;
         }
 
@@ -1065,6 +1067,7 @@ namespace OpenCAD2D
                     HeightOf(slab, centre.Subtract(u)),
                     Math.Min(0.0, sweep),
                     Math.Max(0.0, sweep),
+                    false,
                     angles
                 );
 
@@ -1108,6 +1111,11 @@ namespace OpenCAD2D
 
         private static void RememberCut(DxfEntity piece, DxfEntity parent)
         {
+            if (ReferenceEquals(piece, parent))
+            {
+                return;
+            }
+
             s_cutParents.GetValue(piece, key => parent);
             System.Threading.Volatile.Write(ref s_anyCut, 1);
         }

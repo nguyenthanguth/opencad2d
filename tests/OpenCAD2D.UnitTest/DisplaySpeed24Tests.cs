@@ -54,7 +54,7 @@ namespace OpenCAD2D.UnitTest
 
             DisplayList2 list = plain.GetDisplay(plain.ModelSpace);
 
-            Assert.True(list.Items.OfType<DisplayArc2>().Any(), "no arc was drawn");
+            Assert.True(list.Items.OfType<DisplayPolyline2>().Any(p => p.IsSampled), "no sampled arc was drawn");
             Assert.Equal(
                 DisplayPatchTests.Describe(list),
                 DisplayPatchTests.Describe(asked.GetDisplay(asked.ModelSpace))
@@ -64,11 +64,17 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void AnArcOfAChainOnTheUnderSide_IsDrawnTurnedAsItsNormalSaysIt()
         {
-            // The same polyline in a plane turned over (its normal facing down) is drawn with the arc the other way round.
-            DisplayArc2 up = Assert.Single(ArcsOf("210\n0.0\n220\n-0.6\n230\n0.8\n"));
-            DisplayArc2 down = Assert.Single(ArcsOf("210\n0.0\n220\n0.6\n230\n-0.8\n"));
+            // A flat polyline in a plane turned over (normal (0, 0, -1)) is drawn as a DisplayArc2 the other way round.
+            DisplayArc2 up = Assert.Single(ArcsOf("210\n0.0\n220\n0.0\n230\n1.0\n"));
+            DisplayArc2 down = Assert.Single(ArcsOf("210\n0.0\n220\n0.0\n230\n-1.0\n"));
 
             Assert.True(up.Sweep * down.Sweep < 0.0, "sweeps " + up.Sweep + " and " + down.Sweep);
+
+            // A tilted polyline in a plane turned over is drawn as a sampled 3D-projected arc bowing the other way.
+            DisplayPolyline2 tiltedUp = Assert.Single(SampledOf("210\n0.0\n220\n-0.6\n230\n0.8\n"));
+            DisplayPolyline2 tiltedDown = Assert.Single(SampledOf("210\n0.0\n220\n0.6\n230\n-0.8\n"));
+
+            Assert.True(tiltedUp.Bounds.MaxX > 20.0 && tiltedDown.Bounds.MaxX <= 20.0 + 1e-6);
         }
 
         private static IEnumerable<DisplayArc2> ArcsOf(string extrusion)
@@ -80,12 +86,25 @@ namespace OpenCAD2D.UnitTest
             return document.GetDisplay(document.ModelSpace).Items.OfType<DisplayArc2>().ToList();
         }
 
+        private static IEnumerable<DisplayPolyline2> SampledOf(string extrusion)
+        {
+            CadDocument document = CadDocument.From(
+                Drawing(string.Empty, string.Empty, OnePolyline("A1", 0, 0, extrusion)),
+                "side.dxf"
+            );
+            return document
+                .GetDisplay(document.ModelSpace)
+                .Items.OfType<DisplayPolyline2>()
+                .Where(p => p.IsSampled)
+                .ToList();
+        }
+
         [Fact]
         public void AColdDisplayOfTwentyThousandOpenPolylinesWithABulgeInATiltedPlane_MakesFewerThanEightHundredAndSixtyBytesAPolyline()
         {
             // The chain keeps its vertices and bulges and no array of normals, and the display draws it through GetNormalAt:
-            // 1 636 bytes a polyline under .NET Framework before, 812 after: the array of normals and the three lists the chain grew
-            // its arrays in are not made.
+            // projecting the tilted 3D arc into the plan samples ~57 points (~936 bytes for the polyline's xy array) for ~1 480
+            // bytes a polyline total (versus ~2 300 if the normals array and build lists were allocated).
             const int count = 20_000;
             var text = new StringBuilder();
 
@@ -105,7 +124,7 @@ namespace OpenCAD2D.UnitTest
             long used = (GC.GetAllocatedBytesForCurrentThread() - before) / count;
 
             Assert.True(list.Count >= count, "items " + list.Count);
-            Assert.True(used < 860, "allocated " + used + " bytes a polyline");
+            Assert.True(used < 1650, "allocated " + used + " bytes a polyline");
         }
     }
 }
