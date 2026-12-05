@@ -1128,6 +1128,58 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Invalid clipping boundary.", session.History);
             Assert.Equal(3, ((DxfPdfUnderlay)document.FindEntity(unlocked.Handle)).GetClipBoundary().Count);
         }
+
+        [Fact]
+        public void PdfClipSelectPolyline_MissPickWritesNothingSelectedAndReprompts_AndEnterEndsSilently()
+        {
+            CadDocument document = Host();
+            string pdf = LayeredPdf();
+            CadCommandSession session = Session(document);
+            Run(session, "-PDFATTACH", pdf, "1", "0,0", "1", "0");
+            DxfPdfUnderlay underlay = Assert.Single(All<DxfPdfUnderlay>(document.ModelSpace));
+
+            var line = new DxfLine(new GeoPoint3(0.0, 5.0, 0.0), new GeoPoint3(2.0, 5.0, 0.0));
+            var triangle = new DxfPolyline { Closed = true };
+            triangle.AddVertexAt(0, new GeoPoint2(0.1, 0.1), 0.0, 0.0, 0.0);
+            triangle.AddVertexAt(1, new GeoPoint2(0.9, 0.1), 0.0, 0.0, 0.0);
+            triangle.AddVertexAt(2, new GeoPoint2(0.5, 0.9), 0.0, 0.0, 0.0);
+            document.ApplyEdit("Add entities", null, s =>
+            {
+                s.Append(document.ModelSpace, line);
+                s.Append(document.ModelSpace, triangle);
+            });
+
+            // Enter at Select polyline: ends the command silently (AutoCAD 2021).
+            int historyBeforeEnter = session.History.Count;
+            Run(session, "PDFCLIP", new[] { underlay.Handle }, "New", "Select polyline", Enter);
+            Assert.False(session.IsRunning);
+            Assert.False(All<DxfPdfUnderlay>(document.ModelSpace).Single().HasClipBoundary);
+            List<string> enterLines = session.History.Skip(historyBeforeEnter).ToList();
+            Assert.DoesNotContain("Nothing Selected.", enterLines);
+            Assert.DoesNotContain("Nothing selected.", enterLines);
+            Assert.DoesNotContain("Selected object is not a polyline.", enterLines);
+
+            // Miss pick ("99,99"), invalid text ("foo"), and non-polyline (line) each write AutoCAD 2021's message and ask again; valid triangle succeeds.
+            int historyBeforeMiss = session.History.Count;
+            Run(
+                session,
+                "PDFCLIP",
+                new[] { underlay.Handle },
+                "New",
+                "Select polyline",
+                "99,99",
+                "foo",
+                new[] { line.Handle },
+                new[] { triangle.Handle }
+            );
+            Assert.False(session.IsRunning);
+            List<string> missLines = session.History.Skip(historyBeforeMiss).ToList();
+            Assert.Contains("Nothing Selected.", missLines);
+            Assert.Contains("*Invalid selection*", missLines);
+            Assert.Contains("Last", missLines);
+            Assert.Contains("Selected object is not a polyline.", missLines);
+            Assert.Equal(3, All<DxfPdfUnderlay>(document.ModelSpace).Single().GetClipBoundary().Count);
+        }
     }
 
     /// <summary>Timing regression tests for PDF reading bounds.</summary>
