@@ -431,6 +431,7 @@ namespace OpenCAD2D.Wpf
                 "status bar customization changed"
             );
             SyncStatusBarVisibility();
+            Raise(nameof(Settings));
         }
 
         /// <summary>Applies Customization and auto-hide visibility to every status toggle and icon control.</summary>

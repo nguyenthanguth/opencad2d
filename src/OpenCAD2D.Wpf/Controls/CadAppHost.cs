@@ -907,6 +907,15 @@ namespace OpenCAD2D.Wpf
                 "settings.json"
             );
 
+        /// <summary>Applies the <c>--toggle</c> names from screenshot mode to <paramref name="model"/>.</summary>
+        internal static void ApplyScreenshotToggles(MainViewModel model, ICollection<string> toggles)
+        {
+            foreach (StatusToggleViewModel toggle in model.Toggles.Where(t => toggles.Contains(t.Name)))
+            {
+                model.SetToggle(toggle, !toggle.IsOn);
+            }
+        }
+
         /// <summary>Draws the window with a drawing open into a PNG, with no window shown.</summary>
         private int Screenshot(string[] args)
         {
@@ -1066,14 +1075,7 @@ namespace OpenCAD2D.Wpf
                 return 2;
             }
 
-            foreach (
-                StatusToggleViewModel toggle in model
-                    .Toggles.Concat(new[] { model.DynamicInput })
-                    .Where(t => toggles.Contains(t.Name))
-            )
-            {
-                model.SetToggle(toggle, !toggle.IsOn);
-            }
+            ApplyScreenshotToggles(model, toggles);
 
             if (file != null && !model.Open(file))
             {

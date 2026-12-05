@@ -40,20 +40,24 @@ namespace OpenCAD2D.Wpf.UnitTest
                             {
                                 "GRID",
                                 "SNAP",
+                                "DYN",
                                 "ORTHO",
                                 "POLAR",
                                 "ISODRAFT",
                                 "OTRACK",
                                 "OSNAP",
-                                "DYN",
                                 "LWT",
-                                "QP",
                                 "SC",
+                                "QP",
                             },
                             model.Toggles.Select(t => t.Name)
                         );
 
                         Assert.True(model.Toggles.Single(t => t.Name == "ISODRAFT").HasArrow);
+                        Assert.Equal(
+                            "Isometric drafting (SNAPSTYL)",
+                            model.Toggles.Single(t => t.Name == "ISODRAFT").ToolTip
+                        );
                         Assert.True(model.Toggles.Single(t => t.Name == "LWT").IsShown);
                         Assert.False(model.Toggles.Single(t => t.Name == "QP").IsShown);
                         Assert.False(model.Toggles.Single(t => t.Name == "SC").IsShown);
@@ -306,6 +310,39 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Assert.True(model.IsIsolateStatusShown);
                         Assert.True(model.Toggles.Single(t => t.Name == "LWT").IsShown);
 
+                        // Intermediate width measured from the 1400 layout: only Clean Screen and AutoScale hide,
+                        // leaving Annotation Visibility, Isolate Objects and LWT visible.
+                        var statusBarGrid = (FrameworkElement)workspace.FindName("StatusBarGrid");
+                        var statusControls = (FrameworkElement)workspace.FindName("StatusControls");
+                        var statusMessages = (FrameworkElement)workspace.FindName("StatusMessages");
+                        var cleanScreen = (FrameworkElement)workspace.FindName("CleanScreenButton");
+                        var autoScale = (FrameworkElement)workspace.FindName("AutoScaleButton");
+                        double barPadding = 1400.0 - statusBarGrid.ActualWidth;
+                        double twoHiddenWidth =
+                            barPadding
+                            + workspace.LeastStatusTabsWidth()
+                            + statusMessages.DesiredSize.Width
+                            + statusControls.DesiredSize.Width
+                            - cleanScreen.DesiredSize.Width
+                            - (autoScale.DesiredSize.Width * 0.5);
+
+                        Layout(workspace, twoHiddenWidth, 720);
+                        Assert.False(model.IsCleanScreenStatusShown);
+                        Assert.False(model.IsAutoScaleStatusShown);
+                        Assert.True(model.IsAnnotationVisibilityStatusShown);
+                        Assert.True(model.IsIsolateStatusShown);
+                        Assert.True(model.Toggles.Single(t => t.Name == "LWT").IsShown);
+
+                        IReadOnlyList<CadMenuItemViewModel> partialMenu = model.StatusBarCustomizationMenu();
+                        Assert.Equal("no room", partialMenu.Single(i => i.Header == "Clean Screen").Shortcut);
+                        Assert.Equal("no room", partialMenu.Single(i => i.Header == "AutoScale").Shortcut);
+                        Assert.Equal(
+                            string.Empty,
+                            partialMenu.Single(i => i.Header == "Annotation Visibility").Shortcut
+                        );
+                        Assert.Equal(string.Empty, partialMenu.Single(i => i.Header == "Isolate Objects").Shortcut);
+                        Assert.Equal(string.Empty, partialMenu.Single(i => i.Header == "LineWeight").Shortcut);
+
                         // Very narrow bar: hides Clean Screen, AutoScale, Annotation Visibility, Isolate Objects, LWT
                         // in D-D13 order, marks them "no room", and keeps every drafting toggle visible.
                         Layout(workspace, 700, 720);
@@ -380,6 +417,174 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal("Selection Cycling Settings\u2026", Assert.Single(scMenu).Header);
                     scMenu[0].Command.Execute(null);
                     Assert.Equal("Selection Cycling", requestedTab);
+                }
+            });
+        }
+
+        [Fact]
+        public void ScreenshotToggleDyn_FlipsDynamicInputOnce_AndSystemVariablesFollowsEachToggleOnce()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    model.OpenDocument(
+                        CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(folder.FullPath, "a.dxf"))
+                    );
+
+                    bool start = model.DynamicInput.IsOn;
+                    int dynFlips = 0;
+                    model.DynamicInput.PropertyChanged += (_, e) =>
+                    {
+                        if (e.PropertyName == nameof(StatusToggleViewModel.IsOn))
+                        {
+                            dynFlips++;
+                        }
+                    };
+
+                    CadAppHost.ApplyScreenshotToggles(model, new[] { "DYN" });
+                    Assert.Equal(!start, model.DynamicInput.IsOn);
+                    Assert.Equal(1, dynFlips);
+
+                    using (var sysvars = new SystemVariablesViewModel(model))
+                    {
+                        Assert.Equal(1, sysvars.FollowedToggles.Count(t => ReferenceEquals(t, model.DynamicInput)));
+                        Assert.Equal(model.Toggles.Count, sysvars.FollowedToggles.Count);
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void StatusBarOverflowFit_RerunsWhenLayoutTabsChangeAtFixedWidth()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    model.OpenDocument(
+                        CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(folder.FullPath, "a.dxf"))
+                    );
+                    var workspace = new CadWorkspace { DataContext = model };
+
+                    try
+                    {
+                        Layout(workspace, 1400, 720);
+                        var statusBarGrid = (FrameworkElement)workspace.FindName("StatusBarGrid");
+                        var statusControls = (FrameworkElement)workspace.FindName("StatusControls");
+                        var statusMessages = (FrameworkElement)workspace.FindName("StatusMessages");
+                        double barPadding = 1400.0 - statusBarGrid.ActualWidth;
+
+                        // Pick a fixed width with ~10 DIP spare on Model + Layout1 so adding a layout (which adds the
+                        // 26 DIP overflow button) makes the bar too tight without any window resize.
+                        double fixedWidth =
+                            barPadding
+                            + workspace.LeastStatusTabsWidth()
+                            + statusMessages.DesiredSize.Width
+                            + statusControls.DesiredSize.Width
+                            + 10.0;
+                        Layout(workspace, fixedWidth, 720);
+                        Assert.True(model.IsCleanScreenStatusShown);
+
+                        model.Execute("LAYOUT");
+                        model.Execute("New");
+                        model.Execute("VeryLongLayoutTabNameForNarrowBar");
+                        workspace.UpdateLayout();
+                        Assert.False(model.IsCleanScreenStatusShown);
+                        Assert.True(model.IsStatusBarItemAutoHidden("Clean Screen"));
+
+                        // Switch to Layout1 (paper space, no viewport), measure a tight width where Layout1 fits,
+                        // then switch active tab to the long-named layout (still paper space, HasStatusScale unchanged).
+                        model.SelectSpaceCommand.Execute(model.SpaceTabs.Single(t => t.Name == "Layout1"));
+                        Layout(workspace, 1400, 720);
+                        double paperFixedWidth =
+                            barPadding
+                            + workspace.LeastStatusTabsWidth()
+                            + statusMessages.DesiredSize.Width
+                            + statusControls.DesiredSize.Width
+                            + 10.0;
+                        Layout(workspace, paperFixedWidth, 720);
+                        Assert.True(model.IsCleanScreenStatusShown);
+
+                        model.SelectSpaceCommand.Execute(
+                            model.SpaceTabs.Single(t => t.Name == "VeryLongLayoutTabNameForNarrowBar")
+                        );
+                        workspace.UpdateLayout();
+                        Assert.False(model.IsCleanScreenStatusShown);
+                        Assert.True(model.IsStatusBarItemAutoHidden("Clean Screen"));
+
+                        // Switching back to short Layout1 restores Clean Screen; renaming Layout1 to a long name
+                        // at the same fixed width hides Clean Screen again.
+                        model.SelectSpaceCommand.Execute(model.SpaceTabs.Single(t => t.Name == "Layout1"));
+                        workspace.UpdateLayout();
+                        Assert.True(model.IsCleanScreenStatusShown);
+
+                        model.Execute("LAYOUT");
+                        model.Execute("Rename");
+                        model.Execute("Layout1");
+                        model.Execute("RenamedVeryLongLayoutNameForBar");
+                        workspace.UpdateLayout();
+                        Assert.False(model.IsCleanScreenStatusShown);
+                        Assert.True(model.IsStatusBarItemAutoHidden("Clean Screen"));
+                    }
+                    finally
+                    {
+                        workspace.DrawingCanvas.Dispose();
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void StatusBarOverflowFit_RerunsAfterLayoutWhenCustomizationTickShowsHiddenToggles()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    model.OpenDocument(
+                        CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(folder.FullPath, "a.dxf"))
+                    );
+                    var workspace = new CadWorkspace { DataContext = model };
+
+                    try
+                    {
+                        Layout(workspace, 1400, 720);
+                        var statusBarGrid = (FrameworkElement)workspace.FindName("StatusBarGrid");
+                        var statusControls = (FrameworkElement)workspace.FindName("StatusControls");
+                        var statusMessages = (FrameworkElement)workspace.FindName("StatusMessages");
+                        double barPadding = 1400.0 - statusBarGrid.ActualWidth;
+
+                        // Fixed width with ~10 DIP spare while QP and SC are hidden by default.
+                        double fixedWidth =
+                            barPadding
+                            + workspace.LeastStatusTabsWidth()
+                            + statusMessages.DesiredSize.Width
+                            + statusControls.DesiredSize.Width
+                            + 10.0;
+                        Layout(workspace, fixedWidth, 720);
+                        Assert.True(model.IsCleanScreenStatusShown);
+
+                        // Tick Quick Properties and Selection Cycling in Customization; after layout measures their new
+                        // buttons at the same fixed width, narrow-bar hiding must hide Clean Screen.
+                        ContextMenu menu = workspace.BuildStatusCustomizationMenu();
+                        List<MenuItem> items = menu.Items.OfType<MenuItem>().ToList();
+                        items.Single(i => (string)i.Header == "Quick Properties").Command.Execute(null);
+                        items.Single(i => (string)i.Header == "Selection Cycling").Command.Execute(null);
+                        workspace.UpdateLayout();
+
+                        Assert.False(model.IsCleanScreenStatusShown);
+                        Assert.True(model.IsStatusBarItemAutoHidden("Clean Screen"));
+                    }
+                    finally
+                    {
+                        workspace.DrawingCanvas.Dispose();
+                    }
                 }
             });
         }

@@ -143,22 +143,23 @@ namespace OpenCAD2D.Wpf
                 PolarAngle = Math.PI / 2.0,
             };
             // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 439 here, the
-            // snaps the presenter ticks: AutoCAD's own is 4133). D3 adds ISODRAFT (after POLAR), DYN, LWT, and hidden-by-default QP and SC.
+            // snaps the presenter ticks: AutoCAD's own is 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
+            // GRID, SNAP, DYN, ORTHO, POLAR, ISODRAFT, OTRACK, OSNAP, LWT, and hidden-by-default SC and QP.
             DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
             DynamicInput.PropertyChanged += OnDynamicInputChanged;
             Toggles = new ObservableCollection<StatusToggleViewModel>
             {
                 new StatusToggleViewModel("GRID", false),
                 new StatusToggleViewModel("SNAP", false),
+                DynamicInput,
                 new StatusToggleViewModel("ORTHO", false),
                 new StatusToggleViewModel("POLAR", true),
                 new StatusToggleViewModel("ISODRAFT", false),
                 new StatusToggleViewModel("OTRACK", true),
                 new StatusToggleViewModel("OSNAP", true),
-                DynamicInput,
                 new StatusToggleViewModel("LWT", _settings.ShowLineWeights),
-                new StatusToggleViewModel("QP", false),
                 new StatusToggleViewModel("SC", true),
+                new StatusToggleViewModel("QP", false),
             };
 
             foreach (StatusToggleViewModel toggle in Toggles)

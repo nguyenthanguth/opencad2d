@@ -10768,7 +10768,7 @@ widths are those of the content: no panel has a floor of its own.
             TextElement.FontWeight="Medium"
             TextElement.Foreground="{StaticResource GhTextMuted}"
         >
-            <Grid x:Name="StatusBarGrid" SizeChanged="OnStatusBarSizeChanged">
+            <Grid x:Name="StatusBarGrid" SizeChanged="OnStatusBarSizeChanged" LayoutUpdated="OnStatusBarLayoutUpdated">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" MinWidth="0" />
                     <ColumnDefinition Width="Auto" />

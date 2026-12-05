@@ -177,7 +177,7 @@ namespace OpenCAD2D.Wpf
                     case "POLAR":
                         return "Polar tracking (AUTOSNAP, F10)";
                     case "ISODRAFT":
-                        return "Isometric drafting (SNAPSTYL, F5)";
+                        return "Isometric drafting (SNAPSTYL)";
                     case "OTRACK":
                         return "Object snap tracking (AUTOSNAP, F11)";
                     case "OSNAP":

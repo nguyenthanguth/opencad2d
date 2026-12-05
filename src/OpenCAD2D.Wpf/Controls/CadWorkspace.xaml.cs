@@ -899,6 +899,7 @@ namespace OpenCAD2D.Wpf
                 _model.TableLiveChanged -= OnTableLiveChanged;
                 _model.TableCellChanged -= OnTableCellChanged;
                 _model.PropertyChanged -= OnModelPropertyChanged;
+                _model.SpaceTabs.CollectionChanged -= OnSpaceTabsChanged;
                 DetachViewUtility(_model);
                 ForgetHistory();
             }
@@ -1066,6 +1067,7 @@ namespace OpenCAD2D.Wpf
                 _model.ReadClipboardText = CadWindowsClipboard.TryGetText;
                 _model.WriteClipboardText = CadWindowsClipboard.SetText;
                 _model.PropertyChanged += OnModelPropertyChanged;
+                _model.SpaceTabs.CollectionChanged += OnSpaceTabsChanged;
                 ApplyPanelLayout();
 
                 if (CanvasView.PixelWidth > 0 && CanvasView.PixelHeight > 0)
@@ -1346,9 +1348,33 @@ namespace OpenCAD2D.Wpf
 
         private readonly System.Collections.Generic.Dictionary<string, double> _statusHideWidths =
             new System.Collections.Generic.Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private bool _statusBarFitPending;
 
         /// <summary>Re-evaluates D-D13 narrow-bar hiding when the status bar changes width.</summary>
         private void OnStatusBarSizeChanged(object sender, SizeChangedEventArgs e) => UpdateStatusBarOverflowFit();
+
+        /// <summary>Schedules D-D13 narrow-bar hiding to run once layout finishes measuring updated tabs or Customization changes.</summary>
+        private void ScheduleStatusBarOverflowFit()
+        {
+            _statusBarFitPending = true;
+            StatusBarGrid?.InvalidateMeasure();
+        }
+
+        private void OnSpaceTabsChanged(
+            object sender,
+            System.Collections.Specialized.NotifyCollectionChangedEventArgs e
+        ) => ScheduleStatusBarOverflowFit();
+
+        private void OnStatusBarLayoutUpdated(object sender, EventArgs e)
+        {
+            if (!_statusBarFitPending)
+            {
+                return;
+            }
+
+            _statusBarFitPending = false;
+            UpdateStatusBarOverflowFit();
+        }
 
         /// <summary>
         /// When the status bar is too narrow for UI-04's least tab set plus status controls, hides Clean Screen, AutoScale,
@@ -1357,6 +1383,8 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal void UpdateStatusBarOverflowFit()
         {
+            _statusBarFitPending = false;
+
             if (_model == null || !_model.HasDocument || StatusBarGrid == null || StatusBarGrid.ActualWidth <= 0.0)
             {
                 return;
@@ -1450,7 +1478,7 @@ namespace OpenCAD2D.Wpf
             return _model.HasDocument;
         }
 
-        private double LeastStatusTabsWidth()
+        internal double LeastStatusTabsWidth()
         {
             if (!_model.AreSpaceTabsShown || _model.SpaceTabs.Count == 0)
             {
@@ -2090,7 +2118,10 @@ namespace OpenCAD2D.Wpf
                 case nameof(MainViewModel.HasStatusScale):
                 case nameof(MainViewModel.IsProgressShown):
                 case nameof(MainViewModel.Settings):
-                    UpdateStatusBarOverflowFit();
+                case nameof(MainViewModel.Space):
+                case nameof(MainViewModel.AreSpaceTabsShown):
+                case nameof(MainViewModel.CanAddLayout):
+                    ScheduleStatusBarOverflowFit();
                     return;
                 case nameof(MainViewModel.ShowLineWeights):
                     // The drawing shown draws its own LWDISPLAY.
