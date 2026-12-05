@@ -33,8 +33,8 @@ namespace OpenCAD2D
         private static readonly CadFonts Off = new CadFonts(null, null, null);
 
         // The measurements kept for each set of fonts, which go with the fonts: a document given other fonts starts afresh.
-        private static readonly ConditionalWeakTable<CadFonts, Dictionary<string, Measurement>> KeptByFonts =
-            new ConditionalWeakTable<CadFonts, Dictionary<string, Measurement>>();
+        private static readonly ConditionalWeakTable<CadFonts, KeptCache> KeptByFonts =
+            new ConditionalWeakTable<CadFonts, KeptCache>();
 
         /// <summary>
         /// Measures words of a text style as AutoCAD lays out a dimension's MTEXT of them: their width and their height; false,
@@ -113,13 +113,19 @@ namespace OpenCAD2D
                 + "|"
                 + words;
 
-            Dictionary<string, Measurement> kept = KeptByFonts.GetValue(fonts, f => new Dictionary<string, Measurement>(
-                StringComparer.Ordinal
-            ));
+            KeptCache kept = KeptByFonts.GetValue(fonts, f => new KeptCache());
 
             lock (kept)
             {
-                if (kept.TryGetValue(key, out Measurement known))
+                Func<string, bool, bool, string, double> measure = CadTrueTypeFonts.MeasureWidth;
+
+                if (!Equals(kept.Measure, measure))
+                {
+                    kept.Items.Clear();
+                    kept.Measure = measure;
+                }
+
+                if (kept.Items.TryGetValue(key, out Measurement known))
                 {
                     width = known.Width;
                     tall = known.Tall;
@@ -142,14 +148,27 @@ namespace OpenCAD2D
                     out depth
                 );
 
-                if (kept.Count >= MostKept)
+                if (Equals(CadTrueTypeFonts.MeasureWidth, measure))
                 {
-                    kept.Clear();
+                    if (kept.Items.Count >= MostKept)
+                    {
+                        kept.Items.Clear();
+                    }
+
+                    kept.Items[key] = new Measurement(width, tall, depth);
                 }
 
-                kept[key] = new Measurement(width, tall, depth);
                 return tall > 0.0;
             }
+        }
+
+        /// <summary>The cached measurements of one <see cref="CadFonts"/> and the canvas measure they were computed under.</summary>
+        private sealed class KeptCache
+        {
+            internal Func<string, bool, bool, string, double> Measure;
+            internal readonly Dictionary<string, Measurement> Items = new Dictionary<string, Measurement>(
+                StringComparer.Ordinal
+            );
         }
 
         /// <summary>What was measured of some words: their width, their height and how high their first line reaches above its baseline.</summary>

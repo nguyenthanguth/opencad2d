@@ -927,6 +927,77 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        [Fact]
+        public void OutputJobsPlotPdf_DisplayLayout_MatchesPublishPdfPageAndViewport1SavedView()
+        {
+            // CadOutputJobs.PlotPdf must reuse CadCommands.DisplayOf (same as CadOutputJobs.PublishPdf / PUBLISH)
+            // so a Display layout plots paper-space viewport 1's saved view instead of paper extents, including when
+            // paper space has entities outside viewport 1 or has no paper-space entities at all. Runs in Wpf.UnitTest
+            // (non-parallel) because CadOutputJobs calls CadRender.Prepare, which sets CadTrueTypeFonts.MeasureWidth
+            // for the whole process.
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase database = CadTemplate.CreateMetric();
+                DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+                DxfViewport vp1 = layout1.GetViewports().FirstOrDefault(v => v.Number == 1) ?? layout1.Initialize();
+                vp1.ViewTarget = new GeoPoint3(10.0, 20.0, 0.0);
+                vp1.ViewCenter = new GeoPoint2(40.0, 30.0);
+                vp1.ViewHeight = 60.0;
+                vp1.Width = 100.0;
+                vp1.Height = 60.0;
+                layout1.PlotType = DxfPlotType.Display;
+                layout1.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(20, 40, 0), new GeoPoint3(80, 60, 0)));
+                layout1.BlockTableRecord.AppendEntity(
+                    new DxfLine(new GeoPoint3(180, 180, 0), new GeoPoint3(220, 210, 0))
+                );
+
+                var blankDisplay = new DxfLayout { LayoutName = "BlankDisplay" };
+                blankDisplay.AddToLayoutDictionary(database, null);
+                DxfViewport vp2 = blankDisplay.Initialize();
+                vp2.ViewCenter = new GeoPoint2(40.0, 40.0);
+                vp2.ViewHeight = 40.0;
+                vp2.Width = 80.0;
+                vp2.Height = 40.0;
+                blankDisplay.PlotType = DxfPlotType.Display;
+
+                string drawingPath = Path.Combine(folder.FullPath, "display-plot-vs-pub.dxf");
+                CadDocument document = CadDocument.From(database, drawingPath);
+                document.SaveAs(drawingPath);
+                document = CadDocument.Open(drawingPath);
+
+                var l1Request = new Remote.CadRemotePlotRequest { Layout = "Layout1" };
+                var blankRequest = new Remote.CadRemotePlotRequest { Layout = "BlankDisplay" };
+
+                IReadOnlyList<CadPlotPage> published = CadOutputJobs.PublishPdf(
+                    Path.Combine(folder.FullPath, "pub.pdf"),
+                    document,
+                    new[] { l1Request, blankRequest }
+                );
+                CadPlotPage plottedL1 = CadOutputJobs.PlotPdf(
+                    Path.Combine(folder.FullPath, "plot-l1.pdf"),
+                    document,
+                    l1Request
+                );
+                CadPlotPage plottedBlank = CadOutputJobs.PlotPdf(
+                    Path.Combine(folder.FullPath, "plot-blank.pdf"),
+                    document,
+                    blankRequest
+                );
+
+                Assert.Equal(published[0].Area, plottedL1.Area);
+                Assert.Equal(published[0].Scale, plottedL1.Scale, 9);
+                Assert.Equal(published[0].OffsetX, plottedL1.OffsetX, 9);
+                Assert.Equal(published[0].OffsetY, plottedL1.OffsetY, 9);
+                Assert.Equal(published[0].SheetWidth, plottedL1.SheetWidth, 9);
+                Assert.Equal(published[0].SheetHeight, plottedL1.SheetHeight, 9);
+                Assert.Equal(new DisplayBox(0.0, 20.0, 100.0, 80.0), plottedL1.Area);
+
+                Assert.Equal(published[1].Area, plottedBlank.Area);
+                Assert.Equal(published[1].Scale, plottedBlank.Scale, 9);
+                Assert.Equal(new DisplayBox(0.0, 20.0, 80.0, 60.0), plottedBlank.Area);
+            }
+        }
+
         private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
         {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
