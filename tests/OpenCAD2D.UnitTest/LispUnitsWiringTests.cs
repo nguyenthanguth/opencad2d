@@ -24,6 +24,12 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(rtos 5)", "\"5.0000\"")]
         [InlineData("(rtos (* 1e99 1e99) 2 2)", "\"1.00E+99\"")] // AutoCAD 2021: "1.00E+99"
         [InlineData("(rtos 9999999999999998.0 2 8)", "\"1.00000000E+16\"")] // AutoCAD 2021: "1.00000000E+16"
+        [InlineData("(rtos (+ 1e15 0.5) 2 8)", "\"1000000000000000\"")] // AutoCAD 2021: "1000000000000000"
+        [InlineData("(rtos 9999999999999996.0 2 8)", "\"9999999999999998\"")] // AutoCAD 2021: "9999999999999998"
+        [InlineData("(rtos 0.3 5 40)", "\"77/256\"")] // AutoCAD 2021: "77/256"
+        [InlineData("(rtos 1e15 4 8)", "\"1.00000000E+15\"")] // AutoCAD 2021: "1.00000000E+15"
+        [InlineData("(rtos 1e15 5 8)", "\"1.00000000E+15\"")] // AutoCAD 2021: "1.00000000E+15"
+        [InlineData("(rtos (- -2147483647 1) 5 2)", "\"--2147483648 -1/0\"")] // AutoCAD 2021: "--2147483648 -1/0"
         [InlineData("(progn (princ 9999999999999998) (princ))", "1.0e+16")] // AutoCAD 2021: 1.0e+16
         [InlineData("(progn (princ 9999999999999998.0) (princ))", "1.0e+16")] // AutoCAD 2021: 1.0e+16
         [InlineData("(angtos 0.5 0 4)", "\"28.6479\"")] // AutoCAD 2021: "28.6479"

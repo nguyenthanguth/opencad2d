@@ -552,5 +552,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Saved " + dwg + ".", session.History);
             Assert.Contains("Left out of the DWG, not written yet: REGION 1.", session.History);
         }
+
+        [Fact]
+        public void AnR12BlockDxf_OpenedAndSavedAsDwg_KeepsBlockAndModelSpace()
+        {
+            const string R12BlockDxf =
+                "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n"
+                + "0\nSECTION\n2\nTABLES\n"
+                + "0\nTABLE\n2\nLAYER\n70\n1\n0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nENDTAB\n"
+                + "0\nENDSEC\n"
+                + "0\nSECTION\n2\nBLOCKS\n"
+                + "0\nBLOCK\n8\n0\n2\nBOLT\n70\n0\n10\n0.0\n20\n0.0\n30\n0.0\n"
+                + "0\nCIRCLE\n8\n0\n10\n0.0\n20\n0.0\n30\n0.0\n40\n1.0\n"
+                + "0\nENDBLK\n8\n0\n"
+                + "0\nENDSEC\n"
+                + "0\nSECTION\n2\nENTITIES\n"
+                + "0\nINSERT\n8\n0\n2\nBOLT\n10\n10.0\n20\n10.0\n30\n0.0\n"
+                + "0\nLINE\n8\n0\n10\n0.0\n20\n0.0\n30\n0.0\n11\n20.0\n21\n0.0\n31\n0.0\n"
+                + "0\nENDSEC\n0\nEOF\n";
+
+            string dxfPath = Path.Combine(_folder, "r12-bolt.dxf");
+            File.WriteAllText(dxfPath, R12BlockDxf);
+
+            CadDocument document = CadDocument.Open(dxfPath);
+            string dwgPath = Path.Combine(_folder, "r12-bolt.dwg");
+            document.SaveAs(dwgPath);
+
+            CadDocument reopened = CadDocument.Open(dwgPath);
+            Assert.True(reopened.Database.BlockTable.Has("BOLT"));
+            DxfCircle boltCircle = Assert.IsType<DxfCircle>(Assert.Single(reopened.Database.BlockTable["BOLT"]));
+            Near(new GeoPoint3(0.0, 0.0, 0.0), boltCircle.Center, 1E-9);
+            Assert.Equal(1.0, boltCircle.Radius);
+
+            DxfEntity[] modelEntities = reopened.Database.ModelSpace.ToArray();
+            Assert.Equal(2, modelEntities.Length);
+            DxfBlockReference insert = Assert.IsType<DxfBlockReference>(modelEntities[0]);
+            Assert.Equal("BOLT", insert.Name);
+            Near(new GeoPoint3(10.0, 10.0, 0.0), insert.Position, 1E-9);
+            DxfLine line = Assert.IsType<DxfLine>(modelEntities[1]);
+            Near(new GeoPoint3(0.0, 0.0, 0.0), line.StartPoint, 1E-9);
+            Near(new GeoPoint3(20.0, 0.0, 0.0), line.EndPoint, 1E-9);
+        }
     }
 }

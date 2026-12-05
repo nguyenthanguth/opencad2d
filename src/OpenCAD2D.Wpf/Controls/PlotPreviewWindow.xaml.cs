@@ -35,22 +35,33 @@ namespace OpenCAD2D.Wpf
         public static bool Show(Window owner, PlotPreviewViewModel model)
         {
             var window = new PlotPreviewWindow(model) { Owner = owner };
-
-            if (owner != null && owner.WindowState != WindowState.Minimized)
-            {
-                window.WindowStartupLocation = WindowStartupLocation.Manual;
-                Rect bounds =
-                    owner.WindowState == WindowState.Maximized
-                        ? SystemParameters.WorkArea
-                        : new Rect(owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight);
-                window.Left = bounds.Left;
-                window.Top = bounds.Top;
-                window.Width = bounds.Width;
-                window.Height = bounds.Height;
-            }
-
+            PlaceOverOwner(window, owner, CadWindowPlacer.MonitorWorkArea);
             window.ShowDialog();
             return model.PlotChosen;
+        }
+
+        /// <summary>
+        /// Places the plot preview over its owner window, or over the work area of the owner's monitor when the owner is
+        /// maximised. Does nothing when <paramref name="owner"/> is null or minimised.
+        /// </summary>
+        internal static void PlaceOverOwner(Window preview, Window owner, Func<Window, Rect> workAreaOf)
+        {
+            if (owner == null || owner.WindowState == WindowState.Minimized)
+            {
+                return;
+            }
+
+            preview.WindowStartupLocation = WindowStartupLocation.Manual;
+            Rect monitorWorkArea = owner.WindowState == WindowState.Maximized ? workAreaOf(owner) : default;
+            Rect bounds = CadWindowPlacer.Around(
+                new Rect(owner.Left, owner.Top, owner.ActualWidth, owner.ActualHeight),
+                owner.WindowState,
+                monitorWorkArea
+            );
+            preview.Left = bounds.Left;
+            preview.Top = bounds.Top;
+            preview.Width = bounds.Width;
+            preview.Height = bounds.Height;
         }
 
         /// <inheritdoc/>

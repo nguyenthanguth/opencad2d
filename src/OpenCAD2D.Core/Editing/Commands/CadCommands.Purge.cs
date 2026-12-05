@@ -434,8 +434,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Registered applications whose names no extended data (group 1001) in the drawing uses, matching
-        /// <paramref name="pattern"/>, in AutoCAD 2021's listed order (<see cref="CompareListedNames"/>); ACAD and
-        /// xref-dependent applications are always kept.
+        /// <paramref name="pattern"/>, in AutoCAD 2021's <c>-PURGE Regapps</c> order (<see cref="CompareRegAppNames"/>);
+        /// ACAD and xref-dependent applications are always kept.
         /// </summary>
         private static List<KeyValuePair<string, DxfDBObject>> UnusedRegApps(DxfDatabase db, string pattern)
         {
@@ -474,7 +474,7 @@ namespace OpenCAD2D
                 unused.Add(new KeyValuePair<string, DxfDBObject>(name, null));
             }
 
-            unused.Sort((a, b) => CompareListedNames(a.Key, b.Key));
+            unused.Sort((a, b) => CompareRegAppNames(a.Key, b.Key));
             return unused;
         }
 

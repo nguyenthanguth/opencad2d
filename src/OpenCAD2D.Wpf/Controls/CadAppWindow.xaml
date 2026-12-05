@@ -64,13 +64,19 @@
     <gh:CadWorkspace x:Name="Workspace">
         <gh:CadWorkspace.TitleBarContent>
             <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource CaptionButton}" Click="OnMinimise" ToolTip="Minimise">
+                <Button
+                    Style="{StaticResource CaptionButton}"
+                    Click="OnMinimise"
+                    ToolTip="Minimise"
+                    AutomationProperties.Name="Minimize"
+                >
                     <gh:IconView Size="16" StrokeThickness="1.6" Data="M5 12h14" />
                 </Button>
                 <Button
                     Style="{StaticResource CaptionButton}"
                     Click="OnMaximise"
                     ToolTip="Maximise"
+                    AutomationProperties.Name="Maximize"
                     Initialized="OnMaximiseButtonMade"
                 >
                     <gh:IconView
@@ -80,7 +86,12 @@
                         Initialized="OnMaximiseIconMade"
                     />
                 </Button>
-                <Button Style="{StaticResource CaptionCloseButton}" Click="OnClose" ToolTip="Close" />
+                <Button
+                    Style="{StaticResource CaptionCloseButton}"
+                    Click="OnClose"
+                    ToolTip="Close"
+                    AutomationProperties.Name="Close"
+                />
             </StackPanel>
         </gh:CadWorkspace.TitleBarContent>
     </gh:CadWorkspace>

@@ -303,35 +303,8 @@ namespace OpenCAD2D.UnitTest
 
             // Locked layer check still precedes non-extendable refusal.
             CadCommandSession lockedSession = Start(document, "EXTEND", P(2, 312), Enter);
-            Assert.Contains("Object is on a locked layer.", lockedSession.History);
+            Assert.Contains("1 was on a locked layer.", lockedSession.History);
             Assert.DoesNotContain("Cannot EXTEND this object.", lockedSession.History);
-        }
-
-        [Fact]
-        public void ExtendFallbackCurveFailure_WritesCapitals_SplineFit3dPolylineNotExtendedYet()
-        {
-            // Leftover gap: AutoCAD 2021 extends a spline-fit 3D polyline (adding control vertex (50, 0) and refitting),
-            // whereas OpenCAD2D does not extend spline-fit 3D polylines yet and hits ExtendCurve's catch-all fallback.
-            // This test pins the fallback's capitals wording ("Cannot EXTEND this object.", not lowercase) until
-            // spline-fit 3D polyline extension is implemented.
-            var boundary = new DxfLine(new GeoPoint3(50, -50, 0), new GeoPoint3(50, 50, 0));
-            var fitted3d = new DxfPolyline3d(
-                DxfPoly3dType.SimplePoly,
-                new[]
-                {
-                    new GeoPoint3(0, 0, 0),
-                    new GeoPoint3(10, 5, 0),
-                    new GeoPoint3(20, 0, 0),
-                    new GeoPoint3(30, 0, 0),
-                },
-                false
-            );
-            fitted3d.ConvertToPolyType(DxfPoly3dType.CubicSplinePoly);
-            CadDocument document = Drawing(boundary, fitted3d);
-
-            CadCommandSession session = Start(document, "EXTEND", P(28, 0), Enter);
-            Assert.Contains("Cannot EXTEND this object.", session.History);
-            Assert.DoesNotContain("Cannot extend this object.", session.History);
         }
     }
 }

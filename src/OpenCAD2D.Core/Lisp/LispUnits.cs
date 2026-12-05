@@ -7,10 +7,12 @@ namespace OpenCAD2D.Lisp
     /// <summary>
     /// What AutoLISP's rtos, angtos, distof and angtof write and read, as AutoCAD 2021 gave each text in accoreconsole.
     /// Pure functions of the value, the mode, the precision and DIMZIN; the interpreter fetches the defaults from the
-    /// drawing (LUNITS, LUPREC, AUNITS, AUPREC, DIMZIN). A real is rounded half away from zero on its decimal digits
-    /// (1.005 to 2 places is 1.01, 2.5 to none is 3, -0.0004 to 3 places is 0.000), at most 16 significant digits are
-    /// written, a length from 9999999999999998 (1E+16 - 2) up is written in scientific form in every mode (1E+16 in decimal
-    /// is 1.00E+16), and scientific exponents are clamped to +-99 (1E+198 is 1.00E+99, 1E-100 is 1.00E-99).
+    /// drawing (LUNITS, LUPREC, AUNITS, AUPREC, DIMZIN). A real is normalized with a binary table of powers of ten
+    /// (1E-256 down to 1E-1) and rounded half away from zero on the scaled mantissa (1.005 to 2 places is 1.01, 2.5 to
+    /// none is 3, -0.0004 to 3 places is 0.000), at most 16 significant digits are written, decimal switches to
+    /// scientific once the normalized exponent reaches 16 (including 9999999999999998), engineering, architectural and
+    /// fractional switch to scientific above 119999000000 or whenever the formatted text exceeds 24 characters, and
+    /// scientific exponents are clamped to +-99 (1E+198 is 1.00E+99, 1E-100 is 1.00E-99).
     /// </summary>
     internal static class LispUnits
     {
@@ -23,33 +25,66 @@ namespace OpenCAD2D.Lisp
         /// <summary>The most places of seconds in degrees, minutes and seconds.</summary>
         private const int SecondPlaces = 12;
 
-        /// <summary>The largest power of two a fraction is written over.</summary>
-        private const int FractionPower = 40;
-
-        /// <summary>A length from this is written in scientific form in every mode.</summary>
-        private const double ScientificFrom = 1E16;
-
-        /// <summary>
-        /// The largest double strictly below <see cref="ScientificFrom"/> (1E+16 - 2), which AutoCAD 2021's rtos rounds up
-        /// to 1E+16 in every mode and precision (even scientific to 15 places gives 1.000000000000000E+16).
-        /// </summary>
-        private const double ScientificEdge = 9999999999999998.0;
-
         /// <summary>The largest magnitude of a two-digit scientific exponent AutoCAD 2021's rtos writes.</summary>
         private const int MaxExponent = 99;
+
+        /// <summary>
+        /// Engineering, architectural and fractional lengths longer than 24 characters fall back to scientific form in
+        /// AutoCAD 2021 (for example <c>-25769803775.0</c> at mode 3 precision 8 or <c>2.71828</c> at mode 4 precision 31).
+        /// </summary>
+        private const int MaxCompoundLength = 24;
+
+        /// <summary>
+        /// Lengths strictly above this switch straight to scientific form in engineering, architectural and fractional modes
+        /// (measured in AutoCAD 2021: 119999000000 stays fractional, 119999000000.0001 switches to scientific).
+        /// </summary>
+        private const double CompoundScientificAbove = 119999000000.0;
+
+        /// <summary>
+        /// Extra rounding fuzz (<c>6 * DBL_EPSILON</c>) AutoCAD 2021 adds to the half-unit rounding constant when rounding
+        /// to fewer than 16 significant digits.
+        /// </summary>
+        private const double RoundingFuzz = 6.0 * 2.220446049250313E-16;
+
+        /// <summary>
+        /// Fuzz added by AutoCAD 2021's decimal formatter when decimal places are clamped at <c>1 &lt;= exp &lt;= 15</c>
+        /// (so <c>1e15 + 0.75</c> formats as <c>1000000000000001</c> while <c>1e15 + 0.625</c> stays <c>1000000000000000</c>).
+        /// </summary>
+        private const double DecimalClampFuzz = 2.5E-16;
+
+        /// <summary>Exact half-unit rounding terms <c>0.5 * 10^-k</c> for <c>k = 0..15</c>.</summary>
+        private static readonly double[] HalfPowers =
+        {
+            0.5,
+            0.5E-1,
+            0.5E-2,
+            0.5E-3,
+            0.5E-4,
+            0.5E-5,
+            0.5E-6,
+            0.5E-7,
+            0.5E-8,
+            0.5E-9,
+            0.5E-10,
+            0.5E-11,
+            0.5E-12,
+            0.5E-13,
+            0.5E-14,
+            0.5E-15,
+        };
 
         /// <summary>
         /// Writes a length as AutoLISP's rtos: LUNITS 1 scientific, 2 decimal, 3 engineering (inches written as feet and
         /// decimal inches), 4 architectural (feet and inches with a fraction), 5 fractional. 15.5 in mode 2 to 2 places is
         /// "15.50", in mode 1 "1.55E+01", in mode 3 "1'-3.50\"", in mode 4 "1'-3 1/2\"" and in mode 5 "15 1/2". An infinity
-        /// is "0.00E+99" in every mode (to 2 places), and a NaN is a zero, but "-2147483648'" in mode 3 and "-2147483648 -1/0"
-        /// in mode 5.
+        /// is "0.00E+99" in every mode (to 2 places), and a NaN is "0.00E+00" in modes 1 and 4, "0.00" in mode 2,
+        /// "-2147483648'" in mode 3 and "-2147483648 -1/0" in mode 5.
         /// </summary>
         /// <param name="value">The length, in drawing units (inches where the mode has feet).</param>
         /// <param name="mode">1 to 5; any other throws <see cref="ArgumentOutOfRangeException"/> saying "rtos mode: 6".</param>
         /// <param name="precision">
-        /// Places after the point in modes 1 to 3, the fraction over 2 to the precision in 4 and 5; negative throws
-        /// <see cref="ArgumentOutOfRangeException"/> saying "rtos prec: -1".
+        /// Places after the point in modes 1 to 3, the fraction over 2 to the precision (32-bit shift wrapping at 32) in 4
+        /// and 5; negative throws <see cref="ArgumentOutOfRangeException"/> saying "rtos prec: -1".
         /// </param>
         /// <param name="dimzin">
         /// DIMZIN: bit 8 drops trailing zeros of a decimal (and its point), bit 4 the leading zero of 0.5; in modes 3 and 4
@@ -68,51 +103,50 @@ namespace OpenCAD2D.Lisp
                 throw Refused("rtos prec: " + precision.ToString(CultureInfo.InvariantCulture));
             }
 
-            // AutoCAD writes no number for these (q8): an infinity is a zero mantissa to the 99th power in every mode, a NaN
-            // is a zero in decimal and scientific, the lowest whole number with a foot mark in engineering and over a zero
-            // fraction in fractional. A NaN in architectural was not measured and is taken as a zero.
+            // AutoCAD writes no number for an infinity: a zero mantissa to the 99th power in every mode.
             if (double.IsInfinity(value))
             {
                 return Scientific(0.0, precision).Replace("E+00", "E+99");
             }
 
-            if (double.IsNaN(value) && mode == 3)
-            {
-                return "-2147483648'";
-            }
-
-            if (double.IsNaN(value) && mode == 5)
-            {
-                return "-2147483648 -1/0";
-            }
-
             if (double.IsNaN(value))
             {
-                value = 0.0;
+                switch (mode)
+                {
+                    case 1:
+                    case 4:
+                        return Scientific(0.0, precision);
+                    case 2:
+                        return Zeros(Fixed(0.0, precision), dimzin);
+                    case 3:
+                        return Engineering(false, double.NaN, precision, dimzin);
+                    default:
+                        return Fractional(false, double.NaN, precision, dimzin, false);
+                }
             }
 
             bool negative = value < 0.0;
             double size = Math.Abs(value);
 
-            if (size >= ScientificEdge && size < ScientificFrom)
-            {
-                size = ScientificFrom;
-            }
-
-            if (mode == 1 || size >= ScientificFrom)
+            if (mode == 1)
             {
                 return Signed(negative, Scientific(size, precision));
             }
 
-            switch (mode)
+            if (mode == 2)
             {
-                case 2:
-                    return Signed(negative, Zeros(Fixed(size, precision), dimzin));
-                case 3:
-                    return Engineering(negative, size, precision, dimzin);
-                default:
-                    return Fractional(negative, size, precision, dimzin, mode == 4);
+                string text = DecimalOrScientific(size, precision, out bool isScientific);
+                return Signed(negative, isScientific ? text : Zeros(text, dimzin));
             }
+
+            if (size > CompoundScientificAbove)
+            {
+                return Signed(negative, Scientific(size, precision));
+            }
+
+            return mode == 3
+                ? Engineering(negative, size, precision, dimzin)
+                : Fractional(negative, size, precision, dimzin, mode == 4);
         }
 
         /// <summary>
@@ -251,146 +285,283 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// A positive number as its digits and where the point stands: the number is 0.DIGITS times 10 to the POINT, so
-        /// 123.45 is "12345" and 3, and 0.0004 is "4" and -3. Zero is no digits and a point of 1. The digits are the
-        /// shortest that read back as the same double, which is the decimal value AutoCAD rounds.
+        /// Normalizes a positive finite double into <c>[1, 10)</c> using the same binary power-of-ten multiplication table
+        /// as AutoCAD 2021's <c>acdbRToS</c>, preserving its exact 16th-digit ULP behavior (for example 9999999999999996
+        /// scales to 9.999999999999998 and 9999999999999998 carries to 1.0E+16).
         /// </summary>
-        private static void Decompose(double size, out string digits, out int point)
+        private static double Normalize(double value, out int exponent)
         {
-            if (size == 0.0)
+            double x = value;
+            int exp = 0;
+
+            if (x >= 1E256)
             {
-                digits = string.Empty;
-                point = 1;
-                return;
+                x *= 1E-256;
+                exp += 256;
             }
 
-            string text = size.ToString("R", CultureInfo.InvariantCulture);
-            int exponent = 0;
-            int e = text.IndexOf('E');
-
-            if (e >= 0)
+            if (x >= 1E128)
             {
-                exponent = int.Parse(
-                    text.Substring(e + 1),
-                    NumberStyles.AllowLeadingSign,
-                    CultureInfo.InvariantCulture
-                );
-                text = text.Substring(0, e);
+                x *= 1E-128;
+                exp += 128;
             }
 
-            int dot = text.IndexOf('.');
-            string all = dot < 0 ? text : text.Remove(dot, 1);
-            int whole = dot < 0 ? text.Length : dot;
-            int lead = 0;
-
-            while (lead < all.Length && all[lead] == '0')
+            if (x >= 1E64)
             {
-                lead++;
+                x *= 1E-64;
+                exp += 64;
             }
 
-            digits = all.Substring(lead).TrimEnd('0');
-            point = whole - lead + exponent;
+            if (x >= 1E32)
+            {
+                x *= 1E-32;
+                exp += 32;
+            }
+
+            if (x >= 1E16)
+            {
+                x *= 1E-16;
+                exp += 16;
+            }
+
+            if (x >= 1E8)
+            {
+                x *= 1E-8;
+                exp += 8;
+            }
+
+            if (x >= 1E4)
+            {
+                x *= 1E-4;
+                exp += 4;
+            }
+
+            if (x >= 1E2)
+            {
+                x *= 1E-2;
+                exp += 2;
+            }
+
+            if (x >= 1E1)
+            {
+                x *= 1E-1;
+                exp += 1;
+            }
+
+            if (x < 1E-256)
+            {
+                x *= 1E256;
+                exp -= 256;
+            }
+
+            if (x < 1E-128)
+            {
+                x *= 1E128;
+                exp -= 128;
+            }
+
+            if (x < 1E-64)
+            {
+                x *= 1E64;
+                exp -= 64;
+            }
+
+            if (x < 1E-32)
+            {
+                x *= 1E32;
+                exp -= 32;
+            }
+
+            if (x < 1E-16)
+            {
+                x *= 1E16;
+                exp -= 16;
+            }
+
+            if (x < 1E-8)
+            {
+                x *= 1E8;
+                exp -= 8;
+            }
+
+            if (x < 1E-4)
+            {
+                x *= 1E4;
+                exp -= 4;
+            }
+
+            if (x < 1E-2)
+            {
+                x *= 1E2;
+                exp -= 2;
+            }
+
+            if (x < 1E-1)
+            {
+                x *= 1E1;
+                exp -= 1;
+            }
+
+            if (x < 1.0)
+            {
+                x *= 10.0;
+                exp -= 1;
+            }
+
+            if (x >= 10.0)
+            {
+                x *= 0.1;
+                exp += 1;
+            }
+
+            exponent = exp;
+            return x;
         }
 
-        /// <summary>
-        /// A positive number to a number of places after the point, rounded half away from zero, to at most 16 significant
-        /// digits (counted from the first one that is not zero): 1.5 to 20 places is 1.500000000000000, and 0.00001 to 20
-        /// places is 0.00001000000000000000.
-        /// </summary>
-        private static string Fixed(double size, int places)
+        /// <summary>Extracts <paramref name="count"/> decimal digits from a mantissa in <c>[1, 10)</c> by truncation.</summary>
+        private static string ExtractDigits(double mantissa, int count)
         {
-            Decompose(size, out string digits, out int point);
-            places = Math.Min(places, Math.Max(0, SignificantDigits - point));
+            char[] digits = new char[count];
+            double y = mantissa;
 
-            if (point < -places)
+            for (int i = 0; i < count; i++)
             {
-                return places == 0 ? "0" : "0." + new string('0', places);
-            }
+                int d = (int)y;
 
-            if (point < 0)
-            {
-                digits = new string('0', -point) + digits;
-                point = 0;
-            }
-
-            int keep = point + places;
-            char[] kept = (
-                digits.Length >= keep ? digits.Substring(0, keep) : digits.PadRight(keep, '0')
-            ).ToCharArray();
-            string all = new string(kept);
-
-            if (digits.Length > keep && digits[keep] >= '5')
-            {
-                int i = kept.Length - 1;
-
-                while (i >= 0 && kept[i] == '9')
+                if (d > 9)
                 {
-                    kept[i] = '0';
-                    i--;
+                    d = 9;
+                }
+                else if (d < 0)
+                {
+                    d = 0;
                 }
 
-                if (i >= 0)
-                {
-                    kept[i]++;
-                    all = new string(kept);
-                }
-                else
-                {
-                    all = "1" + new string(kept);
-                    point++;
-                }
+                digits[i] = (char)('0' + d);
+                y = (y - d) * 10.0;
             }
 
-            string integer = point == 0 ? "0" : all.Substring(0, point);
-            return places == 0 ? integer : integer + "." + all.Substring(point);
+            return new string(digits);
         }
 
-        /// <summary>A positive number as a mantissa of 1 digit and PLACES after the point, then E, a sign and two digits.</summary>
-        private static string Scientific(double size, int places)
+        /// <summary>Formats a rounded mantissa and exponent in scientific form with exponents clamped to +-99.</summary>
+        private static string FormatScientific(double mantissa, int exponent, int places)
         {
-            places = Math.Min(places, ScientificPlaces);
-            Decompose(size, out string digits, out int point);
-            int exponent = 0;
-            string mantissa = new string('0', places + 1);
-
-            if (digits.Length > 0)
-            {
-                int keep = places + 1;
-                char[] kept = (
-                    digits.Length >= keep ? digits.Substring(0, keep) : digits.PadRight(keep, '0')
-                ).ToCharArray();
-                exponent = point - 1;
-
-                if (digits.Length > keep && digits[keep] >= '5')
-                {
-                    int i = kept.Length - 1;
-
-                    while (i >= 0 && kept[i] == '9')
-                    {
-                        kept[i] = '0';
-                        i--;
-                    }
-
-                    if (i >= 0)
-                    {
-                        kept[i]++;
-                    }
-                    else
-                    {
-                        kept[0] = '1';
-                        exponent++;
-                    }
-                }
-
-                mantissa = new string(kept);
-            }
-
+            string digits = ExtractDigits(mantissa, places + 1);
             int clamped = Math.Max(-MaxExponent, Math.Min(MaxExponent, exponent));
-            return mantissa.Substring(0, 1)
-                + (places > 0 ? "." + mantissa.Substring(1) : string.Empty)
+            return digits.Substring(0, 1)
+                + (places > 0 ? "." + digits.Substring(1) : string.Empty)
                 + "E"
                 + (clamped < 0 ? "-" : "+")
                 + Math.Abs(clamped).ToString("00", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// A positive number to a number of places after the point, rounded half away from zero on the binary-normalized
+        /// mantissa, to at most 16 significant digits (counted from the first one that is not zero): 1.5 to 20 places is
+        /// 1.500000000000000, and 0.00001 to 20 places is 0.00001000000000000000. Switches to scientific once the normalized
+        /// exponent reaches 16.
+        /// </summary>
+        private static string DecimalOrScientific(double size, int precision, out bool isScientific)
+        {
+            isScientific = false;
+
+            if (size == 0.0)
+            {
+                int zeroPlaces = Math.Min(precision, ScientificPlaces);
+                return zeroPlaces == 0 ? "0" : "0." + new string('0', zeroPlaces);
+            }
+
+            double mantissa = Normalize(size, out int exponent);
+
+            if (exponent >= SignificantDigits)
+            {
+                isScientific = true;
+                return Scientific(size, precision);
+            }
+
+            int k = exponent + precision;
+
+            if (k < 0)
+            {
+                if (k == -1 && mantissa + 5.0 + RoundingFuzz >= 10.0)
+                {
+                    return precision == 0 ? "1" : "0." + new string('0', precision - 1) + "1";
+                }
+
+                return precision == 0 ? "0" : "0." + new string('0', precision);
+            }
+
+            if (k < ScientificPlaces)
+            {
+                mantissa += HalfPowers[k] + RoundingFuzz;
+            }
+            else if (k == ScientificPlaces)
+            {
+                mantissa += HalfPowers[ScientificPlaces];
+            }
+            else if (exponent >= 1)
+            {
+                mantissa += DecimalClampFuzz;
+            }
+
+            if (mantissa >= 10.0)
+            {
+                mantissa *= 0.1;
+                exponent++;
+            }
+
+            if (exponent >= SignificantDigits)
+            {
+                isScientific = true;
+                return FormatScientific(mantissa, exponent, Math.Min(precision, ScientificPlaces));
+            }
+
+            if (exponent >= 0)
+            {
+                int places = Math.Min(precision, Math.Max(0, SignificantDigits - 1 - exponent));
+                string digits = ExtractDigits(mantissa, exponent + 1 + places);
+                return places == 0 ? digits : digits.Substring(0, exponent + 1) + "." + digits.Substring(exponent + 1);
+            }
+
+            int leadingZeros = -exponent - 1;
+            int keptPlaces = Math.Min(precision, SignificantDigits + leadingZeros);
+            string fractional = ExtractDigits(mantissa, keptPlaces - leadingZeros);
+            return "0." + new string('0', leadingZeros) + fractional;
+        }
+
+        /// <summary>A positive number in fixed decimal form, used for engineering inches and decimal angles.</summary>
+        private static string Fixed(double size, int places) =>
+            DecimalOrScientific(double.IsNaN(size) ? 0.0 : size, places, out _);
+
+        /// <summary>A positive number as a mantissa of 1 digit and PLACES after the point, then E, a sign and two digits.</summary>
+        private static string Scientific(double size, int precision)
+        {
+            int places = Math.Min(precision, ScientificPlaces);
+
+            if (size == 0.0)
+            {
+                return (places == 0 ? "0" : "0." + new string('0', places)) + "E+00";
+            }
+
+            double mantissa = Normalize(size, out int exponent);
+
+            if (precision < ScientificPlaces)
+            {
+                mantissa += HalfPowers[precision] + RoundingFuzz;
+            }
+            else if (precision == ScientificPlaces)
+            {
+                mantissa += HalfPowers[ScientificPlaces];
+            }
+
+            if (mantissa >= 10.0)
+            {
+                mantissa *= 0.1;
+                exponent++;
+            }
+
+            return FormatScientific(mantissa, exponent, places);
         }
 
         /// <summary>DIMZIN on a decimal: bit 8 drops the trailing zeros and the point they leave, bit 4 the 0 of 0.5.</summary>
@@ -404,86 +575,120 @@ namespace OpenCAD2D.Lisp
             return (dimzin & 4) != 0 && text.StartsWith("0.", StringComparison.Ordinal) ? text.Substring(1) : text;
         }
 
+        /// <summary>
+        /// Truncating double-to-int32 conversion matching x86/x64 <c>CVTTSD2SI</c>: out-of-range values and NaN return
+        /// <see cref="int.MinValue"/> (-2147483648).
+        /// </summary>
+        private static int Int32Cast(double value) =>
+            value >= -2147483648.0 && value < 2147483648.0 ? (int)value : int.MinValue;
+
         private static string Engineering(bool negative, double size, int places, int dimzin)
         {
-            double feet = Math.Floor(size / 12.0);
-            string inches = Fixed(size - feet * 12.0, places);
+            int feet = Int32Cast(size / 12.0);
+            string inches = Fixed(size - (double)feet * 12.0, places);
 
-            // Inches that round up to a foot.
-            if (double.Parse(inches, CultureInfo.InvariantCulture) >= 12.0)
+            // AutoCAD detects inches rounding up to 12" by checking the first two characters ("12").
+            if (inches.Length >= 2 && inches[0] == '1' && inches[1] == '2')
             {
-                feet++;
+                feet = unchecked(feet + 1);
                 inches = Fixed(0.0, places);
             }
 
-            return FeetAndInches(negative, feet, Zeros(inches, dimzin), !HasDigit(inches), dimzin);
+            string text = FeetAndInches(negative, feet, Zeros(inches, dimzin), !HasDigit(inches), dimzin);
+            return text.Length > MaxCompoundLength
+                ? Signed(negative, Scientific(double.IsNaN(size) ? 0.0 : size, places))
+                : text;
         }
 
         private static string Fractional(bool negative, double size, int power, int dimzin, bool feetAndInches)
         {
-            long denominator = 1L << Math.Min(power, FractionPower);
-            double whole = Math.Floor(size);
-            double top = Math.Round((size - whole) * denominator, MidpointRounding.AwayFromZero);
+            // AutoCAD shifts a 32-bit signed int by precision (wrapping mod 32, so prec 31 gives -2147483648 and prec 32 gives 1).
+            int denominator = 1 << (power & 31);
 
-            // A fraction that rounds up to the whole.
-            if (top >= denominator)
+            if (!feetAndInches)
             {
-                whole++;
-                top = 0.0;
+                int whole = Int32Cast(size);
+                int numerator = Int32Cast((size - whole) * denominator + 0.5);
+
+                if (denominator > 0 && numerator >= denominator)
+                {
+                    whole = unchecked(whole + 1);
+                    numerator = 0;
+                }
+
+                ReduceFraction(ref numerator, ref denominator);
+                string fraction = FormatFraction(numerator, denominator);
+                string body =
+                    numerator == 0 ? whole.ToString(CultureInfo.InvariantCulture)
+                    : whole == 0 ? fraction
+                    : whole.ToString(CultureInfo.InvariantCulture) + " " + fraction;
+                string text = Signed(negative, body);
+                return text.Length > MaxCompoundLength
+                    ? Signed(negative, Scientific(double.IsNaN(size) ? 0.0 : size, power))
+                    : text;
             }
 
-            long numerator = (long)top;
+            int feet = Int32Cast(size / 12.0);
+            double remaining = size - (double)feet * 12.0;
+            int inches = Int32Cast(remaining);
+            int archNumerator = Int32Cast((remaining - inches) * denominator + 0.5);
 
-            while (numerator != 0 && numerator % 2 == 0)
+            if (denominator > 0 && archNumerator >= denominator)
+            {
+                archNumerator = 0;
+                inches = unchecked(inches + 1);
+
+                if (inches >= 12)
+                {
+                    inches = 0;
+                    feet = unchecked(feet + 1);
+                }
+            }
+
+            ReduceFraction(ref archNumerator, ref denominator);
+            string archFraction = FormatFraction(archNumerator, denominator);
+            bool feetShown = feet != 0 || (dimzin & 3) == 1 || (dimzin & 3) == 2;
+            string inchText =
+                archNumerator == 0 ? inches.ToString(CultureInfo.InvariantCulture)
+                : inches == 0 && !feetShown ? archFraction
+                : inches.ToString(CultureInfo.InvariantCulture) + " " + archFraction;
+            string archText = FeetAndInches(negative, feet, inchText, inches == 0 && archNumerator == 0, dimzin);
+            return archText.Length > MaxCompoundLength
+                ? Signed(negative, Scientific(double.IsNaN(size) ? 0.0 : size, power))
+                : archText;
+        }
+
+        private static void ReduceFraction(ref int numerator, ref int denominator)
+        {
+            while (numerator != 0 && (numerator & 1) == 0)
             {
                 numerator /= 2;
                 denominator /= 2;
             }
-
-            string fraction =
-                numerator.ToString(CultureInfo.InvariantCulture)
-                + "/"
-                + denominator.ToString(CultureInfo.InvariantCulture);
-
-            if (!feetAndInches)
-            {
-                return Signed(
-                    negative,
-                    numerator == 0 ? Whole(whole)
-                        : whole == 0.0 ? fraction
-                        : Whole(whole) + " " + fraction
-                );
-            }
-
-            double feet = Math.Floor(whole / 12.0);
-            double inches = whole - feet * 12.0;
-            bool feetShown = feet != 0.0 || (dimzin & 3) == 1 || (dimzin & 3) == 2;
-            string text =
-                numerator == 0 ? Whole(inches)
-                : inches == 0.0 && !feetShown ? fraction
-                : Whole(inches) + " " + fraction;
-            return FeetAndInches(negative, feet, text, inches == 0.0 && numerator == 0, dimzin);
         }
+
+        private static string FormatFraction(int numerator, int denominator) =>
+            numerator.ToString(CultureInfo.InvariantCulture) + "/" + denominator.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>
         /// Feet and inches as 1'-3.50": a zero feet is left out unless DIMZIN has its low bits 1 or 2, a zero inches unless
         /// they are 1 or 3, and a number with both left out is its inches (0.00").
         /// </summary>
-        private static string FeetAndInches(bool negative, double feet, string inches, bool inchesZero, int dimzin)
+        private static string FeetAndInches(bool negative, int feet, string inches, bool inchesZero, int dimzin)
         {
             int zeros = dimzin & 3;
-            bool showFeet = feet != 0.0 || zeros == 1 || zeros == 2;
+            bool showFeet = feet != 0 || zeros == 1 || zeros == 2;
             bool showInches = !inchesZero || zeros == 1 || zeros == 3 || !showFeet;
             var text = new StringBuilder();
 
-            if (negative && (feet != 0.0 || !inchesZero))
+            if (negative && (feet != 0 || !inchesZero))
             {
                 text.Append('-');
             }
 
             if (showFeet)
             {
-                text.Append(Whole(feet)).Append('\'');
+                text.Append(feet.ToString(CultureInfo.InvariantCulture)).Append('\'');
             }
 
             if (showFeet && showInches)
@@ -498,8 +703,6 @@ namespace OpenCAD2D.Lisp
 
             return text.ToString();
         }
-
-        private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
         /// <summary>
         /// An angle of a decimal mode, nought where it rounds up to the whole turn: 359.9951 degrees is 0.00, while 6.2831
