@@ -129,7 +129,7 @@ namespace OpenCAD2D
 
             if (kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent)
             {
-                from = Prompt.BasePoint;
+                from = Prompt.BasePoint ?? Prompt.SnapFrom;
 
                 if (!from.HasValue)
                 {

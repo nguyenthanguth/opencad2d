@@ -41,12 +41,15 @@ namespace OpenCAD2D
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
+            string fromName = from?.Name;
+            string toName = space.Name;
+
             return ApplySetting(
                 name,
                 "CTAB",
                 () => CurrentSpace?.Name,
                 () => SetCurrentSpace(space),
-                (document, forward) => document.SetCurrentSpace(forward ? space : from),
+                (document, forward) => document.SetCurrentSpace(document.SpaceNamed(forward ? toName : fromName)),
                 false
             );
         }

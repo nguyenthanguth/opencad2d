@@ -1014,9 +1014,9 @@ namespace OpenCAD2D
             var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name);
             Merge(edit.Start, "REFEDIT", redrawn);
 
-            if (toFile)
+            if (toFile || edit.Resumed)
             {
-                // The file written cannot be taken back, so undo does not go back to before it.
+                // The file written, or a session resumed from a file already in REFEDIT, cannot be taken back to before it.
                 _undoLimit = Math.Max(_undoLimit, _position);
             }
 
@@ -1034,10 +1034,10 @@ namespace OpenCAD2D
         {
             if (!ResolveChain(header.Chain, out List<RefLevel> levels, out string refusal))
             {
-                // An edit of an external reference is discarded even where the file it came from is gone from the way to it.
-                if (header.External && !save)
+                // Discarding only erases the working-set copies and removes the XRECORD, needing neither the reference nor its file.
+                if (!save)
                 {
-                    return DiscardXref(database, header);
+                    return DiscardRefEdit(database, header);
                 }
 
                 throw new InvalidOperationException(refusal);
@@ -1411,8 +1411,8 @@ namespace OpenCAD2D
             return notes;
         }
 
-        /// <summary>Discards the edit of an external reference: the copies of its objects erased, the layers made for it with them, the XRECORD out. The file is not read.</summary>
-        private List<string> DiscardXref(DxfDatabase database, RefEditHeader header)
+        /// <summary>Discards an in-place edit: the copies of its objects erased, any unique XREF layers with them, and the XRECORD removed.</summary>
+        private List<string> DiscardRefEdit(DxfDatabase database, RefEditHeader header)
         {
             foreach (RefEditPair pair in ReadRefEditPairs(database, out _))
             {
@@ -1424,10 +1424,18 @@ namespace OpenCAD2D
                 }
             }
 
-            ErasePassingLayers(database, header);
+            if (header.External)
+            {
+                ErasePassingLayers(database, header);
+            }
+
             database.NamedObjectsDictionary.Remove(RefEditKey);
-            return new List<string>();
+            return header.External ? new List<string>() : null;
         }
+
+        /// <summary>Discards the edit of an external reference: the copies of its objects erased, the layers made for it with them, the XRECORD out. The file is not read.</summary>
+        private List<string> DiscardXref(DxfDatabase database, RefEditHeader header) =>
+            DiscardRefEdit(database, header);
 
         /// <summary>
         /// The layers an edit with unique names made, <c>$0$WALL</c> and the like, that no object stands on once the copies are
@@ -1557,7 +1565,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    if (!string.Equals(copy.Layer, layer, StringComparison.Ordinal))
+                    if (!string.Equals(copy.Layer, layer, StringComparison.Ordinal) && file.LayerTable.Has(layer))
                     {
                         copy.Layer = layer;
                     }
@@ -1867,7 +1875,7 @@ namespace OpenCAD2D
         private CadRefEdit ResumeRefEdit()
         {
             RefEditHeader header = ReadRefEditHeader(Database);
-            return header == null ? null : new CadRefEdit(this, header, 0, 0);
+            return header == null ? null : new CadRefEdit(this, header, 0, 0, resumed: true);
         }
 
         /// <summary>The full path of the file the external reference an edit is on names, found now; null where it is not found (or the edit is on a block).</summary>
@@ -2229,15 +2237,19 @@ namespace OpenCAD2D
         private readonly CadDocument _document;
         private string _xrefFile;
 
-        internal CadRefEdit(CadDocument document, RefEditHeader header, int start, int floor)
+        internal CadRefEdit(CadDocument document, RefEditHeader header, int start, int floor, bool resumed = false)
         {
             _document = document;
             Header = header;
             Start = start;
             Floor = floor;
+            Resumed = resumed;
         }
 
         internal RefEditHeader Header { get; }
+
+        /// <summary>Whether the edit was resumed from a file opened mid-REFEDIT, whose initial undo state holds <c>OPENCAD2D_REFEDIT</c>.</summary>
+        internal bool Resumed { get; }
 
         /// <summary>The undo position before REFEDIT, which the session's steps are merged from.</summary>
         internal int Start { get; }

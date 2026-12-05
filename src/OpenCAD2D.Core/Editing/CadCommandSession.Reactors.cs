@@ -44,7 +44,29 @@ namespace OpenCAD2D
         internal void RemoveReactor(LispReactor reactor)
         {
             reactor.Added = false;
-            _addedReactors?.Remove(reactor);
+
+            if (_addedReactors != null && _addedReactors.Remove(reactor) && _addedReactors.Count == 0)
+            {
+                UnhookReactors();
+            }
+        }
+
+        /// <summary>Drops the document event hooks once no reactors remain or the session closes.</summary>
+        private void UnhookReactors()
+        {
+            if (_addedReactors == null)
+            {
+                return;
+            }
+
+            foreach (LispReactor reactor in _addedReactors)
+            {
+                reactor.Added = false;
+            }
+
+            Document.Changed -= OnDocumentChangedForReactors;
+            Document.Saving -= OnDocumentSavingForReactors;
+            _addedReactors = null;
         }
 
         /// <summary>Gets the objects reactors are told of as values of AutoLISP.</summary>
@@ -287,6 +309,21 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    if (c == ';')
+                    {
+                        if (depth <= 0)
+                        {
+                            break;
+                        }
+
+                        while (i < source.Length && source[i] != '\n')
+                        {
+                            i++;
+                        }
+
+                        continue;
+                    }
+
                     if (c == '"')
                     {
                         inString = true;
@@ -362,6 +399,7 @@ namespace OpenCAD2D
             if (_addedReactors != null)
             {
                 RaiseReaction("vlr-beginClose");
+                UnhookReactors();
             }
         }
 

@@ -12,7 +12,7 @@ namespace OpenCAD2D
     public sealed partial class CadDocument
     {
         private IReadOnlyList<string> _layerFilterPath;
-        private bool _layerFilterRead;
+        private DxfDatabase _layerFilterDatabase;
         private bool _invertLayerFilter;
         private bool _layerFilterOnToolbar;
 
@@ -28,9 +28,9 @@ namespace OpenCAD2D
         {
             get
             {
-                if (!_layerFilterRead)
+                if (!ReferenceEquals(_layerFilterDatabase, Database))
                 {
-                    _layerFilterRead = true;
+                    _layerFilterDatabase = Database;
                     CadLayerFilter marked = CadLayerFilters
                         .All(CadLayerFilters.Read(Database))
                         .FirstOrDefault(f => f.IsCurrent);
@@ -43,12 +43,12 @@ namespace OpenCAD2D
             {
                 IReadOnlyList<string> wanted = value ?? Array.Empty<string>();
 
-                if (_layerFilterRead && SamePath(LayerFilterPath, wanted))
+                if (ReferenceEquals(_layerFilterDatabase, Database) && SamePath(LayerFilterPath, wanted))
                 {
                     return;
                 }
 
-                _layerFilterRead = true;
+                _layerFilterDatabase = Database;
                 _layerFilterPath = wanted.Count == 0 ? null : wanted;
                 LayerFilterChanged?.Invoke(this, EventArgs.Empty);
             }

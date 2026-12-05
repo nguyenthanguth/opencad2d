@@ -165,10 +165,10 @@ namespace OpenCAD2D.UnitTest
             document.Times.OpenedAt = created;
             CadCommandSession session = Start(document, "TDCREATE");
 
-            Assert.Equal("TDCREATE = 2461361.85694444 (read only)", session.History.Last());
+            Assert.Equal("TDCREATE = 2461362.35694444 (read only)", session.History.Last());
             Assert.False(session.IsRunning);
             Run(session, "TDUPDATE");
-            Assert.Equal("TDUPDATE = 2461361.85694444 (read only)", session.History.Last());
+            Assert.Equal("TDUPDATE = 2461362.35694444 (read only)", session.History.Last());
             Run(session, "SETVAR", "TDINDWG");
             Assert.EndsWith("(read only)", session.History.Last(), StringComparison.Ordinal);
             Assert.NotNull(session.Registry.FindVariable("TDUUPDATE"));

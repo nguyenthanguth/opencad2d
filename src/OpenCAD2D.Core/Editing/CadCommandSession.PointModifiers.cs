@@ -185,6 +185,29 @@ namespace OpenCAD2D
                 return Refeed(typed);
             }
 
+            if (_modifiers.Count > 0)
+            {
+                return MissModifier(null, null);
+            }
+
+            if (_option != null)
+            {
+                OptionEnter(silent: true);
+                return true;
+            }
+
+            if (Prompt.Kind == CadPromptKind.Selection && _multiple != null)
+            {
+                MultipleEnter(silent: true);
+                return true;
+            }
+
+            if (Prompt.Kind == CadPromptKind.Selection)
+            {
+                EndSelection(silent: true);
+                return true;
+            }
+
             string keyword = Prompt.MatchKeyword(Prompt.Default);
             return Answer(
                 keyword != null ? new CadInput(CadInputKind.Keyword, default, 0.0, keyword, null) : CadInput.Nothing,
@@ -468,7 +491,7 @@ namespace OpenCAD2D
                 modifier.Kind != ModifierKind.Filter
                 || !modifier.First.HasValue
                 || Needed(modifier.Filter).Length != 1
-                || !TryNumber(typed, out double value)
+                || !TryLength(typed, out double value)
             )
             {
                 return false;

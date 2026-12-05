@@ -622,6 +622,7 @@ namespace OpenCAD2D
                 return;
             }
 
+            CloseLispStep();
             _lispCarrier.Retired = true;
             _retiredBody = _body;
             _lispAsk = null;
