@@ -449,7 +449,19 @@ namespace OpenCAD2D.SheetSets
                 TryDelete(temp);
                 try
                 {
-                    Directory.Delete(work, true);
+                    if (Directory.Exists(work))
+                    {
+                        foreach (string item in Directory.GetFiles(work, "*", SearchOption.AllDirectories))
+                        {
+                            try
+                            {
+                                IoFile.SetAttributes(item, FileAttributes.Normal);
+                            }
+                            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+                        }
+
+                        Directory.Delete(work, true);
+                    }
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
@@ -522,7 +534,7 @@ namespace OpenCAD2D.SheetSets
 
                 foreach (CadTransmittalFile file in found.Where(f => f.PathInZip == null))
                 {
-                    file.PathInZip = Numbered("Files\\", file.Name, taken);
+                    file.PathInZip = Numbered("Files\\", file.Name, taken.Contains);
                     taken.Add(file.PathInZip);
                 }
 
@@ -532,20 +544,6 @@ namespace OpenCAD2D.SheetSets
                     .ThenBy(f => f.IsFound ? f.PathInZip : f.Reference, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(f => f.IsFound ? f.PathInZip : f.Reference, StringComparer.Ordinal)
                     .ToList();
-            }
-
-            /// <summary>The path of a name in a folder of the zip that no file there has: the name, else <c>name (2).ext</c>, <c>name (3).ext</c> and on.</summary>
-            private static string Numbered(string folder, string name, HashSet<string> taken)
-            {
-                string candidate = folder + name;
-                string stem = IoPath.GetFileNameWithoutExtension(name);
-                string extension = IoPath.GetExtension(name);
-                for (int n = 2; taken.Contains(candidate); n++)
-                {
-                    candidate = folder + stem + " (" + n.ToString(CultureInfo.InvariantCulture) + ")" + extension;
-                }
-
-                return candidate;
             }
         }
 
@@ -837,14 +835,20 @@ namespace OpenCAD2D.SheetSets
             );
         }
 
-        private static string UniqueName(string name, IReadOnlyList<CadTransmittalFile> files)
+        private static string UniqueName(string name, IReadOnlyList<CadTransmittalFile> files) =>
+            Numbered(string.Empty, name, candidate =>
+                files.Any(f => string.Equals(f.Entry, candidate, StringComparison.OrdinalIgnoreCase))
+            );
+
+        /// <summary>The path of a name in a folder of the zip that no file there has: the name, else <c>name (2).ext</c>, <c>name (3).ext</c> and on.</summary>
+        private static string Numbered(string folder, string name, Func<string, bool> isTaken)
         {
-            string candidate = name;
+            string candidate = folder + name;
             string stem = IoPath.GetFileNameWithoutExtension(name);
             string extension = IoPath.GetExtension(name);
-            for (int n = 2; files.Any(f => string.Equals(f.Entry, candidate, StringComparison.OrdinalIgnoreCase)); n++)
+            for (int n = 2; isTaken(candidate); n++)
             {
-                candidate = stem + " (" + n.ToString(CultureInfo.InvariantCulture) + ")" + extension;
+                candidate = folder + stem + " (" + n.ToString(CultureInfo.InvariantCulture) + ")" + extension;
             }
 
             return candidate;
@@ -909,7 +913,8 @@ namespace OpenCAD2D.SheetSets
                 {
                     // Opened and saved as the program does, so that the fields are evaluated as FIELDEVAL asks for each of them.
                     CadDocument document = CadDocument.Open(file.Source);
-                    fields = CadFields.TextsWithFields(document).Count > 0;
+                    fields =
+                        CadFields.TextsWithFields(document).Count > 0 || CadFields.TablesWithFields(document).Count > 0;
                     if (!fields && repoints.Count == 0)
                     {
                         return file.Source;
@@ -920,10 +925,7 @@ namespace OpenCAD2D.SheetSets
                         document.UpdateFields(CadFieldContexts.Etransmit);
                     }
 
-                    foreach (Repoint repoint in repoints)
-                    {
-                        Apply(document.Database, repoint);
-                    }
+                    Apply(document.Database, repoints);
 
                     document.SaveAs(copy);
                     left = document.LeftOutOfDwg;
@@ -931,10 +933,7 @@ namespace OpenCAD2D.SheetSets
                 else
                 {
                     DxfDatabase database = CadDrawingFile.Open(file.Source);
-                    foreach (Repoint repoint in repoints)
-                    {
-                        Apply(database, repoint);
-                    }
+                    Apply(database, repoints);
 
                     left = CadDrawingFile.Save(database, copy);
                 }
@@ -981,6 +980,7 @@ namespace OpenCAD2D.SheetSets
             copies++;
             string copy = IoPath.Combine(work, copies.ToString(CultureInfo.InvariantCulture) + ".dst");
             IoFile.Copy(file.Source, copy, true);
+            IoFile.SetAttributes(copy, IoFile.GetAttributes(copy) & ~FileAttributes.ReadOnly);
             CadSheetSetFile data = CadSheetSetFile.Open(copy);
             data.Change(set =>
             {
@@ -1039,58 +1039,93 @@ namespace OpenCAD2D.SheetSets
         /// <summary>A place in the zip as a path under the transmittal root folder, so that the relative path between two places is worked out as it is on disk.</summary>
         private string Virtual(string pathInZip) => IoPath.Combine(IoPath.GetFullPath(_rootFolder), pathInZip);
 
-        private static void Apply(DxfDatabase database, Repoint repoint)
+        private static void Apply(DxfDatabase database, IReadOnlyList<Repoint> repoints)
         {
-            switch (repoint.Reference.Kind)
+            if (repoints.Count == 0)
             {
-                case CadTransmittalFileKind.ExternalReference:
-                    foreach (DxfBlockTableRecord block in database.BlockTable)
+                return;
+            }
+
+            Dictionary<string, string> xrefs = null;
+            Dictionary<string, string> images = null;
+            Dictionary<string, string> pdfs = null;
+
+            foreach (Repoint repoint in repoints)
+            {
+                Dictionary<string, string> map;
+                switch (repoint.Reference.Kind)
+                {
+                    case CadTransmittalFileKind.ExternalReference:
+                        map = xrefs ?? (xrefs = new Dictionary<string, string>(StringComparer.Ordinal));
+                        break;
+                    case CadTransmittalFileKind.Image:
+                        map = images ?? (images = new Dictionary<string, string>(StringComparer.Ordinal));
+                        break;
+                    case CadTransmittalFileKind.PdfUnderlay:
+                        map = pdfs ?? (pdfs = new Dictionary<string, string>(StringComparer.Ordinal));
+                        break;
+                    default:
+                        continue;
+                }
+
+                if (!map.ContainsKey(repoint.Reference.Text))
+                {
+                    map[repoint.Reference.Text] = repoint.Path;
+                }
+            }
+
+            if (xrefs != null)
+            {
+                foreach (DxfBlockTableRecord block in database.BlockTable)
+                {
+                    if (
+                        block.IsFromExternalReference
+                        && !block.IsLayout
+                        && block.PathName != null
+                        && xrefs.TryGetValue(block.PathName, out string next)
+                    )
+                    {
+                        block.PathName = next;
+                    }
+                }
+            }
+
+            if (images != null)
+            {
+                DxfDBDictionary imageDict = CadXrefManager.Images(database);
+                if (imageDict != null)
+                {
+                    foreach (DxfDBDictionaryEntry entry in imageDict)
                     {
                         if (
-                            block.IsFromExternalReference
-                            && !block.IsLayout
-                            && string.Equals(block.PathName, repoint.Reference.Text, StringComparison.Ordinal)
+                            entry.Value is DxfRasterImageDef image
+                            && image.SourceFileName != null
+                            && images.TryGetValue(image.SourceFileName, out string next)
                         )
                         {
-                            block.PathName = repoint.Path;
+                            image.SourceFileName = next;
                         }
                     }
+                }
+            }
 
-                    break;
-                case CadTransmittalFileKind.Image:
-                    DxfDBDictionary images = CadXrefManager.Images(database);
-                    if (images != null)
+            if (pdfs != null)
+            {
+                DxfDBDictionary pdfDict = CadXrefManager.Pdfs(database);
+                if (pdfDict != null)
+                {
+                    foreach (DxfDBDictionaryEntry entry in pdfDict)
                     {
-                        foreach (DxfDBDictionaryEntry entry in images)
+                        if (
+                            entry.Value is DxfPdfDefinition pdf
+                            && pdf.SourceFileName != null
+                            && pdfs.TryGetValue(pdf.SourceFileName, out string next)
+                        )
                         {
-                            if (
-                                entry.Value is DxfRasterImageDef image
-                                && string.Equals(image.SourceFileName, repoint.Reference.Text, StringComparison.Ordinal)
-                            )
-                            {
-                                image.SourceFileName = repoint.Path;
-                            }
+                            pdf.SourceFileName = next;
                         }
                     }
-
-                    break;
-                case CadTransmittalFileKind.PdfUnderlay:
-                    DxfDBDictionary pdfs = CadXrefManager.Pdfs(database);
-                    if (pdfs != null)
-                    {
-                        foreach (DxfDBDictionaryEntry entry in pdfs)
-                        {
-                            if (
-                                entry.Value is DxfPdfDefinition pdf
-                                && string.Equals(pdf.SourceFileName, repoint.Reference.Text, StringComparison.Ordinal)
-                            )
-                            {
-                                pdf.SourceFileName = repoint.Path;
-                            }
-                        }
-                    }
-
-                    break;
+                }
             }
         }
 
@@ -1140,6 +1175,7 @@ namespace OpenCAD2D.SheetSets
                 CadTransmittalFile sent = Sent(layout?.File);
                 if (
                     sent != null
+                    && !string.IsNullOrEmpty(sheet.Id)
                     && !string.Equals(layout.File.RelativeFileName, Want(sent), StringComparison.OrdinalIgnoreCase)
                 )
                 {
@@ -1147,13 +1183,17 @@ namespace OpenCAD2D.SheetSets
                     string want = Want(sent);
                     rewrites.Add(
                         new SetRewrite("the drawing of the sheet " + Label(sheet) + " is now " + want + ".", s =>
-                            ((CadSheetSetSheet)s.Find(id)).Layout = new CadDrawingReference(
-                                new CadFileReference(null, want, null, null),
-                                layout.Name,
-                                layout.Handle,
-                                layout.OwnerHandle
-                            )
-                        )
+                        {
+                            if (s.Find(id) is CadSheetSetSheet target)
+                            {
+                                target.Layout = new CadDrawingReference(
+                                    new CadFileReference(null, want, null, null),
+                                    layout.Name,
+                                    layout.Handle,
+                                    layout.OwnerHandle
+                                );
+                            }
+                        })
                     );
                 }
             }
@@ -1166,6 +1206,7 @@ namespace OpenCAD2D.SheetSets
                 CadTransmittalFile sent = Sent(template?.File);
                 if (
                     sent != null
+                    && !string.IsNullOrEmpty(group.Id)
                     && !string.Equals(template.File.RelativeFileName, Want(sent), StringComparison.OrdinalIgnoreCase)
                 )
                 {
@@ -1179,12 +1220,17 @@ namespace OpenCAD2D.SheetSets
                                 + want
                                 + ".",
                             s =>
-                                ((CadSheetSubset)s.Find(id)).Template = new CadDrawingReference(
-                                    new CadFileReference(null, want, null, null),
-                                    template.Name,
-                                    template.Handle,
-                                    template.OwnerHandle
-                                )
+                            {
+                                if (s.Find(id) is CadSheetSubset target)
+                                {
+                                    target.Template = new CadDrawingReference(
+                                        new CadFileReference(null, want, null, null),
+                                        template.Name,
+                                        template.Handle,
+                                        template.OwnerHandle
+                                    );
+                                }
+                            }
                         )
                     );
                 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -467,7 +468,7 @@ namespace OpenCAD2D
         {
             string trimmed = (canonical ?? string.Empty).Trim();
 
-            if (!(width > 0.0) || !(height > 0.0))
+            if (!(width > 0.0) || !(height > 0.0) || !Guard.IsFinite(width) || !Guard.IsFinite(height))
             {
                 return null;
             }

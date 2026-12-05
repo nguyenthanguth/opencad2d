@@ -46,8 +46,8 @@ namespace OpenCAD2D
                 throw new ArgumentException("A plot stamp parameter file needs a path.", nameof(path));
             }
 
-            byte[] text = Encoding.ASCII.GetBytes(ParameterText());
-            byte[] stream = Zlib(text);
+            byte[] text = new UTF8Encoding(false).GetBytes(ParameterText());
+            byte[] stream = CadPlotStyleSheet.Zlib(text);
 
             CadSettingsFile.Replacing(path, temp =>
             {
@@ -55,7 +55,7 @@ namespace OpenCAD2D
                 {
                     byte[] head = Encoding.ASCII.GetBytes(PiaHead);
                     file.Write(head, 0, head.Length);
-                    file.Write(BitConverter.GetBytes(Adler32(stream, 0, stream.Length)), 0, 4);
+                    file.Write(BitConverter.GetBytes(CadPlotStyleSheet.Adler32(stream)), 0, 4);
                     file.Write(BitConverter.GetBytes(text.Length), 0, 4);
                     file.Write(BitConverter.GetBytes(stream.Length), 0, 4);
                     file.Write(stream, 0, stream.Length);
@@ -92,7 +92,7 @@ namespace OpenCAD2D
                 );
             }
 
-            string text;
+            byte[] raw;
 
             try
             {
@@ -100,9 +100,10 @@ namespace OpenCAD2D
 
                 using (var input = new MemoryStream(bytes, start, bytes.Length - start))
                 using (var deflate = new DeflateStream(input, CompressionMode.Decompress))
-                using (var reader = new StreamReader(deflate, Encoding.ASCII))
+                using (var output = new MemoryStream())
                 {
-                    text = reader.ReadToEnd();
+                    deflate.CopyTo(output);
+                    raw = output.ToArray();
                 }
             }
             catch (InvalidDataException)
@@ -112,7 +113,14 @@ namespace OpenCAD2D
                 );
             }
 
-            Take(Values(text));
+            if (raw.Length < BitConverter.ToInt32(bytes, head.Length + 4))
+            {
+                throw new InvalidDataException(
+                    "\"" + Path.GetFileName(path) + "\" is not a plot stamp parameter file (.pss): its data is damaged."
+                );
+            }
+
+            Take(Values(CadPlotStyleSheet.Decode(raw)));
         }
 
         /// <summary>The text of the file, its blocks indented by one space a level and its lines ended by a line feed, as AutoCAD's.</summary>
@@ -258,7 +266,13 @@ namespace OpenCAD2D
             Real(v, "preview/xoffset", x => OffsetX = x);
             Real(v, "preview/yoffset", x => OffsetY = x);
             Flag(v, "preview/relative_offset", x => OffsetFromPaperBorder = x);
-            Real(v, "text_prop/font_height", x => TextHeight = x);
+            Real(v, "text_prop/font_height", x =>
+            {
+                if (x > 0.0)
+                {
+                    TextHeight = x;
+                }
+            });
             Flag(v, "text_prop/single_line", x => SingleLine = x);
             Whole(v, "pstamp_units/units", x => Units = (CadPlotStampUnits)Math.Max(0, Math.Min(2, x)));
             Flag(v, "logfile/create_logfile", x => WriteLog = x);
@@ -294,42 +308,6 @@ namespace OpenCAD2D
             {
                 set(value);
             }
-        }
-
-        /// <summary>The text packed as a zlib stream: its head, the deflated text and the Adler-32 of the text, high byte first.</summary>
-        private static byte[] Zlib(byte[] text)
-        {
-            using (var packed = new MemoryStream())
-            {
-                packed.WriteByte(0x78);
-                packed.WriteByte(0x9C);
-
-                using (var deflate = new DeflateStream(packed, CompressionLevel.Optimal, true))
-                {
-                    deflate.Write(text, 0, text.Length);
-                }
-
-                uint sum = Adler32(text, 0, text.Length);
-                packed.WriteByte((byte)(sum >> 24));
-                packed.WriteByte((byte)(sum >> 16));
-                packed.WriteByte((byte)(sum >> 8));
-                packed.WriteByte((byte)sum);
-                return packed.ToArray();
-            }
-        }
-
-        private static uint Adler32(byte[] data, int start, int count)
-        {
-            uint a = 1;
-            uint b = 0;
-
-            for (int i = start; i < start + count; i++)
-            {
-                a = (a + data[i]) % 65521;
-                b = (b + a) % 65521;
-            }
-
-            return (b << 16) | a;
         }
     }
 }

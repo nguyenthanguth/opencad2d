@@ -258,9 +258,9 @@ namespace OpenCAD2D
         /// <param name="scale">The scale.</param>
         /// <returns>The ratio.</returns>
         public static string ScaleText(double scale) =>
-            scale >= 1.0
-                ? scale.ToString("0.####", CultureInfo.InvariantCulture) + ":1"
-                : "1:" + (1.0 / scale).ToString("0.####", CultureInfo.InvariantCulture);
+            !(scale > 0.0) || double.IsInfinity(scale) ? string.Empty
+            : scale >= 1.0 ? scale.ToString("0.####", CultureInfo.InvariantCulture) + ":1"
+            : "1:" + (1.0 / scale).ToString("0.####", CultureInfo.InvariantCulture);
 
         /// <summary>
         /// Where a block of the stamp's size stands on a sheet, as a box in the millimetres of the sheet, Y upward from its lower

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -48,9 +49,18 @@ namespace OpenCAD2D
                 throw new ArgumentException("The area is empty.", nameof(area));
             }
 
-            if (!(scale > 0.0) || !(width > 0.0) || !(height > 0.0))
+            if (
+                !(scale > 0.0)
+                || !(width > 0.0)
+                || !(height > 0.0)
+                || !Guard.IsFinite(scale)
+                || !Guard.IsFinite(width)
+                || !Guard.IsFinite(height)
+                || width > 1E15
+                || height > 1E15
+            )
             {
-                throw new ArgumentException("The scale, the width and the height must be above nought.");
+                throw new ArgumentException("The scale, the width and the height must be finite numbers above nought.");
             }
 
             // The area centred in the output box.
@@ -70,6 +80,21 @@ namespace OpenCAD2D
             eps.Append("%%BeginProlog\n");
             eps.Append("/m{moveto}bind def /l{lineto}bind def /c{closepath}bind def /s{stroke}bind def\n");
             eps.Append("/C{setrgbcolor}bind def /W{setlinewidth}bind def\n");
+
+            List<string> latin1Fonts = Latin1Fonts(picture);
+
+            if (latin1Fonts.Count > 0)
+            {
+                eps.Append(
+                    "/L1{findfont dup length dict begin{1 index/FID ne{def}{pop pop}ifelse}forall/Encoding ISOLatin1Encoding def currentdict end definefont pop}bind def\n"
+                );
+
+                foreach (string font in latin1Fonts)
+                {
+                    eps.Append('/').Append(font).Append("-Latin1 /").Append(font).Append(" L1\n");
+                }
+            }
+
             eps.Append("%%EndProlog\n%%Page: 1 1\ngsave\n");
             eps.Append("newpath 0 0 m ")
                 .Append(N(width))
@@ -127,7 +152,10 @@ namespace OpenCAD2D
 
         private static void WriteStroke(StringBuilder eps, CadVectorStroke stroke, double s, double ox, double oy)
         {
-            eps.Append(Rgb(stroke.Rgb)).Append(" C ").Append(N(stroke.Weight * PointsPerInch / 25.4)).Append(" W ");
+            eps.Append(Rgb(stroke.Rgb))
+                .Append(" C ")
+                .Append(N(stroke.Weight * CadPlotPage.PointsPerMillimetre))
+                .Append(" W ");
 
             if (stroke.Dashes != null && stroke.Dashes.Length > 0)
             {
@@ -189,7 +217,8 @@ namespace OpenCAD2D
             eps.Append(Rgb(text.Rgb)).Append(" C gsave ");
             eps.Append(N(text.X * s + ox)).Append(' ').Append(N(text.Y * s + oy)).Append(" translate ");
             eps.Append(N(text.Rotation * 180.0 / Math.PI)).Append(" rotate ");
-            eps.Append('/').Append(FontOf(text.Face, text.Bold, text.Italic)).Append(" findfont [");
+            string font = FontOf(text.Face, text.Bold, text.Italic);
+            eps.Append('/').Append(font).Append(HasLatin1(text.Text) ? "-Latin1" : string.Empty).Append(" findfont [");
             eps.Append(N(em * text.WidthFactor)).Append(" 0 ").Append(N(slant)).Append(' ').Append(N(em));
             eps.Append(" 0 0] makefont setfont 0 0 m ");
             eps.Append(Literal(text.Text));
@@ -248,6 +277,39 @@ namespace OpenCAD2D
             }
 
             return literal.Append(')').ToString();
+        }
+
+        private static bool HasLatin1(string text)
+        {
+            if (text == null)
+            {
+                return false;
+            }
+
+            foreach (char letter in text)
+            {
+                if (letter >= 128 && letter < 256)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static List<string> Latin1Fonts(CadVectorPicture picture)
+        {
+            var found = new SortedSet<string>(StringComparer.Ordinal);
+
+            foreach (CadVectorItem item in picture.Items)
+            {
+                if (item is CadVectorText text && HasLatin1(text.Text))
+                {
+                    found.Add(FontOf(text.Face, text.Bold, text.Italic));
+                }
+            }
+
+            return new List<string>(found);
         }
     }
 }

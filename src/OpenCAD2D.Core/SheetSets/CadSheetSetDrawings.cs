@@ -159,17 +159,23 @@ namespace OpenCAD2D.SheetSets
                 }
 
                 string file = reference.File.Resolve(set.File.Folder);
-                if (
-                    file != null
-                    && Same(file, drawingPath)
-                    && string.Equals(
-                        Find(database, reference.Handle, reference.Name, out _)?.Handle,
-                        layout.Handle,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
+                if (file != null && Same(file, drawingPath))
                 {
-                    return true;
+                    DxfLayout owned = Find(database, reference.Handle, reference.Name, out _);
+                    if (
+                        owned != null
+                        && (
+                            ReferenceEquals(owned, layout)
+                            || (
+                                owned.Handle != null
+                                && layout.Handle != null
+                                && string.Equals(owned.Handle, layout.Handle, StringComparison.OrdinalIgnoreCase)
+                            )
+                        )
+                    )
+                    {
+                        return true;
+                    }
                 }
             }
 
@@ -254,7 +260,8 @@ namespace OpenCAD2D.SheetSets
         /// <summary>The file name a sheet is saved under: the name given, or the default, with .dwg at its end where it has none.</summary>
         internal static string DwgName(string fileName)
         {
-            if (fileName.IndexOfAny(IoPath.GetInvalidFileNameChars()) >= 0)
+            string trimmed = (fileName ?? string.Empty).Trim();
+            if (trimmed.IndexOfAny(IoPath.GetInvalidFileNameChars()) >= 0)
             {
                 throw new ArgumentException(
                     "The file name \"" + fileName + "\" holds a character a file cannot.",
@@ -262,7 +269,16 @@ namespace OpenCAD2D.SheetSets
                 );
             }
 
-            return fileName.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? fileName : fileName + ".dwg";
+            string stem = trimmed.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase)
+                ? trimmed.Substring(0, trimmed.Length - 4).Trim()
+                : trimmed;
+
+            if (stem.Length == 0)
+            {
+                throw new ArgumentException("A sheet needs a file name.", nameof(fileName));
+            }
+
+            return trimmed.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? trimmed : trimmed + ".dwg";
         }
 
         /// <summary>
@@ -302,7 +318,7 @@ namespace OpenCAD2D.SheetSets
                 {
                     File.Delete(temp);
                 }
-                catch (IOException)
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
                     // A temporary file that cannot be deleted is left; the save went on or failed for its own reason.
                 }

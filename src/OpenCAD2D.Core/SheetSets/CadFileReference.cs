@@ -132,7 +132,7 @@ namespace OpenCAD2D.SheetSets
             return null;
         }
 
-        private IEnumerable<string> Candidates(string setFolder)
+        internal IEnumerable<string> Candidates(string setFolder)
         {
             if (RelativeFileName != null)
             {
@@ -205,7 +205,7 @@ namespace OpenCAD2D.SheetSets
             }
         }
 
-        private static string RelativeTo(string folder, string target)
+        internal static string RelativeTo(string folder, string target)
         {
             folder = folder.TrimEnd('\\', '/');
             if (!CadPaths.SameRoot(folder, target))

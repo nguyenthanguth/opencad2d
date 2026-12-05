@@ -355,7 +355,7 @@ namespace OpenCAD2D
 
                     if (stamp.WriteLog)
                     {
-                        yield return CadPrompt.ForString("Enter log file path", stamp.LogFile);
+                        yield return CadPrompt.ForString("Enter log file path", stamp.LogFile).AllowingSpaces();
 
                         if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
                         {
@@ -372,7 +372,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Text Properties") || c.Input.Is("Text"))
                 {
-                    yield return CadPrompt.ForString("Enter font name", stamp.FontName);
+                    yield return CadPrompt.ForString("Enter font name", stamp.FontName).AllowingSpaces();
 
                     if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
                     {
