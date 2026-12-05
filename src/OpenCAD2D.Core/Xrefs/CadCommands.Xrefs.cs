@@ -2391,7 +2391,7 @@ namespace OpenCAD2D
             {
                 List<GeoPoint2> open = corners.GetRange(0, corners.Count - 1);
 
-                if (PdfSelfIntersects(open))
+                if (PdfSelfIntersects(open, tolerance.EqualPoint))
                 {
                     c.Write("Self-intersecting clip boundaries are not acceptable.");
                     yield break;
