@@ -70,11 +70,7 @@ namespace OpenCAD2D
             {
                 return new DirectoryInfo(folder)
                     .GetFiles()
-                    .Where(f =>
-                    {
-                        string extension = f.Extension.ToLowerInvariant();
-                        return extension == ".ttf" || extension == ".ttc" || extension == ".otf";
-                    })
+                    .Where(f => CadFonts.IsTrueTypeFile(f.Extension.ToLowerInvariant()))
                     .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(f => f.Name, StringComparer.Ordinal)
                     .ToList();
@@ -210,11 +206,14 @@ namespace OpenCAD2D
             int count = U16(table, 2);
             int strings = U16(table, 4);
             var families = new List<string>();
-            bool regular = true;
+            bool anyEnglishStyle = false;
+            bool englishRegular = true;
+            bool fallbackRegular = true;
 
             for (int i = 0; i < count && 6 + 12 * (i + 1) <= table.Length; i++)
             {
                 int record = 6 + 12 * i;
+                int language = U16(table, record + 4);
                 int id = U16(table, record + 6);
                 int size = U16(table, record + 8);
                 int at = strings + U16(table, record + 10);
@@ -235,12 +234,27 @@ namespace OpenCAD2D
                 {
                     families.Add(text);
                 }
-                else if (!string.Equals(text, "Regular", StringComparison.OrdinalIgnoreCase))
+                else
                 {
-                    regular = false;
+                    bool isRegular = string.Equals(text, "Regular", StringComparison.OrdinalIgnoreCase);
+
+                    if (language == 0x0409)
+                    {
+                        anyEnglishStyle = true;
+
+                        if (!isRegular)
+                        {
+                            englishRegular = false;
+                        }
+                    }
+                    else if (!isRegular)
+                    {
+                        fallbackRegular = false;
+                    }
                 }
             }
 
+            bool regular = anyEnglishStyle ? englishRegular : fallbackRegular;
             return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular);
         }
 

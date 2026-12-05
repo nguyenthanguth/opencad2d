@@ -139,10 +139,12 @@ what a [Python tool](python.md#pluginjson) declares for the window; a C# plugin 
 [below](#what-a-plugin-adds-to-the-window).
 [`CadPluginManifest.Parse(json)`](xref:OpenCAD2D.Plugins.CadPluginManifest) reads it, and `Refusal()` says
 why the presenter will not load it: a kind other than "command", or a newer plugin API than this build's, which is 1.5
-(`CadPlugin.ApiVersion`): `The plugin Future needs version 2.0 of the plugin API, and this presenter has 1.5: it needs a
-newer presenter.` A plugin that adds to the window, as [below](#what-a-plugin-adds-to-the-window), states 1.1; one that
-uses slide-outs, dialog launchers, macro buttons or `CadSnapRequest.BlockReferences` states 1.2; one that uses the
-[editor](#the-editor-the-view-selection-and-variables) states 1.3; one that uses the [open drawings](#the-open-drawings-open-add-show-and-close) states 1.4; one that uses the
+(`CadPlugin.ApiVersion`, compared with missing build/revision parts treated as `0`, so `"1.5"`, `"1.5.0"` and `"1.5.0.0"`
+all match): `The plugin Future needs version 2.0 of the plugin API, and this presenter has 1.5: it needs a newer
+presenter.` A plugin that adds to the window, as [below](#what-a-plugin-adds-to-the-window), states 1.1; one that uses
+slide-outs, dialog launchers, macro buttons or `CadSnapRequest.BlockReferences` states 1.2; one that uses the
+[editor](#the-editor-the-view-selection-and-variables) states 1.3; one that uses the
+[open drawings](#the-open-drawings-open-add-show-and-close) states 1.4; one that uses the
 [dry run of an edit](#the-editor-edits) (`CadEditor.Check`) states 1.5.
 
 A [Python tool](python.md#pluginjson) declares two more things the app shows with no Python running, a C# plugin declaring them in

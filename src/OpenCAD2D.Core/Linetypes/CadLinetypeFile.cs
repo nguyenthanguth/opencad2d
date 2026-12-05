@@ -547,7 +547,13 @@ namespace OpenCAD2D
                     if (name != null)
                     {
                         linetypes.Add(
-                            CadLinetypeDefinition.Faulty(name, description, "The linetype " + name + " has no pattern.")
+                            CadLinetypeDefinition.Faulty(
+                                name,
+                                description,
+                                name.Length == 0
+                                    ? "The linetype has no name."
+                                    : "The linetype " + name + " has no pattern."
+                            )
                         );
                     }
 
@@ -569,7 +575,11 @@ namespace OpenCAD2D
             if (name != null)
             {
                 linetypes.Add(
-                    CadLinetypeDefinition.Faulty(name, description, "The linetype " + name + " has no pattern.")
+                    CadLinetypeDefinition.Faulty(
+                        name,
+                        description,
+                        name.Length == 0 ? "The linetype has no name." : "The linetype " + name + " has no pattern."
+                    )
                 );
             }
 
@@ -621,14 +631,15 @@ namespace OpenCAD2D
         public static IReadOnlyList<CadLinetypeDefinition> Read(string path) =>
             Parse(ReadText(path ?? throw new ArgumentNullException(nameof(path))));
 
-        /// <summary>The text of a file of support: UTF-8 where its bytes are, else Latin-1.</summary>
+        /// <summary>The text of a file of support: UTF-8 where its bytes are (a byte order mark skipped), else Latin-1.</summary>
         internal static string ReadText(string path)
         {
             byte[] bytes = File.ReadAllBytes(path);
+            int skip = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
 
             try
             {
-                return new UTF8Encoding(false, true).GetString(bytes);
+                return new UTF8Encoding(false, true).GetString(bytes, skip, bytes.Length - skip);
             }
             catch (DecoderFallbackException)
             {
@@ -655,7 +666,12 @@ namespace OpenCAD2D
         /// <summary>The linetype of a name, a description and its pattern line; the fault where the line cannot be read.</summary>
         private static CadLinetypeDefinition Definition(string name, string description, string line)
         {
-            List<string> fields = Fields(line, out string fault);
+            if (name.Length == 0)
+            {
+                return CadLinetypeDefinition.Faulty(name, description, "The linetype has no name.");
+            }
+
+            List<string> fields = Fields(line, true, out string fault);
 
             if (
                 fault == null
@@ -673,6 +689,12 @@ namespace OpenCAD2D
 
                 if (field.StartsWith("[", StringComparison.Ordinal))
                 {
+                    if (!field.EndsWith("]", StringComparison.Ordinal))
+                    {
+                        fault = "The pattern of " + name + " has a bracket not closed.";
+                        break;
+                    }
+
                     if (elements.Count == 0 || elements[elements.Count - 1].Kind != CadLinetypeElementKind.Dash)
                     {
                         fault = "The pattern of " + name + " gives a text or shape that follows no length.";
@@ -719,7 +741,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The fields of a pattern line parted at its commas, a part in brackets one field with its brackets, a comma in quotes kept.</summary>
-        private static List<string> Fields(string line, out string fault)
+        private static List<string> Fields(string line, bool allowBrackets, out string fault)
         {
             var fields = new List<string>();
             var field = new StringBuilder();
@@ -735,10 +757,22 @@ namespace OpenCAD2D
                 }
                 else if (!quoted && c == '[')
                 {
+                    if (!allowBrackets)
+                    {
+                        fault = "The pattern line has a quote or a bracket not closed.";
+                        return fields;
+                    }
+
                     depth++;
                 }
                 else if (!quoted && c == ']')
                 {
+                    if (!allowBrackets || depth == 0)
+                    {
+                        fault = "The pattern line has a quote or a bracket not closed.";
+                        return fields;
+                    }
+
                     depth--;
                 }
 
@@ -767,7 +801,7 @@ namespace OpenCAD2D
         {
             fault = null;
             string inner = field.Substring(1, field.Length - 2);
-            List<string> parts = Fields(inner, out fault);
+            List<string> parts = Fields(inner, false, out fault);
 
             if (fault != null || parts.Count < 2)
             {
@@ -871,7 +905,7 @@ namespace OpenCAD2D
             }
 
             degrees = value * factor;
-            return true;
+            return !double.IsNaN(degrees) && !double.IsInfinity(degrees);
         }
 
         private static bool TryNumber(string text, out double value) =>
