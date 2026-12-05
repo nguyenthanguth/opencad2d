@@ -5499,6 +5499,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         Style="{StaticResource GhFlatButton}"
                         Command="{Binding NewCommand}"
                         ToolTip="New: a drawing from the default template (QNEW)"
+                        AutomationProperties.Name="New"
                         Margin="0,0,10,0"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                     >
@@ -5508,6 +5509,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         Style="{StaticResource GhFlatButton}"
                         Command="{Binding OpenCommand}"
                         ToolTip="Open (Ctrl+O)"
+                        AutomationProperties.Name="Open"
                         Margin="0,0,10,0"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                     >
@@ -5518,6 +5520,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         IsEnabled="{Binding HasDocument}"
                         Command="{Binding SaveCommand}"
                         ToolTip="Save (Ctrl+S)"
+                        AutomationProperties.Name="Save"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                         Margin="0,0,10,0"
                     >
@@ -5528,6 +5531,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         IsEnabled="{Binding HasDocument}"
                         Command="{Binding SaveAsCommand}"
                         ToolTip="Save As (SAVEAS, Ctrl+Shift+S)"
+                        AutomationProperties.Name="Save As"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                         Margin="0,0,10,0"
                     >
@@ -5538,6 +5542,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         IsEnabled="{Binding HasDocument}"
                         Command="{Binding UndoCommand}"
                         ToolTip="Undo (Ctrl+Z)"
+                        AutomationProperties.Name="Undo"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                         Margin="0,0,10,0"
                     >
@@ -5548,6 +5553,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         IsEnabled="{Binding HasDocument}"
                         Command="{Binding RedoCommand}"
                         ToolTip="Redo (Ctrl+Y)"
+                        AutomationProperties.Name="Redo"
                         shell:WindowChrome.IsHitTestVisibleInChrome="True"
                     >
                         <local:IconView Size="16" Icon="{StaticResource GhIconRedo.Color}" />
