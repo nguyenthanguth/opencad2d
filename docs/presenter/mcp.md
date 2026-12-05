@@ -527,7 +527,7 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   puts it back; a drawing file in memory is not seen by anyone.
 - **Refused by name in a plan:** `run_plan` (no plan holds a plan), `open_drawing`, `new_drawing`, `undo`, `redo`, `save`,
   `snapshot` and `reset` (they replace the drawing, step through its history, write its file, or keep and put back the drawing
-  while the plan holds its own group of edits open, which a plan that stops could not take back). `release_snapshot` is allowed.
+  while the plan holds its own group of edits open, which a plan that stops could not take back). `release_snapshot` is allowed (its release is staged until the plan succeeds, so a dry run or rolled-back plan keeps the snapshot), and `zoom_extents`/`zoom_window`/`zoom_object` roll back their view changes on a dry run or rollback (and on an app, the plan pins the drawing it opened on so switching tabs mid-plan never redirects a step to another drawing).
 - **Files at the end.** A tool that writes a file and no part of the drawing (`plot_pdf`, `publish_pdf`, `export_svg`, `save_as`, `export_to_file`
   and `dump_drawing`; the tool says so itself, not a list of names) is allowed in a plan only as its **last step**, or among the last
   steps that write files. They are run after the plan's edits are kept, so a plan that was stopped or taken back writes none of
@@ -537,8 +537,8 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   files after it, and the answer says that the plan's edits were kept as one undo step. `run_command` is
   refused unless the server has `--allow-scripts`, as it is alone, and is never allowed in a plan on an app (a command it starts may
   wait for the user's answer, and the plan could not end its group while it does). On a file its text is typed **as written**: no
-  reference is read in it, so no earlier answer can reach the command line. Its first word may not be `U`, `UNDO`, `REDO`, `QSAVE`,
-  `SAVE`, `SAVEAS`, `OPEN`, `NEW`, `CLOSE` or `QUIT` (in either case, with or without the leading `_` or `.`): they step through the plan's own
+  reference is read in it, so no earlier answer can reach the command line. It may not start `U`, `UNDO`, `REDO`, `MREDO`, `QSAVE`,
+  `SAVE`, `SAVEAS`, `OPEN`, `NEW`, `CLOSE`, `QUIT` or `EXIT` on any line or through AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)` / `(c:...)` (in either case, with or without leading `'`, `_`, `.` or `-`): they step through the plan's own
   history or write or replace the drawing's file, which the plan's one undo step cannot hold. A plan with **any** step that writes is refused by `--read-only` before
   anything runs, naming those steps; a plan of reading tools runs on a read-only server.
 - At most 200 steps. A picture a step makes (`render_png`) is reported by its type and size, not its data (the step answers metadata
@@ -630,5 +630,5 @@ release_snapshot snapshot "s1"
 - The attributes of a block reference and the parts of a block's definition have no handle of their own in the answers (the
   attributes are listed under the block reference's handle): an app answers from copies, whose numbers for them are not the app's.
 - A `snapshot` is tied to the drawing it was taken of. In a server on a file it is let go when another drawing is opened or made;
-  attached, the app keeps it until `release_snapshot` or until the drawing is closed. A `reset` is not an undo step: `undo` after it
+  attached, the server also drops snapshots when their drawing is closed or the app is restarted, so a restarted app never reuses a dead snapshot id. A `reset` is not an undo step: `undo` after it
   takes back what was done before the snapshot, not the reset.

@@ -42,16 +42,28 @@ namespace OpenCAD2D.Mcp
         private sealed class FileTransaction : PlanTransaction
         {
             private readonly CadDocument _document;
+            private readonly System.Collections.Generic.Dictionary<string, double[]> _views;
 
             public FileTransaction(CadDocument document)
             {
                 _document = document;
+                _views = McpViews.Capture(document);
                 _document.BeginGroup("MCP plan");
             }
 
-            public override bool IsOpen => _document.IsInGroup;
+            public override bool IsOpen => _document.IsInGroup && !_document.IsGroupTakenBack;
 
-            public override void Commit() => _document.EndGroup();
+            public override void Commit()
+            {
+                CadUndoStep beforeStep = _document.NextUndo;
+                _document.EndGroup();
+                CadUndoStep made = _document.NextUndo;
+
+                if (made != null && !ReferenceEquals(made, beforeStep))
+                {
+                    McpViews.RecordStep(made, _views, McpViews.Capture(_document));
+                }
+            }
 
             public override void Rollback()
             {
@@ -60,6 +72,8 @@ namespace OpenCAD2D.Mcp
                 {
                     _document.CancelGroup();
                 }
+
+                McpViews.Restore(_document, _views);
             }
         }
 
@@ -68,6 +82,7 @@ namespace OpenCAD2D.Mcp
             private readonly CadRemoteDocument _document;
             private readonly bool _grouped;
             private readonly CadRemoteSnapshot _snapshot;
+            private bool _released;
 
             public AppTransaction(RemoteBackend remote)
             {
@@ -89,7 +104,7 @@ namespace OpenCAD2D.Mcp
                 }
                 catch
                 {
-                    _document.Release(_snapshot);
+                    Release();
                     throw;
                 }
             }
@@ -104,7 +119,7 @@ namespace OpenCAD2D.Mcp
                 }
                 finally
                 {
-                    _document.Release(_snapshot);
+                    Release();
                 }
             }
 
@@ -117,8 +132,19 @@ namespace OpenCAD2D.Mcp
                 }
                 finally
                 {
-                    _document.Release(_snapshot);
+                    Release();
                 }
+            }
+
+            private void Release()
+            {
+                if (_released)
+                {
+                    return;
+                }
+
+                _released = true;
+                _document.Release(_snapshot);
             }
 
             /// <summary>

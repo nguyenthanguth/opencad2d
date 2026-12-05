@@ -38,6 +38,14 @@ namespace OpenCAD2D.Mcp
             { "undo", "it steps through the history the plan's undo step is part of" },
         };
 
+        /// <summary>The tools that move the app's view (and push a ZOOM undo step) when attached, or update <see cref="McpViews"/> in file mode.</summary>
+        private static readonly SortedSet<string> ZoomTools = new SortedSet<string>(StringComparer.Ordinal)
+        {
+            "zoom_extents",
+            "zoom_object",
+            "zoom_window",
+        };
+
         /// <summary>
         /// The commands a plan's <c>run_command</c> may not start: they step through the history the plan's undo step is part of, or
         /// write or replace the drawing's file, which a plan that stops cannot take back.
@@ -45,6 +53,8 @@ namespace OpenCAD2D.Mcp
         private static readonly SortedSet<string> RefusedCommands = new SortedSet<string>(StringComparer.Ordinal)
         {
             "CLOSE",
+            "EXIT",
+            "MREDO",
             "NEW",
             "OPEN",
             "QSAVE",
@@ -54,6 +64,40 @@ namespace OpenCAD2D.Mcp
             "SAVEAS",
             "U",
             "UNDO",
+        };
+
+        /// <summary>Commands whose remaining text on the same line is free text or a name rather than another command.</summary>
+        private static readonly SortedSet<string> LineTextCommands = new SortedSet<string>(StringComparer.Ordinal)
+        {
+            "-ATTDEF",
+            "-BEDIT",
+            "-BLOCK",
+            "-INSERT",
+            "-LAYER",
+            "-MTEXT",
+            "-RENAME",
+            "-TEXT",
+            "-UCS",
+            "-VIEW",
+            "ATTDEF",
+            "BEDIT",
+            "DTEXT",
+            "LAYOUT",
+            "LEADER",
+            "MINSERT",
+            "MLEADER",
+            "MTEXT",
+            "SETVAR",
+            "TEXT",
+        };
+
+        /// <summary>Commands that finish immediately with no prompt, so the very next line starts a new command.</summary>
+        private static readonly SortedSet<string> ZeroPromptCommands = new SortedSet<string>(StringComparer.Ordinal)
+        {
+            "REDRAW",
+            "REDRAWALL",
+            "REGEN",
+            "REGENALL",
         };
 
         private readonly McpSession _session;
@@ -126,9 +170,25 @@ namespace OpenCAD2D.Mcp
 
             var results = new Dictionary<string, JsonNode>(StringComparer.OrdinalIgnoreCase);
             var answers = new List<PlanStepResult>();
-            bool drafting = prepared.Take(trailStart).Any(p => p.Writes);
+            bool drafting = prepared
+                .Take(trailStart)
+                .Any(p =>
+                    p.Writes
+                    || (_session.Options.Attach && !_session.Options.ReadOnly && ZoomTools.Contains(p.ToolName))
+                );
+            Dictionary<string, double[]> savedViews = drawing is LocalBackend localStart
+                ? McpViews.Capture(localStart.Document)
+                : null;
             PlanTransaction transaction = drafting ? PlanTransaction.Open(drawing) : null;
+            _session.Snapshots.BeginPlan();
             _session.PlanOpen = transaction != null;
+            _session.PlanDrawing = drawing;
+            if (drawing is RemoteBackend pinned)
+            {
+                pinned.InPlan = transaction != null;
+            }
+
+            bool finishedPlanState = false;
             bool taken = false;
             bool stopped = false;
             int next = 0;
@@ -177,18 +237,38 @@ namespace OpenCAD2D.Mcp
 
                 if (transaction != null)
                 {
+                    PlanTransaction finishing = transaction;
+                    transaction = null;
+                    _session.PlanOpen = false;
+                    if (drawing is RemoteBackend pinnedDone)
+                    {
+                        pinnedDone.InPlan = false;
+                    }
+
                     if (back)
                     {
-                        transaction.Rollback();
+                        finishing.Rollback();
                     }
                     else
                     {
-                        transaction.Commit();
+                        finishing.Commit();
                     }
-
-                    transaction = null;
-                    _session.PlanOpen = false;
                 }
+                else if (back && drawing is LocalBackend localBack && savedViews != null)
+                {
+                    McpViews.Restore(localBack.Document, savedViews);
+                }
+
+                if (back)
+                {
+                    _session.Snapshots.RollbackPlan();
+                }
+                else
+                {
+                    _session.Snapshots.CommitPlan();
+                }
+
+                finishedPlanState = true;
 
                 // The files at the end are written once what the plan drew is kept: a dry run writes none, and a plan that was stopped
                 // has none to write.
@@ -236,6 +316,16 @@ namespace OpenCAD2D.Mcp
             finally
             {
                 _session.PlanOpen = false;
+                _session.PlanDrawing = null;
+                if (drawing is RemoteBackend pinnedEnd)
+                {
+                    pinnedEnd.InPlan = false;
+                }
+
+                if (!finishedPlanState)
+                {
+                    _session.Snapshots.RollbackPlan();
+                }
 
                 // An exception on the way (a cancel, a lost app) leaves nothing half done.
                 if (transaction != null)
@@ -248,6 +338,10 @@ namespace OpenCAD2D.Mcp
                     {
                         Console.Error.WriteLine(exception);
                     }
+                }
+                else if (!finishedPlanState && drawing is LocalBackend localErr && savedViews != null)
+                {
+                    McpViews.Restore(localErr.Document, savedViews);
                 }
             }
         }
@@ -390,13 +484,13 @@ namespace OpenCAD2D.Mcp
 
             if (item.ToolName == "run_command")
             {
-                string first = FirstWord(item.Arguments["text"]);
+                string refused = RefusedCommand(item.Arguments["text"]);
 
-                if (first != null && RefusedCommands.Contains(first))
+                if (refused != null)
                 {
                     item.Errors.Add(
                         "run_command is not allowed to start "
-                            + first
+                            + refused
                             + " in a plan: it steps through the history the plan's undo step is part of, or writes or replaces the drawing's file, which a plan that stops cannot take back. Call it alone."
                     );
                     return;
@@ -412,19 +506,14 @@ namespace OpenCAD2D.Mcp
             }
 
             // A null for an argument that has a default leaves it out, as it does in a call alone.
-            foreach (
-                string name in item
-                    .Arguments.Where(m =>
-                        m.Value == null && !CheckedTool.IsRequired(tool.ProtocolTool.InputSchema, m.Key)
-                    )
-                    .Select(m => m.Key)
-                    .ToList()
-            )
-            {
-                item.Arguments.Remove(name);
-            }
-
-            item.Errors.AddRange(PlanSchema.Validate(tool.ProtocolTool.InputSchema, item.Arguments));
+            PlanSchema.StripOptionalNulls(tool.ProtocolTool.InputSchema, item.Arguments);
+            item.Errors.AddRange(
+                PlanSchema.Validate(
+                    tool.ProtocolTool.InputSchema,
+                    item.Arguments,
+                    allowReferences: item.ToolName != "run_command"
+                )
+            );
 
             // The text of run_command is typed as written: no reference puts another step's answer on the command line.
             if (item.ToolName != "run_command")
@@ -433,17 +522,330 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        /// <summary>The command a text of <c>run_command</c> starts: its first word in upper case, without the underscore or dot that asks for the English name; null for none.</summary>
-        private static string FirstWord(JsonNode text)
+        /// <summary>
+        /// Any refused command a <c>run_command</c> text would start: checks every line, multi-command lines, command aliases, and
+        /// AutoLISP <c>(command ...)</c> / <c>(command-s ...)</c> / <c>(vl-cmdf ...)</c> / <c>(c:...)</c> calls; null when none is found.
+        /// </summary>
+        private static string RefusedCommand(JsonNode text)
         {
             if (!(text is JsonValue leaf) || leaf.GetValueKind() != JsonValueKind.String)
             {
                 return null;
             }
 
-            string[] words = leaf.GetValue<string>()
-                .Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            return words.Length == 0 ? null : words[0].TrimStart('_', '.').ToUpperInvariant();
+            string raw = leaf.GetValue<string>();
+            string lisp = RefusedInLisp(raw);
+
+            if (lisp != null)
+            {
+                return lisp;
+            }
+
+            string[] lines = raw.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            bool commandStart = true;
+
+            foreach (string line in lines)
+            {
+                string trimmed = line.Trim();
+
+                if (trimmed.Length == 0)
+                {
+                    commandStart = true;
+                    continue;
+                }
+
+                if (trimmed[0] == '(' || trimmed[0] == ';')
+                {
+                    continue;
+                }
+
+                string[] words = trimmed.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                string first = CanonicalCommand(words[0]);
+
+                if (first != null && RefusedCommands.Contains(first))
+                {
+                    if (commandStart || (first != "U" && first != "CLOSE" && (first != "UNDO" || words.Length > 1)))
+                    {
+                        return first;
+                    }
+                }
+
+                string head = words[0].TrimStart('\'', '_', '.').ToUpperInvariant();
+
+                if (!LineTextCommands.Contains(head))
+                {
+                    for (int i = 1; i < words.Length; i++)
+                    {
+                        string next = CanonicalCommand(words[i]);
+
+                        if (next != null && RefusedCommands.Contains(next) && next != "U" && next != "CLOSE")
+                        {
+                            return next;
+                        }
+                    }
+                }
+
+                commandStart = ZeroPromptCommands.Contains(head);
+            }
+
+            return null;
+        }
+
+        private static string CanonicalCommand(string token)
+        {
+            if (string.IsNullOrEmpty(token))
+            {
+                return null;
+            }
+
+            string stripped = token.TrimStart('\'', '_', '.', '-').ToUpperInvariant();
+
+            if (RefusedCommands.Contains(stripped))
+            {
+                return stripped;
+            }
+
+            string resolved = RemoteBackend.Commands.Value.Find(token.TrimStart('\''))?.Name;
+            return resolved != null && RefusedCommands.Contains(resolved) ? resolved : null;
+        }
+
+        /// <summary>Checks AutoLISP calls to <c>command</c>, <c>command-s</c>, <c>vl-cmdf</c> and <c>c:</c> commands for refused commands.</summary>
+        private static string RefusedInLisp(string raw)
+        {
+            int i = 0;
+
+            while (i < raw.Length)
+            {
+                if (raw[i] == ';')
+                {
+                    while (i < raw.Length && raw[i] != '\n')
+                    {
+                        i++;
+                    }
+
+                    continue;
+                }
+
+                if (raw[i] == '"')
+                {
+                    SkipLispString(raw, ref i);
+                    continue;
+                }
+
+                if (raw[i] != '(')
+                {
+                    i++;
+                    continue;
+                }
+
+                i++;
+                SkipSpace(raw, ref i);
+                string head = ReadLispSymbol(raw, ref i);
+
+                if (string.IsNullOrEmpty(head))
+                {
+                    continue;
+                }
+
+                if (head.StartsWith("C:", StringComparison.OrdinalIgnoreCase))
+                {
+                    string cmd = CanonicalCommand(head.Substring(2));
+
+                    if (cmd != null)
+                    {
+                        return cmd;
+                    }
+
+                    continue;
+                }
+
+                if (
+                    string.Equals(head, "command", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(head, "command-s", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(head, "vl-cmdf", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    string found = RefusedInCommandCall(raw, ref i);
+
+                    if (found != null)
+                    {
+                        return found;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static string RefusedInCommandCall(string raw, ref int i)
+        {
+            bool expectCommand = true;
+
+            while (i < raw.Length)
+            {
+                SkipSpace(raw, ref i);
+
+                if (i >= raw.Length || raw[i] == ')')
+                {
+                    if (i < raw.Length)
+                    {
+                        i++;
+                    }
+
+                    return null;
+                }
+
+                if (raw[i] == '"')
+                {
+                    string literal = ReadLispString(raw, ref i);
+
+                    if (literal.Length == 0)
+                    {
+                        expectCommand = true;
+                        continue;
+                    }
+
+                    string cmd = CanonicalCommand(literal);
+
+                    if (cmd != null && (expectCommand || (cmd != "U" && cmd != "CLOSE")))
+                    {
+                        return cmd;
+                    }
+
+                    expectCommand = false;
+                    continue;
+                }
+
+                if (expectCommand)
+                {
+                    // A non-literal command name in (command ...) cannot be verified against the refused command list.
+                    return "dynamic command";
+                }
+
+                SkipLispForm(raw, ref i);
+            }
+
+            return null;
+        }
+
+        private static void SkipSpace(string raw, ref int i)
+        {
+            while (i < raw.Length && char.IsWhiteSpace(raw[i]))
+            {
+                i++;
+            }
+        }
+
+        private static string ReadLispSymbol(string raw, ref int i)
+        {
+            int start = i;
+
+            while (i < raw.Length && !char.IsWhiteSpace(raw[i]) && raw[i] != '(' && raw[i] != ')' && raw[i] != '"')
+            {
+                i++;
+            }
+
+            return raw.Substring(start, i - start);
+        }
+
+        private static string ReadLispString(string raw, ref int i)
+        {
+            int start = ++i;
+            var chars = new System.Text.StringBuilder();
+
+            while (i < raw.Length)
+            {
+                char c = raw[i++];
+
+                if (c == '\\' && i < raw.Length)
+                {
+                    chars.Append(raw[i++]);
+                    continue;
+                }
+
+                if (c == '"')
+                {
+                    return chars.ToString();
+                }
+
+                chars.Append(c);
+            }
+
+            return chars.ToString();
+        }
+
+        private static void SkipLispString(string raw, ref int i)
+        {
+            i++;
+
+            while (i < raw.Length)
+            {
+                char c = raw[i++];
+
+                if (c == '\\' && i < raw.Length)
+                {
+                    i++;
+                }
+                else if (c == '"')
+                {
+                    return;
+                }
+            }
+        }
+
+        private static void SkipLispForm(string raw, ref int i)
+        {
+            if (i < raw.Length && raw[i] == '\'')
+            {
+                i++;
+            }
+
+            if (i >= raw.Length)
+            {
+                return;
+            }
+
+            if (raw[i] == '"')
+            {
+                SkipLispString(raw, ref i);
+                return;
+            }
+
+            if (raw[i] == '(')
+            {
+                int depth = 0;
+
+                while (i < raw.Length)
+                {
+                    if (raw[i] == '"')
+                    {
+                        SkipLispString(raw, ref i);
+                    }
+                    else if (raw[i] == '(')
+                    {
+                        depth++;
+                        i++;
+                    }
+                    else if (raw[i] == ')')
+                    {
+                        depth--;
+                        i++;
+
+                        if (depth == 0)
+                        {
+                            return;
+                        }
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+
+                return;
+            }
+
+            ReadLispSymbol(raw, ref i);
         }
 
         /// <summary>Finds the references of a value and checks that each names an earlier step.</summary>
@@ -546,7 +948,8 @@ namespace OpenCAD2D.Mcp
                         : Fill(step.Arguments.DeepClone(), results, string.Empty)
                 );
 
-                // What a reference put in is checked as what was written is: a value of the wrong type is refused here.
+                // What a reference put in is checked as what was written is: optional nulls are stripped and wrong types refused here.
+                PlanSchema.StripOptionalNulls(step.Tool.ProtocolTool.InputSchema, filled);
                 List<string> wrong = PlanSchema.Validate(step.Tool.ProtocolTool.InputSchema, filled);
 
                 if (wrong.Count > 0)

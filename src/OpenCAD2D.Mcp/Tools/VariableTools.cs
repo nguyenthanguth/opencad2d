@@ -45,20 +45,37 @@ namespace OpenCAD2D.Mcp
                 return new VariablesResult { Variables = wanted.Select(n => Read(drawing, n)).ToList() };
             });
 
+        private static bool IsSettableVariable(SystemVariables.Entry entry)
+        {
+            if (entry == null || !entry.Settable)
+            {
+                return false;
+            }
+
+            CadSystemVariable registered = RemoteBackend.Commands.Value.FindVariable(entry.Name);
+            return registered == null || !registered.IsReadOnly;
+        }
+
+        private static string SettableVariableNames() =>
+            string.Join(", ", SystemVariables.Documented.Where(IsSettableVariable).Select(e => e.Name));
+
         private static VariableValue Read(IDrawingBackend drawing, string name)
         {
             SystemVariables.Entry entry = SystemVariables.Find(name);
+            CadSystemVariable registered = RemoteBackend.Commands.Value.FindVariable(entry?.Name ?? name);
             var value = new VariableValue
             {
                 Name = (entry?.Name ?? name).ToUpperInvariant(),
-                Settable = entry != null && entry.Settable,
+                Settable = IsSettableVariable(entry),
                 Meaning = entry?.Meaning,
             };
 
             try
             {
                 object raw = drawing.Variable(name);
-                bool angle = entry != null && entry.Kind == SystemVariables.VariableKind.Angle;
+                bool angle =
+                    (entry != null && entry.Kind == SystemVariables.VariableKind.Angle)
+                    || (registered != null && registered.Rule.StartsWith("An angle,", StringComparison.Ordinal));
 
                 switch (raw)
                 {
@@ -112,18 +129,25 @@ namespace OpenCAD2D.Mcp
             {
                 SystemVariables.Entry entry = SystemVariables.Find(name);
 
-                if (entry == null || !entry.Settable)
+                if (!IsSettableVariable(entry))
                 {
                     throw new ArgumentException(
                         (string.IsNullOrWhiteSpace(name) ? "A variable" : name.Trim())
                             + " is not one set_variable sets. The variables it sets are "
-                            + SystemVariables.SettableNames()
+                            + SettableVariableNames()
                             + "."
                     );
                 }
 
                 Q(drawing).SetVariable(entry.Name, Converted(entry, value));
-                return new VariableSetResult { Name = entry.Name, Value = Read(drawing, entry.Name).Value };
+                VariableValue after = Read(drawing, entry.Name);
+
+                if (after.Error != null)
+                {
+                    throw new InvalidOperationException(after.Error);
+                }
+
+                return new VariableSetResult { Name = entry.Name, Value = after.Value };
             });
 
         private static object Converted(SystemVariables.Entry entry, JsonElement value)
