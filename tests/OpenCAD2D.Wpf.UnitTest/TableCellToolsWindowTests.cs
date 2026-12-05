@@ -203,6 +203,44 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheDataFormatDialog_LeadingZeroSuppression_WritesZs4AndRoundTrips()
+        {
+            var leading = new DataFormatViewModel("A3", DxfDataType.Double, DxfUnitType.Unitless, string.Empty)
+            {
+                SuppressLeading = true,
+            };
+            Assert.Equal("%lu2%pr4%zs4", leading.Format);
+
+            var reloadedLeading = new DataFormatViewModel(
+                "A3",
+                DxfDataType.Double,
+                DxfUnitType.Unitless,
+                leading.Format
+            );
+            Assert.True(reloadedLeading.SuppressLeading);
+            Assert.False(reloadedLeading.SuppressTrailing);
+            Assert.Equal("%lu2%pr4%zs4", reloadedLeading.Format);
+
+            leading.SuppressTrailing = true;
+            Assert.Equal("%lu2%pr4%zs12", leading.Format);
+
+            var reloadedBoth = new DataFormatViewModel("A3", DxfDataType.Double, DxfUnitType.Unitless, leading.Format);
+            Assert.True(reloadedBoth.SuppressLeading);
+            Assert.True(reloadedBoth.SuppressTrailing);
+            Assert.Equal("%lu2%pr4%zs12", reloadedBoth.Format);
+
+            var trailingOnly = new DataFormatViewModel("A3", DxfDataType.Double, DxfUnitType.Unitless, "%lu2%pr2%zs8");
+            Assert.False(trailingOnly.SuppressLeading);
+            Assert.True(trailingOnly.SuppressTrailing);
+            Assert.Equal("%lu2%pr2%zs8", trailingOnly.Format);
+
+            // %zs1 suppresses zero feet in architectural/engineering units, not leading decimal zeros.
+            var zeroFeet = new DataFormatViewModel("A3", DxfDataType.Double, DxfUnitType.Unitless, "%lu4%pr2%zs1");
+            Assert.False(zeroFeet.SuppressLeading);
+            Assert.False(zeroFeet.SuppressTrailing);
+        }
+
+        [Fact]
         public void DataFormat_FromTheMenuOrTheDialog_GivesTheCellsAKindAndAFormat()
         {
             MainViewModel model = Opened(out CadDocument document);

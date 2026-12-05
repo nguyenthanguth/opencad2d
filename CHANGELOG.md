@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The Table Cell Format dialog now writes and reads AutoCAD 2021's `%zs4` code (and `%zs12` when combined with trailing suppression) for "Suppress leading zeros" instead of `%zs1` (which suppresses zero feet in architectural and engineering formats), so leading-zero suppression round-trips cleanly.
+
+- **FIXED.** In `PDFCLIP` at `Select polyline:`, picking empty space now prints `Nothing Selected.` and invalid text lists `Last` before asking again (matching AutoCAD 2021), while Enter ends the command silently.
+
 - **FIXED.** AutoLISP `angtos` and `angtof` now honour `ANGBASE` and `ANGDIR` across all five angle modes (for example, with `ANGBASE = π/2` and `ANGDIR = 0`, `(angtos (/ pi 2) 0 0)` returns `"0"`, `(angtos (/ pi 2) 4 4)` returns `"E"`, and `(angtof "0" 0)` returns `1.5708`; with `ANGDIR = 1`, `(angtos (/ pi 2) 0 0)` returns `"270"`), `rtos` and `angtos` no longer overflow or run out of memory at very large precisions (matching AutoCAD 2021's 16-bit precision clamp and 24-character switch to scientific notation, so `(rtos 10.0 2 2147483647)` returns `"10"` and `(rtos 1e-20 2 23)` returns `"9.999999999999998E-21"`), and `distof` now rejects malformed signs and mixed decimal-fractions (`"--5"`, `"1-"`, `"1.5 1/2"`, `"- \""`, `"1'-"`) while accepting a leading `+` on fractions and feet-and-inches (`"+1/2"` -> `0.5`, `"+1'6\""` -> `18.0`).
 
 - **FIXED.** AutoLISP `vl-registry-write` now accepts 1-argument, 2-argument and `nil`-value calls to create a key without writing or overwriting values and return `T` (matching AutoCAD 2021); `vl-list-exported-functions` now accepts `nil` as an omitted argument; and `vl-bb-set` / `vl-propagate` no longer keep closed drawings in memory when symbols or functions are stored or propagated, refuse safearrays, variants, selection sets, files and reactors with AutoCAD 2021's `Visual LISP: Illegal inter-doc import/export object` error (leaving any previous blackboard value unchanged), and preserve mixed-case ActiveX symbols and parameter names (`acRed`, `variant`) when propagating.
