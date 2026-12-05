@@ -458,7 +458,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData(90.0, 15.0, 0.0, 0.0, 5.0, false)]
         [InlineData(0.0, 0.0, 10.0, 5.0, 0.0, true)]
         [InlineData(0.0, 0.0, 10.0, 0.0, 0.0, true)]
-        public void AZeroPerpendicularSpacingPatternDrawsNothingWithOrWithoutAlongOffsetAsInAutoCAD(
+        public void AZeroPerpendicularSpacingPatternDrawsNothingWithOrWithoutAlongOffset(
             double angleDegrees,
             double baseX,
             double baseY,
@@ -470,6 +470,9 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021 (accoreconsole): group 78 pattern lines with 45/46 = (0,0) or with non-zero offset purely
             // along the line (0 deg with 45=5, 46=0; 45 deg with 45=5, 46=5; dashed or solid) draw nothing (ssget C/W
             // = 0, EXPLODE = 0 lines), and -HATCH refuses .pat files with delta-y = 0 at 0 deg or 90 deg.
+            // The 90 deg row (45=0, 46=5) is a deliberate deviation: read from DXF, AutoCAD 2021 fills it solid at
+            // FILLMODE 1 (nothing at 0), only because its cos(90 deg) leaves a spacing of about 6e-17; ours counts a
+            // spacing within 1e-12 of the offset length as zero and draws nothing, as AutoCAD does for the same .pat.
             var database = new DxfDatabase("AC1027");
             var hatch = new DxfHatch();
             hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ZTEST");
