@@ -617,7 +617,15 @@ namespace OpenCAD2D
                 {
                     if (steps.Count == 0)
                     {
-                        throw Wrong(who, line, "a stroke at " + startX + "," + startY + " has no line or arc");
+                        throw Wrong(
+                            who,
+                            line,
+                            "a stroke at "
+                                + startX.ToString(CultureInfo.InvariantCulture)
+                                + ","
+                                + startY.ToString(CultureInfo.InvariantCulture)
+                                + " has no line or arc"
+                        );
                     }
 
                     strokes.Add(new Stroke(startX, startY, steps.ToArray(), false));
@@ -1020,9 +1028,9 @@ namespace OpenCAD2D
                 throw new InvalidDataException(
                     who
                         + ": the line by "
-                        + dx
+                        + dx.ToString(CultureInfo.InvariantCulture)
                         + ","
-                        + dy
+                        + dy.ToString(CultureInfo.InvariantCulture)
                         + " is over 127 and cannot be cut into equal parts on the grid"
                 );
             }
@@ -1052,7 +1060,12 @@ namespace OpenCAD2D
 
             if (radius < 1 || radius > MostByte)
             {
-                throw new InvalidDataException(who + ": a circle of radius " + radius + " is out of 1 to 127");
+                throw new InvalidDataException(
+                    who
+                        + ": a circle of radius "
+                        + radius.ToString(CultureInfo.InvariantCulture)
+                        + " is out of 1 to 127"
+                );
             }
 
             codes.Add(10);
@@ -1075,7 +1088,10 @@ namespace OpenCAD2D
                 if (radius < 1 || radius > MostByte || radius != Math.Abs(bx) + Math.Abs(by))
                 {
                     throw new InvalidDataException(
-                        who + ": an arc of quarter turns of radius " + radius + " is not of one radius of 1 to 127"
+                        who
+                            + ": an arc of quarter turns of radius "
+                            + radius.ToString(CultureInfo.InvariantCulture)
+                            + " is not of one radius of 1 to 127"
                     );
                 }
 
@@ -1149,13 +1165,13 @@ namespace OpenCAD2D
             throw new InvalidDataException(
                 who
                     + ": an arc about "
-                    + step.CentreX
+                    + step.CentreX.ToString(CultureInfo.InvariantCulture)
                     + ","
-                    + step.CentreY
+                    + step.CentreY.ToString(CultureInfo.InvariantCulture)
                     + " to "
-                    + step.X
+                    + step.X.ToString(CultureInfo.InvariantCulture)
                     + ","
-                    + step.Y
+                    + step.Y.ToString(CultureInfo.InvariantCulture)
                     + " cannot be cut into 8 parts that keep within 127 and 0.5 of a unit"
             );
         }
@@ -1224,8 +1240,6 @@ namespace OpenCAD2D
         /// <summary>How far an arc drawn by its bulge strays from the circle it stands for, at a quarter, half and three quarters of its way, in font units.</summary>
         private static double Stray(int fromX, int fromY, int dx, int dy, int bulge, Step step, double radius)
         {
-            double chord = Math.Sqrt((dx * dx) + (dy * dy));
-            double sweep = 4.0 * Math.Atan(bulge / (double)MostByte);
             double worst = 0.0;
 
             for (int k = 1; k <= 3; k++)
@@ -1241,12 +1255,17 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    // As the reader and AutoCAD draw it: the centre from the chord's middle along its left normal.
-                    double r = chord / (2.0 * Math.Sin(Math.Abs(sweep) / 2.0));
-                    double h = r * Math.Cos(sweep / 2.0) * (sweep > 0.0 ? 1.0 : -1.0);
-                    double cx = (dx / 2.0) - (dy / chord * h);
-                    double cy = (dy / 2.0) + (dx / chord * h);
-                    double angle = Math.Atan2(-cy, -cx) + (sweep * along);
+                    ShxFont.BulgeArc(
+                        dx,
+                        dy,
+                        bulge / (double)MostByte,
+                        out double cx,
+                        out double cy,
+                        out double r,
+                        out double start,
+                        out double sweep
+                    );
+                    double angle = start + (sweep * along);
                     px = fromX + cx + (r * Math.Cos(angle));
                     py = fromY + cy + (r * Math.Sin(angle));
                 }

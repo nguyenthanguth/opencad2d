@@ -182,7 +182,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("U");
                 Assert.False(model.GridOn);
                 Assert.False(model.Document.Database.ViewportTable["*Active"].GridEnabled);
-                Assert.False(model.Document.IsModified);
+                Assert.True(model.Document.IsModified);
             }
         }
 

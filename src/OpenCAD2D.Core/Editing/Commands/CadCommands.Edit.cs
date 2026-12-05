@@ -1362,6 +1362,7 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Control"))
             {
+                c.Session.CloseGroup();
                 foreach (CadPrompt prompt in UndoControlOption(c))
                 {
                     yield return prompt;
@@ -1383,18 +1384,21 @@ namespace OpenCAD2D
 
             if (c.Input.Is("BEgin"))
             {
+                c.Session.CloseGroup();
                 c.Document.BeginUndoGroup();
                 yield break;
             }
 
             if (c.Input.Is("End"))
             {
+                c.Session.CloseGroup();
                 c.Document.EndUndoGroup();
                 yield break;
             }
 
             if (c.Input.Is("Mark"))
             {
+                c.Session.CloseGroup();
                 c.Document.MarkUndo();
                 yield break;
             }
@@ -1423,6 +1427,7 @@ namespace OpenCAD2D
         /// <summary>UNDO Back: the steps taken back down to the latest mark UNDO Mark set, which is used up, and "Mark encountered"; all of them where no mark is left, and "Everything has been undone" once, then "Nothing to undo", as U says it.</summary>
         private static void UndoBack(CadCommandContext c, int mark, bool marked)
         {
+            c.Session.CancelGroup();
             var names = new List<string>();
 
             while (c.Document.UndoPosition > mark)
@@ -1478,6 +1483,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void UndoSteps(CadCommandContext c, int count)
         {
+            c.Session.CancelGroup();
             var names = new List<string>();
             bool ranOut = false;
 
@@ -1528,6 +1534,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            c.Session.CancelGroup();
             string name = c.Document.NextRedoLabel;
 
             if (name == null || !c.Document.Redo())

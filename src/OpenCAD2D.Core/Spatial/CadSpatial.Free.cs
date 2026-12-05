@@ -15,7 +15,7 @@ namespace OpenCAD2D
         private const double PiecesAcross = 32.0;
         private const int MostPieces = 256;
 
-        private struct Rect
+        internal struct Rect
         {
             public double X0;
             public double Y0;
@@ -91,6 +91,14 @@ namespace OpenCAD2D
                 "The least width and height are finite numbers of nought or more."
             );
             double eps = Math.Max(tolerance.EqualPoint, 0.0);
+            var free = new List<Rect>();
+            AddPiece(free, frame.MinX, frame.MinY, frame.MaxX, frame.MaxY, true, minWidth, minHeight, eps);
+
+            if (free.Count == 0)
+            {
+                return new CadFreeSpace(Array.Empty<double>());
+            }
+
             CadSpatialIndex index = CadSpatialIndex.Of(document.GetDisplay(space));
             bool[] taken = Taken(document, index, options?.Kinds);
             double step = Math.Max(
@@ -111,7 +119,6 @@ namespace OpenCAD2D
             }
 
             obstacles.Sort(CompareRects);
-            var free = new List<Rect> { new Rect(frame.MinX, frame.MinY, frame.MaxX, frame.MaxY) };
             var kept = new List<Rect>();
             var pieces = new List<Rect>();
             Rect last = default;
@@ -192,21 +199,14 @@ namespace OpenCAD2D
 
                 work += (long)pieces.Count * (kept.Count + pieces.Count);
 
-                // A piece in a rectangle of the list, or in another piece (the first of two that are one kept), is not largest.
-                for (int p = 0; p < pieces.Count; p++)
-                {
-                    if (!InAnother(pieces, p, kept, eps))
-                    {
-                        kept.Add(pieces[p]);
-                    }
-                }
-
-                if (kept.Count > MostFreeRectangles || work > MostWork)
+                if (work > MostWork)
                 {
                     throw new InvalidOperationException(
                         "The frame is too crowded to list every empty rectangle: ask for a least width and height, or a smaller frame."
                     );
                 }
+
+                MergePieces(kept, pieces, eps);
 
                 List<Rect> swap = free;
                 free = kept;
@@ -225,6 +225,57 @@ namespace OpenCAD2D
             }
 
             return new CadFreeSpace(boxes);
+        }
+
+        /// <summary>
+        /// Adds non-contained cut pieces into <paramref name="kept"/>, largest first, without letting a dropped piece
+        /// eliminate another valid one, then drops any newly kept piece held within <paramref name="eps"/> by a later
+        /// surviving piece.
+        /// </summary>
+        internal static void MergePieces(List<Rect> kept, List<Rect> pieces, double eps)
+        {
+            // Sort largest first and check only against accepted rectangles in kept, so non-transitive tolerance holds
+            // cannot drop a valid piece through an already-dropped one or form an elimination cycle.
+            int uncut = kept.Count;
+            pieces.Sort(CompareFree);
+
+            for (int p = 0; p < pieces.Count; p++)
+            {
+                if (!InKept(pieces[p], kept, eps))
+                {
+                    kept.Add(pieces[p]);
+
+                    if (kept.Count > MostFreeRectangles)
+                    {
+                        throw new InvalidOperationException(
+                            "The frame is too crowded to list every empty rectangle: ask for a least width and height, or a smaller frame."
+                        );
+                    }
+                }
+            }
+
+            // Larger area does not guarantee non-containment within eps: a slightly wider, slightly shorter piece can
+            // sort before a narrower, taller piece that holds it within eps. Walking the newly accepted pieces backwards
+            // drops any piece held by a later survivor while keeping the result deterministic and cycle-free.
+            if (kept.Count > uncut + 1)
+            {
+                pieces.Clear();
+
+                for (int k = kept.Count - 1; k >= uncut; k--)
+                {
+                    if (!InKept(kept[k], pieces, eps))
+                    {
+                        pieces.Add(kept[k]);
+                    }
+                }
+
+                kept.RemoveRange(uncut, kept.Count - uncut);
+
+                for (int k = pieces.Count - 1; k >= 0; k--)
+                {
+                    kept.Add(pieces[k]);
+                }
+            }
         }
 
         /// <summary>
@@ -270,15 +321,16 @@ namespace OpenCAD2D
             CadSpatialIndex index = CadSpatialIndex.Of(document.GetDisplay(space));
             bool[] taken = Taken(document, index, options?.Kinds);
             CadTextFrame frame = candidate.ToTextFrame();
-            DisplayBox around = frame.Box();
+            DisplayBox around = DisplayBox.Empty;
+
+            for (int i = 0; i < 4; i++)
+            {
+                frame.Corner(i, margin, out double cx, out double cy);
+                around = around.Add(cx, cy);
+            }
+
             var hits = new List<int>();
-            index.Tree.Search(
-                around.MinX - margin,
-                around.MinY - margin,
-                around.MaxX + margin,
-                around.MaxY + margin,
-                hits
-            );
+            index.Tree.Search(around.MinX, around.MinY, around.MaxX, around.MaxY, hits);
 
             foreach (int leaf in hits)
             {
@@ -354,22 +406,12 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether a new piece lies in a rectangle of the list or in another new piece; of two that are one, the first stays.</summary>
-        private static bool InAnother(List<Rect> pieces, int piece, List<Rect> kept, double eps)
+        /// <summary>Whether a new piece lies in a rectangle already accepted into the list.</summary>
+        private static bool InKept(Rect piece, List<Rect> kept, double eps)
         {
-            Rect p = pieces[piece];
-
             foreach (Rect k in kept)
             {
-                if (Holds(k, p, eps))
-                {
-                    return true;
-                }
-            }
-
-            for (int q = 0; q < pieces.Count; q++)
-            {
-                if (q != piece && Holds(pieces[q], p, eps) && (!Holds(p, pieces[q], eps) || q < piece))
+                if (Holds(k, piece, eps))
                 {
                     return true;
                 }
@@ -564,7 +606,7 @@ namespace OpenCAD2D
 
             double length = Math.Max(Math.Abs((t1 - t0) * dx), Math.Abs((t1 - t0) * dy));
             bool slanted = Math.Abs(dx) > eps && Math.Abs(dy) > eps;
-            int count = slanted ? Math.Min(MostPieces, Math.Max(1, (int)Math.Ceiling(length / step))) : 1;
+            int count = slanted ? PieceCount(length, step) : 1;
 
             for (int i = 0; i < count; i++)
             {
@@ -641,7 +683,7 @@ namespace OpenCAD2D
             double ox = cutU ? vx : ux;
             double oy = cutU ? vy : uy;
             double longest = Math.Max(alongLength, acrossLength);
-            int count = Math.Min(MostPieces, Math.Max(1, (int)Math.Ceiling(longest / step)));
+            int count = PieceCount(longest, step);
 
             for (int i = 0; i < count; i++)
             {
@@ -657,6 +699,14 @@ namespace OpenCAD2D
                 double maxY = Math.Max(Math.Max(y0, y1), Math.Max(y0 + oy, y1 + oy));
                 Add(into, minX, minY, maxX, maxY, reach, margin);
             }
+        }
+
+        private static int PieceCount(double span, double step)
+        {
+            double raw = Math.Ceiling(span / step);
+            return !(raw > 1.0) ? 1
+                : raw >= MostPieces ? MostPieces
+                : (int)raw;
         }
     }
 }

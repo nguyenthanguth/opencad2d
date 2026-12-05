@@ -74,13 +74,14 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 held = frame.At(across, level);
+                GeoPoint2 mtextHeld = frame.At((attachment - 1) % 3, level);
                 planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Justify", null, option));
                 moves.Add(new KeyValuePair<string, Action<DxfEntity>>(handle, target =>
                     {
                         if (target is DxfMText mtext)
                         {
                             mtext.Attachment = (DxfAttachmentPoint)attachment;
-                            mtext.Location = new GeoPoint3(held.X, held.Y, mtext.Location.Z);
+                            mtext.Location = new GeoPoint3(mtextHeld.X, mtextHeld.Y, mtext.Location.Z);
                             return;
                         }
 
@@ -93,7 +94,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            CadEditResult result = c.Apply(planned, s =>
+            c.Apply(planned, s =>
             {
                 foreach (KeyValuePair<string, Action<DxfEntity>> move in moves)
                 {
@@ -103,11 +104,6 @@ namespace OpenCAD2D
                     }
                 }
             });
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
     }
 }

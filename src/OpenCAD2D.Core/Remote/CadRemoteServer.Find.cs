@@ -159,8 +159,8 @@ namespace OpenCAD2D
                 Like = TextMember(request, "like"),
                 Match = NamesMember(request, "match"),
                 Selectable = request.GetBool("selectable"),
-                Skip = (int)Math.Min(request.GetLong("skip"), int.MaxValue),
-                Take = (int)Math.Min(request.GetLong("take"), int.MaxValue),
+                Skip = ClampInt(request.GetLong("skip")),
+                Take = ClampInt(request.GetLong("take")),
                 WithExtents = request.GetBool("extents"),
             };
 
@@ -171,7 +171,7 @@ namespace OpenCAD2D
                     throw new Refusal("The member colors has to be a list of whole numbers.");
                 }
 
-                find.Colors = list.Select(c => (int)Math.Max(Math.Min((long)c, int.MaxValue), int.MinValue)).ToList();
+                find.Colors = list.Select(c => ClampInt((long)c)).ToList();
             }
 
             if (request.Get("box") != null)

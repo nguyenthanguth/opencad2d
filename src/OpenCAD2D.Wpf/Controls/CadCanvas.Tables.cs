@@ -27,7 +27,6 @@ namespace OpenCAD2D.Wpf
         private static readonly Brush ComingInk = Solid(0x6CB6FF);
         private static readonly Brush BandInk = Solid(0xFFFFFF);
         private static readonly Pen BandLine = Frozen(new Pen(Solid(0x1E2228), 1.0));
-        private static readonly Brush NotOfferedBrush = Solid(0x5B6573);
         private static readonly Pen DimensionPen = Frozen(new Pen(Solid(0x9AA4B1), 1.0));
         private static readonly Brush FieldFill = Solid(0x1A1E24);
         private static readonly Pen FieldEdge = Frozen(new Pen(Solid(0x3D9BFF), 1.0));
@@ -533,7 +532,7 @@ namespace OpenCAD2D.Wpf
 
             Point[] range = Array.ConvertAll(outline[0], p => ToScreen(view, p, scale));
             Point[] table = Array.ConvertAll(outline[1], p => ToScreen(view, p, scale));
-            dc.DrawGeometry(CellFill, CellPen, Polygon(range));
+            dc.DrawGeometry(CellFill, CellPen, GripShapes.Polygon(range));
             bool gripsShown = !_cellDragging && (_tableDrag == null || _tableDrag.Kind != CadTableDragKind.Autofill);
 
             if (gripsShown)
@@ -545,13 +544,13 @@ namespace OpenCAD2D.Wpf
                     Point a = range[k],
                         b = range[(k + 1) % 4];
                     dc.DrawRectangle(
-                        k == _cellGripHot ? HoverGripBrush : CellBrush,
+                        k == _cellGripHot ? GripShapes.HoverBrush : CellBrush,
                         null,
                         new Rect((a.X + b.X) / 2.0 - half, (a.Y + b.Y) / 2.0 - half, GripSquare, GripSquare)
                     );
                 }
 
-                DrawDiamond(dc, range[2], _cellGripHot == 4 ? HoverGripBrush : CellBrush);
+                DrawDiamond(dc, range[2], _cellGripHot == 4 ? GripShapes.HoverBrush : CellBrush);
             }
 
             if (TableIndicator)
@@ -569,8 +568,8 @@ namespace OpenCAD2D.Wpf
             double reach = DiamondReach;
             dc.DrawGeometry(
                 fill,
-                CustomGripEdge,
-                Polygon(
+                GripShapes.CustomEdge,
+                GripShapes.Polygon(
                     new[]
                     {
                         new Point(at.X, at.Y - reach),
@@ -602,12 +601,20 @@ namespace OpenCAD2D.Wpf
 
             Vector up = down / down.Length * -LetterBand;
             Vector left = across / across.Length * -NumberBand;
-            dc.DrawGeometry(_bandFill, null, Polygon(new[] { table[0] + up, table[1] + up, table[1], table[0] }));
-            dc.DrawGeometry(_bandFill, null, Polygon(new[] { table[0] + left, table[0], table[3], table[3] + left }));
             dc.DrawGeometry(
                 _bandFill,
                 null,
-                Polygon(new[] { table[0] + up + left, table[0] + up, table[0], table[0] + left })
+                GripShapes.Polygon(new[] { table[0] + up, table[1] + up, table[1], table[0] })
+            );
+            dc.DrawGeometry(
+                _bandFill,
+                null,
+                GripShapes.Polygon(new[] { table[0] + left, table[0], table[3], table[3] + left })
+            );
+            dc.DrawGeometry(
+                _bandFill,
+                null,
+                GripShapes.Polygon(new[] { table[0] + up + left, table[0] + up, table[0], table[0] + left })
             );
 
             // A corner of the range carried onto the table's top (or left) edge.
@@ -616,8 +623,8 @@ namespace OpenCAD2D.Wpf
                 c1 = Along(range[1], across);
             Point w0 = Along(range[0], down),
                 w3 = Along(range[3], down);
-            dc.DrawGeometry(BandHot, null, Polygon(new[] { c0 + up, c1 + up, c1, c0 }));
-            dc.DrawGeometry(BandHot, null, Polygon(new[] { w0 + left, w0, w3, w3 + left }));
+            dc.DrawGeometry(BandHot, null, GripShapes.Polygon(new[] { c0 + up, c1 + up, c1, c0 }));
+            dc.DrawGeometry(BandHot, null, GripShapes.Polygon(new[] { w0 + left, w0, w3, w3 + left }));
 
             if (outline.Length < 4)
             {
@@ -672,44 +679,6 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// A grip of a whole table: a stretch grip a triangle pointing along the table, down it, or into its corner, as large
-        /// as a plain grip's square (a triangle 10 across scaled by the square's side over 10: 15 across at the default grip
-        /// size of 5, 25 at 10), filled as the squares are; the table breaking grip a grey triangle under the bottom edge, never hot, a little smaller and growing with
-        /// the size too; true where the grip is one of these.
-        /// </summary>
-        private bool DrawTableGrip(DrawingContext dc, CadView view, double scale, CadGrip grip, Point at, Brush fill)
-        {
-            if (
-                grip.Kind != CadGripKind.TableWidth
-                && grip.Kind != CadGripKind.TableHeight
-                && grip.Kind != CadGripKind.TableSize
-                && grip.Kind != CadGripKind.TableBreak
-            )
-            {
-                return false;
-            }
-
-            Point ahead = ToScreen(
-                view,
-                new GeoPoint2(grip.Point.X + grip.Direction.X, grip.Point.Y + grip.Direction.Y),
-                scale
-            );
-            double angle = Math.Atan2(ahead.Y - at.Y, ahead.X - at.X);
-
-            if (grip.Kind == CadGripKind.TableBreak)
-            {
-                // As large at the default size as it was before the grips followed the size: 8 under the edge, 14 across.
-                double j = GripSquare / 15.0;
-                var below = new Point(at.X + 8.0 * j * Math.Cos(angle), at.Y + 8.0 * j * Math.Sin(angle));
-                dc.DrawGeometry(NotOfferedBrush, null, Polygon(Shape(below, angle, j, -4, -7, 4, 0, -4, 7)));
-                return true;
-            }
-
-            dc.DrawGeometry(fill, CustomGripEdge, Polygon(Shape(at, angle, GripSquare / 10.0, -5, -5, 5, 0, -5, 5)));
-            return true;
-        }
-
-        /// <summary>
         /// What a drag of a table's grip will make: the new line dashed across the table, the new outline of a stretch, or the
         /// cells an autofill will fill outlined dashed with their coming values; the grip hot at the cursor, and the tip, or with
         /// dynamic input on the field of a width or height over the table.
@@ -746,7 +715,7 @@ namespace OpenCAD2D.Wpf
                         dc.DrawGeometry(
                             null,
                             RubberPen,
-                            Polygon(Array.ConvertAll(drag.Outline, p => ToScreen(view, p, scale)))
+                            GripShapes.Polygon(Array.ConvertAll(drag.Outline, p => ToScreen(view, p, scale)))
                         );
                     }
 
@@ -774,12 +743,16 @@ namespace OpenCAD2D.Wpf
 
                 if (drag.Kind == CadTableDragKind.Autofill)
                 {
-                    DrawDiamond(dc, at, HotGripBrush);
+                    DrawDiamond(dc, at, GripShapes.HotBrush);
                 }
                 else
                 {
                     double half = GripSquare / 2.0;
-                    dc.DrawRectangle(HotGripBrush, null, new Rect(at.X - half, at.Y - half, GripSquare, GripSquare));
+                    dc.DrawRectangle(
+                        GripShapes.HotBrush,
+                        null,
+                        new Rect(at.X - half, at.Y - half, GripSquare, GripSquare)
+                    );
                 }
             }
 
@@ -811,7 +784,7 @@ namespace OpenCAD2D.Wpf
             Point[] corners = Array.ConvertAll(CadTableEditor.Corners(table, drag.FillRange), p =>
                 ToScreen(view, p, scale)
             );
-            dc.DrawGeometry(HotCellFill, FillRangePen, Polygon(corners));
+            dc.DrawGeometry(HotCellFill, FillRangePen, GripShapes.Polygon(corners));
 
             foreach (CadTableCellValue value in drag.Values)
             {

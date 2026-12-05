@@ -25,7 +25,9 @@ namespace OpenCAD2D
             double top,
             GeoPoint2 center,
             double height,
-            double width
+            double width,
+            bool ucsPerViewport = true,
+            int viewMode = 0
         )
         {
             Id = id;
@@ -36,6 +38,8 @@ namespace OpenCAD2D
             Center = center;
             Height = height;
             Width = width;
+            UcsPerViewport = ucsPerViewport;
+            ViewMode = viewMode;
         }
 
         /// <summary>Gets the number of the viewport, as AutoCAD's CVPORT gives the current one: 2, 3, 4 and on.</summary>
@@ -62,11 +66,24 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the width of the view, in drawing units.</summary>
         public double Width { get; set; }
 
+        /// <summary>Gets or sets whether this tile keeps its own UCS (UCSVP, VPORT group 65); true by default.</summary>
+        internal bool UcsPerViewport { get; set; }
+
+        /// <summary>Gets or sets the raw view mode flags (VPORT group 71); bit 8 is UCSFOLLOW.</summary>
+        internal int ViewMode { get; set; }
+
+        /// <summary>Gets or sets whether this tile follows UCS changes to plan (UCSFOLLOW, VPORT group 71 bit 8).</summary>
+        internal bool UcsFollowModeOn
+        {
+            get => (ViewMode & 8) != 0;
+            set => ViewMode = value ? (ViewMode | 8) : (ViewMode & ~8);
+        }
+
         /// <summary>Gets the corners as -VPORTS ? writes them: "0.5000,0.0000 1.0000,1.0000".</summary>
         public string Corners => F(Left) + "," + F(Bottom) + " " + F(Right) + "," + F(Top);
 
         internal CadTiledViewport With(int id, double left, double bottom, double right, double top) =>
-            new CadTiledViewport(id, left, bottom, right, top, Center, Height, Width);
+            new CadTiledViewport(id, left, bottom, right, top, Center, Height, Width, UcsPerViewport, ViewMode);
 
         internal CadTiledViewport Copy() => With(Id, Left, Bottom, Right, Top);
 
@@ -154,9 +171,13 @@ namespace OpenCAD2D
         public IReadOnlyList<CadTiledViewport> Saved(string name) =>
             name != null && _saved.TryGetValue(name, out List<CadTiledViewport> tiles) ? tiles : null;
 
-        /// <summary>
-        /// Makes another tile the current one, as a click in it does in AutoCAD: no undo step, as switching viewports is not.
-        /// </summary>
+        /// <summary>Finds a tile by its CVPORT id, or returns <see cref="Current"/> where none matches.</summary>
+        internal CadTiledViewport FindById(int id) => _tiles.FirstOrDefault(t => t.Id == id) ?? Current;
+
+        /// <summary>Marks the VPORT table state dirty so the next save writes it into the drawing.</summary>
+        internal void MarkChanged() => _changed = true;
+
+        /// <summary>Makes another tile the current one, as a click in it does in AutoCAD: no undo step, as switching viewports is not.</summary>
         /// <param name="id">The number of the tile.</param>
         /// <returns>Whether there is such a tile; nothing changes for the current one.</returns>
         public bool MakeCurrent(int id)
@@ -726,6 +747,8 @@ namespace OpenCAD2D
         private static CadTiledViewport ParseTile(string[] f)
         {
             double D(int i) => double.Parse(f[i], CultureInfo.InvariantCulture);
+            bool ucsVp = f.Length <= 10 || f[10] != "0";
+            int viewMode = f.Length > 11 ? int.Parse(f[11], CultureInfo.InvariantCulture) : 0;
             return new CadTiledViewport(
                 int.Parse(f[1], CultureInfo.InvariantCulture),
                 D(2),
@@ -734,7 +757,9 @@ namespace OpenCAD2D
                 D(5),
                 new GeoPoint2(D(6), D(7)),
                 D(8),
-                D(9)
+                D(9),
+                ucsVp,
+                viewMode
             );
         }
 
@@ -819,7 +844,16 @@ namespace OpenCAD2D
 
             if (first == null)
             {
-                return;
+                database.ViewportTable.EnsureActive();
+                records = file.TableItems("VPORT").Where(i => !i.IsRemoved).ToList();
+                first = records.FirstOrDefault(i =>
+                    string.Equals(file.ValueOf(i, 2)?.Trim(), "*Active", StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (first == null)
+                {
+                    return;
+                }
             }
 
             foreach (DxfItem item in records)
@@ -830,8 +864,8 @@ namespace OpenCAD2D
                 }
             }
 
-            IReadOnlyList<DxfTypedValue> template = file.GroupsOf(first);
             file.SetValues(first, Values(Current, null), Order, false);
+            IReadOnlyList<DxfTypedValue> template = file.GroupsOf(first);
 
             foreach (CadTiledViewport tile in _tiles.Skip(1))
             {
@@ -878,6 +912,20 @@ namespace OpenCAD2D
                 40,
                 41,
                 42,
+                43,
+                44,
+                50,
+                51,
+                71,
+                72,
+                73,
+                74,
+                75,
+                76,
+                77,
+                78,
+                281,
+                65,
             }
         );
 
@@ -928,6 +976,8 @@ namespace OpenCAD2D
             Put(22, tile.Center.Y);
             Put(40, tile.Height);
             Put(41, tile.Height > 0.0 ? tile.Width / tile.Height : 1.0);
+            values.Add(new KeyValuePair<int, string>(71, tile.ViewMode.ToString(CultureInfo.InvariantCulture)));
+            values.Add(new KeyValuePair<int, string>(65, tile.UcsPerViewport ? "1" : "0"));
             return values;
         }
 
@@ -940,8 +990,19 @@ namespace OpenCAD2D
                 string name = file.ValueOf(item, 2)?.Trim() ?? string.Empty;
                 double R(int code, double fallback) =>
                     Numbers.TryRead(file.ValueOf(item, code), out double v) && Guard.IsFinite(v) ? v : fallback;
+                int Int(int code, int fallback) =>
+                    int.TryParse(
+                        file.ValueOf(item, code)?.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int v
+                    )
+                        ? v
+                        : fallback;
                 double height = R(40, 10.0);
                 double width = height * R(41, 1.0);
+                bool ucsPerViewport = Int(65, 1) != 0;
+                int viewMode = Int(71, 0);
                 bool active = string.Equals(name, "*Active", StringComparison.OrdinalIgnoreCase);
                 List<CadTiledViewport> list = active ? _tiles : null;
 
@@ -968,7 +1029,9 @@ namespace OpenCAD2D
                         R(21, 1.0),
                         new GeoPoint2(R(12, 0.0), R(22, 0.0)),
                         height,
-                        width
+                        width,
+                        ucsPerViewport,
+                        viewMode
                     )
                 );
             }
@@ -1113,6 +1176,10 @@ namespace OpenCAD2D
                             }.Select(v => v.ToString("R", CultureInfo.InvariantCulture))
                         )
                     )
+                    .Append('|')
+                    .Append(t.UcsPerViewport ? '1' : '0')
+                    .Append('|')
+                    .Append(t.ViewMode.ToString(CultureInfo.InvariantCulture))
                     .Append('\n');
             }
         }

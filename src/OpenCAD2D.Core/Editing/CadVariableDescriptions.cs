@@ -107,6 +107,7 @@ namespace OpenCAD2D
             ["LIMMAX"] = "The upper-right limit of the drawing, as x,y: 420,297 for an A3 sheet in millimetres.",
             ["LIMCHECK"] = "1 refuses a point outside the limits, 0 allows it.",
             ["VIEWCTR"] = "The point at the centre of the view, in the current coordinate system.",
+            ["VIEWSIZE"] = "The height of the view, in drawing units.",
             ["INSBASE"] =
                 "The base point of the drawing, which is the point it is placed by when inserted as a block into another.",
             ["ELEVATION"] =

@@ -252,6 +252,13 @@ namespace OpenCAD2D.Remote.UnitTest
                 scene.Drawing.SetVariable("INSBASE", new[] { 1.5, 2.5, 0.0 });
                 Assert.Equal(new[] { 1.5, 2.5, 0.0 }, Assert.IsType<double[]>(scene.Drawing.GetVariable("INSBASE")));
 
+                Assert.Equal(10.0, Assert.IsType<double>(scene.Drawing.GetVariable("VIEWSIZE")), 6);
+                Assert.Contains(
+                    "is read only.",
+                    Assert.Throws<CadRemoteException>(() => scene.Drawing.SetVariable("VIEWSIZE", 50.0)).Message,
+                    StringComparison.Ordinal
+                );
+
                 Assert.Contains(
                     "The system variable NOSUCH is not known.",
                     Assert.Throws<CadRemoteException>(() => scene.Drawing.GetVariable("NOSUCH")).Message,

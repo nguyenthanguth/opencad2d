@@ -20,6 +20,8 @@ namespace OpenCAD2D
         /// <summary>How far a hard space moves the pen in an SHX font, which has none: AutoCAD draws it from Arial, 569 units of its 1466 (0.97033 at 2.5 high).</summary>
         private const double HardSpace = 569.0 / 1466.0;
 
+        private const int MostFiles = 256;
+
         private static readonly ConditionalWeakTable<CadFontFace, CadTextInk[]> Kept =
             new ConditionalWeakTable<CadFontFace, CadTextInk[]>();
         private static readonly Dictionary<string, DxfTrueTypeFont> Files = new Dictionary<string, DxfTrueTypeFont>(
@@ -115,23 +117,34 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Reads the Unicode code point at <paramref name="index"/>, combining a valid UTF-16 surrogate pair into one code point (<paramref name="units"/> = 2).</summary>
+        internal static int CodePointAt(string text, int index, out int units)
+        {
+            char first = text[index];
+
+            if (char.IsHighSurrogate(first) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+            {
+                units = 2;
+                return char.ConvertToUtf32(first, text[index + 1]);
+            }
+
+            units = 1;
+            return first;
+        }
+
+        private bool CanCache(int c) => _face.Big == null || (c < 0x80 && !_face.Big.Opens(c));
+
         /// <summary>The letter at a place of some letters, read on past it: two units of a surrogate pair, or the two bytes of a big font's letter, are one.</summary>
         internal Letter Next(string text, ref int i)
         {
-            int c = text[i];
-
-            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-            {
-                c = char.ConvertToUtf32(text[i], text[i + 1]);
-            }
-
-            bool keeps = _face.Big == null || c < 0x80;
+            int c = CodePointAt(text, i, out int units);
+            bool keeps = CanCache(c);
 
             lock (_letters)
             {
                 if (keeps && _letters.TryGetValue(c, out Letter kept))
                 {
-                    i += c > 0xFFFF ? 2 : 1;
+                    i += units;
                     return kept;
                 }
 
@@ -153,14 +166,8 @@ namespace OpenCAD2D
         /// </summary>
         internal void Lean(string text, int i, double lean, ref double left, ref double right)
         {
-            int c = text[i];
-
-            if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-            {
-                c = char.ConvertToUtf32(text[i], text[i + 1]);
-            }
-
-            bool keeps = _face.Big == null || c < 0x80;
+            int c = CodePointAt(text, i, out _);
+            bool keeps = CanCache(c);
 
             lock (_letters)
             {
@@ -358,14 +365,44 @@ namespace OpenCAD2D
         {
             readFailed = false;
 
-            if (path == null)
+            if (string.IsNullOrEmpty(path) || CadTrueTypeFonts.HasInvalidPathChars(path))
             {
                 return null;
             }
 
+            long length;
+            long ticks;
+
+            try
+            {
+                var info = new FileInfo(path);
+
+                if (!info.Exists)
+                {
+                    readFailed = true;
+                    return null;
+                }
+
+                length = info.Length;
+                ticks = info.LastWriteTimeUtc.Ticks;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn("CadTextInk: the font " + path + " could not be read.", exception);
+                readFailed = true;
+                return null;
+            }
+            catch (ArgumentException exception)
+            {
+                GeometryHelperLog.Warn("CadTextInk: the font " + path + " could not be read.", exception);
+                return null;
+            }
+
+            string key = path + "|" + length + "|" + ticks;
+
             lock (Files)
             {
-                if (!Files.TryGetValue(path, out DxfTrueTypeFont font))
+                if (!Files.TryGetValue(key, out DxfTrueTypeFont font))
                 {
                     try
                     {
@@ -385,7 +422,12 @@ namespace OpenCAD2D
                         font = null;
                     }
 
-                    Files[path] = font;
+                    if (Files.Count >= MostFiles)
+                    {
+                        Files.Clear();
+                    }
+
+                    Files[key] = font;
                 }
 
                 return font;

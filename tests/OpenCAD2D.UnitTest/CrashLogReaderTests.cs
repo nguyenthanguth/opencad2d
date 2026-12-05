@@ -124,5 +124,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Throws<ArgumentNullException>(() => CadCrashLogReader.Read(null, 1));
             Assert.Throws<ArgumentOutOfRangeException>(() => CadCrashLogReader.Read(Path.Combine(_folder, "x.log"), 0));
         }
+
+        [Theory]
+        [InlineData("")]
+        [InlineData("   ")]
+        [InlineData(@"C:\")]
+        [InlineData(@"\\server\share")]
+        [InlineData(@"C:\bad|crash.log")]
+        public void AnEmptyRootOrInvalidPath_GivesNoEntries_WithoutThrowing(string path)
+        {
+            Assert.Empty(CadCrashLogReader.Read(path, 5));
+        }
     }
 }

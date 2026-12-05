@@ -117,12 +117,33 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(database));
             }
 
+            if (string.IsNullOrEmpty(name))
+            {
+                return 0;
+            }
+
             int count = 0;
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
                 foreach (DxfEntity entity in block)
                 {
+                    if (entity is DxfBlockReference insert)
+                    {
+                        foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                        {
+                            if (
+                                attribute.TextStyleName != null
+                                && string.Equals(attribute.TextStyleName, name, StringComparison.OrdinalIgnoreCase)
+                            )
+                            {
+                                count++;
+                            }
+                        }
+
+                        continue;
+                    }
+
                     string style =
                         entity is DxfDBText text ? text.TextStyleName
                         : entity is DxfMText mtext ? mtext.TextStyleName
@@ -137,15 +158,21 @@ namespace OpenCAD2D
         /// <summary>Gets the name of the current text style (<c>$TEXTSTYLE</c>), as the drawing's table spells it; Standard where the header names none it has.</summary>
         /// <param name="database">The drawing.</param>
         /// <returns>The name.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
         public static string Current(DxfDatabase database)
         {
+            if (database == null)
+            {
+                throw new ArgumentNullException(nameof(database));
+            }
+
             string name;
 
             try
             {
                 name = database.Textstyle;
             }
-            catch (Exception)
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
             {
                 name = null;
             }
@@ -204,6 +231,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("A text style needs a name.");
             }
 
+            if (!CadLayerEditor.IsLayerName(trimmed))
+            {
+                return CadEditResult.Refuse("Invalid text style name.");
+            }
+
             if (document.Database.TextStyleTable.Has(trimmed))
             {
                 return CadEditResult.Refuse("Text style \"" + trimmed + "\" already exists.");
@@ -245,27 +277,11 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            // From 0.01 to 100, as AutoCAD takes it; the width a style has already is not refused for being outside it.
-            if (
-                !(settings.WidthFactor > 0.0)
-                || double.IsInfinity(settings.WidthFactor)
-                || (
-                    (settings.WidthFactor < 0.01 || settings.WidthFactor > 100.0)
-                    && !settings.WidthFactor.Equals(style.XScale)
-                )
-            )
-            {
-                return CadEditResult.Refuse("Invalid Width Factor, please enter a new value.");
-            }
+            string wrong = Check(settings, style);
 
-            if (!(settings.Height >= 0.0) || double.IsInfinity(settings.Height))
+            if (wrong != null)
             {
-                return CadEditResult.Refuse("Height must be a number of nought or more.");
-            }
-
-            if (!(Math.Abs(settings.ObliqueAngle) <= 85.0 * Math.PI / 180.0 + 1E-12))
-            {
-                return CadEditResult.Refuse("Oblique angle must be from -85 to 85 degrees.");
+                return CadEditResult.Refuse(wrong);
             }
 
             if (CadTextStyleSettings.Of(style).SameAs(settings))
@@ -332,6 +348,15 @@ namespace OpenCAD2D
                 );
             }
 
+            string holder = ReferencedBy(document.Database, set);
+
+            if (holder != null)
+            {
+                return CadEditResult.Refuse(
+                    "Style \"" + set + "\" is in use by " + holder + ", and cannot be deleted."
+                );
+            }
+
             return document.ApplyEdit(
                 "STYLE",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete text style", set, null) },
@@ -368,6 +393,16 @@ namespace OpenCAD2D
             if (trimmed.Length == 0)
             {
                 return CadEditResult.Refuse("A text style needs a name.");
+            }
+
+            if (!CadLayerEditor.IsLayerName(trimmed))
+            {
+                return CadEditResult.Refuse("Invalid text style name.");
+            }
+
+            if (string.Equals(trimmed, set, StringComparison.Ordinal))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
             if (
@@ -426,6 +461,133 @@ namespace OpenCAD2D
             {
                 style.Annotative = settings.Annotative ? DxfAnnotativeStates.True : DxfAnnotativeStates.False;
             }
+        }
+
+        /// <summary>Why settings cannot be written into a style; null where they can.</summary>
+        internal static string Check(CadTextStyleSettings settings, DxfTextStyleTableRecord existing)
+        {
+            // From 0.01 to 100, as AutoCAD takes it; the width a style has already is not refused for being outside it.
+            if (
+                !(settings.WidthFactor > 0.0)
+                || double.IsInfinity(settings.WidthFactor)
+                || (
+                    (settings.WidthFactor < 0.01 || settings.WidthFactor > 100.0)
+                    && (existing == null || !settings.WidthFactor.Equals(existing.XScale))
+                )
+            )
+            {
+                return "Invalid Width Factor, please enter a new value.";
+            }
+
+            if (!(settings.Height >= 0.0) || double.IsInfinity(settings.Height))
+            {
+                return "Height must be a number of nought or more.";
+            }
+
+            if (!(Math.Abs(settings.ObliqueAngle) <= 85.0 * Math.PI / 180.0 + 1E-12))
+            {
+                return "Oblique angle must be from -85 to 85 degrees.";
+            }
+
+            return null;
+        }
+
+        private static string ReferencedBy(DxfDatabase database, string name)
+        {
+            foreach (DxfDimStyleTableRecord dimStyle in database.DimStyleTable)
+            {
+                try
+                {
+                    DxfTextStyleTableRecord tx = dimStyle.Dimtxsty;
+
+                    if (tx != null && string.Equals(tx.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return "another style";
+                    }
+                }
+                catch (Exception exception)
+                    when (exception is InvalidOperationException || exception is ArgumentException)
+                {
+                    // Skip unreadable reference.
+                }
+            }
+
+            DxfDBDictionary tableStyles = database.TableStyleDictionary;
+
+            if (tableStyles != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in tableStyles)
+                {
+                    if (entry.Value is DxfTableStyle tableStyle)
+                    {
+                        foreach (DxfRowType kind in CadTableStyleSettings.Kinds)
+                        {
+                            if (string.Equals(tableStyle.TextStyleName(kind), name, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return "another style";
+                            }
+                        }
+                    }
+                }
+            }
+
+            DxfDBDictionary mleaderStyles = database.MLeaderStyleDictionary;
+
+            if (mleaderStyles != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in mleaderStyles)
+                {
+                    if (
+                        entry.Value is DxfMLeaderStyle mleaderStyle
+                        && mleaderStyle.TextStyle != null
+                        && string.Equals(mleaderStyle.TextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        return "another style";
+                    }
+                }
+            }
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                foreach (DxfEntity entity in block)
+                {
+                    if (entity is DxfTable table)
+                    {
+                        for (int r = 0; r < table.NumRows; r++)
+                        {
+                            for (int col = 0; col < table.NumColumns; col++)
+                            {
+                                DxfTextStyleTableRecord cellStyle = table.TextStyle(r, col);
+
+                                if (
+                                    cellStyle != null
+                                    && string.Equals(cellStyle.Name, name, StringComparison.OrdinalIgnoreCase)
+                                )
+                                {
+                                    return "a table cell";
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            try
+            {
+                DxfTextStyleTableRecord header = database.Dimtxsty;
+
+                if (header != null && string.Equals(header.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return "the DIMTXSTY header variable";
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                // Older file without $DIMTXSTY.
+            }
+
+            return null;
         }
 
         private static DxfTextStyleTableRecord Find(CadDocument document, string name, out CadEditResult refused)

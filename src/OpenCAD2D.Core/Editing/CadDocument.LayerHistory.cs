@@ -165,8 +165,8 @@ namespace OpenCAD2D
 
                 if (!result.Succeeded)
                 {
-                    _layerChanges.Add(change);
-                    _layerChanges.Sort((a, b) => a.Sequence.CompareTo(b.Sequence));
+                    SetKept(change, true);
+                    _layerUsed = null;
                 }
                 else if (
                     Database.Clayer != null
@@ -179,9 +179,29 @@ namespace OpenCAD2D
 
                 return result;
             }
+            catch
+            {
+                SetKept(change, true);
+                _layerUsed = null;
+                throw;
+            }
             finally
             {
                 _layerRestoring = false;
+
+                if (_groupDepth == 0)
+                {
+                    _layerUsed = null;
+                }
+            }
+        }
+
+        /// <summary>Returns a layer-previous set taken inside a group that was rolled back by <see cref="CancelGroup"/> or a failure.</summary>
+        private void RestoreRolledBackLayerUsed()
+        {
+            if (_layerUsed != null)
+            {
+                SetKept(_layerUsed, true);
                 _layerUsed = null;
             }
         }
@@ -192,6 +212,7 @@ namespace OpenCAD2D
             step.LayerMade = _layerMade;
             step.LayerUsed = _layerUsed;
             _layerMade = null;
+            _layerUsed = null;
         }
 
         /// <summary>Moves the sets of the steps undone or redone: an edit that kept a set takes it with it, LAYERP that took one gives it back.</summary>

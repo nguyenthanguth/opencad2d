@@ -217,6 +217,11 @@ namespace OpenCAD2D
             bool lightweight = true
         )
         {
+            if (!(size > 0.0) || double.IsInfinity(size))
+            {
+                return new List<DxfEntity>();
+            }
+
             var parts = new Shapes(tip, way, size, weights, lightweight);
 
             switch ((blockName ?? string.Empty).ToUpperInvariant())

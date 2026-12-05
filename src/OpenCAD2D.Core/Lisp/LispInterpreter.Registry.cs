@@ -24,12 +24,30 @@ namespace OpenCAD2D.Lisp
                 string name = a.Length > 1 ? RegistryName(a[1]) : "";
                 return WithRegistry(false, store => store.Read(path, name));
             });
-            Define("VL-REGISTRY-WRITE", 2, 3, a =>
+            Define("VL-REGISTRY-WRITE", 1, 3, a =>
             {
-                string key = NameOfKeyArgument(a[0]);
-                string name = a.Length > 2 ? RegistryName(a[1]) : "";
-                object value = a[a.Length - 1];
-                string path = RegistryPath(key);
+                string path = RegistryKey(a[0]);
+
+                if (a.Length < 3 || a[2] == null)
+                {
+                    return WithRegistry(true, store =>
+                    {
+                        if (
+                            store.Read(path, "") == null
+                            && store.ValueNames(path).Count == 0
+                            && store.SubKeys(path).Count == 0
+                        )
+                        {
+                            store.Write(path, "", "");
+                            store.DeleteValue(path, "");
+                        }
+
+                        return _true;
+                    });
+                }
+
+                string name = RegistryName(a[1]);
+                object value = a[2];
 
                 if (!(value is string || value is int))
                 {

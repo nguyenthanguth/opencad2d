@@ -121,6 +121,7 @@ namespace OpenCAD2D
         /// <summary>Opens the Block Editor on a block, saying what it shows or why it cannot.</summary>
         private static void OpenBlock(CadCommandContext c, string name)
         {
+            c.Session.CloseGroup();
             CadEditResult result = c.Document.OpenBlockEditor(name ?? string.Empty);
 
             if (!result.Succeeded)

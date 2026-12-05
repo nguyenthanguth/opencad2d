@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -37,12 +38,14 @@ namespace OpenCAD2D
 
         private sealed class Known
         {
-            public CadDocument Document;
+            public int Id;
+            public WeakReference<CadDocument> Document;
             public string Name;
         }
 
         // The drawings the server has given an id: touched only on the dispatcher's thread.
-        private readonly Dictionary<CadDocument, int> _ids = new Dictionary<CadDocument, int>();
+        // ConditionalWeakTable + WeakReference let closed drawings be collected while keeping their id and name.
+        private readonly ConditionalWeakTable<CadDocument, Known> _ids = new ConditionalWeakTable<CadDocument, Known>();
         private readonly Dictionary<int, Known> _known = new Dictionary<int, Known>();
         private int _lastId;
 
@@ -66,8 +69,9 @@ namespace OpenCAD2D
                 else if (op == RemoteOps.Hello && _forTools)
                 {
                     // A tool's first request: it is answered with no dispatch, so that a tool started while the window's thread waits
-                    // for its first answer (a point typed after the keyword of its snap) can start.
-                    answer = Hello();
+                    // for its first answer (a point typed after the keyword of its snap) can start. Uses the cached title instead of
+                    // reading _host.Title off the dispatcher thread.
+                    answer = Hello(_title);
                 }
                 else if (op == RemoteOps.Ask)
                 {
@@ -188,11 +192,11 @@ namespace OpenCAD2D
             return result;
         }
 
-        private JsonObject Hello() =>
+        private static JsonObject Hello(string title) =>
             new JsonObject()
                 .Set("protocol", (long)RemoteOps.Version)
                 .Set("processId", (long)System.Diagnostics.Process.GetCurrentProcess().Id)
-                .Set("title", _host.Title ?? string.Empty)
+                .Set("title", title ?? string.Empty)
                 .Set("features", new JsonArray(RemoteFeatures.All));
 
         private JsonObject Execute(string op, JsonObject request)
@@ -200,7 +204,8 @@ namespace OpenCAD2D
             switch (op)
             {
                 case RemoteOps.Hello:
-                    return Hello();
+                    _title = _host.Title ?? string.Empty;
+                    return Hello(_title);
                 case RemoteOps.Documents:
                     return new JsonObject().Set("documents", Documents());
                 case RemoteOps.Open:
@@ -345,15 +350,22 @@ namespace OpenCAD2D
         /// <summary>The id of a drawing: given the first time it is seen, in the order of the host's list for drawings seen together.</summary>
         private int IdOf(CadDocument document)
         {
-            if (!_ids.TryGetValue(document, out int id))
+            if (!_ids.TryGetValue(document, out Known known))
             {
-                id = ++_lastId;
-                _ids[document] = id;
-                _known[id] = new Known { Document = document };
+                int id = ++_lastId;
+                known = new Known
+                {
+                    Id = id,
+                    Document = new WeakReference<CadDocument>(document),
+                    Name = document.Title,
+                };
+                _ids.Add(document, known);
+                _known[id] = known;
+                return id;
             }
 
-            _known[id].Name = document.Title;
-            return id;
+            known.Name = document.Title;
+            return known.Id;
         }
 
         private JsonObject Info(CadDocument document)
@@ -375,7 +387,7 @@ namespace OpenCAD2D
             // Drawings met for the first time are given their ids by name, so that two runs of a test give the same ids.
             foreach (
                 CadDocument document in _host
-                    .Documents.Where(d => !_ids.ContainsKey(d))
+                    .Documents.Where(d => !_ids.TryGetValue(d, out _))
                     .OrderBy(d => d.Title, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(d => d.Title, StringComparer.Ordinal)
                     .ThenBy(d => d.FileName ?? string.Empty, StringComparer.Ordinal)
@@ -387,7 +399,7 @@ namespace OpenCAD2D
 
             var list = new JsonArray();
 
-            foreach (CadDocument document in _host.Documents.OrderBy(d => _ids[d]))
+            foreach (CadDocument document in _host.Documents.OrderBy(IdOf))
             {
                 list.Add(Info(document));
             }
@@ -435,18 +447,19 @@ namespace OpenCAD2D
         {
             long id = request.GetLong("doc", -1);
 
-            if (!_known.TryGetValue((int)id, out Known known))
+            if (id < 1 || id > int.MaxValue || !_known.TryGetValue((int)id, out Known known))
             {
                 throw new Refusal("OpenCAD2D has no drawing with the id " + id + ".");
             }
 
-            if (!_host.Documents.Contains(known.Document))
+            if (!known.Document.TryGetTarget(out CadDocument document) || !_host.Documents.Contains(document))
             {
+                known.Document.SetTarget(null);
                 throw new Refusal("The drawing " + known.Name + " is no longer open.");
             }
 
-            known.Name = known.Document.Title;
-            return known.Document;
+            known.Name = document.Title;
+            return document;
         }
 
         // ---- Save ----------------------------------------------------------------------------------------------------
@@ -519,6 +532,12 @@ namespace OpenCAD2D
             }
 
             _host.Close(document);
+
+            if (_ids.TryGetValue(document, out Known closed))
+            {
+                closed.Document.SetTarget(null);
+            }
+
             ForgetClosedSnapshots();
             return new JsonObject();
         }
@@ -611,7 +630,7 @@ namespace OpenCAD2D
                 return 0;
             });
 
-            DateTime end = DateTime.UtcNow.AddMilliseconds(timeout);
+            DateTime end = Deadline(timeout);
 
             while (Dispatch(() => session.IsRunning) && DateTime.UtcNow < end && !_stopping)
             {
@@ -695,10 +714,24 @@ namespace OpenCAD2D
             return new JsonObject();
         }
 
-        /// <summary>A handle as a number, for ordering by the order the objects were made; the largest where it is not hexadecimal.</summary>
-        private static long HandleNumber(string handle) =>
-            long.TryParse(handle, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long number)
+        /// <summary>Computes a UTC deadline <paramref name="milliseconds"/> from now, clamped to <see cref="DateTime.MaxValue"/>.</summary>
+        private static DateTime Deadline(long milliseconds)
+        {
+            DateTime now = DateTime.UtcNow;
+            long maxMs = (DateTime.MaxValue.Ticks - now.Ticks) / TimeSpan.TicksPerMillisecond;
+            return milliseconds >= maxMs ? DateTime.MaxValue : now.AddMilliseconds(milliseconds);
+        }
+
+        /// <summary>Clamps a 64-bit integer into the 32-bit signed range without wraparound.</summary>
+        private static int ClampInt(long value) =>
+            value > int.MaxValue ? int.MaxValue
+            : value < int.MinValue ? int.MinValue
+            : (int)value;
+
+        /// <summary>A handle as an unsigned number, for ordering by the order the objects were made; the largest where it is not hexadecimal.</summary>
+        private static ulong HandleNumber(string handle) =>
+            ulong.TryParse(handle, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out ulong number)
                 ? number
-                : long.MaxValue;
+                : ulong.MaxValue;
     }
 }

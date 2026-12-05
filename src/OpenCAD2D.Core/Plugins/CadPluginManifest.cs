@@ -126,7 +126,7 @@ namespace OpenCAD2D.Plugins
                     + "\", and this presenter loads command plugins only.";
             }
 
-            if (MinimumApiVersion > CadPlugin.ApiVersion)
+            if (CadPlugin.CompareApiVersion(MinimumApiVersion, CadPlugin.ApiVersion) > 0)
             {
                 return "The plugin "
                     + Name

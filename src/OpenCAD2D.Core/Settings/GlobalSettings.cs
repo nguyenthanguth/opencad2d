@@ -1661,61 +1661,42 @@ namespace OpenCAD2D
             GeometryHelperLog.Info("GlobalSettings: saved changes to " + path + ".");
         }
 
-        private static readonly string[] RecordBaselineKeys =
-        {
-            "commandUses",
-            "autoCorrections",
-            "recentFiles",
-            "recentCommands",
-            "recentSheetSets",
-            "customPixelSizes",
-        };
-
         /// <summary>
-        /// Copies only the record and plugin-state entries of <paramref name="other"/>'s <c>_savedJson</c> baseline into
-        /// this copy's baseline without touching any other key, so <see cref="SaveChanged"/> neither double-counts
-        /// <c>commandUses</c> nor treats unchanged pre-dialog keys as edits when records are copied from a live instance.
+        /// Returns a copy of <paramref name="target"/> with only the keys changed between <paramref name="baselineJson"/> and
+        /// this instance overlaid, preserving every key changed elsewhere in <paramref name="target"/> and keeping
+        /// <paramref name="target"/>'s saved-file baseline (<c>_savedJson</c>, or <paramref name="baselineJson"/> when none was
+        /// loaded yet) so <see cref="SaveChanged"/> writes only what changed.
         /// </summary>
-        /// <param name="other">The live settings whose record baseline is taken.</param>
-        internal void CopyRecordsBaselineFrom(GlobalSettings other)
+        /// <param name="baselineJson">The JSON snapshot captured when editing began or was last applied.</param>
+        /// <param name="target">The live settings to merge dialog changes onto.</param>
+        /// <returns>The merged settings copy.</returns>
+        internal GlobalSettings WithChangesAppliedTo(string baselineJson, GlobalSettings target)
         {
-            if (other == null || _savedJson == null || other._savedJson == null)
+            if (target == null)
             {
-                return;
+                throw new ArgumentNullException(nameof(target));
             }
 
-            var target = RemoteJson.Parse(_savedJson) as JsonObject;
-            var source = RemoteJson.Parse(other._savedJson) as JsonObject;
-
-            if (target == null || source == null)
+            if (string.IsNullOrEmpty(baselineJson))
             {
-                return;
+                return Clone();
             }
 
-            foreach (string key in RecordBaselineKeys)
+            var baseline = RemoteJson.Parse(baselineJson) as JsonObject;
+            var current = RemoteJson.Parse(ToJson()) as JsonObject;
+            var live = RemoteJson.Parse(target.ToJson()) as JsonObject;
+
+            if (baseline == null || current == null || live == null)
             {
-                CopyJsonMember(source, target, key);
+                return Clone();
             }
 
-            if (source.Get("canvas") is JsonObject sourceCanvas && target.Get("canvas") is JsonObject targetCanvas)
-            {
-                CopyJsonMember(sourceCanvas, targetCanvas, "pluginSettings");
-                CopyJsonMember(sourceCanvas, targetCanvas, "pluginSnaps");
-            }
-
-            _savedJson = RemoteJson.Write(target);
-        }
-
-        private static void CopyJsonMember(JsonObject source, JsonObject target, string key)
-        {
-            if (source.ContainsKey(key))
-            {
-                target.Set(key, source.Get(key));
-            }
-            else
-            {
-                target.Remove(key);
-            }
+            MergeChanged(baseline, current, live, additiveCounters: false);
+            GlobalSettings merged = FromJson(RemoteJson.Write(live));
+            merged.KeepUnreadFrom(target);
+            merged.KeepUnreadFrom(this);
+            merged._savedJson = target._savedJson ?? baselineJson;
+            return merged;
         }
 
         private static void MergeChanged(

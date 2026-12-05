@@ -120,6 +120,13 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal("point", (string)rows[4]["kind"]);
             Assert.False((bool)rows[4]["settable"]);
             Assert.Equal(300.0 + 60.0, Numbers(rows[4]["value"])[0], 0);
+
+            JsonNode viewSize = await harness.CallAsync("get_variables", ("names", new[] { "VIEWSIZE" }));
+            JsonNode viewRow = viewSize["variables"][0];
+            Assert.Equal("VIEWSIZE", (string)viewRow["name"]);
+            Assert.Equal("real", (string)viewRow["kind"]);
+            Assert.False((bool)viewRow["settable"]);
+            Assert.Equal(10.0, (double)viewRow["value"], 6);
         }
 
         [Fact]

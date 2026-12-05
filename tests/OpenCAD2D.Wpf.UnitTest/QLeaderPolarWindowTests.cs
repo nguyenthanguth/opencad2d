@@ -328,46 +328,46 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void LeaderSettings_IsMadeOverItsViewModelOnEachTab_AsTheScreenshotModeDrawsIt()
         {
-            OnWindows(model =>
-            {
-                var windows = new List<Window>();
-
-                // One dialog for each tab, as the screenshot mode makes one.
-                foreach (string tab in new[] { "Annotation", "Leader Line & Arrow", "Attachment" })
+            OnWindows(
+                (model, windows) =>
                 {
-                    LeaderSettingsViewModel shown = null;
-                    model.ShowLeaderSettings = d =>
+                    // One dialog for each tab, as the screenshot mode makes one.
+                    foreach (string tab in new[] { "Annotation", "Leader Line & Arrow", "Attachment" })
                     {
-                        shown = d;
-                        return true;
-                    };
-                    model.StartCommand("QLEADER");
-                    model.Execute("S");
-                    model.Escape();
-                    shown.Tab = tab;
-                    windows.Add(new LeaderSettingsWindow(shown));
+                        LeaderSettingsViewModel shown = null;
+                        model.ShowLeaderSettings = d =>
+                        {
+                            shown = d;
+                            return true;
+                        };
+                        model.StartCommand("QLEADER");
+                        model.Execute("S");
+                        model.Escape();
+                        shown.Tab = tab;
+                        windows.Add(new LeaderSettingsWindow(shown));
+                    }
                 }
-
-                return windows;
-            });
+            );
         }
 
         [Fact]
         public void ThePolarTab_IsMadeOverItsViewModel_ANewAngleBeingTyped()
         {
-            OnWindows(model =>
-            {
-                DraftingSettingsViewModel polar = model.CreateDraftingSettings(
-                    DraftingSettingsViewModel.PolarTrackingTab
-                );
-                polar.IsAdditionalAngles = true;
-                polar.NewAngleRow();
-                return new List<Window> { new DraftingSettingsWindow(polar) };
-            });
+            OnWindows(
+                (model, windows) =>
+                {
+                    DraftingSettingsViewModel polar = model.CreateDraftingSettings(
+                        DraftingSettingsViewModel.PolarTrackingTab
+                    );
+                    polar.IsAdditionalAngles = true;
+                    polar.NewAngleRow();
+                    windows.Add(new DraftingSettingsWindow(polar));
+                }
+            );
         }
 
         /// <summary>Makes windows on an STA thread over the room, each one's content measured and laid out as a screenshot draws it.</summary>
-        private void OnWindows(Func<MainViewModel, List<Window>> make)
+        private void OnWindows(Action<MainViewModel, List<Window>> make)
         {
             string path = _folder.Write("room-" + Guid.NewGuid().ToString("N") + ".dxf", TestFiles.Room(out _, out _));
             Exception failure = null;
@@ -377,17 +377,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var model = new MainViewModel();
                     Assert.True(model.Open(path));
+                    var windows = new List<Window>();
 
-                    foreach (Window window in make(model))
+                    try
                     {
-                        var body = (FrameworkElement)window.Content;
-                        window.Content = null;
-                        body.DataContext = window.DataContext;
-                        body.Measure(new Size(window.Width, window.Height));
-                        body.Arrange(new Rect(0, 0, window.Width, window.Height));
-                        body.UpdateLayout();
-                        Assert.True(body.ActualWidth > 0, window.Title);
-                        window.Close();
+                        make(model, windows);
+
+                        foreach (Window window in windows)
+                        {
+                            var body = (FrameworkElement)window.Content;
+                            window.Content = null;
+                            body.DataContext = window.DataContext;
+                            body.Measure(new Size(window.Width, window.Height));
+                            body.Arrange(new Rect(0, 0, window.Width, window.Height));
+                            body.UpdateLayout();
+                            Assert.True(body.ActualWidth > 0, window.Title);
+                        }
+                    }
+                    finally
+                    {
+                        foreach (Window window in windows)
+                        {
+                            window.Close();
+                        }
                     }
                 }
                 catch (Exception ex)

@@ -339,31 +339,37 @@ namespace OpenCAD2D
             private void Leader(GeoPoint2 tip)
             {
                 double size = _style.Dimasz * _k;
+                bool hasArrow = size > 0.0 && !double.IsInfinity(size);
                 GeoPoint2 knee = P(38, -4);
                 GeoPoint2 end = P(34.5, -4);
                 GeoVector2 away = UnitOf(tip - knee);
-                GeoPoint2 back = tip - away * size;
+                GeoPoint2 back = hasArrow ? tip - away * size : tip;
                 var parts = new List<DxfEntity>();
                 DxfBlockTableRecord block = _style.Dimldrblk;
-                DxfEntity head;
 
-                if (block == null)
+                if (hasArrow)
                 {
-                    GeoVector2 side = new GeoVector2(-away.Y, away.X) * (size / 6.0);
-                    head = new DxfSolid(P3(back + side), P3(tip), P3(back - side));
-                }
-                else
-                {
-                    head = new DxfBlockReference(P3(tip), block)
+                    DxfEntity head;
+
+                    if (block == null)
                     {
-                        ScaleFactors = new GeoVector3(size, size, size),
-                        Rotation = Math.Atan2(away.Y, away.X),
-                    };
+                        GeoVector2 side = new GeoVector2(-away.Y, away.X) * (size / 6.0);
+                        head = new DxfSolid(P3(back + side), P3(tip), P3(back - side));
+                    }
+                    else
+                    {
+                        head = new DxfBlockReference(P3(tip), block)
+                        {
+                            ScaleFactors = new GeoVector3(size, size, size),
+                            Rotation = Math.Atan2(away.Y, away.X),
+                        };
+                    }
+
+                    parts.Add(Tag(head, CadStylePart.LeaderArrow));
                 }
 
-                parts.Add(Tag(head, CadStylePart.LeaderArrow));
                 var shape = new DxfLeader();
-                shape.AppendVertex(P3((tip - knee).Length > size + 1E-9 ? back : tip));
+                shape.AppendVertex(P3(hasArrow && (tip - knee).Length > size + 1E-9 ? back : tip));
                 shape.AppendVertex(P3(knee));
                 shape.AppendVertex(P3(end));
                 shape.HasArrowHead = false;

@@ -17,13 +17,13 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> XLine(CadCommandContext c)
         {
             yield return CadPrompt.ForPoint("Specify a point", null, new[] { "Hor", "Ver", "Ang", "Bisect", "Offset" });
-            GeoPoint2? from = null;
+            GeoPoint3? from = null;
             GeoVector2 way = new GeoVector2(1.0, 0.0);
             bool inWorld = false;
 
             if (c.Input.IsPoint)
             {
-                from = c.Input.Point;
+                from = InputPoint3(c);
             }
             else if (c.Input.Is("Ver"))
             {
@@ -95,21 +95,22 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                GeoPoint2 vertex = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify angle start point", vertex);
+                GeoPoint3 vertex = InputPoint3(c);
+                GeoPoint2 vertex2 = P2(vertex);
+                yield return CadPrompt.ForPoint("Specify angle start point", vertex2);
 
-                if (!c.Input.IsPoint || (c.Input.Point - vertex).Length <= c.Session.Tolerance.EqualPoint)
+                if (!c.Input.IsPoint || (c.Input.Point - vertex2).Length <= c.Session.Tolerance.EqualPoint)
                 {
                     yield break;
                 }
 
-                GeoVector2 start = (c.Input.Point - vertex) / (c.Input.Point - vertex).Length;
+                GeoVector2 start = (c.Input.Point - vertex2) / (c.Input.Point - vertex2).Length;
 
                 // The half of the turn counter-clockwise from the start point's way to the end point's.
                 GeoVector2 Bisecting(GeoPoint2 end)
                 {
                     double half =
-                        CadGrips.Sweep(Math.Atan2(start.Y, start.X), Math.Atan2(end.Y - vertex.Y, end.X - vertex.X))
+                        CadGrips.Sweep(Math.Atan2(start.Y, start.X), Math.Atan2(end.Y - vertex2.Y, end.X - vertex2.X))
                         / 2.0;
                     double angle = Math.Atan2(start.Y, start.X) + half;
                     return new GeoVector2(Math.Cos(angle), Math.Sin(angle));
@@ -118,7 +119,7 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForPoint("Specify angle end point", vertex)
+                        .ForPoint("Specify angle end point", vertex2)
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
                                 Current(c, Aimed(new DxfXline(), vertex, Bisecting(input.Point)))
@@ -144,34 +145,40 @@ namespace OpenCAD2D
                 way = c.Session.Ucs.ToWorld(way);
             }
 
-            GeoPoint2? through = from;
+            GeoPoint3? through = from;
+            GeoPoint2? from2 = from.HasValue ? P2(from.Value) : (GeoPoint2?)null;
             GeoVector2 along = way;
 
             // The XLINE through the point at the cursor, as it is made: along the way of Hor, Ver or Ang, or from the first point.
-            DxfEntity Previewed(GeoPoint2 at) =>
-                through == null ? Current(c, Aimed(new DxfXline(), at, along))
-                : (at - through.Value).Length > c.Session.Tolerance.EqualPoint
-                    ? Current(c, Aimed(new DxfXline(), through.Value, at - through.Value))
-                : null;
+            DxfEntity Previewed(CadInput input)
+            {
+                GeoPoint3 at = P3(input.Point, PointElevation(c, input));
+                return through == null ? Current(c, Aimed(new DxfXline(), at, along))
+                    : (at - through.Value).Length > c.Session.Tolerance.EqualPoint
+                        ? Current(c, Aimed(new DxfXline(), through.Value, at - through.Value))
+                    : null;
+            }
 
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify through point", from)
-                    .Previewing(CadPreview.MakingOne(c, input => Previewed(input.Point)));
+                    .ForPoint("Specify through point", from2)
+                    .Previewing(CadPreview.MakingOne(c, Previewed));
 
                 if (!c.Input.IsPoint)
                 {
                     yield break;
                 }
 
+                GeoPoint3 next = InputPoint3(c);
+
                 if (from == null)
                 {
-                    AddEndless(c, new DxfXline(), c.Input.Point, way);
+                    AddEndless(c, new DxfXline(), next, way);
                 }
-                else if ((c.Input.Point - from.Value).Length > c.Session.Tolerance.EqualPoint)
+                else if ((next - from.Value).Length > c.Session.Tolerance.EqualPoint)
                 {
-                    AddEndless(c, new DxfXline(), from.Value, c.Input.Point - from.Value);
+                    AddEndless(c, new DxfXline(), from.Value, next - from.Value);
                 }
             }
         }
@@ -186,52 +193,60 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2 from = c.Input.Point;
+            GeoPoint3 from = InputPoint3(c);
+            GeoPoint2 from2 = P2(from);
 
             while (true)
             {
                 yield return CadPrompt
-                    .ForPoint("Specify through point", from)
-                    .Previewing(
-                        CadPreview.MakingOne(c, input =>
-                            (input.Point - from).Length > c.Session.Tolerance.EqualPoint
-                                ? Current(c, Aimed(new DxfRay(), from, input.Point - from))
-                                : null
-                        )
-                    );
+                    .ForPoint("Specify through point", from2)
+                    .Previewing(CadPreview.MakingOne(c, input =>
+                        {
+                            GeoPoint3 next = P3(input.Point, PointElevation(c, input));
+                            return (next - from).Length > c.Session.Tolerance.EqualPoint
+                                ? Current(c, Aimed(new DxfRay(), from, next - from))
+                                : null;
+                        }));
 
                 if (!c.Input.IsPoint)
                 {
                     yield break;
                 }
 
-                if ((c.Input.Point - from).Length > c.Session.Tolerance.EqualPoint)
+                GeoPoint3 to = InputPoint3(c);
+
+                if ((to - from).Length > c.Session.Tolerance.EqualPoint)
                 {
-                    AddEndless(c, new DxfRay(), from, c.Input.Point - from);
+                    AddEndless(c, new DxfRay(), from, to - from);
                 }
             }
         }
 
-        private static void AddEndless(CadCommandContext c, DxfCurve endless, GeoPoint2 at, GeoVector2 way)
+        private static void AddEndless(CadCommandContext c, DxfCurve endless, GeoPoint3 at, GeoVector2 way) =>
+            AddEndless(c, endless, at, new GeoVector3(way.X, way.Y, 0.0));
+
+        private static void AddEndless(CadCommandContext c, DxfCurve endless, GeoPoint3 at, GeoVector3 way)
         {
             Aimed(endless, at, way);
             c.Apply(null, s => s.Append(c.Space, Current(c, endless)));
         }
 
-        /// <summary>An XLINE or a RAY placed through a point along a way, as XLINE and RAY make and preview it.</summary>
-        private static DxfCurve Aimed(DxfCurve endless, GeoPoint2 at, GeoVector2 way)
-        {
-            var direction = new GeoVector3(way.X, way.Y, 0.0);
+        /// <summary>An XLINE or a RAY placed through a point along a horizontal way, as XLINE and RAY make and preview it.</summary>
+        private static DxfCurve Aimed(DxfCurve endless, GeoPoint3 at, GeoVector2 way) =>
+            Aimed(endless, at, new GeoVector3(way.X, way.Y, 0.0));
 
+        /// <summary>An XLINE or a RAY placed through a point along a 3D way, as XLINE and RAY make and preview it.</summary>
+        private static DxfCurve Aimed(DxfCurve endless, GeoPoint3 at, GeoVector3 way)
+        {
             if (endless is DxfRay ray)
             {
-                ray.BasePoint = P3(at);
-                ray.UnitDir = direction;
+                ray.BasePoint = at;
+                ray.UnitDir = way;
             }
             else if (endless is DxfXline xline)
             {
-                xline.BasePoint = P3(at);
-                xline.UnitDir = direction;
+                xline.BasePoint = at;
+                xline.UnitDir = way;
             }
 
             return endless;
@@ -275,6 +290,7 @@ namespace OpenCAD2D
             yield return CadPrompt.ForPoint("Specify center of polygon", null, new[] { "Edge" });
             var corners = new GeoPoint2[sides];
             double step = 2.0 * Math.PI / sides;
+            double elevation;
 
             if (c.Input.Is("Edge"))
             {
@@ -286,13 +302,14 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 first = c.Input.Point;
+                elevation = PointElevation(c);
                 yield return CadPrompt
                     .ForPoint("Specify second endpoint of edge", first)
                     .Previewing(
                         CadPreview.MakingOne(c, input =>
                             (input.Point - first).Length <= c.Session.Tolerance.EqualPoint
                                 ? null
-                                : PolygonOf(c, OnEdge(first, input.Point, sides))
+                                : PolygonOf(c, OnEdge(first, input.Point, sides), elevation)
                         )
                     );
 
@@ -306,6 +323,7 @@ namespace OpenCAD2D
             else if (c.Input.IsPoint)
             {
                 GeoPoint2 center = c.Input.Point;
+                elevation = PointElevation(c);
                 string offered = c.Remembered("polygon.circumscribed", 0.0) != 0.0 ? "C" : "I";
                 yield return CadPrompt.ForKeyword(
                     "Enter an option",
@@ -351,7 +369,7 @@ namespace OpenCAD2D
                             input =>
                                 Math.Abs(input.Number) <= c.Session.Tolerance.EqualPoint
                                     ? null
-                                    : PolygonOf(c, Round(input)),
+                                    : PolygonOf(c, Round(input), elevation),
                             true
                         )
                     );
@@ -368,7 +386,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Apply(null, s => s.Append(c.Space, OfPlineType(c, PolygonOf(c, corners))));
+            c.Apply(null, s => s.Append(c.Space, OfPlineType(c, PolygonOf(c, corners, elevation))));
         }
 
         /// <summary>The corners of a polygon on an edge given, counter-clockwise from it, each side the last turned by a sides' share of a turn.</summary>
@@ -392,7 +410,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The closed polyline of a polygon's corners, as POLYGON makes and previews it.</summary>
-        private static DxfPolyline PolygonOf(CadCommandContext c, GeoPoint2[] corners)
+        private static DxfPolyline PolygonOf(CadCommandContext c, GeoPoint2[] corners, double elevation)
         {
             var polygon = new DxfPolyline();
 
@@ -402,6 +420,11 @@ namespace OpenCAD2D
             }
 
             polygon.Closed = true;
+
+            if (elevation != 0.0)
+            {
+                polygon.Elevation = elevation;
+            }
 
             if (c.Database.Plinegen)
             {
@@ -468,13 +491,19 @@ namespace OpenCAD2D
             double width = Math.Abs(outside - inside) / 2.0;
 
             // The donut about a centre, as it is dragged at the cursor and made.
-            DxfPolyline Make(GeoPoint2 center)
+            DxfPolyline Make(GeoPoint2 center, double elevation)
             {
                 var donut = new DxfPolyline();
                 donut.AddVertexAt(0, new GeoPoint2(center.X - radius, center.Y), 1.0, 0.0, 0.0);
                 donut.AddVertexAt(1, new GeoPoint2(center.X + radius, center.Y), 1.0, 0.0, 0.0);
                 donut.Closed = true;
                 donut.ConstantWidth = width;
+
+                if (elevation != 0.0)
+                {
+                    donut.Elevation = elevation;
+                }
+
                 return Current(c, donut);
             }
 
@@ -482,7 +511,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint("Specify center of donut or <exit>")
-                    .Previewing(CadPreview.MakingOne(c, input => Make(input.Point)));
+                    .Previewing(CadPreview.MakingOne(c, input => Make(input.Point, PointElevation(c, input))));
 
                 if (!c.Input.IsPoint)
                 {
@@ -490,7 +519,8 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 at = c.Input.Point;
-                c.Apply(null, s => s.Append(c.Space, OfPlineType(c, Make(at))));
+                double elevation = PointElevation(c);
+                c.Apply(null, s => s.Append(c.Space, OfPlineType(c, Make(at, elevation))));
             }
         }
 

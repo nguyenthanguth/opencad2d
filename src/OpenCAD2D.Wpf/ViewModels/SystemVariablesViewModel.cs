@@ -158,6 +158,7 @@ namespace OpenCAD2D.Wpf
             "TDINDWG",
             "TDUSRTIMER",
             "VIEWCTR",
+            "VIEWSIZE",
             "CMDACTIVE",
             "CMDNAMES",
             "LASTPOINT",

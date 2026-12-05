@@ -171,7 +171,8 @@ namespace OpenCAD2D.Lisp
                 case string s:
                     return y is string t && string.Equals(s, t, StringComparison.Ordinal);
                 case LispEntityName n:
-                    return y is LispEntityName m && string.Equals(n.Handle, m.Handle, StringComparison.Ordinal);
+                    return y is LispEntityName m
+                        && string.Equals(n.Handle, m.Handle, StringComparison.OrdinalIgnoreCase);
                 default:
                     return false;
             }

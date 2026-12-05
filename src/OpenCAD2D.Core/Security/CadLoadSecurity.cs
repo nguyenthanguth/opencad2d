@@ -43,7 +43,11 @@ namespace OpenCAD2D
             ".py",
         };
 
+        private static readonly char[] PathSeparators = { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
+        internal static readonly char[] InvalidPathChars = { '*', '?', '"', '<', '>', '|' };
+
         private static readonly string Program = FolderOf(AppDomain.CurrentDomain.BaseDirectory);
+        private static readonly string ProgramLong = FolderOf(CadRemoteServer.LongPath(Program));
 
         private readonly object _lock = new object();
         private readonly HashSet<string> _once = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -51,7 +55,7 @@ namespace OpenCAD2D
         private string _trustedPaths = string.Empty;
         private List<Trusted> _trusted = new List<Trusted>();
         private bool _legacyCodeSearch;
-        private List<KeyValuePair<string, string>> _always = new List<KeyValuePair<string, string>>();
+        private List<AlwaysEntry> _always = new List<AlwaysEntry>();
 
         /// <summary>
         /// Gets or sets what happens to a file of code outside the trusted folders: 0 loads it, 1 asks (<see cref="Ask"/>), 2
@@ -166,12 +170,12 @@ namespace OpenCAD2D
             {
                 lock (_lock)
                 {
-                    return _always.Select(e => e.Key + "|" + e.Value).ToList().AsReadOnly();
+                    return _always.Select(e => e.Hash + "|" + e.Path).ToList().AsReadOnly();
                 }
             }
             set
             {
-                var parsed = new List<KeyValuePair<string, string>>();
+                var parsed = new List<AlwaysEntry>();
 
                 foreach (string entry in value ?? Array.Empty<string>())
                 {
@@ -183,16 +187,32 @@ namespace OpenCAD2D
                     }
 
                     string hash = entry.Substring(0, bar).ToLowerInvariant();
-                    string path = entry.Substring(bar + 1);
-                    parsed.RemoveAll(e => string.Equals(e.Value, path, StringComparison.OrdinalIgnoreCase));
-                    parsed.Add(new KeyValuePair<string, string>(hash, path));
+                    string plain = StripExtendedPrefix(entry.Substring(bar + 1));
+
+                    if (!IsFullRoot(plain))
+                    {
+                        continue;
+                    }
+
+                    string path = Full(plain);
+
+                    if (path == null)
+                    {
+                        continue;
+                    }
+
+                    string canonical = CadRemoteServer.LongPath(path);
+                    parsed.RemoveAll(e => string.Equals(e.Canonical, canonical, StringComparison.OrdinalIgnoreCase));
+                    parsed.Add(new AlwaysEntry(hash, path, canonical));
                 }
 
                 bool changed;
 
                 lock (_lock)
                 {
-                    changed = !_always.SequenceEqual(parsed);
+                    changed =
+                        _always.Count != parsed.Count
+                        || !_always.Zip(parsed, (a, b) => a.Hash == b.Hash && a.Path == b.Path).All(same => same);
                     _always = parsed;
                 }
 
@@ -302,9 +322,11 @@ namespace OpenCAD2D
 
             if (answer == CadLoadAnswer.LoadOnce)
             {
+                string canonical = CadRemoteServer.LongPath(full);
+
                 lock (_lock)
                 {
-                    _once.Add(full);
+                    _once.Add(canonical);
                 }
 
                 return true;
@@ -330,7 +352,7 @@ namespace OpenCAD2D
             lock (_lock)
             {
                 changed = _always.Count > 0;
-                _always = new List<KeyValuePair<string, string>>();
+                _always = new List<AlwaysEntry>();
             }
 
             RaiseChanged(changed);
@@ -340,19 +362,32 @@ namespace OpenCAD2D
         /// Says whether a file is one of the kinds AutoCAD keeps out of the current and the drawing folder while
         /// LEGACYCODESEARCH is 0: <c>.lsp .fas .vlx .mnl .scr .dcl .dll .arx .dvb .cuix</c>, and <c>.py</c> for Python. Only the
         /// extension is read, without regard to case, so <c>label.LSP</c> is one and <c>notes.txt</c> and <c>acad.lin</c> are not.
+        /// Trailing dots, trailing spaces and NTFS alternate data stream names (<c>:stream</c>) on the file name are stripped before
+        /// reading the extension.
         /// </summary>
         /// <param name="path">A file name or path.</param>
         /// <returns>True for a file of code; false for null.</returns>
         public static bool IsCodeFile(string path)
         {
-            if (path == null)
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            int lastSep = path.LastIndexOfAny(PathSeparators);
+            int nameStart =
+                lastSep >= 0 ? lastSep + 1 : (path.Length >= 2 && IsAsciiLetter(path[0]) && path[1] == ':' ? 2 : 0);
+            int colon = path.IndexOf(':', nameStart);
+            string clean = (colon >= 0 ? path.Substring(0, colon) : path).TrimEnd('.', ' ');
+
+            if (clean.Length <= nameStart)
             {
                 return false;
             }
 
             try
             {
-                return Array.IndexOf(CodeExtensions, Path.GetExtension(path).ToLowerInvariant()) >= 0;
+                return Array.IndexOf(CodeExtensions, Path.GetExtension(clean).ToLowerInvariant()) >= 0;
             }
             catch (ArgumentException)
             {
@@ -362,9 +397,10 @@ namespace OpenCAD2D
 
         private bool IsTrustedFull(string full)
         {
-            string folder = FolderOf(Path.GetDirectoryName(full) ?? string.Empty);
+            string canonical = CadRemoteServer.LongPath(full);
+            string folder = FolderOf(Path.GetDirectoryName(canonical) ?? string.Empty);
 
-            if (Within(folder, Program, true))
+            if (Within(folder, ProgramLong, true))
             {
                 return true;
             }
@@ -382,16 +418,17 @@ namespace OpenCAD2D
         // A file answered Load Once in this run, or Always Load with the bytes it has now.
         private bool Answered(string full)
         {
+            string canonical = CadRemoteServer.LongPath(full);
             bool listed;
 
             lock (_lock)
             {
-                if (_once.Contains(full))
+                if (_once.Contains(canonical))
                 {
                     return true;
                 }
 
-                listed = _always.Any(e => string.Equals(e.Value, full, StringComparison.OrdinalIgnoreCase));
+                listed = _always.Any(e => string.Equals(e.Canonical, canonical, StringComparison.OrdinalIgnoreCase));
             }
 
             string hash = listed ? HashOf(full) : null;
@@ -400,7 +437,7 @@ namespace OpenCAD2D
             {
                 return hash != null
                     && _always.Any(e =>
-                        string.Equals(e.Value, full, StringComparison.OrdinalIgnoreCase) && e.Key == hash
+                        string.Equals(e.Canonical, canonical, StringComparison.OrdinalIgnoreCase) && e.Hash == hash
                     );
             }
         }
@@ -415,11 +452,13 @@ namespace OpenCAD2D
                 return;
             }
 
+            string canonical = CadRemoteServer.LongPath(full);
+
             lock (_lock)
             {
-                var next = new List<KeyValuePair<string, string>>(_always);
-                next.RemoveAll(e => string.Equals(e.Value, full, StringComparison.OrdinalIgnoreCase));
-                next.Add(new KeyValuePair<string, string>(hash, full));
+                var next = new List<AlwaysEntry>(_always);
+                next.RemoveAll(e => string.Equals(e.Canonical, canonical, StringComparison.OrdinalIgnoreCase));
+                next.Add(new AlwaysEntry(hash, full, canonical));
                 _always = next;
             }
 
@@ -475,7 +514,7 @@ namespace OpenCAD2D
         {
             try
             {
-                return Path.GetFullPath(path);
+                return Path.GetFullPath(StripExtendedPrefix(path));
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -487,16 +526,82 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsRooted(string path)
+        private static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+
+        private static bool IsSlash(char c) => c == '\\' || c == '/';
+
+        internal static string StripExtendedPrefix(string path)
         {
-            try
+            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
             {
-                return Path.IsPathRooted(path);
+                return @"\\" + path.Substring(8);
             }
-            catch (ArgumentException)
+
+            if (
+                path.StartsWith(@"\\?\", StringComparison.Ordinal)
+                && path.Length >= 7
+                && IsAsciiLetter(path[4])
+                && path[5] == ':'
+                && IsSlash(path[6])
+            )
+            {
+                return path.Substring(4);
+            }
+
+            return path;
+        }
+
+        // True only for a fully qualified Windows drive path (X:\...) or UNC share path (\\server\share...) with no
+        // wildcards, quotes or control characters; rejects drive-relative (\foo, C:foo) and incomplete UNC (\\, \\server\).
+        private static bool IsFullRoot(string path)
+        {
+            if (string.IsNullOrEmpty(path))
             {
                 return false;
             }
+
+            for (int i = 0; i < path.Length; i++)
+            {
+                char c = path[i];
+
+                if (c < 0x20 || Array.IndexOf(InvalidPathChars, c) >= 0)
+                {
+                    return false;
+                }
+            }
+
+            if (path.Length >= 3 && IsAsciiLetter(path[0]) && path[1] == ':' && IsSlash(path[2]))
+            {
+                return path.IndexOf(':', 2) < 0;
+            }
+
+            if (path.Length >= 5 && IsSlash(path[0]) && IsSlash(path[1]) && !IsSlash(path[2]))
+            {
+                if (path.IndexOf(':') >= 0)
+                {
+                    return false;
+                }
+
+                int sep = path.IndexOfAny(PathSeparators, 2);
+
+                if (sep < 3 || sep + 1 >= path.Length)
+                {
+                    return false;
+                }
+
+                string server = path.Substring(2, sep - 2);
+
+                if (server == "." || server == "?")
+                {
+                    return false;
+                }
+
+                int shareEnd = path.IndexOfAny(PathSeparators, sep + 1);
+                int shareLen = (shareEnd < 0 ? path.Length : shareEnd) - (sep + 1);
+                return shareLen > 0;
+            }
+
+            return false;
         }
 
         // The full path of a folder with no closing backslash, so a drive's own folder is C: here.
@@ -504,8 +609,14 @@ namespace OpenCAD2D
             (Full(folder) ?? folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         private static bool Within(string folder, string trusted, bool below) =>
-            string.Equals(folder, trusted, StringComparison.OrdinalIgnoreCase)
-            || (below && folder.StartsWith(trusted + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+            trusted.Length > 0
+            && (
+                string.Equals(folder, trusted, StringComparison.OrdinalIgnoreCase)
+                || (
+                    below
+                    && folder.StartsWith(trusted + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                )
+            );
 
         private static List<Trusted> Parse(string text)
         {
@@ -521,7 +632,9 @@ namespace OpenCAD2D
                     entry = entry.Substring(0, entry.Length - 3);
                 }
 
-                if (entry.Length == 0 || !IsRooted(entry))
+                entry = StripExtendedPrefix(entry);
+
+                if (!IsFullRoot(entry))
                 {
                     continue;
                 }
@@ -530,7 +643,7 @@ namespace OpenCAD2D
 
                 if (folder != null)
                 {
-                    trusted.Add(new Trusted(FolderOf(folder), below));
+                    trusted.Add(new Trusted(FolderOf(CadRemoteServer.LongPath(folder)), below));
                 }
             }
 
@@ -548,6 +661,22 @@ namespace OpenCAD2D
             internal string Folder { get; }
 
             internal bool Below { get; }
+        }
+
+        private readonly struct AlwaysEntry
+        {
+            internal AlwaysEntry(string hash, string path, string canonical)
+            {
+                Hash = hash;
+                Path = path;
+                Canonical = canonical;
+            }
+
+            internal string Hash { get; }
+
+            internal string Path { get; }
+
+            internal string Canonical { get; }
         }
     }
 }

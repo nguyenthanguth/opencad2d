@@ -105,35 +105,19 @@ namespace OpenCAD2D
             {
                 new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, property, null, Values(point.X, point.Y)),
             };
-            CadEditResult result = c.Apply(planned, s =>
+            c.Apply(planned, s =>
             {
                 if (!s.IsHandled(handle))
                 {
                     // An annotative multileader has the change made in the context of each scale as well as in its record, as
                     // AutoCAD 2021's MLEADEREDIT makes it.
                     var mleader = (DxfMLeader)s.Document.FindEntity(handle);
-                    using (
-                        measured
-                            ? s.Document.BorrowFonts(
-                                string.Join(
-                                    ";",
-                                    s.Document.Fonts.Folders.Concat(
-                                        new[] { Environment.GetFolderPath(Environment.SpecialFolder.Fonts) }
-                                    )
-                                )
-                            )
-                            : null
-                    )
+                    using (measured ? Measuring(s.Document) : null)
                     {
                         mleader.EditMLeaderAtEachScale(() => change(mleader));
                     }
                 }
             });
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>
@@ -158,7 +142,7 @@ namespace OpenCAD2D
                         GeoPoint3 b = i + 1 < count ? mleader.GetVertex(line, i + 1) : a;
                         distance = Math.Min(
                             distance,
-                            DistanceToSegment(point, new GeoPoint2(a.X, a.Y), new GeoPoint2(b.X, b.Y))
+                            SegmentDistance(new GeoPoint2(a.X, a.Y), new GeoPoint2(b.X, b.Y), point)
                         );
                     }
 
@@ -171,16 +155,6 @@ namespace OpenCAD2D
             }
 
             return found;
-        }
-
-        /// <summary>The distance from a point to the segment between two others.</summary>
-        private static double DistanceToSegment(GeoPoint2 p, GeoPoint2 a, GeoPoint2 b)
-        {
-            GeoVector2 along = b - a;
-            double length2 = along.X * along.X + along.Y * along.Y;
-            double t = length2 <= 0.0 ? 0.0 : ((p.X - a.X) * along.X + (p.Y - a.Y) * along.Y) / length2;
-            t = Math.Max(0.0, Math.Min(1.0, t));
-            return (p - new GeoPoint2(a.X + along.X * t, a.Y + along.Y * t)).Length;
         }
     }
 }

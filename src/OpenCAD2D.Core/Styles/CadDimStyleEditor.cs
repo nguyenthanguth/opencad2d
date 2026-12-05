@@ -259,8 +259,10 @@ namespace OpenCAD2D
 
             if (
                 annotative == (style.Annotative == DxfAnnotativeStates.True)
-                && Compare(now, values.Where(v => now.ContainsKey(v.Key)).ToDictionary(v => v.Key, v => v.Value)).Count
-                    == 0
+                && !values.Any(v =>
+                    now.TryGetValue(v.Key, out object currentValue)
+                    && !string.Equals(Text(currentValue), Text(v.Value), StringComparison.Ordinal)
+                )
             )
             {
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
@@ -282,10 +284,7 @@ namespace OpenCAD2D
                         s.Database.SetDimstyleData(target);
                     }
 
-                    foreach (DxfDimension dimension in Dimensions(s.Document, d => IsDrawnIn(d, set)))
-                    {
-                        CadCommands.Redraw(dimension);
-                    }
+                    CadCommands.RedrawDimensions(s.Database, Dimensions(s.Document, d => IsDrawnIn(d, set)));
                 }
             );
         }
@@ -312,6 +311,11 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            if (values == null)
+            {
+                throw new ArgumentNullException(nameof(values));
+            }
+
             List<string> dimensions = (handles ?? Array.Empty<string>())
                 .Where(h => document.FindEntity(h) is DxfDimension)
                 .OrderBy(h => h, StringComparer.Ordinal)
@@ -319,7 +323,7 @@ namespace OpenCAD2D
 
             if (dimensions.Count == 0)
             {
-                return SetOverrides(document, values ?? throw new ArgumentNullException(nameof(values)));
+                return SetOverrides(document, values);
             }
 
             var planned = dimensions
@@ -333,6 +337,8 @@ namespace OpenCAD2D
                 .ToArray();
             return document.ApplyEdit("DIMOVERRIDE", planned, s =>
             {
+                var redraw = new List<DxfDimension>();
+
                 foreach (string handle in dimensions)
                 {
                     if (s.IsHandled(handle))
@@ -342,8 +348,10 @@ namespace OpenCAD2D
 
                     var dimension = (DxfDimension)s.Document.FindEntity(handle);
                     SetAll(s.Database, DimensionProperties.Value, dimension, values);
-                    CadCommands.Redraw(dimension);
+                    redraw.Add(dimension);
                 }
+
+                CadCommands.RedrawDimensions(s.Database, redraw);
             });
         }
 
@@ -530,12 +538,48 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Gets how many dimensions are drawn in a style, or in a style AutoCAD keeps for one kind of them (ISO-25$0), in every space and block.</summary>
+        /// <summary>Gets how many dimensions, leaders or tolerances are drawn in a style, or in a style AutoCAD keeps for one kind of them (ISO-25$0), in every space and block.</summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The style's name.</param>
         /// <returns>The number.</returns>
-        public static int CountUses(CadDocument document, string name) =>
-            Dimensions(document, d => IsDrawnIn(d, name)).Count;
+        /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
+        public static int CountUses(CadDocument document, string name)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (string.IsNullOrEmpty(name))
+            {
+                return 0;
+            }
+
+            int count = 0;
+
+            foreach (DxfBlockTableRecord block in document.Database.BlockTable)
+            {
+                foreach (DxfEntity entity in block)
+                {
+                    if (
+                        (entity is DxfDimension dimension && IsDrawnIn(dimension, name))
+                        || (
+                            entity is DxfLeader leader
+                            && string.Equals(leader.DimensionStyleName, name, StringComparison.OrdinalIgnoreCase)
+                        )
+                        || (
+                            entity is DxfTolerance tolerance
+                            && string.Equals(tolerance.DimensionStyleName, name, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
+                    {
+                        count++;
+                    }
+                }
+            }
+
+            return count;
+        }
 
         /// <summary>
         /// Makes the sample dimensions of the Manager's preview: a drawing of its own holding the style's variables (the text
@@ -569,27 +613,46 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(source));
             }
 
+            if (values == null)
+            {
+                throw new ArgumentNullException(nameof(values));
+            }
+
             var database = new DxfDatabase("AC1027");
 
             if (
                 values.TryGetValue("Dimtxsty", out object textStyle)
                 && textStyle is string styleName
                 && source.TextStyleTable.Has(styleName)
-                && !database.TextStyleTable.Has(styleName)
             )
             {
                 DxfTextStyleTableRecord from = source.TextStyleTable[styleName];
-                database.TextStyleTable.Add(
-                    new DxfTextStyleTableRecord
-                    {
-                        Name = from.Name,
-                        FileName = from.FileName,
-                        BigFontFileName = from.BigFontFileName,
-                        XScale = from.XScale,
-                        ObliquingAngle = from.ObliquingAngle,
-                    }
-                );
-                database.TextStyleTable[from.Name].Font = from.Font;
+                DxfTextStyleTableRecord target;
+
+                if (database.TextStyleTable.Has(styleName))
+                {
+                    target = database.TextStyleTable[styleName];
+                    target.FileName = from.FileName ?? string.Empty;
+                    target.BigFontFileName = from.BigFontFileName ?? string.Empty;
+                    target.XScale = from.XScale > 0.0 && !double.IsInfinity(from.XScale) ? from.XScale : 1.0;
+                    target.ObliquingAngle = from.ObliquingAngle;
+                }
+                else
+                {
+                    database.TextStyleTable.Add(
+                        new DxfTextStyleTableRecord
+                        {
+                            Name = from.Name,
+                            FileName = from.FileName,
+                            BigFontFileName = from.BigFontFileName,
+                            XScale = from.XScale > 0.0 && !double.IsInfinity(from.XScale) ? from.XScale : 1.0,
+                            ObliquingAngle = from.ObliquingAngle,
+                        }
+                    );
+                    target = database.TextStyleTable[from.Name];
+                }
+
+                target.Font = from.Font;
             }
 
             var copy = new DxfDimStyleTableRecord { Name = "Preview" };
@@ -759,6 +822,11 @@ namespace OpenCAD2D
         /// <summary>Whether a dimension is drawn in a style, or in one AutoCAD keeps for a kind of dimension of it (ISO-25$0 of ISO-25).</summary>
         private static bool IsDrawnIn(DxfDimension dimension, string style)
         {
+            if (string.IsNullOrEmpty(style))
+            {
+                return false;
+            }
+
             string name = dimension.DimensionStyleName ?? string.Empty;
             return string.Equals(name, style, StringComparison.OrdinalIgnoreCase)
                 || (

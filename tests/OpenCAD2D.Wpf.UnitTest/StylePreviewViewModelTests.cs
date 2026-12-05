@@ -645,53 +645,68 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var model = new MainViewModel();
                 CadDocument document = Document();
                 model.OpenDocument(document);
-                var edit = new DimStyleEditWindow(model.CreateDimStyleManager().CreateModify());
-                var change = new MLeaderStyleEditWindow(model.CreateMLeaderStyleManager().CreateModify());
-                var dimensions = new DimStyleManagerWindow(model.CreateDimStyleManager());
-                var leaders = new MLeaderStyleManagerWindow(model.CreateMLeaderStyleManager());
+                var opened = new List<Window>();
 
-                foreach (
-                    (
-                        Window window,
-                        FrameworkElement body,
-                        double width,
-                        double height,
-                        double previewWidth,
-                        double previewHeight
-                    ) in new (Window, FrameworkElement, double, double, double, double)[]
-                    {
-                        (edit, edit.Body, 860, 660, 300, 185),
-                        (change, change.Body, 960, 660, 432, 300),
-                        (dimensions, dimensions.Body, 780, 540, 0, 250),
-                        (leaders, leaders.Body, 780, 540, 0, 250),
-                    }
-                )
+                try
                 {
-                    Assert.Equal(width, window.Width);
-                    Assert.Equal(height, window.Height);
-                    object context = window.DataContext;
-                    window.Content = null;
-                    body.DataContext = context;
-                    body.Measure(new Size(window.Width, window.Height));
-                    body.Arrange(new Rect(0, 0, window.Width, window.Height));
-                    body.UpdateLayout();
-                    StylePreviewView preview = Descendants<StylePreviewView>(body).Single();
-                    Assert.True(
-                        preview.ActualWidth >= Math.Max(previewWidth, 200) - 3,
-                        window.GetType().Name + " preview width " + preview.ActualWidth
-                    );
-                    Assert.True(
-                        preview.ActualHeight >= previewHeight - 3
-                            && (previewWidth > 0 || preview.ActualHeight < previewHeight + 2),
-                        window.GetType().Name + " preview height " + preview.ActualHeight
-                    );
-                    window.Close();
-                }
+                    var edit = new DimStyleEditWindow(model.CreateDimStyleManager().CreateModify());
+                    opened.Add(edit);
+                    var change = new MLeaderStyleEditWindow(model.CreateMLeaderStyleManager().CreateModify());
+                    opened.Add(change);
+                    var dimensions = new DimStyleManagerWindow(model.CreateDimStyleManager());
+                    opened.Add(dimensions);
+                    var leaders = new MLeaderStyleManagerWindow(model.CreateMLeaderStyleManager());
+                    opened.Add(leaders);
 
-                Assert.Equal(ResizeMode.CanResizeWithGrip, edit.ResizeMode);
-                Assert.Equal(860, edit.MinWidth);
-                Assert.Equal(660, edit.MinHeight);
-                Assert.Equal(ResizeMode.CanResizeWithGrip, change.ResizeMode);
+                    foreach (
+                        (
+                            Window window,
+                            FrameworkElement body,
+                            double width,
+                            double height,
+                            double previewWidth,
+                            double previewHeight
+                        ) in new (Window, FrameworkElement, double, double, double, double)[]
+                        {
+                            (edit, edit.Body, 860, 660, 300, 185),
+                            (change, change.Body, 960, 660, 432, 300),
+                            (dimensions, dimensions.Body, 780, 540, 0, 250),
+                            (leaders, leaders.Body, 780, 540, 0, 250),
+                        }
+                    )
+                    {
+                        Assert.Equal(width, window.Width);
+                        Assert.Equal(height, window.Height);
+                        object context = window.DataContext;
+                        window.Content = null;
+                        body.DataContext = context;
+                        body.Measure(new Size(window.Width, window.Height));
+                        body.Arrange(new Rect(0, 0, window.Width, window.Height));
+                        body.UpdateLayout();
+                        StylePreviewView preview = Descendants<StylePreviewView>(body).Single();
+                        Assert.True(
+                            preview.ActualWidth >= Math.Max(previewWidth, 200) - 3,
+                            window.GetType().Name + " preview width " + preview.ActualWidth
+                        );
+                        Assert.True(
+                            preview.ActualHeight >= previewHeight - 3
+                                && (previewWidth > 0 || preview.ActualHeight < previewHeight + 2),
+                            window.GetType().Name + " preview height " + preview.ActualHeight
+                        );
+                    }
+
+                    Assert.Equal(ResizeMode.CanResizeWithGrip, edit.ResizeMode);
+                    Assert.Equal(860, edit.MinWidth);
+                    Assert.Equal(660, edit.MinHeight);
+                    Assert.Equal(ResizeMode.CanResizeWithGrip, change.ResizeMode);
+                }
+                finally
+                {
+                    foreach (Window window in opened)
+                    {
+                        window.Close();
+                    }
+                }
             });
         }
 
@@ -724,31 +739,38 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.OpenDocument(Document());
                 DimStyleEditViewModel editor = model.CreateDimStyleManager().CreateModify();
                 var window = new DimStyleEditWindow(editor);
-                object context = window.DataContext;
-                FrameworkElement body = window.Body;
-                window.Content = null;
-                body.DataContext = context;
-                body.Measure(new Size(960, 660));
-                body.Arrange(new Rect(0, 0, 960, 660));
-                body.UpdateLayout();
-                DimFieldViewModel exe = Field(editor, "Lines", "DIMEXE");
 
-                // Focus entering the box of the field is told to the dialog by the window.
-                TextBox box = Descendants<TextBox>(body).First(t => ReferenceEquals(t.DataContext, exe));
-                box.RaiseEvent(
-                    new System.Windows.Input.KeyboardFocusChangedEventArgs(
-                        System.Windows.Input.Keyboard.PrimaryDevice,
-                        0,
-                        null,
-                        box
-                    )
-                    {
-                        RoutedEvent = System.Windows.Input.Keyboard.GotKeyboardFocusEvent,
-                    }
-                );
+                try
+                {
+                    object context = window.DataContext;
+                    FrameworkElement body = window.Body;
+                    window.Content = null;
+                    body.DataContext = context;
+                    body.Measure(new Size(960, 660));
+                    body.Arrange(new Rect(0, 0, 960, 660));
+                    body.UpdateLayout();
+                    DimFieldViewModel exe = Field(editor, "Lines", "DIMEXE");
 
-                Assert.Same(exe, editor.ActiveField);
-                window.Close();
+                    // Focus entering the box of the field is told to the dialog by the window.
+                    TextBox box = Descendants<TextBox>(body).First(t => ReferenceEquals(t.DataContext, exe));
+                    box.RaiseEvent(
+                        new System.Windows.Input.KeyboardFocusChangedEventArgs(
+                            System.Windows.Input.Keyboard.PrimaryDevice,
+                            0,
+                            null,
+                            box
+                        )
+                        {
+                            RoutedEvent = System.Windows.Input.Keyboard.GotKeyboardFocusEvent,
+                        }
+                    );
+
+                    Assert.Same(exe, editor.ActiveField);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
