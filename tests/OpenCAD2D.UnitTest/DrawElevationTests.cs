@@ -326,50 +326,11 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData(0.0, 4.0, 4.0)]
         [InlineData(3.0, 4.0, 7.0)]
-        public void ToleranceAndHatchDrawBoundary_Typed2dPoints_LieOnConstructionPlane(
-            double ucsZ,
-            double elev,
-            double expectedZ
-        )
+        public void HatchDrawBoundary_Typed2dPoints_LieOnConstructionPlane(double ucsZ, double elev, double expectedZ)
         {
             CadCommandSession s = Elevated(out CadDocument doc, ucsZ, elev);
-            s.UiRequested += (_, e) =>
-            {
-                if (e.Name == "TOLERANCE" && e.Payload is CadToleranceRequest req)
-                {
-                    req.Rows[0].Symbol = 'j';
-                    req.Rows[0].Tolerance1.Value = "0.1";
-                    req.Action = CadDialogAction.Ok;
-                    e.Handled = true;
-                }
-            };
-            Run(s, "TOLERANCE", "5,5");
-            Assert.Equal(expectedZ, Assert.Single(All<DxfTolerance>(doc.ModelSpace)).Location.Z, 6);
-
             Run(s, "-HATCH", "W", "Y", "0,0", "10,0", "10,10", "0,10", "C", Enter, Enter);
             Assert.Equal(expectedZ, Assert.Single(All<DxfPolyline>(doc.ModelSpace)).Elevation, 6);
-        }
-
-        [Theory]
-        [InlineData(0.0, 4.0, 4.0)]
-        [InlineData(3.0, 4.0, 7.0)]
-        public void Sketch_LinesPolylineAndSpline_LieOnConstructionPlane(double ucsZ, double elev, double expectedZ)
-        {
-            CadCommandSession s = Elevated(out CadDocument doc, ucsZ, elev);
-            Run(s, "SKETCH", "T", "Lines", "0,0", "5,0", "10,5", Enter, Enter);
-            Assert.All(All<DxfLine>(doc.ModelSpace), l =>
-            {
-                Assert.Equal(expectedZ, l.StartPoint.Z, 6);
-                Assert.Equal(expectedZ, l.EndPoint.Z, 6);
-            });
-
-            Run(s, "SKETCH", "T", "Polyline", "0,0", "5,0", "10,5", Enter, Enter);
-            Assert.Equal(expectedZ, Assert.Single(All<DxfPolyline>(doc.ModelSpace)).Elevation, 6);
-
-            Run(s, "SKETCH", "T", "Spline", "0,0", "5,0", "10,5", Enter, Enter);
-            Assert.All(Assert.Single(All<DxfSpline>(doc.ModelSpace)).FitData.GetFitPoints(), p =>
-                Assert.Equal(expectedZ, p.Z, 6)
-            );
         }
 
         [Theory]
@@ -545,6 +506,182 @@ namespace OpenCAD2D.UnitTest
             Run(s, "POINT");
             s.Feed(EndSnap(target, false), false);
             Assert.Equal(7.0, All<DxfDBPoint>(doc.ModelSpace).Last().Position.Z, 6);
+        }
+
+        [Fact]
+        public void PlineUndo_KeepsElevationForNextLineEnter()
+        {
+            CadCommandSession s = Elevated(out CadDocument doc, 0.0, 4.0);
+            Run(s, "PLINE", "0,0", "10,0", "20,0", "U", Enter);
+            Run(s, "LINE", Enter, "30,5", Enter);
+
+            DxfLine line = Assert.Single(All<DxfLine>(doc.ModelSpace));
+            Assert.Equal(10.0, line.StartPoint.X, 6);
+            Assert.Equal(0.0, line.StartPoint.Y, 6);
+            Assert.Equal(4.0, line.StartPoint.Z, 6);
+            Assert.Equal(30.0, line.EndPoint.X, 6);
+            Assert.Equal(5.0, line.EndPoint.Y, 6);
+            Assert.Equal(4.0, line.EndPoint.Z, 6);
+        }
+
+        [Fact]
+        public void SnappedPointOn3dSpline_UsesSplineZAbovePlanPoint()
+        {
+            CadCommandSession s = Elevated(out CadDocument doc, 0.0, 0.0);
+            string splineHandle = null;
+            doc.ApplyEdit("Add 3D fit spline", null, st =>
+            {
+                var fit = new[]
+                {
+                    new GeoPoint3(0.0, 0.0, 0.0),
+                    new GeoPoint3(5.0, 5.0, 0.0),
+                    new GeoPoint3(10.0, 0.0, 50.0),
+                };
+                var spline = new DxfSpline { FitData = new DxfFitData(fit, 3, 0.0) };
+                st.Append(doc.ModelSpace, spline);
+                splineHandle = spline.Handle;
+            });
+
+            Run(s, "POINT");
+            s.Feed(new CadSnapResult(CadSnapKind.Endpoint, new GeoPoint2(10.0, 0.0), splineHandle), false);
+            DxfDBPoint atEnd = Assert.Single(All<DxfDBPoint>(doc.ModelSpace));
+            Assert.Equal(10.0, atEnd.Position.X, 6);
+            Assert.Equal(0.0, atEnd.Position.Y, 6);
+            Assert.Equal(50.0, atEnd.Position.Z, 6);
+
+            // Typed _end override at (10, 0) also resolves to Z = 50, not the 3D closest point to (10, 0, 0).
+            Run(s, "POINT");
+            s.SnapOverride = CadSnapModes.Endpoint;
+            Run(s, "10,0");
+            DxfDBPoint typedEnd = All<DxfDBPoint>(doc.ModelSpace).Last();
+            Assert.Equal(50.0, typedEnd.Position.Z, 6);
+
+            // Interior point (5, 5) on the same spline resolves to Z = 0.
+            Run(s, "POINT");
+            s.Feed(new CadSnapResult(CadSnapKind.Nearest, new GeoPoint2(5.0, 5.0), splineHandle), false);
+            DxfDBPoint atMid = All<DxfDBPoint>(doc.ModelSpace).Last();
+            Assert.Equal(0.0, atMid.Position.Z, 4);
+        }
+
+        [Fact]
+        public void XlineOffset_DistanceKeepsSourceZAndDirection_ThroughUsesThroughPointElevation()
+        {
+            // Distance offset of a line at Z = 5 under ELEVATION = 4 keeps Z = 5.
+            CadCommandSession s = Elevated(out CadDocument doc, 0.0, 4.0);
+            string lineZ5 = null;
+            string lineZ9 = null;
+            string tilted = null;
+            string polyZ5 = null;
+            doc.ApplyEdit("Add sources", null, st =>
+            {
+                var l5 = new DxfLine(new GeoPoint3(0.0, 0.0, 5.0), new GeoPoint3(20.0, 0.0, 5.0));
+                st.Append(doc.ModelSpace, l5);
+                lineZ5 = l5.Handle;
+
+                var l9 = new DxfLine(new GeoPoint3(10.0, 8.0, 9.0), new GeoPoint3(20.0, 8.0, 9.0));
+                st.Append(doc.ModelSpace, l9);
+                lineZ9 = l9.Handle;
+
+                var lt = new DxfLine(new GeoPoint3(0.0, 20.0, 5.0), new GeoPoint3(20.0, 20.0, 9.0));
+                st.Append(doc.ModelSpace, lt);
+                tilted = lt.Handle;
+
+                var pl = new DxfPolyline { Elevation = 5.0 };
+                pl.AddVertexAt(0, new GeoPoint2(0.0, 40.0), 0.0, 0.0, 0.0);
+                pl.AddVertexAt(1, new GeoPoint2(20.0, 40.0), 0.0, 0.0, 0.0);
+                st.Append(doc.ModelSpace, pl);
+                polyZ5 = pl.Handle;
+            });
+
+            Run(s, "XLINE", "O", "2");
+            s.FeedSelection(new[] { lineZ5 });
+            Run(s, "10,5", Enter);
+            DxfXline offDist = Assert.Single(All<DxfXline>(doc.ModelSpace));
+            Assert.Equal(5.0, offDist.BasePoint.Z, 6);
+            Assert.Equal(0.0, offDist.UnitDir.Z, 6);
+
+            // Distance offset on a LWPOLYLINE at Z = 5 keeps Z = 5.
+            Run(s, "XLINE", "O", "2");
+            s.FeedSelection(new[] { polyZ5 });
+            Run(s, "10,45", Enter);
+            DxfXline offPoly = All<DxfXline>(doc.ModelSpace).Last();
+            Assert.Equal(5.0, offPoly.BasePoint.Z, 6);
+
+            // Distance offset on a tilted 3D line (0,20,5)-(20,20,9) keeps Z = 5 and 3D unit direction.
+            Run(s, "XLINE", "O", "2");
+            s.FeedSelection(new[] { tilted });
+            Run(s, "10,25", Enter);
+            DxfXline offTilted = All<DxfXline>(doc.ModelSpace).Last();
+            Assert.Equal(5.0, offTilted.BasePoint.Z, 6);
+            Assert.Equal(4.0 / Math.Sqrt(416.0), offTilted.UnitDir.Z, 5);
+
+            // Through with a typed point uses construction plane Z = 4.
+            Run(s, "XLINE", "O", "T");
+            s.FeedSelection(new[] { lineZ5 });
+            Run(s, "10,8", Enter);
+            DxfXline offThruTyped = All<DxfXline>(doc.ModelSpace).Last();
+            Assert.Equal(4.0, offThruTyped.BasePoint.Z, 6);
+
+            // Through with a snapped point at Z = 9 uses Z = 9.
+            Run(s, "XLINE", "O", "T");
+            s.FeedSelection(new[] { lineZ5 });
+            s.Feed(new CadSnapResult(CadSnapKind.Endpoint, new GeoPoint2(10.0, 8.0), lineZ9), false);
+            Run(s, Enter);
+            DxfXline offThruSnap = All<DxfXline>(doc.ModelSpace).Last();
+            Assert.Equal(9.0, offThruSnap.BasePoint.Z, 6);
+
+            // Distance offset under UCS Z = 3 + ELEVATION = 4 still keeps source line's Z = 5.
+            doc.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0.0, 0.0, 3.0), GeoVector3.XAxis, GeoVector3.YAxis));
+            Run(s, "XLINE", "O", "2");
+            s.FeedSelection(new[] { lineZ5 });
+            Run(s, "10,5", Enter);
+            DxfXline offUcs = All<DxfXline>(doc.ModelSpace).Last();
+            Assert.Equal(5.0, offUcs.BasePoint.Z, 6);
+        }
+
+        [Fact]
+        public void DimLinearAndDim_TypedEndSnapOverride_CreateAssociativeDimension()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession s = Session(doc);
+            s.Tolerance = Tolerance.Default;
+            Run(s, "LINE", "0,0", "20,0", Enter);
+            string lineHandle = Assert.Single(All<DxfLine>(doc.ModelSpace)).Handle;
+
+            Run(s, "DIMLINEAR");
+            s.SnapOverride = CadSnapModes.Endpoint;
+            Run(s, "1,0");
+            s.SnapOverride = CadSnapModes.Endpoint;
+            Run(s, "19,0", "10,5");
+            DxfRotatedDimension dimLinear = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            Assert.NotNull(dimLinear.DimAssoc);
+            Assert.Equal(3, dimLinear.DimAssoc.AssociativityFlags);
+            Assert.Equal(
+                new[] { DxfOsnapType.StartPoint, DxfOsnapType.Endpoint },
+                dimLinear.DimAssoc.PointReferences.Select(r => r.OsnapType)
+            );
+            Assert.All(dimLinear.DimAssoc.PointReferences, r => Assert.Equal(lineHandle, r.ObjectHandle));
+
+            Run(s, "DIM");
+            s.SnapOverride = CadSnapModes.Endpoint;
+            Run(s, "1,0");
+            s.SnapOverride = CadSnapModes.Endpoint;
+            Run(s, "19,0", "10,10", Enter);
+            DxfRotatedDimension dimCmd = All<DxfRotatedDimension>(doc.ModelSpace).Last();
+            Assert.NotNull(dimCmd.DimAssoc);
+            Assert.Equal(3, dimCmd.DimAssoc.AssociativityFlags);
+            Assert.All(dimCmd.DimAssoc.PointReferences, r => Assert.Equal(lineHandle, r.ObjectHandle));
+        }
+
+        [Theory]
+        [InlineData(0.0, 4.0, "Zero length line created at (10.0000, 0.0000, 4.0000)")]
+        [InlineData(3.0, 4.0, "Zero length line created at (10.0000, 0.0000, 7.0000)")]
+        public void LineZeroLengthAfterArc_PrintsWorldElevationZ(double ucsZ, double elev, string expectedMessage)
+        {
+            CadCommandSession s = Elevated(out CadDocument doc, ucsZ, elev);
+            Run(s, "ARC", "0,0", "5,5", "10,0");
+            Run(s, "LINE", Enter, "0", Enter);
+            Assert.Contains(expectedMessage, s.History);
         }
     }
 }

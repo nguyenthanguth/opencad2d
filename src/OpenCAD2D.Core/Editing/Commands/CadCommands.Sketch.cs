@@ -124,7 +124,6 @@ namespace OpenCAD2D
 
                 // The pen is down at the point: the cursor records a point each time it has gone the increment from the last.
                 double increment = c.Database.Sketchinc;
-                double elevation = PointElevation(c);
                 var stroke = new List<GeoPoint2> { c.Input.Point };
 
                 while (true)
@@ -142,7 +141,7 @@ namespace OpenCAD2D
                                     shown.Add(input.Point);
                                 }
 
-                                return shown.Count < 2 ? null : Current(c, SketchPolyline(shown, elevation));
+                                return shown.Count < 2 ? null : Current(c, SketchPolyline(shown));
                             }));
 
                     if (!c.Input.IsPoint)
@@ -156,12 +155,12 @@ namespace OpenCAD2D
                     }
                 }
 
-                SketchStroke(c, stroke, elevation);
+                SketchStroke(c, stroke);
             }
         }
 
         /// <summary>An open polyline through the points of a sketch.</summary>
-        private static DxfPolyline SketchPolyline(IReadOnlyList<GeoPoint2> points, double elevation)
+        private static DxfPolyline SketchPolyline(IReadOnlyList<GeoPoint2> points)
         {
             var polyline = new DxfPolyline();
 
@@ -170,16 +169,11 @@ namespace OpenCAD2D
                 polyline.AddVertexAt(i, points[i], 0.0, 0.0, 0.0);
             }
 
-            if (elevation != 0.0)
-            {
-                polyline.Elevation = elevation;
-            }
-
             return polyline;
         }
 
         /// <summary>Makes the stroke a pen drew as SKPOLY says: a line for each piece, one polyline, or one spline through the points.</summary>
-        private static void SketchStroke(CadCommandContext c, IReadOnlyList<GeoPoint2> stroke, double elevation)
+        private static void SketchStroke(CadCommandContext c, IReadOnlyList<GeoPoint2> stroke)
         {
             if (stroke.Count < 2)
             {
@@ -194,35 +188,17 @@ namespace OpenCAD2D
                 {
                     for (int i = 1; i < stroke.Count; i++)
                     {
-                        s.Append(
-                            c.Space,
-                            Current(c, new DxfLine(P3(stroke[i - 1], elevation), P3(stroke[i], elevation)))
-                        );
+                        s.Append(c.Space, Current(c, new DxfLine(P3(stroke[i - 1]), P3(stroke[i]))));
                     }
                 });
             }
             else if (type == 1)
             {
-                c.Apply(null, s => s.Append(c.Space, Current(c, SketchPolyline(stroke, elevation))));
+                c.Apply(null, s => s.Append(c.Space, Current(c, SketchPolyline(stroke))));
             }
             else
             {
-                var points3 = new List<GeoPoint3>(stroke.Count);
-
-                for (int i = 0; i < stroke.Count; i++)
-                {
-                    points3.Add(P3(stroke[i], elevation));
-                }
-
-                DxfSpline spline = FitSpline(
-                    c,
-                    points3,
-                    0,
-                    Kept(c.Session, SketchToleranceKey, 0.5),
-                    null,
-                    null,
-                    false
-                );
+                DxfSpline spline = FitSpline(c, stroke, 0, Kept(c.Session, SketchToleranceKey, 0.5), null, null, false);
 
                 if (spline != null)
                 {

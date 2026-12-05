@@ -14,18 +14,24 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        /// <summary>A straight piece of the drawing a command takes its way from: where it starts and the unit vector along it.</summary>
+        /// <summary>A straight piece of the drawing a command takes its way from: where it starts, its 2D and 3D unit vectors, and its start world Z.</summary>
         private readonly struct LineWay
         {
-            internal LineWay(GeoPoint2 start, GeoVector2 way)
+            internal LineWay(GeoPoint2 start, GeoVector2 way, double z, GeoVector3 direction3)
             {
                 Start = start;
                 Way = way;
+                Z = z;
+                Direction3 = direction3;
             }
 
             internal GeoPoint2 Start { get; }
 
             internal GeoVector2 Way { get; }
+
+            internal double Z { get; }
+
+            internal GeoVector3 Direction3 { get; }
         }
 
         /// <summary>
@@ -74,7 +80,13 @@ namespace OpenCAD2D
                 return false;
             }
 
-            found = new LineWay(new GeoPoint2(start.X, start.Y), along / along.Length);
+            double len3 = way.Length;
+            GeoVector3 dir3 =
+                len3 > 1E-12 && !double.IsNaN(len3)
+                    ? new GeoVector3(way.X / len3, way.Y / len3, way.Z / len3)
+                    : new GeoVector3(along.X / along.Length, along.Y / along.Length, 0.0);
+
+            found = new LineWay(new GeoPoint2(start.X, start.Y), along / along.Length, start.Z, dir3);
             return true;
         }
 
@@ -256,19 +268,22 @@ namespace OpenCAD2D
                 LineWay line = chosen.Way.Value;
 
                 // The xline the point at the cursor would make: through it, or at the distance to the side it is on.
-                DxfEntity Made(GeoPoint2 side) =>
-                    OffsetXLine(c, line, side, through ? -1.0 : distance) is DxfXline xline ? Current(c, xline) : null;
+                DxfEntity Made(CadInput input) =>
+                    OffsetXLine(c, line, input.Point, PointElevation(c, input), through ? -1.0 : distance)
+                        is DxfXline xline
+                        ? Current(c, xline)
+                        : null;
 
                 yield return CadPrompt
                     .ForPoint(through ? "Specify through point" : "Specify side to offset")
-                    .Previewing(CadPreview.MakingOne(c, input => Made(input.Point)));
+                    .Previewing(CadPreview.MakingOne(c, Made));
 
                 if (!c.Input.IsPoint)
                 {
                     yield break;
                 }
 
-                DxfXline made = OffsetXLine(c, line, c.Input.Point, through ? -1.0 : distance);
+                DxfXline made = OffsetXLine(c, line, c.Input.Point, PointElevation(c), through ? -1.0 : distance);
 
                 if (made != null)
                 {
@@ -278,18 +293,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The xline along a line way at a distance to the side of a point, or through the point where the distance is below
-        /// nought; null where the point is on the line.
+        /// The xline along a line way at a distance to the side of a point (keeping the source object's world Z and 3D
+        /// direction, as AutoCAD 2021 does), or through the point where the distance is below nought (using the through
+        /// point's elevation); null where the point is on the line.
         /// </summary>
-        private static DxfXline OffsetXLine(CadCommandContext c, LineWay line, GeoPoint2 side, double distance)
+        private static DxfXline OffsetXLine(
+            CadCommandContext c,
+            LineWay line,
+            GeoPoint2 side,
+            double sideZ,
+            double distance
+        )
         {
             var normal = new GeoVector2(-line.Way.Y, line.Way.X);
             double across = (side.X - line.Start.X) * normal.X + (side.Y - line.Start.Y) * normal.Y;
-            GeoPoint2 base2;
+            GeoPoint3 base3;
 
             if (distance < 0.0)
             {
-                base2 = side;
+                base3 = P3(side, sideZ);
             }
             else
             {
@@ -299,13 +321,14 @@ namespace OpenCAD2D
                 }
 
                 double sign = across > 0.0 ? 1.0 : -1.0;
-                base2 = new GeoPoint2(
+                base3 = new GeoPoint3(
                     line.Start.X + sign * distance * normal.X,
-                    line.Start.Y + sign * distance * normal.Y
+                    line.Start.Y + sign * distance * normal.Y,
+                    line.Z
                 );
             }
 
-            return (DxfXline)Aimed(new DxfXline(), P3(base2, DrawingElevation(c)), line.Way);
+            return (DxfXline)Aimed(new DxfXline(), base3, line.Direction3);
         }
     }
 }

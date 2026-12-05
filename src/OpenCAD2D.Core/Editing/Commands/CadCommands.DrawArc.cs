@@ -669,7 +669,7 @@ namespace OpenCAD2D
         /// and the first arc segment of PLINE starts along, as AutoCAD 2021 starts it; and whether it was an arc, after which LINE
         /// asks the length of the line it goes on with along it.
         /// </summary>
-        private static void RememberLast(CadCommandContext c, GeoPoint2 end, GeoVector2 way, bool arc, double z = 0.0)
+        private static void RememberLast(CadCommandContext c, GeoPoint2 end, GeoVector2 way, bool arc, double z)
         {
             double length = way.Length;
 

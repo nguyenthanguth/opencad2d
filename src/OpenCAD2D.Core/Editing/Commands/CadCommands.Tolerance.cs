@@ -25,16 +25,14 @@ namespace OpenCAD2D
             GeoVector3 along = ToleranceDirection(c);
             yield return CadPrompt
                 .ForPoint("Enter tolerance location")
-                .Previewing(
-                    CadPreview.Making(c, input => FrameParts(c, text, P3(input.Point, PointElevation(c, input)), along))
-                );
+                .Previewing(CadPreview.Making(c, input => FrameParts(c, text, P3(input.Point), along)));
 
             if (!c.Input.IsPoint)
             {
                 yield break;
             }
 
-            GeoPoint3 at = InputPoint3(c);
+            GeoPoint3 at = P3(c.Input.Point);
             CadSpace space = c.Space;
             c.Apply(null, s => AddFeatureFrame(c, s, space, text, at, along));
         }

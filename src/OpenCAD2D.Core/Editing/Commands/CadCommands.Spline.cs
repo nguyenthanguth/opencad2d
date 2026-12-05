@@ -243,6 +243,30 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The cubic AutoCAD's SPLINE of the fit method makes through 2D points at <c>Z = 0</c>, delegating to
+        /// <see cref="FitSpline(CadCommandContext, IReadOnlyList{GeoPoint3}, int, double, GeoVector2?, GeoVector2?, bool)"/>.
+        /// </summary>
+        private static DxfSpline FitSpline(
+            CadCommandContext c,
+            IReadOnlyList<GeoPoint2> points,
+            int knots,
+            double tolerance,
+            GeoVector2? start,
+            GeoVector2? end,
+            bool close
+        )
+        {
+            var points3 = new GeoPoint3[points.Count];
+
+            for (int i = 0; i < points.Count; i++)
+            {
+                points3[i] = P3(points[i]);
+            }
+
+            return FitSpline(c, points3, knots, tolerance, start, end, close);
+        }
+
+        /// <summary>
         /// The cubic AutoCAD's SPLINE of the fit method makes through points: knots by the chord, the square root of it or one
         /// step each, the tolerance written, the start tangent as the vector it was given and the end tangent as given,
         /// closed through the first point where asked; null for fewer than two points, or three for a closed one.

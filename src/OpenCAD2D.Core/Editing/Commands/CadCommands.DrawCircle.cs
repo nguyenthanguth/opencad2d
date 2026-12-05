@@ -566,8 +566,7 @@ namespace OpenCAD2D
                     return true;
                 }
                 case DxfSpline spline:
-                    z = spline.GetClosestPointTo(P3(at), false).Z;
-                    return true;
+                    return TrySplineZAt(spline, at, out z);
                 case DxfDBText text:
                     z = text.Position.Z;
                     return true;
@@ -597,6 +596,58 @@ namespace OpenCAD2D
 
             z = 0.0;
             return false;
+        }
+
+        /// <summary>
+        /// The world Z of a 3D spline at the parameter whose plan projection is closest to <paramref name="at"/>:
+        /// projecting the control points to <c>Z = 0</c> preserves the NURBS basis functions and knot domain, so
+        /// <see cref="DxfNurbs.Closest"/> finds the exact 2D closest parameter above <paramref name="at"/> rather than the
+        /// 3D closest point to <c>(at.X, at.Y, 0)</c>.
+        /// </summary>
+        private static bool TrySplineZAt(DxfSpline spline, GeoPoint2 at, out double z)
+        {
+            z = 0.0;
+
+            if (spline.IsNull)
+            {
+                return false;
+            }
+
+            try
+            {
+                DxfNurbsData data = spline.NurbsData;
+                IReadOnlyList<GeoPoint3> points = data.GetControlPoints();
+                IReadOnlyList<double> knots = data.GetKnots();
+                IReadOnlyList<double> weights = data.Rational ? data.GetWeights() : null;
+
+                if (
+                    data.Degree >= 1
+                    && points.Count >= data.Degree + 1
+                    && knots.Count == points.Count + data.Degree + 1
+                    && (weights == null || weights.Count == points.Count)
+                )
+                {
+                    var flat = new GeoPoint3[points.Count];
+
+                    for (int i = 0; i < points.Count; i++)
+                    {
+                        GeoPoint3 p = points[i];
+                        flat[i] = new GeoPoint3(p.X, p.Y, 0.0);
+                    }
+
+                    var plan = new DxfNurbs(data.Degree, knots, flat, weights);
+                    double u = plan.Closest(P3(at), out _);
+                    z = new DxfNurbs(data.Degree, knots, points, weights).PointAt(u).Z;
+                    return true;
+                }
+            }
+            catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+            {
+                // Fall back to 3D closest point on malformed spline data.
+            }
+
+            z = spline.GetClosestPointTo(P3(at), false).Z;
+            return true;
         }
 
         /// <summary>

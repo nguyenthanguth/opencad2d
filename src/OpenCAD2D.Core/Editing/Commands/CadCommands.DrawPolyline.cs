@@ -205,7 +205,8 @@ namespace OpenCAD2D
                             c,
                             points[points.Count - 1],
                             tangents[tangents.Count - 1],
-                            arcEnds[arcEnds.Count - 1]
+                            arcEnds[arcEnds.Count - 1],
+                            elevation
                         );
                     }
                     else
