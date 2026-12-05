@@ -4311,7 +4311,7 @@ would be left with none (1:50 here, the second text's only scale); Add… shows 
 list does not show, several picked at once. OK gives every object each scale added and takes each scale deleted, one undo
 step named OBJECTSCALE; Cancel changes nothing. The request is a public
 [`CadObjectScaleRequest`](xref:OpenCAD2D.CadObjectScaleRequest); with no window OBJECTSCALE asks -OBJECTSCALE's
-option once the objects are taken. ANNOALLVISIBLE (0 or 1) is the drawing's variable of that name. TEXT and
+option once the objects are taken. ANNOALLVISIBLE (0 or 1) is the drawing's variable of that name (also toggled by the status bar's Annotation Visibility icon button). TEXT and
 MTEXT drawn in an annotative text style are annotative: the height asked is the sheet's, and the text is that over the
 annotation scale high (2.5 at 1:50 is 125). The Annotative box of the Text Style dialog (`CadTextStyleSettings.Annotative`, the style's extended data AcadAnnotative, live in a drawing of AutoCAD 2007 or later) makes the style so, and the Annotative button of the Style panel of the MTEXT editor makes an MTEXT being made annotative or not, over what its style says, ticked at first for an annotative style; an MTEXT already made keeps its state, its button grey saying that Properties, AIOBJECTSCALEADD and OBJECTSCALE change it. The Edit Drawing Scales list is given the scale an object is first made
 annotative at where it has none.
@@ -4354,7 +4354,7 @@ third of the way round the angle where the words fit between the extension lines
 45 degrees with its arc 80 out has it at 15 degrees at 1:50 and at 30 degrees at 1:100 (the arc put elsewhere by a grip stays as it is). An INSERT of an annotative block made by -INSERT is shown at CANNOSCALE from the start, as
 AutoCAD 2021 does: its factors 50 for 1 at 1:50, a context of 1:50, and each attribute a context at its point. A HATCH made by the Hatch dialog or HATCHEDIT with its Annotative box ticked is annotative as
 -HATCH ANnotative makes it; HATCHEDIT laying the pattern again of an annotative hatch gives it back the scales it had. ANNOAUTOSCALE
-(-4 to 4, kept by the presenter, -4 by default) adds the scale CANNOSCALE is set to to the annotative objects of model space, as
+(-4 to 4, kept by the presenter, -4 by default; its sign is also toggled by the status bar's AutoScale icon button) adds the scale CANNOSCALE is set to to the annotative objects of model space, as
 AutoCAD 2021 does when it is positive: 1 to those on layers that are on, thawed and not locked, 2 to those on layers that are on and thawed
 (locked ones too), 3 to those on layers that are not locked (off or frozen ones too) and 4 to all of them. Delete takes a scale from an object and the next context becomes its default; the
 next context added is named one more than the highest number the object has held (after `*A2` was deleted, `*A3`).
@@ -4396,7 +4396,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDAPPROXARCLEN, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEFRAME, OLEHIDE, OLEQUALITY | at once, no undo step |
 | the window: the status bar, the snaps and Global settings | OSMODE, POLARANG, POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | at once, no undo step; kept in the settings file |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
-| the window's lineweight toggle | LWDISPLAY | at once, no undo step; written into the drawing |
+| the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | at once, no undo step; written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
 | the header of the drawing, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC | one undo step |
 | the document or the session, too | HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, ARRAYASSOCIATIVITY, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER | at once, no undo step |
