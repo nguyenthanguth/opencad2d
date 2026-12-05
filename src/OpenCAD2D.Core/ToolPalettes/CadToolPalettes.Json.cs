@@ -8,6 +8,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -184,7 +185,14 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(palettes));
             }
 
-            Write(path, Write(palettes.ToList(), 0));
+            List<CadToolPalette> list = palettes.ToList();
+
+            if (list.Any(p => p == null))
+            {
+                throw new ArgumentException("A palette to export cannot be null.", nameof(palettes));
+            }
+
+            Write(path, Write(list, 0));
         }
 
         /// <summary>Reads a file <see cref="Export"/> (or <see cref="Save"/>) wrote and adds its palettes after the last, their names made unique.</summary>
@@ -220,7 +228,6 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             CadSettingsFile.Write(path, text, new UTF8Encoding(false));
         }
 
@@ -435,7 +442,30 @@ namespace OpenCAD2D
                 tool.Color = Text(e, "color");
                 tool.Linetype = Text(e, "linetype");
                 double? weight = Number(e, "lineWeight");
-                tool.LineWeight = weight.HasValue ? (int)Math.Round(weight.Value) : (int?)null;
+
+                if (weight.HasValue)
+                {
+                    double rounded = Math.Round(weight.Value);
+
+                    if (
+                        rounded >= int.MinValue
+                        && rounded <= int.MaxValue
+                        && Enum.IsDefined(typeof(DxfLineWeight), (int)rounded)
+                    )
+                    {
+                        tool.LineWeight = (int)rounded;
+                    }
+                    else
+                    {
+                        GeometryHelperLog.Warn(
+                            "CadToolPalettes: lineWeight "
+                                + weight.Value.ToString(CultureInfo.InvariantCulture)
+                                + " in "
+                                + palette
+                                + " is not valid; the default is used."
+                        );
+                    }
+                }
             }
 
             return tool;

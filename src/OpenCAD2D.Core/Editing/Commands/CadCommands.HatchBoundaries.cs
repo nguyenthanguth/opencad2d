@@ -182,9 +182,11 @@ namespace OpenCAD2D
                 .OrderBy(h => h, StringComparer.OrdinalIgnoreCase)
                 .ToList();
 
-            if (erase)
+            IReadOnlyList<string> erasable = erase ? c.Unlocked(sources) : Array.Empty<string>();
+
+            if (erasable.Count > 0)
             {
-                planned.AddRange(sources.Select(h => new CadEditRecord(CadEditRecordKind.Erased, h)));
+                planned.AddRange(erasable.Select(h => new CadEditRecord(CadEditRecordKind.Erased, h)));
             }
 
             CadEditResult result = c.Apply(planned, s =>
@@ -205,11 +207,11 @@ namespace OpenCAD2D
                     edited.SetAssociatedObjects(FollowedBy(s.Document, kept));
                 }
 
-                if (erase)
+                if (erasable.Count > 0)
                 {
-                    foreach (string source in sources)
+                    foreach (string source in erasable)
                     {
-                        s.Document.FindEntity(source).Erase();
+                        s.Document.FindEntity(source)?.Erase();
                     }
                 }
             });
@@ -418,12 +420,12 @@ namespace OpenCAD2D
             HatchEditApply(c, hatches, (s, h) =>
             {
                 CadHatchSettings own = settings.Clone();
-                GeoPoint2 origin = CadHatchOrigin.Of(h, c.Document);
+                GeoPoint2 origin = CadHatchOrigin.Of(h, s.Document);
                 own.OriginX = origin.X;
                 own.OriginY = origin.Y;
                 own.Associative = h.Associative;
                 own.IslandStyle = h.HatchStyle;
-                own.Annotative = settings.Annotative;
+                own.Annotative = h.Annotative == DxfAnnotativeStates.True;
                 fault = ApplyEditedSettings(s, h.Handle, own) ?? fault;
             });
 
@@ -442,7 +444,19 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            ApplyHatchSettingsTo(c, hatches, settings);
+            bool annotative = settings.Annotative;
+            string fault = null;
+            HatchEditApply(c, hatches, (s, h) =>
+            {
+                CadHatchSettings own = HatchSettingsOf(h, s.Document);
+                own.Annotative = annotative;
+                fault = ApplyEditedSettings(s, h.Handle, own) ?? fault;
+            });
+
+            if (fault != null)
+            {
+                c.Write(fault);
+            }
         }
 
         private static IEnumerable<CadPrompt> HatchEditOrder(CadCommandContext c, List<DxfHatch> hatches)
@@ -589,20 +603,25 @@ namespace OpenCAD2D
             {
                 bool follow = h.Associative;
                 CadGrips.HatchBoundary[] shapes = CadHatchBoundaries.Shapes(h);
+                int[] owners = HatchLoopOwners(h, shapes, Math.Max(tolerance.EqualPoint, 1E-9));
                 var objects = new List<IReadOnlyList<DxfEntity>>();
-                var drop = new List<bool>();
-                bool dropping = false;
+                var hit = new bool[h.NumberOfLoops];
 
                 for (int i = 0; i < h.NumberOfLoops; i++)
                 {
                     IReadOnlyList<DxfEntity> followed = h.GetAssociatedObjectsAt(i);
                     objects.Add(followed);
-                    bool hit =
+                    hit[i] =
                         followed.Any(e => wanted.Contains(e.Handle))
                         || (followed.Count == 0 && made.Any(l => CadHatchBoundaries.Same(shapes[i], l, tolerance)));
-                    bool outer = (h.LoopTypeAt(i) & DxfHatchLoopTypes.External) != 0;
-                    dropping = outer ? hit : dropping || hit;
-                    drop.Add(dropping);
+                }
+
+                var drop = new List<bool>(h.NumberOfLoops);
+
+                for (int i = 0; i < h.NumberOfLoops; i++)
+                {
+                    int owner = owners[i];
+                    drop.Add(hit[i] || (owner >= 0 && hit[owner]));
                 }
 
                 any = drop.Contains(true);
@@ -754,23 +773,33 @@ namespace OpenCAD2D
 
         /// <summary>
         /// separate Hatches: a hatch of several areas made into one hatch of each, an area being an outer loop with the islands
-        /// after it; each keeps the pattern and what the hatch follows. Nothing is done to a hatch of one area.
+        /// nested inside it; each keeps the pattern and what the hatch follows. Nothing is done to a hatch of one area.
         /// </summary>
         private static IEnumerable<CadPrompt> HatchSeparate(CadCommandContext c, List<DxfHatch> hatches)
         {
+            double tolerance = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
             HatchEditApply(c, hatches, (s, h) =>
             {
-                var first = new List<int>();
+                CadGrips.HatchBoundary[] shapes = CadHatchBoundaries.Shapes(h);
+                int[] owners = HatchLoopOwners(h, shapes, tolerance);
+                var areas = new List<List<int>>();
+                var byOwner = new Dictionary<int, List<int>>();
 
                 for (int i = 0; i < h.NumberOfLoops; i++)
                 {
-                    if ((h.LoopTypeAt(i) & DxfHatchLoopTypes.External) != 0 || first.Count == 0)
+                    int owner = owners[i];
+
+                    if (!byOwner.TryGetValue(owner, out List<int> group))
                     {
-                        first.Add(i);
+                        group = new List<int>();
+                        byOwner[owner] = group;
+                        areas.Add(group);
                     }
+
+                    group.Add(i);
                 }
 
-                if (first.Count < 2)
+                if (areas.Count < 2)
                 {
                     return;
                 }
@@ -783,10 +812,9 @@ namespace OpenCAD2D
                     objects.Add(h.GetAssociatedObjectsAt(i));
                 }
 
-                for (int area = first.Count - 1; area >= 0; area--)
+                for (int area = areas.Count - 1; area >= 0; area--)
                 {
-                    int from = first[area];
-                    int to = area + 1 < first.Count ? first[area + 1] : objects.Count;
+                    var kept = new HashSet<int>(areas[area]);
                     DxfHatch own = h;
 
                     if (area > 0)
@@ -798,7 +826,7 @@ namespace OpenCAD2D
                     // Every loop but this area's is taken out of the copy, and the area's alone of the hatch left last.
                     for (int i = own.NumberOfLoops - 1; i >= 0; i--)
                     {
-                        if (i < from || i >= to)
+                        if (!kept.Contains(i))
                         {
                             own.RemoveLoopAt(i);
                         }
@@ -806,11 +834,121 @@ namespace OpenCAD2D
 
                     if (follow)
                     {
-                        own.SetAssociatedObjects(objects.GetRange(from, to - from));
+                        own.SetAssociatedObjects(areas[area].Select(idx => objects[idx]).ToList());
                     }
                 }
             });
             yield break;
+        }
+
+        /// <summary>
+        /// Maps each loop index of <paramref name="hatch"/> to its enclosing external loop index (itself for an external loop),
+        /// using geometric nesting so islands selected before their outer loop still stay paired with their enclosing outer loop.
+        /// </summary>
+        private static int[] HatchLoopOwners(DxfHatch hatch, CadGrips.HatchBoundary[] shapes, double tolerance)
+        {
+            int count = hatch.NumberOfLoops;
+            var owners = new int[count];
+            var outers = new List<int>();
+
+            for (int i = 0; i < count; i++)
+            {
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.External) != 0)
+                {
+                    outers.Add(i);
+                }
+            }
+
+            if (outers.Count == 0)
+            {
+                return owners;
+            }
+
+            CadBoundaryLoop[] loops = outers.Count > 1 ? new CadBoundaryLoop[count] : null;
+
+            if (loops != null)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    loops[i] = BoundaryLoopOf(shapes[i]);
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.External) != 0)
+                {
+                    owners[i] = i;
+                    continue;
+                }
+
+                if (outers.Count == 1)
+                {
+                    owners[i] = outers[0];
+                    continue;
+                }
+
+                int best = -1;
+                double bestArea = double.PositiveInfinity;
+
+                if (loops[i] != null)
+                {
+                    foreach (int outer in outers)
+                    {
+                        if (
+                            loops[outer] != null
+                            && Nested(loops[i], loops[outer], tolerance)
+                            && loops[outer].Area < bestArea - tolerance * tolerance
+                        )
+                        {
+                            best = outer;
+                            bestArea = loops[outer].Area;
+                        }
+                    }
+                }
+
+                if (best < 0)
+                {
+                    best = outers[0];
+
+                    foreach (int outer in outers)
+                    {
+                        if (outer < i)
+                        {
+                            best = outer;
+                        }
+                    }
+                }
+
+                owners[i] = best;
+            }
+
+            return owners;
+        }
+
+        private static CadBoundaryLoop BoundaryLoopOf(CadGrips.HatchBoundary shape)
+        {
+            if (shape == null)
+            {
+                return null;
+            }
+
+            if (shape.IsCircle)
+            {
+                return CadBoundaryFinder.Corners(
+                    new[]
+                    {
+                        new GeoPoint2(shape.Center.X + shape.Radius, shape.Center.Y),
+                        new GeoPoint2(shape.Center.X - shape.Radius, shape.Center.Y),
+                    },
+                    new[] { 1.0, 1.0 },
+                    Array.Empty<string>()
+                );
+            }
+
+            return shape.Points.Count >= 2
+                ? CadBoundaryFinder.Corners(shape.Points, shape.Bulges, Array.Empty<string>())
+                : null;
         }
 
         /// <summary>

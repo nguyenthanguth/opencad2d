@@ -154,16 +154,10 @@ namespace OpenCAD2D.Wpf
             {
                 CadWindowPlacement saved = GlobalSettings.PeekMainWindow(settingsPath);
                 var window = new CadSplashWindow(app, appName);
-                double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+                double rawScale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+                double scale = rawScale > 0.0 && !double.IsInfinity(rawScale) ? rawScale : 1.0;
 
-                if (
-                    CadSplashPlacer.TryChooseArea(
-                        saved,
-                        CadWindowPlacer.Monitors(),
-                        scale > 0.0 ? scale : 1.0,
-                        out CadScreenArea area
-                    )
-                )
+                if (CadSplashPlacer.TryChooseArea(saved, CadWindowPlacer.Monitors(), scale, out CadScreenArea area))
                 {
                     CadSplashPlacer.Centre(area, scale, window.Width, window.Height, out double left, out double top);
                     window.WindowStartupLocation = WindowStartupLocation.Manual;

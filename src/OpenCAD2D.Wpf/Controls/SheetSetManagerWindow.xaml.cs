@@ -43,8 +43,8 @@ namespace OpenCAD2D.Wpf
             model.AskOpenFile = AskSheetSetFile;
             model.ConfirmRemove = ConfirmRemove;
             model.AskFolder = AskLocationFolder;
-            model.ShowViewCategoryDialog = dialog => ViewCategoryWindow.Show(this, dialog);
-            model.ShowRenameRenumberViewDialog = dialog => RenameRenumberViewWindow.Show(this, dialog);
+            model.ShowViewCategoryDialog = ShowViewCategory;
+            model.ShowRenameRenumberViewDialog = ShowRenameRenumberView;
             model.PropertyChanged += OnModelChanged;
             ShowTab();
             ShowPane();
@@ -96,25 +96,45 @@ namespace OpenCAD2D.Wpf
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }
 
-        /// <summary>Asks for the folder of Add New Location: the file dialog left in a folder, as neither WPF of .NET Framework nor this project has a folder dialog.</summary>
-        private string AskLocationFolder()
-        {
-            var dialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "Add New Location",
-                FileName = "Select this folder",
-                ValidateNames = false,
-                CheckFileExists = false,
-                CheckPathExists = true,
-            };
-            return dialog.ShowDialog(this) == true ? System.IO.Path.GetDirectoryName(dialog.FileName) : null;
-        }
+        /// <summary>Asks for the folder of Add New Location.</summary>
+        private string AskLocationFolder() => CadFolderDialog.Pick(this, "Add New Location");
+
+        private bool ShowViewCategory(ViewCategoryDialogViewModel dialog) => ViewCategoryWindow.Show(this, dialog);
+
+        private bool ShowRenameRenumberView(RenameRenumberViewDialogViewModel dialog) =>
+            RenameRenumberViewWindow.Show(this, dialog);
 
         /// <inheritdoc/>
         protected override void OnClosed(EventArgs e)
         {
-            // A closed palette no longer builds tabs for the model's changes; the model outlives it.
+            // A closed palette no longer builds tabs or owns dialogs for the model's changes; the model outlives it.
             Model.PropertyChanged -= OnModelChanged;
+
+            if (ReferenceEquals(Model.AskOpenFile?.Target, this))
+            {
+                Model.AskOpenFile = null;
+            }
+
+            if (ReferenceEquals(Model.ConfirmRemove?.Target, this))
+            {
+                Model.ConfirmRemove = null;
+            }
+
+            if (ReferenceEquals(Model.AskFolder?.Target, this))
+            {
+                Model.AskFolder = null;
+            }
+
+            if (ReferenceEquals(Model.ShowViewCategoryDialog?.Target, this))
+            {
+                Model.ShowViewCategoryDialog = null;
+            }
+
+            if (ReferenceEquals(Model.ShowRenameRenumberViewDialog?.Target, this))
+            {
+                Model.ShowRenameRenumberViewDialog = null;
+            }
+
             base.OnClosed(e);
         }
 

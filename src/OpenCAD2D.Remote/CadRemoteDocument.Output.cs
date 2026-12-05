@@ -21,8 +21,9 @@ namespace OpenCAD2D.Remote
         /// <returns>The PNG file's bytes.</returns>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed, the layout is not in it, a size is over 16 384 pixels a side or 100 000 000 pixels in all, the app is of a version that does not draw from outside, or its host has no drawing of its own.</exception>
         public byte[] RenderPng(CadRemoteRenderRequest request) =>
-            Convert.FromBase64String(
-                Ask(RemoteOps.RenderPng, r => SetRender(r, request ?? new CadRemoteRenderRequest())).GetString("png")
+            CadApplication.DecodeBase64(
+                Ask(RemoteOps.RenderPng, r => SetRender(r, request ?? new CadRemoteRenderRequest())),
+                "png"
             );
 
         /// <summary>

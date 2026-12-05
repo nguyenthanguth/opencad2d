@@ -190,6 +190,7 @@ namespace OpenCAD2D.Wpf
                 )
                 {
                     Message = "Requires an integer between 0 and 90.";
+                    Raise(nameof(TransparencyValue));
                     return;
                 }
 
@@ -361,12 +362,14 @@ namespace OpenCAD2D.Wpf
                 )
                 {
                     Message = "Requires numeric value.";
+                    Raise(nameof(GapTolerance));
                     return;
                 }
 
                 if (gap < 0.0 || gap > 5000.0)
                 {
                     Message = "Value must be between 0 and 5000.";
+                    Raise(nameof(GapTolerance));
                     return;
                 }
 

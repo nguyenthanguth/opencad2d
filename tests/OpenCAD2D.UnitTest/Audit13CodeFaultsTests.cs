@@ -128,7 +128,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(afterBetween.Clockwise);
             Assert.Equal(225.0 * Math.PI / 180.0, afterBetween.Fill, 9);
 
-            // Fill angle refuses typed 0 and accepts negative expressions (-180 -> clockwise).
+            // Fill angle refuses typed 0, takes typed -180 as clockwise, and normalizes EXpression -180 modulo 360
+            // into (0, 360] while remembering the entered expression (AutoCAD 2021 a9hat probe_r2_polar).
             Run(session, "Fill angle", "0");
             Assert.Equal(
                 "The parameter cannot be set to 0.  Enter a non-zero number or expression.",
@@ -136,22 +137,34 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("Specify the angle to fill (+=ccw, -=cw) or [EXpression] <225>:", session.PromptText);
 
-            Run(session, "EXpression");
-            Assert.Equal("Enter expression<225>:", session.PromptText);
             Run(session, "-180");
 
-            CadArrays.Record recordAfterNegFill = CadArrays.Find(
+            CadArrays.Record recordAfterTypedNegFill = CadArrays.Find(
                 document.Database,
                 Entity<DxfBlockReference>(document, arrayHandle)
             );
-            CadAssocArray afterNegFill = CadArrays.ReadArray(document, recordAfterNegFill, out _);
-            Assert.NotNull(afterNegFill);
-            Assert.True(afterNegFill.Clockwise);
-            Assert.Equal(180.0 * Math.PI / 180.0, afterNegFill.Fill, 9);
-            Assert.Equal(36.0 * Math.PI / 180.0, afterNegFill.Between, 9);
+            CadAssocArray afterTypedNegFill = CadArrays.ReadArray(document, recordAfterTypedNegFill, out _);
+            Assert.NotNull(afterTypedNegFill);
+            Assert.True(afterTypedNegFill.Clockwise);
+            Assert.Equal(180.0 * Math.PI / 180.0, afterTypedNegFill.Fill, 9);
+            Assert.Equal(36.0 * Math.PI / 180.0, afterTypedNegFill.Between, 9);
 
             Run(session, "Fill angle", "EXpression");
             Assert.Equal("Enter expression<180>:", session.PromptText);
+            Run(session, "-180");
+
+            CadArrays.Record recordAfterExNegFill = CadArrays.Find(
+                document.Database,
+                Entity<DxfBlockReference>(document, arrayHandle)
+            );
+            CadAssocArray afterExNegFill = CadArrays.ReadArray(document, recordAfterExNegFill, out _);
+            Assert.NotNull(afterExNegFill);
+            Assert.False(afterExNegFill.Clockwise);
+            Assert.Equal(180.0 * Math.PI / 180.0, afterExNegFill.Fill, 9);
+            Assert.Equal(36.0 * Math.PI / 180.0, afterExNegFill.Between, 9);
+
+            Run(session, "Fill angle", "EXpression");
+            Assert.Equal("Enter expression<-180>:", session.PromptText);
             Run(session, "180+90", "eXit");
 
             CadArrays.Record recordAfterFill = CadArrays.Find(

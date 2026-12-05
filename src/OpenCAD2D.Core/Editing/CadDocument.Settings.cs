@@ -218,17 +218,26 @@ namespace OpenCAD2D
             RestoreRolledBackLayerUsed();
             SyncLayerFilter();
             int start = SettingsRunStart();
+            bool wasReplaying = _replayingSettings;
+            _replayingSettings = true;
 
-            for (int i = start; i < _position; i++)
+            try
             {
-                foreach (CadEditRecord record in _steps[i].Records)
+                for (int i = start; i < _position; i++)
                 {
-                    if (record.Replay != null)
+                    foreach (CadEditRecord record in _steps[i].Records)
                     {
-                        _shownState = null;
-                        record.Replay(this, true);
+                        if (record.Replay != null)
+                        {
+                            _shownState = null;
+                            record.Replay(this, true);
+                        }
                     }
                 }
+            }
+            finally
+            {
+                _replayingSettings = wasReplaying;
             }
         }
     }

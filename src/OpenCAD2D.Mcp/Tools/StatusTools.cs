@@ -376,10 +376,13 @@ namespace OpenCAD2D.Mcp
                 try
                 {
                     IDrawingBackend drawing = _session.Backend;
+                    var info = Describe(drawing);
+                    string layout = drawing.CurrentLayout;
+                    string layer = drawing.CurrentLayer;
                     status.DrawingOpen = true;
-                    status.Drawing = Describe(drawing);
-                    status.CurrentLayout = drawing.CurrentLayout;
-                    status.CurrentLayer = drawing.CurrentLayer;
+                    status.Drawing = info;
+                    status.CurrentLayout = layout;
+                    status.CurrentLayer = layer;
                 }
                 catch (Exception exception) when (exception is McpException || exception is CadRemoteException)
                 {

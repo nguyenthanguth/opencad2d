@@ -179,6 +179,11 @@ namespace OpenCAD2D.Remote
                         list.Add(number.ToString(CultureInfo.InvariantCulture));
                         break;
                     case double number:
+                        if (double.IsNaN(number) || double.IsInfinity(number))
+                        {
+                            throw new ArgumentException("A number fed to a command has to be finite.", nameof(answers));
+                        }
+
                         list.Add(RemoteJson.Number(number));
                         break;
                     case GeoPoint2 point:
@@ -202,8 +207,17 @@ namespace OpenCAD2D.Remote
         /// <exception cref="CadRemoteException">Thrown when the run has ended already.</exception>
         public void End()
         {
-            _app.Connection.Request(new JsonObject().Set("op", RemoteOps.End));
-            _app.Connection.RunId = 0;
+            try
+            {
+                _app.Connection.Request(new JsonObject().Set("op", RemoteOps.End));
+            }
+            finally
+            {
+                if (_app.Connection.RunId == Id)
+                {
+                    _app.Connection.RunId = 0;
+                }
+            }
         }
 
         /// <summary>Ends the run that failed: the changes it committed are taken back, and the line is written on the command line. The connection leaves the run.</summary>
@@ -217,8 +231,17 @@ namespace OpenCAD2D.Remote
                 throw new ArgumentNullException(nameof(message));
             }
 
-            _app.Connection.Request(new JsonObject().Set("op", RemoteOps.Fail).Set("message", message));
-            _app.Connection.RunId = 0;
+            try
+            {
+                _app.Connection.Request(new JsonObject().Set("op", RemoteOps.Fail).Set("message", message));
+            }
+            finally
+            {
+                if (_app.Connection.RunId == Id)
+                {
+                    _app.Connection.RunId = 0;
+                }
+            }
         }
     }
 }

@@ -116,6 +116,8 @@ namespace OpenCAD2D.Wpf
         private string _current;
         private string _globalScale;
         private string _objectScale;
+        private readonly ShownNumber _startGlobal;
+        private readonly ShownNumber _startObject;
         private string _isoPenWidth;
         private bool _showDetails;
         private string _message = string.Empty;
@@ -130,6 +132,8 @@ namespace OpenCAD2D.Wpf
             _current = database.Celtype;
             _globalScale = Text(database.Ltscale);
             _objectScale = Text(database.Celtscale);
+            _startGlobal = new ShownNumber(_globalScale, database.Ltscale);
+            _startObject = new ShownNumber(_objectScale, database.Celtscale);
             Rows = new ObservableCollection<LinetypeRowViewModel>();
 
             foreach (string name in new[] { "ByLayer", "ByBlock" }.Concat(CadLinetypes.Names(database)))
@@ -373,8 +377,10 @@ namespace OpenCAD2D.Wpf
         public CadEditResult Apply()
         {
             DxfDatabase database = Document.Database;
-            double global = Parse(_globalScale, database.Ltscale);
-            double objects = Parse(_objectScale, database.Celtscale);
+            double global =
+                _globalScale == _startGlobal.Text ? _startGlobal.Value : Parse(_globalScale, database.Ltscale);
+            double objects =
+                _objectScale == _startObject.Text ? _startObject.Value : Parse(_objectScale, database.Celtscale);
             string current = _current;
             List<LinetypeRowViewModel> loads = Rows.Where(r => r.IsPending).ToList();
             var planned = new List<CadEditRecord>();

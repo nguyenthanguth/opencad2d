@@ -181,23 +181,49 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            bool moved = !string.Equals(
-                full.TrimEnd('\\', '/'),
-                Path.GetFullPath(_startLocation).TrimEnd('\\', '/'),
-                StringComparison.OrdinalIgnoreCase
-            );
-            _file.Change(set =>
+            bool moved;
+
+            try
             {
-                CadSheetSetPublishOptions saved = set.PublishOptions;
+                string startFull = string.IsNullOrWhiteSpace(_startLocation)
+                    ? string.Empty
+                    : Path.GetFullPath(_startLocation).TrimEnd('\\', '/');
+                moved = !string.Equals(full.TrimEnd('\\', '/'), startFull, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                moved = true;
+            }
 
-                if (moved)
+            try
+            {
+                _file.Change(set =>
                 {
-                    saved.OutputFolder = CadFileReference.FromPath(full, _file.Folder);
-                }
+                    CadSheetSetPublishOptions saved = set.PublishOptions;
 
-                saved.MultiSheet = _multiSheet;
-                saved.PromptForName = _promptForName;
-            });
+                    if (moved)
+                    {
+                        saved.OutputFolder = CadFileReference.FromPath(full, _file.Folder);
+                    }
+
+                    saved.MultiSheet = _multiSheet;
+                    saved.PromptForName = _promptForName;
+                });
+            }
+            catch (Exception ex)
+                when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is InvalidOperationException
+                    || ex is ArgumentException
+                    || ex is NotSupportedException
+                    || ex is FormatException
+                    || ex is System.Xml.XmlException
+                )
+            {
+                Message = ex.Message;
+                return false;
+            }
             _options.FileName = IsFileNameEnabled ? name : _options.FileName;
             _options.IncludeHyperlinks = _includeHyperlinks;
             _options.CreateBookmarks = _createBookmarks;

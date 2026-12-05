@@ -94,5 +94,12 @@ namespace OpenCAD2D.Wpf
             WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
         private void OnClose(object sender, RoutedEventArgs e) => Close();
+
+        /// <inheritdoc/>
+        protected override void OnClosed(EventArgs e)
+        {
+            Workspace.DrawingCanvas.Dispose();
+            base.OnClosed(e);
+        }
     }
 }

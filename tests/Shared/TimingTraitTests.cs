@@ -29,6 +29,8 @@ namespace OpenCAD2D
             "PythonToolSnapProcessTests.AToolWhosePackagesAreNotApproved_IsNotStartedByASnap_AndNothingIsAsked",
             "ToolHostTests.NoProcessIsLeft_AfterTheHostIsDisposed_ForTheJobEndsThemAll",
             "ToolReadyLineTests.TheReadyLineOfATool_IsReadWhileTheWindowsThreadIsBusy",
+            "Audit11FolderToolTests.FolderTool_UnloadWhileEnsureStartedQuietlyIsInMake_UnloadsAndEndsStartedProcess",
+            "SourcePluginAudit11Tests.PackageRestorer_SlowDripServer_CompletesWhenBytesKeepArrivingPastIdleTimeout",
         };
 
         private static readonly HashSet<string> PollingHelpers = new HashSet<string>(StringComparer.Ordinal)

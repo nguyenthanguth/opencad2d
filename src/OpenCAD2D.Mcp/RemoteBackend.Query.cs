@@ -9,7 +9,9 @@ namespace OpenCAD2D.Mcp
 {
     internal sealed partial class RemoteBackend : IQueryBackend
     {
-        public object DrawingKey => Document.Id;
+        internal static object KeyOf(CadRemoteDocument document) => (document.Application, document.Id);
+
+        public object DrawingKey => KeyOf(Document);
 
         public EntityRef Find(string handle) => FindAll(new[] { handle }).FirstOrDefault();
 
@@ -25,7 +27,7 @@ namespace OpenCAD2D.Mcp
                 {
                     if (read.TryGetValue(Document.HandleOfTicket(handle), out DxfEntity entity))
                     {
-                        shown.Add(new EntityRef(handle, entity));
+                        shown.Add(new EntityRef(Document.HandleOf(entity) ?? entity.Handle ?? handle, entity));
                     }
                 }
 
@@ -48,7 +50,12 @@ namespace OpenCAD2D.Mcp
             }
 
             return handles
-                .Select((h, i) => entities[i] == null ? null : new EntityRef(h, entities[i]))
+                .Select(
+                    (h, i) =>
+                        entities[i] == null
+                            ? null
+                            : new EntityRef(Document.HandleOf(entities[i]) ?? entities[i].Handle ?? h, entities[i])
+                )
                 .Where(e => e != null)
                 .ToList();
         }

@@ -41,7 +41,7 @@ namespace OpenCAD2D.Mcp
                             Name = l.Name,
                             TabOrder = l.TabOrder,
                             Current = l.IsCurrent,
-                            PaperSize = new[] { EntityDescriber.R(l.PaperWidth), EntityDescriber.R(l.PaperHeight) },
+                            PaperSize = PaperSize(l.PaperWidth, l.PaperHeight, l.PaperUnits),
                             PaperUnits = l.PaperUnits,
                             Paper = l.Paper,
                             Rotation = l.Rotation,
@@ -50,6 +50,14 @@ namespace OpenCAD2D.Mcp
                         }
                 )
                 .ToList();
+
+        private static double[] PaperSize(double widthMm, double heightMm, string paperUnits)
+        {
+            double unit = string.Equals(paperUnits, "inches", StringComparison.OrdinalIgnoreCase)
+                ? CadUnitScale.Millimetres(DxfUnits.Inches)
+                : 1.0;
+            return new[] { EntityDescriber.R(widthMm / unit), EntityDescriber.R(heightMm / unit) };
+        }
 
         /// <summary>The linetypes of a database, by name.</summary>
         public static IReadOnlyList<LinetypeInfo> Linetypes(DxfDatabase database) =>
@@ -117,15 +125,11 @@ namespace OpenCAD2D.Mcp
 
             DxfLayout layout = space.Layout;
             info.TabOrder = layout.TabOrder;
-            info.PaperSize = new[]
-            {
-                EntityDescriber.R(layout.PlotPaperSize.X),
-                EntityDescriber.R(layout.PlotPaperSize.Y),
-            };
             info.PaperUnits =
                 layout.PlotPaperUnits == DxfPlotPaperUnit.Millimeters ? "millimetres"
                 : layout.PlotPaperUnits == DxfPlotPaperUnit.Inches ? "inches"
                 : "pixels";
+            info.PaperSize = PaperSize(layout.PlotPaperSize.X, layout.PlotPaperSize.Y, info.PaperUnits);
             info.Paper = layout.CanonicalMediaName;
             info.Rotation = (int)layout.PlotRotation * 90;
             info.Viewports = space

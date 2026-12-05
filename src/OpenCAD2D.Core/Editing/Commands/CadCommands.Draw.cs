@@ -189,7 +189,8 @@ namespace OpenCAD2D
                     );
 
                 // No base point: a point answered asks "Specify second point:" and the two are the radius apart, as AutoCAD 2021 asks
-                // it, and so there is no circle to preview at the cursor; a radius of nought or less is refused and asked again.
+                // it, and so there is no circle to preview at the cursor; a radius of nought or less (or Enter with none remembered)
+                // is refused and asked again.
                 do
                 {
                     yield return CadPrompt.ForDistance(
@@ -198,7 +199,7 @@ namespace OpenCAD2D
                         null,
                         last > 0.0 ? Length(last) : null
                     );
-                } while (NotPositive(c));
+                } while (NotPositive(c, last, "Requires numeric distance or two points."));
 
                 radius = c.Input.Kind == CadInputKind.Number ? c.Input.Number : last;
 
@@ -315,7 +316,7 @@ namespace OpenCAD2D
                 double last = c.Remembered("circle", 0.0);
                 string offered = last > 0.0 ? Length(last) : null;
 
-                // A radius of nought or less is refused, as AutoCAD 2021 refuses it, and asked again.
+                // A radius of nought or less (or Enter with none remembered) is refused, as AutoCAD 2021 refuses it, and asked again.
                 do
                 {
                     yield return CadPrompt
@@ -328,7 +329,7 @@ namespace OpenCAD2D
                                 true
                             )
                         );
-                } while (NotPositive(c));
+                } while (NotPositive(c, last, "Requires numeric radius, point on circumference, or \"D\"."));
 
                 if (c.Input.Is("Diameter"))
                 {
@@ -350,7 +351,7 @@ namespace OpenCAD2D
                                     true
                                 )
                             );
-                    } while (NotPositive(c));
+                    } while (NotPositive(c, last, "Requires numeric distance or second point."));
 
                     radius = c.Input.Kind == CadInputKind.Number ? c.Input.Number / 2.0 : last;
                 }
@@ -390,6 +391,21 @@ namespace OpenCAD2D
 
             c.Write("Value must be positive and nonzero.");
             return true;
+        }
+
+        /// <summary>
+        /// <see cref="NotPositive(CadCommandContext)"/>, also refusing Enter with <paramref name="missingMessage"/> when no
+        /// positive default <paramref name="offered"/> is available.
+        /// </summary>
+        private static bool NotPositive(CadCommandContext c, double offered, string missingMessage)
+        {
+            if (c.Input.IsNone && offered <= 0.0)
+            {
+                c.Write(missingMessage);
+                return true;
+            }
+
+            return NotPositive(c);
         }
 
         /// <summary>The circle CIRCLE makes, and previews, of a centre, radius and world elevation, in the current layer and colour.</summary>
@@ -621,10 +637,11 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                bool startTyped = c.Session.IsTypedAngle(c.Input);
                 start =
-                    byParameter && Typed(c.Input)
+                    byParameter && startTyped
                         ? Turned(c.Input.Number)
-                        : ParameterAt(other, Typed(c.Input) ? c.Input.Number : c.Input.Number - fromUcs);
+                        : ParameterAt(other, startTyped ? c.Input.Number : c.Input.Number - fromUcs);
                 double begin = start;
 
                 while (true)
@@ -670,19 +687,21 @@ namespace OpenCAD2D
                         );
 
                     // An included angle typed is added to the start where the start is measured: as an angle, or as a parameter.
+                    bool includedTyped = c.Session.IsTypedAngle(c.Input);
                     reached =
                         c.Input.IsNone ? begin + Math.PI
                         : c.Input.Kind != CadInputKind.Number ? double.NaN
-                        : !Typed(c.Input) ? ParameterAt(other, c.Input.Number - fromUcs)
+                        : !includedTyped ? ParameterAt(other, c.Input.Number - fromUcs)
                         : byParameter ? begin + c.Input.Number
                         : ParameterAt(other, AngleAt(other, begin) + c.Input.Number);
                 }
                 else
                 {
+                    bool endTyped = c.Session.IsTypedAngle(c.Input);
                     reached =
                         c.Input.Kind != CadInputKind.Number ? double.NaN
-                        : byParameter && Typed(c.Input) ? Turned(c.Input.Number)
-                        : ParameterAt(other, Typed(c.Input) ? c.Input.Number : c.Input.Number - fromUcs);
+                        : byParameter && endTyped ? Turned(c.Input.Number)
+                        : ParameterAt(other, endTyped ? c.Input.Number : c.Input.Number - fromUcs);
                 }
 
                 if (double.IsNaN(reached))

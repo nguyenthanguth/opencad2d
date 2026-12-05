@@ -442,10 +442,7 @@ namespace OpenCAD2D.Plugins
                         throw new FormatException(where + "the default is not a number.");
                     }
 
-                    if (
-                        kind == CadSettingKind.Integer
-                        && (number != Math.Floor(number) || Math.Abs(number) > int.MaxValue)
-                    )
+                    if (kind == CadSettingKind.Integer && !CadPluginSetting.IsWholeInt32(number))
                     {
                         throw new FormatException(where + "the default " + Show(number) + " is not a whole number.");
                     }
@@ -533,6 +530,6 @@ namespace OpenCAD2D.Plugins
             return true;
         }
 
-        private static string Show(double value) => value.ToString("R", CultureInfo.InvariantCulture);
+        private static string Show(double value) => CadPluginSetting.FormatDouble(value);
     }
 }

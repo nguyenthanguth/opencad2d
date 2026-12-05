@@ -1275,10 +1275,21 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        /// <summary>
+        /// A drawing whose Layout1 already carries a configured sheet at load with no paper-space viewport 1, so
+        /// switching CTAB to Layout1 leaves it without viewport 1 until UCSICON or MVIEW creates it.
+        /// </summary>
+        private static CadDocument ConfiguredWithoutViewport1()
+        {
+            var database = new DxfDatabase("AC1027");
+            CadTemplate.UseMillimetreSheet(database);
+            return CadDocument.From(database, "configured-no-vp1.dxf");
+        }
+
         [Fact]
         public void UcsIcon_OffOnUninitializedLayout_AddsViewport1InsideUndoStepAndNotifiesDisplay()
         {
-            CadDocument document = Blank();
+            CadDocument document = ConfiguredWithoutViewport1();
             CadCommandSession session = Session(document);
             CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
             Assert.Empty(layout1.Layout.GetViewports());
@@ -1332,7 +1343,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData(false)]
         public void UcsIcon_SetvarOnUninitializedLayout_AddsViewport1InsideUndoStepAndNotifiesDisplay(bool viaLisp)
         {
-            CadDocument document = Blank();
+            CadDocument document = ConfiguredWithoutViewport1();
             CadCommandSession session = Session(document);
             CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
             Run(session, "(setvar \"CTAB\" \"Layout1\")");
@@ -1374,7 +1385,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void UcsIcon_InGroupOnUninitializedLayout_SecondChangeAndUndo_RemovesViewport1()
         {
-            CadDocument document = Blank();
+            CadDocument document = ConfiguredWithoutViewport1();
             CadCommandSession session = Session(document);
             CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
             Run(session, "(setvar \"CTAB\" \"Layout1\")");
@@ -1461,7 +1472,7 @@ namespace OpenCAD2D.UnitTest
 
             try
             {
-                CadDocument document = Blank();
+                CadDocument document = ConfiguredWithoutViewport1();
                 CadCommandSession session = Session(document);
                 Run(session, "(setvar \"CTAB\" \"Layout1\")");
                 // Add a floating viewport (which also initializes viewport 1) and save.
@@ -1522,7 +1533,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(document.TryPeekKept(sheetHandle, out _));
 
                 // Also verify a fresh uninitialized layout: UCSICON OFF and U both work with no handle index.
-                CadDocument fresh = Blank();
+                CadDocument fresh = ConfiguredWithoutViewport1();
                 CadCommandSession freshSession = Session(fresh);
                 Run(freshSession, "(setvar \"CTAB\" \"Layout1\")");
                 Assert.False(fresh.Ucs.IsModified);
@@ -1680,7 +1691,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void UcsIcon_IsModified_TracksDefaultLayoutSheetWhenItReusesUndoneFloatingViewportHandle()
         {
-            CadDocument document = Blank();
+            CadDocument document = ConfiguredWithoutViewport1();
             CadCommandSession session = Session(document);
 
             // Layout1 starts uninitialized (default bits 1); Layout2 starts initialized with sheet viewport 1.
@@ -1729,6 +1740,7 @@ namespace OpenCAD2D.UnitTest
         private static CadDocument BlankWithExtraUninitializedLayout(string name = "Sheet2")
         {
             var database = new DxfDatabase("AC1027");
+            CadTemplate.UseMillimetreSheet(database);
             var extra = new DxfLayout { LayoutName = name };
             extra.AddToLayoutDictionary(database, null);
             return CadDocument.From(database, "two-layouts.dxf");
@@ -1789,7 +1801,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void UcsIcon_IsModified_IgnoresReusedHandleOnCopiedLayoutWhenIndexBuilt()
         {
-            CadDocument document = Blank();
+            CadDocument document = ConfiguredWithoutViewport1();
             CadCommandSession session = Session(document);
             Saved(document);
             Assert.False(document.Ucs.IsModified);
@@ -1866,7 +1878,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void UcsIcon_IsModified_ComparesSavedSheetBitsWhenAFloatingViewportReusesTheSheetHandle()
         {
-            CadDocument document = Blank();
+            CadDocument document = ConfiguredWithoutViewport1();
             CadCommandSession session = Session(document);
             CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
             Run(session, "(setvar \"CTAB\" \"Layout1\")");
@@ -1896,7 +1908,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void UcsIcon_IsModified_IgnoresDefaultLayoutHandleReusedByFloatingViewportOnSameLayout()
         {
-            CadDocument document = Blank();
+            CadDocument document = ConfiguredWithoutViewport1();
             CadCommandSession session = Session(document);
             CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
             Assert.Empty(layout1.Layout.GetViewports());

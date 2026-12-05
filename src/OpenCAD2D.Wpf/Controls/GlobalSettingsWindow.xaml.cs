@@ -77,22 +77,8 @@ namespace OpenCAD2D.Wpf
         /// a folder of Program Files, can be chosen (the app's .NET 8 build). For .NET Framework's WPF, which has no folder
         /// dialog, a Save dialog chooses it, as the Plugin manager's does; null where none was chosen.
         /// </summary>
-        private string PickTrustedFolder()
-        {
-#if NET8_0_OR_GREATER
-            var folder = new Microsoft.Win32.OpenFolderDialog { Title = "Choose a folder to trust" };
-            return folder.ShowDialog(this) == true ? folder.FolderName : null;
-#else
-            var dialog = new Microsoft.Win32.SaveFileDialog
-            {
-                Title = "Choose a folder to trust",
-                FileName = "Trust this folder",
-                Filter = "Folders|*.folder",
-                OverwritePrompt = false,
-            };
-            return dialog.ShowDialog(this) == true ? System.IO.Path.GetDirectoryName(dialog.FileName) : null;
-#endif
-        }
+        private string PickTrustedFolder() =>
+            CadFolderDialog.Pick(this, "Choose a folder to trust", null, "Trust this folder");
 
         /// <summary>Open folder: the folder shown in Explorer; a folder that cannot be opened is passed over.</summary>
         private static void OpenInExplorer(string folder)

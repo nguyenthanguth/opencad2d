@@ -387,6 +387,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Raised by PROPERTIES; the window shows the Properties panel.</summary>
         public event EventHandler PropertiesRequested;
 
+        /// <summary>Raised when the set of open documents changes (opened, created, reloaded, closed).</summary>
+        internal event EventHandler OpenDocumentsChanged;
+
+        private void RaiseOpenDocumentsChanged() => OpenDocumentsChanged?.Invoke(this, EventArgs.Empty);
+
         /// <summary>Gets the rows of the DRAWINGS list as filtered: folder headers and files.</summary>
         public ObservableCollection<FileRowViewModel> FileRows { get; } = new ObservableCollection<FileRowViewModel>();
 
@@ -954,6 +959,7 @@ namespace OpenCAD2D.Wpf
             _files[full] = known;
             ListFolder(known.Folder);
             Show(known);
+            RaiseOpenDocumentsChanged();
 
             foreach (string line in said ?? Array.Empty<string>())
             {
@@ -1061,6 +1067,7 @@ namespace OpenCAD2D.Wpf
             }
 
             Show(known);
+            RaiseOpenDocumentsChanged();
             Say(
                 "Opened "
                     + document.Title
@@ -2133,20 +2140,39 @@ namespace OpenCAD2D.Wpf
                 file.Path = full;
                 file.Folder = System.IO.Path.GetDirectoryName(full);
 
-                if (_files.TryGetValue(full, out KnownFile other) && other.Document != null)
+                bool replacedCurrent = false;
+
+                if (_files.TryGetValue(full, out KnownFile other) && other != file && other.Document != null)
                 {
-                    other.Document.Changed -= OnDocumentChanged;
-                    other.Document.ActiveViewportChanged -= OnActiveViewportChanged;
-                    other.Document.LayerFilterChanged -= OnLayerFilterChanged;
-                    other.Document.RefEditChanged -= OnRefEditChanged;
+                    replacedCurrent = other == _current;
+
+                    if (replacedCurrent)
+                    {
+                        other.Document.Selection.Changed -= OnSelectionChanged;
+                    }
+
+                    EndCommands(other.Session);
+                    LetGoOfDocument(other);
+                    other.Document = null;
+                    other.Session = null;
+                    other.OpenOrder = 0;
+                    other.Synced = 0;
+                    other.Views.Clear();
                 }
 
                 _files[full] = file;
+
+                if (replacedCurrent)
+                {
+                    Show(file);
+                }
+
                 ListFolder(file.Folder);
 
                 // The file the drawing came from is still on the disk, in the list of all the files, whichever folder it was in.
                 ListFolder(oldFolder);
                 RebuildRows();
+                RaiseOpenDocumentsChanged();
             }
 
             Say("Saved " + full + ".");
@@ -2584,7 +2610,7 @@ namespace OpenCAD2D.Wpf
             document.SupportFolders = _settings.SupportSearchFolders;
             document.PlotStyleFolder = PlotStyleFolder;
             document.SelectionCycling = _current?.Document?.SelectionCycling ?? _selectionCycling;
-            document.FontMissing += (s, e) => Say(e.Message);
+            document.FontMissing += OnFontMissing;
             document.Changed += OnDocumentChanged;
             document.ConstraintBars.Changed += OnConstraintBarsChanged;
             document.ActiveViewportChanged += OnActiveViewportChanged;
@@ -4163,6 +4189,9 @@ namespace OpenCAD2D.Wpf
 
             public CadCommandSession Session { get; set; }
 
+            /// <summary>The handler attached to <see cref="CadTiledViewports.Changed"/> for this file; null until attached or after detached.</summary>
+            public EventHandler TilesChangedHandler { get; set; }
+
             /// <summary>Where the drawing came in the order the drawings were opened, from 1; 0 while it is not open. A document read again from its file keeps it.</summary>
             public int OpenOrder { get; set; }
 
@@ -4216,9 +4245,17 @@ namespace OpenCAD2D.Wpf
             {
                 if (!Views.TryGetValue(space, out ViewState state))
                 {
-                    var view = new CadView(width, height);
-                    CadTiledViewport tile = CadZoom.FitInitialView(Document, space, view, headless: false);
-                    state = new ViewState(view) { SavedTile = tile, InitialLayoutFit = !space.IsModel };
+                    if (space.ShownView != null)
+                    {
+                        state = new ViewState(space.ShownView) { FitPending = false };
+                    }
+                    else
+                    {
+                        var view = new CadView(width, height);
+                        CadTiledViewport tile = CadZoom.FitInitialView(Document, space, view, headless: false);
+                        state = new ViewState(view) { SavedTile = tile, InitialLayoutFit = !space.IsModel };
+                    }
+
                     Views[space] = state;
                 }
 

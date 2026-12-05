@@ -218,18 +218,12 @@ namespace OpenCAD2D
         {
             int slot = index.Find(handle);
 
-            if (slot < 0)
+            if (slot < 0 || !index.HasBox(slot))
             {
                 return null;
             }
 
             double[] box = index.HandleBox;
-
-            if (box[4 * slot] > box[4 * slot + 2] || box[4 * slot + 1] > box[4 * slot + 3])
-            {
-                return null;
-            }
-
             return new[] { box[4 * slot], box[4 * slot + 1], box[4 * slot + 2], box[4 * slot + 3] };
         }
 
@@ -346,12 +340,24 @@ namespace OpenCAD2D
                 }
             }
 
+            bool hasTextStyle =
+                entity is DxfDBText
+                || entity is DxfMText
+                || (
+                    entity is DxfMLeader leader
+                    && leader.ContentType == DxfContentType.MTextContent
+                    && leader.MText != null
+                );
             string style =
                 entity is DxfDBText text ? text.TextStyleName
                 : entity is DxfMText mtext ? mtext.TextStyleName
+                : entity is DxfMLeader mleader
+                && mleader.ContentType == DxfContentType.MTextContent
+                && mleader.MText != null
+                    ? mleader.MText.TextStyleName
                 : null;
 
-            if (_on[TextStyle] && (entity is DxfDBText || entity is DxfMText))
+            if (_on[TextStyle] && hasTextStyle)
             {
                 style = string.IsNullOrEmpty(style) ? "Standard" : style;
                 _subjects[TextStyle].Add(handle);
@@ -590,7 +596,9 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>A font as it is compared: the name of its file or typeface without folder or extension, in lower case.</summary>
+        private static readonly string[] FontExtensions = { ".shx", ".ttf", ".ttc", ".otf", ".pfb", ".fon" };
+
+        /// <summary>A font as it is compared: the name of its file or typeface without folder or known font extension, in lower case.</summary>
         private static string FontKey(string font)
         {
             string name = (font ?? string.Empty).Trim();
@@ -600,14 +608,23 @@ namespace OpenCAD2D
                 return string.Empty;
             }
 
-            try
+            int slash = name.LastIndexOfAny(new[] { '\\', '/' });
+
+            if (slash >= 0)
             {
-                return Path.GetFileNameWithoutExtension(name).ToLowerInvariant();
+                name = name.Substring(slash + 1);
             }
-            catch (ArgumentException)
+
+            foreach (string extension in FontExtensions)
             {
-                return name.ToLowerInvariant();
+                if (name.Length > extension.Length && name.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+                {
+                    name = name.Substring(0, name.Length - extension.Length);
+                    break;
+                }
             }
+
+            return name.ToLowerInvariant();
         }
 
         // ---- views: where the words are seen on paper ---------------------------------------------------------------
@@ -951,23 +968,36 @@ namespace OpenCAD2D
                     {
                         if (_on[GapWordWord] && leaf < near)
                         {
+                            CadTextFrame otherFrame = index.Frames[index.LeafFrame[near]];
                             double[] theirs = corners[near]
-                                ?? (corners[near] = CadStandardDistance.Corners(index.Frames[index.LeafFrame[near]]));
-                            Gap(
-                                view,
-                                GapWordWord,
-                                wordWord,
-                                owner,
-                                other,
-                                mine,
-                                CadStandardDistance.FrameFrame(mine, theirs)
-                            );
+                                ?? (corners[near] = CadStandardDistance.Corners(otherFrame));
+                            CadNearest nearest = CadStandardDistance.FrameFrame(mine, theirs);
+                            bool overlaps =
+                                wordWord <= _tolerance
+                                && nearest.Distance == 0.0
+                                && CadSpatialShapes.MeetFrames(frame, otherFrame, slack, out _);
+                            Gap(view, GapWordWord, wordWord, owner, other, mine, nearest, overlaps);
                         }
                     }
                     else if (_on[GapWordLine])
                     {
-                        CadNearest nearest = Nearest(mine, index.LeafItem[near], slack);
-                        Gap(view, GapWordLine, wordLine, owner, other, mine, nearest);
+                        DisplayItem2 item = index.LeafItem[near];
+                        CadNearest nearest = Nearest(mine, item, slack);
+                        bool overlaps = false;
+
+                        if (
+                            wordLine <= _tolerance
+                            && nearest.Distance == 0.0
+                            && frame.X1 - frame.X0 > 2.0 * slack
+                            && frame.Y1 - frame.Y0 > 2.0 * slack
+                        )
+                        {
+                            CadMeeting meeting = CadMeeting.None;
+                            CadSpatial.MeetCurve(frame, slack, Math.Max(slack, 1E-6), item, ref meeting);
+                            overlaps = meeting.Any;
+                        }
+
+                        Gap(view, GapWordLine, wordLine, owner, other, mine, nearest, overlaps);
                     }
                 }
             }
@@ -996,11 +1026,20 @@ namespace OpenCAD2D
             return shown[leaf] > 0;
         }
 
-        private void Gap(View view, int rule, double least, int first, int second, double[] frame, CadNearest nearest)
+        private void Gap(
+            View view,
+            int rule,
+            double least,
+            int first,
+            int second,
+            double[] frame,
+            CadNearest nearest,
+            bool overlaps
+        )
         {
             double paper = nearest.Distance * view.Factor;
 
-            if (!(paper < least - _tolerance))
+            if (!(overlaps || paper < least - _tolerance))
             {
                 return;
             }
@@ -1235,8 +1274,8 @@ namespace OpenCAD2D
         private void ChainGroups(View view, List<Chained> dims)
         {
             double angleTolerance = 0.1 * Math.PI / 180.0;
-            double touch = _standard.ChainTolerance / view.Factor;
-            double reach = _standard.ChainReach / view.Factor;
+            double touch = (_standard.ChainTolerance + _tolerance) / view.Factor;
+            double reach = (_standard.ChainReach + _tolerance) / view.Factor;
 
             // Group circularly on [0, pi) starting right after the largest angular gap so pairs straddling 0/pi or pi-tol stay together.
             int[] order = Enumerable.Range(0, dims.Count).ToArray();
@@ -1385,7 +1424,7 @@ namespace OpenCAD2D
                     _subjects[DimChain].Add(handle);
                     double off = Math.Abs(along[i][2] - along[reference][2]) * view.Factor;
 
-                    if (off > _standard.ChainTolerance + Rounding && i != reference)
+                    if (off > _standard.ChainTolerance + Math.Max(_tolerance, Rounding) && i != reference)
                     {
                         Add(
                             DimChain,

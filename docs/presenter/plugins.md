@@ -357,7 +357,8 @@ it with no .NET SDK, as `dotnet restore` does, and compiles and runs the plugin 
   `Stairs was not loaded: nuget.org could not be reached (<why>). Connect and run PLUGINRELOAD Stairs.` A package cut short
   does not count: a package is in the cache once its `.sha512` file is written, after everything else.
   A connection to the source is given up after 5 s, so the line comes after about 5 s even where a firewall drops the
-  packets and nothing answers (5 s in two runs, to an address no router carries; Windows alone waits 42.8 s over its two tries).
+  packets and nothing answers (5 s in two runs, to an address no router carries; Windows alone waits 42.8 s over its two tries),
+  and a request whose server sends nothing for 30 s is given up; NuGet tries such a request again, so the line (`The request timed out.`) can come after about 90 s.
 - **Where.** The packages are extracted into `%LocalAppData%\OpenCAD2D\NuGet\packages` in the layout of NuGet's global-packages
   folder (`<id>\<version>\`), shared by every plugin, and their signatures are checked as `dotnet restore` checks them. The
   source is nuget.org only: no `nuget.config` is read. The list a plugin resolved to (ids, versions, the SHA-512 of each
@@ -445,7 +446,7 @@ NUMCIRCLES.` Every load is a line of `Log`, with the full path of the file and w
 ...; PLUGINRELOAD loads it again.`
 
 **The shadow copy.** The manager copies a plugin's files to a folder of its own, `ShadowFolder` (under the temporary
-folder, one for each process, those of processes that have ended deleted at the next start), and loads the copies, so the
+folder, one for each manager instance keyed by process id, those of processes that have ended deleted at the next start), and loads the copies, so the
 .dll its author builds is never locked: build again, and PLUGINRELOAD picks it up.
 
 **What unloading can do** depends on the runtime, and the loader given to the manager is what differs. The window gives

@@ -72,6 +72,8 @@ namespace OpenCAD2D.Remote
         private int _ticketCount;
         private readonly SortedSet<string> _stubs = new SortedSet<string>(StringComparer.Ordinal);
 
+        internal long LastSeenRequestId;
+
         internal CadRemoteDocument(CadApplication app, int id)
         {
             _app = app;
@@ -109,7 +111,7 @@ namespace OpenCAD2D.Remote
 
             if (answer.Get("document") is JsonObject entry)
             {
-                Update(entry);
+                _app.UpdateDocument(this, entry, answer.GetLong("id"));
             }
 
             return answer;
@@ -119,7 +121,7 @@ namespace OpenCAD2D.Remote
         /// <exception cref="CadRemoteException">Thrown when the drawing has been closed.</exception>
         public void Activate() => Ask(RemoteOps.Activate);
 
-        private string Resolve(string handle)
+        private string ResolveOptional(string handle)
         {
             if (handle == null)
             {
@@ -139,6 +141,20 @@ namespace OpenCAD2D.Remote
             throw new CadRemoteException(
                 "The object " + handle + " is not in the drawing yet: call CommitChanges first."
             );
+        }
+
+        private string Resolve(string handle)
+        {
+            string real = ResolveOptional(handle);
+
+            if (real == null)
+            {
+                throw new CadRemoteException(
+                    "The object " + handle + " has no handle in the drawing: the commit made no object for it."
+                );
+            }
+
+            return real;
         }
 
         /// <summary>Gets the handle an object read from this drawing has in the app's drawing.</summary>
@@ -167,7 +183,7 @@ namespace OpenCAD2D.Remote
         /// <returns>The handle; null where the app made no object of the insert (an MTEXT put in a drawing of R12 is written as TEXTs).</returns>
         /// <exception cref="ArgumentNullException">Thrown when the ticket is null.</exception>
         /// <exception cref="CadRemoteException">Thrown when the ticket is of an object not committed yet, or one this drawing did not give.</exception>
-        public string HandleOfTicket(string ticket) => Resolve(ticket);
+        public string HandleOfTicket(string ticket) => ResolveOptional(ticket);
 
         private DxfDatabase Batch => _batch ?? (_batch = new DxfDatabase(RemoteFragment.Version));
 
@@ -238,7 +254,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Queues the erasing of an object.</summary>
         /// <param name="handle">Its handle in the drawing, or the ticket <see cref="Insert"/> gave.</param>
         /// <exception cref="ArgumentNullException">Thrown when the handle is null.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the handle is the ticket of an object not committed yet.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the handle is the ticket of an object not committed yet, or of a commit that made no object (such as an MTEXT inserted into an R12 drawing).</exception>
         public void Delete(string handle) => _queue.Add(new Pending { Kind = "delete", Handle = Resolve(handle) });
 
         /// <summary>Queues the erasing of an object read from this drawing.</summary>
@@ -301,16 +317,36 @@ namespace OpenCAD2D.Remote
                 );
             }
 
-            DxfEntity copy = entity.Clone();
+            return PrepareEntity(entity, batch);
+        }
 
+        /// <summary>
+        /// Copies an entity made in code into a small drawing (either the commit batch or a measure fragment), adding any
+        /// dimension picture block, block definitions, text styles and linetypes it needs before appending it.
+        /// </summary>
+        private DxfEntity PrepareEntity(DxfEntity entity, DxfDatabase target)
+        {
+            DxfEntity copy = entity.Clone();
+            EnsureDimensionBlock(copy, target);
+            EnsureBlockRecord(entity, target);
+            Provide(copy, target);
+            target.ModelSpace.AppendEntity(copy);
+            return copy;
+        }
+
+        private static void EnsureDimensionBlock(DxfEntity entity, DxfDatabase target)
+        {
             // The app draws a dimension's picture; the copy only needs a block of its own to be added with.
-            if (copy is DxfDimension dimension && dimension.DimBlock == null)
+            if (entity is DxfDimension dimension && dimension.DimBlock == null)
             {
                 var picture = new DxfBlockTableRecord { Name = "*D" };
-                batch.BlockTable.Add(picture);
+                target.BlockTable.Add(picture);
                 dimension.DimBlock = picture;
             }
+        }
 
+        private static void EnsureBlockRecord(DxfEntity entity, DxfDatabase target)
+        {
             // The block an INSERT places is the drawing's own where it has one; a block of the caller's that holds objects
             // goes with the copy, and any other is carried by its name alone, in a block left empty.
             if (entity is DxfBlockReference original)
@@ -319,17 +355,13 @@ namespace OpenCAD2D.Remote
 
                 if (Holds(block))
                 {
-                    Bring(batch, block);
+                    Bring(target, block);
                 }
-                else if (!batch.BlockTable.Has(original.Name))
+                else if (!string.IsNullOrEmpty(original.Name) && !target.BlockTable.Has(original.Name))
                 {
-                    batch.BlockTable.Add(new DxfBlockTableRecord { Name = original.Name });
+                    target.BlockTable.Add(new DxfBlockTableRecord { Name = original.Name });
                 }
             }
-
-            Provide(copy);
-            batch.ModelSpace.AppendEntity(copy);
-            return copy;
         }
 
         /// <summary>Whether a block of the caller's holds an object, which makes it a definition and not only a name.</summary>
@@ -506,7 +538,7 @@ namespace OpenCAD2D.Remote
         /// <param name="handle">The handle in the drawing, or the ticket of an object inserted and committed.</param>
         /// <returns>A copy of the object as it is now, or null when the drawing has no object of that handle.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the handle is null.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the drawing is closed or the handle is the ticket of an object not committed yet.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, or the handle is the ticket of an object not committed yet or of a commit that made no object (such as an MTEXT inserted into an R12 drawing).</exception>
         public DxfEntity GetObject(string handle)
         {
             string real = Resolve(handle);
@@ -537,7 +569,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Selects objects in the drawing, as the user does, in place of what was selected.</summary>
         /// <param name="handles">The handles, or tickets of objects committed; none clears the selection.</param>
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, or a handle is the ticket of an object not committed yet or of a commit that made no object (such as an MTEXT inserted into an R12 drawing).</exception>
         public void Select(IEnumerable<string> handles)
         {
             if (handles == null)
@@ -591,16 +623,20 @@ namespace OpenCAD2D.Remote
                     && handles[i] is string handle
                 )
                 {
-                    Read.Add(
-                        entity,
-                        new ReadObject
-                        {
-                            Document = this,
-                            Handle = handle,
-                            Source = source,
-                            Stubs = stubs,
-                        }
-                    );
+                    if (!Read.TryGetValue(entity, out _))
+                    {
+                        Read.Add(
+                            entity,
+                            new ReadObject
+                            {
+                                Document = this,
+                                Handle = handle,
+                                Source = source,
+                                Stubs = stubs,
+                            }
+                        );
+                    }
+
                     objects.Add(entity);
                 }
             }
@@ -643,6 +679,7 @@ namespace OpenCAD2D.Remote
                 throw new ArgumentOutOfRangeException(nameof(timeout), "The time to wait cannot be negative.");
             }
 
+            _appHas.Clear();
             JsonObject answer = Ask(RemoteOps.Command, request =>
                 request.Set("text", text).Set("timeout", (long)timeout.TotalMilliseconds)
             );
@@ -691,6 +728,7 @@ namespace OpenCAD2D.Remote
         public void Close(bool discard = false)
         {
             Ask(RemoteOps.Close, request => request.Set("discard", discard));
+            _app.Forget(Id);
         }
 
         /// <inheritdoc/>

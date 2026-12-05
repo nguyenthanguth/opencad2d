@@ -363,23 +363,38 @@ namespace OpenCAD2D
             : settings.Type == CadHatchType.Gradient ? settings.GradientName
             : settings.PatternName;
 
-        /// <summary>Whether the outer loop of a new area is one of the loops of the picks already made: the same objects round the same area.</summary>
+        /// <summary>Whether the outer loop of a new area is one of the outer loops of the picks already made: the same objects round the same shape.</summary>
         private static bool Specified(
             List<IReadOnlyList<CadBoundaryLoop>> picks,
             CadBoundaryLoop outer,
             Tolerance tolerance
         )
         {
+            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
             string sources = string.Join(",", outer.Sources.OrderBy(s => s, StringComparer.Ordinal));
 
             foreach (IReadOnlyList<CadBoundaryLoop> pick in picks)
             {
                 foreach (CadBoundaryLoop loop in pick)
                 {
-                    if (
-                        Math.Abs(loop.Area - outer.Area) <= Math.Max(tolerance.EqualPoint, 1E-9) * 1E3
-                        && string.Join(",", loop.Sources.OrderBy(s => s, StringComparer.Ordinal)) == sources
-                    )
+                    if (loop.Depth != 0)
+                    {
+                        continue;
+                    }
+
+                    if (string.Join(",", loop.Sources.OrderBy(s => s, StringComparer.Ordinal)) != sources)
+                    {
+                        continue;
+                    }
+
+                    if (loop.Vertices.Count > 0 || outer.Vertices.Count > 0)
+                    {
+                        if (Copies(loop, outer, tol) && Copies(outer, loop, tol))
+                        {
+                            return true;
+                        }
+                    }
+                    else if (Math.Abs(loop.Area - outer.Area) <= tol * tol + tol * Math.Sqrt(Math.Abs(outer.Area)))
                     {
                         return true;
                     }

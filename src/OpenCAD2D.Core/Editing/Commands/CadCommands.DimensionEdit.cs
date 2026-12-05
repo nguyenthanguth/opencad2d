@@ -1661,9 +1661,7 @@ namespace OpenCAD2D
 
         /// <summary>The break size AutoCAD 2021 takes where a style has none: 3.75 where the header's MEASUREMENT is 1, else 0.125.</summary>
         private static double DefaultBreakSize(DxfDatabase database) =>
-            database?.GetHeader("$MEASUREMENT") != null && database.Measurement == DxfMeasurementValue.Metric
-                ? 3.75
-                : 0.125;
+            CadHeaderDefaults.IsMetricMeasurement(database) ? 3.75 : 0.125;
 
         /// <summary>
         /// The shapes that break a dimension, each with the cutter it belongs to: a cutter as it is, and of a block reference each

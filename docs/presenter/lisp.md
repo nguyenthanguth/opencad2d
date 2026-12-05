@@ -1089,7 +1089,10 @@ gives the entity that same dictionary and its data back (`(vlax-ldata-get e "K")
 its old name reaches. `(entdel d)` of the extension dictionary by itself erases it, and the entity keeps its pointer. `(entnext)`
 gives the first object of the drawing and `(entnext e)` the one after it, the sub-entities of a POLYLINE or an INSERT with
 attributes following their owner, and `nil` after the last. The walk covers model space and the current layout (the last
-layout shown when model space is current) in handle order, as AutoCAD 2021 walks them, and skips the other layouts. `(entlast)` is the last main object made, `(handent "1A")` the
+layout shown when model space is current), skipping the other layouts: entities loaded from a DXF file walk in each
+space's own list order (the current layout, then model space), followed by entities added in the session in ascending
+handle/creation order, so a space's order does not change when the other space goes from empty to non-empty (matching
+AutoCAD 2021). `(entlast)` is the last main object in that walk, `(handent "1A")` the
 name of the object with that handle, or `nil`.
 
 ```text
@@ -3077,7 +3080,7 @@ compares the drawings and the transcripts.
 - `slide_image` draws nothing and gives `nil`, writing `slide_image: slides are not supported by OpenCAD2D yet`
   once for the dialog; the presenter has no slide reader. A dialog with an icon still works.
 - The colour tiles and dialogs of `acad.dcl` (its own file, read where it is found), `audit_level`, the file `acad.dce`,
-  `password_char` beyond the look of a password box, `fixed_width_font` beyond a monospace font, the DIASTAT variable, and
+  `fixed_width_font` beyond a monospace font, the DIASTAT variable, and
   dialogs larger than the screen.
 - Measured with real mouse clicks in the full AutoCAD 2021 on a probe dialog of our own (L9): a `multiple_select` list is an
   extended list (a plain click replaces the choice, Ctrl toggles an item, Shift takes a range, the value always lists the

@@ -417,7 +417,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (wanted.Length == 0 || wanted.Length > 255 || wanted.IndexOfAny("<>/\\\":;?*|,=`".ToCharArray()) >= 0)
+            if (!CadLayerEditor.IsLayerName(wanted))
             {
                 return "Invalid viewport configuration name.";
             }
@@ -589,16 +589,18 @@ namespace OpenCAD2D
 
         /// <summary>Saves the tiles under a name, replacing a configuration of that name, as -VPORTS Save. One undo step.</summary>
         /// <param name="name">The name.</param>
-        /// <exception cref="ArgumentException">Thrown when the name is empty.</exception>
+        /// <exception cref="ArgumentException">Thrown when the name is empty or not a valid AutoCAD symbol table name.</exception>
         public void Save(string name)
         {
-            if (string.IsNullOrWhiteSpace(name))
+            string wanted = (name ?? string.Empty).Trim();
+
+            if (!CadLayerEditor.IsLayerName(wanted))
             {
-                throw new ArgumentException("A configuration is saved under a name.", nameof(name));
+                throw new ArgumentException("Invalid viewport configuration name.", nameof(name));
             }
 
             ReadView?.Invoke(Current);
-            ChangeSaved(() => _saved[name.Trim()] = _tiles.Select(t => t.Copy()).ToList());
+            ChangeSaved(() => _saved[wanted] = _tiles.Select(t => t.Copy()).ToList());
         }
 
         /// <summary>Brings back a configuration saved, the views saved in it, its first tile current, as -VPORTS Restore. One undo step.</summary>
@@ -773,16 +775,17 @@ namespace OpenCAD2D
             {
                 string[] f = line.Split('|');
                 CadTiledViewport tile = ParseTile(f);
+                string key = UnescapeStateName(f[0]);
 
-                if (f[0].Length == 0)
+                if (key.Length == 0)
                 {
                     _tiles.Add(tile);
                 }
                 else
                 {
-                    if (!_saved.TryGetValue(f[0], out List<CadTiledViewport> list))
+                    if (!_saved.TryGetValue(key, out List<CadTiledViewport> list))
                     {
-                        _saved[f[0]] = list = new List<CadTiledViewport>();
+                        _saved[key] = list = new List<CadTiledViewport>();
                     }
 
                     list.Add(tile);
@@ -801,15 +804,16 @@ namespace OpenCAD2D
             foreach (string line in state.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] f = line.Split('|');
+                string key = UnescapeStateName(f[0]);
 
-                if (f[0].Length == 0)
+                if (key.Length == 0)
                 {
                     continue;
                 }
 
-                if (!_saved.TryGetValue(f[0], out List<CadTiledViewport> list))
+                if (!_saved.TryGetValue(key, out List<CadTiledViewport> list))
                 {
-                    _saved[f[0]] = list = new List<CadTiledViewport>();
+                    _saved[key] = list = new List<CadTiledViewport>();
                 }
 
                 list.Add(ParseTile(f));
@@ -1120,7 +1124,10 @@ namespace OpenCAD2D
         /// <summary>Fits the view a tile showed into the shape of the tile made from it, its centre kept, as AutoCAD does.</summary>
         private void Fit(CadTiledViewport tile, CadTiledViewport from)
         {
-            double aspect = (tile.Right - tile.Left) * AreaAspect / Math.Max(1E-9, tile.Top - tile.Bottom);
+            double areaAspect = Guard.IsFinite(AreaAspect) && AreaAspect > 0.0 ? AreaAspect : 1.0;
+            double tileWidth = Math.Max(1E-9, tile.Right - tile.Left);
+            double tileHeight = Math.Max(1E-9, tile.Top - tile.Bottom);
+            double aspect = tileWidth * areaAspect / tileHeight;
             double width = from.Width;
             double height = from.Height;
 
@@ -1152,11 +1159,33 @@ namespace OpenCAD2D
 
         private static bool Near(double a, double b) => Math.Abs(a - b) < 1E-9;
 
+        private static string EscapeStateName(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return string.Empty;
+            }
+
+            return name.Replace("%", "%25").Replace("|", "%7C").Replace("\r", "%0D").Replace("\n", "%0A");
+        }
+
+        private static string UnescapeStateName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.IndexOf('%') < 0)
+            {
+                return name ?? string.Empty;
+            }
+
+            return name.Replace("%0A", "\n").Replace("%0D", "\r").Replace("%7C", "|").Replace("%25", "%");
+        }
+
         private static void Write(StringBuilder text, string name, IEnumerable<CadTiledViewport> tiles)
         {
+            string escaped = EscapeStateName(name);
+
             foreach (CadTiledViewport t in tiles)
             {
-                text.Append(name)
+                text.Append(escaped)
                     .Append('|')
                     .Append(t.Id.ToString(CultureInfo.InvariantCulture))
                     .Append('|')

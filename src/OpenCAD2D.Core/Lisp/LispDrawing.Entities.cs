@@ -242,7 +242,13 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            /// <summary>An entry in <see cref="ByHandle"/>: parsed hex handle, index in <see cref="Items"/> (tie-break), and record.</summary>
+            internal int FirstLoadedIndex { get; set; } = -1;
+
+            internal int LastLoadedIndex { get; set; } = -1;
+
+            internal int FirstAddedIndex { get; set; } = -1;
+
+            /// <summary>An entry in <see cref="AddedByHandle"/>: parsed hex handle, index in <see cref="Items"/> (tie-break), and record.</summary>
             internal readonly struct HandleEntry
             {
                 internal HandleEntry(ulong handle, int index, DxfItem item)
@@ -259,43 +265,52 @@ namespace OpenCAD2D.Lisp
                 internal DxfItem Item { get; }
             }
 
+            private static readonly List<HandleEntry> EmptyAdded = new List<HandleEntry>(0);
+
             /// <summary>
-            /// The live records ordered by ascending <c>(Handle, ItemsIndex)</c>, computed once per index version for O(log n)
-            /// cross-space <c>entnext</c> lookup that strictly advances even when a DXF file's entities are not handle-sorted.
+            /// The live session-added records (<see cref="DxfItem.First"/> &lt; 0) ordered by ascending
+            /// <c>(Handle, ItemsIndex)</c>, computed once per index version for O(log n) cross-space <c>entnext</c>
+            /// lookup that strictly advances even when handles are out of order.
             /// </summary>
-            internal List<HandleEntry> ByHandle
+            internal List<HandleEntry> AddedByHandle
             {
                 get
                 {
-                    if (_byHandle == null)
+                    if (_addedByHandle == null)
                     {
-                        _byHandle = new List<HandleEntry>(Items.Count);
+                        if (FirstAddedIndex < 0)
+                        {
+                            _addedByHandle = EmptyAdded;
+                            return _addedByHandle;
+                        }
+
+                        _addedByHandle = new List<HandleEntry>(Items.Count - FirstAddedIndex);
                         bool sorted = true;
                         ulong previous = 0;
 
-                        for (int i = 0; i < Items.Count; i++)
+                        for (int i = FirstAddedIndex; i < Items.Count; i++)
                         {
                             DxfItem item = Items[i];
 
-                            if (item.IsRemoved || string.IsNullOrEmpty(item.Handle))
+                            if (item.First >= 0 || !IsLive(item))
                             {
                                 continue;
                             }
 
                             ulong handle = HandleNumber(item.Handle);
 
-                            if (_byHandle.Count > 0 && handle < previous)
+                            if (_addedByHandle.Count > 0 && handle < previous)
                             {
                                 sorted = false;
                             }
 
                             previous = handle;
-                            _byHandle.Add(new HandleEntry(handle, i, item));
+                            _addedByHandle.Add(new HandleEntry(handle, i, item));
                         }
 
                         if (!sorted)
                         {
-                            _byHandle.Sort(
+                            _addedByHandle.Sort(
                                 (a, b) =>
                                 {
                                     int byHandle = a.Handle.CompareTo(b.Handle);
@@ -305,12 +320,12 @@ namespace OpenCAD2D.Lisp
                         }
                     }
 
-                    return _byHandle;
+                    return _addedByHandle;
                 }
             }
 
             private List<DxfItem> _live;
-            private List<HandleEntry> _byHandle;
+            private List<HandleEntry> _addedByHandle;
         }
 
         private static readonly ConditionalWeakTable<DxfBlockTableRecord, BlockIndex> Indexes =
@@ -340,14 +355,31 @@ namespace OpenCAD2D.Lisp
             IReadOnlyList<DxfItem> items = block.WalkedItems(out DxfSpace space, out int version, out bool hasColumns);
 
             var map = new Dictionary<string, KeyValuePair<int, int>>(items.Count, StringComparer.OrdinalIgnoreCase);
+            int firstLoaded = -1;
+            int lastLoaded = -1;
+            int firstAdded = -1;
 
             for (int i = 0; i < items.Count; i++)
             {
                 DxfItem item = items[i];
 
-                if (item.IsRemoved || string.IsNullOrEmpty(item.Handle))
+                if (!IsLive(item))
                 {
                     continue;
+                }
+
+                if (item.First >= 0)
+                {
+                    if (firstLoaded < 0)
+                    {
+                        firstLoaded = i;
+                    }
+
+                    lastLoaded = i;
+                }
+                else if (firstAdded < 0)
+                {
+                    firstAdded = i;
                 }
 
                 map[item.Handle] = new KeyValuePair<int, int>(i, 0);
@@ -373,6 +405,9 @@ namespace OpenCAD2D.Lisp
                 Count = hasColumns ? -1 : items.Count,
                 HasColumns = hasColumns,
                 Map = map,
+                FirstLoadedIndex = firstLoaded,
+                LastLoadedIndex = lastLoaded,
+                FirstAddedIndex = firstAdded,
             };
             Indexes.Remove(block);
             Indexes.Add(block, made);
@@ -516,6 +551,8 @@ namespace OpenCAD2D.Lisp
 
         #region entlast, entnext, handent, entupd
 
+        private static bool IsLive(DxfItem item) => !item.IsRemoved && !string.IsNullOrEmpty(item.Handle);
+
         private static ulong HandleNumber(string handle) =>
             ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value) ? value : 0;
 
@@ -525,11 +562,9 @@ namespace OpenCAD2D.Lisp
 
             for (int i = 0; i < items.Count; i++)
             {
-                DxfItem item = items[i];
-
-                if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
+                if (IsLive(items[i]))
                 {
-                    return item;
+                    return items[i];
                 }
             }
 
@@ -542,11 +577,9 @@ namespace OpenCAD2D.Lisp
 
             for (int i = items.Count - 1; i >= 0; i--)
             {
-                DxfItem item = items[i];
-
-                if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
+                if (IsLive(items[i]))
                 {
-                    return item;
+                    return items[i];
                 }
             }
 
@@ -557,9 +590,30 @@ namespace OpenCAD2D.Lisp
         {
             for (int i = position + 1; i < items.Count; i++)
             {
+                if (IsLive(items[i]))
+                {
+                    return items[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>First live file-loaded item (<see cref="DxfItem.First"/> &gt;= 0) in list order, or null.</summary>
+        private static DxfItem FirstLoaded(BlockIndex index)
+        {
+            if (index == null || index.FirstLoadedIndex < 0)
+            {
+                return null;
+            }
+
+            IReadOnlyList<DxfItem> items = index.Items;
+
+            for (int i = index.FirstLoadedIndex; i <= index.LastLoadedIndex; i++)
+            {
                 DxfItem item = items[i];
 
-                if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
+                if (item.First >= 0 && IsLive(item))
                 {
                     return item;
                 }
@@ -568,21 +622,68 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>First live item in <paramref name="index"/> ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
-        private static DxfItem FirstLiveByHandle(BlockIndex index)
+        /// <summary>Last live file-loaded item (<see cref="DxfItem.First"/> &gt;= 0) in list order, or null.</summary>
+        private static DxfItem LastLoaded(BlockIndex index)
         {
-            if (index.Items.Count == 0)
+            if (index == null || index.LastLoadedIndex < 0)
             {
                 return null;
             }
 
-            List<BlockIndex.HandleEntry> sorted = index.ByHandle;
+            IReadOnlyList<DxfItem> items = index.Items;
+
+            for (int i = index.LastLoadedIndex; i >= index.FirstLoadedIndex; i--)
+            {
+                DxfItem item = items[i];
+
+                if (item.First >= 0 && IsLive(item))
+                {
+                    return item;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Next live file-loaded item (<see cref="DxfItem.First"/> &gt;= 0) after <paramref name="position"/> in list order, or null.</summary>
+        private static DxfItem NextLoadedAfter(BlockIndex index, int position)
+        {
+            if (index == null || index.LastLoadedIndex < 0)
+            {
+                return null;
+            }
+
+            IReadOnlyList<DxfItem> items = index.Items;
+            int start = Math.Max(position + 1, index.FirstLoadedIndex);
+
+            for (int i = start; i <= index.LastLoadedIndex; i++)
+            {
+                DxfItem item = items[i];
+
+                if (item.First >= 0 && IsLive(item))
+                {
+                    return item;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>First live session-added item (<see cref="DxfItem.First"/> &lt; 0) ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
+        private static DxfItem FirstAddedByHandle(BlockIndex index)
+        {
+            if (index == null || index.FirstAddedIndex < 0)
+            {
+                return null;
+            }
+
+            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
 
             for (int i = 0; i < sorted.Count; i++)
             {
                 DxfItem candidate = sorted[i].Item;
 
-                if (!candidate.IsRemoved && !string.IsNullOrEmpty(candidate.Handle))
+                if (IsLive(candidate))
                 {
                     return candidate;
                 }
@@ -591,21 +692,21 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>Last live item in <paramref name="index"/> ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
-        private static DxfItem LastLiveByHandle(BlockIndex index)
+        /// <summary>Last live session-added item (<see cref="DxfItem.First"/> &lt; 0) ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
+        private static DxfItem LastAddedByHandle(BlockIndex index)
         {
-            if (index.Items.Count == 0)
+            if (index == null || index.FirstAddedIndex < 0)
             {
                 return null;
             }
 
-            List<BlockIndex.HandleEntry> sorted = index.ByHandle;
+            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
 
             for (int i = sorted.Count - 1; i >= 0; i--)
             {
                 DxfItem candidate = sorted[i].Item;
 
-                if (!candidate.IsRemoved && !string.IsNullOrEmpty(candidate.Handle))
+                if (IsLive(candidate))
                 {
                     return candidate;
                 }
@@ -614,18 +715,56 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>
-        /// First live item in <paramref name="index"/> strictly after <c>(threshold, itemIndex)</c> in <c>(Handle, ItemsIndex)</c>
-        /// order, in O(log n). Guarantees strict forward progress even when a space's DXF records are not in handle order.
-        /// </summary>
-        private static DxfItem NextLiveAfterByHandle(BlockIndex index, ulong threshold, int itemIndex)
+        /// <summary>First live session-added item across Model and active paper space in ascending <c>(Handle, Space, Index)</c> order, or null.</summary>
+        private static DxfItem FirstAddedAcrossSpaces(BlockIndex modelIndex, BlockIndex paperIndex)
         {
-            if (index.Items.Count == 0)
+            DxfItem modelFirst = FirstAddedByHandle(modelIndex);
+            DxfItem paperFirst = FirstAddedByHandle(paperIndex);
+
+            if (paperFirst == null)
+            {
+                return modelFirst;
+            }
+
+            if (modelFirst == null)
+            {
+                return paperFirst;
+            }
+
+            return HandleNumber(modelFirst.Handle) <= HandleNumber(paperFirst.Handle) ? modelFirst : paperFirst;
+        }
+
+        /// <summary>Last live session-added item across Model and active paper space in ascending <c>(Handle, Space, Index)</c> order, or null.</summary>
+        private static DxfItem LastAddedAcrossSpaces(BlockIndex modelIndex, BlockIndex paperIndex)
+        {
+            DxfItem modelLast = LastAddedByHandle(modelIndex);
+            DxfItem paperLast = LastAddedByHandle(paperIndex);
+
+            if (paperLast == null)
+            {
+                return modelLast;
+            }
+
+            if (modelLast == null)
+            {
+                return paperLast;
+            }
+
+            return HandleNumber(paperLast.Handle) >= HandleNumber(modelLast.Handle) ? paperLast : modelLast;
+        }
+
+        /// <summary>
+        /// First live session-added item in <paramref name="index"/> strictly after <c>(threshold, itemIndex)</c> in
+        /// <c>(Handle, ItemsIndex)</c> order, in O(log n). Guarantees strict forward progress even when handles are out of order.
+        /// </summary>
+        private static DxfItem NextAddedAfterByHandle(BlockIndex index, ulong threshold, int itemIndex)
+        {
+            if (index == null || index.FirstAddedIndex < 0)
             {
                 return null;
             }
 
-            List<BlockIndex.HandleEntry> sorted = index.ByHandle;
+            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
             int low = 0;
             int high = sorted.Count;
 
@@ -648,7 +787,7 @@ namespace OpenCAD2D.Lisp
             {
                 DxfItem candidate = sorted[i].Item;
 
-                if (!candidate.IsRemoved && !string.IsNullOrEmpty(candidate.Handle))
+                if (IsLive(candidate))
                 {
                     return candidate;
                 }
@@ -658,17 +797,17 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// First live item in <paramref name="index"/> whose hex handle is above (or at/above when <paramref name="allowEqual"/>)
-        /// <paramref name="threshold"/>, in O(log n).
+        /// First live session-added item in <paramref name="index"/> whose hex handle is above (or at/above when
+        /// <paramref name="allowEqual"/>) <paramref name="threshold"/>, in O(log n).
         /// </summary>
-        private static DxfItem FirstLiveWithHandleFrom(BlockIndex index, ulong threshold, bool allowEqual)
+        private static DxfItem FirstAddedWithHandleFrom(BlockIndex index, ulong threshold, bool allowEqual)
         {
-            if (index.Items.Count == 0)
+            if (index == null || index.FirstAddedIndex < 0)
             {
                 return null;
             }
 
-            List<BlockIndex.HandleEntry> sorted = index.ByHandle;
+            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
             int low = 0;
             int high = sorted.Count;
 
@@ -691,7 +830,7 @@ namespace OpenCAD2D.Lisp
             {
                 DxfItem candidate = sorted[i].Item;
 
-                if (!candidate.IsRemoved && !string.IsNullOrEmpty(candidate.Handle))
+                if (IsLive(candidate))
                 {
                     return candidate;
                 }
@@ -700,7 +839,11 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>The name of the last live entity made in Model space or the active paper space (highest handle, O(1)); nil for none.</summary>
+        /// <summary>
+        /// The name of the last live entity in the <c>entnext</c> walk across Model space and the active paper space
+        /// (session-added entities in ascending handle order after file-loaded entities in active paper then model list
+        /// order, matching AutoCAD 2021); nil for none.
+        /// </summary>
         private static object EntLast(CadCommandSession session)
         {
             CadDocument document = session.Document;
@@ -715,33 +858,10 @@ namespace OpenCAD2D.Lisp
             CadSpace paperSpace = document.ActivePaperSpace();
             BlockIndex paperIndex = paperSpace != null ? IndexOf(paperSpace.Block) : null;
 
-            if (paperIndex == null || paperIndex.Items.Count == 0)
-            {
-                DxfItem modelOnly = LastLive(document.ModelSpace.Block);
-                return modelOnly == null ? null : new LispEntityName(modelOnly.Handle);
-            }
-
-            if (modelIndex.Items.Count == 0)
-            {
-                DxfItem paperOnly = LastLive(paperSpace.Block);
-                return paperOnly == null ? null : new LispEntityName(paperOnly.Handle);
-            }
-
-            DxfItem modelLast = LastLiveByHandle(modelIndex);
-            DxfItem paperLast = LastLiveByHandle(paperIndex);
-
-            if (paperLast == null)
-            {
-                return modelLast == null ? null : new LispEntityName(modelLast.Handle);
-            }
-
-            if (modelLast == null)
-            {
-                return new LispEntityName(paperLast.Handle);
-            }
-
-            DxfItem chosen = HandleNumber(paperLast.Handle) >= HandleNumber(modelLast.Handle) ? paperLast : modelLast;
-            return new LispEntityName(chosen.Handle);
+            DxfItem chosen = LastAddedAcrossSpaces(modelIndex, paperIndex)
+                ?? LastLoaded(modelIndex)
+                ?? LastLoaded(paperIndex);
+            return chosen == null ? null : new LispEntityName(chosen.Handle);
         }
 
         private static object EntNext(LispInterpreter lisp, CadCommandSession session, DrawingState state, object[] a)
@@ -751,11 +871,12 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// The entity after the one named across Model space and the active paper space in ascending <c>(Handle, Space, Index)</c>
-        /// order (AutoCAD 2021, probe-r2b R71-3spaces-Model), never walking non-current layouts; the records that follow a polyline
-        /// or a block reference with attributes (its vertices, its attributes, its end) come first. With no name the first entity of
-        /// the walk. Nil after the last. O(1) within a single non-empty space and O(log n) when merging across Model and the active
-        /// paper space, guaranteed to terminate even when DXF handles are out of order.
+        /// The entity after the one named across Model space and the active paper space in AutoCAD 2021's measured walk
+        /// order — file-loaded entities in each space's own list order (active paper space then Model space), followed by
+        /// session-added entities in ascending <c>(Handle, Space, Index)</c> order, independent of whether the other space
+        /// is empty and never walking non-current layouts; the records that follow a polyline or a block reference with
+        /// attributes (its vertices, its attributes, its end) come first. With no name the first entity of the walk. Nil
+        /// after the last. Guaranteed to visit every live entity once and terminate even when DXF handles are out of order.
         /// </summary>
         private static object EntNext(CadCommandSession session, DrawingState state, LispEntityName after)
         {
@@ -773,34 +894,10 @@ namespace OpenCAD2D.Lisp
                 CadSpace paperSpace = document.ActivePaperSpace();
                 BlockIndex paperIndex = paperSpace != null ? IndexOf(paperSpace.Block) : null;
 
-                if (paperIndex == null || paperIndex.Items.Count == 0)
-                {
-                    DxfItem modelOnly = FirstLive(document.ModelSpace.Block);
-                    return modelOnly == null ? null : new LispEntityName(modelOnly.Handle);
-                }
-
-                if (modelIndex.Items.Count == 0)
-                {
-                    DxfItem paperOnly = FirstLive(paperSpace.Block);
-                    return paperOnly == null ? null : new LispEntityName(paperOnly.Handle);
-                }
-
-                DxfItem modelFirst = FirstLiveByHandle(modelIndex);
-                DxfItem paperFirst = FirstLiveByHandle(paperIndex);
-
-                if (paperFirst == null)
-                {
-                    return modelFirst == null ? null : new LispEntityName(modelFirst.Handle);
-                }
-
-                if (modelFirst == null)
-                {
-                    return new LispEntityName(paperFirst.Handle);
-                }
-
-                DxfItem chosen =
-                    HandleNumber(modelFirst.Handle) <= HandleNumber(paperFirst.Handle) ? modelFirst : paperFirst;
-                return new LispEntityName(chosen.Handle);
+                DxfItem first = FirstLoaded(paperIndex)
+                    ?? FirstLoaded(modelIndex)
+                    ?? FirstAddedAcrossSpaces(modelIndex, paperIndex);
+                return first == null ? null : new LispEntityName(first.Handle);
             }
 
             string handle = state.Resolve(after.Handle, document);
@@ -870,32 +967,40 @@ namespace OpenCAD2D.Lisp
                 CadSpace paperSpace = document.ActivePaperSpace();
                 bool isModel = ReferenceEquals(ownerSpace, document.ModelSpace);
 
-                if (paperSpace != null && (isModel || ReferenceEquals(ownerSpace, paperSpace)))
+                if (isModel || ReferenceEquals(ownerSpace, paperSpace))
                 {
-                    CadSpace otherSpace = isModel ? paperSpace : document.ModelSpace;
-                    BlockIndex otherIndex = IndexOf(otherSpace.Block);
+                    BlockIndex modelIndex = isModel ? index : IndexOf(document.ModelSpace.Block);
+                    BlockIndex paperIndex = isModel ? (paperSpace != null ? IndexOf(paperSpace.Block) : null) : index;
 
-                    if (otherIndex.Items.Count > 0)
+                    if (main.First >= 0)
                     {
-                        ulong currentHandle = HandleNumber(main.Handle);
-                        DxfItem nextOwn = NextLiveAfterByHandle(index, currentHandle, at.Key);
-                        DxfItem nextOther = FirstLiveWithHandleFrom(otherIndex, currentHandle, allowEqual: isModel);
-
-                        if (nextOther == null)
-                        {
-                            return nextOwn == null ? null : new LispEntityName(nextOwn.Handle);
-                        }
-
-                        if (nextOwn == null)
-                        {
-                            return new LispEntityName(nextOther.Handle);
-                        }
-
-                        ulong ownHandle = HandleNumber(nextOwn.Handle);
-                        ulong otherHandle = HandleNumber(nextOther.Handle);
-                        bool pickOwn = isModel ? ownHandle <= otherHandle : ownHandle < otherHandle;
-                        return new LispEntityName((pickOwn ? nextOwn : nextOther).Handle);
+                        DxfItem nextLoaded = isModel
+                            ? NextLoadedAfter(modelIndex, at.Key) ?? FirstAddedAcrossSpaces(modelIndex, paperIndex)
+                            : NextLoadedAfter(paperIndex, at.Key)
+                                ?? FirstLoaded(modelIndex)
+                                ?? FirstAddedAcrossSpaces(modelIndex, paperIndex);
+                        return nextLoaded == null ? null : new LispEntityName(nextLoaded.Handle);
                     }
+
+                    ulong currentHandle = HandleNumber(main.Handle);
+                    DxfItem nextOwn = NextAddedAfterByHandle(index, currentHandle, at.Key);
+                    BlockIndex otherIndex = isModel ? paperIndex : modelIndex;
+                    DxfItem nextOther = FirstAddedWithHandleFrom(otherIndex, currentHandle, allowEqual: isModel);
+
+                    if (nextOther == null)
+                    {
+                        return nextOwn == null ? null : new LispEntityName(nextOwn.Handle);
+                    }
+
+                    if (nextOwn == null)
+                    {
+                        return new LispEntityName(nextOther.Handle);
+                    }
+
+                    ulong ownHandle = HandleNumber(nextOwn.Handle);
+                    ulong otherHandle = HandleNumber(nextOther.Handle);
+                    bool pickOwn = isModel ? ownHandle <= otherHandle : ownHandle < otherHandle;
+                    return new LispEntityName((pickOwn ? nextOwn : nextOther).Handle);
                 }
             }
 

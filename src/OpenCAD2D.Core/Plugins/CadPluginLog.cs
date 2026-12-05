@@ -117,13 +117,23 @@ namespace OpenCAD2D.Plugins
     /// </summary>
     public sealed class CadLoadedPlugin
     {
-        internal CadLoadedPlugin(string name, string path, CadPluginManifest manifest, bool installed, bool trusted)
+        private readonly bool _isFolder;
+
+        internal CadLoadedPlugin(
+            string name,
+            string path,
+            CadPluginManifest manifest,
+            bool installed,
+            bool trusted,
+            bool isFolder = false
+        )
         {
             Name = name;
             Path = path;
             Manifest = manifest;
             IsInstalled = installed;
             IsTrusted = trusted;
+            _isFolder = isFolder;
         }
 
         /// <summary>Gets the name: the manifest's, or the .dll's without its extension.</summary>
@@ -153,18 +163,44 @@ namespace OpenCAD2D.Plugins
         /// <summary>Gets whether it is loaded.</summary>
         public bool IsLoaded => Plugin != null;
 
-        /// <summary>Gets the full path of the icon its manifest names, beside its manifest; null where it names none.</summary>
+        /// <summary>Gets the full path of the icon its manifest names, beside its manifest; null where it names none or the path is not inside the plugin folder.</summary>
         public string IconPath
         {
             get
             {
-                if (Manifest?.Icon == null)
+                string icon = Manifest?.Icon;
+
+                if (string.IsNullOrWhiteSpace(icon) || icon.IndexOf(':') >= 0)
                 {
                     return null;
                 }
 
-                string folder = Directory.Exists(Path) ? Path : System.IO.Path.GetDirectoryName(Path);
-                return System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, Manifest.Icon));
+                string folder = _isFolder ? Path : System.IO.Path.GetDirectoryName(Path);
+
+                if (string.IsNullOrEmpty(folder))
+                {
+                    return null;
+                }
+
+                try
+                {
+                    if (System.IO.Path.IsPathRooted(icon))
+                    {
+                        return null;
+                    }
+
+                    string baseFolder = System.IO.Path.GetFullPath(folder);
+                    string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(baseFolder, icon));
+                    return CadPluginManager.IsIn(full, baseFolder) ? full : null;
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is NotSupportedException
+                        || exception is PathTooLongException
+                    )
+                {
+                    return null;
+                }
             }
         }
 

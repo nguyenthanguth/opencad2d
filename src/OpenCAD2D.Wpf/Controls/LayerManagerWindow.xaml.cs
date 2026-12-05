@@ -144,9 +144,16 @@ namespace OpenCAD2D.Wpf
         /// <param name="model">The new drawing's view model.</param>
         internal void SetModel(LayerManagerViewModel model)
         {
-            Model = model ?? throw new ArgumentNullException(nameof(model));
-            DataContext = model;
-            Panel.WireDialogs(model);
+            LayerManagerViewModel next = model ?? throw new ArgumentNullException(nameof(model));
+
+            if (!ReferenceEquals(Model, next))
+            {
+                Panel.UnwireDialogs(Model);
+            }
+
+            Model = next;
+            DataContext = next;
+            Panel.WireDialogs(next);
         }
 
         /// <summary>Closes the floating window without notifying <see cref="UserClosed"/> or disposing <see cref="Model"/>.</summary>
@@ -334,6 +341,8 @@ namespace OpenCAD2D.Wpf
                 _hwndSource.RemoveHook(WndProc);
                 _hwndSource = null;
             }
+
+            Panel.UnwireDialogs(Model);
 
             if (!_ownedByWorkspace)
             {

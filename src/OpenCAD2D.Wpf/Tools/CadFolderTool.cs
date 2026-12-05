@@ -106,6 +106,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets how many runs of the tool's commands ended any way but well: with an error, cancelled, or never begun.</summary>
         internal int RunsNotCompleted { get; private set; }
 
+        /// <summary>Optional test hook run inside <see cref="Make"/> while holding <c>_startLock</c>, before starting the process.</summary>
+        internal Action OnMakeStarting { get; set; }
+
         /// <summary>The state of one process of the tool.</summary>
         private sealed class Live
         {
@@ -209,8 +212,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _python = environment.Python;
-            _quietRefused = false;
+            lock (_startLock)
+            {
+                _python = environment.Python;
+                _quietRefused = false;
+            }
 
             // A change of the tool's packages that failed leaves it on the venv it had: the lines say so, on the command line and in the log.
             if (environment.Failure != null)
@@ -252,25 +258,33 @@ namespace OpenCAD2D.Wpf
         /// <summary>The venv is about to be replaced: the tool's process, which holds its files, is ended; the next command starts another.</summary>
         private void StopForSwap()
         {
-            Live live = _live;
+            Live live;
 
-            if (live != null)
+            lock (_startLock)
             {
+                live = _live;
                 _live = null;
-                live.Process.Kill();
             }
+
+            live?.Process.Kill();
         }
 
         private Live Start()
         {
             lock (_startLock)
             {
+                if (_unloaded)
+                {
+                    throw new InvalidOperationException("The tool " + Name + " is unloaded.");
+                }
+
                 return _live ?? Make();
             }
         }
 
         private Live Make()
         {
+            OnMakeStarting?.Invoke();
             var live = new Live();
             var environment = new Dictionary<string, string>
             {
@@ -359,6 +373,8 @@ namespace OpenCAD2D.Wpf
             {
                 try
                 {
+                    string python = null;
+
                     if (_prepare != null)
                     {
                         // No run is waiting to be asked anything, and no process runs that the venv could be swapped under.
@@ -374,13 +390,18 @@ namespace OpenCAD2D.Wpf
                             return;
                         }
 
-                        _python = environment.Python;
+                        python = environment.Python;
                     }
 
                     lock (_startLock)
                     {
                         if (!_unloaded && _live == null)
                         {
+                            if (python != null)
+                            {
+                                _python = python;
+                            }
+
                             Make();
                         }
                     }
@@ -469,8 +490,24 @@ namespace OpenCAD2D.Wpf
         /// <summary>Ends the process: the next command of the tool starts another.</summary>
         private void Stop(Live live, CadCommandSession session, string line)
         {
-            _live = null;
+            bool removeFromHost;
+
+            lock (_startLock)
+            {
+                if (_live == live)
+                {
+                    _live = null;
+                }
+
+                removeFromHost = _unloaded && _live == null;
+            }
+
             live.Process.Kill();
+
+            if (removeFromHost)
+            {
+                _host.Remove(this);
+            }
 
             if (session != null)
             {
@@ -495,15 +532,27 @@ namespace OpenCAD2D.Wpf
 
             _host.Dispatcher.Invoke(() =>
             {
-                if (_live == live)
+                bool removeFromHost;
+
+                lock (_startLock)
                 {
-                    _live = null;
+                    if (_live == live)
+                    {
+                        _live = null;
+                    }
+
+                    removeFromHost = _unloaded && _live == null;
                 }
 
                 // An unloaded tool kept its token for the unloaders; they have run, or the process was ended.
                 if (_unloaded)
                 {
                     _host.Server.RevokeToken(_token);
+                }
+
+                if (removeFromHost)
+                {
+                    _host.Remove(this);
                 }
 
                 Snaps.Clear();
@@ -654,14 +703,20 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void Unload()
         {
-            if (_unloaded)
+            Live live;
+
+            lock (_startLock)
             {
-                return;
+                if (_unloaded)
+                {
+                    return;
+                }
+
+                _unloaded = true;
+                live = _live;
             }
 
-            _unloaded = true;
             Snaps.Close();
-            Live live = _live;
 
             if (live == null || live.Runs.Count > 0)
             {
@@ -673,6 +728,10 @@ namespace OpenCAD2D.Wpf
                 live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "unload")));
                 Watch(live, 0, () => Stop(live, null, "The tool " + Name + " did not leave within 5 s and was ended."));
             }
+            else
+            {
+                _host.Remove(this);
+            }
         }
 
         /// <summary>
@@ -682,17 +741,28 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal CadToolProcess Leave()
         {
-            Live live = _live;
+            Live live;
+            bool sendUnload = false;
 
-            // The watch of a cancelled run is kept until the process says the run ended; the one of an unload is run 0.
-            if (live == null || live.Runs.Count > 0 || live.Process.WasKilled || _watches.Keys.Any(run => run != 0))
+            lock (_startLock)
             {
-                return null;
+                live = _live;
+
+                // The watch of a cancelled run is kept until the process says the run ended; the one of an unload is run 0.
+                if (live == null || live.Runs.Count > 0 || live.Process.WasKilled || _watches.Keys.Any(run => run != 0))
+                {
+                    return null;
+                }
+
+                if (!_unloaded)
+                {
+                    _unloaded = true;
+                    sendUnload = true;
+                }
             }
 
-            if (!_unloaded)
+            if (sendUnload)
             {
-                _unloaded = true;
                 Snaps.Close();
                 live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "unload")));
             }
@@ -703,7 +773,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>Ends the process at once and takes the token back: the app is closing.</summary>
         internal void Stop()
         {
-            _unloaded = true;
+            Live live;
+
+            lock (_startLock)
+            {
+                _unloaded = true;
+                live = _live;
+                _live = null;
+            }
+
             Snaps.Close();
             _host.Server.RevokeToken(_token);
 
@@ -713,8 +791,8 @@ namespace OpenCAD2D.Wpf
             }
 
             _watches.Clear();
-            _live?.Process.Kill();
-            _live = null;
+            live?.Process.Kill();
+            _host.Remove(this);
         }
     }
 }

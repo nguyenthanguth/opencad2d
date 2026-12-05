@@ -264,6 +264,11 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        internal void Remove(CadFolderTool tool)
+        {
+            _tools.Remove(tool);
+        }
+
         internal void Say(string line)
         {
             Action<string> log = Log;
@@ -299,7 +304,7 @@ namespace OpenCAD2D.Wpf
                 process.WaitForEnd(StopAfter - waited.Elapsed);
             }
 
-            foreach (CadFolderTool tool in _tools)
+            foreach (CadFolderTool tool in _tools.ToList())
             {
                 tool.Stop();
             }
