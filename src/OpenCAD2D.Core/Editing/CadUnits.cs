@@ -49,16 +49,34 @@ namespace OpenCAD2D
                         + "\"";
                     break;
                 case 4:
+                {
                     long denominator = 1L << places;
-                    long sixteenths = (long)Math.Round(size * denominator, MidpointRounding.AwayFromZero);
+                    double scaled = Math.Round(size * denominator, MidpointRounding.AwayFromZero);
+
+                    if (!(scaled < 9.0E18))
+                    {
+                        goto case 1;
+                    }
+
+                    long sixteenths = (long)scaled;
                     long feet4 = sixteenths / (12L * denominator);
                     long rest = sixteenths - feet4 * 12L * denominator;
                     text = Whole(feet4) + "'-" + Fraction(rest, denominator, true) + "\"";
                     break;
+                }
                 case 5:
+                {
                     long parts = 1L << places;
-                    text = Fraction((long)Math.Round(size * parts, MidpointRounding.AwayFromZero), parts, false);
+                    double scaled = Math.Round(size * parts, MidpointRounding.AwayFromZero);
+
+                    if (!(scaled < 9.0E18))
+                    {
+                        goto case 1;
+                    }
+
+                    text = Fraction((long)scaled, parts, false);
                     break;
+                }
                 default:
                     text = size.ToString("F" + Whole(places), CultureInfo.InvariantCulture);
                     break;
@@ -87,26 +105,41 @@ namespace OpenCAD2D
                 case 3:
                     return radians.ToString("F" + Whole(places), CultureInfo.InvariantCulture) + "r";
                 case 4:
+                {
                     double turned = degrees % 360.0;
                     turned = turned < 0.0 ? turned + 360.0 : turned;
+                    int decimals = places > 4 ? places - 4 : 0;
                     double unit =
                         places == 0 ? 1.0
                         : places <= 2 ? 1.0 / 60.0
-                        : 1.0 / 3600.0;
-                    turned = Math.Round(turned / unit) * unit % 360.0;
+                        : 1.0 / (3600.0 * Math.Pow(10.0, decimals));
+                    turned = Math.Round(turned / unit, MidpointRounding.AwayFromZero) * unit % 360.0;
 
-                    if (turned == 0.0 || turned == 90.0 || turned == 180.0 || turned == 270.0)
+                    if (Math.Abs(turned) < 0.5 * unit || Math.Abs(turned - 360.0) < 0.5 * unit)
                     {
-                        return turned == 0.0 ? "E"
-                            : turned == 90.0 ? "N"
-                            : turned == 180.0 ? "W"
-                            : "S";
+                        return "E";
+                    }
+
+                    if (Math.Abs(turned - 90.0) < 0.5 * unit)
+                    {
+                        return "N";
+                    }
+
+                    if (Math.Abs(turned - 180.0) < 0.5 * unit)
+                    {
+                        return "W";
+                    }
+
+                    if (Math.Abs(turned - 270.0) < 0.5 * unit)
+                    {
+                        return "S";
                     }
 
                     string ns = turned < 180.0 ? "N" : "S";
                     string ew = turned < 90.0 || turned > 270.0 ? "E" : "W";
                     double bearing = ns == "N" ? Math.Abs(90.0 - turned) : Math.Abs(270.0 - turned);
                     return ns + " " + Sexagesimal(bearing, places) + " " + ew;
+                }
                 default:
                     return degrees.ToString("F" + Whole(places), CultureInfo.InvariantCulture);
             }
@@ -139,7 +172,7 @@ namespace OpenCAD2D
             {
                 Match feet = Regex.Match(
                     typed,
-                    "^(?<sign>-?)(?:(?<feet>\\d+(?:\\.\\d*)?)')?-?(?:(?<inches>[0-9./ -]+)\"?)?$"
+                    "^(?<sign>-?)(?:(?<feet>(?:\\d+(?:\\.\\d*)?|\\.\\d+))'-?)?(?:(?<inches>[0-9./ -]+)\"?)?$"
                 );
 
                 if (feet.Success && (feet.Groups["feet"].Success || typed.EndsWith("\"", StringComparison.Ordinal)))
@@ -168,9 +201,12 @@ namespace OpenCAD2D
                 }
             }
 
-            if ((lunits == 4 || lunits == 5) && TryFraction(typed.TrimStart('-'), out double fraction))
+            bool negative = typed.StartsWith("-", StringComparison.Ordinal);
+            string body = negative ? typed.Substring(1) : typed;
+
+            if ((lunits == 4 || lunits == 5) && TryFraction(body, out double fraction))
             {
-                value = typed.StartsWith("-", StringComparison.Ordinal) ? -fraction : fraction;
+                value = negative ? -fraction : fraction;
                 return true;
             }
 
@@ -197,9 +233,16 @@ namespace OpenCAD2D
             )
             {
                 radians =
-                    aunits == 2 ? number * Math.PI / 200.0
+                    aunits == 2 ? number * (Math.PI / 200.0)
                     : aunits == 3 ? number
-                    : number * Math.PI / 180.0;
+                    : number * (Math.PI / 180.0);
+
+                if (double.IsNaN(radians) || double.IsInfinity(radians))
+                {
+                    radians = 0.0;
+                    return false;
+                }
+
                 return true;
             }
 
@@ -219,18 +262,30 @@ namespace OpenCAD2D
                 && !double.IsInfinity(number)
             )
             {
-                radians = char.ToLowerInvariant(typed[typed.Length - 1]) == 'g' ? number * Math.PI / 200.0 : number;
+                radians = char.ToLowerInvariant(typed[typed.Length - 1]) == 'g' ? number * (Math.PI / 200.0) : number;
+
+                if (double.IsNaN(radians) || double.IsInfinity(radians))
+                {
+                    radians = 0.0;
+                    return false;
+                }
+
                 return true;
             }
 
             Match bearing = Regex.Match(typed, "^(?<ns>[NnSs])\\s*(?<angle>[^EeWw]*?)\\s*(?<ew>[EeWw])$");
 
-            if (bearing.Success && TryDegrees(bearing.Groups["angle"].Value, out double off))
+            if (
+                bearing.Success
+                && TryDegrees(bearing.Groups["angle"].Value, out double off)
+                && off >= -90.0
+                && off <= 90.0
+            )
             {
                 bool north = char.ToUpperInvariant(bearing.Groups["ns"].Value[0]) == 'N';
                 bool east = char.ToUpperInvariant(bearing.Groups["ew"].Value[0]) == 'E';
                 double degrees = north ? (east ? 90.0 - off : 90.0 + off) : (east ? 270.0 + off : 270.0 - off);
-                radians = degrees * Math.PI / 180.0;
+                radians = degrees * (Math.PI / 180.0);
                 return true;
             }
 
@@ -242,7 +297,14 @@ namespace OpenCAD2D
 
             if (TryDegrees(typed, out double read))
             {
-                radians = read * Math.PI / 180.0;
+                radians = read * (Math.PI / 180.0);
+
+                if (double.IsNaN(radians) || double.IsInfinity(radians))
+                {
+                    radians = 0.0;
+                    return false;
+                }
+
                 return true;
             }
 
@@ -332,7 +394,7 @@ namespace OpenCAD2D
             degrees = 0.0;
             Match dms = Regex.Match(
                 (text ?? string.Empty).Trim(),
-                "^(?<sign>-?)(?<d>\\d+(?:\\.\\d*)?)(?:[dD°](?:(?<m>\\d+(?:\\.\\d*)?)')?(?:(?<s>\\d+(?:\\.\\d*)?)\")?)?$"
+                "^(?<sign>-?)(?<d>(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?:[dD°](?:(?<m>(?:\\d+(?:\\.\\d*)?|\\.\\d+))')?(?:(?<s>(?:\\d+(?:\\.\\d*)?|\\.\\d+))\")?)?$"
             );
 
             if (!dms.Success)
@@ -361,7 +423,7 @@ namespace OpenCAD2D
             value = 0.0;
             Match fraction = Regex.Match(
                 text,
-                "^(?:(?<whole>\\d+(?:\\.\\d*)?)(?:[ -]+|$))?(?:(?<top>\\d+)/(?<bottom>\\d+))?$"
+                "^(?:(?<whole>(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?:[ -]+(?=\\d+/\\d+)|$))?(?:(?<top>\\d+)/(?<bottom>\\d+))?$"
             );
 
             if (!fraction.Success || (!fraction.Groups["whole"].Success && !fraction.Groups["top"].Success))

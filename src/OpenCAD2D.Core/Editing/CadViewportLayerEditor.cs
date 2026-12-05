@@ -135,7 +135,7 @@ namespace OpenCAD2D
 
             foreach (string handle in viewports)
             {
-                if (!(document.FindEntity(handle) is DxfViewport viewport) || viewport.IsErased)
+                if (!(document.FindEntity(handle) is DxfViewport viewport) || viewport.IsErased || viewport.Number == 1)
                 {
                     return CadEditResult.Refuse("The drawing has no viewport " + handle + ".");
                 }
@@ -376,6 +376,11 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadEditResult SetLinetype(CadDocument document, string viewport, string layer, string linetype)
         {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
             string wanted = (linetype ?? string.Empty).Trim();
 
             if (
@@ -389,7 +394,7 @@ namespace OpenCAD2D
                 );
             }
 
-            if (document != null && !document.Database.LinetypeTable.Has(wanted))
+            if (!document.Database.LinetypeTable.Has(wanted))
             {
                 return CadEditResult.Refuse(
                     "The drawing has no linetype \"" + wanted + "\": load it into the drawing first."
@@ -421,6 +426,11 @@ namespace OpenCAD2D
             DxfLineWeight lineWeight
         )
         {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
             if (
                 lineWeight == DxfLineWeight.ByLayer
                 || lineWeight == DxfLineWeight.ByBlock
@@ -463,7 +473,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
-            if (!transparency.IsByAlpha)
+            if (!transparency.IsByAlpha || CadLayerEditor.TransparencyPercent(transparency) > 90)
             {
                 return CadEditResult.Refuse("A layer's transparency in a viewport is from 0 to 90 per cent.");
             }
@@ -496,7 +506,12 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadEditResult SetPlotStyle(CadDocument document, string viewport, string layer, string plotStyle)
         {
-            if (document != null && document.Database.PlotStyleMode)
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (document.Database.PlotStyleMode)
             {
                 return CadEditResult.Refuse(
                     "The drawing plots by colour (a CTB table): a layer takes no plot style of its own."
@@ -504,9 +519,9 @@ namespace OpenCAD2D
             }
 
             string wanted = (plotStyle ?? string.Empty).Trim();
-            DxfDBDictionary names = document?.Database.PlotStyleNameDictionary;
+            DxfDBDictionary names = document.Database.PlotStyleNameDictionary;
 
-            if (document != null && (names == null || !names.Contains(wanted)))
+            if (names == null || !names.Contains(wanted))
             {
                 return CadEditResult.Refuse("The drawing has no plot style \"" + wanted + "\".");
             }
@@ -531,7 +546,18 @@ namespace OpenCAD2D
         /// <param name="viewport">The handle of the viewport; null for every viewport.</param>
         /// <returns>What came of it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document or the names are null.</exception>
-        public static CadEditResult RemoveOverrides(CadDocument document, IEnumerable<string> layers, string viewport)
+        public static CadEditResult RemoveOverrides(
+            CadDocument document,
+            IEnumerable<string> layers,
+            string viewport
+        ) => RemoveOverrides(document, layers, viewport, "LAYER");
+
+        private static CadEditResult RemoveOverrides(
+            CadDocument document,
+            IEnumerable<string> layers,
+            string viewport,
+            string stepName
+        )
         {
             List<string> names = Layers(document, layers, out CadEditResult refused);
 
@@ -542,7 +568,14 @@ namespace OpenCAD2D
 
             DxfViewport only = null;
 
-            if (viewport != null && !((only = document.FindEntity(viewport) as DxfViewport) != null))
+            if (
+                viewport != null
+                && (
+                    !((only = document.FindEntity(viewport) as DxfViewport) != null)
+                    || only.IsErased
+                    || only.Number == 1
+                )
+            )
             {
                 return CadEditResult.Refuse("The drawing has no viewport " + viewport + ".");
             }
@@ -572,7 +605,7 @@ namespace OpenCAD2D
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
-            return document.ApplyEdit("LAYER", records, s =>
+            return document.ApplyEdit(stepName ?? "LAYER", records, s =>
             {
                 foreach (string layer in names)
                 {
@@ -611,7 +644,7 @@ namespace OpenCAD2D
         {
             if (string.Equals(property, "All", StringComparison.OrdinalIgnoreCase))
             {
-                return RemoveOverrides(document, layers, viewport);
+                return RemoveOverrides(document, layers, viewport, name ?? "VPLAYER");
             }
 
             List<string> names = Layers(document, layers, out CadEditResult refused);
@@ -666,17 +699,17 @@ namespace OpenCAD2D
 
         private static bool HasPropertyOverride(DxfLayerViewportProperties properties, string property)
         {
-            switch (property)
+            switch (property?.ToUpperInvariant())
             {
-                case "Color":
+                case "COLOR":
                     return properties.IsColorOverridden;
-                case "Ltype":
+                case "LTYPE":
                     return properties.IsLinetypeOverridden;
-                case "LWeight":
+                case "LWEIGHT":
                     return properties.IsLineWeightOverridden;
-                case "TRansparency":
+                case "TRANSPARENCY":
                     return properties.IsTransparencyOverridden;
-                case "PStyle":
+                case "PSTYLE":
                     return properties.IsPlotStyleOverridden;
                 default:
                     return false;
@@ -685,21 +718,21 @@ namespace OpenCAD2D
 
         private static void ClearPropertyOverride(DxfLayerViewportProperties properties, string property)
         {
-            switch (property)
+            switch (property?.ToUpperInvariant())
             {
-                case "Color":
+                case "COLOR":
                     properties.RemoveColorOverride();
                     break;
-                case "Ltype":
+                case "LTYPE":
                     properties.RemoveLinetypeOverride();
                     break;
-                case "LWeight":
+                case "LWEIGHT":
                     properties.RemoveLineWeightOverride();
                     break;
-                case "TRansparency":
+                case "TRANSPARENCY":
                     properties.RemoveTransparencyOverride();
                     break;
-                case "PStyle":
+                case "PSTYLE":
                     properties.RemovePlotStyleOverride();
                     break;
             }

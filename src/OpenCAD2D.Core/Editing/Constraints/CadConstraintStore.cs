@@ -33,11 +33,13 @@ namespace OpenCAD2D
         /// <param name="database">The drawing.</param>
         /// <param name="space">The block of the space.</param>
         /// <param name="entityOf">The object of a handle; null where there is none.</param>
+        /// <param name="allowUnsupported">True while following an edit so objects that became unsupported can have their constraints dropped instead of refusing the space.</param>
         /// <returns>The set; empty, with no network, where the space holds none.</returns>
         internal static CadConstraintSet Read(
             DxfDatabase database,
             DxfBlockTableRecord space,
-            Func<string, DxfEntity> entityOf
+            Func<string, DxfEntity> entityOf,
+            bool allowUnsupported = false
         )
         {
             var set = new CadConstraintSet();
@@ -90,7 +92,7 @@ namespace OpenCAD2D
 
             foreach (DxfItem group in groups)
             {
-                ReadGroup(file, group, set, byHandle, entityOf);
+                ReadGroup(file, group, set, byHandle, entityOf, allowUnsupported);
             }
 
             var measured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -178,7 +180,8 @@ namespace OpenCAD2D
             DxfItem group,
             CadConstraintSet set,
             Dictionary<string, CadParameter> variables,
-            Func<string, DxfEntity> entityOf
+            Func<string, DxfEntity> entityOf,
+            bool allowUnsupported
         )
         {
             List<DxfTypedValue> head = DxfDynamicProperties.Section(group.Groups, "AcDbAssocAction");
@@ -258,7 +261,7 @@ namespace OpenCAD2D
             // Geometry first: the objects, then their implicit points.
             foreach (Raw node in nodes)
             {
-                if (!ReadGeometry(file, node, set, entityOf))
+                if (!ReadGeometry(file, node, set, entityOf, allowUnsupported))
                 {
                     return;
                 }
@@ -338,7 +341,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>Reads a node of an object: which object (and segment) it is on and the numbers it holds, where it is one the presenter works out.</summary>
-        private static bool ReadGeometry(DxfFile file, Raw node, CadConstraintSet set, Func<string, DxfEntity> entityOf)
+        private static bool ReadGeometry(
+            DxfFile file,
+            Raw node,
+            CadConstraintSet set,
+            Func<string, DxfEntity> entityOf,
+            bool allowUnsupported
+        )
         {
             if (!node.Class.StartsWith("AcConstrained", StringComparison.Ordinal))
             {
@@ -384,6 +393,12 @@ namespace OpenCAD2D
 
             if (shape == null)
             {
+                if (allowUnsupported)
+                {
+                    node.Ref = new CadRef(handle, -1, CadPart.Whole);
+                    return true;
+                }
+
                 Refuse(set, "an object it does not work out");
                 return false;
             }
@@ -422,6 +437,12 @@ namespace OpenCAD2D
 
                 if (segment < 0)
                 {
+                    if (allowUnsupported)
+                    {
+                        node.Ref = new CadRef(handle, -1, CadPart.Whole);
+                        return true;
+                    }
+
                     Refuse(set, "a polyline edge it cannot find");
                     return false;
                 }

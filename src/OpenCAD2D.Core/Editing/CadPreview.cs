@@ -120,14 +120,15 @@ namespace OpenCAD2D
                 return NoItems;
             }
 
-            IEnumerable<DxfEntity> made;
+            IReadOnlyList<DxfEntity> loose;
             bool quiet = _session.Quiet;
 
             try
             {
                 // What the command's code would say of the point, as "Radius is too large.", is not written for a preview.
                 _session.Quiet = true;
-                made = _make(Answer(cursor));
+                IEnumerable<DxfEntity> made = _make(Answer(cursor));
+                loose = made == null ? null : made as IReadOnlyList<DxfEntity> ?? new List<DxfEntity>(made);
             }
             catch (Exception)
             {
@@ -139,7 +140,7 @@ namespace OpenCAD2D
                 _session.Quiet = quiet;
             }
 
-            if (made == null)
+            if (loose == null || loose.Count == 0)
             {
                 return NoItems;
             }
@@ -154,8 +155,6 @@ namespace OpenCAD2D
             }
 
             // A viewport shows model space through its frame: the model as the drawing has it, whatever the preview edits.
-            IReadOnlyList<DxfEntity> loose = made as IReadOnlyList<DxfEntity> ?? new List<DxfEntity>(made);
-
             if (loose.Any(e => e is DxfViewport))
             {
                 _builder.UseModel(document.GetDisplay(document.ModelSpace));

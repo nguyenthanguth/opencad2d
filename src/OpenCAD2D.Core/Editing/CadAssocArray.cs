@@ -163,7 +163,23 @@ namespace OpenCAD2D
             );
 
         /// <summary>Gets the number of items the parameters make: columns, items round the centre or along the path, by rows by levels; a Measure path array counts the items its path holds.</summary>
-        internal long TotalItems => AcrossItems * Math.Max(1, Rows) * Math.Max(1, Levels);
+        internal long TotalItems
+        {
+            get
+            {
+                long a = AcrossItems;
+                long r = Math.Max(1, Rows);
+                long l = Math.Max(1, Levels);
+
+                if (a > long.MaxValue / r)
+                {
+                    return long.MaxValue;
+                }
+
+                long ar = a * r;
+                return ar > long.MaxValue / l ? long.MaxValue : ar * l;
+            }
+        }
 
         /// <summary>Gets the radius of a polar array: the distance from its centre to its base point.</summary>
         internal double Radius => Math.Sqrt(Dx * Dx + Dy * Dy);

@@ -149,7 +149,9 @@ namespace OpenCAD2D
 
             foreach (string handle in _preSelected)
             {
-                if (only(Document.FindEntity(handle)))
+                DxfEntity entity = Document.FindEntity(handle);
+
+                if (entity != null && only(entity))
                 {
                     handles.Add(handle);
                 }
@@ -166,7 +168,9 @@ namespace OpenCAD2D
 
                 foreach (string handle in Input.Handles ?? Array.Empty<string>())
                 {
-                    if (only(Document.FindEntity(handle)))
+                    DxfEntity entity = Document.FindEntity(handle);
+
+                    if (entity != null && only(entity))
                     {
                         handles.Add(handle);
                     }

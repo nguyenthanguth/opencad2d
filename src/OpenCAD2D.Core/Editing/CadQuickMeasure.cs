@@ -139,8 +139,9 @@ namespace OpenCAD2D
                     }
 
                     GeoVector2 along = (dimension.End - dimension.Start) * 0.5;
+                    var read = new GeoVector2(Math.Cos(rotation), Math.Sin(rotation));
                     var over = new GeoVector2(-Math.Sin(rotation), Math.Cos(rotation));
-                    at = dimension.Start + along - along.Normalize() * (0.5 * height * dimension.Text.Length * 0.6);
+                    at = dimension.Start + along - read * (0.5 * height * dimension.Text.Length * 0.6);
                     at = at + over * (0.4 * height);
                 }
 
@@ -199,14 +200,23 @@ namespace OpenCAD2D
             {
                 DxfEntity other = document.FindEntity(handle);
 
-                if (other == null || ReferenceEquals(other, hovered) || ++seen > MostObjects)
+                if (other == null || ++seen > MostObjects)
                 {
                     continue;
                 }
 
+                bool sameEntity = ReferenceEquals(other, hovered);
+
                 foreach (Side candidate in Sides(other))
                 {
-                    if (candidate.Length < 1E-12)
+                    if (
+                        candidate.Length < 1E-12
+                        || (
+                            sameEntity
+                            && (candidate.A - side.A).Length <= 1E-12
+                            && (candidate.B - side.B).Length <= 1E-12
+                        )
+                    )
                     {
                         continue;
                     }
@@ -323,7 +333,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in space.Block)
             {
-                if (entity.IsErased || ++seen > MostObjects)
+                if (entity.IsErased || !CadDocument.IsDrawn(document.Database, entity, null) || ++seen > MostObjects)
                 {
                     continue;
                 }
@@ -396,22 +406,31 @@ namespace OpenCAD2D
             }
 
             reading.Report.Insert(0, "Area = " + Number(bestArea));
-            reading.Dimensions.Add(
-                new Dimension
-                {
-                    Start = new GeoPoint2(left, cursor.Y),
-                    End = new GeoPoint2(right, cursor.Y),
-                    Text = Number(right - left),
-                }
-            );
-            reading.Dimensions.Add(
-                new Dimension
-                {
-                    Start = new GeoPoint2(cursor.X, below),
-                    End = new GeoPoint2(cursor.X, above),
-                    Text = Number(above - below),
-                }
-            );
+
+            if (!double.IsInfinity(left) && !double.IsInfinity(right))
+            {
+                reading.Dimensions.Add(
+                    new Dimension
+                    {
+                        Start = new GeoPoint2(left, cursor.Y),
+                        End = new GeoPoint2(right, cursor.Y),
+                        Text = Number(right - left),
+                    }
+                );
+            }
+
+            if (!double.IsInfinity(below) && !double.IsInfinity(above))
+            {
+                reading.Dimensions.Add(
+                    new Dimension
+                    {
+                        Start = new GeoPoint2(cursor.X, below),
+                        End = new GeoPoint2(cursor.X, above),
+                        Text = Number(above - below),
+                    }
+                );
+            }
+
             reading.Dimensions.Add(
                 new Dimension
                 {
@@ -529,6 +548,11 @@ namespace OpenCAD2D
 
             foreach (Side side in Sides(entity))
             {
+                if (side.Length < 1E-12)
+                {
+                    continue;
+                }
+
                 double distance = DistanceTo(side, cursor);
 
                 if (distance < nearest)

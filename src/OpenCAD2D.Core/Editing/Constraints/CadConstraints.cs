@@ -78,7 +78,7 @@ namespace OpenCAD2D
                 Space = space,
                 Kept = kept,
             };
-            work.Set = CadConstraintStore.Read(document.Database, space.Block, work.Entity);
+            work.Set = CadConstraintStore.Read(document.Database, space.Block, work.Entity, kept);
 
             foreach (string handle in work.Set.Handles())
             {
@@ -567,11 +567,24 @@ namespace OpenCAD2D
             for (int i = work.Set.Dimensional.Count - 1; i >= 0; i--)
             {
                 CadDimConstraint constraint = work.Set.Dimensional[i];
+                bool isDimension = string.Equals(
+                    constraint.DimensionHandle,
+                    handle,
+                    StringComparison.OrdinalIgnoreCase
+                );
 
-                if (constraint.Refs.Exists(r => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase)))
+                if (
+                    isDimension
+                    || constraint.Refs.Exists(r => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                )
                 {
                     work.Set.Dimensional.RemoveAt(i);
-                    EraseDimension(work, constraint, followed);
+
+                    if (!isDimension)
+                    {
+                        EraseDimension(work, constraint, followed);
+                    }
+
                     DropParameter(work, constraint.Name);
                     any = true;
                 }
@@ -604,6 +617,19 @@ namespace OpenCAD2D
             if (work.Set.Dimensional.Exists(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase)))
             {
                 return;
+            }
+
+            foreach (CadParameter other in work.Set.Parameters)
+            {
+                if (
+                    !ReferenceEquals(other, parameter)
+                    && CadConstraintExpression
+                        .NamesIn(other.Expression)
+                        .Exists(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase))
+                )
+                {
+                    return;
+                }
             }
 
             work.Set.Parameters.Remove(parameter);

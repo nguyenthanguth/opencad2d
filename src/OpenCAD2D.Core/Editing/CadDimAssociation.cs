@@ -526,7 +526,7 @@ namespace OpenCAD2D
                     piece.A = a;
                     piece.B = b;
 
-                    if (bulge == 0.0 || (b - a).Length <= 0.0)
+                    if (Math.Abs(bulge) <= 1E-12 || (b - a).Length <= 1E-12)
                     {
                         return true;
                     }
@@ -1424,7 +1424,8 @@ namespace OpenCAD2D
                     DxfEntity other = null;
 
                     if (
-                        !copies.TryGetValue(reference.ObjectHandle, out DxfEntity to)
+                        reference.ObjectHandle == null
+                        || !copies.TryGetValue(reference.ObjectHandle, out DxfEntity to)
                         || (
                             reference.IntersectionObjectHandle != null
                             && !copies.TryGetValue(reference.IntersectionObjectHandle, out other)
@@ -1501,11 +1502,17 @@ namespace OpenCAD2D
                     || edited.Contains(reference.ObjectHandle)
                     || (
                         reference.IntersectionObjectHandle != null
-                        && edited.Contains(reference.IntersectionObjectHandle)
+                        && (
+                            document.FindEntity(reference.IntersectionObjectHandle) == null
+                            || edited.Contains(reference.IntersectionObjectHandle)
+                        )
                     )
                     || (
                         reference.LastPointReference?.ObjectHandle != null
-                        && edited.Contains(reference.LastPointReference.ObjectHandle)
+                        && (
+                            document.FindEntity(reference.LastPointReference.ObjectHandle) == null
+                            || edited.Contains(reference.LastPointReference.ObjectHandle)
+                        )
                     );
             }
 
@@ -1524,9 +1531,17 @@ namespace OpenCAD2D
                         ? null
                         : document.FindEntity(reference.ViewportHandle) as DxfViewport;
 
-                // The viewport erased unties the point, as the object erased does.
+                // The viewport, second intersection object, or last-point object erased unties the point, as the object erased does.
                 if (
                     entity == null
+                    || (
+                        reference.IntersectionObjectHandle != null
+                        && document.FindEntity(reference.IntersectionObjectHandle) == null
+                    )
+                    || (
+                        reference.LastPointReference?.ObjectHandle != null
+                        && document.FindEntity(reference.LastPointReference.ObjectHandle) == null
+                    )
                     || (reference.ViewportHandle != null && viewport == null)
                     || (objectsEdited && Lost(reference, entity))
                 )

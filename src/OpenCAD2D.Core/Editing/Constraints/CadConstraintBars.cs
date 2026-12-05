@@ -115,7 +115,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>Forgets the objects constraints were just made on: the bars of those not selected go.</summary>
-        public void EndCommand() => _fresh.Clear();
+        public void EndCommand()
+        {
+            if (_fresh.Count > 0)
+            {
+                _fresh.Clear();
+                Changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
 
         /// <summary>Shows the bars of objects, selected or not, as CONSTRAINTBAR's Show.</summary>
         /// <param name="handles">The objects.</param>
@@ -175,12 +182,7 @@ namespace OpenCAD2D
         {
             var bars = new List<CadConstraintBar>();
 
-            if (
-                space == null
-                || settings == null
-                || settings.BarDisplay == 0
-                || !CadConstraints.HoldsAny(_document.Database)
-            )
+            if (space == null || settings == null || !CadConstraints.HoldsAny(_document.Database))
             {
                 return bars;
             }
@@ -217,6 +219,11 @@ namespace OpenCAD2D
             if ((settings.BarDisplay & 2) != 0)
             {
                 chosen.UnionWith(_fresh);
+            }
+
+            if (chosen.Count == 0)
+            {
+                return bars;
             }
 
             var byKey = new SortedDictionary<string, List<CadConstraintIcon>>(StringComparer.Ordinal);
@@ -321,14 +328,23 @@ namespace OpenCAD2D
 
             CadGeoConstraint constraint = work.Set.Geometric[index];
             work.Set.Geometric.RemoveAt(index);
-            var planned = new List<CadEditRecord>
+            var planned = new List<CadEditRecord>();
+            var handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadRef reference in constraint.Refs)
             {
-                new CadEditRecord(
-                    CadEditRecordKind.PropertyChanged,
-                    constraint.Refs[0].Handle,
-                    CadConstraints.OwnProperty
-                ),
-            };
+                if (reference.Handle != null && handles.Add(reference.Handle))
+                {
+                    planned.Add(
+                        new CadEditRecord(
+                            CadEditRecordKind.PropertyChanged,
+                            reference.Handle,
+                            CadConstraints.OwnProperty
+                        )
+                    );
+                }
+            }
+
             return _document.ApplyEdit("DELCONSTRAINT", planned, s => CadConstraints.Write(work));
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -189,12 +190,18 @@ namespace OpenCAD2D
 
             if (double.IsNaN(scale) || double.IsInfinity(scale) || scale <= 0.0)
             {
-                throw new ArgumentException("The scale of a hatch is a finite number above nought, not " + scale + ".");
+                throw new ArgumentException(
+                    "The scale of a hatch is a finite number above nought, not "
+                        + scale.ToString(CultureInfo.InvariantCulture)
+                        + "."
+                );
             }
 
             if (double.IsNaN(angle) || double.IsInfinity(angle))
             {
-                throw new ArgumentException("The angle of a hatch is a finite number, not " + angle + ".");
+                throw new ArgumentException(
+                    "The angle of a hatch is a finite number, not " + angle.ToString(CultureInfo.InvariantCulture) + "."
+                );
             }
 
             string name = string.IsNullOrWhiteSpace(pattern) ? "ANSI31" : pattern.Trim().ToUpperInvariant();
@@ -259,7 +266,7 @@ namespace OpenCAD2D
         private static GeoEllipse3 OnTheFloor(GeoEllipse3 ellipse) =>
             ellipse.Translate(new GeoVector3(0.0, 0.0, -ellipse.Center.Z));
 
-        private static double R(double value) => Math.Round(value, 4);
+        private static string R(double value) => Math.Round(value, 4).ToString(CultureInfo.InvariantCulture);
 
         /// <summary>
         /// One open object of the drawing that may be part of the outline of a hatch: a line, an arc, an open polyline (its
@@ -328,6 +335,21 @@ namespace OpenCAD2D
                         "The entity "
                             + handle
                             + " is an arc of a whole turn: a hatch takes it as a circle, which has no gap to close."
+                    );
+                }
+
+                // Split arcs wider than a half turn at their midpoint so a near-closed arc never collapses to one vertex
+                // or produces an extreme bulge near tan(pi/2).
+                if (arc.TotalAngle > Math.PI)
+                {
+                    GeoPoint3 mid = arc.GetPointAtParameter(arc.StartAngle + arc.TotalAngle / 2.0);
+                    double halfBulge = Math.Tan(arc.TotalAngle / 8.0) * facing;
+                    return new HatchPiece(
+                        handle,
+                        order,
+                        new[] { Flat(arc.StartPoint), Flat(mid), Flat(arc.EndPoint) },
+                        new[] { halfBulge, halfBulge },
+                        null
                     );
                 }
 
@@ -454,10 +476,28 @@ namespace OpenCAD2D
                 return outlines;
             }
 
-            /// <summary>Whether the piece has no length within the tolerance: all its vertices at its start, or one side that ends where it starts.</summary>
-            private bool IsShort(Tolerance tolerance) =>
-                Points.All(p => p.IsEqualTo(Start, tolerance))
-                || (Points.Length == 2 && Start.IsEqualTo(End, tolerance));
+            /// <summary>Whether the piece has no length within the tolerance: straight segments all collapsing to the start.</summary>
+            private bool IsShort(Tolerance tolerance)
+            {
+                if (Spline != null)
+                {
+                    GeoPoint3 mid = Spline.GetPointAtParameter(0.5);
+                    return Start.IsEqualTo(End, tolerance) && Flat(mid).IsEqualTo(Start, tolerance);
+                }
+
+                for (int i = 0; i < Bulges.Length; i++)
+                {
+                    double sagitta = 0.5 * (Points[i + 1] - Points[i]).Length * Math.Abs(Bulges[i]);
+
+                    if (sagitta > tolerance.EqualPoint)
+                    {
+                        return false;
+                    }
+                }
+
+                return Points.All(p => p.IsEqualTo(Start, tolerance))
+                    || (Points.Length == 2 && Start.IsEqualTo(End, tolerance));
+            }
 
             /// <summary>The chain turned about: its vertices the other way round and its bulges the other way round and of the other sign.</summary>
             private HatchPiece Reversed() =>

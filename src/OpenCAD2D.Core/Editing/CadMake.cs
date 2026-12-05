@@ -231,6 +231,12 @@ namespace OpenCAD2D
         /// <summary>Runs work as one undo step, taking all of it back where it fails.</summary>
         private static void Grouped(CadDocument document, Action work)
         {
+            if (document.IsInGroup)
+            {
+                work();
+                return;
+            }
+
             document.BeginGroup(Step);
 
             try
@@ -239,7 +245,11 @@ namespace OpenCAD2D
             }
             catch
             {
-                document.CancelGroup();
+                if (document.IsInGroup)
+                {
+                    document.CancelGroup();
+                }
+
                 throw;
             }
 
@@ -564,7 +574,17 @@ namespace OpenCAD2D
                     );
                 }
 
-                found = new CadPaper(width + " x " + height, width, height, 5.0, 5.0, 5.0, 5.0);
+                found = new CadPaper(
+                    width.ToString(CultureInfo.InvariantCulture)
+                        + " x "
+                        + height.ToString(CultureInfo.InvariantCulture),
+                    width,
+                    height,
+                    5.0,
+                    5.0,
+                    5.0,
+                    5.0
+                );
             }
 
             return found;
@@ -628,8 +648,23 @@ namespace OpenCAD2D
                 throw new ArgumentException("The centre is [x, y].");
             }
 
+            if (
+                at.Count == 2
+                && (double.IsNaN(at[0]) || double.IsInfinity(at[0]) || double.IsNaN(at[1]) || double.IsInfinity(at[1]))
+            )
+            {
+                throw new ArgumentException("The centre is two finite numbers.");
+            }
+
+            double viewHeight = viewport.Height * scale.Value;
+
+            if (!(viewport.Height > 0.0) || !(viewHeight > 0.0) || double.IsInfinity(viewHeight))
+            {
+                throw new ArgumentException("The viewport has no valid height for that scale.");
+            }
+
             GeoPoint2 center = at.Count == 2 ? new GeoPoint2(at[0], at[1]) : viewport.ViewCenter;
-            Check(document.SetViewportView(handle, center, viewport.Height * scale.Value, "MVIEW"));
+            Check(document.SetViewportView(handle, center, viewHeight, "MVIEW"));
             return new[] { handle };
         }
 

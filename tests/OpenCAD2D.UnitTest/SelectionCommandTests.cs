@@ -420,7 +420,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(quick.Match("Line", "Length", CadQuickSelectOperator.LessThan, "150", true, tolerance));
             Assert.Single(quick.Match("Line", "Length", CadQuickSelectOperator.EqualTo, "200.0004", true, tolerance));
             Assert.Equal(3, quick.Match("Line", "Layer", CadQuickSelectOperator.Wildcard, "*S", true, tolerance).Count);
-            Assert.Single(quick.Match("Line", "Layer", CadQuickSelectOperator.Wildcard, "W*", false, tolerance));
+            // Excluding Line with Layer matching W* leaves the DOORS line and the circle (AutoCAD 2021 QSELECT Exclude).
+            Assert.Equal(
+                2,
+                quick.Match("Line", "Layer", CadQuickSelectOperator.Wildcard, "W*", false, tolerance).Count
+            );
             Assert.Equal(3, quick.Match("Line", null, CadQuickSelectOperator.SelectAll, null, true, tolerance).Count);
 
             IReadOnlyList<string> walls = quick.Match(
