@@ -15,7 +15,7 @@ namespace OpenCAD2D
         private const double PiecesAcross = 32.0;
         private const int MostPieces = 256;
 
-        private struct Rect
+        internal struct Rect
         {
             public double X0;
             public double Y0;
@@ -206,24 +206,7 @@ namespace OpenCAD2D
                     );
                 }
 
-                // Sort largest first and check only against accepted rectangles in kept, so non-transitive tolerance holds
-                // cannot drop a valid piece through an already-dropped one or form an elimination cycle.
-                pieces.Sort(CompareFree);
-
-                for (int p = 0; p < pieces.Count; p++)
-                {
-                    if (!InKept(pieces[p], kept, eps))
-                    {
-                        kept.Add(pieces[p]);
-
-                        if (kept.Count > MostFreeRectangles)
-                        {
-                            throw new InvalidOperationException(
-                                "The frame is too crowded to list every empty rectangle: ask for a least width and height, or a smaller frame."
-                            );
-                        }
-                    }
-                }
+                MergePieces(kept, pieces, eps);
 
                 List<Rect> swap = free;
                 free = kept;
@@ -242,6 +225,57 @@ namespace OpenCAD2D
             }
 
             return new CadFreeSpace(boxes);
+        }
+
+        /// <summary>
+        /// Adds non-contained cut pieces into <paramref name="kept"/>, largest first, without letting a dropped piece
+        /// eliminate another valid one, then drops any newly kept piece held within <paramref name="eps"/> by a later
+        /// surviving piece.
+        /// </summary>
+        internal static void MergePieces(List<Rect> kept, List<Rect> pieces, double eps)
+        {
+            // Sort largest first and check only against accepted rectangles in kept, so non-transitive tolerance holds
+            // cannot drop a valid piece through an already-dropped one or form an elimination cycle.
+            int uncut = kept.Count;
+            pieces.Sort(CompareFree);
+
+            for (int p = 0; p < pieces.Count; p++)
+            {
+                if (!InKept(pieces[p], kept, eps))
+                {
+                    kept.Add(pieces[p]);
+
+                    if (kept.Count > MostFreeRectangles)
+                    {
+                        throw new InvalidOperationException(
+                            "The frame is too crowded to list every empty rectangle: ask for a least width and height, or a smaller frame."
+                        );
+                    }
+                }
+            }
+
+            // Larger area does not guarantee non-containment within eps: a slightly wider, slightly shorter piece can
+            // sort before a narrower, taller piece that holds it within eps. Walking the newly accepted pieces backwards
+            // drops any piece held by a later survivor while keeping the result deterministic and cycle-free.
+            if (kept.Count > uncut + 1)
+            {
+                pieces.Clear();
+
+                for (int k = kept.Count - 1; k >= uncut; k--)
+                {
+                    if (!InKept(kept[k], pieces, eps))
+                    {
+                        pieces.Add(kept[k]);
+                    }
+                }
+
+                kept.RemoveRange(uncut, kept.Count - uncut);
+
+                for (int k = pieces.Count - 1; k >= 0; k--)
+                {
+                    kept.Add(pieces[k]);
+                }
+            }
         }
 
         /// <summary>

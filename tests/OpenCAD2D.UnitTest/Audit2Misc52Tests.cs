@@ -281,6 +281,69 @@ namespace OpenCAD2D.UnitTest
             Assert.True(holdsMissingStrip);
         }
 
+        // ---- Review Finding 2: FreeSpace drops kept piece held by a later kept piece within eps ---------------------
+
+        [Fact]
+        public void ReviewFinding2_FreeSpace_DropsNonMaximalPieceHeldByLaterPieceWithinEps()
+        {
+            // With eps = 1e-3, the final obstacle (y = 0, x = 10..90) cuts both [0,100]x[-2,1.001] and
+            // [-0.005,100]x[-1,1], producing A = [0,100]x[0,1.001] (area 100.1) and B = [-0.005,100]x[0,1]
+            // (area 100.005). A has larger area so it sorts first, yet B holds A within eps while A does not hold B.
+            const double eps = 1E-3;
+            CadDocument document = _drawings.Blank();
+            Put(document, Line(-1.0, 1.0, 0.0, 1.0));
+            Put(document, Line(-0.005, -2.0, -0.005, 1.0));
+            Put(document, Line(-0.005, -1.0, 0.0, -1.0));
+            Put(document, Line(0.0, 1.001, 100.0, 1.001));
+            Put(document, Line(10.0, 0.0, 90.0, 0.0));
+
+            CadFreeSpace result = CadSpatial.FreeSpace(
+                document,
+                document.ModelSpace,
+                new DisplayBox(-1.0, -2.0, 100.0, 2.0),
+                null,
+                new Tolerance(eps, 1E-5)
+            );
+
+            for (int i = 0; i < result.Count; i++)
+            {
+                for (int j = 0; j < result.Count; j++)
+                {
+                    if (i == j)
+                    {
+                        continue;
+                    }
+
+                    bool holds =
+                        result.Boxes[4 * i] <= result.Boxes[4 * j] + eps
+                        && result.Boxes[4 * i + 1] <= result.Boxes[4 * j + 1] + eps
+                        && result.Boxes[4 * i + 2] >= result.Boxes[4 * j + 2] - eps
+                        && result.Boxes[4 * i + 3] >= result.Boxes[4 * j + 3] - eps;
+                    Assert.False(holds);
+                }
+            }
+        }
+
+        [Fact]
+        public void ReviewFinding2_MergePieces_ReviewABCaseWithEps1e3_DropsHeldPieceAAndKeepsB()
+        {
+            // Exact A/B case from REVIEW.md: eps = 1e-3, A = [-eps, 1+eps]x[0, 1] (area 1+2eps),
+            // B = [0, 1]x[0, 1+1.5eps] (area 1+1.5eps). Holds(B, A, eps) is true and Holds(A, B, eps) is false.
+            const double eps = 1E-3;
+            var a = new CadSpatial.Rect(-eps, 0.0, 1.0 + eps, 1.0);
+            var b = new CadSpatial.Rect(0.0, 0.0, 1.0, 1.0 + (1.5 * eps));
+            var kept = new List<CadSpatial.Rect>();
+            var pieces = new List<CadSpatial.Rect> { a, b };
+
+            CadSpatial.MergePieces(kept, pieces, eps);
+
+            CadSpatial.Rect only = Assert.Single(kept);
+            Assert.Equal(0.0, only.X0, 9);
+            Assert.Equal(0.0, only.Y0, 9);
+            Assert.Equal(1.0, only.X1, 9);
+            Assert.Equal(1.0 + (1.5 * eps), only.Y1, 9);
+        }
+
         // ---- Row 52: TryAngle overflow to Infinity in CadLinetypeFile ------------------------------------------------
 
         [Fact]
@@ -353,7 +416,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("target.shx", face.Name);
         }
 
-        // ---- Row 57: CadLinetypes.Load does not commit empty undo step when all refused ------------------------------
+        // ---- Row 57 & Review Finding 1: CadLinetypes.Load all-refused and unreadable-path handling --------------------
 
         [Fact]
         public void Row57_CadLinetypesLoad_AllRefused_DoesNotAddUndoStepOrMarkModified()
@@ -379,6 +442,36 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(load.Refused);
             Assert.False(document.CanUndo);
             Assert.True(document.CanRedo);
+            Assert.False(document.IsModified);
+
+            // Also verify a .lin file on disk whose linetypes are all refused commits no undo step.
+            string linPath = Path.Combine(_folder.FullPath, "refused.lin");
+            File.WriteAllText(
+                linPath,
+                "*BADGAS,Gas\r\nA,12.7,-5.08,[\"GAS\",NOSUCHSTYLE,S=2.54]\r\n",
+                new UTF8Encoding(false)
+            );
+            CadLinetypeLoad fileLoad = CadLinetypes.Load(document, CadLinetypeFile.Read(linPath), linPath);
+
+            Assert.Empty(fileLoad.Loaded);
+            Assert.Single(fileLoad.Refused);
+            Assert.False(document.CanUndo);
+            Assert.True(document.CanRedo);
+            Assert.False(document.IsModified);
+        }
+
+        [Fact]
+        public void ReviewFinding1_CadLinetypesLoad_DirectoryPath_ReturnsFailedResultWithoutThrowing()
+        {
+            CadDocument document = Blank();
+            CadLinetypeDefinition def = CadLinetypeFile.Parse("*MYDASH,x\nA,1,-1\n").Single();
+
+            CadLinetypeLoad load = CadLinetypes.Load(document, new[] { def }, _folder.FullPath);
+
+            Assert.False(load.Result.Succeeded);
+            Assert.Empty(load.Loaded);
+            Assert.Empty(load.Refused);
+            Assert.False(document.CanUndo);
             Assert.False(document.IsModified);
         }
 

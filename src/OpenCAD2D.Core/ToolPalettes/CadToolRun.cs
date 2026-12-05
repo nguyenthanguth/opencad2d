@@ -17,7 +17,11 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadToolRun
     {
-        /// <summary>The words of a command tool's line: a leading <c>^C^C</c>, apostrophe and <c>_</c>/<c>.</c> prefixes left off, parted by blanks and semicolons.</summary>
+        /// <summary>
+        /// The words of a command tool's line: a leading <c>^C^C</c>, apostrophe and <c>_</c>/<c>.</c> prefixes left off;
+        /// blanks separate words and collapse, while a semicolon ends a word and a semicolon after a word or another
+        /// semicolon yields an empty word (Enter).
+        /// </summary>
         internal static IReadOnlyList<string> Words(string command) => Words(command, out _);
 
         /// <summary>
