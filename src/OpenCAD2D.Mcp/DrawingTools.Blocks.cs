@@ -208,21 +208,27 @@ namespace OpenCAD2D.Mcp
                 LayerRow currentRow = allLayers.FirstOrDefault(l =>
                     string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
                 );
-                LayerRow targetRow =
-                    targetLayer == null
-                        ? currentRow
-                        : allLayers.FirstOrDefault(l =>
-                            string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase)
-                        );
+                bool hasOtherLayer =
+                    targetLayer != null
+                    && (
+                        currentRow == null
+                        || !string.Equals(targetLayer, currentRow.Name, StringComparison.OrdinalIgnoreCase)
+                    );
+                LayerRow targetRow = !hasOtherLayer
+                    ? currentRow
+                    : allLayers.FirstOrDefault(l =>
+                        string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase)
+                    );
+                bool needsPostEdit = hasOtherLayer || color.HasValue;
 
-                if (targetRow != null && targetRow.IsLocked)
+                if (needsPostEdit && targetRow != null && targetRow.IsLocked)
                 {
                     throw new ArgumentException(
                         "The layer \"" + targetRow.Name + "\" is locked: unlock it before inserting a block on it."
                     );
                 }
 
-                bool switchLayer = currentRow != null && currentRow.IsLocked && targetLayer != null;
+                bool switchLayer = currentRow != null && currentRow.IsLocked && hasOtherLayer;
 
                 if (switchLayer && targetRow != null && targetRow.IsFrozen)
                 {
@@ -239,7 +245,7 @@ namespace OpenCAD2D.Mcp
                 string handle = null;
                 editing.Group(() => InLayout(drawing, layout, () =>
                     {
-                        string ensuredLayer = EnsureLayer(drawing, targetLayer);
+                        string ensuredLayer = hasOtherLayer ? EnsureLayer(drawing, targetLayer) : null;
 
                         if (switchLayer)
                         {

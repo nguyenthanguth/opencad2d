@@ -829,7 +829,7 @@ namespace OpenCAD2D.Mcp
                     });
                     return made;
                 }
-                catch (Exception ex)
+                catch
                 {
                     if (snap != null)
                     {
@@ -837,9 +837,9 @@ namespace OpenCAD2D.Mcp
                         {
                             remote.Document.Reset(snap);
                         }
-                        catch (CadRemoteException) when (ex is CadRemoteException)
+                        catch (CadRemoteException)
                         {
-                            // The original remote failure stands.
+                            // Never hide the original failure with a secondary reset error.
                         }
                     }
 

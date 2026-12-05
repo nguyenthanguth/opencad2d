@@ -121,8 +121,8 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// An ellipse about a centre, its major axis to a point, the minor over the major as the ratio; the whole ellipse, or the
-        /// arc from the start to the end geometric angle (radians from the major axis, counter-clockwise, converted to eccentric
-        /// parameters as AutoCAD's ELLIPSE Arc does).
+        /// arc from the start to the end geometric angle in radians from the major axis, counter-clockwise (passed straight to
+        /// <see cref="DxfEllipse"/>, which writes the eccentric parameters to DXF).
         /// </summary>
         public static DxfEllipse Ellipse(
             GeoPoint3 center,

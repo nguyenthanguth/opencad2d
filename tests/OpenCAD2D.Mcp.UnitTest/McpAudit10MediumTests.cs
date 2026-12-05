@@ -265,6 +265,49 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "CurrentLayer60",
                 (string)(await harness.CallAsync("get_entity", ("handle", emptyIns)))["layer"]
             );
+
+            // Whitespace-only layer means the current layer on add_mleader, add_table and add_viewport (as on base).
+            string wsMLeader = (string)
+                (
+                    await harness.CallAsync(
+                        "add_mleader",
+                        ("arrow", new[] { 5.0, 0.0 }),
+                        ("landing", new[] { 15.0, 10.0 }),
+                        ("text", "WS"),
+                        ("layer", "   ")
+                    )
+                )["handle"];
+            Assert.Equal(
+                "CurrentLayer60",
+                (string)(await harness.CallAsync("get_entity", ("handle", wsMLeader)))["layer"]
+            );
+
+            string wsTable = (string)
+                (
+                    await harness.CallAsync(
+                        "add_table",
+                        ("at", new[] { 80.0, 50.0 }),
+                        ("columns", 2),
+                        ("rows", 1),
+                        ("layer", "   ")
+                    )
+                )["handle"];
+            Assert.Equal(
+                "CurrentLayer60",
+                (string)(await harness.CallAsync("get_entity", ("handle", wsTable)))["layer"]
+            );
+
+            JsonNode wsVp = await harness.CallAsync(
+                "add_viewport",
+                ("layout", "Layout1"),
+                ("frame", new[] { 10.0, 10.0, 60.0, 60.0 }),
+                ("scale", 10.0),
+                ("layer", "   ")
+            );
+            Assert.Equal(
+                "CurrentLayer60",
+                (string)(await harness.CallAsync("get_entity", ("handle", (string)wsVp["handles"][0])))["layer"]
+            );
         }
 
         /// <summary>Row 61: add_attribute_definition NaN rotation, space in block name for insert_block_with_attributes, locked/viewport checks in define_block, no orphan in --attach.</summary>
@@ -389,13 +432,46 @@ namespace OpenCAD2D.Mcp.UnitTest
                 JsonNode queried = await attached.CallAsync("query_entities", ("kinds", new[] { "INSERT" }));
                 Assert.Equal(0, (int)queried["total"]);
 
-                // 5. Locked-layer behaviour (S2): allow unlocked target when current layer is locked; refuse locked target with zero orphans.
+                // 5. Locked-layer behaviour (S2 / B1):
+                //    - No layer & no colour on a locked current layer -> succeeds (as add_line and AutoCAD).
+                //    - Unlocked target layer while current layer is locked -> succeeds, lands on target, current stays locked.
+                //    - Colour on locked current layer OR a different locked target layer -> refused with zero orphans.
                 await attached.CallAsync("add_layer", ("name", "LockedCurrent"));
+                await attached.CallAsync("add_layer", ("name", "LockedOther"));
                 await attached.CallAsync("add_layer", ("name", "UnlockedTarget"));
                 await attached.CallAsync("set_current_layer", ("name", "LockedCurrent"));
                 await attached.CallAsync("set_layer", ("name", "LockedCurrent"), ("locked", true));
+                await attached.CallAsync("set_layer", ("name", "LockedOther"), ("locked", true));
 
-                // Target layer unlocked while current layer is locked -> succeeds, lands on UnlockedTarget with color 1, current stays LockedCurrent.
+                // 5a. Omitted layer & colour on locked current layer -> succeeds on LockedCurrent.
+                JsonNode insOnLockedCurrent = await attached.CallAsync(
+                    "insert_block_with_attributes",
+                    ("name", "ATTBLK"),
+                    ("at", new[] { 0.0, 10.0 })
+                );
+                Assert.Equal(
+                    "LockedCurrent",
+                    (string)
+                        (await attached.CallAsync("get_entity", ("handle", (string)insOnLockedCurrent["handle"])))[
+                            "layer"
+                        ]
+                );
+
+                JsonNode vpOnLockedCurrent = await attached.CallAsync(
+                    "add_viewport",
+                    ("layout", "Layout1"),
+                    ("frame", new[] { 10.0, 90.0, 80.0, 150.0 }),
+                    ("scale", 10.0)
+                );
+                Assert.Equal(
+                    "LockedCurrent",
+                    (string)
+                        (await attached.CallAsync("get_entity", ("handle", (string)vpOnLockedCurrent["handles"][0])))[
+                            "layer"
+                        ]
+                );
+
+                // 5b. Target layer unlocked while current layer is locked -> succeeds, lands on UnlockedTarget with color 1, current stays LockedCurrent.
                 JsonNode insOk = await attached.CallAsync(
                     "insert_block_with_attributes",
                     ("name", "ATTBLK"),
@@ -419,12 +495,12 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.Equal("UnlockedTarget", (string)vpDetail["layer"]);
                 Assert.Equal("LockedCurrent", (string)(await attached.CallAsync("info"))["currentLayer"]);
 
-                // Target layer locked (both explicit layer and omitted layer on locked current) -> refused, zero orphans left.
+                // 5c. Post-creation edit targeting a locked layer (different locked layer or colour on locked current) -> refused, zero orphans left.
                 await attached.FailAsync(
                     "insert_block_with_attributes",
                     ("name", "ATTBLK"),
                     ("at", new[] { 20.0, 20.0 }),
-                    ("layer", "LockedCurrent")
+                    ("layer", "LockedOther")
                 );
                 await attached.FailAsync(
                     "insert_block_with_attributes",
@@ -433,7 +509,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                     ("color", 2)
                 );
                 Assert.Equal(
-                    1,
+                    2,
                     (int)(await attached.CallAsync("query_entities", ("kinds", new[] { "INSERT" })))["total"]
                 );
 
@@ -442,11 +518,11 @@ namespace OpenCAD2D.Mcp.UnitTest
                     ("layout", "Layout1"),
                     ("frame", new[] { 90.0, 10.0, 150.0, 80.0 }),
                     ("scale", 10.0),
-                    ("layer", "LockedCurrent")
+                    ("layer", "LockedOther")
                 );
                 JsonNode layoutsAfter = await attached.CallAsync("list_layouts");
                 JsonNode layout1 = layoutsAfter.AsArray().First(l => (string)l["name"] == "Layout1");
-                Assert.Single(layout1["viewports"].AsArray());
+                Assert.Equal(2, layout1["viewports"].AsArray().Count);
             }
         }
 

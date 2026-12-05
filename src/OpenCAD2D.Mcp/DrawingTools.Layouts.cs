@@ -183,24 +183,26 @@ namespace OpenCAD2D.Mcp
                     freeze_layers == null
                         ? new string[0]
                         : freeze_layers.Select(l => FoundLayer(drawing, l).Name).ToArray();
-                string on = string.IsNullOrEmpty(layer) ? null : FoundLayer(drawing, layer).Name;
+                string on = string.IsNullOrWhiteSpace(layer) ? null : FoundLayer(drawing, layer).Name;
                 IReadOnlyList<LayerRow> allLayers = drawing.Layers();
                 LayerRow currentRow = allLayers.FirstOrDefault(l =>
                     string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
                 );
-                LayerRow targetRow =
-                    on == null
-                        ? currentRow
-                        : allLayers.FirstOrDefault(l => string.Equals(l.Name, on, StringComparison.OrdinalIgnoreCase));
+                bool hasOtherLayer =
+                    on != null
+                    && (currentRow == null || !string.Equals(on, currentRow.Name, StringComparison.OrdinalIgnoreCase));
+                LayerRow targetRow = !hasOtherLayer
+                    ? currentRow
+                    : allLayers.FirstOrDefault(l => string.Equals(l.Name, on, StringComparison.OrdinalIgnoreCase));
 
-                if (targetRow != null && targetRow.IsLocked)
+                if (hasOtherLayer && targetRow != null && targetRow.IsLocked)
                 {
                     throw new ArgumentException(
                         "The layer \"" + targetRow.Name + "\" is locked: unlock it before adding a viewport on it."
                     );
                 }
 
-                bool switchLayer = currentRow != null && currentRow.IsLocked && on != null;
+                bool switchLayer = currentRow != null && currentRow.IsLocked && hasOtherLayer;
 
                 if (switchLayer && targetRow != null && targetRow.IsFrozen)
                 {
@@ -245,7 +247,7 @@ namespace OpenCAD2D.Mcp
                             at,
                             layers
                         );
-                        Look(editing, new[] { handle }, on, null);
+                        Look(editing, new[] { handle }, hasOtherLayer ? on : null, null);
                     }
                 });
                 return new LayoutResult { Name = sheet, Handles = new[] { handle } };

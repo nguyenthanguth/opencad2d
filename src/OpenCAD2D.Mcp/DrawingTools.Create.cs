@@ -352,7 +352,7 @@ namespace OpenCAD2D.Mcp
                     ColorRow(color.Value);
                 }
 
-                string targetLayer = string.IsNullOrEmpty(layer) ? null : RecordName(layer, "layer");
+                string targetLayer = string.IsNullOrWhiteSpace(layer) ? null : RecordName(layer, "layer");
                 CadMakeArgs args = new CadMakeArgs()
                     .Set("arrow", new[] { a.X, a.Y })
                     .Set("landing", new[] { b.X, b.Y })
@@ -460,7 +460,7 @@ namespace OpenCAD2D.Mcp
                     ColorRow(color.Value);
                 }
 
-                string targetLayer = string.IsNullOrEmpty(layer) ? null : RecordName(layer, "layer");
+                string targetLayer = string.IsNullOrWhiteSpace(layer) ? null : RecordName(layer, "layer");
                 CadMakeArgs args = new CadMakeArgs()
                     .Set("at", new[] { p.X, p.Y })
                     .Set("columns", (double)columns)
