@@ -90,8 +90,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     misc17 (ROTATE/SCALE Reference remember and restart as AutoCAD, grip Scale), misc16 (DIMANGULAR Quadrant arc
     point, dimension options lines), ghdimt (dimension 51/53 under MIRROR/EXPLODE), ghspl (EXTEND open SPLINE),
     misc19 (PUBLISH/-EXPORT/PLOT Display by the live view). F3INT8B green: unit 18078 + wpf 4385 (2 timing tests
-    green alone), mcp 692, remote 400, plugins 149, python 1789 x2. Parked: ghvp. Next:
-    arrpe (associative ARRAYPATH on ellipse/spline, GH fix3/arrpe b683f665) reviewed MERGE, for fix3/int9.
+    green alone), mcp 692, remote 400, plugins 149, python 1789 x2. Parked: ghvp.
+  - Wave 3 MERGED fix3/int9 (GeometryHelper 6f38469a): arrpe (associative ARRAYPATH along an ELLIPSE or SPLINE;
+    a closed path runs against its own direction when picked past half its length, as AutoCAD; DxfNurbs caches
+    per-span lengths: Divide 1000 on a 41-fit-point spline 0.87 s, was > 5 min). F3INT9 green: unit 18088, wpf
+    4386, mcp 692, remote 400, plugins 149, python 1789 x2. DisplaySpeed20Tests.ARegenOfLinesOnThreeLayersInTurn
+    failed under load in F3INT8A, F3INT8B and F3INT9 (1.17-1.18x, limit 1.16x) and passed alone each time.
     Running: ghload (round 2, GeometryHelper ACAD_PDFDEFINITIONS), misc14 (UCSICON bookkeeping).
   - Wave 3 MERGED fix3/int6: bedas (autosave skips a drawing in the Block Editor), psw (empty Window
     page setups), vpl2 (VPLAYER layout options Color/Ltype/LWeight/TRansparency/reMoveoverrides), arr2 (ARRAYEDIT/
@@ -242,7 +246,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     BLOCK_RECORD table (any R12 DXF with a block) writes a DWG whose block entities land in model space and INSERTs
     point at no block (accoreconsole: BTR Id invalid); fix = a BLOCK_RECORD per block without one, owners set before
     the orphan pass, R12 INSERT test, AUDIT 0. Then UCSICON on a tables-less drawing saves.
-  - ARRAYPATH along an ellipse or spline makes separate objects even at ARRAYASSOCIATIVITY 1 (an associative path array
+  - DONE (fix3/arrpe): ARRAYPATH along an ellipse or spline makes separate objects even at ARRAYASSOCIATIVITY 1 (an associative path array
     takes a line, arc, circle or polyline only): full support later.
   - Investigations 2026-12-04 (PS-001 as installed 2.4.1): dimensions in block zw$DF47 drawn off place (right after
     EXPLODE), 8 HATCH shown that AutoCAD does not show; DONE (.reports/gemini/dim-block-ps001,
