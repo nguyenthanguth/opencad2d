@@ -37,7 +37,7 @@ namespace OpenCAD2D.Wpf
             double sheetUnitsPerMillimetre = 1.0
         )
         {
-            if (lines.Count == 0)
+            if (lines == null || lines.Count == 0 || stamp == null)
             {
                 return;
             }
@@ -45,17 +45,47 @@ namespace OpenCAD2D.Wpf
             // Everything in the canvas's units, a millimetre of the sheet being this many of them.
             double perMillimetre = sheetToCanvas.Scale * sheetUnitsPerMillimetre;
             double height = stamp.ToMillimetres(stamp.TextHeight) * perMillimetre;
+
+            if (
+                !CadRender.IsFinite(perMillimetre)
+                || !(perMillimetre > 0.0)
+                || !CadRender.IsFinite(height)
+                || !(height > 0.0)
+            )
+            {
+                return;
+            }
+
             double step = height * LineStep;
+            float fontSize = (float)(height / CapShare);
+
+            if (float.IsNaN(fontSize) || float.IsInfinity(fontSize) || !(fontSize > 0f))
+            {
+                return;
+            }
 
             using (SKTypeface made = SKTypeface.FromFamilyName(stamp.FontName))
-            using (var font = new SKFont(made ?? SKTypeface.Default, (float)(height / CapShare)))
             using (var paint = new SKPaint { IsAntialias = true, Color = SKColors.Black })
             {
+                SKTypeface primary = made ?? SKTypeface.Default;
+                var lineRuns = new List<List<KeyValuePair<string, SKTypeface>>>(lines.Count);
                 double width = 0.0;
 
                 foreach (string line in lines)
                 {
-                    width = Math.Max(width, font.MeasureText(line));
+                    List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(primary, line);
+                    lineRuns.Add(runs);
+                    double lineWidth = 0.0;
+
+                    foreach (KeyValuePair<string, SKTypeface> run in runs)
+                    {
+                        using (var font = new SKFont(run.Value, fontSize))
+                        {
+                            lineWidth += font.MeasureText(run.Key);
+                        }
+                    }
+
+                    width = Math.Max(width, lineWidth);
                 }
 
                 double block = height + (lines.Count - 1) * step;
@@ -70,31 +100,40 @@ namespace OpenCAD2D.Wpf
                 double centreY = sheetToCanvas.Y((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0);
 
                 canvas.Save();
-                canvas.Translate((float)centreX, (float)centreY);
 
-                // A vertical stamp reads up the sheet, a quarter turned against the clock; upside down turns it half round more,
-                // and a plot upside down half round again.
-                canvas.RotateDegrees(
-                    (float)(
-                        (stamp.Vertical ? -90.0 : 0.0)
-                        + (stamp.UpsideDown ? 180.0 : 0.0)
-                        + (plotUpsideDown ? 180.0 : 0.0)
-                    )
-                );
-
-                for (int i = 0; i < lines.Count; i++)
+                try
                 {
-                    canvas.DrawText(
-                        lines[i],
-                        (float)(-width / 2.0),
-                        (float)(-block / 2.0 + height + i * step),
-                        SKTextAlign.Left,
-                        font,
-                        paint
-                    );
-                }
+                    canvas.Translate((float)centreX, (float)centreY);
 
-                canvas.Restore();
+                    // A vertical stamp reads up the sheet, a quarter turned against the clock; upside down turns it half round more,
+                    // and a plot upside down half round again.
+                    canvas.RotateDegrees(
+                        (float)(
+                            (stamp.Vertical ? -90.0 : 0.0)
+                            + (stamp.UpsideDown ? 180.0 : 0.0)
+                            + (plotUpsideDown ? 180.0 : 0.0)
+                        )
+                    );
+
+                    for (int i = 0; i < lineRuns.Count; i++)
+                    {
+                        float x = (float)(-width / 2.0);
+                        float y = (float)(-block / 2.0 + height + i * step);
+
+                        foreach (KeyValuePair<string, SKTypeface> run in lineRuns[i])
+                        {
+                            using (var font = new SKFont(run.Value, fontSize))
+                            {
+                                canvas.DrawText(run.Key, x, y, SKTextAlign.Left, font, paint);
+                                x += font.MeasureText(run.Key);
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    canvas.Restore();
+                }
             }
         }
     }
