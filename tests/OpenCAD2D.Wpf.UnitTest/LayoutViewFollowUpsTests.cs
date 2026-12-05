@@ -152,10 +152,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(10.0, model.View.CenterX, 6);
                 Assert.Equal(10.0, model.View.CenterY, 6);
 
-                // OpenCAD2D's own multi-step REDO and preserved per-space ViewHistory: REDO x2 returns to Layout1 at
-                // 200 @ (100,50) with 40 @ (10,10) restored onto Layout1's ZOOM Previous list. AutoCAD 2021 differs:
-                // its REDO only redoes one step ("REDO must immediately follow the U or UNDO command.") and ZOOM P
-                // after U then REDO prints "No previous view saved." leaving 200 @ (100,50).
+                // REDO x2 returns to Layout1 at 200 @ (100,50); the space change clears ZOOM Previous as AutoCAD 2021
+                // does (view-restore-redo-l2.out), so ZOOM P prints "No previous view saved." and stays at 200 @ (100,50).
                 Run(model, "REDO");
                 Assert.True(model.Space.IsModel);
                 Run(model, "REDO");
@@ -165,9 +163,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(50.0, model.View.CenterY, 6);
 
                 Run(model, "ZOOM", "P");
-                Assert.Equal(40.0, ViewSize(model), 6);
-                Assert.Equal(10.0, model.View.CenterX, 6);
-                Assert.Equal(10.0, model.View.CenterY, 6);
+                Assert.Equal("No previous view saved.", model.Session.History.Last());
+                Assert.Equal(200.0, ViewSize(model), 6);
+                Assert.Equal(100.0, model.View.CenterX, 6);
+                Assert.Equal(50.0, model.View.CenterY, 6);
 
                 // Cross-layout restore (Layout1 -> L2) through ShowPendingView: ZOOM P and U restore L2's previous view.
                 Run(model, "-LAYOUT", "N", "L2");
@@ -192,11 +191,51 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(80.0, ViewSize(model), 6);
                 Run(model, "U");
                 Assert.Equal("Layout1", model.Space.Name);
-                Assert.Equal(40.0, ViewSize(model), 6);
+                Assert.Equal(200.0, ViewSize(model), 6);
                 Run(model, "-LAYOUT", "S", "L2");
                 Assert.Equal(15.0, ViewSize(model), 6);
                 Assert.Equal(1.0, model.View.CenterX, 6);
                 Assert.Equal(2.0, model.View.CenterY, 6);
+            }
+        }
+
+        [Fact]
+        public void WindowSpaceChange_ClearsZoomPreviousList()
+        {
+            using (var folder = new TestFolder())
+            {
+                var model = new MainViewModel();
+                model.SetCanvasSize(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                Assert.True(model.Open(folder.Write("blank.dxf", new DxfDatabase("AC1027"))));
+                Run(model, "-LAYOUT", "N", "L2");
+
+                // Model -> Layout1 (via tab SelectSpace) -> Model clears Model's ZOOM Previous list.
+                Run(model, "ZOOM", "C", "0,0", "50");
+                Run(model, "ZOOM", "C", "10,10", "20");
+                CadSpace layout1 = model.Document.Spaces.Single(s => s.Name == "Layout1");
+                CadSpace layout2 = model.Document.Spaces.Single(s => s.Name == "L2");
+                model.SelectSpace(layout1);
+                model.SelectSpace(model.Document.ModelSpace);
+                Run(model, "ZOOM", "P");
+                Assert.Equal("No previous view saved.", model.Session.History.Last());
+                Assert.Equal(20.0, ViewSize(model), 6);
+
+                // Layout1 -> L2 -> Layout1 via tab SelectSpace clears Layout1's ZOOM Previous list.
+                model.SelectSpace(layout1);
+                Run(model, "ZOOM", "C", "100,50", "200");
+                Run(model, "ZOOM", "C", "10,10", "40");
+                model.SelectSpace(layout2);
+                model.SelectSpace(layout1);
+                Run(model, "ZOOM", "P");
+                Assert.Equal("No previous view saved.", model.Session.History.Last());
+                Assert.Equal(40.0, ViewSize(model), 6);
+
+                // No-op SelectSpace to the current layout keeps ZOOM Previous.
+                Run(model, "ZOOM", "C", "100,50", "200");
+                Run(model, "ZOOM", "C", "10,10", "40");
+                model.SelectSpace(layout1);
+                Run(model, "ZOOM", "P");
+                Assert.Equal(200.0, ViewSize(model), 6);
             }
         }
     }

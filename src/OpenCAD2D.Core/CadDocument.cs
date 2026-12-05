@@ -356,7 +356,9 @@ namespace OpenCAD2D
 
             foreach (DxfLayout layout in LayoutsOf(database))
             {
-                _spaces.Add(new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout));
+                var space = new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout);
+                _spaces.Add(space);
+                RememberSheetView(space);
             }
 
             ModelSpace = model;
@@ -543,6 +545,24 @@ namespace OpenCAD2D
 
         private CadSpace _currentSpace;
         private CadSpace _lastPaperSpace;
+        private readonly Dictionary<string, bool> _savedSheetViews = new Dictionary<string, bool>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
+        /// <summary>Remembers whether a layout carried a saved viewport 1 at open/create, keyed by its layout handle, so delete+undo carries the flag.</summary>
+        private void RememberSheetView(CadSpace space)
+        {
+            if (space != null && !space.IsModel && !string.IsNullOrEmpty(space.Layout?.Handle))
+            {
+                _savedSheetViews[space.Layout.Handle] = space.HadSavedSheetView;
+            }
+        }
+
+        /// <summary>Gets the remembered <see cref="CadSpace.HadSavedSheetView"/> flag for <paramref name="layout"/>, or null when never seen.</summary>
+        private bool? RememberedSheetView(DxfLayout layout) =>
+            !string.IsNullOrEmpty(layout?.Handle) && _savedSheetViews.TryGetValue(layout.Handle, out bool had)
+                ? had
+                : (bool?)null;
 
         /// <summary>Gets or sets the space the canvas shows; see <see cref="WorkingSpace"/> for the one edits go into.</summary>
         public CadSpace CurrentSpace
@@ -550,11 +570,17 @@ namespace OpenCAD2D
             get => _currentSpace;
             set
             {
+                CadSpace previous = _currentSpace;
                 _currentSpace = value;
 
                 if (value != null && !value.IsModel && !value.IsBlockEditor)
                 {
                     _lastPaperSpace = value;
+                }
+
+                if (previous != null && value != null && !ReferenceEquals(previous, value))
+                {
+                    ViewHistory.Clear();
                 }
             }
         }

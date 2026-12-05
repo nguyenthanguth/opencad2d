@@ -22,28 +22,26 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> MInsert(CadCommandContext c)
         {
             string last = c.Session.LastBlock;
-            string name;
+            yield return CadPrompt
+                .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
+                .KeepingSpacesWhenTyped();
 
-            while (true)
+            if (IsInsertBlockListRequest(c.Input))
             {
-                yield return CadPrompt
-                    .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
-                    .KeepingSpacesWhenTyped();
-
-                if (c.Input.Is("?"))
+                // The list ends the command, as AutoCAD 2021's MINSERT ends with it.
+                foreach (CadPrompt prompt in AskBlockList(c, false))
                 {
-                    WriteBlockList(c);
-                    continue;
+                    yield return prompt;
                 }
 
-                name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : last;
+                yield break;
+            }
 
-                if (string.IsNullOrEmpty(name))
-                {
-                    yield break;
-                }
+            string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : last;
 
-                break;
+            if (string.IsNullOrEmpty(name))
+            {
+                yield break;
             }
 
             if (RejectQuotedBlockName(c, name))

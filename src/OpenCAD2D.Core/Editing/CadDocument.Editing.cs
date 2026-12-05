@@ -1586,6 +1586,11 @@ namespace OpenCAD2D
             {
                 _states.Add(Keep());
                 _savedPosition = 0;
+
+                foreach (CadSpace space in _spaces)
+                {
+                    RememberSheetView(space);
+                }
             }
         }
 
@@ -2510,7 +2515,7 @@ namespace OpenCAD2D
                         false,
                         layout.BlockTableRecord,
                         layout,
-                        sameLayout?.HadSavedSheetView
+                        sameLayout?.HadSavedSheetView ?? RememberedSheetView(layout)
                     );
                 }
                 else
@@ -2518,6 +2523,7 @@ namespace OpenCAD2D
                     kept.Rebind(layout.BlockTableRecord, layout);
                 }
 
+                RememberSheetView(kept);
                 spaces.Add(kept);
             }
 
@@ -2582,6 +2588,7 @@ namespace OpenCAD2D
 
                 if (!gone.IsModel && gone.Layout != null && gone.Layout.IsErased)
                 {
+                    RememberSheetView(gone);
                     _spaces.RemoveAt(i);
                     _displays.Remove(gone);
                     _indexes.Remove(gone);
@@ -2618,6 +2625,7 @@ namespace OpenCAD2D
                         space.Layout,
                         space.HadSavedSheetView
                     );
+                    RememberSheetView(_spaces[i]);
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
@@ -2637,7 +2645,9 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    _spaces.Add(new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout));
+                    var created = new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout);
+                    _spaces.Add(created);
+                    RememberSheetView(created);
                 }
             }
 

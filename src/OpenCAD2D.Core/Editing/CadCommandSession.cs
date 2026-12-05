@@ -950,9 +950,9 @@ namespace OpenCAD2D
             }
 
             // AutoLISP: a line that starts with ( or !, or goes on one that waited for its closing parenthesis, except at a
-            // prompt for text or at a typed name prompt that keeps spaces (matching AutoCAD 2021 where typed -INSERT takes
-            // "(strcat \"A\" \"B\")" and "!blk" literally while .scr scripts still evaluate them). An argument of command is
-            // text to the prompt, never AutoLISP.
+            // prompt for text or at a typed/app-fed name prompt that keeps spaces (matching AutoCAD 2021 where typed -INSERT
+            // takes "(strcat \"A\" \"B\")" and "!blk" literally while .scr scripts still evaluate them). An argument of
+            // command is text to the prompt, never AutoLISP.
             if (
                 !_refeeding
                 && !_lispFeeding
@@ -2409,6 +2409,26 @@ namespace OpenCAD2D
             }
 
             return FeedScriptLine(line, true);
+        }
+
+        /// <summary>
+        /// Feeds one literal answer supplied by the app or a script step (such as a block, layer, layout or view name)
+        /// without splitting at spaces and without running leading <c>(</c> or <c>!</c> as AutoLISP at a name prompt
+        /// that keeps spaces when typed (<see cref="CadPrompt.KeepsSpacesWhenTyped"/>), matching a typed line.
+        /// </summary>
+        internal bool FeedLiteralAnswer(string text)
+        {
+            bool wasTyped = _feedingTypedLine;
+            _feedingTypedLine = true;
+
+            try
+            {
+                return Feed(text);
+            }
+            finally
+            {
+                _feedingTypedLine = wasTyped;
+            }
         }
 
         private bool FeedScriptLine(string line, bool asTyped)

@@ -103,9 +103,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                StartCommand("-BEDIT");
-                _current.Session.Feed(name);
-                SyncHistory();
+                StartWithAnswer("-BEDIT", name);
             };
         }
 

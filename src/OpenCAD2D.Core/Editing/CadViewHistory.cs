@@ -7,7 +7,8 @@ namespace OpenCAD2D
     /// The views ZOOM Previous goes back to, as AutoCAD keeps them: a list for model space, one for the paper of each layout,
     /// and one for each viewport of a layout, the newest last, 20 at most each. AutoCAD 2021's console, zooming one viewport
     /// 30 times, gives back 20 of them, and a viewport never zoomed answers "No previous view saved." while another has
-    /// twelve; leaving for the paper and coming back keeps them.
+    /// twelve; switching MSPACE/PSPACE on the same layout keeps them, while switching spaces (Model/layout tabs, TILEMODE,
+    /// CTAB, -LAYOUT Set, or U/REDO across a space switch) clears the saved views.
     /// </summary>
     internal sealed class CadViewHistory
     {
@@ -59,6 +60,13 @@ namespace OpenCAD2D
         /// <summary>Puts a viewport's list as it was, the views given.</summary>
         internal void Restore(string viewport, KeyValuePair<GeoPoint2, double>[] views) =>
             Replace(List(_viewports, viewport), views);
+
+        /// <summary>Clears every space's and viewport's ZOOM Previous list, as AutoCAD 2021 does when the current space changes.</summary>
+        internal void Clear()
+        {
+            _spaces.Clear();
+            _viewports.Clear();
+        }
 
         /// <summary>A list with an item pushed on it, as <see cref="Add(CadSpace, DisplayBox)"/> pushes: 20 at most, the oldest dropped.</summary>
         internal static T[] Pushed<T>(T[] list, T item)
