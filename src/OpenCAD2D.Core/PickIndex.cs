@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -177,11 +178,15 @@ namespace OpenCAD2D
         private int _totalEdits;
         private readonly DisplayBox _initialBounds;
 
+        // True once any item with a BlockClip has been indexed; while false, BinBox equals Bounds with no clip check.
+        private bool _hasClipped;
+
         // Small cache of recently edited handle -> run index for O(1) single-patch updates; looked up only, never enumerated.
         private Dictionary<string, int> _knownRuns;
 
-        // Share limits for in-place updates: up to 10% of items moved (20% remove+add ops) in one step, and 25% moved
-        // (50% remove+add ops) cumulatively before rebuilding a compact CSR grid.
+        // Share limits for in-place updates: remove-plus-add operations up to 20% of the old item count in one edit
+        // (for example 10% of items moved, or 20% erased or added) and up to 50% of the new item count cumulatively
+        // before rebuilding a compact CSR grid.
         private const int MaxEditShareDivisor = 5;
         private const int MaxCumulativeShareDivisor = 2;
         private const int DiffLookahead = 32;
@@ -216,67 +221,111 @@ namespace OpenCAD2D
 
             // Counted first and then filled, so that the cells take one array between them and none grows as it fills.
             IReadOnlyList<DisplayItem2> items = list.Items;
+            int itemCount = items.Count;
+            int cellCount = _n * _n;
+            bool anyClipped = false;
 
-            for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < itemCount; i++)
             {
-                for (int i = 0; i < items.Count; i++)
+                DisplayItem2 item = items[i];
+                DisplayBox itemBox;
+
+                if (item.BlockClip == null)
+                {
+                    itemBox = item.Bounds;
+                }
+                else
+                {
+                    anyClipped = true;
+                    itemBox = item.VisibleBounds;
+                }
+
+                if (!Cells(itemBox, out int ix0, out int iy0, out int ix1, out int iy1))
+                {
+                    if (ix0 < 0)
+                    {
+                        if (item is DisplayRay2 ray)
+                        {
+                            _rays.Add(i);
+                            _rayItems.Add(ray);
+                        }
+                        else
+                        {
+                            _large.Add(i);
+                        }
+                    }
+
+                    continue;
+                }
+
+                for (int iy = iy0; iy <= iy1; iy++)
+                {
+                    int row = iy * _n;
+
+                    for (int ix = ix0; ix <= ix1; ix++)
+                    {
+                        _cellStart[row + ix + 1]++;
+                    }
+                }
+            }
+
+            _hasClipped = anyClipped;
+
+            for (int c = 0; c < cellCount; c++)
+            {
+                _cellStart[c + 1] += _cellStart[c];
+            }
+
+            _cellItems = new int[_cellStart[cellCount]];
+
+            if (anyClipped)
+            {
+                for (int i = 0; i < itemCount; i++)
                 {
                     if (!Cells(BinBox(items[i]), out int ix0, out int iy0, out int ix1, out int iy1))
                     {
-                        if (pass == 0 && ix0 < 0)
-                        {
-                            if (items[i] is DisplayRay2 ray)
-                            {
-                                _rays.Add(i);
-                                _rayItems.Add(ray);
-                            }
-                            else
-                            {
-                                _large.Add(i);
-                            }
-                        }
-
                         continue;
                     }
 
                     for (int iy = iy0; iy <= iy1; iy++)
                     {
+                        int row = iy * _n;
+
                         for (int ix = ix0; ix <= ix1; ix++)
                         {
-                            int c = iy * _n + ix;
-
-                            if (pass == 0)
-                            {
-                                _cellStart[c + 1]++;
-                            }
-                            else
-                            {
-                                _cellItems[_cellStart[c]++] = i;
-                            }
+                            _cellItems[_cellStart[row + ix]++] = i;
                         }
                     }
                 }
-
-                if (pass == 0)
+            }
+            else
+            {
+                for (int i = 0; i < itemCount; i++)
                 {
-                    for (int c = 0; c < _n * _n; c++)
+                    if (!Cells(items[i].Bounds, out int ix0, out int iy0, out int ix1, out int iy1))
                     {
-                        _cellStart[c + 1] += _cellStart[c];
+                        continue;
                     }
 
-                    _cellItems = new int[_cellStart[_n * _n]];
-                }
-                else
-                {
-                    // Each start was moved on to the next cell's while filling: put back.
-                    for (int c = _n * _n; c > 0; c--)
+                    for (int iy = iy0; iy <= iy1; iy++)
                     {
-                        _cellStart[c] = _cellStart[c - 1];
-                    }
+                        int row = iy * _n;
 
-                    _cellStart[0] = 0;
+                        for (int ix = ix0; ix <= ix1; ix++)
+                        {
+                            _cellItems[_cellStart[row + ix]++] = i;
+                        }
+                    }
                 }
             }
+
+            // Each start was moved on to the next cell's while filling: put back.
+            for (int c = cellCount; c > 0; c--)
+            {
+                _cellStart[c] = _cellStart[c - 1];
+            }
+
+            _cellStart[0] = 0;
 
             _rayLines = new double[4 * _rayItems.Count];
 
@@ -290,23 +339,15 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>
-        /// The box used to bin and cull an item: its <see cref="DisplayItem2.VisibleBounds"/> when clipped (or non-empty),
-        /// falling back to <see cref="DisplayItem2.Bounds"/> when unclipped and empty.
-        /// </summary>
-        private static DisplayBox BinBox(DisplayItem2 item)
-        {
-            if (item.BlockClip != null)
-            {
-                return item.VisibleBounds;
-            }
+        /// <summary>The box used to bin and cull an item: its <see cref="DisplayItem2.VisibleBounds"/> when clipped, else <see cref="DisplayItem2.Bounds"/>.</summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static DisplayBox BinBox(DisplayItem2 item) =>
+            item.BlockClip == null ? item.Bounds : item.VisibleBounds;
 
-            DisplayBox visible = item.VisibleBounds;
-            return visible.IsEmpty ? item.Bounds : visible;
-        }
-
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int IndexOfSlot(int slot) => _slotToIndex == null ? slot : _slotToIndex[slot];
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int SlotOfIndex(int index) => _indexToSlot == null ? index : _indexToSlot[index];
 
         /// <summary>
@@ -954,6 +995,11 @@ namespace OpenCAD2D
 
         private void AddSlotToGrid(int slot, DisplayItem2 item)
         {
+            if (item.BlockClip != null)
+            {
+                _hasClipped = true;
+            }
+
             if (!Cells(BinBox(item), out int ix0, out int iy0, out int ix1, out int iy1))
             {
                 if (ix0 < 0)
@@ -1104,7 +1150,7 @@ namespace OpenCAD2D
 
             public bool Equals(DisplayItem2 x, DisplayItem2 y) => ReferenceEquals(x, y);
 
-            public int GetHashCode(DisplayItem2 obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+            public int GetHashCode(DisplayItem2 obj) => RuntimeHelpers.GetHashCode(obj);
         }
 
         /// <summary>
@@ -1223,18 +1269,23 @@ namespace OpenCAD2D
         {
             var best = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
             var box = new DisplayBox(x - tolerance, y - tolerance, x + tolerance, y + tolerance);
+            IReadOnlyList<DisplayItem2> items = _list.Items;
+            bool hasClipped = _hasClipped;
 
             foreach (int i in Candidates(box))
             {
-                DisplayItem2 item = _list.Items[i];
+                DisplayItem2 item = items[i];
 
-                if (string.IsNullOrEmpty(item.Handle) || !BinBox(item).Inflate(tolerance).Contains(x, y))
+                if (
+                    string.IsNullOrEmpty(item.Handle)
+                    || !(hasClipped ? BinBox(item) : item.Bounds).Inflate(tolerance).Contains(x, y)
+                )
                 {
                     continue;
                 }
 
                 // Of a block clipped (XCLIP) only what is shown is picked.
-                if (item.BlockClip != null && !item.BlockClip.Reaches(x, y, tolerance))
+                if (hasClipped && item.BlockClip != null && !item.BlockClip.Reaches(x, y, tolerance))
                 {
                     continue;
                 }
@@ -1443,16 +1494,18 @@ namespace OpenCAD2D
         public IReadOnlyList<string> Crossing(DisplayBox box)
         {
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<DisplayItem2> items = _list.Items;
+            bool hasClipped = _hasClipped;
 
             foreach (int i in Candidates(box))
             {
-                DisplayItem2 item = _list.Items[i];
+                DisplayItem2 item = items[i];
 
                 if (
                     !string.IsNullOrEmpty(item.Handle)
                     && !found.Contains(item.Handle)
                     && item.Touches(box)
-                    && (item.BlockClip == null || item.BlockClip.Meets(box))
+                    && (!hasClipped || item.BlockClip == null || item.BlockClip.Meets(box))
                 )
                 {
                     found.Add(item.Handle);
@@ -1493,15 +1546,17 @@ namespace OpenCAD2D
         public IReadOnlyList<DisplayItem2> ItemsNear(DisplayBox box)
         {
             var indices = new List<int>();
+            IReadOnlyList<DisplayItem2> items = _list.Items;
+            bool hasClipped = _hasClipped;
 
             foreach (int i in Candidates(box))
             {
-                DisplayItem2 item = _list.Items[i];
+                DisplayItem2 item = items[i];
 
                 if (
                     !string.IsNullOrEmpty(item.Handle)
-                    && BinBox(item).Intersects(box)
-                    && (item.BlockClip == null || item.BlockClip.Meets(box))
+                    && (hasClipped ? BinBox(item) : item.Bounds).Intersects(box)
+                    && (!hasClipped || item.BlockClip == null || item.BlockClip.Meets(box))
                 )
                 {
                     indices.Add(i);
@@ -1515,13 +1570,13 @@ namespace OpenCAD2D
                 foreach (int slot in _rays)
                 {
                     int i = IndexOfSlot(slot);
-                    var ray = (DisplayRay2)_list.Items[i];
+                    var ray = (DisplayRay2)items[i];
 
                     if (
                         !string.IsNullOrEmpty(ray.Handle)
                         && _list.InsertionPointsOf(ray.Handle).Count > 0
-                        && BinBox(ray).Intersects(box)
-                        && (ray.BlockClip == null || ray.BlockClip.Meets(box))
+                        && (hasClipped ? BinBox(ray) : ray.Bounds).Intersects(box)
+                        && (!hasClipped || ray.BlockClip == null || ray.BlockClip.Meets(box))
                         && !reach.Meets(ray)
                     )
                     {
@@ -1531,14 +1586,14 @@ namespace OpenCAD2D
             }
 
             indices.Sort();
-            var items = new List<DisplayItem2>(indices.Count);
+            var result = new List<DisplayItem2>(indices.Count);
 
             foreach (int i in indices)
             {
-                items.Add(_list.Items[i]);
+                result.Add(items[i]);
             }
 
-            return items;
+            return result;
         }
 
         /// <summary>
@@ -1649,14 +1704,30 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<DisplayItem2> items = _list.Items;
+            bool hasClipped = _hasClipped;
 
             if (box.Contains(_list.Bounds))
             {
-                for (int i = 0; i < items.Count; i++)
+                int count = items.Count;
+
+                if (hasClipped)
                 {
-                    if (BinBox(items[i]).Intersects(box))
+                    for (int i = 0; i < count; i++)
                     {
-                        found.Add(i);
+                        if (BinBox(items[i]).Intersects(box))
+                        {
+                            found.Add(i);
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < count; i++)
+                    {
+                        if (items[i].Bounds.Intersects(box))
+                        {
+                            found.Add(i);
+                        }
                     }
                 }
 
@@ -1664,55 +1735,19 @@ namespace OpenCAD2D
             }
 
             CellRange(box, out int ix0, out int iy0, out int ix1, out int iy1);
+            bool unedited = _slotToIndex == null && _editedCells == null;
 
             if ((ix1 - ix0 + 1) * (iy1 - iy0 + 1) * 16 <= _n * _n)
             {
                 // A view of a sixteenth of the grid or less: the items met, sorted and each kept once, rather than a flag for
                 // every item of the list, which on a drawing of a million entities would be megabytes a frame.
-                foreach (List<int> wide in new[] { _large, _rays })
+                if (unedited)
                 {
-                    foreach (int slot in wide)
-                    {
-                        int i = IndexOfSlot(slot);
-
-                        if (BinBox(items[i]).Intersects(box))
-                        {
-                            found.Add(i);
-                        }
-                    }
+                    CollectSmallUnedited(items, box, ix0, iy0, ix1, iy1, hasClipped, found);
                 }
-
-                for (int iy = iy0; iy <= iy1; iy++)
+                else
                 {
-                    for (int ix = ix0; ix <= ix1; ix++)
-                    {
-                        int c = iy * _n + ix;
-
-                        if (_editedCells != null && _editedCells.TryGetValue(c, out List<int> edited))
-                        {
-                            for (int k = 0; k < edited.Count; k++)
-                            {
-                                int i = IndexOfSlot(edited[k]);
-
-                                if (BinBox(items[i]).Intersects(box))
-                                {
-                                    found.Add(i);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
-                            {
-                                int i = IndexOfSlot(_cellItems[k]);
-
-                                if (BinBox(items[i]).Intersects(box))
-                                {
-                                    found.Add(i);
-                                }
-                            }
-                        }
-                    }
+                    CollectSmallEdited(items, box, ix0, iy0, ix1, iy1, found);
                 }
 
                 SortUnique(found);
@@ -1721,25 +1756,298 @@ namespace OpenCAD2D
 
             var seen = new bool[items.Count];
 
-            foreach (List<int> wide in new[] { _large, _rays })
+            if (unedited)
             {
-                foreach (int slot in wide)
-                {
-                    int i = IndexOfSlot(slot);
+                CollectLargeUnedited(items, box, ix0, iy0, ix1, iy1, hasClipped, seen, found);
+            }
+            else
+            {
+                CollectLargeEdited(items, box, ix0, iy0, ix1, iy1, seen, found);
+            }
 
-                    if (!seen[i] && BinBox(items[i]).Intersects(box))
+            found.Sort();
+            return found;
+        }
+
+        private void CollectSmallUnedited(
+            IReadOnlyList<DisplayItem2> items,
+            DisplayBox box,
+            int ix0,
+            int iy0,
+            int ix1,
+            int iy1,
+            bool hasClipped,
+            List<int> found
+        )
+        {
+            for (int k = 0; k < _large.Count; k++)
+            {
+                int i = _large[k];
+
+                if ((hasClipped ? BinBox(items[i]) : items[i].Bounds).Intersects(box))
+                {
+                    found.Add(i);
+                }
+            }
+
+            for (int k = 0; k < _rays.Count; k++)
+            {
+                int i = _rays[k];
+
+                if ((hasClipped ? BinBox(items[i]) : items[i].Bounds).Intersects(box))
+                {
+                    found.Add(i);
+                }
+            }
+
+            int[] cellStart = _cellStart;
+            int[] cellItems = _cellItems;
+            int n = _n;
+
+            if (hasClipped)
+            {
+                for (int iy = iy0; iy <= iy1; iy++)
+                {
+                    int row = iy * n;
+
+                    for (int ix = ix0; ix <= ix1; ix++)
                     {
-                        seen[i] = true;
-                        found.Add(i);
+                        int c = row + ix;
+                        int end = cellStart[c + 1];
+
+                        for (int k = cellStart[c]; k < end; k++)
+                        {
+                            int i = cellItems[k];
+
+                            if (BinBox(items[i]).Intersects(box))
+                            {
+                                found.Add(i);
+                            }
+                        }
                     }
+                }
+            }
+            else
+            {
+                for (int iy = iy0; iy <= iy1; iy++)
+                {
+                    int row = iy * n;
+
+                    for (int ix = ix0; ix <= ix1; ix++)
+                    {
+                        int c = row + ix;
+                        int end = cellStart[c + 1];
+
+                        for (int k = cellStart[c]; k < end; k++)
+                        {
+                            int i = cellItems[k];
+
+                            if (items[i].Bounds.Intersects(box))
+                            {
+                                found.Add(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void CollectSmallEdited(
+            IReadOnlyList<DisplayItem2> items,
+            DisplayBox box,
+            int ix0,
+            int iy0,
+            int ix1,
+            int iy1,
+            List<int> found
+        )
+        {
+            for (int k = 0; k < _large.Count; k++)
+            {
+                int i = IndexOfSlot(_large[k]);
+
+                if (BinBox(items[i]).Intersects(box))
+                {
+                    found.Add(i);
+                }
+            }
+
+            for (int k = 0; k < _rays.Count; k++)
+            {
+                int i = IndexOfSlot(_rays[k]);
+
+                if (BinBox(items[i]).Intersects(box))
+                {
+                    found.Add(i);
                 }
             }
 
             for (int iy = iy0; iy <= iy1; iy++)
             {
+                int row = iy * _n;
+
                 for (int ix = ix0; ix <= ix1; ix++)
                 {
-                    int c = iy * _n + ix;
+                    int c = row + ix;
+
+                    if (_editedCells != null && _editedCells.TryGetValue(c, out List<int> edited))
+                    {
+                        for (int k = 0; k < edited.Count; k++)
+                        {
+                            int i = IndexOfSlot(edited[k]);
+
+                            if (BinBox(items[i]).Intersects(box))
+                            {
+                                found.Add(i);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        int end = _cellStart[c + 1];
+
+                        for (int k = _cellStart[c]; k < end; k++)
+                        {
+                            int i = IndexOfSlot(_cellItems[k]);
+
+                            if (BinBox(items[i]).Intersects(box))
+                            {
+                                found.Add(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void CollectLargeUnedited(
+            IReadOnlyList<DisplayItem2> items,
+            DisplayBox box,
+            int ix0,
+            int iy0,
+            int ix1,
+            int iy1,
+            bool hasClipped,
+            bool[] seen,
+            List<int> found
+        )
+        {
+            for (int k = 0; k < _large.Count; k++)
+            {
+                int i = _large[k];
+
+                if (!seen[i] && (hasClipped ? BinBox(items[i]) : items[i].Bounds).Intersects(box))
+                {
+                    seen[i] = true;
+                    found.Add(i);
+                }
+            }
+
+            for (int k = 0; k < _rays.Count; k++)
+            {
+                int i = _rays[k];
+
+                if (!seen[i] && (hasClipped ? BinBox(items[i]) : items[i].Bounds).Intersects(box))
+                {
+                    seen[i] = true;
+                    found.Add(i);
+                }
+            }
+
+            int[] cellStart = _cellStart;
+            int[] cellItems = _cellItems;
+            int n = _n;
+
+            if (hasClipped)
+            {
+                for (int iy = iy0; iy <= iy1; iy++)
+                {
+                    int row = iy * n;
+
+                    for (int ix = ix0; ix <= ix1; ix++)
+                    {
+                        int c = row + ix;
+                        int end = cellStart[c + 1];
+
+                        for (int k = cellStart[c]; k < end; k++)
+                        {
+                            int i = cellItems[k];
+
+                            if (!seen[i] && BinBox(items[i]).Intersects(box))
+                            {
+                                seen[i] = true;
+                                found.Add(i);
+                            }
+                        }
+                    }
+                }
+            }
+            else
+            {
+                for (int iy = iy0; iy <= iy1; iy++)
+                {
+                    int row = iy * n;
+
+                    for (int ix = ix0; ix <= ix1; ix++)
+                    {
+                        int c = row + ix;
+                        int end = cellStart[c + 1];
+
+                        for (int k = cellStart[c]; k < end; k++)
+                        {
+                            int i = cellItems[k];
+
+                            if (!seen[i] && items[i].Bounds.Intersects(box))
+                            {
+                                seen[i] = true;
+                                found.Add(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        private void CollectLargeEdited(
+            IReadOnlyList<DisplayItem2> items,
+            DisplayBox box,
+            int ix0,
+            int iy0,
+            int ix1,
+            int iy1,
+            bool[] seen,
+            List<int> found
+        )
+        {
+            for (int k = 0; k < _large.Count; k++)
+            {
+                int i = IndexOfSlot(_large[k]);
+
+                if (!seen[i] && BinBox(items[i]).Intersects(box))
+                {
+                    seen[i] = true;
+                    found.Add(i);
+                }
+            }
+
+            for (int k = 0; k < _rays.Count; k++)
+            {
+                int i = IndexOfSlot(_rays[k]);
+
+                if (!seen[i] && BinBox(items[i]).Intersects(box))
+                {
+                    seen[i] = true;
+                    found.Add(i);
+                }
+            }
+
+            for (int iy = iy0; iy <= iy1; iy++)
+            {
+                int row = iy * _n;
+
+                for (int ix = ix0; ix <= ix1; ix++)
+                {
+                    int c = row + ix;
 
                     if (_editedCells != null && _editedCells.TryGetValue(c, out List<int> edited))
                     {
@@ -1756,7 +2064,9 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
+                        int end = _cellStart[c + 1];
+
+                        for (int k = _cellStart[c]; k < end; k++)
                         {
                             int i = IndexOfSlot(_cellItems[k]);
 
@@ -1769,9 +2079,6 @@ namespace OpenCAD2D
                     }
                 }
             }
-
-            found.Sort();
-            return found;
         }
 
         /// <summary>
@@ -1779,7 +2086,61 @@ namespace OpenCAD2D
         /// that pass through the box grown by its own size (<see cref="RayReach"/>), and those of the cells the box covers. A line
         /// without end that passes by further off is left out: no pick, snap or selection in the box can take it.
         /// </summary>
-        private IEnumerable<int> Candidates(DisplayBox box)
+        private IEnumerable<int> Candidates(DisplayBox box) =>
+            _slotToIndex == null && _editedCells == null ? CandidatesUnedited(box) : CandidatesEdited(box);
+
+        private IEnumerable<int> CandidatesUnedited(DisplayBox box)
+        {
+            var seen = new HashSet<int>();
+
+            for (int k = 0; k < _large.Count; k++)
+            {
+                int i = _large[k];
+
+                if (seen.Add(i))
+                {
+                    yield return i;
+                }
+            }
+
+            if (box.IsEmpty)
+            {
+                yield break;
+            }
+
+            if (_rays.Count > 0)
+            {
+                foreach (int i in RaysMeeting(box))
+                {
+                    yield return i;
+                }
+            }
+
+            CellRange(box, out int ix0, out int iy0, out int ix1, out int iy1);
+
+            for (int iy = iy0; iy <= iy1; iy++)
+            {
+                int row = iy * _n;
+
+                for (int ix = ix0; ix <= ix1; ix++)
+                {
+                    int c = row + ix;
+                    int end = _cellStart[c + 1];
+
+                    for (int k = _cellStart[c]; k < end; k++)
+                    {
+                        int i = _cellItems[k];
+
+                        if (seen.Add(i))
+                        {
+                            yield return i;
+                        }
+                    }
+                }
+            }
+        }
+
+        private IEnumerable<int> CandidatesEdited(DisplayBox box)
         {
             var seen = new HashSet<int>();
 
@@ -1798,11 +2159,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (int i in RaysMeeting(box))
+            if (_rays.Count > 0)
             {
-                if (seen.Add(i))
+                foreach (int i in RaysMeeting(box))
                 {
-                    yield return i;
+                    if (seen.Add(i))
+                    {
+                        yield return i;
+                    }
                 }
             }
 
@@ -1810,9 +2174,11 @@ namespace OpenCAD2D
 
             for (int iy = iy0; iy <= iy1; iy++)
             {
+                int row = iy * _n;
+
                 for (int ix = ix0; ix <= ix1; ix++)
                 {
-                    int c = iy * _n + ix;
+                    int c = row + ix;
 
                     if (_editedCells != null && _editedCells.TryGetValue(c, out List<int> edited))
                     {
@@ -1828,7 +2194,9 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
+                        int end = _cellStart[c + 1];
+
+                        for (int k = _cellStart[c]; k < end; k++)
                         {
                             int i = IndexOfSlot(_cellItems[k]);
 

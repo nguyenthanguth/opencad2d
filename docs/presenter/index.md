@@ -94,12 +94,15 @@ records name, those that read a layer it switched off, froze or recoloured, and 
 or a leader's words with them; every other entity keeps its items, and the list is the one a REGEN would make, item for
 item. A change of a table, a block or LTSCALE draws every entity of the spaces it touched, as before.
 
-The `PickIndex` bins each item by its `VisibleBounds` (falling back to `Bounds` when unclipped), so clipped block
-references and XREFs occupy only the cells of what is actually shown. After small edits touching fewer than 10% of the
-items, `CadDocument.GetPickIndex` updates the existing index in place rather than rebuilding the grid whole, giving the
-same results as a fresh build; larger edits and `REGEN` rebuild it. On 100 000 lines with one object moved 50 times
-under .NET Framework 4.8, `GetPickIndex` plus `Pick` drops from 435.3 ms total (8.71 ms a move) to 16.1 ms total
-(0.32 ms a move).
+The selection grid indexes each drawn item by its visible extent when clipped, so clipped block references and XREFs
+occupy only the cells of what is actually shown and window or crossing selections near them no longer inspect their
+hidden parts. After small edits whose removed-plus-added operations stay within 20% of the drawing's items in one step
+and 50% in total (such as moving, erasing or adding a few objects, undo/redo, or switching a small layer), the grid
+updates in place with the same results as a fresh build; larger edits and `REGEN` rebuild it whole. On 100 000 lines
+with one line moved 50 times under .NET Framework 4.8 (7 alternating interleaved runs), the edit-to-pick wait drops from
+a median 13.22 ms a move (660.8 ms total) to 3.52 ms a move (176.2 ms total), while a fresh grid build (median 7.25 ms
+before, 6.55 ms after) and unedited queries (20 000 mixed pick, view-culling and crossing queries: median 225.5 ms
+before, 208.1 ms after) stay unchanged within noise.
 
 On a drawing of a million entities (lines, polylines, arcs, circles, TEXT and MTEXT in SHX and TrueType fonts, hatches,
 dimensions, and 1 000 INSERTs of a block of 500 entities: 3.9 million items), on .NET 8:

@@ -576,5 +576,397 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(fresh.IndicesOf("H5"), index.IndicesOf("H5"));
             Assert.Equal(fresh.Pick(105, 0, 1.0), index.Pick(105, 0, 1.0));
         }
+
+        [Fact]
+        public void FileBackedRandomEditsWithUndoRedoLayersAndClippedInserts_ExercisePerHandlePathAndMatchFreshBuild()
+        {
+            const int InitialCount = 2000;
+            const int Steps = 240;
+            var random = new Random(4321);
+
+            var db = new DxfDatabase("AC1027");
+            db.XclipFrame = 0;
+            db.LayerTable.Add(new DxfLayerTableRecord { Name = "SmallLayer", ColorIndex = 3 });
+
+            var block = new DxfBlockTableRecord { Name = "WIDGET" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(18, 0, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 6, 0), new GeoPoint3(18, 6, 0)));
+            block.AppendEntity(new DxfCircle(new GeoPoint3(9, 3, 0), GeoVector3.ZAxis, 2.0));
+
+            var allKnownHandles = new List<string>(InitialCount + Steps);
+            var clippedHandles = new List<string>();
+
+            for (int i = 0; i < InitialCount; i++)
+            {
+                double x = (i % 50) * 25.0;
+                double y = (i / 50) * 25.0;
+                string layer = i < 20 ? "SmallLayer" : "0";
+                DxfEntity entity;
+
+                if (i >= 100 && i < 107)
+                {
+                    var insert = new DxfBlockReference(new GeoPoint3(x, y, 0), block) { Layer = layer };
+                    db.ModelSpace.AppendEntity(insert);
+                    insert.ClipTo(
+                        new[] { new GeoPoint2(x + 4.0, y - 1.0), new GeoPoint2(x + 14.0, y + 7.0) },
+                        GeoTransform3.Identity
+                    );
+                    allKnownHandles.Add(insert.Handle);
+                    clippedHandles.Add(insert.Handle);
+                    continue;
+                }
+
+                if (i % 40 == 0)
+                {
+                    entity = new DxfBlockReference(new GeoPoint3(x, y, 0), block) { Layer = layer };
+                }
+                else if (i % 15 == 0)
+                {
+                    entity = new DxfDBText
+                    {
+                        Position = new GeoPoint3(x, y, 0),
+                        Height = 4.0,
+                        TextString = "T" + i,
+                        Layer = layer,
+                    };
+                }
+                else if (i % 5 == 0)
+                {
+                    entity = new DxfCircle(new GeoPoint3(x + 6, y + 6, 0), GeoVector3.ZAxis, 4.0) { Layer = layer };
+                }
+                else
+                {
+                    entity = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 14, y + 3, 0)) { Layer = layer };
+                }
+
+                db.ModelSpace.AppendEntity(entity);
+                allKnownHandles.Add(entity.Handle);
+            }
+
+            string path = System.IO.Path.Combine(TestRun.Folder("pick-inplace"), "file-backed-undo-layer-2k.dxf");
+            CadDocument.From(db, path).SaveAs(path);
+            CadDocument doc = CadDocument.Open(path);
+
+            PickIndex current = doc.GetPickIndex(doc.ModelSpace);
+            // Warm RunsByHandle so single-entity file-backed moves exercise TryUpdateByHandles and keep HasHandlePlaces.
+            Assert.NotEmpty(current.IndicesOf(allKnownHandles[25]));
+            Assert.True(current.HasHandlePlaces);
+
+            bool smallLayerOn = true;
+            bool smallLayerFrozen = false;
+            int smallLayerColor = 3;
+            int inPlaceCount = 0;
+            int perHandleFastPathCount = 0;
+            int undoCount = 0;
+            int redoCount = 0;
+            int layerOnCount = 0;
+            int layerFreezeCount = 0;
+            int layerColorCount = 0;
+
+            for (int step = 0; step < Steps; step++)
+            {
+                PickIndex before = current;
+                bool hadWarmRunsBefore = before.HasHandlePlaces;
+                int op = random.Next(100);
+                string focusHandle = null;
+
+                if (op < 38)
+                {
+                    // Move 1..3 live entities (single-entity moves with warm runs exercise TryUpdateByHandles).
+                    int count = op < 24 ? 1 : 1 + random.Next(3);
+                    var chosen = PickLiveHandles(doc, allKnownHandles, random, count);
+
+                    if (chosen.Count > 0)
+                    {
+                        if (chosen.Count == 1 && !before.HasHandlePlaces)
+                        {
+                            before.IndicesOf(chosen[0]);
+                            hadWarmRunsBefore = before.HasHandlePlaces;
+                        }
+
+                        double dx = (random.NextDouble() - 0.5) * 80.0;
+                        double dy = (random.NextDouble() - 0.5) * 80.0;
+                        focusHandle = chosen[0];
+                        Assert.True(
+                            doc.ApplyEdit(
+                                "MOVE",
+                                chosen.Select(h => new CadEditRecord(CadEditRecordKind.Transformed, h)).ToArray(),
+                                s =>
+                                {
+                                    foreach (string h in chosen)
+                                    {
+                                        s.Document.FindEntity(h)
+                                            .TransformBy(GeoTransform3.Translation(new GeoVector3(dx, dy, 0)));
+                                    }
+                                }
+                            ).Succeeded
+                        );
+                    }
+                }
+                else if (op < 52)
+                {
+                    // Erase 1..2 live entities.
+                    var chosen = PickLiveHandles(doc, allKnownHandles, random, 1 + random.Next(2));
+
+                    if (chosen.Count > 0)
+                    {
+                        focusHandle = chosen[0];
+                        Assert.True(
+                            doc.ApplyEdit(
+                                "ERASE",
+                                chosen.Select(h => new CadEditRecord(CadEditRecordKind.Erased, h)).ToArray(),
+                                s =>
+                                {
+                                    foreach (string h in chosen)
+                                    {
+                                        s.Document.FindEntity(h).Erase();
+                                    }
+                                }
+                            ).Succeeded
+                        );
+                    }
+                }
+                else if (op < 64)
+                {
+                    // Add 1..2 new entities.
+                    int count = 1 + random.Next(2);
+                    var added = new List<string>();
+                    Assert.True(doc.ApplyEdit("ADD", Array.Empty<CadEditRecord>(), s =>
+                        {
+                            for (int k = 0; k < count; k++)
+                            {
+                                double ax = random.NextDouble() * 1250.0;
+                                double ay = random.NextDouble() * 1000.0;
+                                DxfEntity fresh =
+                                    k % 2 == 0
+                                        ? (DxfEntity)
+                                            new DxfLine(new GeoPoint3(ax, ay, 0), new GeoPoint3(ax + 12, ay + 4, 0))
+                                        : new DxfCircle(new GeoPoint3(ax, ay, 0), GeoVector3.ZAxis, 3.5);
+                                s.Append(s.Document.ModelSpace, fresh);
+                                added.Add(fresh.Handle);
+                            }
+                        }).Succeeded);
+                    allKnownHandles.AddRange(added);
+                    focusHandle = added[0];
+                }
+                else if (op < 76 && doc.CanUndo)
+                {
+                    Assert.True(doc.Undo());
+                    undoCount++;
+                }
+                else if (op < 85 && doc.CanRedo)
+                {
+                    Assert.True(doc.Redo());
+                    redoCount++;
+                }
+                else if (op < 90)
+                {
+                    smallLayerOn = !smallLayerOn;
+                    Assert.True(CadLayerEditor.SetOn(doc, "SmallLayer", smallLayerOn).Succeeded);
+                    layerOnCount++;
+                }
+                else if (op < 95)
+                {
+                    smallLayerFrozen = !smallLayerFrozen;
+                    Assert.True(CadLayerEditor.SetFrozen(doc, "SmallLayer", smallLayerFrozen).Succeeded);
+                    layerFreezeCount++;
+                }
+                else
+                {
+                    smallLayerColor = smallLayerColor == 3 ? 1 : 3;
+                    Assert.True(CadLayerEditor.SetColor(doc, "SmallLayer", smallLayerColor).Succeeded);
+                    layerColorCount++;
+                }
+
+                // Keep local layer state synced after Undo/Redo by reading back from the database.
+                DxfLayerTableRecord smallRecord = doc.Database.LayerTable["SmallLayer"];
+                if (smallRecord != null)
+                {
+                    smallLayerOn = !smallRecord.IsOff;
+                    smallLayerFrozen = smallRecord.IsFrozen;
+                    smallLayerColor = smallRecord.ColorIndex;
+                }
+
+                DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
+                current = doc.GetPickIndex(doc.ModelSpace);
+
+                if (ReferenceEquals(before, current))
+                {
+                    inPlaceCount++;
+
+                    if (hadWarmRunsBefore && list.PatchedInPlace && current.HasHandlePlaces)
+                    {
+                        perHandleFastPathCount++;
+                    }
+                }
+
+                var freshIndex = new PickIndex(list);
+                Assert.Same(list, current.List);
+
+                // Compare Window, Crossing, IndicesIn, ItemsNear, Pick (SORTENTS on/off) and IndicesOf across 4 probes.
+                for (int q = 0; q < 4; q++)
+                {
+                    double qx = random.NextDouble() * 1250.0;
+                    double qy = random.NextDouble() * 1000.0;
+
+                    if (q == 0 && focusHandle != null)
+                    {
+                        IReadOnlyList<int> places = freshIndex.IndicesOf(focusHandle);
+                        if (places.Count > 0)
+                        {
+                            DisplayBox fb = list.Items[places[0]].VisibleBounds;
+                            if (!fb.IsEmpty && !double.IsInfinity(fb.MinX))
+                            {
+                                qx = (fb.MinX + fb.MaxX) * 0.5;
+                                qy = (fb.MinY + fb.MaxY) * 0.5;
+                            }
+                        }
+                    }
+                    else if (q == 1)
+                    {
+                        string clipHandle = clippedHandles[step % clippedHandles.Count];
+                        IReadOnlyList<int> places = freshIndex.IndicesOf(clipHandle);
+                        if (places.Count > 0)
+                        {
+                            DisplayBox cb = list.Items[places[0]].VisibleBounds;
+                            if (!cb.IsEmpty)
+                            {
+                                qx = (cb.MinX + cb.MaxX) * 0.5;
+                                qy = (cb.MinY + cb.MaxY) * 0.5;
+                            }
+                        }
+                    }
+
+                    var queryBox = new DisplayBox(qx - 40.0, qy - 40.0, qx + 40.0, qy + 40.0);
+                    Assert.Equal(freshIndex.Window(queryBox), current.Window(queryBox));
+                    Assert.Equal(freshIndex.Crossing(queryBox), current.Crossing(queryBox));
+                    Assert.Equal(freshIndex.IndicesIn(queryBox), current.IndicesIn(queryBox));
+                    Assert.Equal(freshIndex.ItemsNear(queryBox), current.ItemsNear(queryBox));
+
+                    current.ByDrawOrder = true;
+                    freshIndex.ByDrawOrder = true;
+                    Assert.Equal(freshIndex.Pick(qx, qy, 8.0), current.Pick(qx, qy, 8.0));
+
+                    current.ByDrawOrder = false;
+                    freshIndex.ByDrawOrder = false;
+                    Assert.Equal(freshIndex.Pick(qx, qy, 8.0), current.Pick(qx, qy, 8.0));
+                }
+
+                string sampleHandle = allKnownHandles[random.Next(allKnownHandles.Count)];
+                Assert.Equal(freshIndex.IndicesOf(sampleHandle), current.IndicesOf(sampleHandle));
+            }
+
+            Assert.True(
+                inPlaceCount >= 210,
+                "Expected almost all file-backed steps to update in place, got " + inPlaceCount + "/" + Steps + "."
+            );
+            Assert.True(
+                perHandleFastPathCount >= 15,
+                "Expected TryUpdateByHandles fast path to run repeatedly, got " + perHandleFastPathCount + "."
+            );
+            Assert.True(undoCount > 0 && redoCount > 0, "Expected both Undo and Redo steps to run.");
+            Assert.True(
+                layerOnCount > 0 && layerFreezeCount > 0 && layerColorCount > 0,
+                "Expected layer on/off, freeze/thaw, and colour steps to run."
+            );
+        }
+
+        [Fact]
+        public void OldDisplayListIsReleasedAfterPatchRegenAndUnshownLayoutInvalidation()
+        {
+            var db = new DxfDatabase("AC1027");
+            var lines = new List<string>();
+
+            for (int i = 0; i < 60; i++)
+            {
+                var line = new DxfLine(new GeoPoint3(i * 10.0, 0, 0), new GeoPoint3(i * 10.0 + 5.0, 0, 0));
+                db.ModelSpace.AppendEntity(line);
+                lines.Add(line.Handle);
+            }
+
+            CadDocument doc = CadDocument.From(db, "release-old-list.dxf");
+            CadSpace layout = doc.Spaces.FirstOrDefault(s => !s.IsModel);
+
+            // 1. After a small edit + GetDisplay (without calling GetPickIndex), the old DisplayList2 is released.
+            WeakReference oldModelList = MakePickIndexAndCaptureDisplay(doc, doc.ModelSpace);
+            Assert.True(
+                doc.ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, lines[0]) }, s =>
+                    s.Document.FindEntity(lines[0]).TransformBy(GeoTransform3.Translation(new GeoVector3(2, 0, 0)))
+                ).Succeeded
+            );
+            doc.GetDisplay(doc.ModelSpace);
+            ForceFullCollect();
+            Assert.False(oldModelList.IsAlive);
+
+            // 2. After Regen() (without calling GetDisplay or GetPickIndex), both the old DisplayList2 and PickIndex are released.
+            WeakReference beforeRegenList;
+            WeakReference beforeRegenIndex;
+            CaptureDisplayAndIndex(doc, doc.ModelSpace, out beforeRegenList, out beforeRegenIndex);
+            doc.Regen();
+            ForceFullCollect();
+            Assert.False(beforeRegenList.IsAlive);
+            Assert.False(beforeRegenIndex.IsAlive);
+
+            // 3. When a layout has a PickIndex and ModelSpace is edited (invalidating the unshown layout), both are released.
+            if (layout != null)
+            {
+                WeakReference layoutList;
+                WeakReference layoutIndex;
+                CaptureDisplayAndIndex(doc, layout, out layoutList, out layoutIndex);
+                Assert.True(
+                    doc.ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, lines[1]) }, s =>
+                        s.Document.FindEntity(lines[1]).TransformBy(GeoTransform3.Translation(new GeoVector3(0, 2, 0)))
+                    ).Succeeded
+                );
+                ForceFullCollect();
+                Assert.False(layoutList.IsAlive);
+                Assert.False(layoutIndex.IsAlive);
+            }
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static WeakReference MakePickIndexAndCaptureDisplay(CadDocument doc, CadSpace space)
+        {
+            PickIndex index = doc.GetPickIndex(space);
+            return new WeakReference(index.List);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void CaptureDisplayAndIndex(
+            CadDocument doc,
+            CadSpace space,
+            out WeakReference listRef,
+            out WeakReference indexRef
+        )
+        {
+            PickIndex index = doc.GetPickIndex(space);
+            listRef = new WeakReference(index.List);
+            indexRef = new WeakReference(index);
+        }
+
+        private static void ForceFullCollect()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        private static List<string> PickLiveHandles(CadDocument doc, List<string> pool, Random random, int count)
+        {
+            var chosen = new List<string>(count);
+
+            for (int attempts = 0; attempts < count * 8 && chosen.Count < count && pool.Count > 0; attempts++)
+            {
+                string h = pool[random.Next(pool.Count)];
+
+                if (!chosen.Contains(h) && doc.FindEntity(h) != null)
+                {
+                    chosen.Add(h);
+                }
+            }
+
+            return chosen;
+        }
     }
 }
