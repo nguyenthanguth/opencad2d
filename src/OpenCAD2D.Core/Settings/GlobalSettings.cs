@@ -169,6 +169,7 @@ namespace OpenCAD2D
         private string _autosaveFolder = string.Empty;
         private string _exportLayout = "LayoutAndViewports";
         private string _mtextUnsavedChanges = "Ask";
+        private int _quickPropertiesMinRows = 3;
         private SortedDictionary<string, string> _aliases = Copy(CadShortcuts.Default.Aliases);
         private SortedDictionary<string, string> _keys = Copy(CadShortcuts.Default.Keys);
 
@@ -570,6 +571,26 @@ namespace OpenCAD2D
         /// cursor's coordinates, or its distance and angle from the base point, shown beside the cursor. On by default, as in AutoCAD.
         /// </summary>
         public bool DynamicInput { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets whether the Quick Properties panel opens collapsed to the first
+        /// <see cref="QuickPropertiesMinRows"/> rows with a grip at its bottom and unrolls when the mouse enters it, as
+        /// AutoCAD's Drafting Settings › Quick Properties Collapse palette automatically option: true by default. Saved as
+        /// <c>panels.quickPropertiesCollapse</c>.
+        /// </summary>
+        public bool QuickPropertiesCollapse { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets how many rows the Quick Properties panel shows while collapsed (<see cref="QuickPropertiesCollapse"/>),
+        /// 1 to 30: 3 by default, as AutoCAD's Drafting Settings › Quick Properties Minimum number of rows. Saved as
+        /// <c>panels.quickPropertiesMinRows</c>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not from 1 to 30.</exception>
+        public int QuickPropertiesMinRows
+        {
+            get => _quickPropertiesMinRows;
+            set => _quickPropertiesMinRows = (int)Range(value, 1, 30, nameof(QuickPropertiesMinRows));
+        }
 
         // ---- Drawing defaults (model drawings)
 
@@ -1654,6 +1675,8 @@ namespace OpenCAD2D
             w.Value("fileListOnRight", FileListOnRight);
             w.Value("propertiesOnLeft", PropertiesOnLeft);
             w.Value("drawingsShowOpenOnly", DrawingsShowOpenOnly);
+            w.Value("quickPropertiesCollapse", QuickPropertiesCollapse);
+            w.Value("quickPropertiesMinRows", _quickPropertiesMinRows);
             w.Close();
             WriteMainWindow(w);
             WriteInputAndRecords(w);
@@ -1864,6 +1887,8 @@ namespace OpenCAD2D
                 Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
+                Flag("panels", "quickPropertiesCollapse", v => _s.QuickPropertiesCollapse = v);
+                Number("panels", "quickPropertiesMinRows", v => _s.QuickPropertiesMinRows = Whole(v));
                 ReadMainWindow();
                 ReadSystemVariablesWindow();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);

@@ -13,8 +13,6 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
-        private static readonly string[] QuickLabels = { "Color", "Layer", "Linetype" };
-
         // QPMODE as AutoCAD 2021 starts: -1, the panel off, 1 coming back with Ctrl+Shift+P.
         private int _quickPropertiesMode = -1;
         private int _quickPropertiesLocation;
@@ -95,7 +93,7 @@ namespace OpenCAD2D.Wpf
             private set => Set(ref _isQuickPropertiesShown, value);
         }
 
-        /// <summary>Gets the rows the Quick Properties panel shows: Color, Layer and Linetype of the selection, edited as in Properties.</summary>
+        /// <summary>Gets the rows the Quick Properties panel shows for the kind chosen in <see cref="SelectedKind"/>, in AutoCAD's CUIX order, edited as in Properties.</summary>
         public IReadOnlyList<PropertyRowViewModel> QuickPropertyRows
         {
             get => _quickRows;
@@ -170,7 +168,7 @@ namespace OpenCAD2D.Wpf
                 selected.Count > 0
                 && (_quickPropertiesAsked || (_quickPropertiesMode > 0 && Session?.IsRunning != true));
             QuickPropertyRows = shown
-                ? PropertyGroups.SelectMany(g => g.Rows).Where(r => QuickLabels.Contains(r.Label)).ToList()
+                ? QuickPropertyLists.SelectRows(QuickPropertyLists.KindFromLabel(SelectedKind), PropertyGroups)
                 : (IReadOnlyList<PropertyRowViewModel>)Array.Empty<PropertyRowViewModel>();
             IsQuickPropertiesShown = shown && QuickPropertyRows.Count > 0;
         }

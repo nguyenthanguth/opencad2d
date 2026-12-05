@@ -116,11 +116,12 @@ namespace OpenCAD2D.Wpf
                 _quickProperties = new QuickPropertiesWindow(_model) { Owner = owner };
             }
 
+            _quickProperties.ResetCollapse();
             Point cursor = PointToScreen(Mouse.GetPosition(this));
             PresentationSource source = PresentationSource.FromVisual(this);
             Matrix toDip = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
             Point at = toDip.Transform(cursor);
-            Rect workArea = DclWindowHost.MonitorWorkArea(owner, VisualTreeHelper.GetDpi(owner));
+            Rect workArea = CadWindowPlacer.MonitorWorkArea(owner);
             double width = _quickProperties.ActualWidth > 0 ? _quickProperties.ActualWidth : _quickProperties.Width;
             _quickProperties.Body.Measure(new Size(width, double.PositiveInfinity));
             double height =
@@ -137,14 +138,17 @@ namespace OpenCAD2D.Wpf
         /// Places the Quick Properties panel up and right of the cursor (+30, -90 DIPs, as AutoCAD's QPLOCATION 0) and
         /// clamps it inside <paramref name="workArea"/> so it never opens off the owner's monitor or under the taskbar.
         /// </summary>
-        internal static Point PlaceQuickProperties(Point cursor, Size panel, Rect workArea)
+        internal static Point PlaceQuickProperties(Point cursor, Size panel, Rect workArea) =>
+            ClampToWorkArea(new Point(cursor.X + 30, cursor.Y - 90), panel, workArea);
+
+        /// <summary>Clamps a panel's top-left corner inside <paramref name="workArea"/> without flipping when smaller than the panel.</summary>
+        internal static Point ClampToWorkArea(Point topLeft, Size panel, Rect workArea)
         {
-            double left = cursor.X + 30;
-            double top = cursor.Y - 90;
             double maxLeft = workArea.Right - panel.Width;
             double maxTop = workArea.Bottom - panel.Height;
-            left = maxLeft < workArea.Left ? workArea.Left : Math.Max(workArea.Left, Math.Min(left, maxLeft));
-            top = maxTop < workArea.Top ? workArea.Top : Math.Max(workArea.Top, Math.Min(top, maxTop));
+            double left =
+                maxLeft < workArea.Left ? workArea.Left : Math.Max(workArea.Left, Math.Min(topLeft.X, maxLeft));
+            double top = maxTop < workArea.Top ? workArea.Top : Math.Max(workArea.Top, Math.Min(topLeft.Y, maxTop));
             return new Point(left, top);
         }
     }

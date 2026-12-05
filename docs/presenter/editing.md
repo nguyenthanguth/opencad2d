@@ -1368,11 +1368,20 @@ rotated lies on the axis of rotation`). `xof`, `yof` and `zof` keep one coordina
 `requires vector argument` as AutoCAD's does. Units Conversion, Variables and feet and inches are not built.
 
 QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the objects selected (asking `Select objects:`
-where none are): the kind and count, then Color, Layer and Linetype, edited as in Properties, one undo step each. QPMODE starts
-at -1, as AutoCAD 2021's does; above nought the panel comes up whenever objects are picked with no command running, and
-Ctrl+Shift+P switches its sign, saying `<Quick Properties panel on>` or `<Quick Properties panel off>`. QPLOCATION starts at 0 and takes 0 or 1 (`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does, but is only kept: the panel is always
-placed by the cursor and clamped inside the work area of the monitor the window is on so it stays clear of the monitor edges and taskbar. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
-session.
+where none are): the kind and count in its title drop-down, then the properties of that kind in the order of AutoCAD 2021's
+CUIX lists (for example Color, Layer, Linetype and Length for a line; 9 rows for a circle; Dim style, Annotative, Measurement
+and Text override for a dimension, with no Color or Layer; Layer, Name, Rotation, Annotative scale, attributes in block order
+and dynamic properties for a block reference; Color and Layer for a mixed selection or an unknown kind, switching to a kind's
+own list when chosen in the title drop-down), edited in place (drop-downs, typed boxes and check boxes) as in Properties, one
+undo step each. At most 12 rows show at once before the list scrolls. When `GlobalSettings.QuickPropertiesCollapse` is on (the
+default, `panels.quickPropertiesCollapse`), a panel with more rows than `GlobalSettings.QuickPropertiesMinRows` (1 to 30, 3 by
+default, `panels.quickPropertiesMinRows`) opens collapsed to the first N rows with a grip at the bottom, unrolls when the mouse
+enters it and rolls back up 1 s after the mouse leaves. QPMODE starts at -1, as AutoCAD 2021's does; above nought the panel
+comes up whenever objects are picked with no command running, and Ctrl+Shift+P switches its sign, saying
+`<Quick Properties panel on>` or `<Quick Properties panel off>`. QPLOCATION starts at 0 and takes 0 or 1
+(`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does, but is only kept: the panel is always placed by the cursor and
+clamped inside the work area of the monitor the window is on so it stays clear of the monitor edges and taskbar. The lists
+cannot be edited (no CUI); QPMODE and QPLOCATION last for the session.
 
 A dimension's picture is laid out from its style as AutoCAD 2021 lays it out: DIMTAD puts the words on the line, which
 is broken about them by DIMGAP (0), above it (1, and JIS, 3), on the side away from the points measured (2) or below it
