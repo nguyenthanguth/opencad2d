@@ -58,7 +58,7 @@ namespace OpenCAD2D
                 c,
                 dimensions,
                 request.Shape,
-                request.ShowLabel ? request.Label : string.Empty,
+                request.ShowLabel ? (request.Label ?? string.Empty) : string.Empty,
                 string.IsNullOrWhiteSpace(request.Rate) ? "100%" : request.Rate.Trim()
             );
         }
@@ -123,6 +123,8 @@ namespace OpenCAD2D
             bool? showLabel = null
         )
         {
+            label = label ?? string.Empty;
+            rate = rate ?? string.Empty;
             ChangeDimensions(
                 c,
                 dimensions,
@@ -211,7 +213,9 @@ namespace OpenCAD2D
             GeoPoint2 At(double s, double t) => middle + along * s + up * t;
             words.Location = P3(At(wordsAt, 0.0));
 
-            // The dimension line that was cut at the words stops where the frame stops.
+            // The dimension line that was cut at the words stops where the frame stops; segments wholly covered by the frame are removed.
+            var covered = new List<DxfLine>();
+
             foreach (DxfLine piece in picture.OfType<DxfLine>())
             {
                 GeoVector2 a = P2(piece.StartPoint) - middle;
@@ -231,12 +235,35 @@ namespace OpenCAD2D
 
                 if (near <= 1E-9 && near > -total)
                 {
-                    SetEnd(piece, sa >= sb, P3(At(Math.Min(near, start), 0.0)));
+                    double clamped = Math.Min(near, start);
+
+                    if (clamped <= far + 1E-9)
+                    {
+                        covered.Add(piece);
+                    }
+                    else
+                    {
+                        SetEnd(piece, sa >= sb, P3(At(clamped, 0.0)));
+                    }
                 }
                 else if (far >= -1E-9 && far < total)
                 {
-                    SetEnd(piece, sa <= sb, P3(At(Math.Max(far, total / 2.0), 0.0)));
+                    double clamped = Math.Max(far, total / 2.0);
+
+                    if (clamped >= near - 1E-9)
+                    {
+                        covered.Add(piece);
+                    }
+                    else
+                    {
+                        SetEnd(piece, sa <= sb, P3(At(clamped, 0.0)));
+                    }
                 }
+            }
+
+            foreach (DxfLine piece in covered)
+            {
+                picture.Remove(piece);
             }
 
             double leftCentre = start + half;

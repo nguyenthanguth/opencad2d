@@ -59,7 +59,15 @@ namespace OpenCAD2D
                 old.Erase();
             }
 
-            Fill(block, picture);
+            foreach (DxfEntity entity in picture)
+            {
+                if (entity.Layer == null || entity.Layer.Length == 0)
+                {
+                    entity.Layer = "0";
+                }
+
+                block.AppendEntity(entity);
+            }
 
             dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
@@ -444,14 +452,7 @@ namespace OpenCAD2D
                 dimension is DxfRotatedDimension rotated ? rotated.Oblique
                 : dimension is DxfAlignedDimension aligned ? aligned.Oblique
                 : 0.0;
-
-            if (oblique == 0.0)
-            {
-                return 0.0;
-            }
-
-            double direction = LineAngleOf(dimension) + oblique;
-            return direction == 0.0 ? 2.0 * Math.PI : direction;
+            return oblique == 0.0 ? 0.0 : LineAngleOf(dimension) + oblique;
         }
 
         /// <summary>
@@ -555,13 +556,11 @@ namespace OpenCAD2D
             }
 
             double radius = (chord - center).Length;
-            DxfMText words = dimension.DimBlock?.OfType<DxfMText>().FirstOrDefault();
-            bool wordsUsable =
-                words != null && IsFinitePoint(words.Location) && IsFiniteSpan(center, P2(words.Location));
+            DxfMText words = dimension.DimBlock.OfType<DxfMText>().FirstOrDefault();
             GeoVector2 toward =
                 radius > 1E-12 ? chord - center
                 : (P2(dimension.TextPosition) - center).Length > 1E-12 ? P2(dimension.TextPosition) - center
-                : wordsUsable && (P2(words.Location) - center).Length > 1E-12 ? P2(words.Location) - center
+                : words != null && (P2(words.Location) - center).Length > 1E-12 ? P2(words.Location) - center
                 : new GeoVector2(1.0, 0.0);
             GeoVector2 outward = toward / toward.Length;
             // Words at their default place with a leader of nought, as AutoCAD 2021 writes a radius or a diameter the fit or the
@@ -572,7 +571,7 @@ namespace OpenCAD2D
                 : 0.0;
             GeoPoint2? placed =
                 !dimension.UsingDefaultTextPosition ? P2(dimension.TextPosition)
-                : !wordsUsable || !(leader > 1E-9) ? (GeoPoint2?)null
+                : words == null || leader <= 1E-9 ? (GeoPoint2?)null
                 : P2(words.Location);
             double reach =
                 placed == null ? radius : (placed.Value - center).X * outward.X + (placed.Value - center).Y * outward.Y;
@@ -643,7 +642,7 @@ namespace OpenCAD2D
                 Formatted(dimension, sweep, string.Empty),
                 placed,
                 0.0,
-                null,
+                ExplicitTextRotation(dimension),
                 out bool outside,
                 out _
             );
@@ -673,26 +672,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>The words of a dimension of a drawing: the measurement as it writes it, in place of the &lt;&gt; of its own text.</summary>
-        private static string Formatted(DxfDimension dimension, double measured, string prefix)
-        {
-            string number;
-
-            try
-            {
-                number = prefix + dimension.FormatMeasurement(measured, string.Empty);
-            }
-            catch (Exception exception)
-                when (exception is ArgumentOutOfRangeException
-                    || exception is InvalidOperationException
-                    || exception is ArgumentException
-                )
-            {
-                number = prefix + measured.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-            }
-
-            string typed = dimension.DimensionText;
-            return string.IsNullOrEmpty(typed) ? number : typed.Replace("<>", number);
-        }
+        private static string Formatted(DxfDimension dimension, double measured, string prefix) =>
+            FormatDimensionWords(dimension, measured, dimension.DimensionText, prefix);
 
         /// <summary>
         /// Draws the sample dimensions of the Dimension Style Manager's preview into model space of a drawing of its own, in a
