@@ -208,7 +208,7 @@ namespace OpenCAD2D
             double r = d.Length;
             double least = Tolerance.Default.EqualPoint;
 
-            if (r <= least)
+            if (!(r > least) || !Guard.IsFinite(r))
             {
                 return CadEditResult.Refuse("An ellipse needs axes above nought.");
             }
@@ -259,6 +259,16 @@ namespace OpenCAD2D
             double shift = swapped ? -Math.PI / 2.0 : 0.0;
             GeoVector3 newMajor = majorWay.Multiply(longer);
 
+            if (
+                !Guard.IsFinite(ratio)
+                || !Guard.IsFinite(newMajor.X)
+                || !Guard.IsFinite(newMajor.Y)
+                || !Guard.IsFinite(newMajor.Z)
+            )
+            {
+                return CadEditResult.Refuse("An ellipse needs finite axes.");
+            }
+
             return Reshape(document, handle, property, was, went, () =>
             {
                 var e = (DxfEllipse)document.FindEntity(handle);
@@ -299,7 +309,12 @@ namespace OpenCAD2D
             double sign = gripIndex == 2 ? -1.0 : 1.0;
             var way = new GeoVector3(sign * (to.X - start.X), sign * (to.Y - start.Y), 0.0);
 
-            if (way.Length <= Tolerance.Default.EqualPoint)
+            if (
+                !Guard.IsFinite(way.X)
+                || !Guard.IsFinite(way.Y)
+                || !(way.Length > Tolerance.Default.EqualPoint)
+                || !Guard.IsFinite(way.Length)
+            )
             {
                 return CadEditResult.Refuse("A direction needs a point apart from the base point.");
             }

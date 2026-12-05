@@ -502,8 +502,10 @@ namespace OpenCAD2D
             }
 
             _active = CustomOverride != null ? CadSnapModes.None : Override ?? (IsOn ? Modes : CadSnapModes.None);
+            bool trackOnly =
+                !_withoutTracking && Tracking && _acquired.Count > 0 && Override == null && CustomOverride == null;
 
-            if ((_active != CadSnapModes.None || ActiveCustomSnaps().Count > 0) && aperture > 0.0)
+            if ((_active != CadSnapModes.None || ActiveCustomSnaps().Count > 0 || trackOnly) && aperture > 0.0)
             {
                 CadSnapResult found = ObjectSnapAt(index, cursor, aperture, basePoint, drawnFrom);
 
@@ -559,7 +561,7 @@ namespace OpenCAD2D
                         : new GeoPoint2(from.X, point.Y);
                     kind = CadSnapKind.Ortho;
                 }
-                else if (Polar && PolarAngle > Tolerance.EqualAngleRad)
+                else if (Polar && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle))
                 {
                     double length = Math.Sqrt(dx * dx + dy * dy);
                     double angle = Math.Atan2(dy, dx);
@@ -612,8 +614,8 @@ namespace OpenCAD2D
             return way.Length > Tolerance.EqualVector ? Math.Atan2(way.Y, way.X) : (double?)null;
         }
 
-        /// <summary>Whether the snap is turned by <see cref="SnapAngle"/>: by more than the tolerance of angles either way of a whole turn.</summary>
-        private bool IsTurned() => Math.Abs(Math.IEEERemainder(SnapAngle, 2.0 * Math.PI)) > Tolerance.EqualAngleRad;
+        /// <summary>Whether the snap is turned by <see cref="SnapAngle"/>: off a whole turn.</summary>
+        private bool IsTurned() => Math.Abs(Math.IEEERemainder(SnapAngle, 2.0 * Math.PI)) > 1E-12;
 
         /// <summary>A point of the UCS on the snap grid turned by <see cref="SnapAngle"/> about <see cref="GridOrigin"/>: the nearest corner.</summary>
         private GeoPoint2 OnTurnedGrid(GeoPoint2 point)
@@ -762,24 +764,24 @@ namespace OpenCAD2D
                 offset += Whole;
             }
 
-            int count = Math.Max(1, (int)Math.Ceiling((Whole - 1E-12) / PolarAngle));
-            int k0 = (int)Math.Floor(offset / PolarAngle);
+            double count = Math.Max(1.0, Math.Ceiling((Whole - 1E-12) / PolarAngle));
+            double k0 = Math.Floor(offset / PolarAngle);
 
-            if (k0 >= 0 && k0 < count)
+            if (k0 >= 0.0 && k0 < count)
             {
                 Consider(turn + k0 * PolarAngle);
             }
 
-            if (k0 + 1 < count)
+            if (k0 + 1.0 < count)
             {
-                Consider(turn + (k0 + 1) * PolarAngle);
+                Consider(turn + (k0 + 1.0) * PolarAngle);
             }
 
             Consider(turn);
 
-            if (count > 1)
+            if (count > 1.0 && !double.IsInfinity(count))
             {
-                Consider(turn + (count - 1) * PolarAngle);
+                Consider(turn + (count - 1.0) * PolarAngle);
             }
 
             if (includeAdded)
@@ -802,6 +804,7 @@ namespace OpenCAD2D
         /// </summary>
         private List<double> Rays(int lines, double increment, double turn, bool added)
         {
+            lines = Math.Max(0, lines);
             var rays = new List<double>(lines + (added ? _additionalPolarAngles.Count : 0));
 
             for (int k = 0; k < lines; k++)
@@ -925,7 +928,14 @@ namespace OpenCAD2D
 
             if (_active == CadSnapModes.None)
             {
-                Candidate only = Best(custom);
+                var trackedOnly = new List<Candidate>();
+
+                if (!_withoutTracking && Tracking && _acquired.Count > 0 && Override == null && CustomOverride == null)
+                {
+                    AddTracking(cursor, aperture, basePoint, custom, trackedOnly);
+                }
+
+                Candidate only = Best(custom) ?? Best(trackedOnly);
                 return only == null ? null : ResultOf(only);
             }
 
@@ -1963,13 +1973,15 @@ namespace OpenCAD2D
             }
         }
 
-        private GeoPoint2 NearestOnArc(DisplayArc2 arc, GeoPoint2 cursor)
+        private GeoPoint2 NearestOnArc(DisplayArc2 arc, GeoPoint2 cursor) => NearestOnArc(arc, cursor, Tolerance);
+
+        private static GeoPoint2 NearestOnArc(DisplayArc2 arc, GeoPoint2 cursor, Tolerance tolerance)
         {
             double angle = Math.Atan2(cursor.Y - arc.Cy, cursor.X - arc.Cx);
+            arc.PointAt(angle, out double nx, out double ny);
 
-            if (Covers(arc, angle))
+            if (ArcCoversPoint(arc, nx, ny, tolerance))
             {
-                arc.PointAt(angle, out double nx, out double ny);
                 return new GeoPoint2(nx, ny);
             }
 
@@ -2279,7 +2291,7 @@ namespace OpenCAD2D
 
             double span = a1 - a0;
 
-            if (span <= Tolerance.EqualAngleRad || arc.Radius <= Tolerance.EqualPoint)
+            if (span <= 1E-12 || arc.Radius <= 0.0)
             {
                 return false;
             }
@@ -2938,11 +2950,89 @@ namespace OpenCAD2D
             }
 
             GeoVector2 f = line.A - circle.Center;
+            double slack = Tolerance.EqualPoint / length;
+
+            // When the line's origin is far from the circle centre relative to the radius (e.g. a distant XLINE),
+            // |f|^2 swamps R^2 in b^2 - 4ac; project the circle centre onto the line first so the chord stays accurate.
+            if (Math.Max(Math.Abs(f.X), Math.Abs(f.Y)) > 1E4 * Math.Max(circle.Radius, Tolerance.EqualPoint))
+            {
+                GeoVector2 u = d / length;
+                double tProj = -(f.X * u.X + f.Y * u.Y);
+                double fx = f.X + u.X * tProj;
+                double fy = f.Y + u.Y * tProj;
+                var footOnLine = new GeoPoint2(circle.Center.X + fx, circle.Center.Y + fy);
+                double perp = Math.Sqrt(fx * fx + fy * fy);
+
+                if (perp > circle.Radius)
+                {
+                    if (extended)
+                    {
+                        if (Math.Abs(perp - circle.Radius) <= Tolerance.EqualPoint)
+                        {
+                            first = footOnLine;
+                            return 1;
+                        }
+
+                        return 0;
+                    }
+
+                    GeoPoint2 foot = line.IsEndless
+                        ? Foot(circle.Center, line.A, d, line.Least, out double tf)
+                        : Foot(circle.Center, line.A, line.B, out tf);
+
+                    if (
+                        Math.Abs((foot - circle.Center).Length - circle.Radius) <= Tolerance.EqualPoint
+                        && tf >= line.Least - slack
+                        && tf <= line.Most + slack
+                        && circle.Covers(foot, Tolerance)
+                    )
+                    {
+                        first = foot;
+                        return 1;
+                    }
+
+                    return 0;
+                }
+
+                double halfChord = Math.Sqrt(Math.Max(0.0, (circle.Radius - perp) * (circle.Radius + perp)));
+                double tCenter = tProj / length;
+                double dt = halfChord / length;
+                int hits = 0;
+
+                for (int k = 0; k < 2; k++)
+                {
+                    double sign = k == 0 ? -1.0 : 1.0;
+                    double t = tCenter + sign * dt;
+                    var point = new GeoPoint2(
+                        footOnLine.X + u.X * (sign * halfChord),
+                        footOnLine.Y + u.Y * (sign * halfChord)
+                    );
+
+                    if (
+                        extended
+                        || (t >= line.Least - slack && t <= line.Most + slack && circle.Covers(point, Tolerance))
+                    )
+                    {
+                        if (hits == 0)
+                        {
+                            first = point;
+                        }
+                        else
+                        {
+                            second = point;
+                        }
+
+                        hits++;
+                    }
+                }
+
+                return hits;
+            }
+
             double a = d.X * d.X + d.Y * d.Y;
             double b = 2.0 * (f.X * d.X + f.Y * d.Y);
             double c = f.X * f.X + f.Y * f.Y - circle.Radius * circle.Radius;
             double discriminant = b * b - 4.0 * a * c;
-            double slack = Tolerance.EqualPoint / length;
 
             if (discriminant < 0.0)
             {
@@ -3062,18 +3152,22 @@ namespace OpenCAD2D
             }
 
             arc.PointAt(angle, out double x, out double y);
+            return ArcCoversPoint(arc, x, y, Tolerance);
+        }
 
-            // Within the sweep, or within the point tolerance of either end of it.
-            if (arc.CoversDirection(x, y))
+        private static bool ArcCoversPoint(DisplayArc2 arc, double x, double y, Tolerance tolerance)
+        {
+            if (arc.IsCircle || arc.CoversDirection(x, y))
             {
                 return true;
             }
 
+            // Within the sweep, or within the point tolerance of either end of it.
             arc.PointAt(arc.Start, out double sx, out double sy);
             arc.PointAt(arc.Start + arc.Sweep, out double ex, out double ey);
             double toStart = Math.Sqrt((x - sx) * (x - sx) + (y - sy) * (y - sy));
             double toEnd = Math.Sqrt((x - ex) * (x - ex) + (y - ey) * (y - ey));
-            return Math.Min(toStart, toEnd) <= Tolerance.EqualPoint;
+            return Math.Min(toStart, toEnd) <= tolerance.EqualPoint;
         }
 
         private void Near(
@@ -3258,7 +3352,7 @@ namespace OpenCAD2D
                     double a0 = angles[i];
                     double a1 = angles[i + 1];
 
-                    if (a1 - a0 > Tolerance.EqualAngleRad)
+                    if (a1 - a0 > 1E-12)
                     {
                         arc.PointAt((a0 + a1) * 0.5, out double mx, out double my);
 
@@ -3612,40 +3706,11 @@ namespace OpenCAD2D
                 };
 
             /// <summary>The point of the curve nearest a point: the foot on a segment, on an arc the point at its angle, else the nearer end.</summary>
-            public GeoPoint2 NearestTo(GeoPoint2 cursor)
-            {
-                if (_arc == null)
-                {
-                    return Foot;
-                }
+            public GeoPoint2 NearestTo(GeoPoint2 cursor) =>
+                _arc == null ? Foot : NearestOnArc(_arc, cursor, Tolerance.Default);
 
-                double angle = Math.Atan2(cursor.Y - _arc.Cy, cursor.X - _arc.Cx);
-                _arc.PointAt(angle, out double x, out double y);
-
-                if (_arc.IsCircle || _arc.CoversDirection(x, y))
-                {
-                    return new GeoPoint2(x, y);
-                }
-
-                _arc.PointAt(_arc.Start, out double sx, out double sy);
-                _arc.PointAt(_arc.Start + _arc.Sweep, out double ex, out double ey);
-                var s = new GeoPoint2(sx, sy);
-                var e = new GeoPoint2(ex, ey);
-                return (s - cursor).Length <= (e - cursor).Length ? s : e;
-            }
-
-            public bool Covers(GeoPoint2 point, Tolerance tolerance)
-            {
-                if (_arc == null || _arc.IsCircle || _arc.CoversDirection(point.X, point.Y))
-                {
-                    return true;
-                }
-
-                _arc.PointAt(_arc.Start, out double sx, out double sy);
-                _arc.PointAt(_arc.Start + _arc.Sweep, out double ex, out double ey);
-                return (point - new GeoPoint2(sx, sy)).Length <= tolerance.EqualPoint
-                    || (point - new GeoPoint2(ex, ey)).Length <= tolerance.EqualPoint;
-            }
+            public bool Covers(GeoPoint2 point, Tolerance tolerance) =>
+                _arc == null || ArcCoversPoint(_arc, point.X, point.Y, tolerance);
         }
     }
 }

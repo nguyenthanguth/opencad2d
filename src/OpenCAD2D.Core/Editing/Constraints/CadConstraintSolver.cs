@@ -101,6 +101,7 @@ namespace OpenCAD2D
             internal Func<double[], double> F;
             internal int[] Vars;
             internal bool IsAngle;
+            internal int CuspVars;
         }
 
         private struct Pt
@@ -617,13 +618,20 @@ namespace OpenCAD2D
             return vars.ToArray();
         }
 
-        private static void AddRow(Problem problem, int[] vars, Func<double[], double> f, bool isAngle = false) =>
+        private static void AddRow(
+            Problem problem,
+            int[] vars,
+            Func<double[], double> f,
+            bool isAngle = false,
+            int cuspVars = 0
+        ) =>
             problem.Rows.Add(
                 new Row
                 {
                     Vars = vars,
                     F = f,
                     IsAngle = isAngle,
+                    CuspVars = cuspVars,
                 }
             );
 
@@ -668,8 +676,11 @@ namespace OpenCAD2D
                         var withRadius = new int[vars.Length + 1];
                         Array.Copy(vars, withRadius, vars.Length);
                         withRadius[vars.Length] = r.R;
-                        AddRow(problem, withRadius, v =>
-                            Math.Sqrt(Sq(p.X(v) - r.C.X(v)) + Sq(p.Y(v) - r.C.Y(v))) - v[r.R]
+                        AddRow(
+                            problem,
+                            withRadius,
+                            v => Math.Sqrt(Sq(p.X(v) - r.C.X(v)) + Sq(p.Y(v) - r.C.Y(v))) - v[r.R],
+                            cuspVars: vars.Length
                         );
                         return true;
                     }
@@ -870,12 +881,17 @@ namespace OpenCAD2D
             }
 
             int kind = c.Side == 0 ? 1 : c.Side;
-            AddRow(problem, new[] { a.C.A, a.C.A + 1, a.R, b.C.A, b.C.A + 1, b.R }, v =>
-            {
-                double dist = Math.Sqrt(Sq(a.C.X(v) - b.C.X(v)) + Sq(a.C.Y(v) - b.C.Y(v)));
-                double wanted = kind == 1 ? v[a.R] + v[b.R] : Math.Abs(v[a.R] - v[b.R]);
-                return dist - wanted;
-            });
+            AddRow(
+                problem,
+                new[] { a.C.A, a.C.A + 1, b.C.A, b.C.A + 1, a.R, b.R },
+                v =>
+                {
+                    double dist = Math.Sqrt(Sq(a.C.X(v) - b.C.X(v)) + Sq(a.C.Y(v) - b.C.Y(v)));
+                    double wanted = kind == 1 ? v[a.R] + v[b.R] : Math.Abs(v[a.R] - v[b.R]);
+                    return dist - wanted;
+                },
+                cuspVars: 4
+            );
             return true;
         }
 
@@ -1367,69 +1383,34 @@ namespace OpenCAD2D
 
             for (int p = 0; p < rows.Count; p++)
             {
+                Row row = rows[p];
                 double rowNorm = 0.0;
+                int cuspCount = row.CuspVars > 0 ? row.CuspVars : row.Vars.Length;
 
-                foreach (int v in rows[p].Vars)
+                for (int k = 0; k < row.Vars.Length; k++)
                 {
-                    double old = x[v];
-                    double h = 1E-6 * Math.Max(1.0, Math.Abs(old));
-                    x[v] = old + h;
-                    double up = rows[p].F(x);
-                    x[v] = old - h;
-                    double down = rows[p].F(x);
-                    x[v] = old;
-                    double delta = up - down;
-
-                    if (rows[p].IsAngle)
-                    {
-                        if (delta > Math.PI)
-                        {
-                            delta -= 2.0 * Math.PI;
-                        }
-                        else if (delta <= -Math.PI)
-                        {
-                            delta += 2.0 * Math.PI;
-                        }
-                    }
-
-                    double deriv = delta / (2.0 * h);
+                    int v = row.Vars[k];
+                    double deriv = Derivative(row, x, v);
                     j[p, local[v]] = deriv;
-                    rowNorm = Math.Max(rowNorm, Math.Abs(deriv));
+
+                    if (k < cuspCount)
+                    {
+                        rowNorm = Math.Max(rowNorm, Math.Abs(deriv));
+                    }
                 }
 
                 // At a symmetric cusp (e.g. distance between two coincident points), central differences cancel to 0;
                 // evaluate at a tiny offset on the first variable to break symmetry.
-                if (rowNorm < 1E-12 && Math.Abs(residuals[p]) > Target && rows[p].Vars.Length > 0)
+                if (rowNorm < 1E-12 && Math.Abs(residuals[p]) > Target && row.Vars.Length > 0)
                 {
-                    int seed = rows[p].Vars[0];
+                    int seed = row.Vars[0];
                     double seedOld = x[seed];
                     double bump = 1E-5 * Math.Max(1.0, Math.Abs(seedOld));
                     x[seed] = seedOld + bump;
 
-                    foreach (int v in rows[p].Vars)
+                    foreach (int v in row.Vars)
                     {
-                        double old = x[v];
-                        double h = 1E-6 * Math.Max(1.0, Math.Abs(old));
-                        x[v] = old + h;
-                        double up = rows[p].F(x);
-                        x[v] = old - h;
-                        double down = rows[p].F(x);
-                        x[v] = old;
-                        double delta = up - down;
-
-                        if (rows[p].IsAngle)
-                        {
-                            if (delta > Math.PI)
-                            {
-                                delta -= 2.0 * Math.PI;
-                            }
-                            else if (delta <= -Math.PI)
-                            {
-                                delta += 2.0 * Math.PI;
-                            }
-                        }
-
-                        j[p, local[v]] = delta / (2.0 * h);
+                        j[p, local[v]] = Derivative(row, x, v);
                     }
 
                     x[seed] = seedOld;
@@ -1437,6 +1418,32 @@ namespace OpenCAD2D
             }
 
             return j;
+        }
+
+        private static double Derivative(Row row, double[] x, int v)
+        {
+            double old = x[v];
+            double h = 1E-6 * Math.Max(1.0, Math.Abs(old));
+            x[v] = old + h;
+            double up = row.F(x);
+            x[v] = old - h;
+            double down = row.F(x);
+            x[v] = old;
+            double delta = up - down;
+
+            if (row.IsAngle)
+            {
+                if (delta > Math.PI)
+                {
+                    delta -= 2.0 * Math.PI;
+                }
+                else if (delta <= -Math.PI)
+                {
+                    delta += 2.0 * Math.PI;
+                }
+            }
+
+            return delta / (2.0 * h);
         }
 
         /// <summary>Solves a x = b by Gaussian elimination with the largest pivot of each column; null where it is singular.</summary>
@@ -1529,14 +1536,7 @@ namespace OpenCAD2D
 
                 foreach (int v in row.Vars)
                 {
-                    double old = x[v];
-                    double h = 1E-6 * Math.Max(1.0, Math.Abs(old));
-                    x[v] = old + h;
-                    double up = row.F(x);
-                    x[v] = old - h;
-                    double down = row.F(x);
-                    x[v] = old;
-                    d[v] = (up - down) / (2.0 * h);
+                    d[v] = Derivative(row, x, v);
                 }
 
                 double length = Norm(d);

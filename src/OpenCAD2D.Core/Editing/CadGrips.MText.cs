@@ -97,6 +97,11 @@ namespace OpenCAD2D
             GeoVector2 moved = to - grip.Point;
             double across = ((moved.X * columns.Along.X) + (moved.Y * columns.Along.Y)) * columns.AwayX;
             double down = ((moved.X * columns.Up.X) + (moved.Y * columns.Up.Y)) * columns.AwayY;
+
+            if (!Guard.IsFinite(across) || !Guard.IsFinite(down))
+            {
+                return CadEditResult.Refuse("The grip point is not finite.");
+            }
             double least = text.TextHeight;
             CadMTextFrame frame = CadMTextFrame.Of(text);
             bool fixedCount = frame.ColumnType == DxfColumnType.StaticColumns;
@@ -161,6 +166,12 @@ namespace OpenCAD2D
             }
 
             CadMTextFrame result = frame;
+
+            if (!Guard.IsFinite(result.ColumnWidth) || !Guard.IsFinite(result.Gutter) || !Guard.IsFinite(result.Height))
+            {
+                return CadEditResult.Refuse("The MTEXT column size is not finite.");
+            }
+
             return Reshape(document, handle, property, was, went, () =>
             {
                 result.ApplyTo((DxfMText)document.FindEntity(handle));
@@ -347,7 +358,7 @@ namespace OpenCAD2D
 
             double width = right - left;
 
-            if (!(width > Tolerance.Default.EqualPoint))
+            if (!(width > Tolerance.Default.EqualPoint) || !Guard.IsFinite(width))
             {
                 return CadEditResult.Refuse("An MTEXT needs a box of some width.");
             }
@@ -376,6 +387,11 @@ namespace OpenCAD2D
             double atX = left + (column * width / 2.0);
             double atY = top - (row * height / 2.0);
             GeoPoint2 moved = location + (along * atX) + (up * atY);
+
+            if (!Guard.IsFinite(height) || !Guard.IsFinite(moved.X) || !Guard.IsFinite(moved.Y))
+            {
+                return CadEditResult.Refuse("An MTEXT needs a finite box.");
+            }
             return Reshape(document, handle, property, was, went, () =>
             {
                 var m = (DxfMText)document.FindEntity(handle);

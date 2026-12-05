@@ -63,13 +63,23 @@ namespace OpenCAD2D
                 up = across;
             }
 
-            if (!(across * width > least) || !(up * height > least))
+            if (
+                !(across * width > least)
+                || !Guard.IsFinite(across * width)
+                || !(up * height > least)
+                || !Guard.IsFinite(up * height)
+            )
             {
                 return CadEditResult.Refuse("An OLE object needs a width and a height above nought.");
             }
 
             double x = kept.X + (grip.X >= kept.X ? 1.0 : -1.0) * across * width;
             double y = kept.Y + (grip.Y >= kept.Y ? 1.0 : -1.0) * up * height;
+
+            if (!Guard.IsFinite(x) || !Guard.IsFinite(y))
+            {
+                return CadEditResult.Refuse("An OLE object needs a finite width and height.");
+            }
             double left = Math.Min(kept.X, x);
             double right = Math.Max(kept.X, x);
             double bottom = Math.Min(kept.Y, y);

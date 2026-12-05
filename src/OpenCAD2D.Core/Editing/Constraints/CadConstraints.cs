@@ -412,16 +412,22 @@ namespace OpenCAD2D
             {
                 case "Start X":
                 case "Start Y":
+                case "Start Z":
                 case "End X":
                 case "End Y":
+                case "End Z":
                 case "Center X":
                 case "Center Y":
+                case "Center Z":
                 case "Radius":
                 case "Diameter":
+                case "Circumference":
                 case "Start angle":
                 case "End angle":
                 case "Vertex X":
                 case "Vertex Y":
+                case "Elevation":
+                case "Closed":
                 case "Length":
                 case "Angle":
                     return true;
@@ -520,6 +526,8 @@ namespace OpenCAD2D
                 }
             }
 
+            taken |= RemoveMissingSegments(work, followed);
+
             if (work.Set.IsEmpty)
             {
                 Write(work);
@@ -593,6 +601,41 @@ namespace OpenCAD2D
             return any;
         }
 
+        /// <summary>Takes out constraints whose polyline edge no longer exists (for example after a vertex was deleted or a polyline opened).</summary>
+        private static bool RemoveMissingSegments(Work work, List<CadEditRecord> followed)
+        {
+            bool Missing(CadRef r) =>
+                work.Shapes.TryGetValue(r.Handle, out CadShape shape)
+                && shape.Kind == CadShapeKind.Polyline
+                && (r.Segment < 0 || r.Segment >= shape.Segments);
+
+            bool any = false;
+
+            for (int i = work.Set.Geometric.Count - 1; i >= 0; i--)
+            {
+                if (work.Set.Geometric[i].Refs.Exists(Missing))
+                {
+                    work.Set.Geometric.RemoveAt(i);
+                    any = true;
+                }
+            }
+
+            for (int i = work.Set.Dimensional.Count - 1; i >= 0; i--)
+            {
+                CadDimConstraint constraint = work.Set.Dimensional[i];
+
+                if (constraint.Refs.Exists(Missing))
+                {
+                    work.Set.Dimensional.RemoveAt(i);
+                    EraseDimension(work, constraint, followed);
+                    DropParameter(work, constraint.Name);
+                    any = true;
+                }
+            }
+
+            return any;
+        }
+
         /// <summary>Erases the dimension of a dimensional constraint that is taken away.</summary>
         internal static void EraseDimension(Work work, CadDimConstraint constraint, List<CadEditRecord> records)
         {
@@ -633,6 +676,16 @@ namespace OpenCAD2D
             }
 
             work.Set.Parameters.Remove(parameter);
+
+            foreach (string used in CadConstraintExpression.NamesIn(parameter.Expression))
+            {
+                CadParameter referenced = work.Set.Parameter(used);
+
+                if (referenced != null && !referenced.IsUser)
+                {
+                    DropParameter(work, referenced.Name);
+                }
+            }
         }
 
         #endregion

@@ -453,13 +453,13 @@ namespace OpenCAD2D
             }
 
             var paths = new List<TrackPath>();
-            bool polar = Polar && PolarAngle > Tolerance.EqualAngleRad;
+            bool polar = Polar && PolarAngle > 0.0 && !double.IsInfinity(PolarAngle);
             double increment = polar ? PolarAngle : Math.PI / 2.0;
-            int lines = Math.Min(MostTrackingLines, (int)Math.Floor((2.0 * Math.PI - 1E-9) / increment) + 1);
+            int lines = TrackingLineCount(increment);
 
             // The lines from the points acquired run on the polar angles too only where POLARMODE says so (2), else level and upright.
             double trackIncrement = polar && TracksPolarAngles ? increment : Math.PI / 2.0;
-            int trackLines = Math.Min(MostTrackingLines, (int)Math.Floor((2.0 * Math.PI - 1E-9) / trackIncrement) + 1);
+            int trackLines = TrackingLineCount(trackIncrement);
 
             // The additional angles (POLARMODE 4) run with the polar ones; the polar lines from the base point are counted from
             // the last segment (POLARMODE 1), those from the points acquired from the X axis; both turned by SNAPANG, as the
@@ -801,6 +801,17 @@ namespace OpenCAD2D
 
             /// <summary>The acquired point it runs from; null for a polar line from the base point.</summary>
             public CadAcquiredPoint Owner { get; }
+        }
+
+        private static int TrackingLineCount(double increment)
+        {
+            if (!(increment > 0.0) || double.IsInfinity(increment))
+            {
+                return 1;
+            }
+
+            double count = Math.Floor((2.0 * Math.PI - 1E-9) / increment) + 1.0;
+            return count >= MostTrackingLines ? MostTrackingLines : Math.Max(1, (int)count);
         }
     }
 }

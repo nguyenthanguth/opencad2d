@@ -406,7 +406,7 @@ namespace OpenCAD2D
             DxfCellRange range
         )
         {
-            DxfTable source = Find(document, sourceHandle, out CadEditResult refused);
+            DxfTable source = Find(document, sourceHandle, out CadEditResult refused, allowLocked: true);
 
             if (source == null)
             {
