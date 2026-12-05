@@ -193,7 +193,7 @@ namespace OpenCAD2D.Wpf
                 p => StartButtonCommand(p as string),
                 p => HasDocument || CanRunWithoutDocument(p as string)
             );
-            UndoCommand = new DelegateCommand(_ => Undo(), _ => _current?.Document.CanUndo == true);
+            UndoCommand = new DelegateCommand(_ => Undo(), _ => _current?.Document.HasStepsToUndo == true);
             RedoCommand = new DelegateCommand(_ => Redo(), _ => _current?.Document.HasStepsToRedo == true);
             SaveCommand = new DelegateCommand(_ => Save());
             LayerManagerCommand = new DelegateCommand(_ => StartCommand("LAYER"));

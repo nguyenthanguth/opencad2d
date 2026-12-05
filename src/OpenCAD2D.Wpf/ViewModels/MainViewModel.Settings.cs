@@ -918,8 +918,18 @@ namespace OpenCAD2D.Wpf
             new GlobalSettingsViewModel(this, category);
 
         /// <summary>Gets whether the shortcuts table gives <paramref name="gesture"/> a command or toggle.</summary>
-        internal bool HasKeyShortcut(string gesture) =>
-            !string.IsNullOrEmpty(gesture) && (Session?.Registry.Shortcuts.Keys ?? _settings.Keys).ContainsKey(gesture);
+        internal bool HasKeyShortcut(string gesture) => TryGetKeyShortcut(gesture, out _);
+
+        private bool TryGetKeyShortcut(string gesture, out string target)
+        {
+            if (string.IsNullOrEmpty(gesture))
+            {
+                target = null;
+                return false;
+            }
+
+            return (Session?.Registry.Shortcuts.Keys ?? _settings.Keys).TryGetValue(gesture, out target);
+        }
 
         /// <summary>
         /// Runs what a key pressed is given in the shortcuts, as "Ctrl+1": a toggle of the status bar, or a command started on the
@@ -932,9 +942,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the key was given something, and it ran.</returns>
         public bool RunKey(string gesture)
         {
-            IReadOnlyDictionary<string, string> keys = Session?.Registry.Shortcuts.Keys ?? _settings.Keys;
-
-            if (string.IsNullOrEmpty(gesture) || !keys.TryGetValue(gesture, out string target))
+            if (!TryGetKeyShortcut(gesture, out string target))
             {
                 if (string.Equals(gesture, "Ctrl+9", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1071,22 +1079,23 @@ namespace OpenCAD2D.Wpf
                 return OpenGuide != null;
             }
 
-            // A key given U (Ctrl+Z), REDO (Ctrl+Y), QSAVE (Ctrl+S), or Delete given ERASE keeps the window's own
-            // behaviour: committing a pending wheel view first, leaving a running command alone on an empty Redo,
-            // cancelling a running command before Save As on an untitled drawing, and erasing only when objects are selected.
-            if (target == "U")
+            // The built-in defaults (Ctrl+Z for U, Ctrl+Y for REDO, Ctrl+S for QSAVE, Delete for ERASE) keep the
+            // window's own behaviour: committing a pending wheel view first, leaving a running command alone on an
+            // empty Redo, cancelling a running command before Save As on an untitled drawing, and erasing only when
+            // objects are selected. Another key assigned to U, REDO, QSAVE or ERASE runs the command as typed below.
+            if (target == "U" && string.Equals(gesture, "Ctrl+Z", StringComparison.OrdinalIgnoreCase))
             {
                 Undo();
                 return true;
             }
 
-            if (target == "REDO")
+            if (target == "REDO" && string.Equals(gesture, "Ctrl+Y", StringComparison.OrdinalIgnoreCase))
             {
                 Redo();
                 return true;
             }
 
-            if (target == "QSAVE")
+            if (target == "QSAVE" && string.Equals(gesture, "Ctrl+S", StringComparison.OrdinalIgnoreCase))
             {
                 Save();
                 return true;

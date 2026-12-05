@@ -459,14 +459,17 @@ namespace OpenCAD2D.Wpf
 
                 e.Handled = true;
             }
-            else if (!inEditor && IsShortcutKey(key, modifiers) && _model.HasKeyShortcut(Gesture(key, modifiers)))
+            else if (
+                !inEditor
+                && IsShortcutKey(key, modifiers)
+                && _model.HasKeyShortcut(Gesture(key, modifiers))
+                && _model.RunKey(Gesture(key, modifiers))
+            )
             {
-                // A user shortcut (Global settings › Shortcuts) wins over the built-in keys below.
-                if (_model.RunKey(Gesture(key, modifiers)))
-                {
-                    FocusCanvasIfCommandLineHidden();
-                    e.Handled = true;
-                }
+                // A user shortcut (Global settings › Shortcuts) wins over the built-in keys below; when it cannot run
+                // (for example on the start screen), execution falls through to the built-in key.
+                FocusCanvasIfCommandLineHidden();
+                e.Handled = true;
             }
             else if (modifiers == ModifierKeys.Control && key == Key.O)
             {

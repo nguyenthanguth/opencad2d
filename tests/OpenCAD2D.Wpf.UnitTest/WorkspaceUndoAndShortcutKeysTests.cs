@@ -198,6 +198,54 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Fact]
+        public void QatUndoButton_StaysOnDuringMidCommandLineSegment_AndExecutingTakesSegmentBack()
+        {
+            MainViewModel model = Opened();
+            int initialCount = model.Document.EntityCount;
+
+            WithWorkspace(model, (workspace, source) =>
+            {
+                Button qatUndo = Descendants(workspace)
+                    .OfType<Button>()
+                    .Single(b => ReferenceEquals(b.Command, model.UndoCommand));
+
+                Assert.False(model.UndoCommand.CanExecute(null));
+                Assert.False(qatUndo.IsEnabled);
+
+                // Mid-LINE with one segment drawn (open undo group holding edits): QAT Undo stays on.
+                model.Execute("LINE");
+                model.Execute("0,0");
+                model.Execute("50,0");
+                Pump(workspace);
+                Assert.True(model.IsCommandRunning);
+                Assert.Equal(initialCount + 1, model.Document.EntityCount);
+                Assert.True(model.UndoCommand.CanExecute(null));
+                Assert.True(qatUndo.IsEnabled);
+
+                // Executing Undo ends LINE and takes the segment back.
+                model.UndoCommand.Execute(null);
+                Pump(workspace);
+                Assert.False(model.IsCommandRunning);
+                Assert.Equal(initialCount, model.Document.EntityCount);
+                Assert.False(model.UndoCommand.CanExecute(null));
+                Assert.False(qatUndo.IsEnabled);
+
+                // Under UNDO Control None, even a mid-LINE segment leaves QAT Undo grey.
+                model.Execute("UNDO");
+                model.Execute("Control");
+                model.Execute("None");
+                model.Execute("LINE");
+                model.Execute("0,0");
+                model.Execute("50,0");
+                Pump(workspace);
+                Assert.True(model.IsCommandRunning);
+                Assert.False(model.UndoCommand.CanExecute(null));
+                Assert.False(qatUndo.IsEnabled);
+                model.Escape();
+            });
+        }
+
         // ---- UI-08: user shortcuts win over built-in F3/F7-F11/Ctrl+Z/Y/S/O/N/Delete
 
         [Fact]
@@ -443,8 +491,106 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
-        // ---- UI-12: disabled Plot Style combo shows its tooltip
+        [Fact]
+        public void UserShortcutThatCannotRunOnStartScreen_FallsThroughToBuiltInKey()
+        {
+            MainViewModel model = Model();
+            Assert.False(model.HasDocument);
 
+            Dictionary<string, string> keys = model.Settings.Keys.ToDictionary(
+                p => p.Key,
+                p => p.Value,
+                StringComparer.OrdinalIgnoreCase
+            );
+            keys["Ctrl+O"] = "OPEN";
+            GlobalSettings settings = model.Settings.Clone();
+            settings.SetShortcuts(settings.Aliases, keys);
+            model.ApplySettings(settings);
+
+            WithWorkspace(model, (workspace, source) =>
+            {
+                bool openFired = false;
+                model.OpenRequested += (s, e) => openFired = true;
+
+                Assert.True(Press(workspace, source, Key.O, ModifierKeys.Control));
+                Assert.True(openFired);
+            });
+        }
+
+        [Fact]
+        public void UserShortcutNamingURedoOrQsaveOnAnotherKey_RunsCommandAsTyped()
+        {
+            MainViewModel model = Opened();
+            AddLine(model);
+            int entitiesAfterFirstLine = model.Document.EntityCount;
+
+            Dictionary<string, string> keys = model.Settings.Keys.ToDictionary(
+                p => p.Key,
+                p => p.Value,
+                StringComparer.OrdinalIgnoreCase
+            );
+            keys["F4"] = "U";
+            keys["F6"] = "REDO";
+            keys["Ctrl+Shift+K"] = "QSAVE";
+            GlobalSettings settings = model.Settings.Clone();
+            settings.SetShortcuts(settings.Aliases, keys);
+            model.ApplySettings(settings);
+
+            WithWorkspace(model, (workspace, source) =>
+            {
+                int committedViews = 0;
+                model.CommitPendingView = () => committedViews++;
+
+                Keyboard.Focus(workspace.DrawingCanvas);
+
+                // F4 = U runs U as typed (no pending-view commit from Undo()), while default Ctrl+Z = U calls Undo().
+                Assert.True(Press(workspace, source, Key.F4, ModifierKeys.None));
+                Assert.Equal(entitiesAfterFirstLine - 1, model.Document.EntityCount);
+                Assert.Equal(0, committedViews);
+
+                Assert.True(model.Redo());
+                committedViews = 0;
+                Assert.True(Press(workspace, source, Key.Z, ModifierKeys.Control));
+                Assert.Equal(entitiesAfterFirstLine - 1, model.Document.EntityCount);
+                Assert.Equal(1, committedViews);
+
+                // F6 = REDO runs REDO as typed: with nothing to redo during LINE, it cancels LINE instead of hitting
+                // Ctrl+Y's built-in guard.
+                Assert.True(model.Redo());
+                model.Execute("LINE");
+                Assert.True(model.IsCommandRunning);
+                Assert.True(Press(workspace, source, Key.Y, ModifierKeys.Control));
+                Assert.True(model.IsCommandRunning);
+
+                Assert.True(Press(workspace, source, Key.F6, ModifierKeys.None));
+                Assert.False(model.IsCommandRunning);
+                Assert.Contains(model.History, line => line == "Command: REDO");
+
+                // Ctrl+Shift+K = QSAVE runs QSAVE as typed: on a new untitled drawing with FILEDIA 0, it starts
+                // command-line Save As prompts instead of invoking Save()'s SaveAsRequested path.
+                bool saveAsFired = false;
+                model.SaveAsRequested += (s, e) => saveAsFired = true;
+                model.NewByShortcut();
+                Pump(workspace);
+                Assert.False(model.Document.HasFile);
+                model.Execute("FILEDIA");
+                model.Execute("0");
+                Keyboard.Focus(workspace.DrawingCanvas);
+
+                Assert.True(Press(workspace, source, Key.K, ModifierKeys.Control | ModifierKeys.Shift));
+                Assert.False(saveAsFired);
+                Assert.True(model.IsCommandRunning);
+                Assert.Contains(model.History, line => line == "Command: QSAVE");
+                model.Escape();
+            });
+        }
+
+        // ---- UI-12: disabled Plot Style combo shows its tooltip (regression guard; PropertyCombo already sets ShowOnDisabled)
+
+        /// <summary>
+        /// Regression guard for UI-12: verifies the disabled Plot Style combo in Home › Properties slide-out keeps its
+        /// tooltip via the shared PropertyCombo style's ToolTipService.ShowOnDisabled setter.
+        /// </summary>
         [Fact]
         public void PlotStyleComboInPropertiesSlideOut_ShowsTooltipWhenDisabled()
         {
