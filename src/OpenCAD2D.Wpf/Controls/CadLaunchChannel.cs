@@ -37,16 +37,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>How long a start waits for the owner's answer, and an owner for a start's lines, in milliseconds: 3 000.</summary>
         internal const int AnswerTimeout = 3000;
 
-        private const int StopTimeout = 2000;
+        // How long Dispose wakes the listener and waits for it to end, in milliseconds.
+        private const int ListenerEndsWithin = 2000;
+
+        // How long Dispose waits for the starts' threads to let go of their pipes, all together, in milliseconds.
+        private const int ConnectionsEndWithin = 2000;
 
         private static readonly Encoding Utf8 = new UTF8Encoding(false);
 
         private readonly string _name;
         private readonly Action<string> _received;
         private readonly object _gate = new object();
-        private readonly List<NamedPipeServerStream> _connections = new List<NamedPipeServerStream>();
+        private readonly List<Connection> _connections = new List<Connection>();
         private Thread _listener;
-        private bool _stopping;
+        private NamedPipeServerStream _accepting;
+        private volatile bool _stopping;
 
         private CadLaunchChannel(string name, Action<string> received)
         {
@@ -275,11 +280,35 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Snapshots the listener and active client threads of this channel, for tests asserting shutdown joins them.</summary>
+        internal Thread[] SnapshotThreads()
+        {
+            lock (_gate)
+            {
+                var threads = new List<Thread>(_connections.Count + 1);
+
+                if (_listener != null)
+                {
+                    threads.Add(_listener);
+                }
+
+                foreach (Connection connection in _connections)
+                {
+                    if (connection.Thread != null)
+                    {
+                        threads.Add(connection.Thread);
+                    }
+                }
+
+                return threads.ToArray();
+            }
+        }
+
         /// <summary>Stops listening and closes the pipe, so that the name is free again. Calling it again does nothing.</summary>
         public void Dispose()
         {
             Thread listener;
-            List<NamedPipeServerStream> open;
+            NamedPipeServerStream accepting;
 
             lock (_gate)
             {
@@ -290,31 +319,75 @@ namespace OpenCAD2D.Wpf
 
                 _stopping = true;
                 listener = _listener;
-                open = new List<NamedPipeServerStream>(_connections);
+                accepting = _accepting;
             }
 
             if (listener != null)
             {
-                // The listener waits in a blocking call for the next start: one that connects and leaves wakes it.
-                try
+                // Cancel any pending WaitForConnection first, then wake with a short-timeout connect retry loop
+                // (as CadRemoteServer.Stop does) in case the listener had not entered WaitForConnection yet.
+                CadRemotePipe.CancelPending(accepting);
+                var waking = Stopwatch.StartNew();
+
+                while (!listener.Join(20) && waking.ElapsedMilliseconds < ListenerEndsWithin)
                 {
-                    using (var wake = new NamedPipeClientStream(".", _name, PipeDirection.InOut))
+                    NamedPipeServerStream current;
+
+                    lock (_gate)
                     {
-                        wake.Connect(1000);
+                        current = _accepting;
+                    }
+
+                    CadRemotePipe.CancelPending(current);
+
+                    try
+                    {
+                        using (var wake = new NamedPipeClientStream(".", _name, PipeDirection.InOut))
+                        {
+                            wake.Connect(50);
+                        }
+                    }
+                    catch (Exception ex)
+                        when (ex is TimeoutException || ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        GeometryHelperLog.Debug("CadLaunchChannel: the listener was not woken: " + ex.Message);
                     }
                 }
-                catch (Exception ex)
-                    when (ex is TimeoutException || ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    GeometryHelperLog.Debug("CadLaunchChannel: the listener was not woken: " + ex.Message);
-                }
-
-                listener.Join(StopTimeout);
             }
 
-            foreach (NamedPipeServerStream pipe in open)
+            // Copy active connections only after the listener has stopped: one taken while it was being woken is in
+            // the list, and the listener takes no more.
+            List<Connection> open;
+
+            lock (_gate)
             {
-                CloseQuietly(pipe);
+                open = new List<Connection>(_connections);
+            }
+
+            // Cancel each pending pipe read/write first and retry while joining the Serve threads (bounded as a whole)
+            // so every Serve thread exits and releases its pipe handle before Dispose returns.
+            foreach (Connection connection in open)
+            {
+                CadRemotePipe.CancelPending(connection.Pipe);
+            }
+
+            var waited = Stopwatch.StartNew();
+
+            foreach (Connection connection in open)
+            {
+                while (
+                    connection.Thread != Thread.CurrentThread
+                    && !connection.Thread.Join(50)
+                    && waited.ElapsedMilliseconds < ConnectionsEndWithin
+                )
+                {
+                    CadRemotePipe.CancelPending(connection.Pipe);
+                }
+            }
+
+            foreach (Connection connection in open)
+            {
+                CloseQuietly(connection.Pipe);
             }
 
             GeometryHelperLog.Info("CadLaunchChannel: stopped " + _name + ".");
@@ -322,6 +395,11 @@ namespace OpenCAD2D.Wpf
 
         private static void CloseQuietly(NamedPipeServerStream pipe)
         {
+            if (pipe == null)
+            {
+                return;
+            }
+
             try
             {
                 pipe.Dispose();
@@ -349,14 +427,34 @@ namespace OpenCAD2D.Wpf
         {
             while (!_stopping)
             {
+                lock (_gate)
+                {
+                    if (_stopping)
+                    {
+                        break;
+                    }
+
+                    _accepting = pipe;
+                }
+
                 try
                 {
                     pipe.WaitForConnection();
                 }
-                catch (IOException ex)
+                catch (Exception ex)
+                    when (ex is IOException
+                        || ex is ObjectDisposedException
+                        || (ex is OperationCanceledException && _stopping)
+                    )
                 {
                     GeometryHelperLog.Debug("CadLaunchChannel: a start left before it was taken: " + ex.Message);
                     CloseQuietly(pipe);
+
+                    if (_stopping)
+                    {
+                        return;
+                    }
+
                     pipe = Next();
 
                     if (pipe == null)
@@ -365,6 +463,16 @@ namespace OpenCAD2D.Wpf
                     }
 
                     continue;
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        if (ReferenceEquals(_accepting, pipe))
+                        {
+                            _accepting = null;
+                        }
+                    }
                 }
 
                 if (_stopping)
@@ -376,13 +484,28 @@ namespace OpenCAD2D.Wpf
                 // The next instance is made before this one is served, so that the name is never without a pipe to connect to.
                 NamedPipeServerStream next = Next();
                 NamedPipeServerStream connected = pipe;
+                var connection = new Connection(connected);
+                connection.Thread = new Thread(() => Serve(connection))
+                {
+                    IsBackground = true,
+                    Name = "CadLaunchChannel start",
+                };
 
                 lock (_gate)
                 {
-                    _connections.Add(connected);
+                    // Dispose sets _stopping under this lock: a start taken after it is not served, and one taken before
+                    // is in the list Dispose copies once the listener ends.
+                    if (_stopping)
+                    {
+                        CloseQuietly(connected);
+                        CloseQuietly(next);
+                        return;
+                    }
+
+                    _connections.Add(connection);
+                    connection.Thread.Start();
                 }
 
-                new Thread(() => Serve(connected)) { IsBackground = true, Name = "CadLaunchChannel start" }.Start();
                 pipe = next;
 
                 if (pipe == null)
@@ -410,17 +533,27 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void Serve(NamedPipeServerStream pipe)
+        private void Serve(Connection connection)
         {
+            NamedPipeServerStream pipe = connection.Pipe;
             Timer guard = null;
 
             try
             {
                 // A start that connects and never writes is let go after the answer timeout, not held for ever.
-                guard = new Timer(_ => CloseQuietly(pipe), null, AnswerTimeout, Timeout.Infinite);
+                guard = new Timer(
+                    _ =>
+                    {
+                        CadRemotePipe.CancelPending(pipe);
+                        CloseQuietly(pipe);
+                    },
+                    null,
+                    AnswerTimeout,
+                    Timeout.Infinite
+                );
 
                 var reader = new StreamReader(pipe, Utf8, false, 1024, true);
-                string first = reader.ReadLine();
+                string first = ReadLine(reader);
 
                 if (first == null)
                 {
@@ -431,7 +564,7 @@ namespace OpenCAD2D.Wpf
 
                 if (first == "OPEN 1")
                 {
-                    string path = reader.ReadLine();
+                    string path = ReadLine(reader);
 
                     if (!string.IsNullOrEmpty(path))
                     {
@@ -440,13 +573,14 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
-                byte[] bytes = Utf8.GetBytes(answer);
-                pipe.Write(bytes, 0, bytes.Length);
-                pipe.Flush();
-                pipe.WaitForPipeDrain();
+                WriteAnswer(pipe, answer);
             }
             catch (Exception ex)
-                when (ex is IOException || ex is ObjectDisposedException || ex is InvalidOperationException)
+                when (ex is IOException
+                    || ex is ObjectDisposedException
+                    || ex is InvalidOperationException
+                    || (ex is OperationCanceledException && _stopping)
+                )
             {
                 GeometryHelperLog.Debug("CadLaunchChannel: a start's connection ended: " + ex.Message);
             }
@@ -461,11 +595,53 @@ namespace OpenCAD2D.Wpf
 
                 lock (_gate)
                 {
-                    _connections.Remove(pipe);
+                    _connections.Remove(connection);
                 }
 
                 CloseQuietly(pipe);
             }
+        }
+
+        private string ReadLine(StreamReader reader)
+        {
+            lock (_gate)
+            {
+                if (_stopping)
+                {
+                    return null;
+                }
+            }
+
+            return reader.ReadLine();
+        }
+
+        private void WriteAnswer(NamedPipeServerStream pipe, string answer)
+        {
+            lock (_gate)
+            {
+                if (_stopping)
+                {
+                    return;
+                }
+            }
+
+            byte[] bytes = Utf8.GetBytes(answer);
+            pipe.Write(bytes, 0, bytes.Length);
+            pipe.Flush();
+            pipe.WaitForPipeDrain();
+        }
+
+        /// <summary>A start's pipe with the thread that serves it, which Dispose cancels and joins.</summary>
+        private sealed class Connection
+        {
+            public Connection(NamedPipeServerStream pipe)
+            {
+                Pipe = pipe;
+            }
+
+            public NamedPipeServerStream Pipe { get; }
+
+            public Thread Thread { get; set; }
         }
     }
 

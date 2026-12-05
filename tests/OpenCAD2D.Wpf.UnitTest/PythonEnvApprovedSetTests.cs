@@ -75,5 +75,43 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("1.0", Run(environment.Python, "import base_pkg; print(base_pkg.VERSION)"));
             Assert.Equal("1.0", Run(environment.Python, "import top_pkg; print(top_pkg.VERSION)"));
         }
+
+        [Fact]
+        public void InstallingTheApprovedSet_PassesNoDepsToPip()
+        {
+            string wheelhouse = Path.Combine(_root, "wheelhouse");
+            var environments = new PythonEnvironments(
+                Path.Combine(_root, "envs"),
+                Path.Combine(_root, "base"),
+                Path.Combine(_root, "python"),
+                Path.Combine(_root, "wheels"),
+                new[] { "--no-index", "--find-links", wheelhouse }
+            );
+            string venvPython = Path.Combine(_root, "envs", "Tool-12345678", "Scripts", "python.exe");
+            string requirementsFile = Path.Combine(_root, "envs", "Tool-12345678", "opencad2d-requirements.txt");
+
+            string[] args = environments.ApprovedInstallArguments(venvPython, requirementsFile);
+
+            Assert.Equal(
+                new[]
+                {
+                    "-m",
+                    "pip",
+                    "--python",
+                    venvPython,
+                    "install",
+                    "--no-deps",
+                    "-r",
+                    requirementsFile,
+                    "--no-index",
+                    "--find-links",
+                    wheelhouse,
+                    "--only-binary",
+                    ":all:",
+                },
+                args
+            );
+            Assert.Contains("--no-deps", args);
+        }
     }
 }
