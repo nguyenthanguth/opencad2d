@@ -62,7 +62,7 @@ folder of the drawing is not looked in for fonts, patterns or linetypes (xrefs a
 drawing). TrueType fonts installed in Windows are found as before, first: a style naming a typeface is drawn by the canvas, and a
 style naming a `.ttf` file finds it in the Windows Fonts folder; for a typeface Windows does not have, a `.ttf`, `.ttc` or `.otf`
 file whose family name is that typeface is looked for in the folders of (1) and then in `Fonts` of (2), and drawn from it with no
-installing (and it is not listed as missing); a style's Bold or Italic face is picked where a matching file is present, else the regular face of the family is preferred. Each folder is
+installing (and it is not listed as missing); a style's Bold or Italic face is picked where a matching file is present, else the upright regular face of the family is preferred (including weighted family names such as `Roboto Light` and localized subfamilies). A replacement or substitution named without an extension looks for an `.shx` file before an installed TrueType family of the same name, and a style naming an SHX font with a dot and no `.shx` suffix (such as `my.1`) resolves and reports it as `my.1.shx`. Each folder is
 listed again at each look and the family names of a file are read once, while its size and time stay as they were. `Fonts` holds
 `opencad2d.shx`, the built-in font as a compiled SHX unifont file of 8 685 bytes, to use elsewhere (put it in AutoCAD's Fonts folder
 and a style naming `opencad2d.shx` draws there as it does here; AutoCAD 2021 gives the same text boxes to four decimals);

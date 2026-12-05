@@ -866,7 +866,7 @@ namespace OpenCAD2D
                     case 'Q':
                         if (hasNumber && !double.IsNaN(number) && !double.IsInfinity(number))
                         {
-                            _look = _look.WithOblique(number);
+                            _look = _look.WithOblique(Math.Max(-85.0, Math.Min(85.0, number)));
                         }
 
                         break;
@@ -974,27 +974,19 @@ namespace OpenCAD2D
             /// <summary>Reads a field, its code from <c>%&lt;</c> to the <c>&gt;%</c> that closes it, markers inside it counted; false where none closes it.</summary>
             private bool Field()
             {
-                int depth = 0;
+                int close = CadFields.Closing(_text, _at);
 
-                for (int i = _at; i + 1 < _text.Length; i++)
+                if (close < 0)
                 {
-                    if (_text[i] == '%' && _text[i + 1] == '<')
-                    {
-                        depth++;
-                        i++;
-                    }
-                    else if (_text[i] == '>' && _text[i + 1] == '%' && --depth == 0)
-                    {
-                        string code = _text.Substring(_at, i + 2 - _at);
-                        string shown = FieldShown != null && _fieldAt < FieldShown.Count ? FieldShown[_fieldAt] : code;
-                        _fieldAt++;
-                        Symbol(shown, code);
-                        _at = i + 2;
-                        return true;
-                    }
+                    return false;
                 }
 
-                return false;
+                string code = _text.Substring(_at, close + 2 - _at);
+                string shown = FieldShown != null && _fieldAt < FieldShown.Count ? FieldShown[_fieldAt] : code;
+                _fieldAt++;
+                Symbol(shown, code);
+                _at = close + 2;
+                return true;
             }
 
             private void Percent()

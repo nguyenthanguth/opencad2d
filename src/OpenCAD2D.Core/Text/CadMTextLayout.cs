@@ -288,10 +288,13 @@ namespace OpenCAD2D
                 X = new double[count + 1];
                 Right = new double[count + 1];
                 Line = new int[count + 1];
+                EndRight = new double[count + 1];
+                EndLine = new int[count + 1];
 
                 for (int i = 0; i <= count; i++)
                 {
                     Line[i] = -1;
+                    EndLine[i] = -1;
                 }
             }
 
@@ -300,6 +303,10 @@ namespace OpenCAD2D
             internal double[] Right { get; }
 
             internal int[] Line { get; }
+
+            internal double[] EndRight { get; }
+
+            internal int[] EndLine { get; }
 
             internal List<LineBox> Lines { get; } = new List<LineBox>();
         }
@@ -573,20 +580,9 @@ namespace OpenCAD2D
                 }
 
                 Format format = before.Copy();
-                int at = 0;
 
-                while (true)
+                foreach (string value in CadMTextParagraphFormat.Groups(codes))
                 {
-                    int start = codes.IndexOf("\\p", at, StringComparison.Ordinal);
-                    int end = start < 0 ? -1 : codes.IndexOf(';', start);
-
-                    if (end < 0)
-                    {
-                        return format;
-                    }
-
-                    string value = codes.Substring(start + 2, end - start - 2);
-                    at = end + 1;
                     bool times = value.StartsWith("x", StringComparison.Ordinal);
                     double unit = times ? _h : 1.0;
                     bool tabs = false;
@@ -631,36 +627,82 @@ namespace OpenCAD2D
                         switch (item[0])
                         {
                             case 'i':
-                                format.Indent =
-                                    reset ? 0.0
-                                    : Number(rest, out double indent) ? indent * unit
-                                    : format.Indent;
+                                if (reset)
+                                {
+                                    format.Indent = 0.0;
+                                }
+                                else if (
+                                    CadMTextParagraphFormat.Number(rest, out double indent)
+                                    && CadMTextParagraphFormat.TryScale(indent, unit, out double scaledIndent)
+                                )
+                                {
+                                    format.Indent = scaledIndent;
+                                }
+
                                 break;
                             case 'l':
-                                format.Left =
-                                    reset ? 0.0
-                                    : Number(rest, out double left) ? left * unit
-                                    : format.Left;
+                                if (reset)
+                                {
+                                    format.Left = 0.0;
+                                }
+                                else if (
+                                    CadMTextParagraphFormat.Number(rest, out double left)
+                                    && CadMTextParagraphFormat.TryScale(left, unit, out double scaledLeft)
+                                )
+                                {
+                                    format.Left = scaledLeft;
+                                }
+
                                 break;
                             case 'r':
-                                format.Right =
-                                    reset ? 0.0
-                                    : Number(rest, out double right) ? right * unit
-                                    : format.Right;
+                                if (reset)
+                                {
+                                    format.Right = 0.0;
+                                }
+                                else if (
+                                    CadMTextParagraphFormat.Number(rest, out double right)
+                                    && CadMTextParagraphFormat.TryScale(right, unit, out double scaledRight)
+                                )
+                                {
+                                    format.Right = scaledRight;
+                                }
+
                                 break;
                             case 'b':
-                                format.Before =
-                                    reset ? 0.0
-                                    : Number(rest, out double b)
-                                        ? (times ? Math.Min(4.0, Math.Max(0.25, b)) : Math.Max(0.0, b)) * unit
-                                    : format.Before;
+                                if (reset)
+                                {
+                                    format.Before = 0.0;
+                                }
+                                else if (
+                                    CadMTextParagraphFormat.Number(rest, out double b)
+                                    && CadMTextParagraphFormat.TryScale(
+                                        times ? Math.Min(4.0, Math.Max(0.25, b)) : Math.Max(0.0, b),
+                                        unit,
+                                        out double scaledBefore
+                                    )
+                                )
+                                {
+                                    format.Before = scaledBefore;
+                                }
+
                                 break;
                             case 'a':
-                                format.After =
-                                    reset ? 0.0
-                                    : Number(rest, out double a)
-                                        ? (times ? Math.Min(4.0, Math.Max(0.25, a)) : Math.Max(0.0, a)) * unit
-                                    : format.After;
+                                if (reset)
+                                {
+                                    format.After = 0.0;
+                                }
+                                else if (
+                                    CadMTextParagraphFormat.Number(rest, out double a)
+                                    && CadMTextParagraphFormat.TryScale(
+                                        times ? Math.Min(4.0, Math.Max(0.25, a)) : Math.Max(0.0, a),
+                                        unit,
+                                        out double scaledAfter
+                                    )
+                                )
+                                {
+                                    format.After = scaledAfter;
+                                }
+
                                 break;
                             case 's':
                                 if (reset || rest.Length == 0 || "mea".IndexOf(rest[0]) < 0)
@@ -668,13 +710,23 @@ namespace OpenCAD2D
                                     format.Mode = '\0';
                                     format.Factor = 1.0;
                                 }
-                                else if (Number(rest.Substring(1), out double factor) && factor > 0.0)
+                                else if (
+                                    CadMTextParagraphFormat.Number(rest.Substring(1), out double factor)
+                                    && factor > 0.0
+                                )
                                 {
-                                    format.Mode = rest[0];
-                                    format.Factor =
-                                        rest[0] == 'm'
-                                            ? factor
-                                            : Math.Min(4.0, Math.Max(0.25, times ? factor : factor / _h));
+                                    double ratio = times ? factor : factor / _h;
+
+                                    if (rest[0] == 'm')
+                                    {
+                                        format.Mode = 'm';
+                                        format.Factor = factor;
+                                    }
+                                    else if (!double.IsNaN(ratio) && !double.IsInfinity(ratio))
+                                    {
+                                        format.Mode = rest[0];
+                                        format.Factor = Math.Min(4.0, Math.Max(0.25, ratio));
+                                    }
                                 }
 
                                 break;
@@ -683,13 +735,8 @@ namespace OpenCAD2D
 
                     format.Tabs.Sort((x, y) => x.Key != y.Key ? x.Key.CompareTo(y.Key) : x.Value.CompareTo(y.Value));
                 }
-            }
 
-            private static bool Number(string text, out double number)
-            {
-                return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
-                    && !double.IsNaN(number)
-                    && !double.IsInfinity(number);
+                return format;
             }
 
             /// <summary>The atoms of a paragraph, measured, each given the editor's place of its first letter, the paragraph's first at <paramref name="place"/>.</summary>
@@ -829,7 +876,9 @@ namespace OpenCAD2D
                     Ink = CadTextInk.Of(face, bold, italic),
                     H = look.Height ?? _h,
                     Wf = look.WidthFactor ?? _styleWidth,
-                    Slant = look.Oblique.HasValue ? look.Oblique.Value * Math.PI / 180.0 : _styleOblique,
+                    Slant = look.Oblique.HasValue
+                        ? Math.Max(-85.0, Math.Min(85.0, look.Oblique.Value)) * (Math.PI / 180.0)
+                        : _styleOblique,
                     Bold = bold,
                     Italic = italic,
                     Track = look.Tracking ?? 1.0,
@@ -1028,8 +1077,16 @@ namespace OpenCAD2D
             }
 
             /// <summary>How far a letter of an atom leans along its line for each unit it stands up, over its width.</summary>
-            private static double LeanOf(Atom atom) =>
-                atom.Slant != 0.0 && atom.Wf > 0.0 ? Math.Tan(atom.Slant) / atom.Wf : 0.0;
+            private static double LeanOf(Atom atom)
+            {
+                if (atom.Slant == 0.0 || !(atom.Wf > 0.0) || double.IsNaN(atom.Slant) || double.IsInfinity(atom.Slant))
+                {
+                    return 0.0;
+                }
+
+                double lean = Math.Tan(atom.Slant) / atom.Wf;
+                return double.IsNaN(lean) || double.IsInfinity(lean) ? 0.0 : lean;
+            }
 
             /// <summary>The ink of an atom from its own left edge: ink left of the pen is not counted in a TrueType font.</summary>
             private static double LeftOf(Atom atom) =>
@@ -1197,7 +1254,8 @@ namespace OpenCAD2D
                     First = first,
                     StartsColumn = startsColumn,
                 };
-                line.Left = format.Left + (first ? format.Indent : 0.0);
+                double leftEdge = format.Left + (first ? format.Indent : 0.0);
+                line.Left = double.IsNaN(leftEdge) || double.IsInfinity(leftEdge) ? format.Left : leftEdge;
                 line.InkRight = line.Left;
                 _lines.Add(line);
                 return line;
@@ -1696,6 +1754,16 @@ namespace OpenCAD2D
                         else if (map.Line[a.Place] == number)
                         {
                             map.Right[a.Place] = Math.Max(map.Right[a.Place], end);
+                            map.EndRight[a.Place] = Math.Max(map.EndRight[a.Place], end);
+                        }
+                        else if (number > map.EndLine[a.Place])
+                        {
+                            map.EndLine[a.Place] = number;
+                            map.EndRight[a.Place] = end;
+                        }
+                        else if (number == map.EndLine[a.Place])
+                        {
+                            map.EndRight[a.Place] = Math.Max(map.EndRight[a.Place], end);
                         }
 
                         continue;
@@ -1745,6 +1813,8 @@ namespace OpenCAD2D
                 map.X[place] = x;
                 map.Right[place] = right;
                 map.Line[place] = line;
+                map.EndRight[place] = right;
+                map.EndLine[place] = line;
             }
 
             /// <summary>Puts each place the lines did not set after the place before it, or at the left of its paragraph's first line.</summary>
@@ -1767,7 +1837,7 @@ namespace OpenCAD2D
 
                         if (q > first)
                         {
-                            Set(map, q, map.Right[q - 1], map.Right[q - 1], map.Line[q - 1]);
+                            Set(map, q, map.EndRight[q - 1], map.EndRight[q - 1], map.EndLine[q - 1]);
                         }
                         else
                         {

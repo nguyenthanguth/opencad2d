@@ -18,7 +18,7 @@ namespace OpenCAD2D
     internal sealed class CadTextInk
     {
         /// <summary>How far a hard space moves the pen in an SHX font, which has none: AutoCAD draws it from Arial, 569 units of its 1466 (0.97033 at 2.5 high).</summary>
-        private const double HardSpace = 569.0 / 1466.0;
+        internal const double HardSpace = 569.0 / 1466.0;
 
         private const int MostFiles = 256;
 
@@ -329,7 +329,9 @@ namespace OpenCAD2D
                 }
 
                 double advance =
-                    _measure != null ? _measure(_face.Name, _bold, _italic, text.Substring(from, i - from)) : 0.6;
+                    _measure != null
+                        ? _measure(_face.Name, _bold, _italic, c == '\t' ? " " : text.Substring(from, i - from))
+                        : 0.6;
                 return new Letter(advance, 0.0, blank ? 0.0 : advance, 0.0, blank ? 0.0 : 1.0, !blank);
             }
 

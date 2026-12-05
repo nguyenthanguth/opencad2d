@@ -322,24 +322,64 @@ namespace OpenCAD2D
                     string rest = item.Substring(1);
                     bool reset = rest == "*";
                     double number = 0.0;
-                    bool known = reset || Number(rest, out number);
+                    bool hasNumber = !reset && Number(rest, out number);
 
                     switch (item[0])
                     {
                         case 'i':
-                            indent = known ? number * unit : indent;
+                            if (reset)
+                            {
+                                indent = 0.0;
+                            }
+                            else if (hasNumber && TryScale(number, unit, out double scaledIndent))
+                            {
+                                indent = scaledIndent;
+                            }
+
                             break;
                         case 'l':
-                            hanging = known ? number * unit : hanging;
+                            if (reset)
+                            {
+                                hanging = 0.0;
+                            }
+                            else if (hasNumber && TryScale(number, unit, out double scaledHanging))
+                            {
+                                hanging = scaledHanging;
+                            }
+
                             break;
                         case 'r':
-                            right = known ? number * unit : right;
+                            if (reset)
+                            {
+                                right = 0.0;
+                            }
+                            else if (hasNumber && TryScale(number, unit, out double scaledRight))
+                            {
+                                right = scaledRight;
+                            }
+
                             break;
                         case 'b':
-                            spaceBefore = known ? number * unit : spaceBefore;
+                            if (reset)
+                            {
+                                spaceBefore = 0.0;
+                            }
+                            else if (hasNumber && TryScale(number, unit, out double scaledBefore))
+                            {
+                                spaceBefore = scaledBefore;
+                            }
+
                             break;
                         case 'a':
-                            spaceAfter = known ? number * unit : spaceAfter;
+                            if (reset)
+                            {
+                                spaceAfter = 0.0;
+                            }
+                            else if (hasNumber && TryScale(number, unit, out double scaledAfter))
+                            {
+                                spaceAfter = scaledAfter;
+                            }
+
                             break;
                         case 's':
                             if (reset || rest.Length == 0 || "mea".IndexOf(rest[0]) < 0)
@@ -349,8 +389,16 @@ namespace OpenCAD2D
                             }
                             else if (Number(rest.Substring(1), out double factor) && factor > 0.0)
                             {
-                                mode = rest[0];
-                                value = rest[0] == 'm' ? factor : factor * unit;
+                                if (rest[0] == 'm')
+                                {
+                                    mode = 'm';
+                                    value = factor;
+                                }
+                                else if (TryScale(factor, unit, out double scaledSpacing) && scaledSpacing > 0.0)
+                                {
+                                    mode = rest[0];
+                                    value = scaledSpacing;
+                                }
                             }
 
                             break;
@@ -359,8 +407,14 @@ namespace OpenCAD2D
             }
 
             tabs.Sort((a, b) => a.Position.CompareTo(b.Position));
+            double firstLine = hanging + indent;
+            if (double.IsNaN(firstLine) || double.IsInfinity(firstLine))
+            {
+                firstLine = hanging;
+            }
+
             return new CadMTextParagraphFormat(
-                Math.Max(0.0, hanging + indent),
+                Math.Max(0.0, firstLine),
                 Math.Max(0.0, hanging),
                 Math.Max(0.0, right),
                 tabs.ToArray(),
@@ -592,10 +646,16 @@ namespace OpenCAD2D
 
         internal static bool Same(double a, double b) => Math.Abs(a - b) <= Tolerance.Default.EqualPoint;
 
+        internal static bool TryScale(double number, double unit, out double scaled)
+        {
+            scaled = number * unit;
+            return !double.IsNaN(scaled) && !double.IsInfinity(scaled);
+        }
+
         private static string Number(double value) =>
             Math.Abs(value) < 5E-6 ? "0" : value.ToString("0.#####", CultureInfo.InvariantCulture);
 
-        private static bool Number(string text, out double number) =>
+        internal static bool Number(string text, out double number) =>
             double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
             && !double.IsNaN(number)
             && !double.IsInfinity(number);

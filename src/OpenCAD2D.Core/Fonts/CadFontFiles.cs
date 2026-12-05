@@ -40,32 +40,48 @@ namespace OpenCAD2D
 
             foreach (string folder in folders)
             {
-                string exact = null;
+                string exactRegular = null;
+                string exactStyle = null;
                 string regular = null;
+                string plain = null;
                 string any = null;
 
                 foreach (FileInfo file in FilesOf(folder))
                 {
                     foreach (FaceNames face in NamesOf(file))
                     {
-                        if (!face.Families.Contains(wanted, StringComparer.OrdinalIgnoreCase))
+                        bool matchesLegacy = face.LegacyFamilies.Contains(wanted, StringComparer.OrdinalIgnoreCase);
+                        bool matchesTypographic = face.TypographicFamilies.Contains(
+                            wanted,
+                            StringComparer.OrdinalIgnoreCase
+                        );
+
+                        if (!matchesLegacy && !matchesTypographic)
                         {
                             continue;
                         }
 
+                        bool isRegular = matchesLegacy ? face.IsLegacyRegular : face.IsTypographicRegular;
+                        bool isPlain = !face.IsBold && !face.IsItalic;
                         any = any ?? file.FullName;
-                        regular = regular ?? (face.IsRegular ? file.FullName : null);
+                        plain = plain ?? (isPlain ? file.FullName : null);
+                        regular = regular ?? (isRegular ? file.FullName : null);
 
-                        if ((bold || italic) && face.IsBold == bold && face.IsItalic == italic)
+                        if (face.IsBold == bold && face.IsItalic == italic)
                         {
-                            exact = exact ?? file.FullName;
+                            exactStyle = exactStyle ?? file.FullName;
+
+                            if (bold || italic || isRegular)
+                            {
+                                exactRegular = exactRegular ?? file.FullName;
+                            }
                         }
                     }
                 }
 
                 if (any != null)
                 {
-                    return exact ?? regular ?? any;
+                    return exactRegular ?? exactStyle ?? regular ?? plain ?? any;
                 }
             }
 
@@ -226,8 +242,10 @@ namespace OpenCAD2D
             return names == null
                 ? null
                 : new FaceNames(
-                    names.Families,
-                    names.IsRegular && plain,
+                    names.LegacyFamilies,
+                    names.TypographicFamilies,
+                    names.IsLegacyRegular && plain,
+                    names.IsTypographicRegular && plain,
                     names.IsBold || headBold,
                     names.IsItalic || headItalic
                 );
@@ -238,10 +256,15 @@ namespace OpenCAD2D
         {
             int count = U16(table, 2);
             int strings = U16(table, 4);
-            var families = new List<string>();
-            bool anyEnglishStyle = false;
-            bool englishRegular = true;
-            bool fallbackRegular = true;
+            var legacyFamilies = new List<string>();
+            var typographicFamilies = new List<string>();
+            bool anyLegacyEnglish = false;
+            bool legacyEnglishRegular = true;
+            bool legacyFallbackRegular = true;
+            bool anyTypo = false;
+            bool anyTypoEnglish = false;
+            bool typoEnglishRegular = true;
+            bool typoFallbackRegular = true;
             bool bold = false;
             bool italic = false;
 
@@ -265,9 +288,13 @@ namespace OpenCAD2D
 
                 string text = Encoding.BigEndianUnicode.GetString(table, at, size).Trim();
 
-                if (id == 1 || id == 16)
+                if (id == 1)
                 {
-                    families.Add(text);
+                    legacyFamilies.Add(text);
+                }
+                else if (id == 16)
+                {
+                    typographicFamilies.Add(text);
                 }
                 else
                 {
@@ -282,18 +309,39 @@ namespace OpenCAD2D
                         || string.Equals(text, "Bold Italic", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(text, "Bold Oblique", StringComparison.OrdinalIgnoreCase);
 
-                    if (language == 0x0409)
+                    if (id == 2)
                     {
-                        anyEnglishStyle = true;
-
-                        if (!isRegular)
+                        if (language == 0x0409)
                         {
-                            englishRegular = false;
+                            anyLegacyEnglish = true;
+
+                            if (!isRegular)
+                            {
+                                legacyEnglishRegular = false;
+                            }
+                        }
+                        else if (!isRegular)
+                        {
+                            legacyFallbackRegular = false;
                         }
                     }
-                    else if (!isRegular)
+                    else
                     {
-                        fallbackRegular = false;
+                        anyTypo = true;
+
+                        if (language == 0x0409)
+                        {
+                            anyTypoEnglish = true;
+
+                            if (!isRegular)
+                            {
+                                typoEnglishRegular = false;
+                            }
+                        }
+                        else if (!isRegular)
+                        {
+                            typoFallbackRegular = false;
+                        }
                     }
 
                     if (isBold)
@@ -308,8 +356,18 @@ namespace OpenCAD2D
                 }
             }
 
-            bool regular = anyEnglishStyle ? englishRegular : fallbackRegular;
-            return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular, bold, italic);
+            bool legacyRegular = anyLegacyEnglish ? legacyEnglishRegular : legacyFallbackRegular;
+            bool typoRegular = anyTypo ? (anyTypoEnglish ? typoEnglishRegular : typoFallbackRegular) : legacyRegular;
+            return legacyFamilies.Count == 0 && typographicFamilies.Count == 0
+                ? null
+                : new FaceNames(
+                    legacyFamilies.ToArray(),
+                    typographicFamilies.ToArray(),
+                    legacyRegular,
+                    typoRegular,
+                    bold,
+                    italic
+                );
         }
 
         private static byte[] Bytes(Stream stream, long at, int count)
@@ -345,17 +403,30 @@ namespace OpenCAD2D
 
         private sealed class FaceNames
         {
-            public FaceNames(string[] families, bool isRegular, bool isBold, bool isItalic)
+            public FaceNames(
+                string[] legacyFamilies,
+                string[] typographicFamilies,
+                bool isLegacyRegular,
+                bool isTypographicRegular,
+                bool isBold,
+                bool isItalic
+            )
             {
-                Families = families;
-                IsRegular = isRegular;
+                LegacyFamilies = legacyFamilies;
+                TypographicFamilies = typographicFamilies;
+                IsLegacyRegular = isLegacyRegular;
+                IsTypographicRegular = isTypographicRegular;
                 IsBold = isBold;
                 IsItalic = isItalic;
             }
 
-            public string[] Families { get; }
+            public string[] LegacyFamilies { get; }
 
-            public bool IsRegular { get; }
+            public string[] TypographicFamilies { get; }
+
+            public bool IsLegacyRegular { get; }
+
+            public bool IsTypographicRegular { get; }
 
             public bool IsBold { get; }
 

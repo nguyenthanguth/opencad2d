@@ -697,19 +697,32 @@ namespace OpenCAD2D
             double y0 = pen.Y;
             double across = pen.Across;
             double upward = pen.Upward;
+            double startX = x0 + (x * pen.Scale * across);
+            double startY = y0 + (y * pen.Scale * upward);
+            double nextAcross = across * width / _cellWidth;
+            double nextUpward = upward * height / _cellHeight;
+
+            if (!IsFinite(startX) || !IsFinite(startY) || !IsFinite(nextAcross) || !IsFinite(nextUpward))
+            {
+                return;
+            }
+
             pen.Lift();
-            pen.X = x0 + (x * pen.Scale * across);
-            pen.Y = y0 + (y * pen.Scale * upward);
+            pen.X = startX;
+            pen.Y = startY;
             double baseY = pen.Y;
-            pen.Across = across * width / _cellWidth;
-            pen.Upward = upward * height / _cellHeight;
+            pen.Across = nextAcross;
+            pen.Upward = nextUpward;
             Draw(number, pen);
             pen.Lift();
             pen.Across = across;
             pen.Upward = upward;
-            pen.Y = y0 + (pen.Y - baseY);
+            double endY = y0 + (pen.Y - baseY);
+            pen.Y = IsFinite(endY) ? endY : y0;
             pen.X = x0;
         }
+
+        private static bool IsFinite(double v) => !double.IsNaN(v) && !double.IsInfinity(v);
 
         /// <summary>The pen drawing a letter: where it stands, whether it is down, its scale and stretch, its pushed places and the strokes it has drawn.</summary>
         private sealed class Pen
@@ -783,6 +796,12 @@ namespace OpenCAD2D
             /// <summary>An arc from where the pen stands, of a radius already scaled, from the angle it stands at on its circle round by a sweep, counter-clockwise above nought; <paramref name="byOctants"/> false for an arc drawn by a bulge, whose half circle is measured by its chord's rectangle wherever it starts.</summary>
             internal void Arc(double r, double start, double sweep, bool byOctants = true)
             {
+                if (!IsFinite(r))
+                {
+                    Lift();
+                    return;
+                }
+
                 int n = Math.Max(1, (int)Math.Ceiling(Math.Abs(sweep) / ChordAngle - 1E-9));
                 double x0 = X;
                 double y0 = Y;
@@ -823,10 +842,7 @@ namespace OpenCAD2D
 
                 if (whole)
                 {
-                    Reach.Add(cx - (r * Across));
-                    Reach.Add(cy - (r * Upward));
-                    Reach.Add(cx + (r * Across));
-                    Reach.Add(cy + (r * Upward));
+                    AddReach(cx - (r * Across), cy - (r * Upward), cx + (r * Across), cy + (r * Upward));
                     return;
                 }
 
@@ -835,10 +851,23 @@ namespace OpenCAD2D
                 double ux = rise * Math.Cos(middle);
                 double uy = rise * Math.Sin(middle);
                 double end = start + sweep;
-                Reach.Add(X + (ux * Across));
-                Reach.Add(Y + (uy * Upward));
-                Reach.Add(cx + (((r * Math.Cos(end)) + ux) * Across));
-                Reach.Add(cy + (((r * Math.Sin(end)) + uy) * Upward));
+                AddReach(
+                    X + (ux * Across),
+                    Y + (uy * Upward),
+                    cx + (((r * Math.Cos(end)) + ux) * Across),
+                    cy + (((r * Math.Sin(end)) + uy) * Upward)
+                );
+            }
+
+            private void AddReach(double x0, double y0, double x1, double y1)
+            {
+                if (IsFinite(x0) && IsFinite(y0) && IsFinite(x1) && IsFinite(y1))
+                {
+                    Reach.Add(x0);
+                    Reach.Add(y0);
+                    Reach.Add(x1);
+                    Reach.Add(y1);
+                }
             }
 
             /// <summary>An arc to a point a vector of the font's units away, by its bulge, the tangent of a quarter of its sweep; a straight move where it has none.</summary>
@@ -847,6 +876,12 @@ namespace OpenCAD2D
                 double ux = dx * Scale;
                 double uy = dy * Scale;
                 double chord = Math.Sqrt((ux * ux) + (uy * uy));
+
+                if (!IsFinite(chord))
+                {
+                    Lift();
+                    return;
+                }
 
                 if (bulge == 0.0 || !(chord > 0.0))
                 {
