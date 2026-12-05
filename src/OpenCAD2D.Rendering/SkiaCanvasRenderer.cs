@@ -133,7 +133,7 @@ namespace OpenCAD2D.Wpf
     /// its colour. A selected or hovered entity drawn by <see cref="Render"/> (<see cref="CanvasOptions.Selected"/>, <see cref="CanvasOptions.Hover"/>) is
     /// always drawn whole; the highlight laid over the scene (<c>RenderHighlight</c>) draws an item under half a pixel as one pixel.
     /// </summary>
-    public sealed class SkiaCanvasRenderer : IDisposable
+    public sealed partial class SkiaCanvasRenderer : IDisposable
     {
         /// <summary>The farthest, in pixels, a chord of the outline of a clipped viewport may lie from its arc.</summary>
         private const double OutlineTolerance = 0.1;
@@ -1174,6 +1174,13 @@ namespace OpenCAD2D.Wpf
         {
             _scene.Dispose();
 
+            foreach (SkiaCanvasRenderer helper in _bandHelpers)
+            {
+                helper.Dispose();
+            }
+
+            _bandHelpers.Clear();
+
             foreach (SKTypeface face in _faces.Values)
             {
                 face.Dispose();
@@ -1264,6 +1271,21 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<DisplayItem2> items = list.Items;
+
+            // A band of a scene looks only at what can reach its rows, through the clip the canvas is under.
+            bool banded = _banded;
+            SKRectI rows = banded ? canvas.DeviceClipBounds : default;
+
+            if (banded)
+            {
+                visible = NarrowToRows(visible, rows, m, options);
+
+                if (visible.IsEmpty)
+                {
+                    return;
+                }
+            }
+
             IReadOnlyList<int> shown = IndexOf(document, list, model)?.IndicesIn(visible);
             int count = shown?.Count ?? items.Count;
 
@@ -1316,7 +1338,16 @@ namespace OpenCAD2D.Wpf
 
                     if (!isSelected && !isHover && IsDot(item, options, zoom))
                     {
-                        AddDot(dots, canvas, item, m, options, false, false, background);
+                        if (!banded || DotReachesRows(item, m, rows))
+                        {
+                            AddDot(dots, canvas, item, m, options, false, false, background);
+                        }
+
+                        continue;
+                    }
+
+                    if (banded && !ReachesRows(item, m, zoom, options, rows))
+                    {
                         continue;
                     }
 
@@ -1342,15 +1373,24 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The pick index of the list of a space the document keeps, model space's for a viewport's; null for a list it no longer keeps.</summary>
-        private static PickIndex IndexOf(CadDocument document, DisplayList2 list, CadSpace space)
+        /// <summary>
+        /// The pick index of the list of a space the document keeps, model space's for a viewport's; null for a list it no longer
+        /// keeps. A band of a scene takes it from the indexes made before the bands started, as asking the document makes one.
+        /// </summary>
+        private PickIndex IndexOf(CadDocument document, DisplayList2 list, CadSpace space)
         {
             if (document == null || space == null)
             {
                 return null;
             }
 
-            PickIndex index = document.GetPickIndex(space);
+            PickIndex index = null;
+
+            if (_bandIndexes == null || !_bandIndexes.TryGetValue(space, out index))
+            {
+                index = document.GetPickIndex(space);
+            }
+
             return ReferenceEquals(index.List, list) ? index : null;
         }
 

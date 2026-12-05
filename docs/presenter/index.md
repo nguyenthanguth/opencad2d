@@ -133,6 +133,16 @@ extents are highlighted in about 150 ms rather than 300 on 24 processors under .
 lies in a patch of a few hundred pixels, as the first 100 000 entities of a million at the extents, every item waits on
 its neighbours and the threads gain nothing.
 
+The picture of the drawing itself is drawn in the same way when a frame shows 2 500 items or more: the canvas is cut
+into up to 8 horizontal bands (one for every 600 items shown, none under 48 rows tall, and never more than there are
+processors), and a thread draws each band onto the one picture with the canvas clipped to its rows, looking only at
+the items that can reach them and drawing them in the order of the drawing. A drawing of 450 000 items, at 1920 by 1080
+with the whole of it in view, is drawn in 132 ms rather than 568 on .NET 8 (332 rather than 611 under .NET Framework
+4.8). The band count depends on the frame and the processors only, so the picture is the same on every run; it differs
+from the one a single thread draws only where the edge of a band cuts an item (up to 0.8 per cent of the pixels, and
+under 0.01 per cent of them by more than half the range of a colour). A band that fails leaves the frame drawn again by
+one thread. Plots, PDF, `CadRender` and `--screenshot` are always drawn by one thread.
+
 ## See also
 
 - [DXF files](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/index.md): the model the presenter opens and edits.
