@@ -205,6 +205,7 @@ JUSTIFYTEXT editing.html#the-commands
 LAYCUR editing.html#the-commands
 LAYDEL editing.html#the-commands
 LAYER editing.html#the-commands
+LAYERCLOSE editing.html#the-commands
 LAYERP editing.html#the-commands
 LAYERPMODE editing.html#the-commands
 LAYERSTATE editing.html#the-commands

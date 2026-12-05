@@ -42,6 +42,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("MATCHPROP", MatchProperties));
             registry.Add(new CadCommand("LAYER", Layer));
             registry.Add(new CadCommand("-LAYER", LayerTyped));
+            registry.Add(new CadCommand("LAYERCLOSE", LayerClose));
             registry.Add(new CadCommand("LAYERSTATE", LayerStateManager));
             registry.Add(new CadCommand("VIEW", ViewManager));
             registry.Add(new CadCommand("-VIEW", ViewTyped));

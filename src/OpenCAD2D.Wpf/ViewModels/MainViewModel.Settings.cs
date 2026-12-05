@@ -283,6 +283,14 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(GridStyle));
             SyncStatusBarVisibility();
             SyncStatusBarControls();
+            _carriedLayerFilterTreeExpanded = string.Equals(
+                _settings.LayerManagerDock,
+                "Float",
+                StringComparison.OrdinalIgnoreCase
+            );
+            FollowLayerManagerDocument();
+            Raise(nameof(IsLayerManagerDocked));
+            Raise(nameof(IsLayerManagerFloating));
             SettingsApplied?.Invoke(this, EventArgs.Empty);
 
             if (firstApply)

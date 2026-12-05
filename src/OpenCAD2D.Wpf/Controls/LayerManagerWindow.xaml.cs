@@ -1,49 +1,183 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// The Layer manager, as the design draws it: the layer table of the drawing with its current mark, on, frozen and locked
-    /// flags, colour, linetype, weight and owner; New layer, Delete and Set current; a search. Every change is one undo step, made
-    /// through <see cref="LayerManagerViewModel"/>; the dialog follows the drawing while it is open and lets it go when closed.
+    /// The floating host of the modeless Layer Properties Manager palette: a borderless resizable window with an upright
+    /// 22-wide title bar at the left (close cross, menu button, vertical title), hosting <see cref="LayerManagerPanel"/>.
+    /// Shown with <see cref="Window.Show"/> (never <see cref="Window.ShowDialog"/>), clamped to the owner's monitor work area
+    /// through <see cref="CadWindowPlacer.MonitorWorkArea(Window)"/>.
     /// </summary>
     public partial class LayerManagerWindow : Window
     {
-        /// <summary>Makes the dialog over its view model.</summary>
-        /// <param name="model">The view model; disposed when the dialog closes.</param>
+        /// <summary>The default width of the floating palette, in DIP.</summary>
+        internal const double DefaultWidth = 860.0;
+
+        /// <summary>The default height of the floating palette, in DIP.</summary>
+        internal const double DefaultHeight = 480.0;
+
+        /// <summary>The minimum width of the floating palette, in DIP.</summary>
+        internal const double MinPaletteWidth = 520.0;
+
+        /// <summary>The minimum height of the floating palette, in DIP.</summary>
+        internal const double MinPaletteHeight = 300.0;
+
+        /// <summary>The layers dragged from the list onto a group filter: the names, as a string array.</summary>
+        internal const string LayerNamesFormat = LayerManagerPanel.LayerNamesFormat;
+
+        private const int WmSysCommand = 0x0112;
+        private const int WmEnterSizeMove = 0x0231;
+        private const int WmExitSizeMove = 0x0232;
+        private const int ScMove = 0xF010;
+        private const int ScSize = 0xF000;
+
+        private readonly DispatcherTimer _boundsSaveTimer;
+        private HwndSource _hwndSource;
+        private bool _ownedByWorkspace;
+        private bool _closingProgrammatically;
+        private bool _readyToSaveBounds;
+        private bool _inSizeMove;
+        private bool _dragging;
+        private Point _dragOffset;
+        private bool _allowDocking = true;
+        private bool _rememberPosition = true;
+        private CadWindowPlacement _pendingBounds;
+        private CadWindowPlacement _lastSavedBounds;
+
+        /// <summary>Makes the floating Layer Properties Manager palette over its view model.</summary>
+        /// <param name="model">The view model; disposed on close when not owned by a workspace.</param>
         public LayerManagerWindow(LayerManagerViewModel model)
         {
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
+            Width = DefaultWidth;
+            Height = DefaultHeight;
+            MinWidth = MinPaletteWidth;
+            MinHeight = MinPaletteHeight;
             DataContext = model;
-
-            // Wider in a layout, for the VP columns; re-clamped on SourceInitialized once Owner is known.
-            FitToOwnerMonitor();
-            model.PickColor = dialog => SelectColorWindow.Pick(this, dialog);
-            model.PickLinetype = dialog => SelectLinetypeWindow.Pick(this, dialog);
-            model.EditFilter = dialog => LayerFilterPropertiesWindow.Ask(this, dialog);
-            model.ShowMessage = message =>
+            Panel.WireDialogs(model);
+            Panel.EscapeRequested += (s, e) => EscapeRequested?.Invoke(this, EventArgs.Empty);
+            _boundsSaveTimer = new DispatcherTimer(DispatcherPriority.Background)
             {
-                if (message == CadQuestionTexts.RenameRefused)
-                {
-                    CadQuestionWindow.ShowMessage(
-                        this,
-                        CadQuestionTexts.RenameRefusedTitle,
-                        message,
-                        CadQuestionTexts.RenameRefusedDetail
-                    );
-                }
-                else
-                {
-                    CadQuestionWindow.ShowMessage(this, message);
-                }
+                Interval = TimeSpan.FromMilliseconds(250),
             };
-            Closed += (s, e) => Model.Dispose();
+            _boundsSaveTimer.Tick += (s, e) => FlushBounds();
+            CaptureBounds = () => CadWindowPlacer.Capture(this);
+            Loaded += (s, e) => _readyToSaveBounds = true;
+            Closing += OnWindowClosing;
+            Closed += OnWindowClosed;
+            SizeChanged += OnBoundsChanged;
+            LocationChanged += OnBoundsChanged;
+        }
+
+        /// <summary>Gets the current view model.</summary>
+        public LayerManagerViewModel Model { get; private set; }
+
+        /// <summary>Gets the palette's content, so that a screenshot (<c>--layers</c>) can draw it with no window shown.</summary>
+        public FrameworkElement Body => Root;
+
+        /// <summary>Raised when Esc is pressed in the palette outside an inline rename, so focus returns to the canvas.</summary>
+        internal event EventHandler EscapeRequested;
+
+        /// <summary>Raised when the user closes the floating palette (cross, Alt+F4 or menu Close).</summary>
+        internal event EventHandler UserClosed;
+
+        /// <summary>Called when the floating palette finishes moving or resizing, closes, or docks, to persist its bounds once.</summary>
+        internal Action<CadWindowPlacement> BoundsSaved { get; set; }
+
+        /// <summary>Reads the floating palette's current rectangle; defaults to <see cref="CadWindowPlacer.Capture"/>.</summary>
+        internal Func<CadWindowPlacement> CaptureBounds { get; set; }
+
+        /// <summary>Delay before a burst of SizeChanged/LocationChanged events flushes once to <see cref="BoundsSaved"/>.</summary>
+        internal TimeSpan BoundsSaveDelay
+        {
+            get => _boundsSaveTimer.Interval;
+            set => _boundsSaveTimer.Interval = value;
+        }
+
+        /// <summary>Enables bounds-change tracking before <see cref="FrameworkElement.Loaded"/> (for window-free tests).</summary>
+        internal void EnableBoundsTracking() => _readyToSaveBounds = true;
+
+        /// <summary>Raises WPF's <see cref="FrameworkElement.SizeChanged"/> event without showing a window (for tests).</summary>
+        internal void NotifyRenderSizeChanged(Size previousSize) =>
+            OnRenderSizeChanged(new SizeChangedInfo(this, previousSize, widthChanged: true, heightChanged: false));
+
+        /// <summary>Called while dragging the upright title bar with screen coordinates (DIP), so the workspace can show a dock hint.</summary>
+        internal Action<Point> DragDockPreview { get; set; }
+
+        /// <summary>Called when the title bar drag ends at screen coordinates (DIP); returns true if the palette docked.</summary>
+        internal Func<Point, bool> DragDockDrop { get; set; }
+
+        /// <summary>Called when the user picks Dock Left or Dock Right from the title-bar menu.</summary>
+        internal Action<string> DockRequested { get; set; }
+
+        /// <summary>Called when the user toggles Allow Docking in the title-bar menu.</summary>
+        internal Action<bool> AllowDockingChanged { get; set; }
+
+        /// <summary>Called when the user toggles Remember position in the title-bar menu.</summary>
+        internal Action<bool> RememberPositionChanged { get; set; }
+
+        /// <summary>Marks this window as owned by <see cref="CadWorkspace"/> so switching dock modes does not dispose the model.</summary>
+        internal void AttachWorkspace(bool allowDocking, bool rememberPosition)
+        {
+            _ownedByWorkspace = true;
+            _allowDocking = allowDocking;
+            _rememberPosition = rememberPosition;
+        }
+
+        /// <summary>Updates the menu check states from the model.</summary>
+        internal void SyncMenuFlags(bool allowDocking, bool rememberPosition)
+        {
+            _allowDocking = allowDocking;
+            _rememberPosition = rememberPosition;
+        }
+
+        /// <summary>Swaps the palette's view model when another drawing becomes current.</summary>
+        /// <param name="model">The new drawing's view model.</param>
+        internal void SetModel(LayerManagerViewModel model)
+        {
+            Model = model ?? throw new ArgumentNullException(nameof(model));
+            DataContext = model;
+            Panel.WireDialogs(model);
+        }
+
+        /// <summary>Closes the floating window without notifying <see cref="UserClosed"/> or disposing <see cref="Model"/>.</summary>
+        internal void CloseWithoutNotify()
+        {
+            _closingProgrammatically = true;
+            SaveBoundsIfNeeded();
+            Close();
+        }
+
+        /// <summary>
+        /// Places the floating palette from saved bounds (when valid on the current monitors) or at 40 DIP inside
+        /// <paramref name="canvasTopLeft"/> at 860 by 480 DIP, clamped to the owner's monitor work area.
+        /// </summary>
+        internal void Place(CadWindowPlacement saved, Point? canvasTopLeft, Func<Window, Rect> workAreaOf = null)
+        {
+            Rect workArea = (workAreaOf ?? CadWindowPlacer.MonitorWorkArea)(Owner ?? this);
+
+            if (CadWindowPlacer.Restore(this, saved))
+            {
+                WindowState = WindowState.Normal;
+                FitToWorkArea(workArea);
+                return;
+            }
+
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Width = DefaultWidth;
+            Height = DefaultHeight;
+            Left = canvasTopLeft.HasValue ? canvasTopLeft.Value.X + 40.0 : workArea.Left + 40.0;
+            Top = canvasTopLeft.HasValue ? canvasTopLeft.Value.Y + 40.0 : workArea.Top + 40.0;
+            FitToWorkArea(workArea);
         }
 
         /// <inheritdoc/>
@@ -51,11 +185,13 @@ namespace OpenCAD2D.Wpf
         {
             base.OnSourceInitialized(e);
             FitToOwnerMonitor();
+            _hwndSource = PresentationSource.FromVisual(this) as HwndSource;
+            _hwndSource?.AddHook(WndProc);
         }
 
         /// <summary>
-        /// Clamps the dialog's width and height to the work area of its owner's monitor (or its own / primary monitor when
-        /// it has no owner), keeping its centre inside that work area if the size changes after initial placement.
+        /// Clamps the palette's size and position to the work area of its owner's monitor (or its own / primary monitor
+        /// when it has no owner), reusing <see cref="CadWindowPlacer.MonitorWorkArea(Window)"/>.
         /// </summary>
         internal void FitToOwnerMonitor(Func<Window, Rect> workAreaOf = null)
         {
@@ -64,344 +200,374 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Clamps the dialog's width and height to fit inside <paramref name="workArea"/> (with a 16-DIP margin and floors
-        /// of 800 by 480 DIPs when the model asks for at least that), keeping its centre inside <paramref name="workArea"/>
-        /// if the size changed after initial placement.
+        /// Clamps the palette's width, height, left and top to fit inside <paramref name="workArea"/> (with a 16-DIP margin
+        /// and floors of 520 by 300 DIPs).
         /// </summary>
         internal void FitToWorkArea(Rect workArea)
         {
-            double oldWidth = Width;
-            double oldHeight = Height;
-            double width = Math.Min(Model.WindowWidth, Math.Max(800, workArea.Width - 16));
-            double height = Math.Min(Model.WindowHeight, Math.Max(480, workArea.Height - 16));
+            double maxWidth = Math.Max(MinPaletteWidth, workArea.Width - 16.0);
+            double maxHeight = Math.Max(MinPaletteHeight, workArea.Height - 16.0);
+            double currentWidth = double.IsNaN(Width) || Width <= 0.0 ? DefaultWidth : Width;
+            double currentHeight = double.IsNaN(Height) || Height <= 0.0 ? DefaultHeight : Height;
+            double width = Math.Max(MinPaletteWidth, Math.Min(currentWidth, maxWidth));
+            double height = Math.Max(MinPaletteHeight, Math.Min(currentHeight, maxHeight));
             Width = width;
             Height = height;
 
-            if (
-                WindowStartupLocation == WindowStartupLocation.CenterOwner
-                && !double.IsNaN(oldWidth)
-                && !double.IsNaN(oldHeight)
-                && !double.IsNaN(Left)
-                && !double.IsNaN(Top)
-                && (width != oldWidth || height != oldHeight)
-            )
+            double maxLeft = Math.Max(workArea.Left, workArea.Right - width);
+            double maxTop = Math.Max(workArea.Top, workArea.Bottom - height);
+
+            if (double.IsNaN(Left) || double.IsNaN(Top))
             {
-                double left = Left + (oldWidth - width) / 2.0;
-                double top = Top + (oldHeight - height) / 2.0;
-                double maxLeft = Math.Max(workArea.Left, workArea.Right - width);
-                double maxTop = Math.Max(workArea.Top, workArea.Bottom - height);
-                Left = Math.Max(workArea.Left, Math.Min(left, maxLeft));
-                Top = Math.Max(workArea.Top, Math.Min(top, maxTop));
+                Left = Math.Max(workArea.Left, Math.Min(workArea.Left + 40.0, maxLeft));
+                Top = Math.Max(workArea.Top, Math.Min(workArea.Top + 40.0, maxTop));
             }
-        }
-
-        // Windows' double-click time by default: a second click on a name later than this opens its cell.
-        private const int DoubleClickMilliseconds = 500;
-
-        // When the name of the chosen row was last clicked, for the slow second click that opens its cell.
-        private LayerRowViewModel _clicked;
-        private int _clickedAt;
-        private bool _committing;
-
-        // Where the left button went down on a layer's name, for a drag of the layers onto a group filter.
-        private Point _dragFrom;
-
-        /// <summary>The layers dragged from the list onto a group filter: the names, as a string array.</summary>
-        internal const string LayerNamesFormat = "OpenCAD2D.LayerNames";
-
-        /// <summary>F2 on the table: the chosen layer's name cell opened, as in AutoCAD's Layer manager.</summary>
-        private void OnTableKey(object sender, KeyEventArgs e)
-        {
-            if (e.Key == Key.F2 && !(e.OriginalSource is System.Windows.Controls.TextBox))
+            else
             {
-                Model.BeginRename();
-                e.Handled = true;
+                Left = Math.Max(workArea.Left, Math.Min(Left, maxLeft));
+                Top = Math.Max(workArea.Top, Math.Min(Top, maxTop));
             }
         }
 
         /// <summary>
-        /// A click on a name: a double click opens its cell, and so does a second click on the chosen row's name that comes
-        /// after the double-click time, as Windows lists rename.
+        /// Builds the palette title-bar menu shared by the floating window and the docked slot:
+        /// Move, Size, Close, Allow Docking, Dock Left, Dock Right, Remember position.
         /// </summary>
-        private void OnNameDown(object sender, MouseButtonEventArgs e)
+        internal static ContextMenu BuildPaletteMenu(
+            FrameworkElement host,
+            bool isDocked,
+            string currentDock,
+            bool allowDocking,
+            bool rememberPosition,
+            Action onMove,
+            Action onSize,
+            Action onClose,
+            Action<bool> onAllowDocking,
+            Action<string> onDock,
+            Action<bool> onRememberPosition
+        )
         {
-            if (!(((FrameworkElement)sender).DataContext is LayerRowViewModel row))
-            {
-                return;
-            }
+            var menu = new ContextMenu { Style = host.TryFindResource("GhContextMenu") as Style };
+            Style itemStyle = host.TryFindResource("GhMenuItem") as Style;
+            Style sepStyle = host.TryFindResource("GhMenuSeparator") as Style;
 
-            if (e.ClickCount == 2)
+            MenuItem Item(
+                string header,
+                Action click,
+                bool enabled = true,
+                bool checkable = false,
+                bool isChecked = false
+            )
             {
-                Model.BeginRename(row);
-                e.Handled = true;
-                return;
-            }
-
-            _dragFrom = e.GetPosition(null);
-            int now = Environment.TickCount;
-            bool slowSecond =
-                row == _clicked && row == Model.SelectedRow && unchecked(now - _clickedAt) > DoubleClickMilliseconds;
-            _clicked = row;
-            _clickedAt = now;
-
-            if (slowSecond)
-            {
-                Model.BeginRename(row);
-                e.Handled = true;
-            }
-        }
-
-        /// <summary>The name cell opened: the box takes the keys, the whole name chosen.</summary>
-        private void OnNameBoxShown(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if (sender is System.Windows.Controls.TextBox box && box.IsVisible)
-            {
-                Dispatcher.BeginInvoke(
-                    new Action(() =>
-                    {
-                        box.Focus();
-                        box.SelectAll();
-                    }),
-                    System.Windows.Threading.DispatcherPriority.Input
-                );
-            }
-        }
-
-        /// <summary>Enter keeps the name typed, Esc the old one.</summary>
-        private void OnNameBoxKey(object sender, KeyEventArgs e)
-        {
-            if (!(((FrameworkElement)sender).DataContext is LayerRowViewModel row))
-            {
-                return;
-            }
-
-            if (e.Key == Key.Enter)
-            {
-                Commit(row, (System.Windows.Controls.TextBox)sender);
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                Model.CancelRename(row);
-                e.Handled = true;
-            }
-        }
-
-        /// <summary>A click elsewhere keeps the name typed, as Enter does.</summary>
-        private void OnNameBoxLeft(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            if (((FrameworkElement)sender).DataContext is LayerRowViewModel row && row.IsRenaming && !_committing)
-            {
-                Commit(row, (System.Windows.Controls.TextBox)sender);
-            }
-        }
-
-        /// <summary>The rename made; refused, the message shown and the cell open again with the name typed chosen.</summary>
-        private void Commit(LayerRowViewModel row, System.Windows.Controls.TextBox box)
-        {
-            _committing = true;
-
-            try
-            {
-                if (!Model.CommitRename(row) && row.IsRenaming)
+                var item = new MenuItem
                 {
-                    box.Focus();
-                    box.SelectAll();
-                }
+                    Header = header,
+                    Style = itemStyle,
+                    IsEnabled = enabled,
+                    IsCheckable = checkable,
+                    IsChecked = isChecked,
+                };
+                item.Click += (s, e) => click?.Invoke();
+                return item;
             }
-            finally
+
+            menu.Items.Add(Item("Move", onMove, enabled: !isDocked && onMove != null));
+            menu.Items.Add(Item("Size", onSize, enabled: !isDocked && onSize != null));
+            menu.Items.Add(Item("Close", onClose));
+            menu.Items.Add(new Separator { Style = sepStyle });
+            menu.Items.Add(
+                Item(
+                    "Allow Docking",
+                    () => onAllowDocking?.Invoke(!allowDocking),
+                    checkable: true,
+                    isChecked: allowDocking
+                )
+            );
+            menu.Items.Add(
+                Item(
+                    "Dock Left",
+                    () => onDock?.Invoke("Left"),
+                    enabled: allowDocking && !string.Equals(currentDock, "Left", StringComparison.OrdinalIgnoreCase)
+                )
+            );
+            menu.Items.Add(
+                Item(
+                    "Dock Right",
+                    () => onDock?.Invoke("Right"),
+                    enabled: allowDocking && !string.Equals(currentDock, "Right", StringComparison.OrdinalIgnoreCase)
+                )
+            );
+
+            if (isDocked)
             {
-                _committing = false;
+                menu.Items.Add(Item("Float", () => onDock?.Invoke("Float")));
             }
-        }
 
-        /// <summary>Gets the view model.</summary>
-        public LayerManagerViewModel Model { get; }
-
-        /// <summary>Gets the dialog's content, so that a screenshot can draw it with no window shown.</summary>
-        public FrameworkElement Body => Root;
-
-        private void OnHeaderDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ButtonState == MouseButtonState.Pressed && IsLoaded)
-            {
-                DragMove();
-            }
+            menu.Items.Add(new Separator { Style = sepStyle });
+            menu.Items.Add(
+                Item(
+                    "Remember position",
+                    () => onRememberPosition?.Invoke(!rememberPosition),
+                    checkable: true,
+                    isChecked: rememberPosition
+                )
+            );
+            return menu;
         }
 
         private void OnClose(object sender, RoutedEventArgs e) => Close();
 
-        /// <summary>The grip of the Name head dragged: the column is as much wider or narrower as the mouse moved.</summary>
-        private void OnNameResize(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e) =>
-            Model.NameWidth += e.HorizontalChange;
-
-        /// <summary>A layer's name dragged: the layers chosen, or the layer alone where it is not among them, go onto a group filter of the tree.</summary>
-        private void OnNameMove(object sender, MouseEventArgs e)
+        private void OnWindowClosing(object sender, CancelEventArgs e)
         {
-            if (
-                e.LeftButton != MouseButtonState.Pressed
-                || !(((FrameworkElement)sender).DataContext is LayerRowViewModel row)
-                || (
-                    Math.Abs(e.GetPosition(null).X - _dragFrom.X) < SystemParameters.MinimumHorizontalDragDistance
-                    && Math.Abs(e.GetPosition(null).Y - _dragFrom.Y) < SystemParameters.MinimumVerticalDragDistance
-                )
-            )
+            if (!e.Cancel)
+            {
+                SaveBoundsIfNeeded();
+            }
+        }
+
+        private void OnWindowClosed(object sender, EventArgs e)
+        {
+            _boundsSaveTimer.Stop();
+
+            if (_hwndSource != null)
+            {
+                _hwndSource.RemoveHook(WndProc);
+                _hwndSource = null;
+            }
+
+            if (!_ownedByWorkspace)
+            {
+                Model?.Dispose();
+            }
+            else if (!_closingProgrammatically && !Dispatcher.HasShutdownStarted)
+            {
+                UserClosed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WmEnterSizeMove)
+            {
+                _inSizeMove = true;
+                _boundsSaveTimer.Stop();
+            }
+            else if (msg == WmExitSizeMove)
+            {
+                _inSizeMove = false;
+                SaveBoundsIfNeeded();
+            }
+
+            return IntPtr.Zero;
+        }
+
+        private void OnBoundsChanged(object sender, EventArgs e)
+        {
+            if (_readyToSaveBounds)
+            {
+                NoteBoundsChanged();
+            }
+        }
+
+        internal void NoteBoundsChanged()
+        {
+            if (!_rememberPosition || _closingProgrammatically || _dragging)
             {
                 return;
             }
 
-            List<string> names = row.IsChosen ? Model.ChosenNames() : new List<string> { row.Name };
-            DragDrop.DoDragDrop(
-                (DependencyObject)sender,
-                new DataObject(LayerNamesFormat, names.ToArray()),
-                DragDropEffects.Copy
+            CadWindowPlacement captured = CaptureBounds?.Invoke();
+
+            if (captured == null)
+            {
+                return;
+            }
+
+            _pendingBounds = captured;
+
+            if (_inSizeMove)
+            {
+                return;
+            }
+
+            _boundsSaveTimer.Stop();
+            _boundsSaveTimer.Start();
+        }
+
+        private void SaveBoundsIfNeeded()
+        {
+            if (!_rememberPosition)
+            {
+                _boundsSaveTimer.Stop();
+                _pendingBounds = null;
+                return;
+            }
+
+            if (_pendingBounds == null && _readyToSaveBounds)
+            {
+                _pendingBounds = CaptureBounds?.Invoke();
+            }
+
+            FlushBounds();
+        }
+
+        internal void FlushBounds()
+        {
+            _boundsSaveTimer.Stop();
+            CadWindowPlacement toSave = _pendingBounds;
+            _pendingBounds = null;
+
+            if (toSave != null && _rememberPosition && !SameBounds(toSave, _lastSavedBounds))
+            {
+                _lastSavedBounds = toSave;
+                BoundsSaved?.Invoke(toSave);
+            }
+        }
+
+        private static bool SameBounds(CadWindowPlacement a, CadWindowPlacement b) =>
+            a != null
+            && b != null
+            && a.Left == b.Left
+            && a.Top == b.Top
+            && a.Width == b.Width
+            && a.Height == b.Height
+            && a.IsMaximized == b.IsMaximized
+            && Math.Abs(a.DpiScale - b.DpiScale) < 1e-6;
+
+        private void OnTitleBarDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.OriginalSource is DependencyObject source && IsInsideButton(source))
+            {
+                return;
+            }
+
+            if (e.ButtonState == MouseButtonState.Pressed && TitleBar.CaptureMouse())
+            {
+                _dragging = true;
+                _dragOffset = e.GetPosition(this);
+                e.Handled = true;
+            }
+        }
+
+        private void OnTitleBarMove(object sender, MouseEventArgs e)
+        {
+            if (!_dragging || e.LeftButton != MouseButtonState.Pressed)
+            {
+                return;
+            }
+
+            Point screen = CadWindowPlacer.PointToScreenDip(this, e.GetPosition(this));
+            Left = screen.X - _dragOffset.X;
+            Top = screen.Y - _dragOffset.Y;
+
+            if (_allowDocking)
+            {
+                DragDockPreview?.Invoke(screen);
+            }
+        }
+
+        private void OnTitleBarUp(object sender, MouseButtonEventArgs e)
+        {
+            if (!_dragging)
+            {
+                return;
+            }
+
+            Point screen = CadWindowPlacer.PointToScreenDip(this, e.GetPosition(this));
+            _dragging = false;
+            TitleBar.ReleaseMouseCapture();
+            e.Handled = true;
+
+            if (_allowDocking && DragDockDrop != null && DragDockDrop(screen))
+            {
+                return;
+            }
+
+            if (_rememberPosition)
+            {
+                _pendingBounds = CaptureBounds?.Invoke();
+                FlushBounds();
+            }
+        }
+
+        private void OnTitleBarLost(object sender, MouseEventArgs e)
+        {
+            if (_dragging)
+            {
+                _dragging = false;
+                DragDockPreview?.Invoke(new Point(double.NaN, double.NaN));
+            }
+        }
+
+        private void OnTitleBarRightUp(object sender, MouseButtonEventArgs e)
+        {
+            OpenPaletteMenu(TitleBar);
+            e.Handled = true;
+        }
+
+        private void OnMenuButtonClick(object sender, RoutedEventArgs e)
+        {
+            OpenPaletteMenu(MenuButton);
+            e.Handled = true;
+        }
+
+        private void OpenPaletteMenu(FrameworkElement target)
+        {
+            ContextMenu menu = BuildPaletteMenu(
+                this,
+                isDocked: false,
+                currentDock: "Float",
+                allowDocking: _allowDocking,
+                rememberPosition: _rememberPosition,
+                onMove: () => SendSysCommand(ScMove),
+                onSize: () => SendSysCommand(ScSize),
+                onClose: Close,
+                onAllowDocking: allow =>
+                {
+                    _allowDocking = allow;
+                    AllowDockingChanged?.Invoke(allow);
+                },
+                onDock: side =>
+                {
+                    SaveBoundsIfNeeded();
+                    DockRequested?.Invoke(side);
+                },
+                onRememberPosition: remember =>
+                {
+                    _rememberPosition = remember;
+                    RememberPositionChanged?.Invoke(remember);
+                }
             );
+            menu.PlacementTarget = target;
+            menu.IsOpen = true;
         }
 
-        /// <summary>A layer dragged over a node of the filter tree: allowed over a group filter.</summary>
-        private void OnFilterDragOver(object sender, DragEventArgs e)
+        private void SendSysCommand(int command)
         {
-            bool group = ((FrameworkElement)sender).DataContext is LayerFilterNodeViewModel node && node.IsGroup;
-            e.Effects = group && e.Data.GetDataPresent(LayerNamesFormat) ? DragDropEffects.Copy : DragDropEffects.None;
-            e.Handled = true;
-        }
+            IntPtr handle = new WindowInteropHelper(this).Handle;
 
-        /// <summary>Layers dropped on a node of the filter tree: added to it where it is a group filter.</summary>
-        private void OnFilterDrop(object sender, DragEventArgs e)
-        {
-            e.Handled = true;
-
-            if (
-                ((FrameworkElement)sender).DataContext is LayerFilterNodeViewModel node
-                && e.Data.GetData(LayerNamesFormat) is string[] names
-            )
+            if (handle != IntPtr.Zero)
             {
-                Model.AddLayersToGroup(node, names);
+                PostMessage(handle, WmSysCommand, (IntPtr)command, IntPtr.Zero);
             }
         }
 
-        /// <summary>A node chosen in the tree: its layers are listed.</summary>
-        private void OnFilterSelected(object sender, RoutedPropertyChangedEventArgs<object> e)
+        /// <summary>Returns whether <paramref name="element"/> lies inside a <see cref="Button"/> in the visual tree.</summary>
+        internal static bool IsInsideButton(DependencyObject element)
         {
-            if (e.NewValue is LayerFilterNodeViewModel node)
+            for (DependencyObject at = element; at != null; at = VisualTreeHelper.GetParent(at))
             {
-                Model.SelectedFilter = node;
-            }
-        }
-
-        /// <summary>F2 and Delete on the tree.</summary>
-        private void OnFilterKey(object sender, KeyEventArgs e)
-        {
-            if (e.OriginalSource is TextBox)
-            {
-                return;
-            }
-
-            if (e.Key == Key.F2)
-            {
-                Model.BeginRenameFilter(Model.SelectedFilter);
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Delete)
-            {
-                Model.DeleteFilter(Model.SelectedFilter);
-                e.Handled = true;
-            }
-        }
-
-        /// <summary>A double click on the name of a filter of the drawing opens it for a new name.</summary>
-        private void OnFilterNameDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ClickCount == 2 && ((FrameworkElement)sender).DataContext is LayerFilterNodeViewModel node)
-            {
-                if (node.Kind == LayerFilterNodeKind.Property)
+                if (at is Button)
                 {
-                    Model.ChangeFilter(node);
-                }
-                else
-                {
-                    Model.BeginRenameFilter(node);
-                }
-
-                e.Handled = true;
-            }
-        }
-
-        /// <summary>Enter keeps the name typed in the tree, Esc the old one.</summary>
-        private void OnFilterNameBoxKey(object sender, KeyEventArgs e)
-        {
-            if (!(((FrameworkElement)sender).DataContext is LayerFilterNodeViewModel node))
-            {
-                return;
-            }
-
-            if (e.Key == Key.Enter)
-            {
-                CommitFilterName(node, (TextBox)sender);
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                Model.CancelRenameFilter(node);
-                e.Handled = true;
-            }
-        }
-
-        /// <summary>A click elsewhere keeps the name typed in the tree, as Enter does.</summary>
-        private void OnFilterNameBoxLeft(object sender, KeyboardFocusChangedEventArgs e)
-        {
-            if (
-                ((FrameworkElement)sender).DataContext is LayerFilterNodeViewModel node
-                && node.IsRenaming
-                && !_committing
-            )
-            {
-                CommitFilterName(node, (TextBox)sender);
-            }
-        }
-
-        private void CommitFilterName(LayerFilterNodeViewModel node, TextBox box)
-        {
-            _committing = true;
-
-            try
-            {
-                if (!Model.CommitRenameFilter(node) && node.IsRenaming)
-                {
-                    box.Focus();
-                    box.SelectAll();
+                    return true;
                 }
             }
-            finally
-            {
-                _committing = false;
-            }
+
+            return false;
         }
 
-        /// <summary>A layer chosen in the right-click item Add to Group Filter: the layers chosen go into that group.</summary>
-        private void OnAddToGroupFilter(object sender, RoutedEventArgs e)
-        {
-            if (((FrameworkElement)sender).DataContext is LayerFilterNodeViewModel node)
-            {
-                Model.AddLayersToGroup(node, Model.ChosenNames());
-            }
-        }
-
-        /// <summary>A value chosen from the list of a cell that can be typed in: set at once, not when the cell is left.</summary>
-        private void OnCellDropDownClosed(object sender, EventArgs e) =>
-            ((ComboBox)sender).GetBindingExpression(ComboBox.TextProperty)?.UpdateSource();
-
-        /// <summary>Enter in a cell that is typed in: its value set, as leaving the cell sets it.</summary>
-        private void OnCellKey(object sender, KeyEventArgs e)
-        {
-            if (e.Key != Key.Enter)
-            {
-                return;
-            }
-
-            DependencyProperty property = sender is ComboBox ? ComboBox.TextProperty : TextBox.TextProperty;
-            ((FrameworkElement)sender).GetBindingExpression(property)?.UpdateSource();
-            e.Handled = true;
-        }
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
     }
 }

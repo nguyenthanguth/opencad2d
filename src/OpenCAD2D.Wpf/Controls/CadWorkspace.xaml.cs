@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -69,6 +70,7 @@ namespace OpenCAD2D.Wpf
         private MainViewModel _model;
         private Window _deactivatedOn;
         private SpaceTabsPanel _spaceTabsPanel;
+        private LayerManagerWindow _layerManagerWindow;
 
         /// <summary>The window lost the focus: the AutoComplete list closes.</summary>
         private void OnWindowDeactivated(object sender, EventArgs e) => _model?.CloseSuggestions();
@@ -120,6 +122,7 @@ namespace OpenCAD2D.Wpf
         {
             InitializeComponent();
             AllowDrop = true;
+            DockedLayerManagerPanel.EscapeRequested += (s, e) => CanvasView.Focus();
             StartHistory();
             DataContextChanged += OnDataContextChanged;
             CanvasView.CursorMoved += (s, e) =>
@@ -224,10 +227,12 @@ namespace OpenCAD2D.Wpf
                     {
                         _deactivatedOn.Deactivated -= OnWindowDeactivated;
                         _deactivatedOn.Activated -= OnWindowActivated;
+                        _deactivatedOn.Closing -= OnHostWindowClosing;
                     }
 
                     window.Deactivated += OnWindowDeactivated;
                     window.Activated += OnWindowActivated;
+                    window.Closing += OnHostWindowClosing;
                     _deactivatedOn = window;
                 }
             };
@@ -304,18 +309,145 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Shows the Layer manager of the drawing shown, as a dialog over the window.</summary>
+        /// <summary>Shows the modeless Layer Properties Manager palette for the drawing shown, or brings it to front if already open.</summary>
         public void ShowLayerManager()
         {
-            LayerManagerViewModel manager = _model?.CreateLayerManager();
+            if (_model == null || !_model.HasDocument)
+            {
+                CloseFloatingLayerManager();
+                return;
+            }
 
-            if (manager == null)
+            if (_model.LayerManager == null)
+            {
+                _model.OpenLayerManager();
+                return;
+            }
+
+            if (_model.IsLayerManagerDocked)
+            {
+                CloseFloatingLayerManager();
+                ApplyPanelLayout();
+                return;
+            }
+
+            if (!_model.IsLayerManagerFloating)
             {
                 return;
             }
 
-            var dialog = new LayerManagerWindow(manager) { Owner = Window.GetWindow(this) };
-            dialog.ShowDialog();
+            if (_layerManagerWindow != null)
+            {
+                _layerManagerWindow.SetModel(_model.LayerManager);
+                _layerManagerWindow.SyncMenuFlags(_model.LayerManagerAllowDocking, _model.LayerManagerRememberPosition);
+
+                if (!_model.LayerManagerOpenedFromRibbon)
+                {
+                    if (!_layerManagerWindow.IsVisible)
+                    {
+                        _layerManagerWindow.Show();
+                    }
+
+                    _layerManagerWindow.Activate();
+                }
+
+                return;
+            }
+
+            bool fromRibbon = _model.LayerManagerOpenedFromRibbon;
+            LayerManagerWindow palette = CreateFloatingLayerManager(Window.GetWindow(this), fromRibbon);
+            palette.Place(_model.Settings.LayerManagerBounds, CanvasTopLeftOnScreen());
+            palette.Show();
+
+            if (fromRibbon)
+            {
+                CanvasView.Focus();
+            }
+        }
+
+        /// <summary>
+        /// Builds and attaches the floating <see cref="LayerManagerWindow"/> to this workspace without calling
+        /// <see cref="Window.Show"/> (shared with window-free closing tests).
+        /// </summary>
+        internal LayerManagerWindow CreateFloatingLayerManager(Window owner, bool fromRibbon)
+        {
+            var palette = new LayerManagerWindow(_model.LayerManager) { Owner = owner, ShowActivated = !fromRibbon };
+            palette.AttachWorkspace(_model.LayerManagerAllowDocking, _model.LayerManagerRememberPosition);
+            palette.EscapeRequested += (s, e) =>
+            {
+                Window.GetWindow(this)?.Activate();
+                CanvasView.Focus();
+            };
+            palette.UserClosed += (s, e) =>
+            {
+                _layerManagerWindow = null;
+                _model?.CloseLayerManager();
+            };
+            palette.BoundsSaved = bounds => _model?.KeepLayerManagerBounds(bounds);
+            palette.DragDockPreview = PreviewLayerManagerFloatingDock;
+            palette.DragDockDrop = DropLayerManagerFloatingDock;
+            palette.DockRequested = side => _model?.SetLayerManagerDock(side);
+            palette.AllowDockingChanged = allow =>
+            {
+                if (_model != null)
+                {
+                    _model.LayerManagerAllowDocking = allow;
+                }
+            };
+            palette.RememberPositionChanged = remember =>
+            {
+                if (_model != null)
+                {
+                    _model.LayerManagerRememberPosition = remember;
+                }
+            };
+            _layerManagerWindow = palette;
+            return palette;
+        }
+
+        private void OnHostWindowClosing(object sender, CancelEventArgs e) => OnHostWindowClosing(e);
+
+        /// <summary>
+        /// Host window is closing: when the close is not cancelled, closes the floating Layer Properties Manager without
+        /// notifying <see cref="MainViewModel.CloseLayerManager"/> so <see cref="GlobalSettings.LayerManagerOpen"/> stays true.
+        /// </summary>
+        internal void OnHostWindowClosing(CancelEventArgs e)
+        {
+            if (e != null && e.Cancel)
+            {
+                return;
+            }
+
+            CloseFloatingLayerManager();
+        }
+
+        /// <summary>Closes the modeless Layer Properties Manager palette (floating or docked).</summary>
+        public void CloseLayerManager()
+        {
+            CloseFloatingLayerManager();
+            _model?.CloseLayerManager();
+        }
+
+        private void CloseFloatingLayerManager()
+        {
+            if (_layerManagerWindow != null)
+            {
+                LayerManagerWindow existing = _layerManagerWindow;
+                _layerManagerWindow = null;
+                existing.CloseWithoutNotify();
+            }
+
+            DockHint.Visibility = Visibility.Collapsed;
+        }
+
+        private Point? CanvasTopLeftOnScreen()
+        {
+            if (!CanvasView.IsLoaded || PresentationSource.FromVisual(CanvasView) == null)
+            {
+                return null;
+            }
+
+            return CadWindowPlacer.PointToScreenDip(CanvasView, new Point(0, 0));
         }
 
         /// <summary>Shows Global settings as a dialog over the window, on a category; null for the first.</summary>
@@ -887,6 +1019,8 @@ namespace OpenCAD2D.Wpf
                 _model.OpenRequested -= OnOpenRequested;
                 _model.SaveAsRequested -= OnSaveAsRequested;
                 _model.LayerManagerRequested -= OnLayerManagerRequested;
+                _model.LayerManagerClosed -= OnLayerManagerClosed;
+                CloseFloatingLayerManager();
                 _model.PluginLoadRequested -= OnPluginLoadRequested;
                 _model.PluginSnapAnswered -= OnPluginSnapAnswered;
                 _model.SettingsRequested -= OnSettingsRequested;
@@ -912,6 +1046,7 @@ namespace OpenCAD2D.Wpf
                 _model.OpenRequested += OnOpenRequested;
                 _model.SaveAsRequested += OnSaveAsRequested;
                 _model.LayerManagerRequested += OnLayerManagerRequested;
+                _model.LayerManagerClosed += OnLayerManagerClosed;
                 _model.PluginLoadRequested += OnPluginLoadRequested;
                 _model.PluginSnapAnswered += OnPluginSnapAnswered;
                 _model.SettingsRequested += OnSettingsRequested;
@@ -1167,6 +1302,8 @@ namespace OpenCAD2D.Wpf
         private void OnSaveAsRequested(object sender, EventArgs e) => ShowSaveAsDialog();
 
         private void OnLayerManagerRequested(object sender, EventArgs e) => ShowLayerManager();
+
+        private void OnLayerManagerClosed(object sender, EventArgs e) => CloseFloatingLayerManager();
 
         private void OnPluginLoadRequested(object sender, EventArgs e) =>
             AppLoadWindow.PickPlugin(Window.GetWindow(this), path => _model.LoadPlugin(path));

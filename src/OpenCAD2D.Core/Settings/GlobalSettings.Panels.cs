@@ -1,10 +1,18 @@
+using System;
+using System.Collections.Generic;
+
 namespace OpenCAD2D
 {
     public sealed partial class GlobalSettings
     {
+        /// <summary>The dock modes <see cref="LayerManagerDock"/> takes: Float (floating palette), Left or Right.</summary>
+        public static readonly IReadOnlyList<string> LayerManagerDockModes = new[] { "Float", "Left", "Right" };
+
         private double _fileListWidth = 288.0;
         private double _propertiesWidth = 312.0;
         private double _sidePanelWidth = 320.0;
+        private string _layerManagerDock = "Float";
+        private double _layerManagerWidth = 560.0;
 
         /// <summary>Gets or sets the width of the DRAWINGS list, in pixels, 180 to 600: 288 by default, as the user last dragged it.</summary>
         /// <exception cref="System.ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
@@ -45,5 +53,39 @@ namespace OpenCAD2D
         /// list shows every DWG and DXF file of the folders it knows.
         /// </summary>
         public bool DrawingsShowOpenOnly { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets where the Layer Properties Manager palette sits, one of <see cref="LayerManagerDockModes"/>:
+        /// Float (default), Left or Right.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown when the value is not one of <see cref="LayerManagerDockModes"/>.</exception>
+        public string LayerManagerDock
+        {
+            get => _layerManagerDock;
+            set => _layerManagerDock = OneOf(value, LayerManagerDockModes, nameof(LayerManagerDock));
+        }
+
+        /// <summary>
+        /// Gets or sets the width of the docked Layer Properties Manager palette, in pixels, 360 to 1 200: 560 by default, as
+        /// the user last dragged it.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
+        public double LayerManagerWidth
+        {
+            get => _layerManagerWidth;
+            set => _layerManagerWidth = Range(value, 360.0, 1200.0, nameof(LayerManagerWidth));
+        }
+
+        /// <summary>
+        /// Gets or sets whether the Layer Properties Manager palette was left open so it reopens at start-up when a drawing
+        /// is shown: off by default.
+        /// </summary>
+        public bool LayerManagerOpen { get; set; }
+
+        /// <summary>
+        /// Gets or sets where the floating Layer Properties Manager palette stood, in virtual-screen pixels: null by default,
+        /// which places it 40 DIP inside the canvas top-left at 860 by 480 DIP.
+        /// </summary>
+        internal CadWindowPlacement LayerManagerBounds { get; set; }
     }
 }

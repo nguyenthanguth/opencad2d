@@ -4339,14 +4339,15 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     IsChecked="{Binding Model.IsCommandLineShown, Mode=TwoWay}"
                                     ToolTip="Command Line (COMMANDLINE, COMMANDLINEHIDE): lit while the command line is shown"
                                 />
-                                <Button
-                                    Style="{StaticResource TileButton}"
+                                <ToggleButton
+                                    Style="{StaticResource TileToggle}"
                                     Tag="{StaticResource GhIconLayers.Color}"
                                     Content="Layer Properties"
                                     IsEnabled="{Binding Model.HasDocument}"
+                                    IsChecked="{Binding Model.IsLayerManagerShown, Mode=OneWay}"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="LAYER"
-                                    ToolTip="Layer Properties (LAYER)"
+                                    ToolTip="Layer Properties (LAYER, LAYERCLOSE): lit while the Layer Properties Manager is shown"
                                 />
                                 <ToggleButton
                                     Style="{StaticResource TileToggle}"
@@ -7963,13 +7964,14 @@ widths are those of the content: no panel has a floor of its own.
                                     </StackPanel>
                                 </local:RibbonPanel.SlideOut>
                                 <StackPanel Orientation="Horizontal">
-                                    <Button
-                                        Style="{StaticResource BigButton}"
+                                    <ToggleButton
+                                        Style="{StaticResource BigToggle}"
                                         Tag="{StaticResource GhIconLayers.Color}"
                                         Content="Layer Properties"
                                         IsEnabled="{Binding HasDocument}"
+                                        IsChecked="{Binding IsLayerManagerShown, Mode=OneWay}"
                                         Command="{Binding LayerManagerCommand}"
-                                        ToolTip="Layer Properties (LAYER)"
+                                        ToolTip="Layer Properties (LAYER, LAYERCLOSE): lit while the Layer Properties Manager is shown"
                                     />
                                     <StackPanel VerticalAlignment="Top">
                                         <ComboBox
@@ -9759,6 +9761,89 @@ widths are those of the content: no panel has a floor of its own.
                         DragDelta="OnPanelEdgeDrag"
                         DragCompleted="OnPanelEdgeDone"
                         Tag="Properties"
+                    >
+                        <Thumb.Template>
+                            <ControlTemplate TargetType="Thumb">
+                                <Border Background="Transparent" />
+                            </ControlTemplate>
+                        </Thumb.Template>
+                    </Thumb>
+                </Grid>
+
+                <!-- LAYER PROPERTIES MANAGER docked left or right of the canvas; hidden when floating, closed, or with no drawing open. -->
+                <Grid
+                    x:Name="LayerManagerDock"
+                    DockPanel.Dock="Left"
+                    Visibility="{Binding IsLayerManagerDocked, Converter={StaticResource Shown}}"
+                >
+                    <Border
+                        x:Name="LayerManagerPanelBorder"
+                        Width="560"
+                        Background="{StaticResource GhPanel}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="0,0,1,0"
+                    >
+                        <DockPanel>
+                            <Border
+                                x:Name="LayerManagerDockTitle"
+                                DockPanel.Dock="Top"
+                                Height="24"
+                                Background="{StaticResource GhHeader}"
+                                Padding="8,0,4,0"
+                                ToolTip="Drag away to float, or to the other edge to dock"
+                                MouseLeftButtonDown="OnPanelTitleDown"
+                                MouseMove="OnPanelTitleMove"
+                                MouseLeftButtonUp="OnPanelTitleUp"
+                                MouseRightButtonUp="OnLayerManagerTitleRightUp"
+                                LostMouseCapture="OnPanelTitleLost"
+                                Tag="LayerManager"
+                            >
+                                <DockPanel>
+                                    <Button
+                                        DockPanel.Dock="Right"
+                                        Width="20"
+                                        Height="20"
+                                        Style="{StaticResource GhTitleCloseButton}"
+                                        Click="OnLayerManagerCloseClick"
+                                        ToolTip="Close (LAYERCLOSE)"
+                                        AutomationProperties.Name="Close Layer Properties Manager"
+                                    />
+                                    <Button
+                                        x:Name="LayerManagerDockMenuButton"
+                                        DockPanel.Dock="Right"
+                                        Width="20"
+                                        Height="20"
+                                        Padding="0"
+                                        Margin="0,0,2,0"
+                                        Style="{StaticResource GhFlatButton}"
+                                        Content="▾"
+                                        FontSize="11"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        Click="OnLayerManagerMenuClick"
+                                        ToolTip="Layer Properties Manager menu"
+                                        AutomationProperties.Name="Layer Properties Manager menu"
+                                    />
+                                    <TextBlock
+                                        Style="{StaticResource PanelTitle}"
+                                        Text="LAYER PROPERTIES MANAGER"
+                                        VerticalAlignment="Center"
+                                    />
+                                </DockPanel>
+                            </Border>
+                            <local:LayerManagerPanel
+                                x:Name="DockedLayerManagerPanel"
+                                DataContext="{Binding LayerManager}"
+                            />
+                        </DockPanel>
+                    </Border>
+                    <Thumb
+                        x:Name="LayerManagerEdge"
+                        Width="5"
+                        HorizontalAlignment="Right"
+                        Cursor="SizeWE"
+                        DragDelta="OnPanelEdgeDrag"
+                        DragCompleted="OnPanelEdgeDone"
+                        Tag="LayerManager"
                     >
                         <Thumb.Template>
                             <ControlTemplate TargetType="Thumb">
