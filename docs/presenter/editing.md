@@ -4382,7 +4382,10 @@ next context added is named one more than the highest number the object has held
 The display draws an annotative TEXT, MTEXT or hatch of a space at the annotation scale of the space: CANNOSCALE in model
 space, 1:1 in a layout, and in a viewport the scale of the viewport where the list has it. A text 2.5 high on the sheet is 2.5
 high at 1:1 and 125 at 1:50; an MTEXT's height and width and a hatch's pattern lines are multiplied likewise. An object that is
-not shown at the scale is not drawn when ANNOALLVISIBLE is 0, and drawn as its default context says when it is 1. The objects of
+not shown at the scale is not drawn when ANNOALLVISIBLE is 0, and drawn at its default context's scale when it is 1 (for
+example, a text or MTEXT with scales 1:50 as default and 1:1 added and paper height 2.5 is drawn 125 high at an unsupported
+scale such as 1:2, matching AutoCAD 2021 and the Model text height row in Properties; a block inserted with default 1:50 and
+1:1 likewise draws at its 1:50 size). The objects of
 a block are drawn as they are read; an INSERT of an annotative block that stands in the space is drawn at the scale of the space, its
 block and its attributes multiplied by the default's scale over that one about its point (a block 10 long inserted at 1:50 with
 factor 50 is 1000 long at 1:100 with factor 100, an attribute 3 above its point is 6 above it). An annotative dimension is drawn by
