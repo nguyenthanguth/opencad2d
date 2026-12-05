@@ -1666,8 +1666,9 @@ class Drawing:
         """Measure the single-line text ``add_text`` would add, without adding it: the box it would take and the frame of its
         word, found by the code that draws the text once it is in the drawing, in the drawing's text style and fonts, so that the
         box equals ``bounds`` of the text added to 1e-6. ``at`` is the insertion point, or the point the text stands about
-        where ``justify`` is given: ``"left"``, ``"center"``, ``"right"``, ``"middle"`` or an AutoCAD code, ``"TL"``, ``"TC"``,
-        ``"TR"``, ``"ML"``, ``"MC"``, ``"MR"``, ``"BL"``, ``"BC"`` or ``"BR"`` (any case). ``rotation`` is in radians. A style the
+        where ``justify`` is given: ``"left"``, ``"center"``, ``"right"``, ``"middle"`` (AutoCAD's Middle, DXF 72=4 73=0,
+        ``BaseMid``) or an AutoCAD code, ``"TL"``, ``"TC"``, ``"TR"``, ``"ML"``, ``"MC"`` (``MiddleCenter``, 72=1 73=2),
+        ``"MR"``, ``"BL"``, ``"BC"`` or ``"BR"`` (any case). ``rotation`` is in radians. A style the
         drawing lacks is a ``ValueError``. Nothing is queued and nothing is added.
 
         Example:
@@ -1945,8 +1946,9 @@ class Drawing:
         """Queue a single-line text at ``insert``, ``height`` high, turned ``rotation`` radians, in the text style
         ``text_style`` (a style of the drawing, or one added with ``text_styles.add`` in the same commit; None is Standard):
         ``drawing.add_text("Plate", (0, 100), 5.0)``. With ``justify``, ``insert`` is the point the text stands about:
-        ``"left"``, ``"center"``, ``"right"``, ``"middle"`` or an AutoCAD code, ``"TL"``, ``"TC"``, ``"TR"``, ``"ML"``,
-        ``"MC"``, ``"MR"``, ``"BL"``, ``"BC"`` or ``"BR"`` (any case), the same list and meaning as ``measure_text``.
+        ``"left"``, ``"center"``, ``"right"``, ``"middle"`` (AutoCAD's Middle, DXF 72=4 73=0, ``BaseMid``) or an AutoCAD
+        code, ``"TL"``, ``"TC"``, ``"TR"``, ``"ML"``, ``"MC"`` (``MiddleCenter``, 72=1 73=2), ``"MR"``, ``"BL"``, ``"BC"``
+        or ``"BR"`` (any case), the same list and meaning as ``measure_text``.
 
         Example:
             drawing.add_text("Plate", (0, 100), 5.0)      # a TEXT 5 high at (0, 100), in Standard
@@ -3446,8 +3448,9 @@ class Measurement:
 
 
 def _justification(name: str, single: bool) -> Any:
-    """The ``DxfAttachmentPoint`` a justify name stands for: for a TEXT the words ``left``, ``center``, ``right`` and ``middle`` as
-    well as the codes; for an MTEXT the codes alone. ``ValueError`` for another."""
+    """The ``DxfAttachmentPoint`` a justify name stands for: for a TEXT the words ``left``, ``center``, ``right`` and ``middle``
+    (AutoCAD's Middle, DXF 72=4 73=0, ``BaseMid``) as well as the codes (``MC`` is ``MiddleCenter``, 72=1 73=2); for an MTEXT
+    the codes alone. ``ValueError`` for another."""
     codes = {
         "TL": "TopLeft",
         "TC": "TopCenter",
@@ -3459,7 +3462,7 @@ def _justification(name: str, single: bool) -> Any:
         "BC": "BottomCenter",
         "BR": "BottomRight",
     }
-    words = {"LEFT": "BaseLeft", "CENTER": "BaseCenter", "RIGHT": "BaseRight", "MIDDLE": "MiddleCenter"}
+    words = {"LEFT": "BaseLeft", "CENTER": "BaseCenter", "RIGHT": "BaseRight", "MIDDLE": "BaseMid"}
     key = str(name).strip().upper()
     found = codes.get(key) or (words.get(key) if single else None)
     if found is None:

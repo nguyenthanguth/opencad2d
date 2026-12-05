@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using GeometryHelper.Dxf;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -99,6 +101,63 @@ namespace OpenCAD2D.Mcp.UnitTest
             double[] middle = Numbers(centred["box"]);
             Assert.True(middle[0] < 100.0 && 100.0 < middle[2] && middle[1] < 50.0 && 50.0 < middle[3]);
             Assert.Equal(100.0, Numbers(level["box"])[0], 1);
+        }
+
+        [Fact]
+        public async Task Add_text_and_measure_text_map_middle_to_autocad_base_mid_and_keep_mc_middle_center()
+        {
+            // AutoCAD 2021 (-TEXT J M vs MC): Middle is 72=4 73=0 (BaseMid); MC is 72=1 73=2 (MiddleCenter).
+            string folder = TestFolder.Make("textmiddle");
+            string dxf = Path.Combine(folder, "textmiddle.dxf");
+            await using (McpHarness harness = await Plate("textmiddle"))
+            {
+                JsonNode measured = await harness.CallAsync(
+                    "measure_text",
+                    ("text", "Hi"),
+                    ("at", new[] { 10.0, 20.0 }),
+                    ("height", 5.0),
+                    ("justify", "middle")
+                );
+                string midHandle = (string)
+                    (
+                        await harness.CallAsync(
+                            "add_text",
+                            ("text", "Hi"),
+                            ("at", new[] { 10.0, 20.0 }),
+                            ("height", 5.0),
+                            ("justify", "middle")
+                        )
+                    )["handle"];
+                await harness.CallAsync(
+                    "add_text",
+                    ("text", "Hi"),
+                    ("at", new[] { 10.0, 20.0 }),
+                    ("height", 5.0),
+                    ("justify", "MC")
+                );
+
+                JsonNode midBounds = (await harness.CallAsync("bounds", ("handles", new[] { midHandle })))["rows"][0][
+                    "box"
+                ];
+                double[] mBox = Numbers(measured["box"]);
+                double[] bBox = Numbers(midBounds);
+                for (int i = 0; i < 4; i++)
+                {
+                    Assert.Equal(mBox[i], bBox[i], 3);
+                }
+
+                await harness.CallAsync("save_as", ("path", dxf));
+            }
+
+            DxfDatabase database = DxfDatabase.Parse(File.ReadAllText(dxf));
+            List<DxfDBText> texts = database.ModelSpace.OfType<DxfDBText>().Where(t => t.TextString == "Hi").ToList();
+            Assert.Equal(2, texts.Count);
+            Assert.Equal(DxfAttachmentPoint.BaseMid, texts[0].Justify);
+            Assert.Equal(DxfTextHorizontalMode.TextMid, texts[0].HorizontalMode);
+            Assert.Equal(DxfTextVerticalMode.TextBase, texts[0].VerticalMode);
+            Assert.Equal(DxfAttachmentPoint.MiddleCenter, texts[1].Justify);
+            Assert.Equal(DxfTextHorizontalMode.TextCenter, texts[1].HorizontalMode);
+            Assert.Equal(DxfTextVerticalMode.TextVerticalMid, texts[1].VerticalMode);
         }
 
         [Fact]

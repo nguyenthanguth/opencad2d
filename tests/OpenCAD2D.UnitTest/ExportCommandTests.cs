@@ -985,6 +985,102 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ExportModelSpaceAndExportPaperSpace_WorkThroughSetvarDirectCommandAndLisp_ShareDictionaryAndUndo()
+        {
+            // Measured in AutoCAD 2021 (item34-export-text.out & item34-v2.out):
+            // EXPORTMODELSPACE: int 0..2, default 0, "Requires an integer between 0 and 2.", DBMOD=4 when changed, U reverts.
+            // EXPORTPAPERSPACE: int 0..1, default 0, "Requires 0 or 1 only.", DBMOD=4 when changed, U reverts.
+            CadDocument document = Blank();
+            CadCommandSession session = Stubbed(
+                document,
+                j => Path.Combine(_folder, "out.pdf"),
+                null,
+                new List<object>(),
+                new List<CadExportJob>()
+            );
+            Run(session, "FILEDIA", "0");
+            Assert.False(document.IsModified);
+
+            // SETVAR ? EXPORT* lists both variables with default 0.
+            int beforeList = session.History.Count;
+            Run(session, "SETVAR", "?", "EXPORT*");
+            List<string> listed = session.History.Skip(beforeList).ToList();
+            Assert.Contains(listed, l => l.Contains("EXPORTMODELSPACE") && l.Contains("0"));
+            Assert.Contains(listed, l => l.Contains("EXPORTPAPERSPACE") && l.Contains("0"));
+
+            // Setting EXPORTMODELSPACE to its existing value 0 keeps drawing unmodified and creates no undo step (the
+            // step left is FILEDIA's own).
+            CadUndoStep fileDiaStep = document.NextUndo;
+            Run(session, "SETVAR", "EXPORTMODELSPACE", "0");
+            Assert.False(document.IsModified);
+            Assert.Same(fileDiaStep, document.NextUndo);
+
+            // Range and invalid text validation on SETVAR EXPORTMODELSPACE, then valid value 2.
+            Run(session, "SETVAR", "EXPORTMODELSPACE");
+            Assert.Equal("Enter new value for EXPORTMODELSPACE <0>:", session.PromptText);
+            Run(session, "-1");
+            Assert.Equal("Requires an integer between 0 and 2.", session.History.Last());
+            Run(session, "3");
+            Assert.Equal("Requires an integer between 0 and 2.", session.History.Last());
+            Run(session, "abc");
+            Assert.Equal("Requires an integer between 0 and 2.", session.History.Last());
+            Run(session, "2");
+            Assert.False(session.IsRunning);
+            Assert.Equal(2, session.Editor.GetVariable("EXPORTMODELSPACE"));
+            Assert.Contains("EXPORTMODELSPACE", document.Database.ToText());
+            Assert.True(document.IsModified);
+            Assert.True(document.CanUndo);
+
+            // -EXPORT reads the stored value 2 as <Window>.
+            document.CurrentSpace = document.ModelSpace;
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Display/Extents/Window] <Window>:", session.PromptText);
+            session.Escape();
+
+            // One Undo reverts EXPORTMODELSPACE back to 0.
+            Assert.True(document.Undo());
+            Assert.Equal(0, session.Editor.GetVariable("EXPORTMODELSPACE"));
+            Assert.Same(fileDiaStep, document.NextUndo);
+
+            // Direct command EXPORTPAPERSPACE validates 0..1 with "Requires 0 or 1 only.", sets 1 in one undo step.
+            Run(session, "EXPORTPAPERSPACE");
+            Assert.Equal("Enter new value for EXPORTPAPERSPACE <0>:", session.PromptText);
+            Run(session, "-1");
+            Assert.Equal("Requires 0 or 1 only.", session.History.Last());
+            Run(session, "2");
+            Assert.Equal("Requires 0 or 1 only.", session.History.Last());
+            Run(session, "1");
+            Assert.False(session.IsRunning);
+            Assert.Equal(1, session.Editor.GetVariable("EXPORTPAPERSPACE"));
+            Assert.Contains("EXPORTPAPERSPACE", document.Database.ToText());
+
+            // -EXPORT on Layout1 reads the stored value 1 as <All layouts>.
+            document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout1");
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Current layout/All layouts] <All layouts>:", session.PromptText);
+            session.Escape();
+
+            Assert.True(document.Undo());
+            Assert.Equal(0, session.Editor.GetVariable("EXPORTPAPERSPACE"));
+
+            // AutoLISP getvar/setvar work with integer types and reject out-of-range values.
+            Run(session, "(getvar \"EXPORTMODELSPACE\")");
+            Assert.Equal("0", session.History.Last());
+            Run(session, "(setvar \"EXPORTMODELSPACE\" 1)");
+            Assert.Equal("1", session.History.Last());
+            Assert.Equal(1, session.Editor.GetVariable("EXPORTMODELSPACE"));
+            Run(session, "(setvar \"EXPORTMODELSPACE\" 3)");
+            Assert.Contains("rejected", session.History.Last());
+            Run(session, "(setvar \"EXPORTPAPERSPACE\" 1)");
+            Assert.Equal("1", session.History.Last());
+            Assert.Equal(1, session.Editor.GetVariable("EXPORTPAPERSPACE"));
+            Run(session, "(setvar \"EXPORTPAPERSPACE\" 2)");
+            Assert.Contains("rejected", session.History.Last());
+            Assert.True(document.Undo());
+            Assert.Equal(0, session.Editor.GetVariable("EXPORTPAPERSPACE"));
+        }
+
+        [Fact]
         public void DashExport_ModelWithEmptyExtents_PrintsNothingToExport()
         {
             // An empty Model space has no extents to plot; the presenter refuses it with its own message

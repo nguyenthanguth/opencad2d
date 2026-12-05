@@ -75,7 +75,7 @@ def test_a_justified_text_stands_about_its_point_as_the_added_one_does(justify: 
     net.Height = 5.0
     net.Rotation = 0.2
     net.TextStyleName = "NOTE"
-    codes = {"left": "BaseLeft", "center": "BaseCenter", "right": "BaseRight", "middle": "MiddleCenter"}
+    codes = {"left": "BaseLeft", "center": "BaseCenter", "right": "BaseRight", "middle": "BaseMid"}
     codes.update({"TL": "TopLeft", "mc": "MiddleCenter", "BR": "BottomRight"})
     net.Justify = getattr(_dxf.DxfAttachmentPoint, codes[justify])
     net.AlignmentPoint = _geo.GeoPoint3(100.0, 100.0, 0.0)
@@ -119,6 +119,23 @@ def test_add_text_with_justify_matches_measure_text_bounds(justify: str) -> None
 
     _equal(measured, added)
     assert (added.net.AlignmentPoint.X, added.net.AlignmentPoint.Y) == pytest.approx((100.0, 100.0), abs=1e-6)
+
+
+def test_add_text_and_measure_text_map_middle_to_autocad_base_mid_and_keep_mc_as_middle_center() -> None:
+    # AutoCAD 2021 (-TEXT J M vs MC): Middle is 72=4 73=0 (BaseMid); MC is 72=1 73=2 (MiddleCenter).
+    drawing = _drawing()
+    measured_mid = drawing.measure_text("Hi", (10, 20), 5.0, style="NOTE", justify="middle")
+    added_mid = drawing.add_text("Hi", (10, 20), 5.0, text_style="NOTE", justify="middle")
+    added_mc = drawing.add_text("Hi", (10, 20), 5.0, text_style="NOTE", justify="MC")
+    drawing.commit()
+
+    assert added_mid.net.Justify == _dxf.DxfAttachmentPoint.BaseMid
+    assert int(added_mid.net.HorizontalMode) == 4
+    assert int(added_mid.net.VerticalMode) == 0
+    assert added_mc.net.Justify == _dxf.DxfAttachmentPoint.MiddleCenter
+    assert int(added_mc.net.HorizontalMode) == 1
+    assert int(added_mc.net.VerticalMode) == 2
+    _equal(measured_mid, added_mid)
 
 
 @pytest.mark.parametrize("justify", ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR", "mc"])

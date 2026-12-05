@@ -837,8 +837,8 @@ command lays them (in the current multileader style, or Standard as MLEADER make
 `Frame` for each word in the order they are drawn (one for a TEXT, one for each run of a line of an MTEXT, those of a dimension's
 words). A `Frame` is a rectangle that may be turned: `x`, `y` its first corner, `width` along the line of words, `height` across
 it and `rotation` in radians, with `corners` and `box`. A word turned a quarter turn has a frame turned a quarter turn, which is
-what `fits` and `overlaps` look at. `justify` is `"left"`, `"center"`, `"right"` or `"middle"` for a TEXT, and for either an
-AutoCAD code, `"TL"`, `"TC"`, `"TR"`, `"ML"`, `"MC"`, `"MR"`, `"BL"`, `"BC"` or `"BR"` (`add_text` takes the same keyword-only
+what `fits` and `overlaps` look at. `justify` is `"left"`, `"center"`, `"right"` or `"middle"` (AutoCAD's Middle, `BaseMid`, DXF 72=4 73=0) for a TEXT, and for either an
+AutoCAD code, `"TL"`, `"TC"`, `"TR"`, `"ML"`, `"MC"` (`MiddleCenter`, 72=1 73=2), `"MR"`, `"BL"`, `"BC"` or `"BR"` (`add_text` takes the same keyword-only
 `justify`, and `add_mtext` takes keyword-only `rotation` in radians and `justify`, so the box measured is the box of the text
 added); a style of the multileader of a block,
 of no content or annotative is refused.

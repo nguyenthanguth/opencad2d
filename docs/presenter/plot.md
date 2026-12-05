@@ -501,9 +501,7 @@ Detailed plot configuration? [Yes/No] <No>:
 
 On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. Both plot-area
 defaults are kept in the drawing's `AcDbVariableDictionary` as `DICTIONARYVAR` entries independently of the layout's
-saved `PlotType` and `PlotWindowArea` (as AutoCAD keeps `EXPORTMODELSPACE` for Model and `EXPORTPAPERSPACE` for
-layouts, surviving save and reopen in DXF and DWG, recorded in the `-EXPORT` undo step and marking the drawing modified
-when changed; pressing Enter on `<Window>` re-asks both corners). For Current layout,
+saved `PlotType` and `PlotWindowArea` (as AutoCAD keeps `EXPORTMODELSPACE` — `0` Display, `1` Extents, `2` Window — for Model and `EXPORTPAPERSPACE` — `0` current layout, `1` all layouts — for layouts, surviving save and reopen in DXF and DWG, recorded in the `-EXPORT` undo step and marking the drawing modified when changed; both variables are also exposed through `SETVAR`, direct command typing, AutoLISP `getvar`/`setvar`, and CAL/DIESEL `getvar` with AutoCAD 2021's range validation `Requires an integer between 0 and 2.` / `Requires 0 or 1 only.`, marking the drawing modified and recording one undo step when changed; pressing Enter on `<Window>` re-asks both corners). For Current layout,
 answering No to detailed configuration keeps the layout's saved page setup plot area (so a layout saved with a valid Window
 exports that window rather than the whole layout, and one saved with an empty or sub-`1e-6` Window prints
 `Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes overrides the area to Layout. All layouts

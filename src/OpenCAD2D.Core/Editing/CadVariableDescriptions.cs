@@ -74,6 +74,8 @@ namespace OpenCAD2D
             ["SSMSTATE"] = "Whether the Sheet Set Manager is open (1) or closed (0).",
             ["SHOWPAGESETUPFORNEWLAYOUTS"] =
                 "1 opens the Page Setup dialog when a new layout is made, 0 makes the layout without it.",
+            ["EXPORTMODELSPACE"] = "What -EXPORT exports from model space by default: 0 Display, 1 Extents, 2 Window.",
+            ["EXPORTPAPERSPACE"] = "What -EXPORT exports from a layout by default: 0 current layout, 1 all layouts.",
 
             // Units and measuring.
             ["INSUNITS"] =

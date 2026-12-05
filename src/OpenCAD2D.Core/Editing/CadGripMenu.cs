@@ -236,11 +236,18 @@ namespace OpenCAD2D
                     items.Add(new CadGripMenuItem(CadGripAction.AddLeader, "Add Leader", true));
                     items.Add(new CadGripMenuItem(CadGripAction.RemoveLeader, "Remove Leader", canRemove));
                 }
-                else if (grip.Role == CadGrips.MLeaderRole.Vertex && grip.Vertex == 0)
+                else if (grip.Role == CadGrips.MLeaderRole.Vertex)
                 {
+                    bool canRemoveVertex = grip.Line >= 0 && mleader.VerticesCount(grip.Line) > 2;
                     items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.AddLeader, "Add Leader", true));
-                    items.Add(new CadGripMenuItem(CadGripAction.RemoveLeader, "Remove Leader", canRemove));
+                    items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.RemoveVertex, "Remove Vertex", canRemoveVertex));
+
+                    if (grip.Vertex == 0)
+                    {
+                        items.Add(new CadGripMenuItem(CadGripAction.AddLeader, "Add Leader", true));
+                        items.Add(new CadGripMenuItem(CadGripAction.RemoveLeader, "Remove Leader", canRemove));
+                    }
                 }
 
                 return items;
