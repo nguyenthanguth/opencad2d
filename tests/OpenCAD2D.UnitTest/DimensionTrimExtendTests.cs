@@ -520,7 +520,10 @@ namespace OpenCAD2D.UnitTest
             Assert.True(doc.Undo());
 
             // Inner Undo inside TRIM restores geometry and associativity.
-            Start(doc, "TRIM", "O", "S", new[] { c12 }, Enter, P(16, 10), "U", Enter);
+            CadCommandSession sTied = Start(doc, "TRIM", "O", "S", new[] { c12 }, Enter, P(16, 10));
+            Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(doc, dim).XLine2Point);
+            Assert.Contains("Dimension disassociated.", sTied.History);
+            Run(sTied, "U", Enter);
             Assert.NotNull(Entity<DxfRotatedDimension>(doc, dim).DimAssoc);
             Near(new GeoPoint3(20, 0, 0), Entity<DxfRotatedDimension>(doc, dim).XLine2Point);
 
