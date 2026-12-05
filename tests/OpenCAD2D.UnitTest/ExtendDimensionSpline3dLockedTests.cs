@@ -58,8 +58,18 @@ namespace OpenCAD2D.UnitTest
             string before = document.Database.ToText();
 
             // Pick near right extension line -> XLine2Point (14) moves to (25, 12.5), DimLinePoint (10) to (25, 20),
-            // TextPosition.X moves to midpoint 12.5, Measurement (42) = 25.0.
-            Start(document, "EXTEND", "MO", "S", new[] { right.Handle }, Enter, P(10, 12), Enter);
+            // TextPosition.X moves to midpoint 12.5, Measurement (42) = 25.0. Not associative: nothing is untied.
+            CadCommandSession extendRight = Start(
+                document,
+                "EXTEND",
+                "MO",
+                "S",
+                new[] { right.Handle },
+                Enter,
+                P(10, 12),
+                Enter
+            );
+            Assert.DoesNotContain("Dimension extension disassociated.", extendRight.History);
             DxfRotatedDimension afterRight = Entity<DxfRotatedDimension>(document, handle);
             Near(new GeoPoint3(0, 0, 0), afterRight.XLine1Point, 1E-4);
             Near(new GeoPoint3(25, 12.5, 0), afterRight.XLine2Point, 1E-4);
