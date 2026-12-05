@@ -786,7 +786,14 @@ namespace OpenCAD2D
         internal static IEnumerable<CadPrompt> TypedVariable(CadCommandContext c, CadSystemVariable variable)
         {
             c.Session.LastVariable = variable.Name;
-            return variable.Own != null ? variable.Own(c) : variable.Ask(c);
+
+            if (variable.Own == null)
+            {
+                return variable.Ask(c);
+            }
+
+            IEnumerable<CadPrompt> own = variable.Own(c);
+            return c.Session.HasSysVarObservers ? variable.Observe(c, own) : own;
         }
 
         /// <summary>A variable of the registry asked as SETVAR asks it, as PTYPE with no window asks PDMODE and PDSIZE.</summary>

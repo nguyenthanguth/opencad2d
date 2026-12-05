@@ -156,6 +156,15 @@ namespace OpenCAD2D
         /// <summary>Raised when the prompt changes: a command started, a prompt answered, a command ended.</summary>
         public event EventHandler PromptChanged;
 
+        /// <summary>
+        /// Raised when a system variable is changed through SETVAR, a typed variable name, AutoLISP <c>setvar</c>, or
+        /// <see cref="CadEditor.SetVariable"/> (including app-kept variables set over Remote), carrying the variable's name.
+        /// </summary>
+        public event EventHandler<string> SystemVariableChanged;
+
+        /// <summary>Gets whether any LISP reactor or <see cref="SystemVariableChanged"/> listener observes variable changes.</summary>
+        internal bool HasSysVarObservers => AddedReactors.Count > 0 || SystemVariableChanged != null;
+
         /// <summary>Raised when a command asks the window for something: PROPERTIES, LAYER, OPTIONS, QSAVE.</summary>
         public event EventHandler<CadUiRequestEventArgs> UiRequested;
 

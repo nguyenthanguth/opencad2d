@@ -869,14 +869,14 @@ namespace OpenCAD2D
                 return Array.Empty<CadPrompt>();
             }
 
-            return c.Session.AddedReactors.Count == 0 ? _ask(c) : Observed(c, _ask(c));
+            return c.Session.HasSysVarObservers ? Observe(c, _ask(c)) : _ask(c);
         }
 
         /// <summary>
-        /// The prompts of the variable, with the sysVarWillChange and sysVarChanged of the reactors raised once the value an answer
+        /// The prompts of the variable, with the sysVarWillChange and sysVarChanged signals raised once the value an answer
         /// gave is set: told by the value read before and after the answer is taken, so the two come one after the other.
         /// </summary>
-        private IEnumerable<CadPrompt> Observed(CadCommandContext c, IEnumerable<CadPrompt> prompts)
+        internal IEnumerable<CadPrompt> Observe(CadCommandContext c, IEnumerable<CadPrompt> prompts)
         {
             using (IEnumerator<CadPrompt> asking = prompts.GetEnumerator())
             {
