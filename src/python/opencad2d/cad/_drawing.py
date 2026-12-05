@@ -4146,8 +4146,7 @@ class Layout(str):
         fills the sheet; ``ValueError`` for a ``scale`` with ``fit``. A drawing of the app is read as a copy and plotted in this
         process, as the renders do. What is queued is committed first. An empty space plotted by Extents or Display writes a
         one-page blank PDF of the chosen sheet, matching AutoCAD 2021 (``RuntimeError`` for an invalid saved
-        Window, a zero-size Limits area,
-        or a named view missing on an empty space). An A3
+        Window, a zero-size Limits area, or a named view missing on an empty space). An A3
         sheet on its side is 1 190.55 by 841.89 points.
 
         Example:
