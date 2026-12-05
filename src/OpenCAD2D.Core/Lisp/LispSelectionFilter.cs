@@ -326,7 +326,7 @@ namespace OpenCAD2D.Lisp
                 if (group.Key == code)
                 {
                     seen = true;
-                    any |= Holds(group.Value, wanted.Value, op, code, type);
+                    any |= Holds(group.Value, wanted.Value, op, relational, code, type);
                 }
             }
 
@@ -339,7 +339,7 @@ namespace OpenCAD2D.Lisp
                     return false;
                 }
 
-                any = Holds(fallback, wanted.Value, op, code, type);
+                any = Holds(fallback, wanted.Value, op, relational, code, type);
             }
 
             return any;
@@ -410,7 +410,7 @@ namespace OpenCAD2D.Lisp
             || code == 410;
 
         /// <summary>Whether a group's value stands in a relation to the value of the filter.</summary>
-        private bool Holds(object have, object want, string op, int code, string type)
+        private bool Holds(object have, object want, string op, bool relational, int code, string type)
         {
             if (op == "*")
             {
@@ -466,8 +466,11 @@ namespace OpenCAD2D.Lisp
 
                     for (int i = 0; i < dims; i++)
                     {
+                        // A -4 relation on a point applies per comma-separated coordinate, defaulting omitted trailing
+                        // coordinates to "*" so a single operator ("/=", "=", ">") compares X only (AutoCAD 2021).
+                        // A plain point filter (relational == false) requires every coordinate to match.
                         string relation =
-                            each.Length == 1 ? each[0].Trim()
+                            !relational ? "="
                             : i < each.Length ? each[i].Trim()
                             : "*";
 

@@ -32,6 +32,12 @@ namespace OpenCAD2D.Lisp
             {
                 LispEntityName name = NameOf(a[0]);
                 LispSelectionSet set = SetOf(a[1]);
+
+                if (!state.HasRenames)
+                {
+                    return set.Remove(name.Handle) ? set : null;
+                }
+
                 return lisp.OnOwner(() =>
                 {
                     string held = FindInSet(set, name.Handle, state, session.Document);
@@ -42,6 +48,12 @@ namespace OpenCAD2D.Lisp
             {
                 LispEntityName name = NameOf(a[0]);
                 LispSelectionSet set = SetOf(a[1]);
+
+                if (!state.HasRenames)
+                {
+                    return set.Contains(name.Handle) ? name : null;
+                }
+
                 return lisp.OnOwner(() => FindInSet(set, name.Handle, state, session.Document) != null ? name : null);
             });
         }
@@ -92,6 +104,13 @@ namespace OpenCAD2D.Lisp
             }
 
             LispSelectionSet set = SetOf(a[1]);
+
+            if (!state.HasRenames)
+            {
+                set.Add(name.Handle);
+                return set;
+            }
+
             lisp.OnOwner(() =>
             {
                 if (FindInSet(set, name.Handle, state, session.Document) == null)

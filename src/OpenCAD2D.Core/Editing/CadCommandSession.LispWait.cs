@@ -484,6 +484,22 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<string> keywords = ask.Keywords;
+            var shown = new List<string>(keywords.Count);
+            var global = new List<string>();
+
+            foreach (string word in keywords)
+            {
+                if (word.Length > 1 && word[0] == '_')
+                {
+                    global.Add(word);
+                }
+                else
+                {
+                    shown.Add(word);
+                }
+            }
+
+            string[] hiddenGlobal = global.Count > 0 ? global.ToArray() : null;
             bool anyText = (ask.Flags & 128) != 0;
             GeoPoint2? basePoint = null;
 
@@ -496,36 +512,44 @@ namespace OpenCAD2D
                 LastPoint = world;
             }
 
+            CadPrompt built;
+
             switch (ask.Kind)
             {
                 case LispAskKind.Point:
                 case LispAskKind.Corner:
-                    return CadPrompt.ForPoint(text, basePoint, keywords, null, anyText).AsRaw();
+                    built = CadPrompt.ForPoint(text, basePoint, shown, null, anyText).AsRaw();
+                    break;
                 case LispAskKind.Distance:
                     CadPrompt distance = CadPrompt
-                        .ForDistance(text, basePoint, keywords)
+                        .ForDistance(text, basePoint, shown)
                         .AsRaw()
                         .RefusingNumbers(ask.Flags);
-                    return anyText ? distance.AcceptingText() : distance;
+                    built = anyText ? distance.AcceptingText() : distance;
+                    break;
                 case LispAskKind.Angle:
                 case LispAskKind.Orient:
-                    CadPrompt angle = CadPrompt.ForAngle(text, basePoint, keywords).AsRaw().RefusingNumbers(ask.Flags);
+                    CadPrompt angle = CadPrompt.ForAngle(text, basePoint, shown).AsRaw().RefusingNumbers(ask.Flags);
                     angle = ask.Kind == LispAskKind.Orient ? angle.Plain() : angle;
-                    return anyText ? angle.AcceptingText() : angle;
+                    built = anyText ? angle.AcceptingText() : angle;
+                    break;
                 case LispAskKind.Integer:
                 case LispAskKind.Real:
-                    return CadPrompt.ForKeywordOrText(text, keywords, null).AsRaw(endsAtSpace: true);
+                    built = CadPrompt.ForKeywordOrText(text, shown, null).AsRaw(endsAtSpace: true);
+                    break;
                 case LispAskKind.String:
                     return CadPrompt.ForString(text).AsRaw(endsAtSpace: !ask.Spaces);
                 case LispAskKind.Line:
                     // read-line and read-char show no prompt: the line typed is echoed alone (AutoCAD 2021, r7), spaces and all.
                     return CadPrompt.ForString(string.Empty).AsRaw();
                 case LispAskKind.Keyword:
-                    CadPrompt keyword = CadPrompt.ForKeyword(text, keywords).AsRaw();
-                    return anyText ? keyword.AcceptingText() : keyword;
+                    CadPrompt keyword = CadPrompt.ForKeyword(text, shown).AsRaw();
+                    built = anyText ? keyword.AcceptingText() : keyword;
+                    break;
                 case LispAskKind.Entity:
                 case LispAskKind.NestedEntity:
-                    return CadPrompt.ForEntity(text, keywords).Expecting("Last").AsRaw();
+                    built = CadPrompt.ForEntity(text, shown).Expecting("Last").AsRaw();
+                    break;
                 case LispAskKind.Input:
                     // grread shows no words and writes no line; what is pressed or clicked answers it (CadCommandSession.GrRead.cs).
                     return CadPrompt.ForGrRead(ask.Moves);
@@ -539,6 +563,8 @@ namespace OpenCAD2D
 
                     return selection;
             }
+
+            return hiddenGlobal != null ? built.Hiding(hiddenGlobal) : built;
         }
 
         /// <summary>

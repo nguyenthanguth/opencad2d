@@ -1,7 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
+using GeometryHelper.Dxf;
 using OpenCAD2D.Lisp;
 using Xunit;
+using Xunit.Abstractions;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
@@ -135,14 +138,75 @@ namespace OpenCAD2D.UnitTest
                 Value(session, "(sslength (ssget \"X\" '((0 . \"LWPOLYLINE\") (-4 . \"<>\") (42 . 0.0))))")
             );
 
-            // AutoCAD 2021 (probe5): /= on a point checks each coordinate independently.
+            // AutoCAD 2021 (probe5): /= on a point compares X only (0.0 /= 0.0 is false for both lines).
             Value(session, "(entmakex '((0 . \"LINE\") (10 0.0 5.0 0.0) (11 10.0 5.0 0.0)))");
             Value(session, "(entmakex '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0)))");
             Assert.Equal("nil", Value(session, "(ssget \"X\" '((0 . \"LINE\") (-4 . \"/=\") (10 0.0 0.0 0.0)))"));
             Assert.Equal(
                 "1",
-                Value(session, "(sslength (ssget \"X\" '((0 . \"LINE\") (-4 . \"*,/=,*\" ) (10 0.0 0.0 0.0))))")
+                Value(session, "(sslength (ssget \"X\" '((0 . \"LINE\") (-4 . \"*,/=,*\") (10 0.0 0.0 0.0))))")
             );
+        }
+
+        [Fact]
+        public void Row20_SelectionFilterSingleOperatorOnPoint_ComparesXOnly_WhileMultiCoordAndPlainPointKeepAllCoords()
+        {
+            // AutoCAD 2021 (rev-a17-acad probe.out): flat 2D drawing with z = 0.
+            CadCommandSession flat = Session(Blank());
+            Value(flat, "(entmakex '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0)))");
+            Value(flat, "(entmakex '((0 . \"CIRCLE\") (10 5.0 5.0 0.0) (40 . 2.0)))");
+
+            // [Fne-555]: (-4 . "/=") (10 5 5 0) -> 1 (the line at (0,0,0), even though both have Z = 0).
+            Assert.Equal("1", Value(flat, "(sslength (ssget \"X\" '((-4 . \"/=\") (10 5 5 0))))"));
+            Assert.Equal(
+                "\"LINE\"",
+                Value(flat, "(cdr (assoc 0 (entget (ssname (ssget \"X\" '((-4 . \"/=\") (10 5 5 0))) 0))))")
+            );
+            // [Fne-551]: (-4 . "/=") (10 4 4 1) -> 2 (both have X /= 4).
+            Assert.Equal("2", Value(flat, "(sslength (ssget \"X\" '((-4 . \"/=\") (10 4 4 1))))"));
+
+            // AutoCAD 2021 (rev-a17-acad probe2.out): lines at (0,0,3), (5,5,3), (0,7,0) tell X-only apart from all-coords.
+            CadCommandSession mixed = Session(Blank());
+            Value(mixed, "(entmakex '((0 . \"LINE\") (10 0.0 0.0 3.0) (11 1.0 0.0 3.0)))");
+            Value(mixed, "(entmakex '((0 . \"LINE\") (10 5.0 5.0 3.0) (11 6.0 5.0 3.0)))");
+            Value(mixed, "(entmakex '((0 . \"LINE\") (10 0.0 7.0 0.0) (11 1.0 7.0 0.0)))");
+
+            // [ne-550]: (-4 . "/=") (10 5 5 0) -> (0,0,3) and (0,7,0).
+            Assert.Equal("2", Value(mixed, "(sslength (ssget \"X\" '((-4 . \"/=\") (10 5 5 0))))"));
+            // [ne-003]: (-4 . "/=") (10 0 0 3) -> (5,5,3) only ((0,7,0) excluded because X = 0).
+            Assert.Equal("1", Value(mixed, "(sslength (ssget \"X\" '((-4 . \"/=\") (10 0 0 3))))"));
+            // [eq-000]: (-4 . "=") (10 0 0 0) -> (0,0,3) and (0,7,0) (X = 0, Y and Z ignored).
+            Assert.Equal("2", Value(mixed, "(sslength (ssget \"X\" '((-4 . \"=\") (10 0 0 0))))"));
+            // [gt-m1]: (-4 . ">") (10 -1 -1 1) -> all three (X > -1, even though (0,7,0) has Z = 0 < 1).
+            Assert.Equal("3", Value(mixed, "(sslength (ssget \"X\" '((-4 . \">\") (10 -1 -1 1))))"));
+
+            // Multi-coordinate operators still check each coordinate independently.
+            Assert.Equal("1", Value(mixed, "(sslength (ssget \"X\" '((-4 . \">,>,*\") (10 1 1 0))))"));
+            Assert.Equal("2", Value(mixed, "(sslength (ssget \"X\" '((-4 . \"*,/=,*\") (10 0 0 0))))"));
+
+            // Plain point match without -4 still requires every coordinate to match.
+            Assert.Equal("1", Value(mixed, "(sslength (ssget \"X\" '((10 0.0 0.0 3.0))))"));
+            Assert.Equal("nil", Value(mixed, "(ssget \"X\" '((10 0.0 0.0 0.0)))"));
+        }
+
+        [Fact]
+        public void Row9_InitgetLocalizedKeywords_PromptKeywordsOmitUnderscoreGlobalEntries_AndSecondPointKeepsGlobal()
+        {
+            CadCommandSession session = Session(Blank());
+
+            Run(session, "(progn (initget \"Oui Non _ Yes No\") (getkword \"Choice: \"))");
+            Assert.Equal(new[] { "Oui", "Non" }, session.Prompt.Keywords);
+            Run(session, "_Yes");
+            Assert.Equal("\"Yes\"", session.History.Last().Trim());
+
+            Run(session, "(progn (initget \"No Yes _ Yes No\") (getkword \"Choice: \"))");
+            Assert.Equal(new[] { "No", "Yes" }, session.Prompt.Keywords);
+            Run(session, "_Yes");
+            Assert.Equal("\"Yes\"", session.History.Last().Trim());
+
+            // At getdist's " Specify second point:", _Yes still resolves via the hidden global keywords.
+            Run(session, "(progn (initget \"Oui Non _ Yes No\") (getdist \"D: \"))", "0,0", "_Yes");
+            Assert.Equal("\"Yes\"", session.History.Last().Trim());
         }
 
         [Fact]
@@ -247,6 +311,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("(\"(+ 3 4)\" \"(+ 1 2)\")", Eval(session, "starts"));
 
             Eval(session, "(vlr-remove lr)");
+        }
+    }
+
+    /// <summary>Speed guard for <c>ssadd</c> in a 3000-entity loop when no <c>entdel</c> renames exist.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    [Trait("Category", "Timing")]
+    public sealed class LispAudit17SelectionSpeedTests : IDisposable
+    {
+        private readonly ITestOutputHelper _output;
+
+        public LispAudit17SelectionSpeedTests(ITestOutputHelper output) => _output = output;
+
+        public void Dispose() => WaitingRoutines.EndAll();
+
+        [Fact]
+        public void Row21_SsaddThreeThousandEntities_WithoutRenames_StaysLinear()
+        {
+            string[] lines = Enumerable.Range(0, 3000).Select(i => TestDrawings.Line(0, i, 10, i)).ToArray();
+            DxfDatabase database = TestDrawings.Drawing(string.Empty, string.Empty, lines);
+            CadCommandSession session = Session(CadDocument.From(database, "many.dxf"));
+
+            session.Lisp.Run(
+                "(setq all (ssget \"X\") names nil i 0) "
+                    + "(while (< i (sslength all)) (setq names (cons (ssname all i) names) i (1+ i)))"
+            );
+
+            // Warm up once, then measure 3000 ssadd calls into a fresh set.
+            session.Lisp.Run("(setq w (ssadd)) (foreach e names (ssadd e w))");
+
+            var watch = Stopwatch.StartNew();
+            LispResult result = session.Lisp.Run("(setq s2 (ssadd)) (foreach e names (ssadd e s2)) (sslength s2)");
+            watch.Stop();
+
+            _output.WriteLine("3000 ssadd elapsed: " + watch.ElapsedMilliseconds + " ms");
+            Assert.False(result.Failed);
+            Assert.Equal(3000, result.Value);
+            Assert.True(
+                watch.ElapsedMilliseconds < 150,
+                "3000 ssadd calls took " + watch.ElapsedMilliseconds + " ms (expected < 150 ms)."
+            );
         }
     }
 }

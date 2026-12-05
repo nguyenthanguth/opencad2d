@@ -917,9 +917,7 @@ at `Select objects: ALL` says `1 found` in a drawing that has one circle among f
 | `62` | the colour, with 256 for BYLAYER |
 | `-4` | an operator for what follows: `"<AND"` ... `"AND>"`, `"<OR"` ... `"OR>"`, `"<XOR"` ... `"XOR>"`, `"<NOT"` ... `"NOT>"`, or a comparison for the next group: `"="`, `"!="`, `"/="`, `"<>"`, `"<"`, `"<="`, `">"`, `">="`, `"*"`, `"&"`, `"&="`, where a point takes `">,>,*"` |
 
-The comparisons are for numbers and points, and on repeated group codes (such as polyline vertex bulges `42`), `"/="`, `"!="` and
-`"<>"` match an object when at least one occurrence differs from the value (for example, `'((0 . "LWPOLYLINE") (-4 . "/=") (42 . 0.0))`
-selects polylines with any curved segment). Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
+The comparisons are for numbers and points: a single `-4` operator on a point compares X only (omitted trailing coordinates default to `"*"`, so `(-4 . "/=") (10 5 5 0)` matches any point whose X differs from `5`, while `">,>,*"` compares X and Y independently), and on repeated group codes (such as polyline vertex bulges `42`), `"/="`, `"!="` and `"<>"` match an object when at least one occurrence differs from the value (for example, `'((0 . "LWPOLYLINE") (-4 . "/=") (42 . 0.0))` selects polylines with any curved segment). Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
 `"*"`, no object is taken, as in AutoCAD 2021's console: `'((0 . "TEXT") (-4 . "/=") (1 . "xyz"))` selects nothing, where
 `'((0 . "TEXT") (-4 . "/=") (62 . 1))` takes the texts that are not red. Names (groups `0`, `2`, `6`, `7`, `8`, `410`, and `3` of a
 DIMENSION, LEADER or TOLERANCE) ignore the case; the prompt `3` of an ATTDEF and the text `1` and `3` of an MTEXT keep it.
