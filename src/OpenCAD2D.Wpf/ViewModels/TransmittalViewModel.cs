@@ -265,13 +265,15 @@ namespace OpenCAD2D.Wpf
         /// <param name="transmittal">The transmittal of the sheet set, which the dialog changes the notes and the field box of.</param>
         /// <param name="selection">The sheets, subsets and the set the menu was opened on; null or empty for the whole set. The sheets under them are ticked, but those whose drawing is not found.</param>
         /// <exception cref="ArgumentNullException">Thrown when the transmittal is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="transmittal"/> has no sheet set (a single-drawing transmittal whose <see cref="CadTransmittal.SheetSetFile"/> is null).</exception>
         public TransmittalViewModel(CadTransmittal transmittal, IReadOnlyList<CadSheetComponent> selection)
         {
             _transmittal = transmittal ?? throw new ArgumentNullException(nameof(transmittal));
+            CadSheetSetFile file = transmittal.SheetSetFile
+                ?? throw new ArgumentException("A sheet set transmittal is required.", nameof(transmittal));
             _updateFields = transmittal.UpdateFields;
             _notes = transmittal.Notes ?? string.Empty;
             _zipPath = transmittal.DefaultZipPath;
-            CadSheetSetFile file = transmittal.SheetSetFile;
             file.ReloadIfChanged();
             CadSheetSet set = file.SheetSet;
             SetName = set.Name;

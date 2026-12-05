@@ -1661,9 +1661,11 @@ nothing; of a key without them, or a key that is not there, it is `T`.
 'cutoff)` reads it, `nil` for a name that was never set. The blackboard is one for the whole process, and no drawing's
 variable: `(boundp 'cutoff)` stays `nil` after the `vl-bb-set`. Values stored on the blackboard or propagated are detached
 from the source drawing so closed drawings are never kept in memory: symbols are interned again by name, lists are copied
-deeply, functions are rebuilt from their parameters and body, and safearrays, variants, selection sets, files and reactors
-are refused with `; error: Visual LISP: Illegal inter-doc import/export object ...` (leaving any previous blackboard value
-unchanged), as in AutoCAD 2021.
+deeply, and safearrays, variants, selection sets, files and reactors are refused with `; error: Visual LISP: Illegal
+inter-doc import/export object ...` (leaving any previous blackboard value unchanged), as in AutoCAD 2021. Known
+difference (D118): unlike AutoCAD 2021, which refuses functions on the blackboard (`Illegal inter-doc import/export object
+#<SUBR ...>`), the presenter stores them — a function written in AutoLISP is rebuilt from its parameters and body, and a
+built-in is the other drawing's own of that name.
 
 **Other drawings.** Each drawing has its own variables (see [below](#each-drawing-its-own-variables)); two functions reach
 across. `(vl-propagate 'ghd)` sets `ghd` in every other open drawing to the value it has here, and in every drawing opened

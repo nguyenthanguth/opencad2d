@@ -344,6 +344,27 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1.0 + (1.5 * eps), only.Y1, 9);
         }
 
+        [Fact]
+        public void ReviewFinding2_MergePieces_InteriorABCaseWithEps1e3_DropsHeldPieceAAndKeepsB()
+        {
+            // Interior variant (not on the exact tolerance boundary): eps = 1e-3,
+            // A = [-0.9eps, 1+0.9eps]x[0, 1] (area 1+1.8eps), B = [0, 1]x[0, 1+1.5eps] (area 1+1.5eps).
+            // A still sorts first, B holds A with 0.1eps to spare, and A misses holding B by 0.5eps.
+            const double eps = 1E-3;
+            var a = new CadSpatial.Rect(-0.9 * eps, 0.0, 1.0 + (0.9 * eps), 1.0);
+            var b = new CadSpatial.Rect(0.0, 0.0, 1.0, 1.0 + (1.5 * eps));
+            var kept = new List<CadSpatial.Rect>();
+            var pieces = new List<CadSpatial.Rect> { a, b };
+
+            CadSpatial.MergePieces(kept, pieces, eps);
+
+            CadSpatial.Rect only = Assert.Single(kept);
+            Assert.Equal(0.0, only.X0, 9);
+            Assert.Equal(0.0, only.Y0, 9);
+            Assert.Equal(1.0, only.X1, 9);
+            Assert.Equal(1.0 + (1.5 * eps), only.Y1, 9);
+        }
+
         // ---- Row 52: TryAngle overflow to Infinity in CadLinetypeFile ------------------------------------------------
 
         [Fact]
@@ -421,43 +442,54 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row57_CadLinetypesLoad_AllRefused_DoesNotAddUndoStepOrMarkModified()
         {
-            CadDocument document = Blank();
-            // Create and undo one edit so Redo stack is non-empty too.
-            CadEditResult setup = document.ApplyEdit("ADD", null, s =>
-                s.Append(document.ModelSpace, Line(0, 0, 10, 0))
-            );
-            Assert.True(setup.Succeeded);
-            Assert.True(document.Undo());
-            Assert.False(document.CanUndo);
-            Assert.True(document.CanRedo);
-            Assert.False(document.IsModified);
-
             CadLinetypeDefinition bad = CadLinetypeFile
                 .Parse("*BADGAS,Gas\nA,12.7,-5.08,[\"GAS\",NOSUCHSTYLE,S=2.54]\n")
                 .Single();
-
-            CadLinetypeLoad load = CadLinetypes.Load(document, new[] { bad }, CadLinetypeFile.BuiltInName);
-
-            Assert.Empty(load.Loaded);
-            Assert.Single(load.Refused);
-            Assert.False(document.CanUndo);
-            Assert.True(document.CanRedo);
-            Assert.False(document.IsModified);
-
-            // Also verify a .lin file on disk whose linetypes are all refused commits no undo step.
             string linPath = Path.Combine(_folder.FullPath, "refused.lin");
             File.WriteAllText(
                 linPath,
                 "*BADGAS,Gas\r\nA,12.7,-5.08,[\"GAS\",NOSUCHSTYLE,S=2.54]\r\n",
                 new UTF8Encoding(false)
             );
-            CadLinetypeLoad fileLoad = CadLinetypes.Load(document, CadLinetypeFile.Read(linPath), linPath);
 
-            Assert.Empty(fileLoad.Loaded);
-            Assert.Single(fileLoad.Refused);
-            Assert.False(document.CanUndo);
-            Assert.True(document.CanRedo);
-            Assert.False(document.IsModified);
+            // Clean drawing: all-refused load (built-in and .lin file on disk) leaves CanUndo and IsModified false.
+            CadDocument clean = Blank();
+            Assert.False(clean.IsModified);
+            CadLinetypeLoad cleanLoad = CadLinetypes.Load(clean, new[] { bad }, CadLinetypeFile.BuiltInName);
+            Assert.Empty(cleanLoad.Loaded);
+            Assert.Single(cleanLoad.Refused);
+            Assert.False(clean.CanUndo);
+            Assert.False(clean.IsModified);
+
+            CadLinetypeLoad cleanFileLoad = CadLinetypes.Load(clean, CadLinetypeFile.Read(linPath), linPath);
+            Assert.Empty(cleanFileLoad.Loaded);
+            Assert.Single(cleanFileLoad.Refused);
+            Assert.False(clean.CanUndo);
+            Assert.False(clean.IsModified);
+
+            // Drawing with a non-empty Redo stack (ADD then Undo keeps IsModified true per AutoCAD DBMOD):
+            // all-refused load still commits no undo step and keeps Redo intact.
+            CadDocument withRedo = Blank();
+            CadEditResult setup = withRedo.ApplyEdit("ADD", null, s =>
+                s.Append(withRedo.ModelSpace, Line(0, 0, 10, 0))
+            );
+            Assert.True(setup.Succeeded);
+            Assert.True(withRedo.Undo());
+            Assert.False(withRedo.CanUndo);
+            Assert.True(withRedo.CanRedo);
+            Assert.True(withRedo.IsModified);
+
+            CadLinetypeLoad redoLoad = CadLinetypes.Load(withRedo, new[] { bad }, CadLinetypeFile.BuiltInName);
+            Assert.Empty(redoLoad.Loaded);
+            Assert.Single(redoLoad.Refused);
+            Assert.False(withRedo.CanUndo);
+            Assert.True(withRedo.CanRedo);
+
+            CadLinetypeLoad redoFileLoad = CadLinetypes.Load(withRedo, CadLinetypeFile.Read(linPath), linPath);
+            Assert.Empty(redoFileLoad.Loaded);
+            Assert.Single(redoFileLoad.Refused);
+            Assert.False(withRedo.CanUndo);
+            Assert.True(withRedo.CanRedo);
         }
 
         [Fact]

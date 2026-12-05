@@ -612,6 +612,8 @@ namespace OpenCAD2D.UnitTest
             s.FeedSelection(new[] { tilted });
             Run(s, "10,25", Enter);
             DxfXline offTilted = All<DxfXline>(doc.ModelSpace).Last();
+            Assert.Equal(0.0, offTilted.BasePoint.X, 6);
+            Assert.Equal(22.0, offTilted.BasePoint.Y, 6);
             Assert.Equal(5.0, offTilted.BasePoint.Z, 6);
             Assert.Equal(4.0 / Math.Sqrt(416.0), offTilted.UnitDir.Z, 5);
 
@@ -654,6 +656,10 @@ namespace OpenCAD2D.UnitTest
             s.SnapOverride = CadSnapModes.Endpoint;
             Run(s, "19,0", "10,5");
             DxfRotatedDimension dimLinear = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            Assert.Equal(0.0, dimLinear.XLine1Point.X, 6);
+            Assert.Equal(0.0, dimLinear.XLine1Point.Y, 6);
+            Assert.Equal(20.0, dimLinear.XLine2Point.X, 6);
+            Assert.Equal(0.0, dimLinear.XLine2Point.Y, 6);
             Assert.NotNull(dimLinear.DimAssoc);
             Assert.Equal(3, dimLinear.DimAssoc.AssociativityFlags);
             Assert.Equal(
@@ -668,9 +674,22 @@ namespace OpenCAD2D.UnitTest
             s.SnapOverride = CadSnapModes.Endpoint;
             Run(s, "19,0", "10,10", Enter);
             DxfRotatedDimension dimCmd = All<DxfRotatedDimension>(doc.ModelSpace).Last();
+            Assert.Equal(0.0, dimCmd.XLine1Point.X, 6);
+            Assert.Equal(0.0, dimCmd.XLine1Point.Y, 6);
+            Assert.Equal(20.0, dimCmd.XLine2Point.X, 6);
+            Assert.Equal(0.0, dimCmd.XLine2Point.Y, 6);
             Assert.NotNull(dimCmd.DimAssoc);
             Assert.Equal(3, dimCmd.DimAssoc.AssociativityFlags);
             Assert.All(dimCmd.DimAssoc.PointReferences, r => Assert.Equal(lineHandle, r.ObjectHandle));
+
+            // Plain typed points without an object-snap override stay non-associative.
+            Run(s, "DIMLINEAR", "0,0", "20,0", "10,15");
+            DxfRotatedDimension plainLinear = All<DxfRotatedDimension>(doc.ModelSpace).Last();
+            Assert.Null(plainLinear.DimAssoc);
+
+            Run(s, "DIM", "0,0", "20,0", "10,20", Enter);
+            DxfRotatedDimension plainDim = All<DxfRotatedDimension>(doc.ModelSpace).Last();
+            Assert.Null(plainDim.DimAssoc);
         }
 
         [Theory]

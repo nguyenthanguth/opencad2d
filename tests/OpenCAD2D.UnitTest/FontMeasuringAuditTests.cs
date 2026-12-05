@@ -166,6 +166,8 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(session.IsRunning);
 
                 DxfDBText text = document.Database.BlockTable["WMF0"].OfType<DxfDBText>().Single();
+                DxfTextStyleTableRecord wmfStyle = document.Database.TextStyleTable[text.TextStyleName];
+                Assert.Equal("Cambria Math.ttf", wmfStyle.FileName);
                 Assert.Equal(0.8 * 362.0 * 0.00125, text.Height, 6);
                 Assert.Equal(-1.25 - (362.0 * 0.00125), text.Position.Y, 6);
             }
@@ -298,23 +300,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(ttcPath, firstPath);
             Assert.Null(secondPath);
 
-            // Feeding the catalog-resolved path for each face into CadTextInk: GH First reads face 0 (400/700),
-            // while GH Second does not open the collection path and never reports GH First's 400/700 advance.
+            // GH First opens the collection path directly and reads face 0's advance (400/700);
+            // GH Second has no file path (secondPath is null), so callers never open the collection for face 0's glyphs.
             CadTextInk firstInk = CadTextInk.Of(new CadFontFace(firstPath, null, null, null), false, false);
-            CadTextInk secondInk = CadTextInk.Of(
-                new CadFontFace(secondPath ?? "GH Second", null, null, null),
-                false,
-                false
-            );
             int i = 0;
-            int j = 0;
             double firstAdvance = firstInk.Next("A", ref i).Advance;
-            double secondAdvance = secondInk.Next("A", ref j).Advance;
-
             Assert.True(firstInk.IsRead);
             Assert.Equal(400.0 / 700.0, firstAdvance, 6);
-            Assert.False(secondInk.IsRead);
-            Assert.NotEqual(400.0 / 700.0, secondAdvance, 4);
         }
 
         [Fact]

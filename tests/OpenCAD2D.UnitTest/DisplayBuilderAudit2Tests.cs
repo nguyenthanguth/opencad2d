@@ -456,6 +456,44 @@ namespace OpenCAD2D.UnitTest
             Assert.NotEmpty(secondAfter.Model.Items);
         }
 
+        [Fact]
+        public void Row29_VpmaxChangedHandlerBuildingDisplay_OmitsTurnedOffViewport()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "REC", P(0, 0), P(2000, 1000));
+            CadSpace layout = document.Spaces[1];
+            document.CurrentSpace = layout;
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Run(session, "MV", P(270, 30), P(330, 90));
+            List<DxfViewport> vps = All<DxfViewport>(layout);
+            string first = vps[vps.Count - 2].Handle;
+            string second = vps[vps.Count - 1].Handle;
+            var view = new CadView(1000, 600);
+            view.ZoomTo(new DisplayBox(0, 0, 400, 240), 0.0);
+            session.View = view;
+
+            document.GetDisplay(layout);
+            DisplayList2 duringChanged = null;
+            document.Changed += (_, e) =>
+            {
+                if (e.Kind == CadChangeKind.Edit && (e.StepName == "VPMAX" || e.StepName == "VPMIN"))
+                {
+                    duringChanged = document.GetDisplay(layout);
+                }
+            };
+
+            Run(session, "VPMAX", (object)new[] { first });
+            Assert.NotNull(duringChanged);
+            Assert.DoesNotContain(duringChanged.Items, i => i.Handle == second);
+            Assert.DoesNotContain(document.GetDisplay(layout).Items, i => i.Handle == second);
+
+            duringChanged = null;
+            Run(session, "VPMIN");
+            Assert.NotNull(duringChanged);
+            Assert.Contains(duringChanged.Items, i => i.Handle == second);
+        }
+
         // Row 30: DrawXref discarded section and skipped SectionLevels for tilted XCLIP.
         [Fact]
         public void Row30_XrefWithTiltedXClip_ClipsEachHeightAtItsSection()

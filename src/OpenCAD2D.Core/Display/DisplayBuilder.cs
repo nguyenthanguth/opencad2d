@@ -3571,58 +3571,10 @@ namespace OpenCAD2D
         /// </summary>
         private HashSet<string> MaximizedTurnedOff(DxfBlockTableRecord space)
         {
-            if (_document == null || space == null)
-            {
-                return null;
-            }
-
-            CadSpace found = null;
-
-            foreach (CadSpace candidate in _document.Spaces)
-            {
-                if (ReferenceEquals(candidate.Block, space))
-                {
-                    found = candidate;
-                    break;
-                }
-            }
-
-            CadMaximizedViewport state = found?.Maximized;
-
-            if (state == null || state.TurnedOff.Count == 0)
-            {
-                return null;
-            }
-
-            if (ReferenceEquals(found, _document.CurrentSpace))
-            {
-                if (!string.Equals(_document.MaximizedViewportHandle, state.Handle, StringComparison.OrdinalIgnoreCase))
-                {
-                    return null;
-                }
-            }
-            else
-            {
-                if (!(_document.FindEntity(state.Handle) is DxfViewport target) || target.IsErased)
-                {
-                    return null;
-                }
-
-                double eps = GeometryHelper.Tolerance.Default.EqualPoint;
-                GeoPoint3 centre = target.CenterPoint;
-
-                if (
-                    Math.Abs(centre.X - state.MaximizedCenter.X) > eps
-                    || Math.Abs(centre.Y - state.MaximizedCenter.Y) > eps
-                    || Math.Abs(target.Width - state.MaximizedWidth) > eps
-                    || Math.Abs(target.Height - state.MaximizedHeight) > eps
-                )
-                {
-                    return null;
-                }
-            }
-
-            return new HashSet<string>(state.TurnedOff, StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<string> turnedOff = _document?.MaximizedTurnedOff(space);
+            return turnedOff == null || turnedOff.Count == 0
+                ? null
+                : new HashSet<string>(turnedOff, StringComparer.OrdinalIgnoreCase);
         }
 
         private void DrawViewport(
