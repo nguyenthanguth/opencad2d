@@ -113,9 +113,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(session.View);
 
             Run(session, "TILEMODE", "0");
-            // Headless CommandView starts at 10.0 from the saved *Active VPORT (AutoCAD gives 8.993 on an ANSI A sheet;
-            // per-space headless views and synthetic ANSI A sheets are tracked as a separate follow-up).
+            // Layout1 starts from its PaperBounds (Layout.Limits (0,0)-(12,9) with ZoomTo's 5% margin -> height 10.0,
+            // centre (6.0, 4.5, 0.0)), independent of model space's view.
             Assert.Equal("10.0", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(6.0 4.5 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
 
             Run(session, "ZOOM", "C", "100,50", "200");
             Assert.Equal("200.0", Value(session, "(getvar \"VIEWSIZE\")"));

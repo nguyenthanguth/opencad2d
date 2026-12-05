@@ -4235,21 +4235,9 @@ namespace OpenCAD2D.Wpf
                 if (!Views.TryGetValue(space, out ViewState state))
                 {
                     var view = new CadView(width, height);
-                    view.ZoomTo(CadPicking.Extents(Document, space));
-                    state = new ViewState(view);
+                    CadTiledViewport tile = CadZoom.FitInitialView(Document, space, view, headless: false);
+                    state = new ViewState(view) { SavedTile = tile };
                     Views[space] = state;
-
-                    // A drawing saved with tiles of model space opens at the view of its current tile, as AutoCAD shows them.
-                    if (space == Document.ModelSpace && Document.BlockEditor == null)
-                    {
-                        CadTiledViewports tiles = Document.TiledViewports;
-
-                        if (tiles.IsTiled && tiles.Current.Height > 0.0)
-                        {
-                            state.SavedTile = tiles.Current;
-                            Fit(space, state);
-                        }
-                    }
                 }
 
                 return state;
@@ -4260,13 +4248,13 @@ namespace OpenCAD2D.Wpf
             {
                 CadTiledViewport tile = state.SavedTile;
 
-                if (tile != null && tile.Height > 0.0)
+                if (CadZoom.HasValidTile(tile))
                 {
                     state.View.ZoomToHeight(tile.Center.X, tile.Center.Y, tile.Height);
                 }
                 else
                 {
-                    state.View.ZoomTo(CadPicking.Extents(Document, space));
+                    state.View.ZoomTo(CadZoom.Extents(Document, space));
                 }
             }
 
