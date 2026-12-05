@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
 {
@@ -38,7 +39,7 @@ namespace OpenCAD2D
         /// <summary>The thousands separator; nought for none.</summary>
         internal char Thousands { get; private set; }
 
-        /// <summary>The zeros left out: 1 leading, 2 feet, 4 inches, 8 trailing.</summary>
+        /// <summary>The zeros left out: 1 feet, 2 inches, 4 leading, 8 trailing (as AutoCAD's %zs / DIMZIN).</summary>
         internal int Zeros { get; private set; }
 
         /// <summary>The units of an angle: 0 degrees, 1 degrees minutes seconds, 2 grads, 3 radians, 4 surveyor's.</summary>
@@ -47,8 +48,14 @@ namespace OpenCAD2D
         /// <summary>The case of words: 0 as they are, 1 upper, 2 lower, 3 first capital, 4 each word capital.</summary>
         internal int Case { get; private set; }
 
-        /// <summary>The parts of a file name shown: 1 path, 2 name, 4 extension, 8 drive; 15 where the format gives none.</summary>
+        /// <summary>The parts of a file name shown: 1 path (with drive), 2 name, 4 extension; 15 where the format gives none.</summary>
         internal int FileParts { get; private set; } = 15;
+
+        /// <summary>The coordinates of a point shown: 1 X, 2 Y, 4 Z; 7 where the format gives none.</summary>
+        internal int PointMask { get; private set; } = 7;
+
+        /// <summary>The boolean format (<c>%bl</c>): 0/2 Yes/No, 1 True/False, 3 On/Off, 4 Enabled/Disabled; -1 where none.</summary>
+        internal int BooleanFormat { get; private set; } = -1;
 
         /// <summary>Whether the format sets how a number is written (<c>%lu</c>, <c>%pr</c>, <c>%au</c>, <c>%ct</c>, <c>%ps</c>, <c>%ds</c>, <c>%th</c> or <c>%zs</c>).</summary>
         internal bool IsNumeric { get; private set; }
@@ -145,6 +152,8 @@ namespace OpenCAD2D
                     if (
                         bracket != null
                         && double.TryParse(bracket, NumberStyles.Float, CultureInfo.InvariantCulture, out double factor)
+                        && !double.IsNaN(factor)
+                        && !double.IsInfinity(factor)
                     )
                     {
                         Factor = factor;
@@ -177,7 +186,41 @@ namespace OpenCAD2D
                 case "fn":
                     FileParts = value > 0 ? value : 15;
                     break;
+                case "pt":
+                    PointMask = value >= 1 && value <= 7 ? value : 7;
+                    break;
+                case "bl":
+                    BooleanFormat = value >= 0 ? value : 0;
+                    break;
             }
+        }
+
+        /// <summary>Writes a boolean as <c>%bl</c> and <c>%tc</c> say: 0/2 Yes/No, 1 True/False, 3 On/Off, 4 Enabled/Disabled.</summary>
+        internal string Boolean(bool value)
+        {
+            string word;
+
+            switch (BooleanFormat)
+            {
+                case 0:
+                case 2:
+                    word = value ? "Yes" : "No";
+                    break;
+                case 1:
+                    word = value ? "True" : "False";
+                    break;
+                case 3:
+                    word = value ? "On" : "Off";
+                    break;
+                case 4:
+                    word = value ? "Enabled" : "Disabled";
+                    break;
+                default:
+                    word = value ? "1" : "0";
+                    break;
+            }
+
+            return Words(word);
         }
 
         /// <summary>
@@ -224,6 +267,11 @@ namespace OpenCAD2D
         /// <summary>A number with its places, its zeros left out as <see cref="Zeros"/> says and its separators.</summary>
         private string Decimals(double value, int precision)
         {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return value.ToString(CultureInfo.InvariantCulture);
+            }
+
             string text = Math.Abs(value)
                 .ToString("F" + precision.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
             string whole = text;
@@ -258,7 +306,7 @@ namespace OpenCAD2D
                 whole = grouped.ToString();
             }
 
-            if ((Zeros & 1) != 0 && whole == "0" && places.Length > 0)
+            if ((Zeros & 4) != 0 && whole == "0" && places.Length > 0)
             {
                 whole = string.Empty;
             }
@@ -269,10 +317,16 @@ namespace OpenCAD2D
             return (negative ? "-" : string.Empty) + whole + (places.Length > 0 ? Decimal + places : string.Empty);
         }
 
-        private static string Scientific(double value, int precision)
+        private string Scientific(double value, int precision)
         {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                return value.ToString(CultureInfo.InvariantCulture);
+            }
+
             string mantissa = precision > 0 ? "0." + new string('0', precision) : "0";
-            return value.ToString(mantissa + "E+00", CultureInfo.InvariantCulture);
+            string text = value.ToString(mantissa + "E+00", CultureInfo.InvariantCulture);
+            return Decimal == '.' ? text : text.Replace('.', Decimal);
         }
 
         /// <summary>
@@ -282,52 +336,69 @@ namespace OpenCAD2D
         /// </summary>
         private string Feet(double inches, int precision, bool architectural)
         {
+            if (double.IsNaN(inches) || double.IsInfinity(inches) || Math.Abs(inches) > 119999000000.0)
+            {
+                return Scientific(inches, precision);
+            }
+
             bool negative = inches < 0.0;
             double length = Math.Abs(inches);
             long feet;
             string rest;
             bool zeroInches;
+            bool isZero;
 
             if (architectural)
             {
                 long denominator = 1L << Math.Min(precision, 8);
                 long total = (long)Math.Round(length * denominator, MidpointRounding.AwayFromZero);
+                isZero = total == 0;
                 long perFoot = 12 * denominator;
                 feet = total / perFoot;
                 long remainder = total - feet * perFoot;
                 long whole = remainder / denominator;
                 long numerator = remainder - whole * denominator;
                 long divisor = Gcd(numerator, denominator);
-                rest = whole.ToString(CultureInfo.InvariantCulture);
+                string fraction =
+                    numerator > 0
+                        ? (numerator / divisor).ToString(CultureInfo.InvariantCulture)
+                            + "/"
+                            + (denominator / divisor).ToString(CultureInfo.InvariantCulture)
+                        : string.Empty;
 
-                if (numerator > 0)
+                if (whole == 0 && numerator > 0 && feet == 0 && (Zeros & 1) != 0)
                 {
-                    rest +=
-                        " "
-                        + (numerator / divisor).ToString(CultureInfo.InvariantCulture)
-                        + "/"
-                        + (denominator / divisor).ToString(CultureInfo.InvariantCulture);
+                    rest = fraction;
+                }
+                else
+                {
+                    rest = whole.ToString(CultureInfo.InvariantCulture);
+
+                    if (numerator > 0)
+                    {
+                        rest += " " + fraction;
+                    }
                 }
 
                 zeroInches = remainder == 0;
             }
             else
             {
-                double step = Math.Pow(10.0, -precision);
-                double total = Math.Round(length / step, MidpointRounding.AwayFromZero) * step;
-                feet = (long)Math.Floor(total / 12.0 + 1E-9);
-                double remainder = total - feet * 12.0;
-                rest = Decimals(remainder, precision).Replace("-", string.Empty);
-                zeroInches = remainder < step / 2.0;
+                decimal total = Math.Round((decimal)length, precision, MidpointRounding.AwayFromZero);
+                isZero = total == 0m;
+                feet = (long)Math.Floor(total / 12m);
+                decimal remainder = total - feet * 12m;
+                rest = Decimals((double)remainder, precision).Replace("-", string.Empty);
+                zeroInches = remainder == 0m;
             }
 
             string text;
 
-            if (feet == 0 && (Zeros & 2) != 0)
+            if (feet == 0 && (Zeros & 1) != 0)
             {
                 text = rest + "\"";
             }
-            else if (zeroInches && (Zeros & 4) != 0)
+            else if (zeroInches && (Zeros & 2) != 0)
             {
                 text = feet.ToString(CultureInfo.InvariantCulture) + "'";
             }
@@ -336,12 +407,17 @@ namespace OpenCAD2D
                 text = feet.ToString(CultureInfo.InvariantCulture) + "'-" + rest + "\"";
             }
 
-            return (negative ? "-" : string.Empty) + text;
+            return (negative && !isZero ? "-" : string.Empty) + text;
         }
 
         /// <summary>A number as a whole and a fraction of the 2 to the precision part: <c>314 1/4</c>.</summary>
-        private static string Fraction(double value, int precision)
+        private string Fraction(double value, int precision)
         {
+            if (double.IsNaN(value) || double.IsInfinity(value) || Math.Abs(value) > 119999000000.0)
+            {
+                return Scientific(value, precision);
+            }
+
             bool negative = value < 0.0;
             long denominator = 1L << Math.Min(precision, 8);
             long total = (long)Math.Round(Math.Abs(value) * denominator, MidpointRounding.AwayFromZero);
@@ -359,7 +435,7 @@ namespace OpenCAD2D
                 text = whole == 0 ? part : text + " " + part;
             }
 
-            return (negative ? "-" : string.Empty) + text;
+            return (negative && total > 0 ? "-" : string.Empty) + text;
         }
 
         private static long Gcd(long a, long b)
@@ -389,93 +465,79 @@ namespace OpenCAD2D
                 case 3:
                     return Decimals(radians, precision) + "r";
                 case 4:
-                    return Surveyor(degrees, precision);
+                    string bearing = LispUnits.Angtos(radians, 4, precision, 0);
+                    return Decimal == '.' ? bearing : bearing.Replace('.', Decimal);
                 default:
                     return Decimals(degrees, precision);
             }
         }
 
-        /// <summary>Degrees as 53d, 53d8' or 53d7'48" by the precision (up to 1, to 3, to 4); places of seconds above.</summary>
-        private static string Dms(double degrees, int precision, bool unsigned)
+        /// <summary>Degrees as 53d, 53d8' or 53d7'49" by the precision (0, 1-2, 3-4); places of seconds above.</summary>
+        private string Dms(double degrees, int precision, bool unsigned)
         {
+            if (double.IsNaN(degrees) || double.IsInfinity(degrees))
+            {
+                return degrees.ToString(CultureInfo.InvariantCulture) + "d";
+            }
+
             bool negative = degrees < 0.0 && !unsigned;
             double angle = Math.Abs(degrees);
 
-            if (precision < 2)
+            if (precision == 0)
             {
-                return (negative ? "-" : string.Empty)
-                    + Math.Round(angle, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture)
+                double rounded = Math.Round(angle, MidpointRounding.AwayFromZero);
+                return (negative && rounded > 0.0 ? "-" : string.Empty)
+                    + rounded.ToString("0", CultureInfo.InvariantCulture)
                     + "d";
             }
 
-            if (precision < 4)
+            if (precision <= 2)
             {
-                long minutes = (long)Math.Round(angle * 60.0, MidpointRounding.AwayFromZero);
-                return (negative ? "-" : string.Empty)
+                double totalMinutes = Math.Round(angle * 60.0, MidpointRounding.AwayFromZero);
+
+                if (totalMinutes > 9E15)
+                {
+                    return (negative ? "-" : string.Empty)
+                        + Math.Floor(totalMinutes / 60.0).ToString("0", CultureInfo.InvariantCulture)
+                        + "d0'";
+                }
+
+                long minutes = (long)totalMinutes;
+                return (negative && minutes > 0 ? "-" : string.Empty)
                     + (minutes / 60).ToString(CultureInfo.InvariantCulture)
                     + "d"
                     + (minutes % 60).ToString(CultureInfo.InvariantCulture)
                     + "'";
             }
 
-            int places = precision - 4;
+            int places = Math.Max(0, precision - 4);
             double scale = Math.Pow(10.0, places);
-            long units = (long)Math.Round(angle * 3600.0 * scale, MidpointRounding.AwayFromZero);
-            long wholeSeconds = units / (long)scale;
+            double totalUnits = Math.Round(angle * 3600.0 * scale, MidpointRounding.AwayFromZero);
+
+            if (totalUnits > 9E15)
+            {
+                return (negative ? "-" : string.Empty)
+                    + Math.Floor(angle).ToString("0", CultureInfo.InvariantCulture)
+                    + "d0'0\"";
+            }
+
+            long units = (long)totalUnits;
+            long scaleLong = (long)scale;
+            long wholeSeconds = units / scaleLong;
             string seconds = (wholeSeconds % 60).ToString(CultureInfo.InvariantCulture);
 
             if (places > 0)
             {
-                seconds += "." + (units % (long)scale).ToString(CultureInfo.InvariantCulture).PadLeft(places, '0');
+                seconds += Decimal + (units % scaleLong).ToString(CultureInfo.InvariantCulture).PadLeft(places, '0');
             }
 
-            return (negative ? "-" : string.Empty)
+            return (negative && units > 0 ? "-" : string.Empty)
                 + (wholeSeconds / 3600).ToString(CultureInfo.InvariantCulture)
                 + "d"
                 + ((wholeSeconds / 60) % 60).ToString(CultureInfo.InvariantCulture)
                 + "'"
                 + seconds
                 + "\"";
-        }
-
-        /// <summary>A bearing: the angle from north or south towards east or west, <c>N 36d52' E</c> for 53.13 degrees from east.</summary>
-        private static string Surveyor(double degrees, int precision)
-        {
-            double angle = degrees % 360.0;
-
-            if (angle < 0.0)
-            {
-                angle += 360.0;
-            }
-
-            if (angle == 0.0)
-            {
-                return "E";
-            }
-
-            if (angle == 90.0)
-            {
-                return "N";
-            }
-
-            if (angle == 180.0)
-            {
-                return "W";
-            }
-
-            if (angle == 270.0)
-            {
-                return "S";
-            }
-
-            string north = angle < 180.0 ? "N" : "S";
-            string side = angle > 90.0 && angle < 270.0 ? "W" : "E";
-            double from =
-                angle < 90.0 ? 90.0 - angle
-                : angle < 180.0 ? angle - 90.0
-                : angle < 270.0 ? 270.0 - angle
-                : angle - 270.0;
-            return north + " " + Dms(from, precision, true) + " " + side;
         }
 
         /// <summary>Words in the case the format says.</summary>
