@@ -127,6 +127,7 @@ namespace OpenCAD2D
         // A point a modifier gave is picking at "Select objects:": its line is written already, so the pick writes none of its own.
         private bool _quietPick;
         private CadCommand _gripCommand;
+        private IReadOnlyList<KeyValuePair<string, int>> _hotGrips = Array.Empty<KeyValuePair<string, int>>();
 
         // The grip whose options Ctrl cycles through while its grip command runs (its handle, its index and the place of the option
         // now on in the enabled items of its menu); null for none, as for several hot grips or a grip with one option.
@@ -575,6 +576,7 @@ namespace OpenCAD2D
 
             // One hot grip with a menu of two or more items can be cycled with Ctrl, from its Stretch, the first item.
             _gripCommand = new CadCommand("GRIP", c => CadCommands.GripEdit(c, hot));
+            _hotGrips = hot;
             _cycleHandle = null;
 
             if (hot.Count == 1 && EnabledGripItems(hot[0].Key, hot[0].Value).Count >= 2)
@@ -623,6 +625,10 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the command running is a grip edit (<see cref="StartGripEdit"/>), whose hot grips the canvas keeps showing.</summary>
         public bool IsGripEditing => Current != null && ReferenceEquals(Current, _gripCommand);
+
+        /// <summary>Gets the hot grips of the running grip edit (empty while no grip edit runs).</summary>
+        internal IReadOnlyList<KeyValuePair<string, int>> HotGrips =>
+            IsGripEditing ? _hotGrips : Array.Empty<KeyValuePair<string, int>>();
 
         /// <summary>
         /// Ctrl cycling of a multi-functional grip, as AutoCAD 2021's help describes it: with the grip hot and the first point not
@@ -677,6 +683,7 @@ namespace OpenCAD2D
         private bool StartGripOption(string handle, int gripIndex, CadGripAction action, int at, bool cycled)
         {
             _gripCommand = new CadCommand("GRIP", c => CadCommands.GripAction(c, handle, gripIndex, action, cycled));
+            _hotGrips = new[] { new KeyValuePair<string, int>(handle, gripIndex) };
             _cycleHandle = handle;
             _cycleGrip = gripIndex;
             _cycleAt = at;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Windows;
@@ -164,24 +165,32 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Escape();
                     leader.Arrow = LeaderSettingsViewModel.UserArrowEntry;
 
-                    foreach (
-                        Window window in new Window[]
-                        {
-                            new GeometricToleranceWindow(tolerance),
-                            new GdtSymbolWindow('j'),
-                            new GdtMaterialWindow(CadMaterialCondition.Least),
-                            new SelectArrowBlockWindow(leader),
-                        }
-                    )
+                    var windows = new List<Window>();
+
+                    try
                     {
-                        var body = (FrameworkElement)window.Content;
-                        window.Content = null;
-                        body.DataContext = window.DataContext;
-                        body.Measure(new Size(window.Width, window.Height));
-                        body.Arrange(new Rect(0, 0, window.Width, window.Height));
-                        body.UpdateLayout();
-                        Assert.True(body.ActualWidth > 0);
-                        window.Close();
+                        windows.Add(new GeometricToleranceWindow(tolerance));
+                        windows.Add(new GdtSymbolWindow('j'));
+                        windows.Add(new GdtMaterialWindow(CadMaterialCondition.Least));
+                        windows.Add(new SelectArrowBlockWindow(leader));
+
+                        foreach (Window window in windows)
+                        {
+                            var body = (FrameworkElement)window.Content;
+                            window.Content = null;
+                            body.DataContext = window.DataContext;
+                            body.Measure(new Size(window.Width, window.Height));
+                            body.Arrange(new Rect(0, 0, window.Width, window.Height));
+                            body.UpdateLayout();
+                            Assert.True(body.ActualWidth > 0);
+                        }
+                    }
+                    finally
+                    {
+                        foreach (Window window in windows)
+                        {
+                            window.Close();
+                        }
                     }
                 }
                 catch (Exception ex)
