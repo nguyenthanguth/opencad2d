@@ -490,7 +490,7 @@ namespace OpenCAD2D
                         return BoundsUnbounded;
                     }
 
-                    double rotation = own.Rotation;
+                    double rotation = array.Rotation;
                     double cos = Math.Cos(rotation);
                     double sin = Math.Sin(rotation);
                     double maxDx = (columns - 1) * array.ColumnSpacing;
@@ -680,9 +680,10 @@ namespace OpenCAD2D
                         || code == 'q'
                         || code == 'S'
                         || code == 's'
+                        || code == 'p'
                     )
                     {
-                        // Inline height/width/tracking/oblique/fraction overrides can expand beyond nominal height.
+                        // Inline height/width/tracking/oblique/fraction/paragraph overrides can expand beyond nominal height.
                         return BoundsUnbounded;
                     }
 

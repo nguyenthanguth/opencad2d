@@ -108,8 +108,14 @@ namespace OpenCAD2D
         )
         {
             var frame = new CadToleranceFrame();
-            double scale = style.Dimscale > 0.0 ? style.Dimscale : 1.0;
+            double scale = style.Dimscale > 0.0 && !double.IsInfinity(style.Dimscale) ? style.Dimscale : 1.0;
             double h = style.Dimtxt * scale;
+
+            if (string.IsNullOrEmpty(text) || !(h > 0.0) || double.IsInfinity(2.0 * h))
+            {
+                return frame;
+            }
+
             frame.RowHeight = 2.0 * h;
             string font = style.Dimtxsty?.Name ?? "Standard";
             GeoVector3 x = DxfOcsTransform.Normalized(direction);
@@ -120,11 +126,6 @@ namespace OpenCAD2D
             var lines = new List<DxfEntity>();
             var marks = new List<DxfEntity>();
             string[] rows = DxfFeatureFrameLayout.Rows(text);
-
-            if (text == null || text.Length == 0 || !(h > 0.0))
-            {
-                return frame;
-            }
 
             for (int r = 0; r < rows.Length; r++)
             {
@@ -351,18 +352,10 @@ namespace OpenCAD2D
             text.Height = height;
             text.TextStyleName = font;
             text.Position = at;
-            Axes(z, out GeoVector3 u, out GeoVector3 v);
-            text.Rotation = Math.Atan2(x.DotProduct(v), x.DotProduct(u));
+            var axes = new DxfOcsTransform.Axes(z);
+            GeoVector3 flat = axes.FromWorld(x);
+            text.Rotation = Math.Atan2(flat.Y, flat.X);
             return text;
-        }
-
-        /// <summary>The axes of the system of a normal by the arbitrary axis algorithm, as a TEXT's turn is read in.</summary>
-        private static void Axes(GeoVector3 normal, out GeoVector3 u, out GeoVector3 v)
-        {
-            bool nearZ = Math.Abs(normal.X) < 1.0 / 64.0 && Math.Abs(normal.Y) < 1.0 / 64.0;
-            GeoVector3 axis = nearZ ? new GeoVector3(0.0, 1.0, 0.0) : new GeoVector3(0.0, 0.0, 1.0);
-            u = DxfOcsTransform.Normalized(axis.CrossProduct(normal));
-            v = DxfOcsTransform.Normalized(normal.CrossProduct(u));
         }
     }
 }

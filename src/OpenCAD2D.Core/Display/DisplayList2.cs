@@ -349,6 +349,10 @@ namespace OpenCAD2D
             }
         }
 
+        private const int MaxReserveRuns = 0x7FFFFFC7;
+        private const int MaxReserveItems = 16 * 1024 * 1024;
+        private const int MaxReservePoints = 4 * 1024 * 1024;
+
         /// <summary>
         /// Makes room ahead, in a list made whole of <paramref name="entities"/> entities, for what the entities drawn so far
         /// show it will hold: a run for each entity, the items and the insertion points in the proportion of those drawn. Grown by
@@ -365,15 +369,22 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (_runs.Length < entities)
+            int runTarget = Math.Min(entities, MaxReserveRuns);
+
+            if (_runs.Length < runTarget)
             {
-                Array.Resize(ref _runs, entities);
+                Array.Resize(ref _runs, runTarget);
             }
 
             long items = (long)_count * entities / done;
             items += items / 10 + 16;
 
-            if (items > _items.Length && items < int.MaxValue)
+            if (items > MaxReserveItems)
+            {
+                items = MaxReserveItems;
+            }
+
+            if (items > _items.Length)
             {
                 Array.Resize(ref _items, (int)items);
             }
@@ -381,7 +392,12 @@ namespace OpenCAD2D
             long points = (long)_insertions.Count * entities / done;
             points += points / 10 + 16;
 
-            if (!_insertionsShared && points > _insertionsRoom && points < int.MaxValue)
+            if (points > MaxReservePoints)
+            {
+                points = MaxReservePoints;
+            }
+
+            if (!_insertionsShared && points > _insertionsRoom)
             {
                 var table = new Dictionary<string, Insertions>((int)points, StringComparer.OrdinalIgnoreCase);
 
@@ -956,62 +972,25 @@ namespace OpenCAD2D
             _hiddenExtents ?? (_hiddenExtents = new List<HiddenExtent>());
 
         /// <summary>The place in <see cref="_hiddenExtents"/> of the first entry for a run, or after the last if none.</summary>
-        private int FirstHiddenExtent(int run)
-        {
-            int low = 0;
-            int high = _hiddenExtents.Count;
-
-            while (low < high)
-            {
-                int middle = (low + high) >> 1;
-
-                if (_hiddenExtents[middle].Run < run)
-                {
-                    low = middle + 1;
-                }
-                else
-                {
-                    high = middle;
-                }
-            }
-
-            return low;
-        }
+        private int FirstHiddenExtent(int run) => FirstForRun(_hiddenExtents, run);
 
         /// <summary>The place in <see cref="_hiddenClipFrames"/> of the first entry for a run, or after the last if none.</summary>
-        private int FirstHiddenClipFrame(int run)
-        {
-            int low = 0;
-            int high = _hiddenClipFrames.Count;
-
-            while (low < high)
-            {
-                int middle = (low + high) >> 1;
-
-                if (_hiddenClipFrames[middle].Run < run)
-                {
-                    low = middle + 1;
-                }
-                else
-                {
-                    high = middle;
-                }
-            }
-
-            return low;
-        }
+        private int FirstHiddenClipFrame(int run) => FirstForRun(_hiddenClipFrames, run);
 
         /// <summary>The place in the list of what the runs read of the first entry for a run, or after the last run if none.</summary>
-        private int FirstRead(int run)
+        private int FirstRead(int run) => FirstForRun(_reads, run);
+
+        private static int FirstForRun<T>(List<T> entries, int run)
+            where T : struct, IRunEntry
         {
             int low = 0;
-            int high = _reads.Count;
+            int high = entries.Count;
 
             while (low < high)
             {
                 int middle = (low + high) >> 1;
 
-                if (_reads[middle].Run < run)
+                if (entries[middle].Run < run)
                 {
                     low = middle + 1;
                 }
@@ -1280,7 +1259,21 @@ namespace OpenCAD2D
         {
             if (_insertionsShared)
             {
-                _insertions = new Dictionary<string, Insertions>(_insertions, StringComparer.OrdinalIgnoreCase);
+                var owned = new Dictionary<string, Insertions>(_insertions.Count, StringComparer.OrdinalIgnoreCase);
+
+                foreach (KeyValuePair<string, Insertions> pair in _insertions)
+                {
+                    Insertions value = pair.Value;
+
+                    if (value.More != null)
+                    {
+                        value.More = new List<GeoPoint2>(value.More);
+                    }
+
+                    owned.Add(pair.Key, value);
+                }
+
+                _insertions = owned;
                 _insertionsShared = false;
             }
         }
@@ -1316,8 +1309,13 @@ namespace OpenCAD2D
             _runs[_runCount++] = new RunRecord(handle, start, count, layers, inserted);
         }
 
+        private interface IRunEntry
+        {
+            int Run { get; }
+        }
+
         /// <summary>What a run read, with the number of the run and how many leading handles are the entity's own depth-0 pictures.</summary>
-        private readonly struct ReadEntry
+        private readonly struct ReadEntry : IRunEntry
         {
             public ReadEntry(int run, string[] reads, int ownCount)
             {
@@ -1334,7 +1332,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>A clip boundary frame kept for picking while XCLIPFRAME is 0, paired with its run index.</summary>
-        private readonly struct HiddenClipFrame
+        private readonly struct HiddenClipFrame : IRunEntry
         {
             public HiddenClipFrame(int run, DisplayPolyline2 frame)
             {
@@ -1348,7 +1346,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>An extents-only box kept for an entity that draws nothing, paired with its run index and handle.</summary>
-        private readonly struct HiddenExtent
+        private readonly struct HiddenExtent : IRunEntry
         {
             public HiddenExtent(int run, string handle, DisplayBox bounds)
             {
