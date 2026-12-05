@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.IO.Pipes;
 using System.Threading;
+using Microsoft.Win32.SafeHandles;
 
 namespace OpenCAD2D.Remote
 {
@@ -35,25 +36,59 @@ namespace OpenCAD2D.Remote
     internal sealed class RemoteConnection : IDisposable
     {
         private readonly object _gate = new object();
+        private readonly object _streamGate = new object();
         private readonly string _pipe;
         private readonly int _processId;
         private readonly string _token;
         private NamedPipeClientStream _stream;
         private long _nextId;
-        private bool _disposed;
+        private volatile bool _disposed;
+        private int _connectTimeout = 5000;
+        private int _readTimeout;
+        private long _runId;
+
+        /// <summary>Checks that a connected pipe belongs to the current user before any message or token is sent.</summary>
+        internal Func<SafePipeHandle, bool> VerifyServerOwner { get; set; } = RemotePipeSecurity.IsOwnedByCurrentUser;
 
         /// <summary>The time a connection waits for the app to take it, in milliseconds.</summary>
-        public int ConnectTimeout { get; set; } = 5000;
+        public int ConnectTimeout
+        {
+            get => Volatile.Read(ref _connectTimeout);
+            set
+            {
+                if (value < -1)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(value),
+                        value,
+                        "A connect timeout is -1 (infinite) or nought or more milliseconds."
+                    );
+                }
+
+                Volatile.Write(ref _connectTimeout, value);
+            }
+        }
 
         /// <summary>
         /// The time a request has to be sent and answered by the app, in milliseconds; 0, the default, waits for as long as the app
         /// takes (a long command is run before it answers). When it runs out, the pipe is closed and the request fails as a lost
         /// connection.
         /// </summary>
-        public int ReadTimeout { get; set; }
+        public int ReadTimeout
+        {
+            get => Volatile.Read(ref _readTimeout);
+            set => Volatile.Write(ref _readTimeout, value);
+        }
 
         /// <summary>The run every request is made inside, as the tools channel names it; 0 for none.</summary>
-        public long RunId { get; set; }
+        public long RunId
+        {
+            get => Interlocked.Read(ref _runId);
+            set => Interlocked.Exchange(ref _runId, value);
+        }
+
+        /// <summary>Clears <see cref="RunId"/> if it still holds <paramref name="runId"/>.</summary>
+        internal void ClearRunIdIf(long runId) => Interlocked.CompareExchange(ref _runId, 0, runId);
 
         public RemoteConnection(RemoteInstance instance)
             : this(instance.Pipe, instance.ProcessId, null) { }
@@ -80,20 +115,16 @@ namespace OpenCAD2D.Remote
             {
                 if (_disposed)
                 {
-                    throw new ObjectDisposedException(
-                        nameof(CadApplication),
-                        "The connection to OpenCAD2D (process "
-                            + _processId
-                            + ") was closed by Dispose, or by the end of the with block that held it: make a new CadApplication to work with the app again."
-                    );
+                    throw Disposed();
                 }
 
                 EnsureConnected();
                 request.Set("id", ++_nextId);
+                long runId = RunId;
 
-                if (RunId != 0 && request.Get("run") == null)
+                if (runId != 0 && request.Get("run") == null)
                 {
-                    request.Set("run", RunId);
+                    request.Set("run", runId);
                 }
 
                 try
@@ -118,6 +149,12 @@ namespace OpenCAD2D.Remote
                 catch (IOException ex)
                 {
                     Close();
+
+                    if (_disposed)
+                    {
+                        throw Disposed();
+                    }
+
                     throw new CadRemoteException(
                         "The connection to OpenCAD2D (process " + _processId + ") was lost: " + ex.Message,
                         ex
@@ -126,9 +163,29 @@ namespace OpenCAD2D.Remote
             }
         }
 
+        private ObjectDisposedException Disposed() =>
+            new ObjectDisposedException(
+                nameof(CadApplication),
+                "The connection to OpenCAD2D (process "
+                    + _processId
+                    + ") was closed by Dispose, or by the end of the with block that held it: make a new CadApplication to work with the app again."
+            );
+
         private void EnsureConnected()
         {
-            if (_stream != null && _stream.IsConnected)
+            NamedPipeClientStream existing;
+
+            lock (_streamGate)
+            {
+                if (_disposed)
+                {
+                    throw Disposed();
+                }
+
+                existing = _stream;
+            }
+
+            if (existing != null && existing.IsConnected)
             {
                 return;
             }
@@ -139,17 +196,53 @@ namespace OpenCAD2D.Remote
             try
             {
                 stream.Connect(ConnectTimeout);
+
+                if (!(VerifyServerOwner?.Invoke(stream.SafePipeHandle) ?? true))
+                {
+                    stream.Dispose();
+                    throw new CadRemoteException(
+                        "OpenCAD2D (process "
+                            + _processId
+                            + ") did not take the connection: the pipe is not owned by the current user."
+                    );
+                }
+            }
+            catch (CadRemoteException)
+            {
+                stream.Dispose();
+                throw;
             }
             catch (Exception ex) when (ex is TimeoutException || ex is IOException || ex is UnauthorizedAccessException)
             {
                 stream.Dispose();
+
+                if (_disposed)
+                {
+                    throw Disposed();
+                }
+
                 throw new CadRemoteException(
                     "OpenCAD2D (process " + _processId + ") did not take the connection: " + ex.Message,
                     ex
                 );
             }
+            catch
+            {
+                stream.Dispose();
+                throw;
+            }
 
-            _stream = stream;
+            lock (_streamGate)
+            {
+                if (_disposed)
+                {
+                    stream.Dispose();
+                    throw Disposed();
+                }
+
+                _stream = stream;
+            }
+
             JsonObject hello;
 
             try
@@ -169,6 +262,12 @@ namespace OpenCAD2D.Remote
             catch (IOException ex)
             {
                 Close();
+
+                if (_disposed)
+                {
+                    throw Disposed();
+                }
+
                 throw new CadRemoteException(
                     "OpenCAD2D (process " + _processId + ") did not answer: " + ex.Message,
                     ex
@@ -197,18 +296,51 @@ namespace OpenCAD2D.Remote
         /// </summary>
         private JsonObject Ask(JsonObject message)
         {
+            NamedPipeClientStream stream;
+
+            lock (_streamGate)
+            {
+                if (_disposed || _stream == null)
+                {
+                    throw Disposed();
+                }
+
+                stream = _stream;
+            }
+
             int timeout = ReadTimeout;
 
             if (timeout <= 0)
             {
-                RemoteFrames.Write(_stream, message);
-                return RemoteFrames.Read(_stream);
+                try
+                {
+                    RemoteFrames.Write(stream, message);
+                    JsonObject answer = RemoteFrames.Read(stream);
+
+                    if (answer == null && _disposed)
+                    {
+                        throw Disposed();
+                    }
+
+                    return answer;
+                }
+                catch (Exception ex)
+                    when (_disposed
+                        && (
+                            ex is IOException
+                            || ex is ObjectDisposedException
+                            || ex is OperationCanceledException
+                            || ex is InvalidOperationException
+                        )
+                    )
+                {
+                    throw Disposed();
+                }
             }
 
-            NamedPipeClientStream stream = _stream;
             var gate = new object();
             bool finished = false;
-            bool timedOut = false;
+            int timedOut = 0;
 
             // The timer closes the pipe only while the exchange is on: once it has ended, under the same lock, a timer that is late
             // finds it so and leaves the pipe, good for the next request, alone.
@@ -220,7 +352,7 @@ namespace OpenCAD2D.Remote
                         {
                             if (!finished)
                             {
-                                timedOut = true;
+                                Volatile.Write(ref timedOut, 1);
                                 stream.Dispose();
                             }
                         }
@@ -236,19 +368,39 @@ namespace OpenCAD2D.Remote
                     RemoteFrames.Write(stream, message);
                     JsonObject answer = RemoteFrames.Read(stream);
 
-                    if (answer == null && timedOut)
+                    if (answer == null)
                     {
-                        throw new IOException("It did not answer within " + timeout + " ms.");
+                        if (Volatile.Read(ref timedOut) != 0)
+                        {
+                            throw new IOException("It did not answer within " + timeout + " ms.");
+                        }
+
+                        if (_disposed)
+                        {
+                            throw Disposed();
+                        }
                     }
 
                     return answer;
                 }
                 catch (Exception ex)
-                    when (timedOut
-                        && (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
+                    when (ex is IOException
+                        || ex is ObjectDisposedException
+                        || ex is OperationCanceledException
+                        || ex is InvalidOperationException
                     )
                 {
-                    throw new IOException("It did not answer within " + timeout + " ms.", ex);
+                    if (Volatile.Read(ref timedOut) != 0)
+                    {
+                        throw new IOException("It did not answer within " + timeout + " ms.", ex);
+                    }
+
+                    if (_disposed)
+                    {
+                        throw Disposed();
+                    }
+
+                    throw;
                 }
                 finally
                 {
@@ -262,18 +414,30 @@ namespace OpenCAD2D.Remote
 
         private void Close()
         {
-            _stream?.Dispose();
-            _stream = null;
+            NamedPipeClientStream stream;
+
+            lock (_streamGate)
+            {
+                stream = _stream;
+                _stream = null;
+            }
+
+            stream?.Dispose();
         }
 
-        /// <summary>Closes the pipe.</summary>
+        /// <summary>Closes the pipe without waiting on an in-flight request, cancelling any blocked read or write.</summary>
         public void Dispose()
         {
-            lock (_gate)
+            NamedPipeClientStream stream;
+
+            lock (_streamGate)
             {
                 _disposed = true;
-                Close();
+                stream = _stream;
+                _stream = null;
             }
+
+            stream?.Dispose();
         }
     }
 }

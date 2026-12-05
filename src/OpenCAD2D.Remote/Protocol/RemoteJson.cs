@@ -12,11 +12,26 @@ namespace OpenCAD2D.Remote
     /// </summary>
     internal sealed class JsonObject
     {
+        private const int IndexThreshold = 8;
         private readonly List<KeyValuePair<string, object>> _members = new List<KeyValuePair<string, object>>();
+        private Dictionary<string, int> _index;
 
         /// <summary>Sets a member, replacing the one of the name; returns the object, so that a message is built in one chain.</summary>
         public JsonObject Set(string name, object value)
         {
+            if (_index != null && name != null)
+            {
+                if (_index.TryGetValue(name, out int existing))
+                {
+                    _members[existing] = new KeyValuePair<string, object>(name, value);
+                    return this;
+                }
+
+                _index[name] = _members.Count;
+                _members.Add(new KeyValuePair<string, object>(name, value));
+                return this;
+            }
+
             for (int i = 0; i < _members.Count; i++)
             {
                 if (string.Equals(_members[i].Key, name, StringComparison.Ordinal))
@@ -26,6 +41,24 @@ namespace OpenCAD2D.Remote
                 }
             }
 
+            if (_index == null && _members.Count >= IndexThreshold)
+            {
+                _index = new Dictionary<string, int>(_members.Count + 1, StringComparer.Ordinal);
+
+                for (int i = 0; i < _members.Count; i++)
+                {
+                    if (_members[i].Key != null)
+                    {
+                        _index[_members[i].Key] = i;
+                    }
+                }
+            }
+
+            if (_index != null && name != null)
+            {
+                _index[name] = _members.Count;
+            }
+
             _members.Add(new KeyValuePair<string, object>(name, value));
             return this;
         }
@@ -33,6 +66,27 @@ namespace OpenCAD2D.Remote
         /// <summary>Removes a member by exact name; returns whether one was present.</summary>
         public bool Remove(string name)
         {
+            if (_index != null && name != null)
+            {
+                if (!_index.TryGetValue(name, out int at))
+                {
+                    return false;
+                }
+
+                _members.RemoveAt(at);
+                _index.Remove(name);
+
+                for (int j = at; j < _members.Count; j++)
+                {
+                    if (_members[j].Key != null)
+                    {
+                        _index[_members[j].Key] = j;
+                    }
+                }
+
+                return true;
+            }
+
             for (int i = 0; i < _members.Count; i++)
             {
                 if (string.Equals(_members[i].Key, name, StringComparison.Ordinal))
@@ -48,6 +102,11 @@ namespace OpenCAD2D.Remote
         /// <summary>Returns whether a member of the exact name exists (even when its value is null).</summary>
         public bool ContainsKey(string name)
         {
+            if (_index != null && name != null)
+            {
+                return _index.ContainsKey(name);
+            }
+
             for (int i = 0; i < _members.Count; i++)
             {
                 if (string.Equals(_members[i].Key, name, StringComparison.Ordinal))
@@ -65,6 +124,11 @@ namespace OpenCAD2D.Remote
         /// <summary>Gets a member, or null where there is none.</summary>
         public object Get(string name)
         {
+            if (_index != null && name != null)
+            {
+                return _index.TryGetValue(name, out int at) ? _members[at].Value : null;
+            }
+
             foreach (KeyValuePair<string, object> member in _members)
             {
                 if (string.Equals(member.Key, name, StringComparison.Ordinal))
@@ -79,14 +143,54 @@ namespace OpenCAD2D.Remote
         /// <summary>Gets a string member; null where there is none or it is no string.</summary>
         public string GetString(string name) => Get(name) as string;
 
-        /// <summary>Gets a whole-number member; the fallback where there is none.</summary>
-        public long GetLong(string name, long fallback = 0)
+        /// <summary>Converts a JSON number value (<see cref="long"/>, <see cref="int"/> or <see cref="double"/>) to <see cref="long"/>, clamping out-of-range doubles instead of wrapping.</summary>
+        internal static long ToLong(object value, long fallback = 0)
         {
-            object value = Get(name);
-            return value is long whole ? whole
-                : value is double real ? (long)real
-                : fallback;
+            if (value is long whole)
+            {
+                return whole;
+            }
+
+            if (value is int small)
+            {
+                return small;
+            }
+
+            if (value is double real)
+            {
+                if (double.IsNaN(real))
+                {
+                    return fallback;
+                }
+
+                // (double)long.MaxValue rounds up to 2^63 (9223372036854775808.0), where (long)real wraps to long.MinValue.
+                if (real >= 9223372036854775808.0)
+                {
+                    return long.MaxValue;
+                }
+
+                if (real <= -9223372036854775808.0)
+                {
+                    return long.MinValue;
+                }
+
+                return (long)real;
+            }
+
+            return fallback;
         }
+
+        /// <summary>Clamps a <see cref="long"/> to the <see cref="int"/> range without wrapping.</summary>
+        internal static int ClampInt(long value) =>
+            value > int.MaxValue ? int.MaxValue
+            : value < int.MinValue ? int.MinValue
+            : (int)value;
+
+        /// <summary>Gets a whole-number member; the fallback where there is none.</summary>
+        public long GetLong(string name, long fallback = 0) => ToLong(Get(name), fallback);
+
+        /// <summary>Gets a 32-bit whole-number member clamped to <see cref="int"/> bounds; the fallback where there is none.</summary>
+        public int GetInt(string name, int fallback = 0) => ClampInt(ToLong(Get(name), fallback));
 
         /// <summary>Gets a number member, whole or not; the fallback where there is none.</summary>
         public double GetDouble(string name, double fallback = 0.0)
@@ -94,6 +198,7 @@ namespace OpenCAD2D.Remote
             object value = Get(name);
             return value is double real ? real
                 : value is long whole ? whole
+                : value is int small ? small
                 : fallback;
         }
 
@@ -135,7 +240,7 @@ namespace OpenCAD2D.Remote
         public static string Write(object value)
         {
             var text = new StringBuilder();
-            WriteValue(text, value);
+            WriteValue(text, value, 0);
             return text.ToString();
         }
 
@@ -178,7 +283,7 @@ namespace OpenCAD2D.Remote
             return value;
         }
 
-        private static void WriteValue(StringBuilder text, object value)
+        private static void WriteValue(StringBuilder text, object value, int depth)
         {
             switch (value)
             {
@@ -201,6 +306,13 @@ namespace OpenCAD2D.Remote
                     text.Append(Number(d));
                     break;
                 case JsonObject o:
+                    if (depth >= MaxDepth)
+                    {
+                        throw new InvalidOperationException(
+                            "The JSON value nests deeper than " + MaxDepth + " levels."
+                        );
+                    }
+
                     text.Append('{');
 
                     for (int m = 0; m < o.Members.Count; m++)
@@ -212,12 +324,19 @@ namespace OpenCAD2D.Remote
 
                         WriteString(text, o.Members[m].Key);
                         text.Append(':');
-                        WriteValue(text, o.Members[m].Value);
+                        WriteValue(text, o.Members[m].Value, depth + 1);
                     }
 
                     text.Append('}');
                     break;
                 case JsonArray a:
+                    if (depth >= MaxDepth)
+                    {
+                        throw new InvalidOperationException(
+                            "The JSON value nests deeper than " + MaxDepth + " levels."
+                        );
+                    }
+
                     text.Append('[');
 
                     for (int n = 0; n < a.Count; n++)
@@ -227,7 +346,7 @@ namespace OpenCAD2D.Remote
                             text.Append(',');
                         }
 
-                        WriteValue(text, a[n]);
+                        WriteValue(text, a[n], depth + 1);
                     }
 
                     text.Append(']');
@@ -400,25 +519,75 @@ namespace OpenCAD2D.Remote
             at++;
         }
 
+        private static bool IsAsciiDigit(char c) => c >= '0' && c <= '9';
+
         private static object ReadNumber(string text, ref int at)
         {
             int start = at;
             bool real = false;
 
-            while (
-                at < text.Length
-                && (
-                    char.IsDigit(text[at])
-                    || text[at] == '-'
-                    || text[at] == '+'
-                    || text[at] == '.'
-                    || text[at] == 'e'
-                    || text[at] == 'E'
-                )
-            )
+            if (at < text.Length && text[at] == '-')
             {
-                real |= text[at] == '.' || text[at] == 'e' || text[at] == 'E';
                 at++;
+            }
+
+            if (at >= text.Length || !IsAsciiDigit(text[at]))
+            {
+                throw new FormatException("Unexpected text at " + start + " of the JSON text.");
+            }
+
+            if (text[at] == '0')
+            {
+                at++;
+
+                if (at < text.Length && IsAsciiDigit(text[at]))
+                {
+                    throw new FormatException("Leading zero in number at " + start + " of the JSON text.");
+                }
+            }
+            else
+            {
+                while (at < text.Length && IsAsciiDigit(text[at]))
+                {
+                    at++;
+                }
+            }
+
+            if (at < text.Length && text[at] == '.')
+            {
+                real = true;
+                at++;
+
+                if (at >= text.Length || !IsAsciiDigit(text[at]))
+                {
+                    throw new FormatException("Expected digit after decimal point at " + at + " of the JSON text.");
+                }
+
+                while (at < text.Length && IsAsciiDigit(text[at]))
+                {
+                    at++;
+                }
+            }
+
+            if (at < text.Length && (text[at] == 'e' || text[at] == 'E'))
+            {
+                real = true;
+                at++;
+
+                if (at < text.Length && (text[at] == '+' || text[at] == '-'))
+                {
+                    at++;
+                }
+
+                if (at >= text.Length || !IsAsciiDigit(text[at]))
+                {
+                    throw new FormatException("Expected digit in exponent at " + at + " of the JSON text.");
+                }
+
+                while (at < text.Length && IsAsciiDigit(text[at]))
+                {
+                    at++;
+                }
             }
 
             string word = text.Substring(start, at - start);
@@ -453,6 +622,13 @@ namespace OpenCAD2D.Remote
                     return value.ToString();
                 }
 
+                if (c < ' ')
+                {
+                    throw new FormatException(
+                        "Unescaped control character in string at " + (at - 1) + " of the JSON text."
+                    );
+                }
+
                 if (c != '\\')
                 {
                     value.Append(c);
@@ -468,6 +644,11 @@ namespace OpenCAD2D.Remote
 
                 switch (escape)
                 {
+                    case '"':
+                    case '\\':
+                    case '/':
+                        value.Append(escape);
+                        break;
                     case 'n':
                         value.Append('\n');
                         break;
@@ -501,8 +682,9 @@ namespace OpenCAD2D.Remote
                         at += 4;
                         break;
                     default:
-                        value.Append(escape);
-                        break;
+                        throw new FormatException(
+                            "A bad escape \\" + escape + " at " + (at - 1) + " of the JSON text."
+                        );
                 }
             }
 

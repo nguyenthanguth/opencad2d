@@ -498,6 +498,29 @@ namespace OpenCAD2D.Remote
             return found;
         }
 
+        /// <summary>Gets whether a pipe name is a plain local named-pipe name (non-empty, no path separators, traversal or control characters).</summary>
+        internal static bool IsValidPipeName(string pipe)
+        {
+            if (
+                string.IsNullOrWhiteSpace(pipe)
+                || string.Equals(pipe, ".", StringComparison.Ordinal)
+                || pipe.IndexOf("..", StringComparison.Ordinal) >= 0
+            )
+            {
+                return false;
+            }
+
+            foreach (char c in pipe)
+            {
+                if (c == '\\' || c == '/' || c < ' ' || c == '\x7f')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private static RemoteInstance TryRead(string file)
         {
             try
@@ -505,14 +528,25 @@ namespace OpenCAD2D.Remote
                 var o = RemoteJson.Parse(File.ReadAllText(file, Encoding.UTF8)) as JsonObject;
                 string pipe = o?.GetString("pipe");
 
-                if (pipe == null || o.GetLong("protocol") != RemoteOps.Version)
+                if (!IsValidPipeName(pipe) || o.GetLong("protocol") != RemoteOps.Version)
+                {
+                    return null;
+                }
+
+                object rawPid = o.Get("processId");
+                long pid =
+                    rawPid is long whole ? whole
+                    : rawPid is int small ? small
+                    : -1;
+
+                if (pid <= 0 || pid > int.MaxValue)
                 {
                     return null;
                 }
 
                 return new RemoteInstance
                 {
-                    ProcessId = (int)o.GetLong("processId"),
+                    ProcessId = (int)pid,
                     Title = o.GetString("title") ?? string.Empty,
                     LastActivated = DateTime.TryParse(
                         o.GetString("lastActivated"),

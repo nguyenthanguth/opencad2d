@@ -17,6 +17,7 @@ namespace OpenCAD2D.Remote
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed, the count is not from 1 to 1 000, a command of the user is running in the app ("The app is busy with a command of the user: LINE ..."), or the app does not do the request.</exception>
         public CadRemoteUndoResult Undo(int count = 1)
         {
+            ClearAppHas();
             JsonObject answer = Ask(RemoteOps.Undo, r => r.Set("count", (long)count));
             return new CadRemoteUndoResult(answer.GetBool("done"), answer.GetString("name"));
         }
@@ -30,6 +31,7 @@ namespace OpenCAD2D.Remote
         /// <exception cref="CadRemoteException">Thrown as <see cref="Undo"/> is.</exception>
         public CadRemoteUndoResult Redo()
         {
+            ClearAppHas();
             JsonObject answer = Ask(RemoteOps.Redo);
             return new CadRemoteUndoResult(answer.GetBool("done"), answer.GetString("name"));
         }
