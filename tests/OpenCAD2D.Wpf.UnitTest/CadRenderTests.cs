@@ -540,13 +540,28 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void APdf_OfALayoutWithNothingOnIt_IsRefused_AsExportPdfRefusesIt()
+        public void APdf_OfAnEmptyModel_WritesABlankPage_AsExportPdfDoes()
         {
             var database = new DxfDatabase("AC1027");
             CadDocument document = CadDocument.From(database, "empty.dxf");
+            string path = Path.Combine(_folder, "empty.pdf");
+
+            CadPlotPage page = CadRender.WritePdf(path, document, null);
+
+            Assert.False(page.IsEmpty);
+            PdfDocument pdf = PdfDocument.Open(File.ReadAllBytes(path));
+            Assert.Single(pdf.Pages);
+            Assert.Equal(420.0, page.SheetWidth, 6);
+            Assert.Equal(297.0, page.SheetHeight, 6);
+
+            // An invalid saved Window plot area is still refused.
+            CadPlotSettings invalidWindow = CadPlotSettings.Read(document, document.ModelSpace);
+            invalidWindow.Area = CadPlotArea.Window;
+            invalidWindow.Window = new DisplayBox(0, 0, 0, 0);
+            Assert.True(invalidWindow.ApplyTo(document, document.ModelSpace).Succeeded);
 
             Assert.Throws<InvalidOperationException>(() =>
-                CadRender.WritePdf(Path.Combine(_folder, "empty.pdf"), document, null)
+                CadRender.WritePdf(Path.Combine(_folder, "badwin.pdf"), document, null)
             );
         }
 

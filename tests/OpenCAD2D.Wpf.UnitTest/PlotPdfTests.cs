@@ -206,11 +206,61 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void NothingToPlot_WritesNoPdf()
         {
             var document = CadDocument.From(new DxfDatabase("AC1027"), "empty.dxf");
-            var settings = new CadPlotSettings { Area = CadPlotArea.Extents };
+            var invalidWindow = new CadPlotSettings { Area = CadPlotArea.Window, Window = new DisplayBox(0, 0, 0, 0) };
 
             Assert.Throws<InvalidOperationException>(() =>
-                CadPdfWriter.Write(new MemoryStream(), document, document.ModelSpace, settings, DisplayBox.Empty)
+                CadPdfWriter.Write(new MemoryStream(), document, document.ModelSpace, invalidWindow, DisplayBox.Empty)
             );
+        }
+
+        [Fact]
+        public void EmptyModelByExtentsAndDisplay_WritesOnePageBlankPdfOfChosenSheet_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): plotting/exporting an empty Model by Extents (Fit or 1:1) or by Display
+            // (even with no live view) writes a one-page blank PDF of the chosen sheet.
+            CadDocument metric = CadDocument.From(CadTemplate.CreateMetric(), "empty-metric.dxf");
+            CadDocument bare = CadDocument.From(new DxfDatabase("AC1027"), "empty-bare.dxf");
+
+            CadPlotSettings a4Fit = new CadPlotSettings
+            {
+                Area = CadPlotArea.Extents,
+                Paper = CadPaper.Standard[4],
+                Landscape = true,
+                FitToPaper = true,
+            };
+            byte[] a4Bytes = Written(metric, a4Fit);
+            string a4Latin = Latin(a4Bytes);
+            Assert.StartsWith("%PDF-", a4Latin);
+            Assert.Contains("/Count 1", a4Latin);
+            Assert.Contains("/MediaBox [0 0 841.8898 595.2756]", a4Latin);
+
+            CadPlotSettings a3Scale = new CadPlotSettings
+            {
+                Area = CadPlotArea.Extents,
+                FitToPaper = false,
+                PaperUnits = 1.0,
+                DrawingUnits = 1.0,
+            };
+            byte[] bareBytes = Written(bare, a3Scale);
+            string bareLatin = Latin(bareBytes);
+            Assert.StartsWith("%PDF-", bareLatin);
+            Assert.Contains("/Count 1", bareLatin);
+            Assert.Contains("/MediaBox [0 0 1190.5512 841.8898]", bareLatin);
+
+            // Display with no live view on an empty Model also writes a one-page blank PDF of the chosen sheet.
+            var displayStream = new MemoryStream();
+            CadPlotPage displayPage = CadPdfWriter.Write(
+                displayStream,
+                metric,
+                metric.ModelSpace,
+                new CadPlotSettings { Area = CadPlotArea.Display, FitToPaper = true },
+                DisplayBox.Empty
+            );
+            Assert.False(displayPage.IsEmpty);
+            string displayLatin = Latin(displayStream.ToArray());
+            Assert.StartsWith("%PDF-", displayLatin);
+            Assert.Contains("/Count 1", displayLatin);
+            Assert.Contains("/MediaBox [0 0 1190.5512 841.8898]", displayLatin);
         }
 
         [Fact]

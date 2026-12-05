@@ -137,15 +137,23 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
-        public async Task Plot_pdf_of_an_empty_layout_is_refused_in_words()
+        public async Task Plot_pdf_of_an_empty_model_writes_a_blank_page_with_null_area()
         {
             string folder = TestFolder.Make("plotempty");
+            string pdf = Path.Combine(folder, "empty.pdf");
             await using McpHarness harness = await McpHarness.StartAsync(new McpOptions());
             await harness.CallAsync("new_drawing");
 
-            string message = await harness.FailAsync("plot_pdf", ("path", Path.Combine(folder, "empty.pdf")));
+            JsonNode result = await harness.CallAsync("plot_pdf", ("path", pdf));
 
-            Assert.Contains("nothing to plot", message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(pdf, (string)result["path"]);
+            Assert.Equal("Model", (string)result["layout"]);
+            Assert.Equal(420.0, (double)result["sheet"][0], 3);
+            Assert.Equal(297.0, (double)result["sheet"][1], 3);
+            Assert.Null(result["area"]);
+            byte[] bytes = File.ReadAllBytes(pdf);
+            Assert.StartsWith("%PDF", Encoding.ASCII.GetString(bytes, 0, 4));
+            Assert.Equal((long)bytes.Length, (long)result["bytes"]);
         }
 
         [Fact]
