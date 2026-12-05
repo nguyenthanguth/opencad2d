@@ -1,8 +1,10 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Dcl;
 using OpenCAD2D.Lisp;
 using Xunit;
@@ -234,7 +236,7 @@ namespace OpenCAD2D.UnitTest
         public void Row71_EntlastAndEntnext_WalkModelAndCurrentPaperSpaceInHandleOrderExcludingOtherLayouts()
         {
             CadCommandSession session = Session(Blank());
-            Run(session, "-LAYOUT", "N", "Layout2", Enter);
+            Run(session, "-LAYOUT", "N", "Layout2");
 
             // AutoCAD 2021 (probe-r2b R71-3spaces-Model): lines at x=1 (Model), 2 (Layout1), 3 (Layout2), 4 (Model),
             // with Layout2 the last active paper space -> entlast is ("Model" 4.0) and entnext walks
@@ -266,11 +268,32 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("((\"Model\" 4.0) ((\"Model\" 1.0) (\"Layout2\" 3.0) (\"Model\" 4.0)))", fromModel);
 
-            // Switching to Layout1 then back to Model makes Layout1 the current paper space instead of Layout2.
-            Value(session, "(setvar \"CTAB\" \"Layout1\")");
-            Value(session, "(setvar \"CTAB\" \"Model\")");
-            string afterLayout1 = Eval(session, "(walk-lines)");
-            Assert.Equal("((\"Model\" 1.0) (\"Layout1\" 2.0) (\"Model\" 4.0))", afterLayout1);
+            // Inferred (not measured in AutoCAD 2021): switching to Layout1 then back to Model via a UI tab click
+            // (CadDocument.ShowSpace) makes Layout1 the active paper space for both entnext and vla-get-PaperSpace.
+            CadSpace layout1 = session.Document.Spaces.First(s =>
+                string.Equals(s.Name, "Layout1", StringComparison.OrdinalIgnoreCase)
+            );
+            session.Document.ShowSpace(layout1);
+            session.Document.ShowSpace(session.Document.ModelSpace);
+            Assert.Equal("((\"Model\" 1.0) (\"Layout1\" 2.0) (\"Model\" 4.0))", Eval(session, "(walk-lines)"));
+
+            Value(session, "(vl-load-com)");
+            Assert.Equal(
+                "\"" + layout1.Block.Name + "\"",
+                Eval(session, "(vla-get-Name (vla-get-PaperSpace (vla-get-ActiveDocument (vlax-get-acad-object))))")
+            );
+
+            // Inferred (not measured in AutoCAD 2021): switching via the typed CTAB command (outside LISP) also updates active paper space.
+            Run(session, "CTAB", "Layout2");
+            Run(session, "CTAB", "Model");
+            Assert.Equal("((\"Model\" 1.0) (\"Layout2\" 3.0) (\"Model\" 4.0))", Eval(session, "(walk-lines)"));
+            CadSpace layout2 = session.Document.Spaces.First(s =>
+                string.Equals(s.Name, "Layout2", StringComparison.OrdinalIgnoreCase)
+            );
+            Assert.Equal(
+                "\"" + layout2.Block.Name + "\"",
+                Eval(session, "(vla-get-Name (vla-get-PaperSpace (vla-get-ActiveDocument (vlax-get-acad-object))))")
+            );
         }
 
         [Fact]
@@ -675,6 +698,55 @@ namespace OpenCAD2D.UnitTest
             Assert.StartsWith(
                 "error: unable to get ObjectID:",
                 Eval(session, "(vlax-write-enabled-p (vla-get-ActiveDocument (vlax-get-acad-object)))")
+            );
+        }
+    }
+
+    /// <summary>Timing tests ensuring <c>entnext</c> walks and <c>entlast</c> stay linear on large drawings.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public sealed class LispEntnextSpeedTests : IDisposable
+    {
+        public void Dispose() => WaitingRoutines.EndAll();
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void EntnextWalkAndEntlastOver8000Lines_EachFinishUnderHalfASecond()
+        {
+            CadDocument document = Blank();
+
+            for (int i = 0; i < 8000; i++)
+            {
+                document.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i, 10, 0)));
+            }
+
+            CadCommandSession session = Session(document);
+
+            // Warm up interpreter and block index once before timing.
+            LispResult warm = session.Lisp.Run("(list (not (null (entnext))) (not (null (entlast))))");
+            Assert.False(warm.Failed, warm.Output);
+
+            var walkWatch = Stopwatch.StartNew();
+            LispResult walked = session.Lisp.Run(
+                "(progn (setq e (entnext) n 0) (while e (setq n (1+ n) e (entnext e))) n)"
+            );
+            walkWatch.Stop();
+
+            Assert.False(walked.Failed, walked.Output);
+            Assert.Equal("8000", LispInterpreter.Print(walked.Value, true));
+            Assert.True(
+                walkWatch.ElapsedMilliseconds < 500,
+                "entnext walk over 8000 lines took " + walkWatch.ElapsedMilliseconds + " ms"
+            );
+
+            var lastWatch = Stopwatch.StartNew();
+            LispResult lasted = session.Lisp.Run("(progn (repeat 8000 (entlast)) T)");
+            lastWatch.Stop();
+
+            Assert.False(lasted.Failed, lasted.Output);
+            Assert.Equal("T", LispInterpreter.Print(lasted.Value, true));
+            Assert.True(
+                lastWatch.ElapsedMilliseconds < 500,
+                "8000 entlast calls took " + lastWatch.ElapsedMilliseconds + " ms"
             );
         }
     }

@@ -119,7 +119,6 @@ namespace OpenCAD2D.Lisp
                 lisp.OnOwner(() =>
                 {
                     session.EndLispCommand();
-                    RememberPaperSpace(session.Document, StateOf(lisp));
                     return null;
                 });
             }

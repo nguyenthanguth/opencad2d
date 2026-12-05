@@ -110,14 +110,7 @@ namespace OpenCAD2D.Lisp
                         session.HoldLispStep();
                     }
 
-                    bool set = variable.SetFromLisp(session, neutral);
-
-                    if (set)
-                    {
-                        RememberPaperSpace(session.Document, StateOf(lisp));
-                    }
-
-                    return set;
+                    return variable.SetFromLisp(session, neutral);
                 });
 
             if (!taken)

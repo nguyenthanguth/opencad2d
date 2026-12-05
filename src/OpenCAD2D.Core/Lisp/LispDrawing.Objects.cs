@@ -68,7 +68,7 @@ namespace OpenCAD2D.Lisp
                 return at < 0 ? null : new LispEntityName(RecordsOf(document, type)[at].Handle);
             }
 
-            return EntLast(session, StateOf(lisp));
+            return EntLast(session);
         }
 
         /// <summary>Whether <c>entmake</c> makes a type from several calls: the parts and ends of a complex entity, a block and its end, and a block reference that has attributes.</summary>
