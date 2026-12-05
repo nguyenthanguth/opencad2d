@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -20,7 +21,7 @@ namespace OpenCAD2D.Wpf
     {
         private bool _startupRecoveryOffered;
 
-        /// <summary>Optional folder reader used by tests in place of <see cref="Directory.Exists"/> and <see cref="Directory.GetFiles(string, string)"/>.</summary>
+        /// <summary>Optional folder reader used by tests in place of <see cref="Directory.GetFiles(string, string)"/>.</summary>
         internal Func<string, IReadOnlyList<string>> BackupFolderReader { get; set; }
 
         /// <summary>Optional mapped-drive-to-UNC resolver used by tests in place of Win32 <c>WNetGetConnectionW</c>.</summary>
@@ -69,7 +70,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            Func<string, string> resolveDrive = MappedDriveResolver ?? TryResolveMappedDrive;
+            Func<string, string> resolveDrive = CreateDriveResolver();
             string autosaveKey = CanonicalFolderKey(
                 Path.GetDirectoryName(Path.GetFullPath(Path.Combine(autosaveFolder, "x"))),
                 resolveDrive
@@ -123,7 +124,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            Func<string, string> resolveDrive = MappedDriveResolver ?? TryResolveMappedDrive;
+            Func<string, string> resolveDrive = CreateDriveResolver();
             List<FolderCandidate> candidates = CollectBackupFolders(resolveDrive, out string autosaveNormalized);
 
             if (candidates.Count == 0)
@@ -678,9 +679,8 @@ namespace OpenCAD2D.Wpf
                 new FolderScanResult(Array.Empty<BackupEntry>(), folder);
         }
 
-        private static string NormalizeFolderPath(string path)
+        private static string TrimFolderPath(string full)
         {
-            string full = Path.GetFullPath(path);
             string trimmed = full.TrimEnd('\\', '/');
 
             if (trimmed.Length == 0)
@@ -697,12 +697,34 @@ namespace OpenCAD2D.Wpf
             return trimmed;
         }
 
+        private static string NormalizeFolderPath(string path) => TrimFolderPath(Path.GetFullPath(path));
+
+        /// <summary>Creates a per-scan drive resolver that caches each drive letter once across the scan (thread-safe for parallel folder workers).</summary>
+        private Func<string, string> CreateDriveResolver()
+        {
+            Func<string, string> inner = MappedDriveResolver ?? TryResolveMappedDrive;
+            var cache = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return drive => cache.GetOrAdd(drive, inner);
+        }
+
         /// <summary>Looks up the UNC root of a mapped network drive (e.g. <c>Z:</c> -> <c>\\server\share</c>) from the local redirector table without contacting the server.</summary>
         private static string TryResolveMappedDrive(string driveColon)
         {
             const int NoError = 0;
             const int ErrorMoreData = 234;
             const int ErrorConnectionUnavail = 1201;
+
+            try
+            {
+                if (new DriveInfo(driveColon).DriveType == DriveType.Fixed)
+                {
+                    return null;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException)
+            {
+                // Fall through to WNetGetConnectionW.
+            }
 
             int length = 512;
             var remote = new StringBuilder(length);
@@ -745,7 +767,7 @@ namespace OpenCAD2D.Wpf
                 return normalizedPath;
             }
 
-            string cleanRemote = remote.TrimEnd('\\', '/');
+            string cleanRemote = remote.Replace('/', '\\').TrimEnd('\\');
             string rest = normalizedPath.Substring(2).TrimStart('\\', '/');
             return rest.Length == 0 ? cleanRemote : cleanRemote + "\\" + rest;
         }
@@ -772,7 +794,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Cheap canonical folder key with no filesystem or network I/O: full normalized path plus mapped-drive-to-UNC lookup.</summary>
         private static string CheapCanonicalFolderKey(string normalizedFolder, Func<string, string> resolveDrive) =>
-            NormalizeFolderPath(ResolveMappedDrivePath(normalizedFolder, resolveDrive));
+            TrimFolderPath(ResolveMappedDrivePath(normalizedFolder, resolveDrive));
 
         /// <summary>Canonical folder key including mapped-drive-to-UNC and 8.3 long-path expansion.</summary>
         private static string CanonicalFolderKey(string folder, Func<string, string> resolveDrive)
@@ -784,7 +806,7 @@ namespace OpenCAD2D.Wpf
 
             string normalized = NormalizeFolderPath(folder);
             string unmapped = ResolveMappedDrivePath(normalized, resolveDrive);
-            return NormalizeFolderPath(ExpandLongPath(unmapped));
+            return TrimFolderPath(ExpandLongPath(unmapped));
         }
 
         /// <summary>Canonical file key including mapped-drive-to-UNC and 8.3 long-path expansion.</summary>
@@ -821,7 +843,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                string folder = NormalizeFolderPath(rawFolder);
+                string folder = TrimFolderPath(rawFolder);
                 string cheapKey = CheapCanonicalFolderKey(folder, resolveDrive);
 
                 if (!folders.TryGetValue(cheapKey, out FolderCandidate existing))
@@ -908,8 +930,17 @@ namespace OpenCAD2D.Wpf
         private static List<string> SortedUnreadableOf(IEnumerable<string> folders) =>
             folders.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ThenBy(f => f, StringComparer.Ordinal).ToList();
 
-        private static IReadOnlyList<string> DefaultReadBackupFolder(string folder) =>
-            Directory.Exists(folder) ? Directory.GetFiles(folder, "*.autosave*") : null;
+        private static IReadOnlyList<string> DefaultReadBackupFolder(string folder)
+        {
+            try
+            {
+                return Directory.GetFiles(folder, "*.autosave*");
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return null;
+            }
+        }
 
         private List<FolderCandidate> CollectBackupFolders(
             Func<string, string> resolveDrive,
@@ -938,7 +969,7 @@ namespace OpenCAD2D.Wpf
 
             string autosaveProbe = Path.Combine(AutosaveFolder, "x");
             AddBackupFolder(folders, autosaveProbe, resolveDrive);
-            autosaveNormalized = NormalizeFolderPath(Path.GetDirectoryName(Path.GetFullPath(autosaveProbe)));
+            autosaveNormalized = TrimFolderPath(Path.GetDirectoryName(Path.GetFullPath(autosaveProbe)));
 
             return folders
                 .Values.OrderBy(c => c.CheapKey, StringComparer.OrdinalIgnoreCase)
@@ -964,7 +995,7 @@ namespace OpenCAD2D.Wpf
             for (int i = 0; i < candidates.Count; i++)
             {
                 FolderCandidate candidate = candidates[i];
-                tasks[i] = ScanOneFolderWithTimeoutAsync(candidate, timeout, cancellation, () =>
+                tasks[i] = ScanOneFolderWithTimeoutAsync(candidate, timeout, cancellation, reportCanonical =>
                     ScanFolderCandidate(
                         candidate,
                         autosaveCanonical,
@@ -972,7 +1003,8 @@ namespace OpenCAD2D.Wpf
                         readFolder,
                         buildRows,
                         dedupLock,
-                        scannedCanonical
+                        scannedCanonical,
+                        reportCanonical
                     )
                 );
             }
@@ -987,11 +1019,13 @@ namespace OpenCAD2D.Wpf
             Func<string, IReadOnlyList<string>> readFolder,
             bool buildRows,
             object dedupLock,
-            HashSet<string> scannedCanonical
+            HashSet<string> scannedCanonical,
+            Action<string> reportCanonical
         )
         {
-            string expanded = NormalizeFolderPath(ExpandLongPath(candidate.Folder));
-            string canonical = CanonicalFolderKey(candidate.Folder, resolveDrive);
+            string expanded = TrimFolderPath(ExpandLongPath(candidate.Folder));
+            string canonical = TrimFolderPath(ExpandLongPath(ResolveMappedDrivePath(expanded, resolveDrive)));
+            reportCanonical(canonical);
 
             lock (dedupLock)
             {
@@ -1011,10 +1045,14 @@ namespace OpenCAD2D.Wpf
             {
                 names = readFolder(scanFolder);
             }
+            catch (DirectoryNotFoundException)
+            {
+                return FolderScanResult.Empty;
+            }
             catch (Exception ex)
                 when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
             {
-                return FolderScanResult.Unreadable(candidate.Folder);
+                return FolderScanResult.Unreadable(canonical);
             }
 
             if (names == null || names.Count == 0)
@@ -1063,17 +1101,49 @@ namespace OpenCAD2D.Wpf
             FolderCandidate candidate,
             TimeSpan timeout,
             CancellationToken cancellation,
-            Func<FolderScanResult> scan
+            Func<Action<string>, FolderScanResult> scan
         )
         {
-            Task<FolderScanResult> work = Task.Run(scan);
+            if (cancellation.IsCancellationRequested)
+            {
+                return FolderScanResult.Empty;
+            }
+
+            TimeSpan effectiveTimeout = timeout < TimeSpan.Zero ? TimeSpan.Zero : timeout;
+            string reportFolder = candidate.CheapKey;
 
             using (var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
             {
-                Task delay = Task.Delay(timeout, delayCts.Token);
-                Task finished = await Task.WhenAny(work, delay).ConfigureAwait(false);
+                var delayStarted = new TaskCompletionSource<Task>(TaskCreationOptions.RunContinuationsAsynchronously);
+                CancellationToken delayToken = delayCts.Token;
 
-                if (finished == work)
+                Task<FolderScanResult> work = Task.Factory.StartNew(
+                    () =>
+                    {
+                        if (delayToken.IsCancellationRequested)
+                        {
+                            delayStarted.TrySetResult(Task.CompletedTask);
+                            return FolderScanResult.Empty;
+                        }
+
+                        delayStarted.TrySetResult(Task.Delay(effectiveTimeout, delayToken));
+                        return scan(canonical => Volatile.Write(ref reportFolder, canonical));
+                    },
+                    CancellationToken.None,
+                    TaskCreationOptions.LongRunning,
+                    TaskScheduler.Default
+                );
+
+                Task<Task> delayReady = delayStarted.Task;
+                Task first = await Task.WhenAny(work, delayReady).ConfigureAwait(false);
+
+                if (first != work)
+                {
+                    Task delay = await delayReady.ConfigureAwait(false);
+                    first = await Task.WhenAny(work, delay).ConfigureAwait(false);
+                }
+
+                if (first == work || work.IsCompleted)
                 {
                     delayCts.Cancel();
                     return await work.ConfigureAwait(false);
@@ -1090,7 +1160,7 @@ namespace OpenCAD2D.Wpf
 
                 return cancellation.IsCancellationRequested
                     ? FolderScanResult.Empty
-                    : FolderScanResult.Unreadable(candidate.Folder);
+                    : FolderScanResult.Unreadable(Volatile.Read(ref reportFolder));
             }
         }
 
@@ -1130,7 +1200,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private IReadOnlyList<BackupCopy> BackupCopies(out IReadOnlyList<string> unreadableFolders)
         {
-            Func<string, string> resolveDrive = MappedDriveResolver ?? TryResolveMappedDrive;
+            Func<string, string> resolveDrive = CreateDriveResolver();
             List<FolderCandidate> candidates = CollectBackupFolders(resolveDrive, out string autosaveNormalized);
 
             if (candidates.Count == 0)
