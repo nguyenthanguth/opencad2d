@@ -660,6 +660,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Circle2PAtElevation4AndDiameterInUcsAtZ3WithElevation4_LandOnUcsZPlusElevation()
+        {
+            // The construction plane UCS.Origin.Z + ELEVATION, as for the plain CIRCLE above (AutoCAD 2021).
+            CadDocument twoPoints = Blank();
+            twoPoints.Database.Elevation = 4.0;
+            CadCommandSession s2 = Session(twoPoints);
+            s2.Tolerance = Tolerance.Default;
+            Run(s2, "CIRCLE", "2P", P(0, 0), P(10, 0));
+            DxfCircle c2 = Assert.Single(All<DxfCircle>(twoPoints.ModelSpace));
+            Near(new GeoPoint3(5, 0, 4), c2.Center, 1E-6);
+            Assert.Equal(5.0, c2.Radius, 6);
+
+            CadDocument diameter = Blank();
+            diameter.Database.Elevation = 4.0;
+            diameter.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession sD = Session(diameter);
+            sD.Tolerance = Tolerance.Default;
+            Run(sD, "CIRCLE", P(10, 10), "D", "4");
+            DxfCircle cD = Assert.Single(All<DxfCircle>(diameter.ModelSpace));
+            Near(new GeoPoint3(10, 10, 7), cD.Center, 1E-6);
+            Assert.Equal(2.0, cD.Radius, 6);
+        }
+
+        [Fact]
         public void Circle3P_WithTanSnaps_MatchesAutoCadElevationRulesForCommonMixedAndPointFirstInputs()
         {
             // Measured in AutoCAD 2021 (accoreconsole):
