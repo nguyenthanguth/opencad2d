@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -216,6 +217,16 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal(2, door.Count);
 
+            var runSettings = new CadExtractionSettings
+            {
+                IncludeCurrentDrawing = true,
+                SelectedTypes = new List<string> { door.Name },
+                SelectedProperties = new List<string> { "General/Layer" },
+            };
+            runSettings.Files.Add(fileB);
+            CadExtractionResult extracted = CadExtraction.Run(docA, runSettings);
+            Assert.Equal(2, extracted.Objects);
+
             settings.BlocksWithAttributesOnly = true;
             IReadOnlyList<CadExtractionType> withAttrs = CadExtraction.Types(docA, settings, out _);
             Assert.DoesNotContain(withAttrs, t => t.Name == "GhostAttr");
@@ -329,6 +340,22 @@ namespace OpenCAD2D.UnitTest
             };
             textVsNum.Filters.Add(new CadExtractionFilter("Attribute/COST", CadFilterCondition.Greater, "100"));
             Assert.Equal(1, CadExtraction.Run(doc, textVsNum).Sheet.RowCount);
+
+            // Text property reading as a number compared against a non-numeric bound keeps word comparison (layer "100" < "A").
+            db.LayerTable.Add(new DxfLayerTableRecord { Name = "100" });
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(5, 10, 0)) { Layer = "100" });
+            var numTextVsWord = new CadExtractionSettings
+            {
+                SelectedTypes = new List<string> { "Line" },
+                SelectedProperties = new List<string> { "General/Layer" },
+                ExtractFromBlocks = false,
+            };
+            numTextVsWord.Filters.Add(new CadExtractionFilter("General/Layer", CadFilterCondition.Less, "A"));
+            CadExtractionResult layerResult = CadExtraction.Run(doc, numTextVsWord);
+            Assert.Contains(
+                Enumerable.Range(1, layerResult.Sheet.RowCount - 1).Select(r => layerResult.Sheet[r, 2].Text),
+                name => name == "100"
+            );
         }
 
         // #65: CadSheetRange.TryParse only accepts $ before column letters or row digits

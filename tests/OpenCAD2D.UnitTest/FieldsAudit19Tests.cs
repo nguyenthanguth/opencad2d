@@ -137,6 +137,23 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("2027", req.Preview);
         }
 
+        // #29: DIESEL $(substr,...) parses start/count as 32-bit C integers (wrapping & stopping at non-digits), matching AutoCAD 2021
+        [Fact]
+        public void Row29_DieselSubstrMatchesAutoCadIntegerParsing()
+        {
+            var diesel = new CadDiesel(null, new DateTime(2026, 12, 6, 10, 0, 0), English);
+            Assert.Equal("h", diesel.Evaluate("$(substr,hello,1,1e20)"));
+            Assert.Equal("hello", diesel.Evaluate("$(substr,hello,1,9999999999)"));
+            Assert.Equal(string.Empty, diesel.Evaluate("$(substr,hello,1,3000000000)"));
+            Assert.Equal("hello", diesel.Evaluate("$(substr,hello,1,2147483647)"));
+            Assert.Equal(string.Empty, diesel.Evaluate("$(substr,hello,1,2147483648)"));
+            Assert.Equal("he", diesel.Evaluate("$(substr,hello,1,4294967298)"));
+            Assert.Equal("el", diesel.Evaluate("$(substr,hello,4294967298,2)"));
+            Assert.Equal("hel", diesel.Evaluate("$(substr,hello,1,0x3)"));
+            Assert.Equal("01234567", diesel.Evaluate("$(substr,0123456789,1,010)"));
+            Assert.Equal(" $(SUBSTR,??) ", diesel.Evaluate("$(substr,hello,.5,2)"));
+        }
+
         // #30: DIESEL $(edtime,0,...) uses current date/time as AutoCAD 2021 does
         [Fact]
         public void Row30_DieselEdTimeZeroUsesCurrentDateTime()
@@ -277,6 +294,28 @@ namespace OpenCAD2D.UnitTest
             EditingDrawings.Run(session2, "UPDATEFIELD", new[] { plain2.Handle }, EditingDrawings.Enter);
             Assert.Equal("0 field(s) found. 0 field(s) updated.", session2.History.Last());
             Assert.False(doc2.CanUndo);
+        }
+
+        // #63: Quoted \f inside AcDiesel strips only the \f "..." token and yields $(UPPER,??) as AutoCAD 2021 does
+        [Fact]
+        public void Row63_DieselFieldWithFormatSwitchInsideQuotesMatchesAutoCad()
+        {
+            var db = new DxfDatabase("AC1032");
+            var mtext = new DxfMText
+            {
+                Contents = "x",
+                Location = new GeoPoint3(0, 0, 0),
+                TextHeight = 2.5,
+            };
+            db.ModelSpace.AppendEntity(mtext);
+            var doc = CadDocument.From(db, "diesel63.dxf");
+            var ctx = new CadFieldContext(doc, CadFieldContexts.Demand);
+
+            CadFields.Set(mtext, "%<\\AcDiesel $(upper,\"a \\f \"\"b\"\"\")>%", ctx);
+            Assert.Equal(" $(UPPER,??) ", mtext.Contents);
+
+            CadFields.Set(mtext, "%<\\AcExpr(2+3)>%", ctx);
+            Assert.Equal("####", mtext.Contents);
         }
     }
 }

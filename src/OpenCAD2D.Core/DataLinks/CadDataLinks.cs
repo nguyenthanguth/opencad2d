@@ -1325,7 +1325,7 @@ namespace OpenCAD2D
 
             foreach (DxfDataLink link in links)
             {
-                if (link != null && link.Handle != null && seen.Add(link.Handle))
+                if (link != null && (link.Handle == null || seen.Add(link.Handle)))
                 {
                     unique.Add(link);
                 }

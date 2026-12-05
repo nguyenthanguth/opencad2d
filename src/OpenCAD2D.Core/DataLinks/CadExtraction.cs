@@ -812,11 +812,14 @@ namespace OpenCAD2D
 
         private static IEnumerable<Found> Chosen(List<Found> items, CadExtractionSettings settings)
         {
-            HashSet<string> types =
-                settings.SelectedTypes == null
-                    ? null
-                    : new HashSet<string>(settings.SelectedTypes, StringComparer.Ordinal);
-            return items.Where(i => types == null || types.Contains(i.Type));
+            if (settings.SelectedTypes == null)
+            {
+                return items;
+            }
+
+            var exact = new HashSet<string>(settings.SelectedTypes, StringComparer.Ordinal);
+            var blocks = new HashSet<string>(settings.SelectedTypes, StringComparer.OrdinalIgnoreCase);
+            return items.Where(i => i.IsBlock ? blocks.Contains(i.Type) : exact.Contains(i.Type));
         }
 
         private static string Header(string key, CadExtractionSettings settings)
@@ -900,7 +903,8 @@ namespace OpenCAD2D
             double shownLeft = 0.0;
             bool shownNumbers = rightNumeric && TryFiniteDouble(text, out shownLeft);
 
-            // An object that lacks the property, or whose numeric/non-numeric kind mismatches the filter bound, does not satisfy ordered/range predicates.
+            // An object that lacks the property does not satisfy ordered/range predicates; when the filter bound is numeric,
+            // a non-numeric cell does not match it either (while a non-numeric bound keeps word comparison).
             bool orderedCondition =
                 filter.Condition == CadFilterCondition.Greater
                 || filter.Condition == CadFilterCondition.GreaterOrEqual
@@ -909,7 +913,21 @@ namespace OpenCAD2D
                 || filter.Condition == CadFilterCondition.Between
                 || filter.Condition == CadFilterCondition.Outside;
 
-            if (orderedCondition && (!hasValue || (rightNumeric != leftNumeric)))
+            if (orderedCondition && !hasValue)
+            {
+                return false;
+            }
+
+            if (
+                (
+                    filter.Condition == CadFilterCondition.Greater
+                    || filter.Condition == CadFilterCondition.GreaterOrEqual
+                    || filter.Condition == CadFilterCondition.Less
+                    || filter.Condition == CadFilterCondition.LessOrEqual
+                )
+                && rightNumeric
+                && !leftNumeric
+            )
             {
                 return false;
             }
@@ -943,15 +961,15 @@ namespace OpenCAD2D
                 case CadFilterCondition.Outside:
                     bool secondNumeric = TryFiniteDouble(filter.Second, out double second);
 
-                    if (numbers && secondNumeric)
+                    if (rightNumeric && secondNumeric)
                     {
+                        if (!leftNumeric)
+                        {
+                            return false;
+                        }
+
                         bool within = left >= Math.Min(right, second) && left <= Math.Max(right, second);
                         return filter.Condition == CadFilterCondition.Between ? within : !within;
-                    }
-
-                    if (leftNumeric || rightNumeric || secondNumeric)
-                    {
-                        return false;
                     }
 
                     bool ascending =

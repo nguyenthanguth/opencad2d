@@ -232,7 +232,21 @@ namespace OpenCAD2D
         {
             string text = code.Length >= head.Length ? code.Substring(head.Length) : string.Empty;
             int at = text.IndexOf(" \\f \"", StringComparison.Ordinal);
-            return at < 0 ? text : text.Substring(0, at);
+
+            if (at < 0)
+            {
+                return text;
+            }
+
+            int end = text.IndexOf('"', at + 5);
+
+            if (end < 0 || end + 1 >= text.Length)
+            {
+                return text.Substring(0, at);
+            }
+
+            // AutoCAD strips only the \f "..." token in place, leaving any trailing text after the space before \f.
+            return text.Substring(0, at + 1) + text.Substring(end + 1);
         }
 
         private static string Hex(string number) =>

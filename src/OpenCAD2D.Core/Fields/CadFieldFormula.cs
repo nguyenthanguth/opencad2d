@@ -139,7 +139,7 @@ namespace OpenCAD2D
                     // A quotient that is not whole is a real, 7/2 as 3.5; one that is whole stays whole, 8/2 as 4.
                     double quotient = total / divisor;
 
-                    if (Math.Abs(quotient - Math.Round(quotient)) >= 1E-9)
+                    if (Math.Abs(quotient - Math.Round(quotient)) > 1E-9)
                     {
                         _real = true;
                     }
@@ -261,7 +261,7 @@ namespace OpenCAD2D
                             return 0.0;
                         }
 
-                        if (Math.Abs(cellValue.Value - Math.Round(cellValue.Value)) >= 1E-9)
+                        if (Math.Abs(cellValue.Value - Math.Round(cellValue.Value)) > 1E-9)
                         {
                             _real = true;
                         }
@@ -413,7 +413,7 @@ namespace OpenCAD2D
 
                         if (number.HasValue)
                         {
-                            if (name != "count" && Math.Abs(number.Value - Math.Round(number.Value)) >= 1E-9)
+                            if (name != "count" && Math.Abs(number.Value - Math.Round(number.Value)) > 1E-9)
                             {
                                 _real = true;
                             }
@@ -447,7 +447,7 @@ namespace OpenCAD2D
 
                     double mean = sum / count;
 
-                    if (Math.Abs(mean - Math.Round(mean)) >= 1E-9)
+                    if (Math.Abs(mean - Math.Round(mean)) > 1E-9)
                     {
                         _real = true;
                     }
