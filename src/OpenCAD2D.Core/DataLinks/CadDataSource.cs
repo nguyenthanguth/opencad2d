@@ -45,9 +45,12 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(file));
             }
 
-            return file
-                + (string.IsNullOrEmpty(sheet) ? string.Empty : "!" + sheet)
-                + (string.IsNullOrEmpty(range) ? string.Empty : "!" + range);
+            if (!string.IsNullOrEmpty(range))
+            {
+                return file + "!" + (sheet ?? string.Empty) + "!" + range;
+            }
+
+            return file + (string.IsNullOrEmpty(sheet) ? string.Empty : "!" + sheet);
         }
 
         /// <summary>Takes a connection string apart: the file and what follows its extension.</summary>
@@ -89,10 +92,22 @@ namespace OpenCAD2D
                 return false;
             }
 
-            string[] parts =
-                split < connection.Length ? connection.Substring(split + 1).Split(new[] { '!' }, 2) : new string[0];
-            sheet = parts.Length > 0 ? parts[0].Trim() : string.Empty;
-            range = parts.Length > 1 ? parts[1].Trim() : string.Empty;
+            if (split < connection.Length)
+            {
+                string rest = connection.Substring(split + 1);
+                int bang = rest.LastIndexOf('!');
+
+                if (bang >= 0 && bang < rest.Length - 1)
+                {
+                    sheet = rest.Substring(0, bang).Trim();
+                    range = rest.Substring(bang + 1).Trim();
+                }
+                else
+                {
+                    sheet = rest.Trim();
+                }
+            }
+
             return true;
         }
 
@@ -139,7 +154,7 @@ namespace OpenCAD2D
                 return string.Empty;
             }
 
-            return range.Length > 0 ? "Range: " + sheet + "!" + range
+            return range.Length > 0 ? "Range: " + (sheet.Length == 0 ? range : sheet + "!" + range)
                 : sheet.Length == 0 ? string.Empty
                 : "Entire sheet: " + sheet;
         }
@@ -169,9 +184,12 @@ namespace OpenCAD2D
 
                 if (range.Length > 0)
                 {
-                    string name = book.SheetNames.FirstOrDefault(n =>
-                        string.Equals(n, sheet, StringComparison.OrdinalIgnoreCase)
-                    );
+                    string name =
+                        sheet.Length == 0
+                            ? book.SheetNames[0]
+                            : book.SheetNames.FirstOrDefault(n =>
+                                string.Equals(n, sheet, StringComparison.OrdinalIgnoreCase)
+                            );
 
                     if (name == null)
                     {
@@ -197,11 +215,11 @@ namespace OpenCAD2D
                     return book.ReadSheet(book.SheetNames[0]);
                 }
 
-                if (book.NamedRanges.TryGetValue(sheet, out string reference))
+                if (
+                    book.NamedRanges.TryGetValue(sheet, out string reference)
+                    && CadWorkbook.TryParseDefinedRange(reference, out string owner, out string cells)
+                )
                 {
-                    int bang = reference.LastIndexOf('!');
-                    string owner = reference.Substring(0, bang).Trim('\'');
-                    string cells = reference.Substring(bang + 1);
                     return book.ReadSheet(owner).Cut(RangeOf(cells));
                 }
 
@@ -212,11 +230,16 @@ namespace OpenCAD2D
                 throw new CadDataSourceException("The file selected is not a valid Excel file.", exception);
             }
             catch (ArgumentException exception)
+                when (exception.ParamName == "name" || exception.ParamName == "sheetName")
             {
                 throw new CadDataSourceException(
                     "Excel Sheet Not Found: the linked Excel sheet cannot be found.",
                     exception
                 );
+            }
+            catch (ArgumentException exception)
+            {
+                throw new CadDataSourceException("The Excel file could not be read: " + exception.Message, exception);
             }
             catch (IOException exception)
             {
@@ -294,14 +317,22 @@ namespace OpenCAD2D
                     CadSheetRange cut = RangeOf(range);
                     top = cut.TopRow;
                     left = cut.LeftColumn;
+
+                    if (target.Length == 0)
+                    {
+                        target = book.SheetNames[0];
+                    }
                 }
                 else if (!book.SheetNames.Any(n => string.Equals(n, sheet, StringComparison.OrdinalIgnoreCase)))
                 {
-                    if (sheet.Length > 0 && book.NamedRanges.TryGetValue(sheet, out string reference))
+                    if (
+                        sheet.Length > 0
+                        && book.NamedRanges.TryGetValue(sheet, out string reference)
+                        && CadWorkbook.TryParseDefinedRange(reference, out string owner, out string cells)
+                    )
                     {
-                        int bang = reference.LastIndexOf('!');
-                        target = reference.Substring(0, bang).Trim('\'');
-                        CadSheetRange cut = RangeOf(reference.Substring(bang + 1));
+                        target = owner;
+                        CadSheetRange cut = RangeOf(cells);
                         top = cut.TopRow;
                         left = cut.LeftColumn;
                     }
@@ -322,11 +353,16 @@ namespace OpenCAD2D
                 throw new CadDataSourceException("The file selected is not a valid Excel file.", exception);
             }
             catch (ArgumentException exception)
+                when (exception.ParamName == "name" || exception.ParamName == "sheetName")
             {
                 throw new CadDataSourceException(
                     "Excel Sheet Not Found: the linked Excel sheet cannot be found.",
                     exception
                 );
+            }
+            catch (ArgumentException exception)
+            {
+                throw new CadDataSourceException("The workbook could not be written: " + exception.Message, exception);
             }
             catch (IOException exception)
             {

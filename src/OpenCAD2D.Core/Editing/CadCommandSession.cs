@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -136,6 +137,7 @@ namespace OpenCAD2D
         private int _cycleAt;
         private bool _grouped;
         private List<string> _script;
+        private bool _feedingTypedLine;
 
         // MULTIPLE: the command it repeats until Esc, and whether the run of it now going has asked anything (a command that
         // ends without one is not started again).
@@ -208,14 +210,29 @@ namespace OpenCAD2D
         /// </summary>
         internal Func<CadSpace, CadView> ViewOfSpace { get; set; }
 
-        private CadView _consoleView;
+        private readonly ConditionalWeakTable<CadSpace, CadView> _consoleViews =
+            new ConditionalWeakTable<CadSpace, CadView>();
+
+        /// <summary>Gets or initializes the headless console view of <paramref name="space"/> without applying any pending view.</summary>
+        internal CadView ConsoleViewOf(CadSpace space)
+        {
+            if (!_consoleViews.TryGetValue(space, out CadView view))
+            {
+                view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                CadZoom.FitInitialView(Document, space, view, headless: true);
+                _consoleViews.Add(space, view);
+            }
+
+            return view;
+        }
 
         /// <summary>
-        /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else a
-        /// view of this session's own, 942 by 534 pixels starting from the drawing's saved <c>*Active</c> VPORT centre and
-        /// height (falling back to 10 units of height about the origin when the drawing has none), as AutoCAD 2021's console
-        /// starts a drawing. <see cref="View"/> stays null, and what a drawing with no view does by that (a size in pixels it
-        /// has none of) is as it was.
+        /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else
+        /// one 942 by 534 pixel view per space of this session's own initialized through <see cref="CadZoom.FitInitialView"/>
+        /// (model space from the saved <c>*Active</c> VPORT or 10 units high about the origin; each layout from its saved
+        /// paper-space viewport 1 or its <see cref="CadSpace.PaperBounds"/>; Block Editor spaces from their extents) with any
+        /// cross-space <see cref="CadSpace.PendingView"/> applied via <see cref="CadZoom.ApplyPendingView"/>. <see cref="View"/>
+        /// stays null, and what a drawing with no view does by that (a size in pixels it has none of) is as it was.
         /// </summary>
         internal CadView CommandView
         {
@@ -226,31 +243,10 @@ namespace OpenCAD2D
                     return View;
                 }
 
-                if (_consoleView == null)
-                {
-                    _consoleView = new CadView(942.0, 534.0);
-                    CadTiledViewport saved = Document?.TiledViewports.Current;
-
-                    if (
-                        saved != null
-                        && saved.Height > 0.0
-                        && !double.IsInfinity(saved.Height)
-                        && !double.IsNaN(saved.Height)
-                        && !double.IsInfinity(saved.Center.X)
-                        && !double.IsNaN(saved.Center.X)
-                        && !double.IsInfinity(saved.Center.Y)
-                        && !double.IsNaN(saved.Center.Y)
-                    )
-                    {
-                        _consoleView.ZoomToHeight(saved.Center.X, saved.Center.Y, saved.Height);
-                    }
-                    else
-                    {
-                        _consoleView.ZoomToHeight(0.0, 0.0, 10.0);
-                    }
-                }
-
-                return _consoleView;
+                CadSpace space = Document.CurrentSpace ?? Document.ModelSpace;
+                CadView view = ConsoleViewOf(space);
+                CadZoom.ApplyPendingView(Document, space, view);
+                return view;
             }
         }
 
@@ -953,9 +949,17 @@ namespace OpenCAD2D
                 return asked;
             }
 
-            // AutoLISP: a line that starts with ( or !, or goes on one that waited for its closing parenthesis, but at a prompt for text.
-            // An argument of command is text to the prompt, never AutoLISP.
-            if (!_refeeding && !_lispFeeding && IsLispInput(text) && Prompt?.Kind != CadPromptKind.String)
+            // AutoLISP: a line that starts with ( or !, or goes on one that waited for its closing parenthesis, except at a
+            // prompt for text or at a typed name prompt that keeps spaces (matching AutoCAD 2021 where typed -INSERT takes
+            // "(strcat \"A\" \"B\")" and "!blk" literally while .scr scripts still evaluate them). An argument of command is
+            // text to the prompt, never AutoLISP.
+            if (
+                !_refeeding
+                && !_lispFeeding
+                && IsLispInput(text)
+                && Prompt?.Kind != CadPromptKind.String
+                && !(_feedingTypedLine && Prompt != null && Prompt.KeepsSpacesWhenTyped)
+            )
             {
                 return FeedLisp(text);
             }
@@ -1002,7 +1006,11 @@ namespace OpenCAD2D
             switch (Prompt.Kind)
             {
                 case CadPromptKind.String:
-                    return Answer(new CadInput(CadInputKind.Text, default, 0.0, typed, null), echo, null);
+                {
+                    string candidate = ReferenceEquals(Prompt, _lispAskPrompt) ? typed : typed.Trim();
+                    string value = UnquoteToken(candidate, typed);
+                    return Answer(new CadInput(CadInputKind.Text, default, 0.0, value, null), echo, null);
+                }
                 case CadPromptKind.Integer:
                     if (int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int whole))
                     {
@@ -1013,7 +1021,8 @@ namespace OpenCAD2D
                 case CadPromptKind.Keyword:
                     if (Prompt.AcceptsText)
                     {
-                        return Answer(new CadInput(CadInputKind.Text, default, 0.0, typed, null), echo, null);
+                        string value = Prompt.KeepsSpacesWhenTyped ? UnquoteToken(typed, typed) : typed;
+                        return Answer(new CadInput(CadInputKind.Text, default, 0.0, value, null), echo, null);
                     }
 
                     return Invalid(Prompt.Refusal ?? "Invalid option keyword.", echo);
@@ -1700,7 +1709,9 @@ namespace OpenCAD2D
         {
             var handles = new List<string>(_gathered);
             var pickOrder = new List<string>(_pickOrder);
-            List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p => !_whole.Contains(p.Key));
+            List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p =>
+                _gathered.Contains(p.Key) && !_whole.Contains(p.Key)
+            );
             List<Tuple<string, DisplayBox, bool>> windows = _windows.FindAll(w =>
                 _gathered.Contains(w.Item1) && !_unwindowed.Contains(w.Item1)
             );
@@ -1728,10 +1739,29 @@ namespace OpenCAD2D
         /// </summary>
         private bool Gather(List<string> handles, bool remove)
         {
-            // An interactive ssget with a filter counts only the objects that match it.
+            // An interactive ssget with a filter counts only the objects that match it; a command selection prompt with
+            // FiltersSelection (such as DIMBREAK Multiple's "Select dimensions:") likewise drops unlocked non-matching
+            // objects before "N found", keeping locked-layer objects for AfterFound ("1 was on a locked layer.") as
+            // AutoCAD 2021 does.
             if (!remove && _lispAsk?.Accepts != null)
             {
                 handles = handles.FindAll(h => _lispAsk.Accepts(h));
+            }
+            else if (!remove && Prompt != null && Prompt.FiltersSelection && Prompt.EntityFilter != null)
+            {
+                Func<string, bool> held = Prompt.AfterFound != null ? Document.RefEditLockTest() : null;
+                handles = handles.FindAll(h =>
+                {
+                    DxfEntity entity = Document.FindEntity(h);
+                    return entity != null
+                        && (
+                            Prompt.EntityFilter(entity)
+                            || (
+                                Prompt.AfterFound != null
+                                && CadCommandContext.IsOnLockedLayer(Document, entity, h, held)
+                            )
+                        );
+                });
             }
 
             // With :L the objects on a locked layer are found, and said to be, but not taken: AutoCAD 2021 (console, l2p pb).
@@ -2357,61 +2387,104 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Types a line on the command line as a program's text, one word after another, where a prompt that takes text
-        /// (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -MTEXT, an attribute value, a <c>getstring</c> with spaces) takes the rest
-        /// of the line whole, with its blanks, as a script does (<see cref="RunScript"/>). The blanks between the words of other
-        /// prompts, before the first word and after the last are passed over, not Enter, and a word the session refuses does
-        /// not stop the words after it. A line of nothing but blanks is for <see cref="Enter"/>, which the caller sends.
+        /// Types a line on the command line (used by the app's command line, Remote and MCP), one word after another: at a
+        /// prompt that takes spaces (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -TEXT, -MTEXT, an attribute value, a
+        /// <c>getstring</c> with spaces), at <c>grread</c>, or at a name prompt that keeps spaces when typed
+        /// (<see cref="CadPrompt.KeepsSpacesWhenTyped"/>: non-raw String prompts such as <c>-LAYER</c>, <c>-RENAME</c>,
+        /// <c>SETVAR</c>, <c>-VIEW</c>, <c>LAYOUT</c>, and the block-name prompts of <c>-INSERT</c>, <c>-BLOCK</c>,
+        /// <c>-BEDIT</c>, <c>MINSERT</c> and <c>LEADER</c>'s Block option) the rest of the line is taken whole with its blanks,
+        /// as AutoCAD 2021 does when typed; raw prompts that end at a space (<c>getstring</c> without its first argument,
+        /// <c>getint</c>/<c>getreal</c>) split at spaces. A blank or whitespace-only line runs <see cref="Enter"/>; blanks
+        /// between the words of other prompts, before the first word and after the last are passed over, not Enter, and a word
+        /// the session refuses does not stop the words after it.
         /// </summary>
         /// <param name="line">One line, without its end of line.</param>
         /// <returns>Whether every word was taken.</returns>
-        internal bool FeedLine(string line) => FeedScriptLine(line, true);
+        internal bool FeedLine(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                Enter();
+                return true;
+            }
+
+            return FeedScriptLine(line, true);
+        }
 
         private bool FeedScriptLine(string line, bool asTyped)
         {
-            int at = 0;
-            bool taken = true;
+            bool wasTyped = _feedingTypedLine;
+            _feedingTypedLine = asTyped;
 
-            while (true)
+            try
             {
-                string rest = line.Substring(at);
-                int length = ScriptWordLength(rest);
+                int at = 0;
+                bool taken = true;
 
-                // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
-                if (!(asTyped && length == 0) && !FeedTyped(rest.Substring(0, length)))
+                while (true)
                 {
-                    if (!asTyped)
+                    string rest = line.Substring(at);
+                    int length = ScriptWordLength(rest, asTyped);
+
+                    // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
+                    if (!(asTyped && length == 0) && !FeedTyped(rest.Substring(0, length)))
                     {
-                        return false;
+                        if (!asTyped)
+                        {
+                            return false;
+                        }
+
+                        taken = false;
                     }
 
-                    taken = false;
-                }
+                    at += length;
 
-                at += length;
+                    if (at >= line.Length || _scriptNext != null)
+                    {
+                        return taken;
+                    }
 
-                if (at >= line.Length || _scriptNext != null)
-                {
-                    return taken;
+                    // The space or tab that ended the word is its Enter; a form of AutoLISP may be followed by a word with none.
+                    if (line[at] == ' ' || line[at] == '\t')
+                    {
+                        at++;
+                    }
                 }
-
-                // The space or tab that ended the word is its Enter; a form of AutoLISP may be followed by a word with none.
-                if (line[at] == ' ' || line[at] == '\t')
-                {
-                    at++;
-                }
+            }
+            finally
+            {
+                _feedingTypedLine = wasTyped;
             }
         }
 
-        /// <summary>The length of the word at the start of the rest of a script line: all of it for a prompt that takes text, a form of AutoLISP to its closing parenthesis (or the whole rest where it stays open), else up to the next space or tab.</summary>
-        private int ScriptWordLength(string rest)
+        /// <summary>True when <paramref name="text"/> is one double-quoted token (<c>"..."</c> with no inner quote).</summary>
+        internal static bool IsQuotedToken(string text) =>
+            text.Length >= 2
+            && text[0] == '"'
+            && text[text.Length - 1] == '"'
+            && text.IndexOf('"', 1) == text.Length - 1;
+
+        /// <summary>Strips one layer of surrounding double quotes from a single quoted token at a non-<see cref="CadPrompt.TakesSpaces"/> prompt.</summary>
+        private string UnquoteToken(string candidate, string original) =>
+            !Prompt.TakesSpaces && IsQuotedToken(candidate) ? candidate.Substring(1, candidate.Length - 2) : original;
+
+        /// <summary>The length of the word at the start of the rest of a script or typed line: all of it for a prompt that takes spaces, for <c>grread</c>, or (when typed) for a prompt with <see cref="CadPrompt.KeepsSpacesWhenTyped"/>; a parenthesized form to its closing parenthesis (or the whole rest where it stays open); a double-quoted token with its spaces; else up to the next space or tab.</summary>
+        private int ScriptWordLength(string rest, bool asTyped)
         {
-            if (_lispText == null && Prompt != null && Prompt.TakesSpaces)
+            if (
+                _lispText == null
+                && Prompt != null
+                && (Prompt.TakesSpaces || IsGrRead || (asTyped && Prompt.KeepsSpacesWhenTyped))
+            )
             {
                 return rest.Length;
             }
 
-            if (_lispText != null || (rest.StartsWith("(", StringComparison.Ordinal) && IsLispInput(rest)))
+            if (
+                _lispText != null
+                || (rest.StartsWith("(", StringComparison.Ordinal) && (IsLispInput(rest) || _lispAsk != null))
+                || (rest.StartsWith("!(", StringComparison.Ordinal) && IsLispInput(rest))
+            )
             {
                 string open = _lispText == null ? string.Empty : _lispText + "\n";
 
@@ -2428,6 +2501,17 @@ namespace OpenCAD2D
                 }
 
                 return rest.Length;
+            }
+
+            if (rest.StartsWith("\"", StringComparison.Ordinal))
+            {
+                int close = rest.IndexOf('"', 1);
+
+                if (close > 0)
+                {
+                    int after = rest.IndexOfAny(new[] { ' ', '\t' }, close + 1);
+                    return after < 0 ? rest.Length : after;
+                }
             }
 
             int end = rest.IndexOfAny(new[] { ' ', '\t' });

@@ -206,6 +206,11 @@ namespace OpenCAD2D
         /// <summary>The block that holds the source objects of an array: the block its item INSERTs name.</summary>
         internal static DxfBlockTableRecord SourceBlock(DxfBlockReference insert)
         {
+            if (insert?.BlockTableRecord == null)
+            {
+                return null;
+            }
+
             foreach (DxfEntity entity in insert.BlockTableRecord)
             {
                 if (entity is DxfBlockReference one && !one.IsErased)
@@ -527,6 +532,12 @@ namespace OpenCAD2D
             DxfDatabase database = document.Database;
             DxfBlockTableRecord block = insert.BlockTableRecord;
             DxfBlockTableRecord source = SourceBlock(insert);
+
+            if (block == null || source == null)
+            {
+                return null;
+            }
+
             CadSpace space = document.FindSpace(insert.Handle) ?? document.ModelSpace;
             double turn = array.SourceTurn() - turnBefore;
 
@@ -698,7 +709,7 @@ namespace OpenCAD2D
                         insert.BlockTransform = StoredTransform(record);
                     }
 
-                    CadAssocArray array = ReadArray(document, record, out _);
+                    CadAssocArray array = ReadArray(document, record, out List<CadArrayItem> oldItems);
 
                     if (array != null)
                     {
@@ -710,6 +721,13 @@ namespace OpenCAD2D
                         }
 
                         double turn = array.SourceTurn();
+
+                        if (!array.Align && array.Tangent == CadPathTangent.Path && oldItems.Count > 0)
+                        {
+                            GeoTransform3 m = oldItems[0].Matrix;
+                            turn = -Math.Atan2(m[1, 0], m[0, 0]);
+                        }
+
                         Rebuild(document, record, array, insert, turn);
                         followed.Add(new CadEditRecord(CadEditRecordKind.Reshaped, insert.Handle) { Space = space });
                     }

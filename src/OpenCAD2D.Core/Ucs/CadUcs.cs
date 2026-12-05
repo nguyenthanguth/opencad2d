@@ -58,17 +58,12 @@ namespace OpenCAD2D
             ZAxis = z / zLength;
             YAxis = ZAxis.CrossProduct(XAxis);
             Name = string.IsNullOrEmpty(name) ? null : name;
+            Tolerance tolerance = Tolerance.Default;
             IsWorld =
-                origin.X == 0.0
-                && origin.Y == 0.0
-                && origin.Z == 0.0
-                && XAxis.X == 1.0
-                && XAxis.Y == 0.0
-                && XAxis.Z == 0.0
-                && YAxis.X == 0.0
-                && YAxis.Y == 1.0
-                && YAxis.Z == 0.0;
-            IsPlanar = ZAxis.Z >= 1.0 - Tolerance.Default.EqualVector;
+                origin.IsEqualTo(GeoPoint3.Origin, tolerance)
+                && XAxis.IsEqualTo(GeoVector3.XAxis, tolerance)
+                && YAxis.IsEqualTo(GeoVector3.YAxis, tolerance);
+            IsPlanar = ZAxis.Z >= 1.0 - tolerance.EqualVector;
             Angle = Math.Atan2(XAxis.Y, XAxis.X);
             _cos = IsWorld ? 1.0 : Math.Cos(Angle);
             _sin = IsWorld ? 0.0 : Math.Sin(Angle);

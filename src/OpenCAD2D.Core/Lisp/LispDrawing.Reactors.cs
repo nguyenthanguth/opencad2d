@@ -101,14 +101,16 @@ namespace OpenCAD2D.Lisp
             lisp.Define("VLR-OWNER-ADD", 2, 2, a =>
             {
                 LispReactor reactor = ObjectReactorOf(a[0]);
-                reactor.AddOwner(OwnerOf(a[1]));
-                return reactor;
+                LispVlaObject owner = OwnerOf(a[1]);
+                reactor.AddOwner(owner);
+                return owner;
             });
             lisp.Define("VLR-OWNER-REMOVE", 2, 2, a =>
             {
                 LispReactor reactor = ObjectReactorOf(a[0]);
-                reactor.RemoveOwner(OwnerOf(a[1]));
-                return reactor;
+                LispVlaObject owner = OwnerOf(a[1]);
+                reactor.RemoveOwner(owner);
+                return owner;
             });
 
             // Persistence is a mark kept for the session: nothing is written to the drawing and nothing is read back (D1464).
@@ -124,6 +126,12 @@ namespace OpenCAD2D.Lisp
             lisp.Define("VLR-PERS-RELEASE", 1, 1, a =>
             {
                 LispReactor reactor = ReactorOf(a[0]);
+
+                if (!reactor.Persistent)
+                {
+                    return null;
+                }
+
                 reactor.Persistent = false;
                 return reactor;
             });
@@ -260,10 +268,12 @@ namespace OpenCAD2D.Lisp
             });
         }
 
-        /// <summary>The symbol of a reaction name a kind accepts, given as its keyword; <c>invalid reaction name: ...</c> for any other.</summary>
+        /// <summary>The symbol of a reaction name a kind accepts, given as its single-colon keyword; <c>invalid reaction name: ...</c> for any other.</summary>
         private static LispSymbol ReactionName(LispReactorKind kind, object name) =>
             name is LispSymbol symbol
-            && symbol.Name.StartsWith(":", System.StringComparison.Ordinal)
+            && symbol.Name.Length > 1
+            && symbol.Name[0] == ':'
+            && symbol.Name[1] != ':'
             && LispReactions.Accepts(kind, symbol.Name)
                 ? symbol
                 : throw new LispException("invalid reaction name: " + LispInterpreter.Print(name, true));
@@ -291,12 +301,7 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object ReactionSet(LispInterpreter lisp, LispReactor reactor, object name, object callback)
         {
-            LispSymbol reaction =
-                name is LispSymbol symbol
-                && symbol.Name.StartsWith(":", System.StringComparison.Ordinal)
-                && LispReactions.Accepts(reactor.Kind, symbol.Name)
-                    ? symbol
-                    : throw new LispException("invalid reaction name: " + LispInterpreter.Print(name, true));
+            LispSymbol reaction = ReactionName(reactor.Kind, name);
 
             if (!(callback is LispSymbol function) && !(callback is string))
             {

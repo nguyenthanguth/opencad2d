@@ -538,7 +538,7 @@ namespace OpenCAD2D
             get => _polarAddedAngles;
             set =>
                 _polarAddedAngles = CadUnits.TryAngles(value, 0, out _)
-                    ? value
+                    ? (value ?? string.Empty)
                     : throw new ArgumentException(
                         "The additional polar angles are up to ten angles parted by semicolons: " + value + ".",
                         nameof(value)
@@ -1279,7 +1279,7 @@ namespace OpenCAD2D
 
             try
             {
-                if (!Path.IsPathRooted(folder))
+                if (!CadSettingsFile.IsFullyQualifiedPath(folder))
                 {
                     return null;
                 }
@@ -1594,7 +1594,11 @@ namespace OpenCAD2D
 
             LastSaveSkipped = false;
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
-            Directory.CreateDirectory(folder);
+
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
             CadSettingsFile.WithLock(path, () =>
             {
                 string json = ToJson();
@@ -1630,7 +1634,11 @@ namespace OpenCAD2D
 
             LastSaveSkipped = false;
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
-            Directory.CreateDirectory(folder);
+
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
             CadSettingsFile.WithLock(path, () =>
             {
                 string currentJson = ToJson();
@@ -1723,7 +1731,7 @@ namespace OpenCAD2D
                     long baseCount = baseVal is long b ? b : 0L;
                     long delta = curCount - baseCount;
                     long diskCount = disk.Get(key) is long existing ? existing : 0L;
-                    long merged = Math.Max(0L, diskCount + delta);
+                    long merged = Math.Min(int.MaxValue, Math.Max(0L, diskCount + delta));
 
                     if (merged > 0L)
                     {
@@ -2341,10 +2349,15 @@ namespace OpenCAD2D
 
                 foreach (string name in names.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                 {
+                    string trimmed = name.Trim();
                     modes |=
-                        Enum.TryParse(name.Trim(), true, out CadSnapModes mode) && mode != CadSnapModes.All
+                        trimmed.Length > 0
+                        && char.IsLetter(trimmed[0])
+                        && Enum.TryParse(trimmed, true, out CadSnapModes mode)
+                        && Enum.IsDefined(typeof(CadSnapModes), mode)
+                        && mode != CadSnapModes.All
                             ? mode
-                            : throw new ArgumentException("No snap is called " + name.Trim() + ".");
+                            : throw new ArgumentException("No snap is called " + trimmed + ".");
                 }
 
                 return modes;

@@ -1477,29 +1477,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                if (line.Trim().Length == 0)
-                {
-                    session.Enter();
-                }
-                else
-                {
-                    // A line of AutoLISP goes in whole: its spaces are its own, and no word of it is an object snap.
-                    if (
-                        session.Prompt?.Kind == CadPromptKind.String
-                        || session.Prompt?.TakesSpaces == true
-                        || session.IsLispInput(line)
-                    )
-                    {
-                        session.Feed(line);
-                    }
-                    else
-                    {
-                        foreach (string word in line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-                        {
-                            session.FeedTyped(word);
-                        }
-                    }
-                }
+                session.FeedLine(line);
             }
             finally
             {
@@ -2356,6 +2334,7 @@ namespace OpenCAD2D.Wpf
 
             ViewState state = _current.ViewOf(Space, _canvasWidth, _canvasHeight);
             state.SavedTile = null;
+            state.InitialLayoutFit = false;
             state.View.ZoomTo(CadPicking.Extents(_current.Document, Space));
             state.FitPending = true;
             Revision++;
@@ -4151,6 +4130,9 @@ namespace OpenCAD2D.Wpf
 
             /// <summary>The tile of model space a drawing was saved with, whose view the view is fitted to while it is still fitted: set for a drawing that opens tiled, null once the view is zoomed to its extents.</summary>
             public CadTiledViewport SavedTile { get; set; }
+
+            /// <summary>Whether a paper-space layout view is still fitted by <see cref="CadZoom.FitLayoutInitialView"/> rather than explicit extents (cleared by <see cref="MainViewModel.ZoomExtents"/>).</summary>
+            public bool InitialLayoutFit { get; set; }
         }
 
         /// <summary>A file of the list: open, with a document, its command line and the view of each space shown, or only found in a folder.</summary>
@@ -4235,38 +4217,30 @@ namespace OpenCAD2D.Wpf
                 if (!Views.TryGetValue(space, out ViewState state))
                 {
                     var view = new CadView(width, height);
-                    view.ZoomTo(CadPicking.Extents(Document, space));
-                    state = new ViewState(view);
+                    CadTiledViewport tile = CadZoom.FitInitialView(Document, space, view, headless: false);
+                    state = new ViewState(view) { SavedTile = tile, InitialLayoutFit = !space.IsModel };
                     Views[space] = state;
-
-                    // A drawing saved with tiles of model space opens at the view of its current tile, as AutoCAD shows them.
-                    if (space == Document.ModelSpace && Document.BlockEditor == null)
-                    {
-                        CadTiledViewports tiles = Document.TiledViewports;
-
-                        if (tiles.IsTiled && tiles.Current.Height > 0.0)
-                        {
-                            state.SavedTile = tiles.Current;
-                            Fit(space, state);
-                        }
-                    }
                 }
 
                 return state;
             }
 
-            /// <summary>Fits a view that is still fitted: to the view of the tile the drawing was saved with, else to the extents of its space.</summary>
+            /// <summary>Fits a view that is still fitted: to the view of the tile the drawing was saved with, to a layout's initial view, or to the extents of its space.</summary>
             public void Fit(CadSpace space, ViewState state)
             {
                 CadTiledViewport tile = state.SavedTile;
 
-                if (tile != null && tile.Height > 0.0)
+                if (CadZoom.HasValidTile(tile))
                 {
                     state.View.ZoomToHeight(tile.Center.X, tile.Center.Y, tile.Height);
                 }
+                else if (!space.IsModel && state.InitialLayoutFit)
+                {
+                    CadZoom.FitLayoutInitialView(space, state.View);
+                }
                 else
                 {
-                    state.View.ZoomTo(CadPicking.Extents(Document, space));
+                    state.View.ZoomTo(CadZoom.Extents(Document, space));
                 }
             }
 

@@ -406,6 +406,7 @@ namespace OpenCAD2D
             private const string Short = "Use ";
             private const string GetVarForm = "GETVAR(AutoCAD_system_variable)";
             private const string RotForm = "ROT(p,origin,angle) or ROT(p,p1ax,p2ax,angle)";
+            private const int MaxDepth = 128;
 
             private readonly string _text;
             private readonly IReadOnlyList<CadCalcValue> _answers;
@@ -413,6 +414,15 @@ namespace OpenCAD2D
             private readonly CadCommandSession _session;
             private int _at;
             private int _next;
+            private int _depth;
+
+            private void Enter()
+            {
+                if (++_depth > MaxDepth)
+                {
+                    throw new CadCalcException("Expression is too complex");
+                }
+            }
 
             public Parser(
                 string text,
@@ -457,24 +467,33 @@ namespace OpenCAD2D
 
             public CadCalcValue Expression()
             {
-                CadCalcValue value = Term();
+                Enter();
 
-                while (true)
+                try
                 {
-                    if (Take('+'))
+                    CadCalcValue value = Term();
+
+                    while (true)
                     {
-                        CadCalcValue right = Term();
-                        value = IsListing ? value : Add(value, right, 1.0);
+                        if (Take('+'))
+                        {
+                            CadCalcValue right = Term();
+                            value = IsListing ? value : Add(value, right, 1.0);
+                        }
+                        else if (Take('-'))
+                        {
+                            CadCalcValue right = Term();
+                            value = IsListing ? value : Add(value, right, -1.0);
+                        }
+                        else
+                        {
+                            return value;
+                        }
                     }
-                    else if (Take('-'))
-                    {
-                        CadCalcValue right = Term();
-                        value = IsListing ? value : Add(value, right, -1.0);
-                    }
-                    else
-                    {
-                        return value;
-                    }
+                }
+                finally
+                {
+                    _depth--;
                 }
             }
 
@@ -533,20 +552,29 @@ namespace OpenCAD2D
 
             private CadCalcValue Unary()
             {
-                if (Take('-'))
-                {
-                    CadCalcValue value = Unary();
-                    return value.IsVector ? CadCalcValue.Vector(-value.X, -value.Y, -value.Z)
-                        : value.IsInteger ? CadCalcValue.Integer(-(long)value.X)
-                        : CadCalcValue.Real(-value.X);
-                }
+                Enter();
 
-                if (Take('+'))
+                try
                 {
-                    return Unary();
-                }
+                    if (Take('-'))
+                    {
+                        CadCalcValue value = Unary();
+                        return value.IsVector ? CadCalcValue.Vector(-value.X, -value.Y, -value.Z)
+                            : value.IsInteger ? Whole(-value.X)
+                            : CadCalcValue.Real(-value.X);
+                    }
 
-                return Primary();
+                    if (Take('+'))
+                    {
+                        return Unary();
+                    }
+
+                    return Primary();
+                }
+                finally
+                {
+                    _depth--;
+                }
             }
 
             private CadCalcValue Primary()
@@ -1051,7 +1079,10 @@ namespace OpenCAD2D
                     _at++;
                 }
 
-                return _text.Substring(start, _at - start).Trim().Trim('"');
+                string raw = _text.Substring(start, _at - start).Trim();
+                return raw.Length >= 2 && raw[0] == '"' && raw[raw.Length - 1] == '"'
+                    ? raw.Substring(1, raw.Length - 2)
+                    : raw;
             }
 
             private static CadCalcValue Call(string name, List<CadCalcValue> args)
@@ -1156,9 +1187,22 @@ namespace OpenCAD2D
             }
 
             private static CadCalcValue Between(CadCalcValue a, CadCalcValue b) =>
-                CadCalcValue.Vector(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
+                Checked3(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
 
-            private static double Length(CadCalcValue v) => Math.Sqrt(v.X * v.X + v.Y * v.Y + v.Z * v.Z);
+            private static double Length(CadCalcValue v)
+            {
+                double m = Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z)));
+
+                if (m == 0.0)
+                {
+                    return 0.0;
+                }
+
+                double sx = v.X / m;
+                double sy = v.Y / m;
+                double sz = v.Z / m;
+                return m * Math.Sqrt(sx * sx + sy * sy + sz * sz);
+            }
 
             private static CadCalcValue Unit(bool unit, CadCalcValue v)
             {
@@ -1174,14 +1218,14 @@ namespace OpenCAD2D
                     throw new CadCalcException("Division by 0");
                 }
 
-                return CadCalcValue.Vector(v.X / length, v.Y / length, v.Z / length);
+                return Checked3(v.X / length, v.Y / length, v.Z / length);
             }
 
             // The point a distance from the first point along the way to the second.
             private static CadCalcValue Along(CadCalcValue a, CadCalcValue b, double distance)
             {
                 CadCalcValue way = Unit(true, Between(a, b));
-                return CadCalcValue.Vector(a.X + way.X * distance, a.Y + way.Y * distance, a.Z + way.Z * distance);
+                return Checked3(a.X + way.X * distance, a.Y + way.Y * distance, a.Z + way.Z * distance);
             }
 
             private static CadCalcValue Cross(CadCalcValue a, CadCalcValue b) =>
@@ -1197,14 +1241,15 @@ namespace OpenCAD2D
                 {
                     Points("NOR", args, args.Count);
                     CadCalcValue v = args.Count == 1 ? args[0] : Between(args[0], args[1]);
-                    double length = Math.Sqrt(v.X * v.X + v.Y * v.Y);
+                    double m = Math.Max(Math.Abs(v.X), Math.Abs(v.Y));
+                    double length = m == 0.0 ? 0.0 : m * Math.Sqrt((v.X / m) * (v.X / m) + (v.Y / m) * (v.Y / m));
 
                     if (length < 1E-12)
                     {
                         throw new CadCalcException("The 2D vector in NOR function is zero length");
                     }
 
-                    return CadCalcValue.Vector(-v.Y / length, v.X / length, 0.0);
+                    return Checked3(-v.Y / length, v.X / length, 0.0);
                 }
 
                 Wrong(args.Count != 3, "NOR(v), NOR(p1,p2) or NOR(p1,p2,p3)");
@@ -1255,15 +1300,22 @@ namespace OpenCAD2D
                 }
 
                 CadCalcValue way = Between(args[0], args[1]);
+                double wayLength = Length(way);
+
+                if (wayLength < 1E-12)
+                {
+                    throw new CadCalcException("The two points defining line in function ILP coincide");
+                }
+
                 double along = Dot(way, normal);
 
-                if (Math.Abs(along) < 1E-12 * Length(way) * Length(normal))
+                if (Math.Abs(along) < 1E-12 * wayLength * Length(normal))
                 {
                     throw new CadCalcException("The line and the plane are parallel");
                 }
 
                 double t = Dot(Between(args[0], args[2]), normal) / along;
-                return CadCalcValue.Vector(args[0].X + t * way.X, args[0].Y + t * way.Y, args[0].Z + t * way.Z);
+                return Checked3(args[0].X + t * way.X, args[0].Y + t * way.Y, args[0].Z + t * way.Z);
             }
 
             // ang(v), ang(p1,p2): the angle of a 2D line from the X axis; ang(apex,p1,p2): the angle between two lines at an apex;
@@ -1290,9 +1342,29 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        CadCalcValue n = Unit(true, args[3]);
-                        degrees = Math.Atan2(Dot(Cross(a, b), n), cos) * 180.0 / Math.PI;
-                        degrees = degrees < 0.0 ? degrees + 360.0 : degrees;
+                        CadCalcValue cross = Cross(a, b);
+                        double crossLen = Length(cross);
+                        double theta = Math.Atan2(crossLen, cos) * 180.0 / Math.PI;
+                        CadCalcValue w = Between(args[0], args[3]);
+                        double wLen = Length(w);
+
+                        if (wLen < 1E-12)
+                        {
+                            throw new CadCalcException(
+                                "Point 'p' in ANG(apex,p1,p2,p) function lies on plane (apex,p1,p2)"
+                            );
+                        }
+
+                        double orient = Dot(cross, w);
+
+                        if (crossLen > 1E-12 * Length(a) * Length(b) && Math.Abs(orient) <= 1E-12 * crossLen * wLen)
+                        {
+                            throw new CadCalcException(
+                                "Point 'p' in ANG(apex,p1,p2,p) function lies on plane (apex,p1,p2)"
+                            );
+                        }
+
+                        degrees = orient < 0.0 ? 360.0 - theta : theta;
                     }
 
                     return CadCalcValue.Real(degrees);
@@ -1330,29 +1402,42 @@ namespace OpenCAD2D
 
             private static CadCalcValue Intersection(List<CadCalcValue> args)
             {
-                GeoPoint3 a = args[0].Point;
-                GeoPoint3 b = args[1].Point;
-                GeoPoint3 c = args[2].Point;
-                GeoPoint3 d = args[3].Point;
-                double rx = b.X - a.X;
-                double ry = b.Y - a.Y;
-                double sx = d.X - c.X;
-                double sy = d.Y - c.Y;
+                CadCalcValue a = args[0];
+                CadCalcValue b = args[1];
+                CadCalcValue c = args[2];
+                CadCalcValue d = args[3];
+                CadCalcValue r = Between(a, b);
+                CadCalcValue s = Between(c, d);
+                double rLen = Length(r);
+                double sLen = Length(s);
 
-                if ((Math.Abs(rx) < 1E-12 && Math.Abs(ry) < 1E-12) || (Math.Abs(sx) < 1E-12 && Math.Abs(sy) < 1E-12))
+                if (rLen < 1E-12 || sLen < 1E-12)
                 {
                     throw new CadCalcException("The two points defining line in function ILL coincide");
                 }
 
-                double cross = rx * sy - ry * sx;
+                CadCalcValue rUnit = Checked3(r.X / rLen, r.Y / rLen, r.Z / rLen);
+                CadCalcValue sUnit = Checked3(s.X / sLen, s.Y / sLen, s.Z / sLen);
+                CadCalcValue n = Cross(rUnit, sUnit);
+                double nLen = Length(n);
 
-                if (Math.Abs(cross) < 1E-12 * Math.Max(1.0, Math.Abs(rx * sx + ry * sy)))
+                if (nLen < 1E-12)
                 {
                     throw new CadCalcException("The two lines in function ILL do not intersect or are collinear");
                 }
 
-                double t = ((c.X - a.X) * sy - (c.Y - a.Y) * sx) / cross;
-                return CadCalcValue.Vector(a.X + t * rx, a.Y + t * ry, a.Z + t * (b.Z - a.Z));
+                CadCalcValue w = Between(a, c);
+                CadCalcValue nUnit = Checked3(n.X / nLen, n.Y / nLen, n.Z / nLen);
+                double skew = Math.Abs(Dot(w, nUnit));
+                double scale = Math.Max(1.0, Math.Max(rLen, Math.Max(sLen, Length(w))));
+
+                if (skew > 1E-9 * scale)
+                {
+                    throw new CadCalcException("The two lines in function ILL do not intersect or are collinear");
+                }
+
+                double t = Dot(Cross(w, sUnit), nUnit) / nLen;
+                return Checked3(a.X + t * rUnit.X, a.Y + t * rUnit.Y, a.Z + t * rUnit.Z);
             }
 
             private static CadCalcValue Real(string name, CadCalcValue arg)
@@ -1396,7 +1481,7 @@ namespace OpenCAD2D
                     case "EXP10":
                         return Checked(Math.Pow(10.0, x));
                     case "SQR":
-                        return arg.IsInteger ? CadCalcValue.Integer((long)(x * x)) : Checked(x * x);
+                        return arg.IsInteger ? Whole(x * x) : Checked(x * x);
                     case "SQRT":
                         if (x < 0.0)
                         {
@@ -1405,7 +1490,7 @@ namespace OpenCAD2D
 
                         return Checked(Math.Sqrt(x));
                     case "ABS":
-                        return arg.IsInteger ? CadCalcValue.Integer((long)Math.Abs(x)) : CadCalcValue.Real(Math.Abs(x));
+                        return arg.IsInteger ? Whole(Math.Abs(x)) : Checked(Math.Abs(x));
                     case "ROUND":
                     case "TRUNC":
                         double whole =
@@ -1437,7 +1522,7 @@ namespace OpenCAD2D
 
                 if (a.IsVector)
                 {
-                    return CadCalcValue.Vector(a.X + sign * b.X, a.Y + sign * b.Y, a.Z + sign * b.Z);
+                    return Checked3(a.X + sign * b.X, a.Y + sign * b.Y, a.Z + sign * b.Z);
                 }
 
                 if (a.IsInteger && b.IsInteger)
@@ -1459,7 +1544,7 @@ namespace OpenCAD2D
                 {
                     CadCalcValue v = a.IsVector ? a : b;
                     double k = a.IsVector ? b.Number : a.Number;
-                    return CadCalcValue.Vector(v.X * k, v.Y * k, v.Z * k);
+                    return Checked3(v.X * k, v.Y * k, v.Z * k);
                 }
 
                 return a.IsInteger && b.IsInteger ? Whole(a.X * b.X) : Checked(a.X * b.X);
@@ -1479,7 +1564,7 @@ namespace OpenCAD2D
 
                 if (a.IsVector)
                 {
-                    return CadCalcValue.Vector(a.X / b.Number, a.Y / b.Number, a.Z / b.Number);
+                    return Checked3(a.X / b.Number, a.Y / b.Number, a.Z / b.Number);
                 }
 
                 return Checked(a.X / b.Number);

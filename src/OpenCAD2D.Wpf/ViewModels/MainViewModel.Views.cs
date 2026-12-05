@@ -47,9 +47,11 @@ namespace OpenCAD2D.Wpf
             }
 
             ViewState state = _current.ViewOf(space, _canvasWidth, _canvasHeight);
-            state.View.ZoomTo(space.PendingView.Value, 0.0);
-            state.FitPending = false;
-            space.PendingView = null;
+
+            if (CadZoom.ApplyPendingView(_current.Document, space, state.View))
+            {
+                state.FitPending = false;
+            }
         }
     }
 }

@@ -549,10 +549,8 @@ namespace OpenCAD2D.SheetSets
         {
             if (
                 string.IsNullOrEmpty(here)
-                || !Path.IsPathRooted(here)
                 || string.IsNullOrEmpty(link.SheetDrawingName)
-                || !Path.IsPathRooted(link.SheetDrawingName)
-                || !Path.IsPathRooted(link.SheetSetFileName)
+                || string.IsNullOrEmpty(link.SheetSetFileName)
             )
             {
                 return null;
@@ -560,27 +558,27 @@ namespace OpenCAD2D.SheetSets
 
             try
             {
-                // A set on another drive, server or share is not reached by going up and down from the drawing.
-                if (!CadPaths.SameRoot(Path.GetDirectoryName(link.SheetDrawingName), link.SheetSetFileName))
+                if (
+                    !Path.IsPathRooted(here)
+                    || !Path.IsPathRooted(link.SheetDrawingName)
+                    || !Path.IsPathRooted(link.SheetSetFileName)
+                )
                 {
                     return null;
                 }
 
-                var from = new Uri(Path.GetDirectoryName(link.SheetDrawingName).TrimEnd('\\') + "\\");
-                string relative = Uri.UnescapeDataString(
-                        from.MakeRelativeUri(new Uri(link.SheetSetFileName)).ToString()
-                    )
-                    .Replace('/', '\\');
-                return relative.IndexOf(':') >= 0
-                    ? null
-                    : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here), relative));
+                string fromFolder = Path.GetDirectoryName(link.SheetDrawingName);
+                string hereFolder = Path.GetDirectoryName(here);
+
+                if (string.IsNullOrEmpty(fromFolder) || string.IsNullOrEmpty(hereFolder))
+                {
+                    return null;
+                }
+
+                string relative = CadFileReference.RelativeTo(fromFolder, link.SheetSetFileName);
+                return string.IsNullOrEmpty(relative) ? null : Path.GetFullPath(Path.Combine(hereFolder, relative));
             }
-            catch (Exception e)
-                when (e is UriFormatException
-                    || e is ArgumentException
-                    || e is NotSupportedException
-                    || e is PathTooLongException
-                )
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
             {
                 return null;
             }
@@ -622,7 +620,7 @@ namespace OpenCAD2D.SheetSets
             return null;
         }
 
-        /// <summary>Whether a file reference names a file, by its relative form against the set's folder or its absolute form; the file need not exist.</summary>
+        /// <summary>Whether a file reference names a file, by any of its forms (relative, absolute, environment, or special folder); the file need not exist.</summary>
         private static bool IsFile(CadFileReference reference, string setFolder, string path)
         {
             if (string.IsNullOrEmpty(path))
@@ -630,30 +628,35 @@ namespace OpenCAD2D.SheetSets
                 return false;
             }
 
+            string want;
             try
             {
-                string want = Path.GetFullPath(path);
+                want = Path.GetFullPath(path);
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return false;
+            }
 
-                foreach (
-                    string form in new[]
-                    {
-                        reference.RelativeFileName == null ? null : Path.Combine(setFolder, reference.RelativeFileName),
-                        reference.FileName,
-                    }
-                )
+            foreach (string form in reference.Candidates(setFolder))
+            {
+                if (string.IsNullOrEmpty(form))
                 {
-                    if (
-                        !string.IsNullOrEmpty(form)
-                        && string.Equals(Path.GetFullPath(form), want, StringComparison.OrdinalIgnoreCase)
-                    )
+                    continue;
+                }
+
+                try
+                {
+                    if (string.Equals(Path.GetFullPath(form), want, StringComparison.OrdinalIgnoreCase))
                     {
                         return true;
                     }
                 }
-            }
-            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
-            {
-                // A form that is no path names no file.
+                catch (Exception e)
+                    when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+                {
+                    // A form that is no path names no file; keep checking the other forms.
+                }
             }
 
             return false;

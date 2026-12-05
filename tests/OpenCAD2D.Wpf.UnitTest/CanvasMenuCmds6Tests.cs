@@ -119,6 +119,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     CadDocument.From(TestFiles.RoomWithViewport(folder, out _, out string viewport), "sheet.dxf")
                 );
                 model.Document.CurrentSpace = model.Document.Spaces.First(s => !s.IsModel);
+                model.ZoomExtents();
                 model.Document.Selection.Set(new[] { viewport });
                 double width = ((DxfViewport)model.Document.FindEntity(viewport)).Width;
 

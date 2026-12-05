@@ -342,12 +342,24 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     with 14 failures: misc68 and misc69 each detached blackboard/vl-propagate values, so merged they were detached twice
     and refused; one Detach kept (db26afb8), Lisp 4723/4723, the load-sensitive FontWarmUp/LimitsTimeStatus/R5Speed
     164/164 alone. MERGED to main.
-  - Approved for int18: misc61 (a08d2443), misc77 (3a585201), misc62 (b9ba297e), misc71 (d0d8a269), misc59
-    (03d74e3a), misc80 (d9990c68), misc70 (d7ab64d2), misc72 (b57b228b), misc66 (10854258), misc78 (490bef0a, after
-    misc70), misc74 (3fd5de22), misc79 (bda305f5), misc76 (a18e70d6); nits in merge-notes. Running: misc67 r5 (G3).
+  - fix3/int18 (worktree .claude/worktrees/fix3-int18, from main 7f8f8f3b): misc77, misc62 (DimensionPictures redone
+    with merge-file 53117e9b), misc71, misc59, misc80, misc70, misc72, misc66, misc78, misc79, misc76, misc67 (r5; kept
+    int18's removal of the centred-radial ReleaseDimAssoc), misc74 and misc61 (each rebased onto int18 by Gemini, the
+    merges reviewed), nits18 (G3), lead nits 2acd58ce, 074c1180. F3INT18 at 074c1180: build, plugins, remote, pystubs,
+    python 1815 (both), csharpier green; Wpf 4662/4668 (4 load failures, 42/42 alone); unit 1 failure (misc69's Valid
+    refused (-2 . T) before misc67's check; AutoCAD probe-high.txt says bad DXF group: fixed e7c8c86e); Mcp 2 failures
+    (misc66 now hatches a 359.9997-degree arc as a circle, the old N3 test's "hair" was that arc: test fixed b54fd420).
+    Then merged fix3/dbg-int18, misc82 (layout rename flag, cross-space -VIEW undo/ZOOM P, one first-view helper) and
+    misc81 (typed block names keep spaces at -INSERT/-BLOCK/-BEDIT/MINSERT/LEADER, scripts keep AutoLISP there, UCSVP
+    alone leaves DBMOD 0). F3INT18B at 3e43a290 green: build, unit 19565, Wpf 4669 (menu flake 9/9 alone), plugins,
+    remote 432, pystubs 77, mcp 706, python 1815 (both), csharpier. MERGED to main.
   - FOLLOW-UPS (after int18): typed block-name prompts (-INSERT, -BLOCK, -BEDIT) still split at a space, AutoCAD typed
     takes the rest as the name; -LAYOUT Rename after MVIEW loses the first-read flag (9.9 vs 10.0); headless and window
-    layout views built two ways; cross-space -VIEW Restore not in undo/ZOOM Previous; layout view 10.0 vs AutoCAD 8.993.
+    layout views built two ways; cross-space -VIEW Restore not in undo/ZOOM Previous; layout view 10.0 vs AutoCAD 8.993;
+    UCSVP set alone marks the drawing modified, AutoCAD leaves DBMOD 0 (misc61 measure2.out); entnext list vs handle
+    order when the other space is empty (unmeasured); -LAYOUT Delete then U loses the first-read flag; AutoCAD clears the
+    paper-space ZOOM Previous list on a space change; after the -INSERT ? list AutoCAD ends the command (we ask again);
+    block names fed by the app (Search Content, Block Definition, MCP script) starting with ( or ! run as AutoLISP.
   - PARKED (misc60 review): the row-15 Remote stop test waits a fixed 200 ms before asserting.
   - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
     could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).

@@ -450,37 +450,44 @@ namespace OpenCAD2D.SheetSets
             string name = request.Name;
             bool attached = false;
 
-            // The drawing is attached once: its xref is reused where the sheet's drawing has it, else named by the file, a number
-            // added where another block or xref has the name.
-            for (int n = 1; ; n++)
-            {
-                string candidate = n == 1 ? request.Name : request.Name + n.ToString(CultureInfo.InvariantCulture);
-
-                if (!CadCommands.IsBlockName(candidate) || candidate.IndexOf('|') >= 0)
-                {
-                    throw new InvalidOperationException("Invalid xref name \"" + candidate + "\".");
-                }
-
-                if (!database.BlockTable.Has(candidate))
-                {
-                    name = candidate;
-                    attached = true;
-                    break;
-                }
-
-                DxfBlockTableRecord existing = database.BlockTable[candidate];
-
-                if (
-                    existing.IsFromExternalReference
+            // Reuse any existing xref of the same drawing first, preferring the requested name when present.
+            DxfBlockTableRecord reused = database
+                .BlockTable.Cast<DxfBlockTableRecord>()
+                .Where(b =>
+                    b.IsFromExternalReference
+                    && !b.IsLayout
                     && string.Equals(
-                        document.Xrefs.Locate(existing.PathName),
+                        document.Xrefs.Locate(b.PathName),
                         request.FileName,
                         StringComparison.OrdinalIgnoreCase
                     )
                 )
+                .OrderBy(b => string.Equals(b.Name, request.Name, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(b => b.Name, StringComparer.Ordinal)
+                .FirstOrDefault();
+
+            if (reused != null)
+            {
+                name = reused.Name;
+            }
+            else
+            {
+                for (int n = 1; ; n++)
                 {
-                    name = existing.Name;
-                    break;
+                    string candidate = n == 1 ? request.Name : request.Name + n.ToString(CultureInfo.InvariantCulture);
+
+                    if (!CadCommands.IsBlockName(candidate) || candidate.IndexOf('|') >= 0)
+                    {
+                        throw new InvalidOperationException("Invalid xref name \"" + candidate + "\".");
+                    }
+
+                    if (!database.BlockTable.Has(candidate))
+                    {
+                        name = candidate;
+                        attached = true;
+                        break;
+                    }
                 }
             }
 

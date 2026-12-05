@@ -60,6 +60,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnLayout(WithModelLine, (model, canvas, viewport) =>
             {
+                model.ZoomExtents();
                 model.Snap.Modes = CadSnapModes.Endpoint;
                 model.Toggles.Single(t => t.Name == "OSNAP").IsOn = true;
                 model.Toggles.Single(t => t.Name == "OTRACK").IsOn = true;
@@ -92,6 +93,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnLayout(WithModelLine, (model, canvas, viewport) =>
             {
+                model.ZoomExtents();
                 model.Snap.Modes = CadSnapModes.Endpoint;
                 model.Toggles.Single(t => t.Name == "OSNAP").IsOn = true;
                 model.Toggles.Single(t => t.Name == "OTRACK").IsOn = true;
@@ -109,6 +111,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnLayout(WithModelLine, (model, canvas, viewport) =>
             {
+                model.ZoomExtents();
                 model.Snap.Modes = CadSnapModes.Endpoint;
                 model.Toggles.Single(t => t.Name == "OSNAP").IsOn = true;
                 model.StartCommand("DIMLINEAR");

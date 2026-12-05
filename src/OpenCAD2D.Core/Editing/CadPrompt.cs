@@ -324,14 +324,26 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether an entity is eligible for this selection prompt, or null when the prompt accepts every entity. Used by
-        /// canvas selection preview so objects filtered out by the command do not highlight.
+        /// canvas selection preview so objects filtered out by the command do not highlight, and when
+        /// <see cref="FiltersSelection"/> is true also excludes non-matching unlocked entities during selection gathering.
         /// </summary>
         internal Func<DxfEntity, bool> EntityFilter { get; private set; }
 
-        /// <summary>Restricts selection preview to entities accepted by <paramref name="filter"/> (<see cref="EntityFilter"/>).</summary>
-        internal CadPrompt Filtering(Func<DxfEntity, bool> filter)
+        /// <summary>
+        /// Whether <see cref="EntityFilter"/> also filters objects gathered by a selection prompt (counting only matching
+        /// unlocked objects in "N found", as AutoCAD 2021's <c>DIMBREAK Multiple</c> does), rather than restricting canvas
+        /// selection preview alone.
+        /// </summary>
+        internal bool FiltersSelection { get; private set; }
+
+        /// <summary>
+        /// Restricts selection preview to entities accepted by <paramref name="filter"/> (<see cref="EntityFilter"/>), and
+        /// when <paramref name="gather"/> is true also excludes non-matching unlocked entities when gathering the selection.
+        /// </summary>
+        internal CadPrompt Filtering(Func<DxfEntity, bool> filter, bool gather = false)
         {
             EntityFilter = filter;
+            FiltersSelection = gather && filter != null;
             return this;
         }
 
@@ -437,6 +449,7 @@ namespace OpenCAD2D
         // Whether the message is the whole text, as a get function of AutoLISP shows it, and whether a space is part of the answer.
         private bool _raw;
         private bool _takesSpaces;
+        private bool _keepsSpacesWhenTyped;
 
         /// <summary>
         /// Gets whether a space typed is part of the answer: true only for a prompt for text (<see cref="CadPromptKind.String"/>, or
@@ -447,6 +460,33 @@ namespace OpenCAD2D
         /// </summary>
         public bool TakesSpaces =>
             (Kind == CadPromptKind.String || (Kind == CadPromptKind.Keyword && AcceptsText)) && _takesSpaces;
+
+        /// <summary>
+        /// Gets whether a space ends the answer even when typed on the command line (as opposed to in a script): true for raw
+        /// prompts made with <see cref="AsRaw"/> and <c>endsAtSpace: true</c> (<c>getstring</c> without its first argument,
+        /// <c>getint</c>/<c>getreal</c>), excluding <c>grread</c> which reads every key directly.
+        /// </summary>
+        internal bool EndsAtSpaceWhenTyped => _raw && !_takesSpaces && !ReadsInput;
+
+        /// <summary>
+        /// Gets whether typed input on the command line keeps the rest of the line whole (with spaces) at this prompt while
+        /// scripts still split at spaces: true for non-raw <see cref="CadPromptKind.String"/> prompts and for keyword-or-text
+        /// prompts marked with <see cref="KeepingSpacesWhenTyped"/> (such as the block-name prompts of <c>-INSERT</c>,
+        /// <c>-BLOCK</c>, <c>-BEDIT</c>, <c>MINSERT</c> and <c>LEADER</c>'s Block option).
+        /// </summary>
+        internal bool KeepsSpacesWhenTyped =>
+            (Kind == CadPromptKind.String && !EndsAtSpaceWhenTyped)
+            || (Kind == CadPromptKind.Keyword && AcceptsText && _keepsSpacesWhenTyped);
+
+        /// <summary>
+        /// Makes a keyword-or-text prompt keep spaces when typed on the command line (<see cref="KeepsSpacesWhenTyped"/>),
+        /// following AutoCAD 2021's typed name-prompt rule while scripts still split at spaces.
+        /// </summary>
+        internal CadPrompt KeepingSpacesWhenTyped()
+        {
+            _keepsSpacesWhenTyped = true;
+            return this;
+        }
 
         /// <summary>
         /// Makes the prompt for text one where a space is part of the answer (<see cref="TakesSpaces"/>), as AutoCAD's own prompt

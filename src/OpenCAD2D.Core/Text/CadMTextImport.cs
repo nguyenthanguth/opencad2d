@@ -345,7 +345,7 @@ namespace OpenCAD2D
                                 i + 1 < _rtf.Length
                                 && int.TryParse(
                                     _rtf.Substring(i, 2),
-                                    NumberStyles.HexNumber,
+                                    NumberStyles.AllowHexSpecifier,
                                     CultureInfo.InvariantCulture,
                                     out int code
                                 )
@@ -394,15 +394,24 @@ namespace OpenCAD2D
                 }
 
                 int digits = i;
+                long raw = 0;
 
-                while (i < _rtf.Length && _rtf[i] >= '0' && _rtf[i] <= '9' && i - digits < 9)
+                while (i < _rtf.Length && _rtf[i] >= '0' && _rtf[i] <= '9')
                 {
-                    number = (number * 10) + (_rtf[i] - '0');
+                    if (raw <= int.MaxValue)
+                    {
+                        raw = (raw * 10) + (_rtf[i] - '0');
+                    }
+
                     i++;
                 }
 
                 hasNumber = i > digits;
-                number *= sign;
+                long signed = raw * sign;
+                number =
+                    signed > int.MaxValue ? int.MaxValue
+                    : signed < int.MinValue ? int.MinValue
+                    : (int)signed;
 
                 // One space after a control word belongs to it.
                 if (i < _rtf.Length && _rtf[i] == ' ')
@@ -440,6 +449,11 @@ namespace OpenCAD2D
                     return;
                 }
 
+                if (_format.Skipping)
+                {
+                    return;
+                }
+
                 if (_format.Destination == "colortbl")
                 {
                     int part =
@@ -467,11 +481,6 @@ namespace OpenCAD2D
                         _fontCharsets[_tableFont] = number;
                     }
 
-                    return;
-                }
-
-                if (_format.Skipping)
-                {
                     return;
                 }
 
@@ -521,7 +530,14 @@ namespace OpenCAD2D
                         break;
                     case "u":
                         Flush();
-                        _text.Append((char)(number < 0 ? number + 65536 : number));
+                        char unicode = (char)(number < 0 ? number + 65536 : number);
+
+                        if (_baseSize == 0 && !char.IsWhiteSpace(unicode))
+                        {
+                            _baseSize = _format.Size;
+                        }
+
+                        _text.Append(unicode);
                         _skipLetters = _format.Skip;
                         break;
                     case "b":
@@ -702,6 +718,11 @@ namespace OpenCAD2D
                     return;
                 }
 
+                if (_format.Skipping)
+                {
+                    return;
+                }
+
                 if (_format.Destination == "fonttbl")
                 {
                     if (c == ';')
@@ -725,8 +746,11 @@ namespace OpenCAD2D
                 {
                     if (c == ';')
                     {
+                        bool empty = _rgb[0] < 0 && _rgb[1] < 0 && _rgb[2] < 0;
                         _colors.Add(
-                            _rgb[0] < 0 ? -1 : (_rgb[0] << 16) | (Math.Max(0, _rgb[1]) << 8) | Math.Max(0, _rgb[2])
+                            empty
+                                ? -1
+                                : (Math.Max(0, _rgb[0]) << 16) | (Math.Max(0, _rgb[1]) << 8) | Math.Max(0, _rgb[2])
                         );
                         _rgb = new[] { -1, -1, -1 };
                     }

@@ -79,7 +79,7 @@ namespace OpenCAD2D
                 bits = Le16(d, at + 10);
                 entry = 3;
             }
-            else if (size >= 40 && d.Length >= at + 40)
+            else if (size >= 40 && size <= d.Length - at)
             {
                 width = Le32(d, at + 4);
                 height = Le32(d, at + 8);
@@ -144,7 +144,7 @@ namespace OpenCAD2D
 
             if (compression == 3 || compression == 6)
             {
-                int count = compression == 6 ? 4 : 3;
+                int count = compression == 6 || size >= 56 ? 4 : 3;
                 int from = at + 40;
                 masks = new uint[4];
 
@@ -196,7 +196,7 @@ namespace OpenCAD2D
                     bitsOffset >= 0 && bitsOffset >= at + size && bitsOffset <= d.Length ? bitsOffset : palette;
             }
 
-            if (bitsOffset > d.Length)
+            if (bitsOffset < 0 || bitsOffset > d.Length)
             {
                 raster = null;
                 return false;
@@ -229,6 +229,17 @@ namespace OpenCAD2D
 
             int stride = (int)(((long)width * bits + 31) / 32 * 4);
 
+            // Some BMP writers set an alpha mask in BITMAPV3/V4/V5 headers while leaving every pixel's alpha channel 0.
+            // Treat an all-zero alpha channel as opaque so such images do not vanish.
+            if (
+                (bits == 16 || bits == 32)
+                && masks[3] != 0
+                && !HasAnyAlpha(d, bitsOffset, stride, width, height, bits, masks[3])
+            )
+            {
+                masks[3] = 0;
+            }
+
             for (int y = 0; y < height; y++)
             {
                 int source = topDown ? y : height - 1 - y;
@@ -252,8 +263,7 @@ namespace OpenCAD2D
                     case 8:
                         for (int x = 0; x < width; x++)
                         {
-                            int bit = x * bits;
-                            int value = (d[s + (bit >> 3)] >> (8 - bits - (bit & 7))) & ((1 << bits) - 1);
+                            int value = IndexedPixel(d, s, x, bits);
                             Put(row, x, colours[value]);
                         }
 
@@ -289,6 +299,43 @@ namespace OpenCAD2D
             return true;
         }
 
+        private static bool HasAnyAlpha(
+            byte[] d,
+            int bitsOffset,
+            int stride,
+            int width,
+            int height,
+            int bits,
+            uint alphaMask
+        )
+        {
+            long rowBytes = ((long)width * bits + 7) / 8;
+
+            for (int y = 0; y < height; y++)
+            {
+                long start = (long)bitsOffset + (long)y * stride;
+
+                if (start + rowBytes > d.Length)
+                {
+                    continue;
+                }
+
+                int s = (int)start;
+
+                for (int x = 0; x < width; x++)
+                {
+                    uint v = bits == 16 ? (uint)Le16(d, s + 2 * x) : (uint)Le32(d, s + 4 * x);
+
+                    if ((v & alphaMask) != 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private static void Put(byte[] row, int x, int rgb)
         {
             row[4 * x] = (byte)(rgb >> 16);
@@ -314,7 +361,7 @@ namespace OpenCAD2D
 
             uint top = mask >> shift;
             uint part = (value & mask) >> shift;
-            return (int)((part * 255 + top / 2) / top);
+            return (int)(((ulong)part * 255UL + (ulong)(top / 2)) / top);
         }
 
         /// <summary>
@@ -360,8 +407,8 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    x += d[at++];
-                    y += d[at++];
+                    x = Math.Min(width, x + d[at++]);
+                    y = Math.Min(height, y + d[at++]);
                 }
                 else
                 {
@@ -374,9 +421,8 @@ namespace OpenCAD2D
                         if (x < width && y < height)
                         {
                             index[y * width + x] = four ? (byte)((i & 1) == 0 ? b >> 4 : b & 15) : (byte)b;
+                            x++;
                         }
-
-                        x++;
                     }
 
                     at += bytes + (bytes & 1);
@@ -386,10 +432,16 @@ namespace OpenCAD2D
             return index;
         }
 
+        internal static int IndexedPixel(byte[] d, int rowStart, int x, int bits)
+        {
+            long bit = (long)x * bits;
+            return (d[rowStart + (int)(bit >> 3)] >> (8 - bits - (int)(bit & 7))) & ((1 << bits) - 1);
+        }
+
         private static bool IsDepth(int bits) =>
             bits == 1 || bits == 2 || bits == 4 || bits == 8 || bits == 16 || bits == 24 || bits == 32;
 
-        private static int Le16(byte[] d, int at) => d[at] | (d[at + 1] << 8);
+        internal static int Le16(byte[] d, int at) => d[at] | (d[at + 1] << 8);
 
         private static int Le32(byte[] d, int at) => d[at] | (d[at + 1] << 8) | (d[at + 2] << 16) | (d[at + 3] << 24);
     }

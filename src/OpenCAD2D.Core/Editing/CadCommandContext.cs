@@ -149,7 +149,9 @@ namespace OpenCAD2D
 
             foreach (string handle in _preSelected)
             {
-                if (only(Document.FindEntity(handle)))
+                DxfEntity entity = Document.FindEntity(handle);
+
+                if (entity != null && only(entity))
                 {
                     handles.Add(handle);
                 }
@@ -166,7 +168,9 @@ namespace OpenCAD2D
 
                 foreach (string handle in Input.Handles ?? Array.Empty<string>())
                 {
-                    if (only(Document.FindEntity(handle)))
+                    DxfEntity entity = Document.FindEntity(handle);
+
+                    if (entity != null && only(entity))
                     {
                         handles.Add(handle);
                     }
@@ -352,6 +356,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether an entity in <paramref name="document"/> lies on a locked layer and is not held outside an active REFEDIT working set.
+        /// </summary>
+        internal static bool IsOnLockedLayer(
+            CadDocument document,
+            DxfEntity entity,
+            string handle,
+            Func<string, bool> refEditLocked
+        ) =>
+            entity != null
+            && (refEditLocked == null || !refEditLocked(handle))
+            && CadLayerEditor.IsLocked(document.Database, entity.Layer);
+
+        /// <summary>
         /// Says how many of the objects just found lie on a locked layer right after their "N found" line, as AutoCAD 2021
         /// does, and remembers that it has been said so <see cref="Unlocked(IReadOnlyList{string})"/> does not say it again.
         /// </summary>
@@ -364,13 +381,7 @@ namespace OpenCAD2D
 
             foreach (string handle in found)
             {
-                DxfEntity entity = Document.FindEntity(handle);
-
-                if (
-                    entity != null
-                    && (held == null || !held(handle))
-                    && CadLayerEditor.IsLocked(Database, entity.Layer)
-                )
+                if (IsOnLockedLayer(Document, Document.FindEntity(handle), handle, held))
                 {
                     locked++;
                 }

@@ -81,6 +81,12 @@ namespace OpenCAD2D
                 l.IsShx = false;
                 l.Bold = bold;
                 l.Italic = italic;
+
+                if (l.Font == null && !bold && !italic)
+                {
+                    l.Charset = null;
+                    l.Pitch = null;
+                }
             });
 
         /// <summary>Gives the look with an SHX font, which is neither bold nor italic.</summary>
@@ -93,6 +99,12 @@ namespace OpenCAD2D
                 l.IsShx = l.Font != null;
                 l.Bold = false;
                 l.Italic = false;
+                l.Pitch = null;
+
+                if (l.Font == null)
+                {
+                    l.Charset = null;
+                }
             });
 
         /// <summary>Gives the look underlined or not.</summary>
@@ -757,7 +769,7 @@ namespace OpenCAD2D
                             && _text[_at + 2] == '+'
                             && int.TryParse(
                                 _text.Substring(_at + 3, 4),
-                                NumberStyles.HexNumber,
+                                NumberStyles.AllowHexSpecifier,
                                 CultureInfo.InvariantCulture,
                                 out int unicode
                             )
@@ -838,16 +850,21 @@ namespace OpenCAD2D
                         {
                             double before = _look.Height ?? _height;
                             double now = times ? before * number : number;
-                            _look = _look.WithHeight(now == _height ? (double?)null : now);
+
+                            if (now > 0.0 && !double.IsNaN(now) && !double.IsInfinity(now))
+                            {
+                                _look = _look.WithHeight(now == _height ? (double?)null : now);
+                            }
                         }
 
                         break;
                     case 'W':
                         double widthNow = times ? (_look.WidthFactor ?? _styleWidth) * number : number;
-                        _look = _look.WithWidthFactor(hasNumber ? Math.Max(0.1, widthNow) : 0.1);
+                        bool widthOk = hasNumber && !double.IsNaN(widthNow) && !double.IsInfinity(widthNow);
+                        _look = _look.WithWidthFactor(widthOk ? Math.Max(0.1, widthNow) : 0.1);
                         break;
                     case 'Q':
-                        if (hasNumber)
+                        if (hasNumber && !double.IsNaN(number) && !double.IsInfinity(number))
                         {
                             _look = _look.WithOblique(number);
                         }
@@ -855,7 +872,8 @@ namespace OpenCAD2D
                         break;
                     case 'T':
                         double trackingNow = times ? (_look.Tracking ?? 1.0) * number : number;
-                        _look = _look.WithTracking(hasNumber ? Math.Max(0.75, trackingNow) : 0.75);
+                        bool trackingOk = hasNumber && !double.IsNaN(trackingNow) && !double.IsInfinity(trackingNow);
+                        _look = _look.WithTracking(trackingOk ? Math.Max(0.75, trackingNow) : 0.75);
                         break;
                 }
             }
@@ -924,9 +942,9 @@ namespace OpenCAD2D
                     string part = raw.Trim();
                     string bare = part.StartsWith("x", StringComparison.Ordinal) ? part.Substring(1) : part;
 
-                    if (bare.Length == 2 && bare[0] == 'q' && "lcrjd".IndexOf(bare[1]) >= 0)
+                    if (bare.Length == 2 && bare[0] == 'q' && "lcrjd*".IndexOf(bare[1]) >= 0)
                     {
-                        _alignment = bare[1];
+                        _alignment = bare[1] == '*' ? '\0' : bare[1];
                         continue;
                     }
 
@@ -946,9 +964,10 @@ namespace OpenCAD2D
 
                 if (kept.Count > 0 && !(kept.Count == 1 && kept[0] == "x"))
                 {
+                    string terminated = written.EndsWith(";", StringComparison.Ordinal) ? written : written + ";";
                     _paragraphCodes =
                         (_paragraphCodes ?? string.Empty)
-                        + (kept.Count == parts.Length ? written : "\\p" + string.Join(",", kept) + ";");
+                        + (kept.Count == parts.Length ? terminated : "\\p" + string.Join(",", kept) + ";");
                 }
             }
 
@@ -1048,17 +1067,46 @@ namespace OpenCAD2D
 
             private static string Stacked(string value)
             {
-                int split = value.IndexOfAny(new[] { '^', '/', '#' });
+                SplitStack(value, out string top, out string bottom, out char sign);
 
-                if (split < 0)
+                if (sign == '\0')
                 {
-                    return value;
+                    return top;
                 }
 
-                string top = value.Substring(0, split).Trim();
-                string bottom = value.Substring(split + 1).Trim();
-                return value[split] == '^' ? top + " " + bottom : top + "/" + bottom;
+                top = top.Trim();
+                bottom = bottom.Trim();
+                return sign == '^' ? top + " " + bottom : top + "/" + bottom;
             }
+        }
+
+        /// <summary>Splits a stack code's body (after <c>\S</c> and before <c>;</c>) into upper, lower and delimiter (<c>^</c>, <c>/</c>, <c>#</c> or <c>\0</c>), honoring backslash escapes.</summary>
+        internal static void SplitStack(string value, out string upper, out string lower, out char sign)
+        {
+            var top = new StringBuilder();
+            var bottom = new StringBuilder();
+            sign = '\0';
+
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+
+                if (c == '\\' && i + 1 < value.Length)
+                {
+                    (sign == '\0' ? top : bottom).Append(value[++i]);
+                }
+                else if (sign == '\0' && (c == '^' || c == '/' || c == '#'))
+                {
+                    sign = c;
+                }
+                else
+                {
+                    (sign == '\0' ? top : bottom).Append(c);
+                }
+            }
+
+            upper = top.ToString();
+            lower = bottom.ToString();
         }
     }
 }

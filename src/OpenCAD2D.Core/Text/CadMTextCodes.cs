@@ -102,8 +102,9 @@ namespace OpenCAD2D
 
                 value = unchecked(negative ? -value : value);
                 double number = letter == 'c' ? unchecked((int)value) : unchecked((ushort)value);
+                bool hasNumber = i > digits;
                 i += i < text.Length && text[i] == ';' ? 1 : 0;
-                code = new CadMTextCode(letter, i, null, number, i > digits, false);
+                code = new CadMTextCode(letter, i, null, number, hasNumber, false);
                 return true;
             }
 
@@ -176,12 +177,20 @@ namespace OpenCAD2D
                         i = end;
                     }
 
-                    double.TryParse(
-                        text.Substring(numberStart, exponentEnd - numberStart),
-                        NumberStyles.Float,
-                        CultureInfo.InvariantCulture,
-                        out number
-                    );
+                    hasNumber =
+                        double.TryParse(
+                            text.Substring(numberStart, exponentEnd - numberStart),
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out number
+                        )
+                        && !double.IsNaN(number)
+                        && !double.IsInfinity(number);
+
+                    if (!hasNumber)
+                    {
+                        number = 0.0;
+                    }
                 }
                 else
                 {
@@ -247,19 +256,28 @@ namespace OpenCAD2D
                 end = denominator;
             }
 
+            if (double.IsNaN(result) || double.IsInfinity(result))
+            {
+                return false;
+            }
+
             number = (text[start] == '-' ? -1.0 : 1.0) * result;
             return true;
         }
 
         private static double Value(string text, int from, int to)
         {
-            double.TryParse(
-                text.Substring(from, to - from),
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out double value
-            );
-            return value;
+            return
+                double.TryParse(
+                    text.Substring(from, to - from),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out double value
+                )
+                && !double.IsNaN(value)
+                && !double.IsInfinity(value)
+                ? value
+                : double.NaN;
         }
     }
 }

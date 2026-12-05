@@ -1722,7 +1722,6 @@ namespace OpenCAD2D.Lisp
                 switch (code)
                 {
                     case -1:
-                    case -2:
                     case -5:
                         return value is LispEntityName;
                     case -3:
@@ -1730,7 +1729,9 @@ namespace OpenCAD2D.Lisp
                     case -4:
                         return value is string;
                     default:
-                        return false;
+                        // Any other negative code is read as it is: entmake, entmod and entmakex then refuse it with
+                        // "bad DXF group" (RejectInvalidNegativeGroups) rather than a nil that names no group.
+                        return true;
                 }
             }
 

@@ -49,14 +49,30 @@ namespace OpenCAD2D
         private readonly CadDocument _document;
         private DisplayBox? _paper;
 
-        internal CadSpace(CadDocument document, string name, bool isModel, DxfBlockTableRecord block, DxfLayout layout)
+        internal CadSpace(
+            CadDocument document,
+            string name,
+            bool isModel,
+            DxfBlockTableRecord block,
+            DxfLayout layout,
+            bool? hadSavedSheetView = null
+        )
         {
             _document = document;
             Name = name;
             IsModel = isModel;
             Block = block;
             Layout = layout;
+            HadSavedSheetView = hadSavedSheetView
+                ?? (!isModel && CadCommands.TrySavedLayoutView(this, out _, out _, out _));
         }
+
+        /// <summary>
+        /// Gets whether this layout already carried a valid paper-space viewport 1 when the space was opened or created, so
+        /// a viewport 1 synthesized later in the session (for example by MVIEW or UCSICON) does not change the layout's
+        /// initial view.
+        /// </summary>
+        internal bool HadSavedSheetView { get; }
 
         /// <summary>
         /// Gets or sets the part of the space a named view restored in it shows when the space is next shown, as VIEW Restore
@@ -525,8 +541,51 @@ namespace OpenCAD2D
         /// <summary>Gets model space.</summary>
         public CadSpace ModelSpace { get; }
 
+        private CadSpace _currentSpace;
+        private CadSpace _lastPaperSpace;
+
         /// <summary>Gets or sets the space the canvas shows; see <see cref="WorkingSpace"/> for the one edits go into.</summary>
-        public CadSpace CurrentSpace { get; set; }
+        public CadSpace CurrentSpace
+        {
+            get => _currentSpace;
+            set
+            {
+                _currentSpace = value;
+
+                if (value != null && !value.IsModel && !value.IsBlockEditor)
+                {
+                    _lastPaperSpace = value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets the active paper space layout: the layout currently shown, or the last paper layout shown while model space
+        /// is current (falling back to the last layout in <see cref="Spaces"/> before any layout has been shown, or null when
+        /// the drawing has no layouts). Shared by ActiveX <c>PaperSpace</c> and LISP <c>entnext</c>/<c>entlast</c>.
+        /// </summary>
+        internal CadSpace ActivePaperSpace()
+        {
+            if (_currentSpace != null && !_currentSpace.IsModel && !_currentSpace.IsBlockEditor)
+            {
+                return _currentSpace;
+            }
+
+            if (_lastPaperSpace != null && _spaces.Contains(_lastPaperSpace))
+            {
+                return _lastPaperSpace;
+            }
+
+            for (int i = _spaces.Count - 1; i >= 0; i--)
+            {
+                if (!_spaces[i].IsModel)
+                {
+                    return _spaces[i];
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>Gets the selection.</summary>
         public CadSelection Selection { get; }

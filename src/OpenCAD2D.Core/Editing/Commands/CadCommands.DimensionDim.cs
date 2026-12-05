@@ -28,7 +28,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var made = new List<string>();
+            var undoStack = new List<Action>();
             string[] keywords =
             {
                 "Angular",
@@ -57,7 +57,7 @@ namespace OpenCAD2D
                     bool snapped = c.Input.Snap != null && c.Input.Snap.Kind != CadSnapKind.None;
                     DxfEntity picked = c.Input.Text == null && !snapped ? Dimensionable(c, at) : null;
                     twoOrigins = picked == null;
-                    step = twoOrigins ? DimLine(c, false, at, lastBefore) : DimObject(c, picked);
+                    step = twoOrigins ? DimLine(c, false, at, lastBefore) : DimObject(c, picked, at);
                 }
                 else if (c.Input.Is("Angular"))
                 {
@@ -73,22 +73,31 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("aliGn") || c.Input.Is("Distribute"))
                 {
-                    step = DimAlign(c, c.Input.Is("Distribute"));
+                    step = DimAlign(c, c.Input.Is("Distribute"), undo => undoStack.Add(undo));
                 }
                 else if (c.Input.Is("Layer"))
                 {
-                    step = DimLayerOption(c);
+                    string previousLayer = c.Session.DimLayer;
+                    step = DimLayerOption(c, () =>
+                    {
+                        if (!string.Equals(c.Session.DimLayer, previousLayer, StringComparison.Ordinal))
+                        {
+                            string restore = previousLayer;
+                            undoStack.Add(() => c.Session.DimLayer = restore);
+                        }
+                    });
                 }
                 else if (c.Input.Is("Undo"))
                 {
-                    if (made.Count == 0)
+                    if (undoStack.Count == 0)
                     {
                         c.Write("Nothing to undo.");
                     }
                     else
                     {
-                        EraseAll(c, new[] { made[made.Count - 1] });
-                        made.RemoveAt(made.Count - 1);
+                        Action undo = undoStack[undoStack.Count - 1];
+                        undoStack.RemoveAt(undoStack.Count - 1);
+                        undo();
                     }
 
                     continue;
@@ -116,7 +125,8 @@ namespace OpenCAD2D
                 {
                     if (!before.Contains(handle))
                     {
-                        made.Add(handle);
+                        string eraseHandle = handle;
+                        undoStack.Add(() => EraseAll(c, new[] { eraseHandle }));
                     }
                 }
             }
@@ -129,16 +139,20 @@ namespace OpenCAD2D
         /// <summary>The line, circle or arc under a point picked, as DIM highlights one under the cursor; null for none.</summary>
         private static DxfEntity Dimensionable(CadCommandContext c, GeoPoint2 at)
         {
+            double equal = c.Session.Tolerance.EqualPoint;
+
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(at.X, at.Y, c.Session.PickAperture))
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
-                if (entity is DxfLine || entity is DxfCircle || (entity is DxfArc arc && arc.Normal.Z > 0.0))
+                if (
+                    entity is DxfLine
+                    || (entity is DxfCircle circle && circle.Normal.Z > 0.0 && circle.Radius > equal)
+                    || (entity is DxfArc arc && arc.Normal.Z > 0.0 && arc.Radius > equal)
+                )
                 {
                     return entity;
                 }
-
-                return null;
             }
 
             return null;
@@ -150,7 +164,7 @@ namespace OpenCAD2D
         /// (Diameter for its diameter, Angular for the angle it spans). Mtext and Text give the words, Text angle turns them, Undo
         /// goes back to DIM's prompt.
         /// </summary>
-        private static IEnumerable<CadPrompt> DimObject(CadCommandContext c, DxfEntity picked)
+        private static IEnumerable<CadPrompt> DimObject(CadCommandContext c, DxfEntity picked, GeoPoint2 pickedAt)
         {
             DxfDimStyleTableRecord style = DimStyle(c);
             string text = null;
@@ -196,13 +210,8 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("text aNgle"))
                 {
-                    yield return CadPrompt.ForAngle("Specify angle of dimension text");
-
-                    if (c.Input.Kind == CadInputKind.Number)
-                    {
-                        textAngle = TextAngle(c, c.Input.Number);
-                    }
-
+                    yield return DimTextAnglePrompt();
+                    ReadDimTextAngle(c, ref textAngle);
                     continue;
                 }
 
@@ -246,7 +255,8 @@ namespace OpenCAD2D
 
             if (picked is DxfLine line)
             {
-                DxfLine second = c.Input.Text == null ? Dimensionable(c, at) as DxfLine : null;
+                bool snapped = c.Input.Snap != null && c.Input.Snap.Kind != CadSnapKind.None;
+                DxfLine second = c.Input.Text == null && !snapped ? Dimensionable(c, at) as DxfLine : null;
 
                 if (second != null && !ReferenceEquals(second, line))
                 {
@@ -275,9 +285,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            style.Keep(DxfDimVariable.Named("Dimupt"), true);
             GeoPoint2 center = Center(picked);
             double radius = picked is DxfCircle circle ? circle.Radius : ((DxfArc)picked).Radius;
-            string handle = MakeRadial(c, style, center, radius, diameter, at, text, textAngle);
+            string handle = MakeRadial(c, style, center, radius, diameter, at, text, textAngle, pickedAt);
             CadDimAssociation.Tie(c, handle, CadDimAssociation.CenterOf(picked));
 
             if (handle != null)
@@ -317,13 +328,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// DIM's aliGn and Distribute: a base dimension, then the dimensions to put on its line (aliGn), or to space evenly out to
-        /// the farthest of them (Equal) or an offset apart (Offset), as DIMSPACE spaces them.
+        /// DIM's aliGn and Distribute: puts dimensions on one line (aliGn), spaces all picked dimensions evenly between
+        /// the two outermost (Equal), or places them an offset apart (Offset), as DIMSPACE spaces them.
         /// </summary>
-        private static IEnumerable<CadPrompt> DimAlign(CadCommandContext c, bool distribute)
+        private static IEnumerable<CadPrompt> DimAlign(
+            CadCommandContext c,
+            bool distribute,
+            Action<Action> onUndo = null
+        )
         {
             bool equal = true;
-            double offset = 0.0;
 
             if (distribute)
             {
@@ -341,56 +355,78 @@ namespace OpenCAD2D
                 equal = c.Input.Is("Equal");
             }
 
-            yield return CadPrompt.ForEntity("Select base dimension");
+            DxfDimension baseDimension;
+            IReadOnlyList<string> handles;
+            double? spacing = 0.0;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            if (distribute && equal)
             {
-                yield break;
-            }
+                // AutoCAD 2021 (probe5.utf8.txt sections 3c & 3d): DIM Distribute Equal has no base prompt;
+                // every picked dimension, the first included, is spaced evenly between the two outermost.
+                yield return CadPrompt.ForSelection("Select dimensions to distribute");
 
-            DxfDimension baseDimension = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
-
-            if (baseDimension == null || !IsChained(baseDimension))
-            {
-                c.Write("The base dimension must be linear or angular.");
-                yield break;
-            }
-
-            yield return CadPrompt.ForSelection(
-                distribute ? "Select dimensions to distribute" : "Select dimensions to align"
-            );
-
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
-            IReadOnlyList<string> handles = c.Input.Handles;
-
-            if (distribute && !equal)
-            {
-                yield return CadPrompt.ForDistance("Specify offset distance");
-
-                if (c.Input.Kind != CadInputKind.Number || c.Input.Number < 0.0)
+                if (c.Input.Kind != CadInputKind.Selection)
                 {
                     yield break;
                 }
 
-                offset = c.Input.Number;
+                handles = c.Unlocked(c.Input.Handles);
+                baseDimension = handles
+                    .Select(h => c.Document.FindEntity(h) as DxfDimension)
+                    .FirstOrDefault(d => d != null && IsChained(d));
+
+                if (baseDimension == null)
+                {
+                    yield break;
+                }
+
+                spacing = null;
             }
-            else if (distribute)
+            else
             {
-                // Evenly out to the farthest: the farthest's distance from the base shared by as many as stand on its side.
-                var lined = new SortedDictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-                Spaced(c, baseDimension, handles, 0.0, lined);
-                double farthest = lined.Count == 0 ? 0.0 : lined.Values.Max(v => Math.Abs(v));
-                int above = lined.Values.Count(v => v < 0.0);
-                int below = lined.Values.Count(v => v > 0.0);
-                offset = farthest / Math.Max(1, Math.Max(above, below));
+                yield return CadPrompt.ForEntity("Select base dimension");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                baseDimension = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
+
+                if (baseDimension == null || !IsChained(baseDimension))
+                {
+                    c.Write("The base dimension must be linear or angular.");
+                    yield break;
+                }
+
+                yield return CadPrompt.ForSelection(
+                    distribute ? "Select dimensions to distribute" : "Select dimensions to align"
+                );
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                handles = c.Unlocked(c.Input.Handles);
+
+                if (distribute)
+                {
+                    yield return CadPrompt.ForDistance("Specify offset distance");
+
+                    if (c.Input.Kind != CadInputKind.Number || c.Input.Number < 0.0)
+                    {
+                        yield break;
+                    }
+
+                    spacing = c.Input.Number;
+                }
             }
 
             var moves = new SortedDictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-            int apart = Spaced(c, baseDimension, handles, offset, moves);
+            int apart = spacing.HasValue
+                ? Spaced(c, baseDimension, handles, spacing.Value, moves)
+                : SpacedEqual(c, baseDimension, handles, moves);
 
             if (apart > 0)
             {
@@ -402,13 +438,67 @@ namespace OpenCAD2D
             }
 
             List<DxfDimension> dimensions = Changeable(c, moves.Keys.ToList(), "Dimension line position", d => true);
-            ChangeDimensions(c, dimensions, "Dimension line position", Values(offset), d =>
-                ShiftLine(d, baseDimension.Handle, moves[d.Handle], c.Document)
+            var saved = new Dictionary<string, (GeoPoint3 Line, GeoPoint3 Text, bool DefaultText)>(
+                StringComparer.OrdinalIgnoreCase
             );
+
+            foreach (DxfDimension d in dimensions)
+            {
+                GeoPoint3 linePoint =
+                    d is DxfRotatedDimension rot ? rot.DimLinePoint
+                    : d is DxfAlignedDimension al ? al.DimLinePoint
+                    : d is DxfPoint3AngularDimension p3 ? p3.ArcPoint
+                    : ((DxfLineAngularDimension2)d).ArcPoint;
+                saved[d.Handle] = (linePoint, d.TextPosition, d.UsingDefaultTextPosition);
+            }
+
+            CadEditResult applied = ChangeDimensions(
+                c,
+                dimensions,
+                "Dimension line position",
+                spacing.HasValue ? Values(spacing.Value) : "Equal",
+                d => ShiftLine(d, baseDimension.Handle, moves[d.Handle], c.Document)
+            );
+
+            if (applied != null && applied.Succeeded && onUndo != null)
+            {
+                List<string> changedHandles = dimensions.Select(d => d.Handle).ToList();
+                onUndo(() =>
+                {
+                    List<DxfDimension> restore = changedHandles
+                        .Select(h => c.Document.FindEntity(h) as DxfDimension)
+                        .Where(d => d != null && !d.IsErased)
+                        .ToList();
+                    ChangeDimensions(c, restore, "Dimension line position", "Undo", d =>
+                    {
+                        var prev = saved[d.Handle];
+
+                        if (d is DxfRotatedDimension rot)
+                        {
+                            rot.DimLinePoint = prev.Line;
+                        }
+                        else if (d is DxfAlignedDimension al)
+                        {
+                            al.DimLinePoint = prev.Line;
+                        }
+                        else if (d is DxfPoint3AngularDimension p3)
+                        {
+                            p3.ArcPoint = prev.Line;
+                        }
+                        else if (d is DxfLineAngularDimension2 l2)
+                        {
+                            l2.ArcPoint = prev.Line;
+                        }
+
+                        d.TextPosition = prev.Text;
+                        d.UsingDefaultTextPosition = prev.DefaultText;
+                    });
+                });
+            }
         }
 
         /// <summary>DIM's Layer: the layer the dimensions made next go on, a layer of the drawing by its name, or Use current (".").</summary>
-        private static IEnumerable<CadPrompt> DimLayerOption(CadCommandContext c)
+        private static IEnumerable<CadPrompt> DimLayerOption(CadCommandContext c, Action onChanged = null)
         {
             string now = c.Session.DimLayer ?? "use current";
             yield return CadPrompt.ForKeywordOrText("Enter layer name", new[] { "Use current" }, now);
@@ -417,6 +507,7 @@ namespace OpenCAD2D
             {
                 c.Session.DimLayer = null;
                 c.Write("Dimensions go on the current layer.");
+                onChanged?.Invoke();
             }
             else if (c.Input.Kind == CadInputKind.Text)
             {
@@ -430,6 +521,7 @@ namespace OpenCAD2D
 
                 c.Session.DimLayer = c.Database.LayerTable[name].Name;
                 c.Write("Dimensions go on layer " + c.Session.DimLayer + ".");
+                onChanged?.Invoke();
             }
         }
     }

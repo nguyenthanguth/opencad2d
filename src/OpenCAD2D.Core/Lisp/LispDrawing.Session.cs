@@ -95,10 +95,12 @@ namespace OpenCAD2D.Lisp
             object from = a[1];
             object to = a[2];
 
+            DrawingState state = StateOf(lisp);
+
             return lisp.OnOwner(() =>
             {
-                Frame source = FrameOf(session, from);
-                Frame target = FrameOf(session, to);
+                Frame source = FrameOf(session, from, state);
+                Frame target = FrameOf(session, to, state);
 
                 if (source == null || target == null)
                 {
@@ -112,7 +114,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>The system a <c>trans</c> argument names: 0 world, 1 UCS, 2 and 3 the display (the world, as every view of the presenter is a plan), an entity (its extrusion) or an extrusion vector.</summary>
-        private static Frame FrameOf(CadCommandSession session, object system)
+        private static Frame FrameOf(CadCommandSession session, object system, DrawingState state = null)
         {
             switch (system)
             {
@@ -129,7 +131,8 @@ namespace OpenCAD2D.Lisp
                 case int _:
                     return null;
                 case LispEntityName name:
-                    DxfItem item = FindItem(session.Document, name.Handle);
+                    string handle = state == null ? name.Handle : state.Resolve(name.Handle, session.Document);
+                    DxfItem item = FindItem(session.Document, handle);
 
                     if (item == null)
                     {
@@ -215,7 +218,7 @@ namespace OpenCAD2D.Lisp
             {
                 string name = mode.Trim().TrimStart('_').ToLowerInvariant();
 
-                if (name.StartsWith("non", StringComparison.Ordinal))
+                if (MatchesOsnapPrefix(name, "none"))
                 {
                     return LispInterpreter.ListOf(new object[] { point.X, point.Y, point.Z });
                 }
@@ -245,49 +248,68 @@ namespace OpenCAD2D.Lisp
             return LispInterpreter.ListOf(new object[] { ucs.X, ucs.Y, 0.0 });
         }
 
+        /// <summary>Whether <paramref name="typed"/> is at least 3 characters and is a prefix of <paramref name="full"/> (AutoCAD <c>osnap</c> mode matching).</summary>
+        private static bool MatchesOsnapPrefix(string typed, string full) =>
+            typed.Length >= 3 && typed.Length <= full.Length && full.StartsWith(typed, StringComparison.Ordinal);
+
         private static CadSnapKind? KindOfName(string name)
         {
-            switch (name)
+            if (MatchesOsnapPrefix(name, "endpoint"))
             {
-                case "end":
-                case "endp":
-                case "endpoint":
-                    return CadSnapKind.Endpoint;
-                case "mid":
-                case "midp":
-                case "midpoint":
-                    return CadSnapKind.Midpoint;
-                case "cen":
-                case "center":
-                    return CadSnapKind.Center;
-                case "nod":
-                case "node":
-                    return CadSnapKind.Node;
-                case "qua":
-                case "quadrant":
-                    return CadSnapKind.Quadrant;
-                case "int":
-                case "intersection":
-                    return CadSnapKind.Intersection;
-                case "ins":
-                case "insert":
-                case "insertion":
-                    return CadSnapKind.Insertion;
-                case "per":
-                case "perpendicular":
-                    return CadSnapKind.Perpendicular;
-                case "tan":
-                case "tangent":
-                    return CadSnapKind.Tangent;
-                case "nea":
-                case "nearest":
-                    return CadSnapKind.Nearest;
-                case "app":
-                case "appint":
-                    return CadSnapKind.ApparentIntersection;
-                default:
-                    return null;
+                return CadSnapKind.Endpoint;
             }
+
+            if (MatchesOsnapPrefix(name, "midpoint"))
+            {
+                return CadSnapKind.Midpoint;
+            }
+
+            if (MatchesOsnapPrefix(name, "center"))
+            {
+                return CadSnapKind.Center;
+            }
+
+            if (MatchesOsnapPrefix(name, "node"))
+            {
+                return CadSnapKind.Node;
+            }
+
+            if (MatchesOsnapPrefix(name, "quadrant"))
+            {
+                return CadSnapKind.Quadrant;
+            }
+
+            if (MatchesOsnapPrefix(name, "intersection"))
+            {
+                return CadSnapKind.Intersection;
+            }
+
+            if (MatchesOsnapPrefix(name, "insertion"))
+            {
+                return CadSnapKind.Insertion;
+            }
+
+            if (MatchesOsnapPrefix(name, "perpendicular"))
+            {
+                return CadSnapKind.Perpendicular;
+            }
+
+            if (MatchesOsnapPrefix(name, "tangent"))
+            {
+                return CadSnapKind.Tangent;
+            }
+
+            if (MatchesOsnapPrefix(name, "nearest"))
+            {
+                return CadSnapKind.Nearest;
+            }
+
+            if (MatchesOsnapPrefix(name, "apparent") || MatchesOsnapPrefix(name, "appint"))
+            {
+                return CadSnapKind.ApparentIntersection;
+            }
+
+            return null;
         }
 
         #endregion

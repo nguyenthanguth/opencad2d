@@ -106,7 +106,7 @@ namespace OpenCAD2D.Wpf
                 DisplayBox? beforeBox = View?.VisibleBox;
                 StartCommand("-VIEW");
                 Execute("R");
-                Execute(name);
+                FeedPromptAnswer(name);
 
                 CadSpace afterSpace = Space;
                 DisplayBox? afterBox = View?.VisibleBox;

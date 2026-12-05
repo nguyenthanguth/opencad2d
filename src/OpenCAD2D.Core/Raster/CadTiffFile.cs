@@ -186,9 +186,24 @@ namespace OpenCAD2D
                 return false;
             }
 
-            int across = (width + tileWidth - 1) / tileWidth;
-            int down = (height + tileLength - 1) / tileLength;
+            long acrossLong = ((long)width + tileWidth - 1) / tileWidth;
+            long downLong = ((long)height + tileLength - 1) / tileLength;
             int planes = planar == 2 ? samples : 1;
+
+            if (
+                acrossLong <= 0
+                || downLong <= 0
+                || acrossLong > int.MaxValue
+                || downLong > int.MaxValue
+                || acrossLong * downLong > int.MaxValue / planes
+            )
+            {
+                raster = null;
+                return false;
+            }
+
+            int across = (int)acrossLong;
+            int down = (int)downLong;
             int chunkSamples = planar == 2 ? 1 : samples;
             long chunkRowBytesLong = ((long)tileWidth * chunkSamples * bits + 7) / 8;
 
@@ -223,11 +238,12 @@ namespace OpenCAD2D
 
                     for (int c = 0; c < across; c++)
                     {
-                        int index = (p * down + band) * across + c;
+                        long indexLong = ((long)p * down + band) * across + c;
                         byte[] raw = null;
 
-                        if (index < offsets.Length)
+                        if (indexLong >= 0 && indexLong < offsets.Length)
                         {
+                            int index = (int)indexLong;
                             long count = index < counts.Length ? counts[index] : d.Length - offsets[index];
                             raw = Unpack(
                                 d,
@@ -894,12 +910,23 @@ namespace OpenCAD2D
 
                             if (_bits == 16)
                             {
-                                v = 0;
+                                int at = x * _samples * 2;
+                                v = _little ? (row[at] | (row[at + 1] << 8)) : ((row[at] << 8) | row[at + 1]);
                             }
 
-                            r = n * 3 <= _map.Length ? (int)(_map[v] >> 8) : v;
-                            g = n * 3 <= _map.Length ? (int)(_map[n + v] >> 8) : v;
-                            b = n * 3 <= _map.Length ? (int)(_map[2 * n + v] >> 8) : v;
+                            if (n * 3 <= _map.Length)
+                            {
+                                r = (int)(_map[v] >> 8);
+                                g = (int)(_map[n + v] >> 8);
+                                b = (int)(_map[2 * n + v] >> 8);
+                            }
+                            else
+                            {
+                                int fallback = _bits == 16 ? v >> 8 : v;
+                                r = fallback;
+                                g = fallback;
+                                b = fallback;
+                            }
                         }
                         else
                         {
@@ -910,14 +937,19 @@ namespace OpenCAD2D
                                 level = 255 - level;
                             }
 
+                            if (_samples == 2 && (_alpha == 1 || _alpha == 2 || _alpha == 0))
+                            {
+                                a = Sample(row, x, 1);
+
+                                if (_alpha == 1 && a > 0 && a < 255)
+                                {
+                                    level = Math.Min(255, level * 255 / a);
+                                }
+                            }
+
                             r = level;
                             g = level;
                             b = level;
-
-                            if (_samples == 2 && _alpha != 0)
-                            {
-                                a = Sample(row, x, 1);
-                            }
                         }
                     }
 

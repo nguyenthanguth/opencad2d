@@ -119,7 +119,6 @@ namespace OpenCAD2D
         public override bool Equals(object obj) => Equals(obj as CadMTextMask);
 
         /// <inheritdoc/>
-        public override int GetHashCode() =>
-            (UseMask ? 1 : 0) + (UseDrawingBackground ? 2 : 0) + (int)(OffsetFactor * 1000.0) * 4;
+        public override int GetHashCode() => (UseMask ? 1 : 0) + (UseDrawingBackground ? 2 : 0);
     }
 }

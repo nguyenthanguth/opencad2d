@@ -88,12 +88,13 @@ namespace OpenCAD2D.Mcp.UnitTest
             string both = await bench.Add("add_hatch", ("handles", new[] { top, below }), ("pattern", "SOLID"));
             Assert.Equal(HalfEllipse + HalfCircle, await Area(bench, both), 1);
 
-            // A line of no length first, and an arc that comes back to its start within the tolerance: left out, the outline is made.
+            // A line of no length first, and an arc of a hair of a radius that comes back to its start within the tolerance:
+            // left out, the outline is made.
             string nothing = await Line(bench, 500.0, 500.0, 500.0, 500.0);
             string almost = await bench.Add(
                 "add_arc",
                 ("center", new[] { 600.0, 600.0 }),
-                ("radius", 10.0),
+                ("radius", 0.0002),
                 ("start_angle", 0.0),
                 ("end_angle", 359.9997)
             );
@@ -110,6 +111,17 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "shorter than",
                 await bench.Fail("add_hatch", ("handles", new[] { nothing, almost }), ("pattern", "SOLID"))
             );
+
+            // An arc of 359.9997 degrees of a real radius is no hair: it is a circle of its own (Audit8 #30), area pi * 10 * 10.
+            string wide = await bench.Add(
+                "add_arc",
+                ("center", new[] { 600.0, 600.0 }),
+                ("radius", 10.0),
+                ("start_angle", 0.0),
+                ("end_angle", 359.9997)
+            );
+            string circle = await bench.Add("add_hatch", ("handles", new[] { wide }), ("pattern", "SOLID"));
+            Assert.Equal(Math.PI * 10.0 * 10.0, await Area(bench, circle), 1);
         }
 
         [Theory]

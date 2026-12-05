@@ -824,7 +824,9 @@ lines too. `(initget [bits] [string])`, the two in either order, gives `nil`. Th
 
 The string is the keywords, separated by spaces, with capitals marking the shortest form: `"Yes No"` takes `y`, `ye` and `yes`
 for `Yes`; `"Def"` takes `d`, `de` and `def`. A keyword is typed in any case, and the function gives it as written in the
-string.
+string. A lone `_` (or leading `_` on a word, as `"Oui Non _ Yes No"` or `"Oui Non _Yes No"`) separates localized keywords from
+their global counterparts so typing either `"Oui"` or `"_Yes"` returns `"Yes"`. Calling `(initget)` with no arguments clears any
+pending bits and keywords and returns `nil`.
 A comma in a keyword gives its abbreviation: `"LTYPE,LT"` is the one keyword `LTYPE`, which `lt`, `lty`, `ltyp` and `ltype` all
 name, and the function gives `"LTYPE"`. The part after the comma is no keyword of its own, and where it is no start of the keyword
 (`"Linetype,LT"`) it is not taken, as in AutoCAD 2021.
@@ -872,6 +874,7 @@ ends. The first argument gives it a mode:
 | Mode | The set |
 |---|---|
 | `"X"` or `"_X"` | the whole drawing, every space, the newest object first |
+| `"A"` or `"_A"` | all objects in the current space whose layer is not frozen, the newest object first |
 | `"W"`, `"C"` | the window or crossing of two points: `(ssget "W" '(-1 -1) '(11 1))` |
 | `"WP"`, `"CP"`, `"F"` | a polygon, a crossing polygon or a fence through a list of points |
 | `"L"`, `"P"` | the last object, the previous selection |
@@ -1085,7 +1088,8 @@ AutoCAD 2021 does. The extension dictionary of an entity erased stays in the dra
 gives the entity that same dictionary and its data back (`(vlax-ldata-get e "K")` is its value again); the entity has a new handle, which
 its old name reaches. `(entdel d)` of the extension dictionary by itself erases it, and the entity keeps its pointer. `(entnext)`
 gives the first object of the drawing and `(entnext e)` the one after it, the sub-entities of a POLYLINE or an INSERT with
-attributes following their owner, and `nil` after the last. `(entlast)` is the last main object made, `(handent "1A")` the
+attributes following their owner, and `nil` after the last. The walk covers model space and the current layout (the last
+layout shown when model space is current) in handle order, as AutoCAD 2021 walks them, and skips the other layouts. `(entlast)` is the last main object made, `(handent "1A")` the
 name of the object with that handle, or `nil`.
 
 ```text
@@ -1317,8 +1321,9 @@ drawing and under the grips and the cursor, and stay until REDRAW, REDRAWALL, RE
 takes them off; a zoom or a pan does not, and neither does `(grclear)`, which clears nothing in AutoCAD 2021 either (it calls the function obsolete, and the pixels of a `grdraw` were the same before and after it). A
 session with no window keeps them and draws nothing. The list of `grvecs` is made of vectors, each two points, with a whole
 number before one giving its colour and the colour of those after it, white where none is given:
-`(grvecs '(1 (0 0) (10 10) 3 (5 5) (6 6)))`. The matrix is four rows of four numbers, each point moved by it (the last number of a
-row is the shift) before it is taken as a point of the UCS: `'((2 0 0 5) (0 2 0 5) (0 0 2 0) (0 0 0 1))` takes `(0 0)` to `(5 5)`.
+`(grvecs '(1 (0 0) (10 10) 3 (5 5) (6 6)))`; a negative colour draws highlighted (dashed) in its absolute colour (`-1` is
+highlighted red). The matrix is four rows of four numbers, each point moved by it (the last number of a
+row is the shift, divided by the homogeneous weight of row 4 when non-zero) before it is taken as a point of the UCS: `'((2 0 0 5) (0 2 0 5) (0 0 2 0) (0 0 0 1))` takes `(0 0)` to `(5 5)`.
 A point left with no end is `; error: grvecs missing endpoint`, a list that is none `bad argument type: consp nil`, a matrix of
 three rows, or `nil`, `bad argument type: matrix: nil`, and a colour that is no whole number `bad argument type: fixnump: 1.5`
 (AutoCAD 2021, probe g1; its console draws nothing and says `nil`, so the drawing of the canvas is the presenter's own, tested
@@ -2723,9 +2728,9 @@ none.
 ### The rest of the functions
 
 `vlr-data` and `vlr-data-set` keep any value with the reactor. `vlr-owners`, `vlr-owner-add` and `vlr-owner-remove` are for an
-object reactor, the owners objects of the drawing: any other reactor is `bad argument type: Object reactor: #<VLR-Command-Reactor>`,
+object reactor, the owners objects of the drawing (`vlr-owner-add` and `vlr-owner-remove` return the owner object): any other reactor is `bad argument type: Object reactor: #<VLR-Command-Reactor>`,
 and an owner that is no object `parameter is not a valid dispatch interface (IDispatch) argument: 1`. `vlr-pers` marks a reactor
-persistent and `vlr-pers-p`, `vlr-pers-list` and `vlr-pers-release` read and clear the mark. **The mark is kept for the session
+persistent and `vlr-pers-p`, `vlr-pers-list` and `vlr-pers-release` read and clear the mark (`vlr-pers-release` returns `nil` when the reactor is not persistent). **The mark is kept for the session
 only**: nothing is written to the drawing and nothing is read back, so a routine must make its reactors again when it loads, as
 the common ones do. `vlr-pers-dictname` is `"VL-REACTORS"`. `vlr-notification` and `vlr-set-notification` keep
 `active-document-only` or `all-documents` and do nothing with it: a reactor belongs to the drawing whose routine made it, as
@@ -2755,19 +2760,23 @@ Cad suite and the 71 of the window take their expected values from those runs, a
 
 ### The language
 
-A DCL file is a list of definitions, `name : parent { ... }`, and `@include "file";` lines. Inside the braces come
+A DCL file is a list of definitions, `name : parent { ... }`, and `@include "file"` lines (a trailing `;` is optional, as in AutoCAD 2021). Inside the braces come
 attributes (`label = "Text:";`), tiles (`: edit_box { ... }`) and the names of tiles with nothing of their own added
 (`ok_cancel;`). Comments are `// ...` to the end of the line and `/* ... */`; white space is free; names are letters,
 digits and `_`, not starting with a digit, and, as in AutoCAD, **upper and lower case are different**: `get_tile "Text"`
-does not find the key `text`. A value is a string in double quotes (with `\"`, `\\`, `\n` and `\t`), a whole number, a real
-or a bare name (`true`, `centered`, `left`). A file is read as UTF-8, or as the machine's ANSI code page where it is not
-UTF-8, which is how `write-line` has written it.
+does not find the key `text`. A value is a string in double quotes (with `\"`, `\\`, `\n` and `\t`), a whole number
+(with optional `+`/`-`), a real (including scientific notation such as `5e-1` or `1.5e2`) or a bare name (`true`,
+`centered`, `left`). A file is read as UTF-16 (when marked by a UTF-16 BOM), UTF-8, or the machine's ANSI code page
+where it is not UTF-8, which is how `write-line` has written it.
 
 A definition's parent is a tile kind or another definition, and a tile takes its parent's attributes and children and
 lays its own over them: after `my_ok : ok_button { label = "Go"; }` the tile `my_ok;` is the OK button with the label
-`Go`, still with the key `accept`. `@include "other.dcl";` reads another file, looked for as the including file's folder
-first, then as `load_dialog` looks; `.dcl` is added where the name has no extension. `@include "base.dcl";` adds nothing,
-since the predefined tiles are always there, and `@include "acad.dcl";` reads AutoCAD's own `acad.dcl` where the
+`Go`, still with the key `accept`. `default_dcl_settings` is predefined alongside the standard tiles so
+`dcl_settings : default_dcl_settings { audit_level = 3; }` loads cleanly, and disabling a cluster disables every tile
+inside it. `@include "other.dcl"` reads another file, looked for as the including file's folder
+first, then as `load_dialog` looks, exposing definitions from earlier includes to later ones; `.dcl` is added where the
+name has no extension. `@include "base.dcl"` adds nothing,
+since the predefined tiles are always there, and `@include "acad.dcl"` reads AutoCAD's own `acad.dcl` where the
 support folders have one (the presenter ships none).
 
 The predefined tiles are written out for the presenter from the description in AutoCAD's help, not copied: `row`, `column`,

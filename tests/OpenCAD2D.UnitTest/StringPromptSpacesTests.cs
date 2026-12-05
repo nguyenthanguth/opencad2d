@@ -98,6 +98,8 @@ namespace OpenCAD2D.UnitTest
             new TheoryData<string, object[]>
             {
                 { "Enter text", new object[] { "TEXT", new GeoPoint2(0, 0), "2", "0" } },
+                { "Enter text", new object[] { "-TEXT", new GeoPoint2(0, 0), "2", "0" } },
+                { "MText", new object[] { "-MTEXT", new GeoPoint2(0, 20), new GeoPoint2(50, 10) } },
                 {
                     "Enter dimension text",
                     new object[] { "DIMLINEAR", new GeoPoint2(0, 0), new GeoPoint2(10, 0), "T" }
@@ -180,6 +182,441 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = RunScript("TEXT 0,0 2 0 Hello  World \n\n", out _);
 
             Assert.Equal("Hello  World ", Assert.Single(All<DxfDBText>(document.ModelSpace)).TextString);
+        }
+
+        [Fact]
+        public void FeedLine_EndsAtASpace_AtGetstringWithoutT_AndKeepsTheWholeLineWithT()
+        {
+            CadCommandSession session = Session(Blank());
+            session.Tolerance = Tolerance.Default;
+
+            // AutoCAD 2021 (accoreconsole .scr): (list (getstring "A: ") (getstring "B: ")) with "ab cd" gives ("ab" "cd").
+            session.FeedLine("(setq r1 (list (getstring \"A: \") (getstring \"B: \")))");
+            Assert.False(session.Prompt.TakesSpaces);
+            session.FeedLine("ab cd");
+            Assert.False(session.IsLispWaiting);
+            Assert.Equal("(\"ab\" \"cd\")", session.History.Last());
+
+            // AutoCAD 2021: (getstring "GS0: ") with "ab cd" gives "ab" and runs "cd" as the next command.
+            session.FeedLine("(setq r0 (getstring \"GS0: \"))");
+            session.FeedLine("ab cd");
+            Assert.Contains("Unknown command \"CD\".  Press F1 for help.", session.History);
+            session.FeedLine("!r0");
+            Assert.Equal("\"ab\"", session.History.Last());
+
+            // AutoCAD 2021: (getstring T "T2: ") with "  ab cd  " keeps leading and trailing spaces.
+            session.FeedLine("(setq r2 (getstring T \"T2: \"))");
+            Assert.True(session.Prompt.TakesSpaces);
+            session.FeedLine("  ab cd  ");
+            Assert.False(session.IsLispWaiting);
+            Assert.Equal("\"  ab cd  \"", session.History.Last());
+        }
+
+        [Fact]
+        public void FeedLine_AndScript_KeepAParenthesizedFormAtGetstring_AsAutoCadDoes()
+        {
+            // AutoCAD 2021 (accoreconsole .scr): (setq r1 (getstring "S: ")) then (list 1 2) prints
+            // "Can't reenter LISP." and binds r1 to "(list 1 2)".
+            CadCommandSession typed = Session(Blank());
+            typed.Tolerance = Tolerance.Default;
+            typed.FeedLine("(setq r1 (getstring \"S: \"))");
+            typed.FeedLine("(list 1 2)");
+            Assert.Contains("Can't reenter LISP.", typed.History);
+            Assert.Equal("\"(list 1 2)\"", typed.History.Last());
+
+            RunScript("(setq r1 (getstring \"S: \"))\n(list 1 2)\n!r1\n", out CadCommandSession scripted);
+            Assert.Contains("Can't reenter LISP.", scripted.History);
+            Assert.Equal("\"(list 1 2)\"", scripted.History.Last());
+        }
+
+        [Fact]
+        public void FeedLine_KeepsSpacesAtTypedNamePrompts_WhileScriptSplitsThem()
+        {
+            // AutoCAD 2021 typed (stdin, rev2-misc70 q2/q3/q5): a String prompt for a name takes the whole typed line
+            // ("-LAYER N" then "L1 S L1" makes layer "L1 S L1", CLAYER stays "0"; -RENAME LA "L1 S L1" "New Name"
+            // renames it; SETVAR CLAYER "New Name" sets CLAYER to "New Name"). Only scripts split at spaces there.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            session.FeedLine("-LAYER");
+            session.FeedLine("N");
+            session.FeedLine("L1 S L1");
+            session.FeedLine(string.Empty);
+            Assert.True(document.Database.LayerTable.Has("L1 S L1"));
+            Assert.False(document.Database.LayerTable.Has("L1"));
+            Assert.Equal("0", document.Database.Clayer);
+
+            session.FeedLine("-RENAME");
+            session.FeedLine("LA");
+            session.FeedLine("L1 S L1");
+            session.FeedLine("New Name");
+            Assert.False(document.Database.LayerTable.Has("L1 S L1"));
+            Assert.True(document.Database.LayerTable.Has("New Name"));
+
+            session.FeedLine("SETVAR");
+            session.FeedLine("CLAYER");
+            session.FeedLine("New Name");
+            Assert.Equal("New Name", document.Database.Clayer);
+        }
+
+        [Fact]
+        public void FeedLine_AndScript_StripSurroundingQuotesFromDoubleQuotedTokens()
+        {
+            // AutoCAD 2021 (accoreconsole .scr outF):
+            // -LAYER N "My Layer" creates layer "My Layer" (not "\"My Layer\""),
+            // and (getstring "Q: ") given "ab cd" returns "ab cd" (with quotes in the echo).
+            CadDocument scripted = RunScript(
+                "-LAYER N \"My Layer\" S \"My Layer\"\n\n(setq q1 (getstring \"Q: \"))\n\"ab cd\"\n!q1\n",
+                out CadCommandSession scriptSession
+            );
+            Assert.True(scripted.Database.LayerTable.Has("My Layer"));
+            Assert.Equal("My Layer", scripted.Database.Clayer);
+            Assert.Equal("\"ab cd\"", scriptSession.History.Last());
+
+            CadDocument typed = Blank();
+            CadCommandSession typedSession = Session(typed);
+            typedSession.Tolerance = Tolerance.Default;
+            typedSession.FeedLine("-LAYER N \"My Layer\"");
+            typedSession.FeedLine(string.Empty);
+            Assert.True(typed.Database.LayerTable.Has("My Layer"));
+
+            typedSession.FeedLine("(setq q1 (getstring \"Q: \"))");
+            typedSession.FeedLine("\"ab cd\"");
+            Assert.False(typedSession.IsLispWaiting);
+            Assert.Equal("\"ab cd\"", typedSession.History.Last());
+            Assert.DoesNotContain(typedSession.History, l => l.Contains("Unknown command"));
+        }
+
+        [Fact]
+        public void FeedLine_TreatsAWhitespaceLineAsEnter_AndHandlesMinusTextAndMinusMTextOnOneLine()
+        {
+            // Guard test (passes on base: -TEXT was registered in fix3/misc9 and -MTEXT in PgpBatch4b).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            // AutoCAD 2021: -TEXT 0,0 2.5 0 Hello World creates one TEXT "Hello World" and ends immediately.
+            session.FeedLine("-TEXT 0,0 2.5 0 Hello World");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Hello World", Assert.Single(All<DxfDBText>(document.ModelSpace)).TextString);
+
+            // AutoCAD 2021: -MTEXT 0,20 50,10 One line MText keeps the text whole; an empty line ends it.
+            session.FeedLine("-MTEXT 0,20 50,10 One line MText");
+            Assert.True(session.IsRunning);
+            session.FeedLine("   ");
+            Assert.False(session.IsRunning);
+            Assert.Equal("One line MText", Assert.Single(All<DxfMText>(document.ModelSpace)).Text);
+        }
+
+        [Fact]
+        public void TypedBlockNamePrompts_KeepSpaces_WhileScriptSplitsAtSpaces()
+        {
+            // AutoCAD 2021 (accoreconsole stdin vs SCRIPT):
+            // Typed -BLOCK / -INSERT / -BEDIT take the rest of the line at "Enter block name or [?]:" (spaces included),
+            // so typed "-INSERT B1 5,5 1 1 0" looks for block "B1 5,5 1 1 0" and inserts nothing, while typed
+            // "-INSERT My Block" inserts the spaced block "My Block", "?" and "=" forms still work, and the exact same
+            // "-INSERT B1 5,5 1 1 0" through SCRIPT splits at spaces and inserts "B1" at (5, 5).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            // Define "My Block" and "B1" via typed -BLOCK.
+            session.FeedLine("LINE 0,0 10,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK My Block");
+            Assert.Contains("Specify insertion base point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+            Assert.True(document.Database.BlockTable.Has("My Block"));
+
+            session.FeedLine("LINE 0,0 5,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK B1");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+            Assert.True(document.Database.BlockTable.Has("B1"));
+
+            // Typed one-line "-INSERT B1 5,5 1 1 0" asks for block "B1 5,5 1 1 0" and inserts nothing.
+            session.FeedLine("-INSERT B1 5,5 1 1 0");
+            Assert.False(session.IsRunning);
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Contains("Block \"B1 5,5 1 1 0\" not found.", session.History);
+
+            // Typed "-INSERT My Block" keeps the space and inserts "My Block".
+            session.FeedLine("-INSERT My Block");
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("5,5");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            session.FeedLine("0");
+            DxfBlockReference inserted = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal("My Block", inserted.Name);
+            Assert.Equal(5.0, inserted.Position.X, 6);
+            Assert.Equal(5.0, inserted.Position.Y, 6);
+
+            // Keyword "?" typed alone at -INSERT, -BLOCK and -BEDIT still works.
+            session.FeedLine("-INSERT ?");
+            Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("*");
+            Assert.Contains(session.History, h => h.Contains("\"My Block\""));
+            session.Escape();
+
+            session.FeedLine("-BLOCK ?");
+            Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("*");
+            Assert.False(session.IsRunning);
+
+            // "=" form with a spaced external file path keeps spaces when typed at -INSERT.
+            string dir = Path.Combine(Path.GetTempPath(), "gh-blk-" + Guid.NewGuid().ToString("N") + " dir");
+            Directory.CreateDirectory(dir);
+            string extFile = Path.Combine(dir, "ext part.dxf");
+
+            try
+            {
+                CadDocument extDoc = Blank();
+                Run(Session(extDoc), "LINE", "0,0", "4,0", Enter);
+                extDoc.SaveAs(extFile);
+
+                session.FeedLine("-INSERT Ext Spaced=" + extFile);
+                Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+                session.FeedLine("20,20");
+                session.FeedLine("1");
+                session.FeedLine("1");
+                session.FeedLine("0");
+                Assert.Contains(All<DxfBlockReference>(document.ModelSpace), r =>
+                    r.Name == "Ext Spaced" && Math.Abs(r.Position.X - 20.0) < 1e-6
+                );
+            }
+            finally
+            {
+                if (Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, true);
+                }
+            }
+
+            // Typed "-BEDIT My Block" keeps the space and opens the Block Editor on "My Block"; "?" still lists blocks.
+            session.FeedLine("-BEDIT ?");
+            Assert.Contains("Defined blocks.", session.History);
+            Assert.Contains("Enter block name or", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("My Block");
+            Assert.NotNull(document.BlockEditor);
+            Assert.Equal("My Block", document.BlockEditor.Name);
+            session.FeedLine("BCLOSE");
+            Assert.Null(document.BlockEditor);
+
+            // The exact same "-INSERT B1 5,5 1 1 0" through SCRIPT splits at spaces and inserts "B1" at (5, 5),
+            // and a double-quoted spaced block name in SCRIPT creates and inserts the spaced block.
+            CadDocument scripted = RunScript(
+                "LINE 0,0 2,0 \n-BLOCK B1 0,0 L \n-INSERT B1 5,5 1 1 0\nLINE 0,0 3,0 \n-BLOCK \"Spaced Scr\" 0,0 L \n-INSERT \"Spaced Scr\" 15,15 1 1 0\n",
+                out CadCommandSession scriptSession
+            );
+            Assert.DoesNotContain(scriptSession.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.True(scripted.Database.BlockTable.Has("B1"));
+            Assert.True(scripted.Database.BlockTable.Has("Spaced Scr"));
+            Assert.Contains(All<DxfBlockReference>(scripted.ModelSpace), r =>
+                r.Name == "B1" && Math.Abs(r.Position.X - 5.0) < 1e-6 && Math.Abs(r.Position.Y - 5.0) < 1e-6
+            );
+            Assert.Contains(All<DxfBlockReference>(scripted.ModelSpace), r =>
+                r.Name == "Spaced Scr" && Math.Abs(r.Position.X - 15.0) < 1e-6 && Math.Abs(r.Position.Y - 15.0) < 1e-6
+            );
+        }
+
+        [Fact]
+        public void TypedInsert_RejectsLispFormAndQuotedNameWithTrailingTokens_AsAutoCad2021Does()
+        {
+            // AutoCAD 2021 (accoreconsole stdin, r2_typed.out & r2_typed2.out):
+            // -INSERT (strcat "A" "B") 5,5 -> "Invalid block name." (no LISP evaluation, prompt ends, 0 inserts)
+            // -INSERT "My Block" 5,5 (missing or existing) -> "Invalid block name." (no stray quote, 0 inserts)
+            // -INSERT then "My Block" alone -> inserts "My Block".
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            session.FeedLine("LINE 0,0 5,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK AB");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+
+            session.FeedLine("-INSERT (strcat \"A\" \"B\") 5,5");
+            Assert.False(session.IsRunning);
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal("Invalid block name.", session.History.Last());
+
+            // Missing block "My Block" with trailing coordinates.
+            session.FeedLine("-INSERT \"My Block\" 5,5");
+            Assert.False(session.IsRunning);
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal("Invalid block name.", session.History.Last());
+            Assert.DoesNotContain(session.History, h => h.Contains("My Block\" 5,5\""));
+
+            // Now define "My Block": trailing coordinates after quoted name still prints "Invalid block name.".
+            session.FeedLine("LINE 0,0 6,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK My Block");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+
+            session.FeedLine("-INSERT \"My Block\" 5,5");
+            Assert.False(session.IsRunning);
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal("Invalid block name.", session.History.Last());
+
+            // Lone quoted name "\"My Block\"" still strips quotes and inserts "My Block".
+            session.FeedLine("-INSERT");
+            session.FeedLine("\"My Block\"");
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("6,6");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            session.FeedLine("0");
+            DxfBlockReference inserted = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal("My Block", inserted.Name);
+        }
+
+        [Fact]
+        public void TypedMInsertAndLeaderBlock_KeepSpaces_WhileScriptSplitsAtSpaces()
+        {
+            // AutoCAD 2021 (accoreconsole stdin r2_typed.out/r2_typed2.out vs SCRIPT r2_scr.out):
+            // Typed "MINSERT My Block" and LEADER -> Block -> "My Block" keep spaces in the block name,
+            // while SCRIPT "MINSERT B1 5,5 1 1 0 1 1" splits at spaces.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            session.FeedLine("LINE 0,0 6,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK My Block");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+
+            session.FeedLine("MINSERT My Block");
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("10,10");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            session.FeedLine("0");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            Assert.False(session.IsRunning);
+            Assert.Contains(All<DxfBlockReference>(document.ModelSpace), r =>
+                r.Name == "My Block" && Math.Abs(r.Position.X - 10.0) < 1e-6
+            );
+
+            session.FeedLine("LEADER");
+            session.FeedLine("0,0");
+            session.FeedLine("10,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine(string.Empty);
+            session.FeedLine("B");
+            session.FeedLine("My Block");
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("20,0");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            session.FeedLine("0");
+            Assert.False(session.IsRunning);
+            Assert.Contains(All<DxfBlockReference>(document.ModelSpace), r =>
+                r.Name == "My Block" && Math.Abs(r.Position.X - 20.0) < 1e-6
+            );
+
+            CadDocument scripted = RunScript(
+                "LINE 0,0 2,0 \n-BLOCK B1 0,0 L \nMINSERT B1 5,5 1 1 0 1 1\n",
+                out CadCommandSession scriptSession
+            );
+            Assert.DoesNotContain(scriptSession.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.Contains(All<DxfBlockReference>(scripted.ModelSpace), r =>
+                r.Name == "B1" && Math.Abs(r.Position.X - 5.0) < 1e-6 && Math.Abs(r.Position.Y - 5.0) < 1e-6
+            );
+        }
+
+        [Fact]
+        public void Script_StillEvaluatesAutoLispAtBlockNamePrompts_AsAutoCad2021Does()
+        {
+            // AutoCAD 2021 (accoreconsole SCRIPT r3_scr.out):
+            // .scr with (setq blk "AB"), -INSERT (strcat "A" "B") 5,5 1 1 0, -INSERT !blk 7,7 1 1 0, and
+            // -BLOCK (strcat "X" "Y") 0,0 L  evaluates AutoLISP at the block-name prompt (AB_ins=2, XY=Y).
+            CadDocument scripted = RunScript(
+                "LINE 0,0 5,0 \n-BLOCK AB 0,0 L \n(setq blk \"AB\")\n-INSERT (strcat \"A\" \"B\") 5,5 1 1 0\n-INSERT !blk 7,7 1 1 0\nLINE 0,0 6,0 \n-BLOCK (strcat \"X\" \"Y\") 0,0 L \n",
+                out CadCommandSession scriptSession
+            );
+            Assert.DoesNotContain(scriptSession.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.True(scripted.Database.BlockTable.Has("XY"));
+            DxfBlockReference[] inserts = All<DxfBlockReference>(scripted.ModelSpace)
+                .Where(r => r.Name == "AB")
+                .ToArray();
+            Assert.Equal(2, inserts.Length);
+            Assert.Contains(inserts, r => Math.Abs(r.Position.X - 5.0) < 1e-6 && Math.Abs(r.Position.Y - 5.0) < 1e-6);
+            Assert.Contains(inserts, r => Math.Abs(r.Position.X - 7.0) < 1e-6 && Math.Abs(r.Position.Y - 7.0) < 1e-6);
+        }
+
+        [Fact]
+        public void TypedMInsertAndLeaderBlock_RejectQuotedNamesWithInvalidBlockName_AndInsertQuestionWithTailListsBlocks()
+        {
+            // AutoCAD 2021 (accoreconsole stdin r3_typed.out, r3_typed2.out, r3_q.out):
+            // - MINSERT "My Block" 5,5 and MINSERT (strcat "A" "B") write "Invalid block name." and end.
+            // - LEADER -> Block -> "My Block" 5,5 writes "Invalid block name." and re-asks "Enter block name or [?]:".
+            // - Typed "-INSERT ? *" enters "Enter block(s) to list <*>:" (waiting for the next line, where "*" lists blocks),
+            //   while typed "-BLOCK ? *" writes "Invalid block name." and re-asks.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            session.FeedLine("LINE 0,0 5,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK My Block");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+
+            session.FeedLine("MINSERT \"My Block\" 5,5");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Invalid block name.", session.History.Last());
+            Assert.DoesNotContain(session.History, h => h.Contains("\"\"My Block\""));
+
+            session.FeedLine("MINSERT (strcat \"A\" \"B\")");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Invalid block name.", session.History.Last());
+
+            session.FeedLine("-INSERT ? *");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("*");
+            Assert.Contains(session.History, h => h.Contains("\"My Block\""));
+            session.Escape();
+
+            session.FeedLine("-BLOCK ? *");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Invalid block name.", session.History);
+            Assert.Contains("Enter block name or", session.Prompt.Text, StringComparison.Ordinal);
+            session.Escape();
+
+            session.FeedLine("LEADER");
+            session.FeedLine("0,0");
+            session.FeedLine("10,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine(string.Empty);
+            session.FeedLine("B");
+            session.FeedLine("\"My Block\" 5,5");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Invalid block name.", session.History);
+            Assert.DoesNotContain(session.History, h => h.Contains("\"\"My Block\""));
+            Assert.Contains("Enter block name or", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("My Block");
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("10,0");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            session.FeedLine("0");
+            Assert.False(session.IsRunning);
+            Assert.Single(All<DxfBlockReference>(document.ModelSpace));
         }
     }
 }

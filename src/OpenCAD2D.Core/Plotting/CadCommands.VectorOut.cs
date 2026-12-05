@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -99,7 +100,7 @@ namespace OpenCAD2D
                             ? c.Input.Text.Trim().Trim('"')
                             : offered;
 
-                    if (file.IndexOfAny(Path.GetInvalidPathChars()) < 0)
+                    if (IsValidOutFilePath(file))
                     {
                         break;
                     }
@@ -129,9 +130,55 @@ namespace OpenCAD2D
                 File.WriteAllBytes(file, bytes);
                 return true;
             }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
             {
                 c.Write("Can't open file.");
+                return false;
+            }
+        }
+
+        /// <summary>Checks whether a typed output file path has valid path and file-name characters on Windows.</summary>
+        private static bool IsValidOutFilePath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                string name = Path.GetFileName(path);
+
+                if (string.IsNullOrEmpty(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                {
+                    return false;
+                }
+
+                // Reject stray colons outside a drive prefix (e.g. C:\a:b.wmf) and wildcards anywhere in directory segments.
+                string dir = Path.GetDirectoryName(path) ?? string.Empty;
+                int colon = dir.IndexOf(':');
+
+                if (colon >= 0 && (colon != 1 || dir.IndexOf(':', 2) >= 0))
+                {
+                    return false;
+                }
+
+                if (dir.IndexOfAny(new[] { '*', '?' }) >= 0)
+                {
+                    return false;
+                }
+
+                _ = Path.GetExtension(path);
+                return true;
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
                 return false;
             }
         }
@@ -357,7 +404,7 @@ namespace OpenCAD2D
 
             if (area == 3)
             {
-                yield return CadPrompt.ForString("Enter view name");
+                yield return CadPrompt.ForString("Enter view name").AllowingSpaces();
                 string name = Typed(c, string.Empty).Trim();
                 bool known = c.Document.Database.ViewTable.Any(v =>
                     v.IsPaperspaceView == !space.IsModel
@@ -522,6 +569,12 @@ namespace OpenCAD2D
                     && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double h)
                     && w > 0.0
                     && h > 0.0
+                    && Guard.IsFinite(w)
+                    && Guard.IsFinite(h)
+                    && Guard.IsFinite(w * PostScriptPointsPerUnit(millimetres))
+                    && Guard.IsFinite(h * PostScriptPointsPerUnit(millimetres))
+                    && w * PostScriptPointsPerUnit(millimetres) <= 1E15
+                    && h * PostScriptPointsPerUnit(millimetres) <= 1E15
                 )
                 {
                     outWidth = w;
@@ -557,6 +610,20 @@ namespace OpenCAD2D
             }
 
             double points = PostScriptPointsPerUnit(millimetres);
+
+            if (
+                !Guard.IsFinite(scale * points)
+                || !(scale * points > 0.0)
+                || !Guard.IsFinite(outWidth * points)
+                || !Guard.IsFinite(outHeight * points)
+                || outWidth * points > 1E15
+                || outHeight * points > 1E15
+            )
+            {
+                c.Write("Invalid size label");
+                yield break;
+            }
+
             CadVectorPicture picture = CadVectorPicture.Of(c.Document, space, null, plotted);
 
             if (picture.IsEmpty)
@@ -606,7 +673,7 @@ namespace OpenCAD2D
 
         /// <summary>The points of PostScript to an output unit: 72 to an inch, 72/25.4 to a millimetre.</summary>
         private static double PostScriptPointsPerUnit(bool millimetres) =>
-            millimetres ? CadEpsWriter.PointsPerInch / 25.4 : CadEpsWriter.PointsPerInch;
+            millimetres ? CadPlotPage.PointsPerMillimetre : CadEpsWriter.PointsPerInch;
 
         /// <summary>A scale as P=D, "1=48" or "1:48", "2=1" or one number, which stands for that many output units to a drawing unit; false for anything else.</summary>
         private static bool TryScale(string typed, out double ratio)
@@ -618,6 +685,7 @@ namespace OpenCAD2D
                 parts.Length > 2
                 || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double plotted)
                 || !(plotted > 0.0)
+                || !Guard.IsFinite(plotted)
             )
             {
                 return false;
@@ -630,6 +698,7 @@ namespace OpenCAD2D
                 && (
                     !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out drawn)
                     || !(drawn > 0.0)
+                    || !Guard.IsFinite(drawn)
                 )
             )
             {
@@ -637,7 +706,7 @@ namespace OpenCAD2D
             }
 
             ratio = plotted / drawn;
-            return true;
+            return ratio > 0.0 && Guard.IsFinite(ratio);
         }
     }
 }

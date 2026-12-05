@@ -652,7 +652,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter block name or", new[] { "?" }, c.Session.LastBlock);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter block name or", new[] { "?" }, c.Session.LastBlock)
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {
@@ -665,6 +667,11 @@ namespace OpenCAD2D
                 if (string.IsNullOrEmpty(name))
                 {
                     yield break;
+                }
+
+                if (RejectQuotedBlockName(c, name))
+                {
+                    continue;
                 }
 
                 if (c.Database.BlockTable.Has(name) && !c.Database.BlockTable[name].IsLayout)

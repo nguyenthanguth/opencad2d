@@ -100,13 +100,19 @@ namespace OpenCAD2D.Share
                 }
 
                 var installed = new List<KeyValuePair<string, string>>();
+                string fullFolder = System.IO.Path.GetFullPath(folder).TrimEnd(System.IO.Path.DirectorySeparatorChar);
+                string prefix = fullFolder + System.IO.Path.DirectorySeparatorChar;
 
                 foreach (JsonObject written in root.GetArray("paths").OfType<JsonObject>())
                 {
                     string name = written.GetString("path");
                     string sha = written.GetString("sha256");
 
-                    if (string.IsNullOrEmpty(name) || !ShareTool.IsSha256(sha))
+                    if (
+                        string.IsNullOrEmpty(name)
+                        || !ShareTool.IsSha256(sha)
+                        || !IsSafeRelativePath(name, fullFolder, prefix)
+                    )
                     {
                         return null;
                     }
@@ -126,6 +132,31 @@ namespace OpenCAD2D.Share
             {
                 return null;
             }
+        }
+
+        private static bool IsSafeRelativePath(string path, string fullFolder, string prefix)
+        {
+            if (
+                path.StartsWith("/", StringComparison.Ordinal)
+                || path.StartsWith("\\", StringComparison.Ordinal)
+                || System.IO.Path.IsPathRooted(path)
+            )
+            {
+                return false;
+            }
+
+            char[] bad = System.IO.Path.GetInvalidFileNameChars();
+            string[] parts = path.Replace('\\', '/').Split('/');
+
+            if (parts.Any(p => p.Length == 0 || p == "." || p == ".." || p.IndexOfAny(bad) >= 0))
+            {
+                return false;
+            }
+
+            string resolved = System.IO.Path.GetFullPath(
+                System.IO.Path.Combine(fullFolder, path.Replace('/', System.IO.Path.DirectorySeparatorChar))
+            );
+            return resolved.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>Gets whether a file of the tool's folder is still what the install wrote: it exists and has the SHA-256 the manifest kept. A file that cannot be read is not.</summary>
@@ -244,14 +275,7 @@ namespace OpenCAD2D.Share
                 return new ShareCopy(ShareCopyState.Changed, manifest.Version, sha, changed);
             }
 
-            bool same =
-                manifest.Files.Count == tool.Files.Count
-                && manifest.Files.All(f =>
-                    tool.Files.Any(t =>
-                        string.Equals(t.Name, f.Key, StringComparison.OrdinalIgnoreCase)
-                        && string.Equals(t.Sha256, f.Value, StringComparison.Ordinal)
-                    )
-                );
+            bool same = SameFiles(manifest.Files, tool.Files);
 
             if (same)
             {
@@ -266,6 +290,39 @@ namespace OpenCAD2D.Share
                 manifest.Version,
                 sha
             );
+        }
+
+        private static bool SameFiles(
+            IReadOnlyList<KeyValuePair<string, string>> manifestFiles,
+            IReadOnlyList<ShareFile> toolFiles
+        )
+        {
+            if (manifestFiles.Count != toolFiles.Count)
+            {
+                return false;
+            }
+
+            List<KeyValuePair<string, string>> left = manifestFiles
+                .OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Value, StringComparer.Ordinal)
+                .ToList();
+            List<ShareFile> right = toolFiles
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Sha256, StringComparer.Ordinal)
+                .ToList();
+
+            for (int i = 0; i < left.Count; i++)
+            {
+                if (
+                    !string.Equals(left[i].Key, right[i].Name, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(left[i].Value, right[i].Sha256, StringComparison.Ordinal)
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

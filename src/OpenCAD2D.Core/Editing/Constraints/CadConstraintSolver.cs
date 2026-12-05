@@ -100,6 +100,7 @@ namespace OpenCAD2D
         {
             internal Func<double[], double> F;
             internal int[] Vars;
+            internal bool IsAngle;
         }
 
         private struct Pt
@@ -266,10 +267,10 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < x.Length; i++)
                 {
-                    if (Math.Abs(x[i] - x0[i]) <= 5E-10 * Math.Max(1.0, Math.Abs(x0[i])))
+                    if (Math.Abs(x[i] - x0[i]) <= Math.Min(1E-9, 5E-10 * Math.Max(1.0, Math.Abs(x0[i]))))
                     {
                         x[i] = x0[i];
-                        w[i] = 1E40;
+                        w[i] = Math.Max(w[i], 1E20);
                     }
                 }
 
@@ -616,8 +617,15 @@ namespace OpenCAD2D
             return vars.ToArray();
         }
 
-        private static void AddRow(Problem problem, int[] vars, Func<double[], double> f) =>
-            problem.Rows.Add(new Row { Vars = vars, F = f });
+        private static void AddRow(Problem problem, int[] vars, Func<double[], double> f, bool isAngle = false) =>
+            problem.Rows.Add(
+                new Row
+                {
+                    Vars = vars,
+                    F = f,
+                    IsAngle = isAngle,
+                }
+            );
 
         private static bool AddGeometric(Problem problem, CadGeoConstraint c)
         {
@@ -656,7 +664,11 @@ namespace OpenCAD2D
 
                     if (TryRound(problem, refs[1], out Round r))
                     {
-                        AddRow(problem, new[] { p.A, p.A + 1, r.C.A, r.C.A + 1, r.R }, v =>
+                        int[] vars = VarsOf(p, r.C);
+                        var withRadius = new int[vars.Length + 1];
+                        Array.Copy(vars, withRadius, vars.Length);
+                        withRadius[vars.Length] = r.R;
+                        AddRow(problem, withRadius, v =>
                             Math.Sqrt(Sq(p.X(v) - r.C.X(v)) + Sq(p.Y(v) - r.C.Y(v))) - v[r.R]
                         );
                         return true;
@@ -861,7 +873,7 @@ namespace OpenCAD2D
             AddRow(problem, new[] { a.C.A, a.C.A + 1, a.R, b.C.A, b.C.A + 1, b.R }, v =>
             {
                 double dist = Math.Sqrt(Sq(a.C.X(v) - b.C.X(v)) + Sq(a.C.Y(v) - b.C.Y(v)));
-                double wanted = kind == 1 ? v[a.R] + v[b.R] : (kind == -1 ? v[a.R] - v[b.R] : v[b.R] - v[a.R]);
+                double wanted = kind == 1 ? v[a.R] + v[b.R] : Math.Abs(v[a.R] - v[b.R]);
                 return dist - wanted;
             });
             return true;
@@ -971,26 +983,35 @@ namespace OpenCAD2D
                     }
 
                     double radians = target * Math.PI / 180.0;
-                    AddRow(problem, VarsOf(a, b), v =>
-                    {
-                        double ux = a.Q.X(v) - a.P.X(v);
-                        double uy = a.Q.Y(v) - a.P.Y(v);
-                        double wx = b.Q.X(v) - b.P.X(v);
-                        double wy = b.Q.Y(v) - b.P.Y(v);
-                        double turn = Math.Atan2(ux * wy - uy * wx, ux * wx + uy * wy) - radians;
-                        turn %= 2.0 * Math.PI;
-
-                        if (turn > Math.PI)
+                    double cosTarget = Math.Cos(radians);
+                    double sinTarget = Math.Sin(radians);
+                    AddRow(
+                        problem,
+                        VarsOf(a, b),
+                        v =>
                         {
-                            turn -= 2.0 * Math.PI;
-                        }
-                        else if (turn < -Math.PI)
-                        {
-                            turn += 2.0 * Math.PI;
-                        }
+                            double ux = a.Q.X(v) - a.P.X(v);
+                            double uy = a.Q.Y(v) - a.P.Y(v);
+                            double wx = b.Q.X(v) - b.P.X(v);
+                            double wy = b.Q.Y(v) - b.P.Y(v);
+                            double uLen = Math.Sqrt(ux * ux + uy * uy);
+                            double wLen = Math.Sqrt(wx * wx + wy * wy);
 
-                        return turn;
-                    });
+                            if (uLen < 1E-14 || wLen < 1E-14)
+                            {
+                                return 0.0;
+                            }
+
+                            double rx = (ux * cosTarget - uy * sinTarget) / uLen;
+                            double ry = (ux * sinTarget + uy * cosTarget) / uLen;
+                            double qx = wx / wLen;
+                            double qy = wy / wLen;
+                            double cross = rx * qy - ry * qx;
+                            double dot = rx * qx + ry * qy;
+                            return Math.Atan2(cross, dot);
+                        },
+                        isAngle: true
+                    );
                     return true;
                 }
 
@@ -1111,31 +1132,54 @@ namespace OpenCAD2D
 
             double[] r = Residuals(rows, x);
 
-            // The size of the things the equations tie, which a step may be a third of.
+            // The size of the things the equations tie, counted deterministically for any shape touching this component.
             double extent = 0.0;
             int counted = 0;
+            var shapeKeys = new List<string>(problem.Shapes.Keys);
+            shapeKeys.Sort(StringComparer.OrdinalIgnoreCase);
 
-            foreach (KeyValuePair<string, CadShape> pair in problem.Shapes)
+            foreach (string key in shapeKeys)
             {
-                if (!problem.At.TryGetValue(pair.Key, out int start) || !inside.Contains(start))
+                CadShape shape = problem.Shapes[key];
+
+                if (!problem.At.TryGetValue(key, out int start))
                 {
                     continue;
                 }
 
-                extent += SizeOf(pair.Value, x, start);
+                bool touches = false;
+
+                for (int i = 0; i < shape.Values.Length; i++)
+                {
+                    if (inside.Contains(start + i))
+                    {
+                        touches = true;
+                        break;
+                    }
+                }
+
+                if (!touches)
+                {
+                    continue;
+                }
+
+                extent += SizeOf(shape, x, start);
                 counted++;
             }
 
-            double reach = Math.Max(1E-6, counted == 0 ? 1.0 : 0.3 * extent / counted);
+            double baseReach = Math.Max(1E-6, counted == 0 ? 1.0 : 0.3 * extent / counted);
 
             for (int step = 0; step < Steps; step++)
             {
-                if (MaxAbs(r) <= Target)
+                double maxResidual = MaxAbs(r);
+
+                if (maxResidual <= Target)
                 {
                     return true;
                 }
 
-                double[,] j = Jacobian(rows, x, local, n);
+                double reach = Math.Max(baseReach, maxResidual);
+                double[,] j = Jacobian(rows, r, x, local, n);
 
                 // The least change of the numbers (by weight) that meets the equations as they are linear here:
                 // (J W^-1 J^T) lambda = r, and x_new = x - W^-1 J^T lambda.
@@ -1236,7 +1280,13 @@ namespace OpenCAD2D
                     scale /= 2.0;
                 }
 
-                if (MaxAbs(after) >= before && MaxAbs(after) > Tolerance)
+                double afterMax = MaxAbs(after);
+
+                if (
+                    double.IsNaN(afterMax)
+                    || double.IsInfinity(afterMax)
+                    || (afterMax >= before && afterMax > Tolerance)
+                )
                 {
                     for (int k = 0; k < n; k++)
                     {
@@ -1294,18 +1344,31 @@ namespace OpenCAD2D
 
             foreach (double d in r)
             {
+                if (double.IsNaN(d))
+                {
+                    return double.NaN;
+                }
+
                 max = Math.Max(max, Math.Abs(d));
             }
 
             return max;
         }
 
-        private static double[,] Jacobian(List<Row> rows, double[] x, Dictionary<int, int> local, int n)
+        private static double[,] Jacobian(
+            List<Row> rows,
+            double[] residuals,
+            double[] x,
+            Dictionary<int, int> local,
+            int n
+        )
         {
             var j = new double[rows.Count, n];
 
             for (int p = 0; p < rows.Count; p++)
             {
+                double rowNorm = 0.0;
+
                 foreach (int v in rows[p].Vars)
                 {
                     double old = x[v];
@@ -1315,7 +1378,61 @@ namespace OpenCAD2D
                     x[v] = old - h;
                     double down = rows[p].F(x);
                     x[v] = old;
-                    j[p, local[v]] = (up - down) / (2.0 * h);
+                    double delta = up - down;
+
+                    if (rows[p].IsAngle)
+                    {
+                        if (delta > Math.PI)
+                        {
+                            delta -= 2.0 * Math.PI;
+                        }
+                        else if (delta <= -Math.PI)
+                        {
+                            delta += 2.0 * Math.PI;
+                        }
+                    }
+
+                    double deriv = delta / (2.0 * h);
+                    j[p, local[v]] = deriv;
+                    rowNorm = Math.Max(rowNorm, Math.Abs(deriv));
+                }
+
+                // At a symmetric cusp (e.g. distance between two coincident points), central differences cancel to 0;
+                // evaluate at a tiny offset on the first variable to break symmetry.
+                if (rowNorm < 1E-12 && Math.Abs(residuals[p]) > Target && rows[p].Vars.Length > 0)
+                {
+                    int seed = rows[p].Vars[0];
+                    double seedOld = x[seed];
+                    double bump = 1E-5 * Math.Max(1.0, Math.Abs(seedOld));
+                    x[seed] = seedOld + bump;
+
+                    foreach (int v in rows[p].Vars)
+                    {
+                        double old = x[v];
+                        double h = 1E-6 * Math.Max(1.0, Math.Abs(old));
+                        x[v] = old + h;
+                        double up = rows[p].F(x);
+                        x[v] = old - h;
+                        double down = rows[p].F(x);
+                        x[v] = old;
+                        double delta = up - down;
+
+                        if (rows[p].IsAngle)
+                        {
+                            if (delta > Math.PI)
+                            {
+                                delta -= 2.0 * Math.PI;
+                            }
+                            else if (delta <= -Math.PI)
+                            {
+                                delta += 2.0 * Math.PI;
+                            }
+                        }
+
+                        j[p, local[v]] = delta / (2.0 * h);
+                    }
+
+                    x[seed] = seedOld;
                 }
             }
 
@@ -1340,7 +1457,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (Math.Abs(a[best, c]) < 1E-300)
+                if (!(Math.Abs(a[best, c]) >= 1E-300))
                 {
                     return null;
                 }

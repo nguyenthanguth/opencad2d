@@ -435,6 +435,8 @@ namespace OpenCAD2D
                                 || !ReferenceEquals(now.Shx, face.Drawn.Shx)
                                 || !ReferenceEquals(now.Big, face.Drawn.Big)
                                 || !Equals(now.Page, face.Drawn.Page)
+                                || now.Bold != face.Drawn.Bold
+                                || now.Italic != face.Drawn.Italic
                             )
                         )
                         {

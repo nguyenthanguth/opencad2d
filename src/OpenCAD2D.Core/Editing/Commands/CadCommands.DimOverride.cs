@@ -46,7 +46,7 @@ namespace OpenCAD2D
             ["Dimalttz"] = new[] { 0, 15 },
             ["Dimtzin"] = new[] { 0, 15 },
             ["Dimaltu"] = new[] { 1, 8 },
-            ["Dimaunit"] = new[] { 0, 4 },
+            ["Dimaunit"] = new[] { 0, 3 },
             ["Dimfrac"] = new[] { 0, 2 },
             ["Dimlunit"] = new[] { 1, 6 },
             ["Dimtmove"] = new[] { 0, 2 },
@@ -113,6 +113,7 @@ namespace OpenCAD2D
 
                 if (make != null)
                 {
+                    wanted.RemoveAll(w => string.Equals(w.Key.Name, variable.Name, StringComparison.OrdinalIgnoreCase));
                     wanted.Add(new KeyValuePair<DxfDimVariable, Func<DxfDatabase, object>>(variable, make));
                 }
             }
@@ -122,14 +123,14 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            if (c.Selected.Count == 0)
             {
                 yield break;
             }
 
             if (clear)
             {
-                ChangeStyled(c, "Clear", (entity, database) => entity.SetFromStyle());
+                ChangeStyled(c, "Clear", (entity, database) => entity.SetFromStyle(), c.Selected);
                 yield break;
             }
 
@@ -146,15 +147,20 @@ namespace OpenCAD2D
                     return byCode != 0 ? byCode : string.CompareOrdinal(a.Key.Name, b.Key.Name);
                 }
             );
-            ChangeStyled(c, string.Join(",", wanted.Select(w => w.Key.Name.ToUpperInvariant())), (entity, database) =>
-            {
-                foreach (KeyValuePair<DxfDimVariable, Func<DxfDatabase, object>> pair in wanted)
+            ChangeStyled(
+                c,
+                string.Join(",", wanted.Select(w => w.Key.Name.ToUpperInvariant())),
+                (entity, database) =>
                 {
-                    Overridden(entity, pair.Key, pair.Value(database));
-                }
+                    foreach (KeyValuePair<DxfDimVariable, Func<DxfDatabase, object>> pair in wanted)
+                    {
+                        Overridden(entity, pair.Key, pair.Value(database));
+                    }
 
-                return true;
-            });
+                    return true;
+                },
+                c.Selected
+            );
         }
 
         /// <summary>The variable a typed name names, letters of either case the same; null for a name DIMOVERRIDE does not know.</summary>

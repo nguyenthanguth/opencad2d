@@ -316,18 +316,28 @@ namespace OpenCAD2D
                 GeoAabb3 box = entity.GeometricExtents;
 
                 if (
-                    double.IsNaN(box.Min.X)
-                    || double.IsNaN(box.Min.Y)
-                    || double.IsInfinity(box.Min.X)
-                    || double.IsInfinity(box.Max.X)
-                    || double.IsInfinity(box.Min.Y)
-                    || double.IsInfinity(box.Max.Y)
+                    !Guard.IsFinite(box.Min.X)
+                    || !Guard.IsFinite(box.Min.Y)
+                    || !Guard.IsFinite(box.Max.X)
+                    || !Guard.IsFinite(box.Max.Y)
+                    || box.Min.X > box.Max.X
+                    || box.Min.Y > box.Max.Y
                 )
                 {
                     return null;
                 }
 
-                return new[] { box.Min.X * scale, box.Min.Y * scale, box.Max.X * scale, box.Max.Y * scale };
+                double minX = box.Min.X * scale;
+                double minY = box.Min.Y * scale;
+                double maxX = box.Max.X * scale;
+                double maxY = box.Max.Y * scale;
+
+                if (!Guard.IsFinite(minX) || !Guard.IsFinite(minY) || !Guard.IsFinite(maxX) || !Guard.IsFinite(maxY))
+                {
+                    return null;
+                }
+
+                return new[] { minX, minY, maxX, maxY };
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
@@ -370,7 +380,7 @@ namespace OpenCAD2D
 
             json.EndArray();
 
-            if (flat.Matrix != null)
+            if (flat.IndexPath.Count > 0)
             {
                 json.Name("indexPath").BeginArray();
 
@@ -380,6 +390,10 @@ namespace OpenCAD2D
                 }
 
                 json.EndArray();
+            }
+
+            if (flat.Matrix != null)
+            {
                 json.Name("matrix").BeginArray();
 
                 for (int row = 0; row < 4; row++)
@@ -436,7 +450,13 @@ namespace OpenCAD2D
         {
             double degrees = radians * 180.0 / Math.PI;
             degrees %= 360.0;
-            return degrees < 0.0 ? degrees + 360.0 : degrees;
+
+            if (degrees < 0.0)
+            {
+                degrees += 360.0;
+            }
+
+            return degrees >= 360.0 - 5E-7 ? 0.0 : degrees;
         }
 
         private static void WriteGeometry(CadJsonWriter json, DxfEntity entity, double s)
@@ -501,12 +521,22 @@ namespace OpenCAD2D
 
                 case DxfPolyline2d poly2d:
                 {
-                    var vertices = new List<DxfVertex2d>(poly2d.Cast<DxfVertex2d>());
+                    bool flip = poly2d.Normal.Z < 0.0;
+                    var vertices = new List<DxfVertex2d>();
+
+                    foreach (DxfVertex2d vertex in poly2d)
+                    {
+                        if (vertex.VertexType != DxfVertex2dType.SplineControlVertex)
+                        {
+                            vertices.Add(vertex);
+                        }
+                    }
+
                     json.Name("vertices").BeginArray();
 
                     foreach (DxfVertex2d vertex in vertices)
                     {
-                        json.Point(vertex.Position, s);
+                        json.Point(poly2d.VertexPosition(vertex), s);
                     }
 
                     json.EndArray();
@@ -514,7 +544,7 @@ namespace OpenCAD2D
 
                     foreach (DxfVertex2d vertex in vertices)
                     {
-                        json.Value(vertex.Bulge);
+                        json.Value(flip ? -vertex.Bulge : vertex.Bulge);
                     }
 
                     json.EndArray();
@@ -547,12 +577,26 @@ namespace OpenCAD2D
                 case DxfAttributeReference attribute:
                     json.Name("tag").Value(attribute.Tag);
                     json.Name("invisible").Value(attribute.Invisible);
-                    WriteText(json, attribute, s, attribute.IsMTextAttribute ? attribute.MTextAttribute.Text : null);
+                    WriteText(
+                        json,
+                        attribute,
+                        s,
+                        attribute.IsMTextAttribute && attribute.MTextAttribute != null
+                            ? attribute.MTextAttribute.Text
+                            : null
+                    );
                     break;
                 case DxfAttributeDefinition definition:
                     json.Name("tag").Value(definition.Tag);
                     json.Name("invisible").Value(definition.Invisible);
-                    WriteText(json, definition, s, null);
+                    WriteText(
+                        json,
+                        definition,
+                        s,
+                        definition.IsMTextAttributeDefinition && definition.MTextAttributeDefinition != null
+                            ? definition.MTextAttributeDefinition.Text
+                            : null
+                    );
                     break;
                 case DxfDBText text:
                     WriteText(json, text, s, null);
@@ -823,26 +867,42 @@ namespace OpenCAD2D
             json.Name("textLocation").Point(mleader.TextLocation, s);
             json.Name("lines").BeginArray();
 
-            foreach (object shape in mleader.GetGeometry())
+            foreach (int leaderIndex in mleader.GetLeaderIndexes())
             {
-                IReadOnlyList<GeoPoint3> vertices =
-                    shape is GeoPolyline3 polyline ? polyline.Vertices
-                    : shape is GeoLine3 line ? new[] { line.StartPoint, line.EndPoint }
-                    : null;
+                bool hasDogleg = mleader.EnableDogleg && mleader.LeaderLineType != DxfLeaderType.SplineLeader;
+                double doglegLength = hasDogleg ? mleader.GetDoglegLength(leaderIndex) * mleader.Scale : 0.0;
+                GeoVector3 doglegWay =
+                    doglegLength > Tolerance.Default.EqualPoint ? mleader.GetDogleg(leaderIndex) : default;
+                GeoVector3 doglegStep =
+                    doglegLength > Tolerance.Default.EqualPoint && doglegWay.Length > 0.0
+                        ? doglegWay.Normalize().Multiply(doglegLength)
+                        : default;
 
-                if (vertices == null)
+                foreach (int lineIndex in mleader.GetLeaderLineIndexes(leaderIndex))
                 {
-                    continue;
+                    int count = mleader.VerticesCount(lineIndex);
+
+                    if (count < 2)
+                    {
+                        continue;
+                    }
+
+                    json.BeginArray();
+                    GeoPoint3 last = default;
+
+                    for (int v = 0; v < count; v++)
+                    {
+                        last = mleader.GetVertex(lineIndex, v);
+                        json.Point(last, s);
+                    }
+
+                    if (doglegStep.Length > 0.0)
+                    {
+                        json.Point(last.Add(doglegStep), s);
+                    }
+
+                    json.EndArray();
                 }
-
-                json.BeginArray();
-
-                foreach (GeoPoint3 vertex in vertices)
-                {
-                    json.Point(vertex, s);
-                }
-
-                json.EndArray();
             }
 
             json.EndArray();
@@ -879,13 +939,38 @@ namespace OpenCAD2D
                 {
                     foreach (object curve in loop.Curves)
                     {
-                        if (curve is GeoLine3 line)
+                        switch (curve)
                         {
-                            json.Point(line.StartPoint, s);
-                        }
-                        else if (curve is GeoArc3 arc)
-                        {
-                            json.Point(arc.StartPoint, s);
+                            case GeoLine3 line:
+                                json.Point(line.StartPoint, s);
+                                break;
+                            case GeoArc3 arc:
+                                json.Point(arc.StartPoint, s);
+                                break;
+                            case GeoEdge3 edge:
+                                json.Point(edge.StartPoint, s);
+                                break;
+                            case GeoCircle3 circle:
+                                for (int k = 0; k < 48; k++)
+                                {
+                                    json.Point(circle.GetPointAtParameter(k / 48.0), s);
+                                }
+
+                                break;
+                            case GeoEllipse3 ellipse:
+                                for (int k = 0; k < 48; k++)
+                                {
+                                    json.Point(ellipse.GetPointAtAngle(2.0 * Math.PI * k / 48.0), s);
+                                }
+
+                                break;
+                            case GeoSpline3 spline:
+                                for (int k = 0; k < 24; k++)
+                                {
+                                    json.Point(spline.GetPointAtParameter(k / 24.0), s);
+                                }
+
+                                break;
                         }
                     }
                 }

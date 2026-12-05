@@ -215,10 +215,30 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!mtext && c == '%' && i + 2 < raw.Length && raw[i + 1] == '%')
+                if (c == '%' && i + 1 < raw.Length && raw[i + 1] == '<')
+                {
+                    int close = CadFields.Closing(raw, i);
+
+                    if (close >= 0)
+                    {
+                        End();
+                        i = close + 2;
+                        continue;
+                    }
+                }
+
+                if (c == '%' && i + 2 < raw.Length && raw[i + 1] == '%')
                 {
                     End();
-                    i += 3;
+                    bool threeDigits =
+                        i + 4 < raw.Length
+                        && raw[i + 2] >= '0'
+                        && raw[i + 2] <= '9'
+                        && raw[i + 3] >= '0'
+                        && raw[i + 3] <= '9'
+                        && raw[i + 4] >= '0'
+                        && raw[i + 4] <= '9';
+                    i += threeDigits ? 5 : 3;
                     continue;
                 }
 
@@ -243,11 +263,10 @@ namespace OpenCAD2D
             return words;
         }
 
-        /// <summary>Whether the word is passed over: one letter, a digit in it, or all in capitals.</summary>
-        internal static bool IsPassedOver(string word) =>
-            word.Length < 2
-            || word.Any(char.IsDigit)
-            || (word.Any(char.IsLetter) && string.Equals(word, word.ToUpperInvariant(), StringComparison.Ordinal));
+        private static readonly CadSpellSettings DefaultSettings = new CadSpellSettings();
+
+        /// <summary>Whether the word is passed over by default settings: one letter, a digit in it, or all in capitals.</summary>
+        internal static bool IsPassedOver(string word) => DefaultSettings.IsPassedOver(word);
 
         /// <summary>Whether the word is one of the built-in words, with a plain ending taken off, or of the custom ones.</summary>
         internal static bool IsKnown(string word, ISet<string> custom)
@@ -279,19 +298,27 @@ namespace OpenCAD2D
                     if (
                         (ending == "s" && stem.EndsWith("s", StringComparison.OrdinalIgnoreCase))
                         || (ending == "es" && !sibilant)
+                        || (ending == "d" && !stem.EndsWith("e", StringComparison.OrdinalIgnoreCase))
                     )
                     {
                         continue;
                     }
 
-                    if (InMain(stem) || InMain(stem + "e") || (custom != null && custom.Contains(stem)))
+                    bool vowelSuffix = ending == "ed" || ending == "ing" || ending == "er" || ending == "est";
+
+                    if (
+                        InMain(stem)
+                        || (vowelSuffix && InMain(stem + "e"))
+                        || (custom != null && custom.Contains(stem))
+                    )
                     {
                         return true;
                     }
 
-                    // Doubled letters before -ed and -ing (bolted is bolt+ed; fitted is fit+t+ed).
+                    // Doubled letters before -ed, -ing, -er and -est (bolted is bolt+ed; fitted is fit+t+ed).
                     if (
-                        stem.Length > 2
+                        vowelSuffix
+                        && stem.Length > 2
                         && stem[stem.Length - 1] == stem[stem.Length - 2]
                         && InMain(stem.Substring(0, stem.Length - 1))
                     )

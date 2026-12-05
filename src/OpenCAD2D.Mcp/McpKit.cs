@@ -2,9 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using GeometryHelper.Dxf;
-using Microsoft.Win32.SafeHandles;
 using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
@@ -90,13 +88,25 @@ namespace OpenCAD2D.Mcp
 
             string full = FullPath(given);
 
-            if (own != null && SameFile(Path.GetFullPath(own), full))
+            if (own != null)
             {
-                throw new ArgumentException(
-                    "That is the open drawing's own file, "
-                        + full
-                        + ": no tool but save writes it, whatever overwrite says. Give another path."
-                );
+                CadFileComparison match = CadPaths.CompareFiles(Path.GetFullPath(own), full);
+
+                if (match == CadFileComparison.Same)
+                {
+                    throw new ArgumentException(
+                        "That is the open drawing's own file, "
+                            + full
+                            + ": no tool but save writes it, whatever overwrite says. Give another path."
+                    );
+                }
+
+                if (match == CadFileComparison.Unknown)
+                {
+                    throw new ArgumentException(
+                        "Cannot tell whether " + full + " is the open drawing's file: give another path."
+                    );
+                }
             }
 
             if (File.Exists(full) && !overwrite)
@@ -151,9 +161,21 @@ namespace OpenCAD2D.Mcp
 
             string full = FullPath(given);
 
-            if (own != null && SameFile(Path.GetFullPath(own), full))
+            if (own != null)
             {
-                return null;
+                CadFileComparison match = CadPaths.CompareFiles(Path.GetFullPath(own), full);
+
+                if (match == CadFileComparison.Same)
+                {
+                    return null;
+                }
+
+                if (match == CadFileComparison.Unknown)
+                {
+                    throw new ArgumentException(
+                        "Cannot tell whether " + full + " is the open drawing's file: give another path."
+                    );
+                }
             }
 
             if (File.Exists(full) && !overwrite)
@@ -187,75 +209,6 @@ namespace OpenCAD2D.Mcp
 
             return Path.GetFullPath(path);
         }
-
-        /// <summary>
-        /// Whether two paths are one file: the same path in either case, or two names of a file that is there (a short 8.3 name, a
-        /// hard link, a junction or a symbolic link on the way), found by the file's own identity.
-        /// </summary>
-        private static bool SameFile(string a, string b)
-        {
-            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            if (!File.Exists(a) || !File.Exists(b))
-            {
-                return false;
-            }
-
-            try
-            {
-                return IdentityOf(a) == IdentityOf(b);
-            }
-            catch (Exception exception)
-                when (exception is IOException
-                    || exception is UnauthorizedAccessException
-                    || exception is DllNotFoundException
-                    || exception is EntryPointNotFoundException
-                )
-            {
-                return false;
-            }
-        }
-
-        private static string IdentityOf(string path)
-        {
-            using (
-                var stream = new FileStream(
-                    path,
-                    FileMode.Open,
-                    FileAccess.Read,
-                    FileShare.ReadWrite | FileShare.Delete
-                )
-            )
-            {
-                if (!GetFileInformationByHandle(stream.SafeFileHandle, out ByHandleInformation info))
-                {
-                    throw new IOException("The file " + path + " has no identity.");
-                }
-
-                return info.VolumeSerialNumber + ":" + info.FileIndexHigh + ":" + info.FileIndexLow;
-            }
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct ByHandleInformation
-        {
-            public uint FileAttributes;
-            public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
-            public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
-            public uint VolumeSerialNumber;
-            public uint FileSizeHigh;
-            public uint FileSizeLow;
-            public uint NumberOfLinks;
-            public uint FileIndexHigh;
-            public uint FileIndexLow;
-        }
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleInformation information);
 
         /// <summary>The union of a table's boxes as <c>[minX, minY, maxX, maxY]</c>; null for none.</summary>
         public static double[] Union(BoxRows rows)

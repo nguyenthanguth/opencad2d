@@ -73,6 +73,11 @@ namespace OpenCAD2D
 
             foreach (DxfUcsTableRecord record in database.UcsTable)
             {
+                if (string.IsNullOrEmpty(record.Name))
+                {
+                    continue;
+                }
+
                 CadUcs read = Read(record.Origin, record.XAxis, record.YAxis, record.Name);
 
                 if (read == null || _named.ContainsKey(record.Name))
@@ -312,7 +317,11 @@ namespace OpenCAD2D
         /// <param name="stepName">The name of the undo step where recorded outside an open group.</param>
         /// <returns>What came of the edit: done, with no record where the setting did not change.</returns>
         internal CadEditResult ChangeIconOn(bool on, string stepName = CadDocument.UcsIconProperty) =>
-            ChangeIconBits((IconBits & ~1) | (on ? 1 : 0), stepName);
+            ChangeIconBits(CurrentIconTarget(), (IconBits & ~1) | (on ? 1 : 0), stepName);
+
+        /// <summary>Turns the UCS icon on or off for every active viewport on the current layout (or model space).</summary>
+        internal CadEditResult ChangeAllIconsOn(bool on, string stepName = CadDocument.UcsIconProperty) =>
+            ChangeAllIcons(1, on ? 1 : 0, stepName);
 
         /// <summary>
         /// Puts the UCS icon at the origin or at the lower left corner as one undo step, as <see cref="ChangeIconOn"/> does.
@@ -321,12 +330,70 @@ namespace OpenCAD2D
         /// <param name="stepName">The name of the undo step where recorded outside an open group.</param>
         /// <returns>What came of the edit: done, with no record where the setting did not change.</returns>
         internal CadEditResult ChangeIconAtOrigin(bool atOrigin, string stepName = CadDocument.UcsIconProperty) =>
-            ChangeIconBits((IconBits & ~2) | (atOrigin ? 2 : 0), stepName);
+            ChangeIconBits(CurrentIconTarget(), (IconBits & ~2) | (atOrigin ? 2 : 0), stepName);
 
-        /// <summary>Changes <see cref="IconBits"/> for the current space or active layout viewport as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord(int)"/>.</summary>
-        private CadEditResult ChangeIconBits(int bits, string stepName)
+        /// <summary>Puts the UCS icon at the origin or at the lower left corner for every active viewport on the current layout (or model space).</summary>
+        internal CadEditResult ChangeAllIconsAtOrigin(bool atOrigin, string stepName = CadDocument.UcsIconProperty) =>
+            ChangeAllIcons(2, atOrigin ? 2 : 0, stepName);
+
+        private CadEditResult ChangeAllIcons(int mask, int value, string stepName)
         {
-            IconTarget target = CurrentIconTarget();
+            CadSpace space = _document.CurrentSpace ?? _document.ModelSpace;
+
+            if (space == null || space.IsModel || space.Layout == null)
+            {
+                return ChangeIconBits(IconTarget.Model, (_modelIconBits & ~mask) | value, stepName);
+            }
+
+            var targets = new List<IconTarget> { IconTarget.ForLayout(LayoutKey(space.Layout)) };
+
+            foreach (DxfViewport viewport in space.Layout.GetViewports())
+            {
+                if (!viewport.IsErased && viewport.Id != 1 && !string.IsNullOrEmpty(viewport.Handle))
+                {
+                    targets.Add(IconTarget.ForViewport(viewport.Handle));
+                }
+            }
+
+            bool ownGroup = !_document.IsInGroup;
+
+            if (ownGroup)
+            {
+                _document.BeginGroup(stepName);
+            }
+
+            CadEditResult last = CadEditResult.Done(Array.Empty<CadEditRecord>());
+
+            try
+            {
+                foreach (IconTarget target in targets)
+                {
+                    int current = ReadIconBits(target);
+                    int next = (current & ~mask) | value;
+                    last = ChangeIconBits(target, next, stepName);
+                }
+
+                if (ownGroup)
+                {
+                    _document.EndGroup();
+                }
+            }
+            catch
+            {
+                if (ownGroup && _document.IsInGroup)
+                {
+                    _document.CancelGroup();
+                }
+
+                throw;
+            }
+
+            return last;
+        }
+
+        /// <summary>Changes <see cref="IconBits"/> for <paramref name="target"/> as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord(int)"/>.</summary>
+        private CadEditResult ChangeIconBits(IconTarget target, int bits, string stepName)
+        {
             int was = ReadIconBits(target);
             int normalized = bits & 3;
 
@@ -404,7 +471,7 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) for the current viewport as one drawing-modifying undo step (or part of the group open).</summary>
+        /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) for the current viewport as one undo step that leaves a clean drawing unmodified (or part of the group open).</summary>
         internal CadEditResult ChangeSaveWithViewport(bool save, string stepName = "SETVAR") =>
             ChangeViewportFlag(isFollow: false, save, stepName);
 
@@ -426,12 +493,15 @@ namespace OpenCAD2D
                 );
             }
 
-            return _document.ApplySetting(
+            return _document.RecordSetting(
                 stepName,
                 isFollow ? "UCSFOLLOW" : "UCSVP",
                 () => ReadViewportFlag(target, isFollow) ? "1" : "0",
                 () => SetViewportFlag(target, isFollow, value),
                 ReplayFlag(target, isFollow, was, value),
+                false,
+                false,
+                !isFollow,
                 false
             );
         }
@@ -458,6 +528,7 @@ namespace OpenCAD2D
                 value ? "1" : "0"
             )
             {
+                InMemory = !isFollow && !addsViewport,
                 Replay = addsViewport
                     ? (Action<CadDocument, bool>)(
                         (document, _) =>
@@ -761,7 +832,10 @@ namespace OpenCAD2D
 
             foreach (CadUcs ucs in state.Named)
             {
-                _named.Add(ucs.Name, ucs);
+                if (!string.IsNullOrEmpty(ucs.Name))
+                {
+                    _named.Add(ucs.Name, ucs);
+                }
             }
 
             Raise();
@@ -987,6 +1061,18 @@ namespace OpenCAD2D
                 _tableChanged = true;
                 Model = Followed(Model, renamed, ref _modelChanged);
                 Paper = Followed(Paper, renamed, ref _paperChanged);
+                bool previousChanged = false;
+
+                for (int i = 0; i < _modelPrevious.Count; i++)
+                {
+                    _modelPrevious[i] = Followed(_modelPrevious[i], renamed, ref previousChanged);
+                }
+
+                for (int i = 0; i < _paperPrevious.Count; i++)
+                {
+                    _paperPrevious[i] = Followed(_paperPrevious[i], renamed, ref previousChanged);
+                }
+
                 Raise();
             });
         }
@@ -1151,12 +1237,12 @@ namespace OpenCAD2D
             if (
                 trimmed.Length == 0
                 || trimmed.Length > 255
-                || trimmed.IndexOfAny("<>/\\\":;?*|=`".ToCharArray()) >= 0
+                || trimmed.IndexOfAny(CadUcsDialogRequest.UnsupportedCharacters.ToCharArray()) >= 0
                 || string.Equals(trimmed, "*WORLD*", StringComparison.OrdinalIgnoreCase)
             )
             {
                 throw new ArgumentException(
-                    "A UCS name is up to 255 letters with none of < > / \\ \" : ; ? * | = `: '"
+                    "A UCS name is up to 255 letters with none of < > / \\ \" : ; ? * | , = `: '"
                         + name
                         + "' is not one.",
                     nameof(name)
@@ -1281,8 +1367,6 @@ namespace OpenCAD2D
                 return false;
             }
 
-            Dictionary<string, string> layoutKeysByBlockHandle = null;
-
             foreach (KeyValuePair<string, SavedIcon> entry in _savedIcons)
             {
                 if (!_document.TryPeekKept(entry.Key, out DxfItem item))
@@ -1297,16 +1381,18 @@ namespace OpenCAD2D
 
                 if (viewport != null)
                 {
-                    if (layoutKeysByBlockHandle == null)
-                    {
-                        layoutKeysByBlockHandle = LayoutKeysByBlockHandle();
-                    }
+                    CadSpace ownerSpace = _document.FindSpace(entry.Key);
 
                     if (
                         (viewport.Id == 1) != entry.Value.FallbackToLayout
-                        || string.IsNullOrEmpty(viewport.OwnerHandle)
-                        || !layoutKeysByBlockHandle.TryGetValue(viewport.OwnerHandle, out string ownerLayoutKey)
-                        || !string.Equals(ownerLayoutKey, entry.Value.LayoutKey, StringComparison.OrdinalIgnoreCase)
+                        || ownerSpace == null
+                        || ownerSpace.IsModel
+                        || ownerSpace.Layout == null
+                        || !string.Equals(
+                            LayoutKey(ownerSpace.Layout),
+                            entry.Value.LayoutKey,
+                            StringComparison.OrdinalIgnoreCase
+                        )
                     )
                     {
                         viewport = null;
@@ -1340,29 +1426,6 @@ namespace OpenCAD2D
             {
                 _touchedDefaultLayouts.Add(layoutKey);
             }
-        }
-
-        private Dictionary<string, string> LayoutKeysByBlockHandle()
-        {
-            var map = new Dictionary<string, string>(_document.Spaces.Count, StringComparer.OrdinalIgnoreCase);
-
-            foreach (CadSpace space in _document.Spaces)
-            {
-                if (space.IsModel || space.Layout == null)
-                {
-                    continue;
-                }
-
-                DxfBlockTableRecord block =
-                    space.Block != null && !space.Block.IsErased ? space.Block : space.Layout.BlockTableRecord;
-
-                if (block != null && !string.IsNullOrEmpty(block.Handle))
-                {
-                    map[block.Handle] = LayoutKey(space.Layout);
-                }
-            }
-
-            return map;
         }
 
         private bool IsIconModifiedByLayout()

@@ -68,14 +68,20 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(regapp \"APP\")");
 
             // AutoCAD 2021 (probe1-entity): (-3 ...) on UCS entmake does not crash with InvalidCastException;
-            // (-2 . T) and (-2 . nil) are rejected instead of throwing InvalidCastException/NullReferenceException.
+            // (-2 . T) and (-2 . nil) are refused with "bad DXF group" instead of throwing InvalidCastException/NullReferenceException.
             string ucsResult = Value(
                 session,
                 "(entmake '((0 . \"UCS\") (100 . \"AcDbSymbolTableRecord\") (100 . \"AcDbUCSTableRecord\") (2 . \"U1\") (-3 (\"APP\" (1000 . \"x\")))))"
             );
             Assert.DoesNotContain("error:", ucsResult);
-            Assert.Equal("nil", Value(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 10 0 0) (-2 . T)))"));
-            Assert.Equal("nil", Value(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 10 0 0) (-2 . nil)))"));
+            Assert.Contains(
+                "bad DXF group:",
+                Error(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 10 0 0) (-2 . T)))")
+            );
+            Assert.Contains(
+                "bad DXF group:",
+                Error(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 10 0 0) (-2 . nil)))")
+            );
         }
 
         [Fact]

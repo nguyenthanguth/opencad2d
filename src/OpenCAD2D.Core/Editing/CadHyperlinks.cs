@@ -103,7 +103,10 @@ namespace OpenCAD2D
                 );
             }
 
-            return new CadHyperlinkTarget(CadHyperlinkTargetKind.File, FullPath(document, name), string.Empty);
+            string resolved = FullPath(document, name);
+            return IsWeb(resolved)
+                ? new CadHyperlinkTarget(CadHyperlinkTargetKind.Web, resolved, string.Empty)
+                : new CadHyperlinkTarget(CadHyperlinkTargetKind.File, resolved, string.Empty);
         }
 
         /// <summary>
@@ -183,7 +186,12 @@ namespace OpenCAD2D
         {
             try
             {
-                if (Path.IsPathRooted(name))
+                bool driveOrUnc =
+                    name.StartsWith("\\\\", StringComparison.Ordinal)
+                    || name.StartsWith("//", StringComparison.Ordinal)
+                    || (name.Length >= 2 && char.IsLetter(name[0]) && name[1] == ':');
+
+                if (driveOrUnc)
                 {
                     return Path.GetFullPath(name);
                 }
@@ -199,7 +207,25 @@ namespace OpenCAD2D
 
                 if (root.IndexOf("://", StringComparison.Ordinal) > 0)
                 {
-                    return root.TrimEnd('/') + "/" + name.Replace('\\', '/');
+                    string normalized = name.Replace('\\', '/');
+
+                    if (
+                        normalized.StartsWith("/", StringComparison.Ordinal)
+                        && Uri.TryCreate(root, UriKind.Absolute, out Uri baseUri)
+                    )
+                    {
+                        return new Uri(baseUri, normalized).AbsoluteUri;
+                    }
+
+                    return root.TrimEnd('/') + "/" + normalized;
+                }
+
+                if (Path.IsPathRooted(name))
+                {
+                    string driveRoot = root.Length > 0 ? Path.GetPathRoot(root) : string.Empty;
+                    return string.IsNullOrEmpty(driveRoot)
+                        ? Path.GetFullPath(name)
+                        : Path.GetFullPath(Path.Combine(driveRoot, name.TrimStart('\\', '/')));
                 }
 
                 return root.Length == 0 ? name : Path.GetFullPath(Path.Combine(root, name));

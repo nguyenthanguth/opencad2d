@@ -31,7 +31,9 @@ namespace OpenCAD2D
             }
 
             bool angle = kind == CadDimKind.Angular;
-            int places = angle ? Math.Max(0, dimension.Dimadec) : Math.Max(0, dimension.Dimdec);
+            int places = angle
+                ? Math.Max(0, dimension.Dimadec < 0 ? dimension.Dimdec : dimension.Dimadec)
+                : Math.Max(0, dimension.Dimdec);
             string number = value.ToString(
                 "F" + places.ToString(CultureInfo.InvariantCulture),
                 CultureInfo.InvariantCulture
@@ -83,15 +85,29 @@ namespace OpenCAD2D
         /// </summary>
         internal static void PutOnConstraintLayer(DxfEntity dimension)
         {
-            IReadOnlyList<DxfTypedValue> groups = dimension.Item.Groups;
-
-            for (int i = 0; i < groups.Count; i++)
+            bool SetGroup8()
             {
-                if (groups[i].TypeCode == 8)
+                IReadOnlyList<DxfTypedValue> groups = dimension.Item.Groups;
+
+                for (int i = 0; i < groups.Count; i++)
                 {
-                    dimension.Item.File.SetValueAt(dimension.Item, i, CadConstraintStore.DynamicLayer);
-                    return;
+                    if (groups[i].TypeCode == 8)
+                    {
+                        dimension.Item.File.SetValueAt(dimension.Item, i, CadConstraintStore.DynamicLayer);
+                        return true;
+                    }
                 }
+
+                return false;
+            }
+
+            if (!SetGroup8())
+            {
+                // Entities that omit group 8 default to layer "0", so setting "0" is a no-op; assigning a non-"0" valid
+                // layer name materializes group 8 without creating a layer table record so SetGroup8 can overwrite it with
+                // *ADSK_CONSTRAINTS (which the Layer property setter itself refuses because of the leading '*').
+                dimension.Layer = "Temp";
+                SetGroup8();
             }
         }
 
@@ -102,24 +118,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Makes the DIMENSION of a dimensional constraint from the numbers the work holds, its line through
-        /// <paramref name="location"/>, and adds it to the space; its handle, or null where the dimension measures nothing.
+        /// Builds and appends the DIMENSION of a dimensional constraint inside an active <see cref="CadEditScope"/>.
         /// </summary>
-        internal static string MakeConstraintDimension(
+        internal static string AddConstraintDimension(
+            CadEditScope s,
             CadCommandContext c,
             CadConstraints.Work work,
             CadDimConstraint constraint,
             double value,
-            GeoPoint2 location
+            GeoPoint2 location,
+            DxfDimStyleTableRecord style
         )
         {
-            DxfDimStyleTableRecord style = DimStyle(c);
-
-            if (style == null)
-            {
-                return null;
-            }
-
             DxfDimension made;
 
             switch (constraint.Kind)
@@ -193,37 +203,34 @@ namespace OpenCAD2D
                 }
             }
 
-            made.DimensionText = ConstraintWords(made, constraint.Kind, constraint.Name, value, constraint.NameFormat);
             string layer = constraint.Dynamic ? CadConstraintStore.DynamicLayer : null;
             CadSpace space = c.Space;
-            CadEditResult result = c.Apply(null, s =>
+
+            if (layer != null)
             {
-                if (layer != null)
-                {
-                    EnsureConstraintLayer(s.Database);
-                }
+                EnsureConstraintLayer(s.Database);
+            }
 
-                var block = new DxfBlockTableRecord { Name = "*D" };
-                s.Database.BlockTable.Add(block);
-                DxfDimStyleTableRecord named = s.Database.DimStyleTable.Has(style.Name)
-                    ? s.Database.DimStyleTable[style.Name]
-                    : NamedDimStyle(c);
-                made.DimensionStyle = named;
-                made.DimBlock = block;
-                made.Layer = s.Database.Clayer;
-                space.Block.AppendEntity(made);
-                made.SetDatabaseDefaults(s.Database);
+            var block = new DxfBlockTableRecord { Name = "*D" };
+            s.Database.BlockTable.Add(block);
+            DxfDimStyleTableRecord named = s.Database.DimStyleTable.Has(style.Name)
+                ? s.Database.DimStyleTable[style.Name]
+                : NamedDimStyle(c);
+            made.DimensionStyle = named;
+            made.DimBlock = block;
+            made.Layer = s.Database.Clayer;
+            space.Block.AppendEntity(made);
+            made.SetDatabaseDefaults(s.Database);
+            made.DimensionText = ConstraintWords(made, constraint.Kind, constraint.Name, value, constraint.NameFormat);
 
-                if (layer != null)
-                {
-                    PutOnConstraintLayer(made);
-                }
+            if (layer != null)
+            {
+                PutOnConstraintLayer(made);
+            }
 
-                Redraw(made);
-                s.Added(space, made);
-            });
-
-            return result.Succeeded ? AddedHandle(result) : null;
+            Redraw(made);
+            s.Added(space, made);
+            return made.Handle;
         }
 
         /// <summary>

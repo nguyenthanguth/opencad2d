@@ -88,6 +88,7 @@ namespace OpenCAD2D
                         || exception is PathTooLongException
                     )
                 {
+                    _fileName = null;
                     Error = "Invalid file name.";
                     Name = string.Empty;
                     return;

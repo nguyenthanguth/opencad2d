@@ -101,7 +101,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a direction (radians) lies within the sweep of the arc.</summary>
-        public bool Includes(double angle) => Wrap(angle - Start) <= Sweep + 1E-12;
+        public bool Includes(double angle)
+        {
+            double delta = Wrap(angle - Start);
+            return delta <= Sweep + 1E-12 || delta >= Turn - 1E-12;
+        }
 
         /// <summary>The arc a polyline side of a bulge draws, from one corner to the next.</summary>
         public static CadPrimitive Bulged(double x0, double y0, double x1, double y1, double bulge)
@@ -109,6 +113,12 @@ namespace OpenCAD2D
             double dx = x1 - x0;
             double dy = y1 - y0;
             double chord = Math.Sqrt(dx * dx + dy * dy);
+
+            if (!(chord > 0.0))
+            {
+                return Segment(x0, y0, x1, y1);
+            }
+
             double angle = 4.0 * Math.Atan(bulge);
             double away = chord / 2.0 / Math.Tan(angle / 2.0);
             double cx = (x0 + x1) / 2.0 - dy / chord * away;
@@ -120,6 +130,43 @@ namespace OpenCAD2D
                 ? Arc(cx, cy, r, Math.Atan2(y0 - cy, x0 - cx), angle)
                 : Arc(cx, cy, r, Math.Atan2(y1 - cy, x1 - cx), -angle);
         }
+
+        /// <summary>Appends interior points along a bulged polyline side from one corner to the next.</summary>
+        internal static void AppendBulgeChords(
+            List<GeoPoint2> outline,
+            double x0,
+            double y0,
+            double x1,
+            double y1,
+            double bulge,
+            int chords
+        )
+        {
+            if (Math.Abs(bulge) <= 1E-12)
+            {
+                return;
+            }
+
+            CadPrimitive arc = Side(x0, y0, x1, y1, bulge);
+
+            if (!arc.IsArc)
+            {
+                return;
+            }
+
+            double angle = 4.0 * Math.Atan(bulge);
+            double a0 = Math.Atan2(y0 - arc.Cy, x0 - arc.Cx);
+
+            for (int k = 1; k < chords; k++)
+            {
+                double a = a0 + angle * k / chords;
+                outline.Add(new GeoPoint2(arc.Cx + arc.R * Math.Cos(a), arc.Cy + arc.R * Math.Sin(a)));
+            }
+        }
+
+        /// <summary>The distance from a point to a straight segment.</summary>
+        internal static double DistanceToSegment(double x, double y, double x0, double y0, double x1, double y1) =>
+            ToSegment(x, y, Segment(x0, y0, x1, y1), out _, out _);
 
         /// <summary>
         /// The sides and arcs a curve is made of, or null for one that is not made of them (a spline, an ellipse, a polyline fitted
@@ -169,20 +216,25 @@ namespace OpenCAD2D
                         return null;
                     }
 
+                    bool flip = poly2d.Normal.Z < 0.0;
                     var vertices = new List<DxfVertex2d>();
 
                     foreach (DxfVertex2d vertex in poly2d)
                     {
-                        vertices.Add(vertex);
+                        if (vertex.VertexType != DxfVertex2dType.SplineControlVertex)
+                        {
+                            vertices.Add(vertex);
+                        }
                     }
 
                     int sides = poly2d.Closed ? vertices.Count : vertices.Count - 1;
 
                     for (int i = 0; i < sides; i++)
                     {
-                        GeoPoint3 from = vertices[i].Position;
-                        GeoPoint3 to = vertices[(i + 1) % vertices.Count].Position;
-                        found.Add(Side(from.X, from.Y, to.X, to.Y, vertices[i].Bulge));
+                        GeoPoint3 from = poly2d.VertexPosition(vertices[i]);
+                        GeoPoint3 to = poly2d.VertexPosition(vertices[(i + 1) % vertices.Count]);
+                        double bulge = flip ? -vertices[i].Bulge : vertices[i].Bulge;
+                        found.Add(Side(from.X, from.Y, to.X, to.Y, bulge));
                     }
 
                     return found.Count > 0 ? found : null;
@@ -219,10 +271,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>A polyline side: a straight one where its bulge is nought or its ends are one point, else the arc.</summary>
-        private static CadPrimitive Side(double x0, double y0, double x1, double y1, double bulge) =>
-            Math.Abs(bulge) <= 1E-12 || (Math.Abs(x1 - x0) <= 0.0 && Math.Abs(y1 - y0) <= 0.0)
-                ? Segment(x0, y0, x1, y1)
-                : Bulged(x0, y0, x1, y1, bulge);
+        private static CadPrimitive Side(double x0, double y0, double x1, double y1, double bulge)
+        {
+            if (Math.Abs(bulge) <= 1E-12)
+            {
+                return Segment(x0, y0, x1, y1);
+            }
+
+            double dx = x1 - x0;
+            double dy = y1 - y0;
+            return !(Math.Sqrt(dx * dx + dy * dy) > 0.0) ? Segment(x0, y0, x1, y1) : Bulged(x0, y0, x1, y1, bulge);
+        }
 
         // ---- the distance between two of them ------------------------------------------------------------------
 
@@ -472,8 +531,10 @@ namespace OpenCAD2D
             else if (a.Includes(b.Start) || b.Includes(a.Start))
             {
                 // Circles about one centre are as far apart as their radii where their sweeps share a direction.
-                x = a.Cx + a.R;
-                y = a.Cy;
+                double theta = a.Includes(b.Start) ? b.Start : a.Start;
+                double radius = (a.R + b.R) / 2.0;
+                x = a.Cx + radius * Math.Cos(theta);
+                y = a.Cy + radius * Math.Sin(theta);
                 best = Math.Abs(a.R - b.R);
             }
 

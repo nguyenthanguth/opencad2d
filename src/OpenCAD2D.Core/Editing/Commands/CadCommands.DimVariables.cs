@@ -66,7 +66,18 @@ namespace OpenCAD2D
                         name,
                         true,
                         s => (double)DimValue(s, variable),
-                        (c, v) => DimSet(c.Database, variable, v),
+                        (c, v) =>
+                        {
+                            if (
+                                string.Equals(variable.Name, "Dimjogang", StringComparison.Ordinal)
+                                && (v < 5.0 * Math.PI / 180.0 - 1E-9 || v > Math.PI / 2.0 + 1E-9)
+                            )
+                            {
+                                throw new InvalidOperationException("Cannot set " + name + " to that value.");
+                            }
+
+                            DimSet(c.Database, variable, v);
+                        },
                         null,
                         true
                     );
@@ -142,15 +153,17 @@ namespace OpenCAD2D
                         {
                             string arrow = ArrowheadName(c.Database, typed);
 
-                            return arrow == null
-                                ? "Block \"" + typed + "\" not found."
-                                : DimChange(
-                                    c,
-                                    name,
-                                    variable,
-                                    (CadArrowheads.BlockOf(arrow) ?? arrow).TrimStart('_'),
-                                    d => CadArrowheads.Ensure(d, arrow)
-                                );
+                            if (arrow == null)
+                            {
+                                return "Block \"" + typed + "\" not found.";
+                            }
+
+                            string builtIn = CadArrowheads.BlockOf(arrow);
+                            string shown =
+                                builtIn != null ? builtIn.TrimStart('_')
+                                : c.Database.BlockTable.Has(arrow) ? c.Database.BlockTable[arrow].Name
+                                : arrow;
+                            return DimChange(c, name, variable, shown, d => CadArrowheads.Ensure(d, arrow));
                         },
                         true,
                         true

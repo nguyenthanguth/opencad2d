@@ -80,12 +80,27 @@ namespace OpenCAD2D
         /// </summary>
         internal static CadHatchPattern PatternOf(DxfHatch hatch, CadDocument document)
         {
-            CadHatchPattern pattern = CadPatternFile.FindBuiltIn(hatch.PatternName);
             string name = (hatch.PatternName ?? string.Empty).Trim();
 
-            if (pattern != null || document == null || name.Length == 0)
+            if (name.Length == 0)
             {
-                return pattern;
+                return null;
+            }
+
+            if (hatch.PatternType == DxfHatchPatternType.CustomDefined)
+            {
+                CadHatchPattern custom = FindOnSupportPath(name, document);
+                return custom ?? CadPatternFile.FindBuiltIn(name);
+            }
+
+            return CadPatternFile.FindBuiltIn(name) ?? FindOnSupportPath(name, document);
+        }
+
+        private static CadHatchPattern FindOnSupportPath(string name, CadDocument document)
+        {
+            if (document == null)
+            {
+                return null;
             }
 
             string path = CadSupportFiles.Find(document, name + ".pat");
@@ -124,19 +139,33 @@ namespace OpenCAD2D
         /// <summary>Lays a hatch's pattern from another origin, as <see cref="MoveTo(DxfHatch, GeoPoint2, CadDocument)"/> does, from the pattern already found.</summary>
         /// <param name="hatch">The hatch.</param>
         /// <param name="origin">The new origin, in the plane of the hatch.</param>
-        /// <param name="pattern">The pattern the hatch was laid from (<see cref="PatternOf"/>); null where there is none.</param>
-        /// <returns>False, nothing moved, for a hatch with no lines of its own (<see cref="HasLines"/>).</returns>
+        /// <param name="pattern">The pattern the hatch was laid from (<see cref="PatternOf"/>); null where there is none, in which case the lines are left unchanged as in AutoCAD.</param>
+        /// <returns>False, nothing moved, for a hatch with no lines of its own (<see cref="HasLines"/>) or whose pattern definition was not found.</returns>
         internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin, CadHatchPattern pattern)
         {
-            if (!HasLines(hatch))
+            if (!HasLines(hatch) || pattern == null)
             {
                 return false;
             }
 
             GeoPoint2 was = Of(hatch, pattern);
-            double dx = origin.X - was.X;
-            double dy = origin.Y - was.Y;
-            var lines = new List<DxfPatternDefinition>();
+            ShiftLines(hatch, origin.X - was.X, origin.Y - was.Y);
+            return true;
+        }
+
+        /// <summary>Shifts every pattern line's base point by <paramref name="dx"/> and <paramref name="dy"/>.</summary>
+        internal static void ShiftLines(DxfHatch hatch, double dx, double dy)
+        {
+            if (
+                (dx == 0.0 && dy == 0.0)
+                || hatch.PatternType == DxfHatchPatternType.UserDefined
+                || hatch.NumberOfPatternDefinitions == 0
+            )
+            {
+                return;
+            }
+
+            var lines = new List<DxfPatternDefinition>(hatch.NumberOfPatternDefinitions);
 
             for (int i = 0; i < hatch.NumberOfPatternDefinitions; i++)
             {
@@ -154,7 +183,6 @@ namespace OpenCAD2D
             }
 
             hatch.SetPatternDefinitions(lines);
-            return true;
         }
     }
 }

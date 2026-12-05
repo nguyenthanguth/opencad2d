@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -67,33 +68,36 @@ namespace OpenCAD2D
             double f = longer > 0.0 ? Longer / longer : 1.0;
             int width = (int)Math.Round(box.Width * f);
             int height = (int)Math.Round(box.Height * f);
-            var records = new Records();
-            records.SetMapMode(8);
-            records.SetWindowOrg(0, 0);
-            records.SetWindowExt(width, height);
-            records.SetBkMode(1);
-            records.SetPolyFillMode(1);
-            records.SetTextAlign(24);
 
-            foreach (CadVectorItem item in picture.Items)
+            using (var records = new Records())
             {
-                switch (item)
-                {
-                    case CadVectorStroke stroke:
-                        WriteStroke(records, stroke, box, f);
-                        break;
-                    case CadVectorFill fill:
-                        WriteFill(records, fill, box, f);
-                        break;
-                    case CadVectorText text:
-                        WriteText(records, text, box, f);
-                        break;
-                }
-            }
+                records.SetMapMode(8);
+                records.SetWindowOrg(0, 0);
+                records.SetWindowExt(Math.Max(1, width), Math.Max(1, height));
+                records.SetBkMode(1);
+                records.SetPolyFillMode(1);
+                records.SetTextAlign(24);
 
-            records.Release();
-            records.End();
-            return records.ToFile(width, height);
+                foreach (CadVectorItem item in picture.Items)
+                {
+                    switch (item)
+                    {
+                        case CadVectorStroke stroke:
+                            WriteStroke(records, stroke, box, f);
+                            break;
+                        case CadVectorFill fill:
+                            WriteFill(records, fill, box, f);
+                            break;
+                        case CadVectorText text:
+                            WriteText(records, text, box, f);
+                            break;
+                    }
+                }
+
+                records.Release();
+                records.End();
+                return records.ToFile(width, height);
+            }
         }
 
         private static short Clamp(double value) =>
@@ -182,14 +186,14 @@ namespace OpenCAD2D
 
         private static void WriteText(Records records, CadVectorText text, DisplayBox box, double f)
         {
-            int height = Math.Max(1, (int)Math.Round(text.Em * f));
-            records.UseFont(
-                text.Face,
-                height,
-                (int)Math.Round(text.Rotation * 1800.0 / Math.PI),
-                text.Bold,
-                text.Italic
-            );
+            double rawHeight = Math.Round(text.Em * f);
+            int height =
+                !Guard.IsFinite(rawHeight) || rawHeight < 1.0 ? 1
+                : rawHeight > short.MaxValue ? short.MaxValue
+                : (int)rawHeight;
+            double degrees = text.Rotation * 1800.0 / Math.PI;
+            int tenths = Guard.IsFinite(degrees) ? (int)Math.Round(degrees % 3600.0) : 0;
+            records.UseFont(text.Face, height, tenths, text.Bold, text.Italic);
             records.SetTextColor(text.Rgb);
             records.SetTextAlign(
                 24
@@ -203,7 +207,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The records of a metafile as they are written, with the pen, brush and font in use kept so that a change alone writes a record.</summary>
-        private sealed class Records
+        private sealed class Records : IDisposable
         {
             private readonly MemoryStream _bytes = new MemoryStream();
             private readonly BinaryWriter _writer;
@@ -389,13 +393,36 @@ namespace OpenCAD2D
 
             public void PolyPolygon(List<List<short>> rings)
             {
-                var counts = new int[rings.Count];
+                const int MaxPointsPerRing = ushort.MaxValue;
+                var normalized = new List<List<short>>(Math.Min(rings.Count, ushort.MaxValue));
+
+                foreach (List<short> ring in rings)
+                {
+                    if (normalized.Count >= ushort.MaxValue)
+                    {
+                        break;
+                    }
+
+                    List<short> fit = FitRing(ring, MaxPointsPerRing);
+
+                    if (fit.Count >= 6)
+                    {
+                        normalized.Add(fit);
+                    }
+                }
+
+                if (normalized.Count == 0)
+                {
+                    return;
+                }
+
+                var counts = new int[normalized.Count];
                 var all = new List<short>();
 
-                for (int i = 0; i < rings.Count; i++)
+                for (int i = 0; i < normalized.Count; i++)
                 {
-                    counts[i] = rings[i].Count / 2;
-                    all.AddRange(rings[i]);
+                    counts[i] = normalized[i].Count / 2;
+                    all.AddRange(normalized[i]);
                 }
 
                 var head = new int[1 + counts.Length];
@@ -404,12 +431,55 @@ namespace OpenCAD2D
                 Record(0x0538, Words(head), Shorts(all));
             }
 
+            private static List<short> FitRing(List<short> ring, int maxPoints)
+            {
+                int count = ring.Count / 2;
+
+                if (count <= maxPoints)
+                {
+                    return ring;
+                }
+
+                var dedup = new List<short>(Math.Min(ring.Count, maxPoints * 2));
+
+                for (int i = 0; i < count; i++)
+                {
+                    short x = ring[2 * i];
+                    short y = ring[2 * i + 1];
+
+                    if (dedup.Count == 0 || dedup[dedup.Count - 2] != x || dedup[dedup.Count - 1] != y)
+                    {
+                        dedup.Add(x);
+                        dedup.Add(y);
+                    }
+                }
+
+                int dedupCount = dedup.Count / 2;
+
+                if (dedupCount <= maxPoints)
+                {
+                    return dedup;
+                }
+
+                var sampled = new List<short>(maxPoints * 2);
+
+                for (int i = 0; i < maxPoints; i++)
+                {
+                    int src = (int)((long)i * dedupCount / maxPoints);
+                    sampled.Add(dedup[2 * src]);
+                    sampled.Add(dedup[2 * src + 1]);
+                }
+
+                return sampled;
+            }
+
             public void TextOut(string text, short x, short y)
             {
-                byte[] letters = Ansi.GetBytes(text);
-                var padded = new byte[(letters.Length + 1) / 2 * 2];
-                Array.Copy(letters, padded, letters.Length);
-                Record(0x0521, Words(letters.Length), padded, Words(y, x));
+                byte[] letters = Ansi.GetBytes(text ?? string.Empty);
+                int length = Math.Min(letters.Length, short.MaxValue);
+                var padded = new byte[(length + 1) / 2 * 2];
+                Array.Copy(letters, padded, length);
+                Record(0x0521, Words(length), padded, Words(y, x));
             }
 
             private static byte[] Shorts(List<short> values)
@@ -440,46 +510,55 @@ namespace OpenCAD2D
                 byte[] body = _bytes.ToArray();
                 const int headerWords = 9;
                 int totalWords = headerWords + body.Length / 2;
-                var file = new MemoryStream();
-                var writer = new BinaryWriter(file);
 
-                // The placeable header: its key, no handle, the box, the units to the inch, a reserved word, and the checksum, the
-                // exclusive or of the ten words before it.
-                var head = new ushort[]
+                using (var file = new MemoryStream())
+                using (var writer = new BinaryWriter(file))
                 {
-                    (ushort)(Placeable & 0xFFFF),
-                    (ushort)(Placeable >> 16),
-                    0,
-                    0,
-                    0,
-                    (ushort)width,
-                    (ushort)height,
-                    UnitsPerInch,
-                    0,
-                    0,
-                };
-                ushort check = 0;
+                    // The placeable header: its key, no handle, the box, the units to the inch, a reserved word, and the checksum, the
+                    // exclusive or of the ten words before it.
+                    var head = new ushort[]
+                    {
+                        (ushort)(Placeable & 0xFFFF),
+                        (ushort)(Placeable >> 16),
+                        0,
+                        0,
+                        0,
+                        (ushort)width,
+                        (ushort)height,
+                        UnitsPerInch,
+                        0,
+                        0,
+                    };
+                    ushort check = 0;
 
-                for (int i = 0; i < 10; i++)
-                {
-                    check ^= head[i];
+                    for (int i = 0; i < 10; i++)
+                    {
+                        check ^= head[i];
+                    }
+
+                    foreach (ushort word in head)
+                    {
+                        writer.Write(word);
+                    }
+
+                    writer.Write(check);
+                    writer.Write((ushort)1);
+                    writer.Write((ushort)headerWords);
+                    writer.Write((ushort)0x0300);
+                    writer.Write((uint)totalWords);
+                    writer.Write((ushort)_most);
+                    writer.Write((uint)_largest);
+                    writer.Write((ushort)0);
+                    writer.Write(body);
+                    writer.Flush();
+                    return file.ToArray();
                 }
+            }
 
-                foreach (ushort word in head)
-                {
-                    writer.Write(word);
-                }
-
-                writer.Write(check);
-                writer.Write((ushort)1);
-                writer.Write((ushort)headerWords);
-                writer.Write((ushort)0x0300);
-                writer.Write((uint)totalWords);
-                writer.Write((ushort)_most);
-                writer.Write((uint)_largest);
-                writer.Write((ushort)0);
-                writer.Write(body);
-                return file.ToArray();
+            public void Dispose()
+            {
+                _writer.Dispose();
+                _bytes.Dispose();
             }
         }
     }

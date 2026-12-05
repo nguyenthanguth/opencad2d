@@ -172,7 +172,7 @@ namespace OpenCAD2D
         }
 
         private static List<CadDrawingChange> Ordered(List<CadDrawingChange> rows) =>
-            rows.OrderBy(r => HandleNumber(r.Handle))
+            rows.OrderBy(r => CadFlatten.HandleKey(r.Handle))
                 .ThenBy(r => r.Handle, StringComparer.Ordinal)
                 .ThenBy(r => r.Kind, StringComparer.Ordinal)
                 .ThenBy(r => r.Layout, StringComparer.Ordinal)
@@ -180,11 +180,6 @@ namespace OpenCAD2D
                 .ThenBy(r => r.BoxBefore == null ? double.NegativeInfinity : r.BoxBefore[0])
                 .ThenBy(r => r.Order, StringComparer.Ordinal)
                 .ToList();
-
-        private static long HandleNumber(string handle) =>
-            long.TryParse(handle, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out long number)
-                ? number
-                : long.MaxValue;
 
         /// <summary>The entities of a drawing by identity: the handle, and for a piece of a block the index path that tells it from its sisters.</summary>
         private static Dictionary<string, JsonObject> Entities(CadDocument document)

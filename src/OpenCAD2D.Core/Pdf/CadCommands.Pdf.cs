@@ -819,7 +819,10 @@ namespace OpenCAD2D
 
                 while (corners == null)
                 {
-                    yield return CadPrompt.ForEntity("Select polyline");
+                    yield return CadPrompt
+                        .ForEntity("Select polyline")
+                        .Expecting("Last")
+                        .MissingWith("Nothing Selected.");
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {

@@ -408,14 +408,14 @@ namespace OpenCAD2D
 
             while (at < width)
             {
-                int run = Run(bits, white);
+                int run = Run(bits, white, width);
 
                 if (run < 0)
                 {
                     return false;
                 }
 
-                at = Math.Min(width, at + run);
+                at = (int)Math.Min(width, (long)at + run);
 
                 if (count >= changes.Length)
                 {
@@ -479,8 +479,8 @@ namespace OpenCAD2D
                 else if ((bitsPeek >> 4) == 1)
                 {
                     bits.Skip(3);
-                    int first = Run(bits, white);
-                    int second = first < 0 ? -1 : Run(bits, !white);
+                    int first = Run(bits, white, width);
+                    int second = first < 0 ? -1 : Run(bits, !white, width);
 
                     if (second < 0)
                     {
@@ -488,8 +488,8 @@ namespace OpenCAD2D
                     }
 
                     int begin = Math.Max(a0, 0);
-                    int e1 = Math.Min(width, begin + first);
-                    int e2 = Math.Min(width, e1 + second);
+                    int e1 = (int)Math.Min(width, (long)begin + first);
+                    int e2 = (int)Math.Min(width, (long)e1 + second);
 
                     if (count + 2 > changes.Length)
                     {
@@ -557,8 +557,8 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>A run of one colour: any make-up codes added to its terminating code; -1 for a code that is none.</summary>
-        private static int Run(Bits bits, bool white)
+        /// <summary>A run of one colour: any make-up codes added to its terminating code, capped at <paramref name="maxRun"/>; -1 for a code that is none.</summary>
+        private static int Run(Bits bits, bool white, int maxRun)
         {
             int[] table = white ? WhiteLookup : BlackLookup;
             int total = 0;
@@ -574,7 +574,7 @@ namespace OpenCAD2D
 
                 bits.Skip(entry >> 16);
                 int run = entry & 0xFFFF;
-                total += run;
+                total = (int)Math.Min(maxRun, (long)total + run);
 
                 if (run < 64)
                 {

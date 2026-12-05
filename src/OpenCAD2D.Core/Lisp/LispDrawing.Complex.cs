@@ -45,17 +45,20 @@ namespace OpenCAD2D.Lisp
 
             internal List<XdataChange> PartXdata { get; } = new List<XdataChange>();
 
-            internal bool HasXdata => HeadXdata != null || PartXdata.Exists(x => x != null);
+            internal XdataChange EndXdata { get; set; }
+
+            internal bool HasXdata => HeadXdata != null || EndXdata != null || PartXdata.Exists(x => x != null);
         }
 
         /// <summary>A block that has been begun: what its BLOCK gave, and the entities made since, to be put into it by ENDBLK.</summary>
         private sealed class PendingBlock
         {
-            internal PendingBlock(string name, int? flags, double[] origin)
+            internal PendingBlock(string name, int? flags, double[] origin, string comments)
             {
                 Name = name;
                 Flags = flags;
                 Origin = origin;
+                Comments = comments;
             }
 
             internal string Name { get; }
@@ -63,6 +66,8 @@ namespace OpenCAD2D.Lisp
             internal int? Flags { get; }
 
             internal double[] Origin { get; }
+
+            internal string Comments { get; }
 
             internal List<Placement> Entries { get; } = new List<Placement>();
         }
@@ -181,6 +186,13 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            if (headXdata != null && XdataExceedsLimit(headXdata.Written))
+            {
+                return null;
+            }
+
+            DefaultInsertScales(lisp, type, groups);
+
             if (!Fits(document, type, groups))
             {
                 return null;
@@ -220,6 +232,19 @@ namespace OpenCAD2D.Lisp
 
             if (type == "SEQEND")
             {
+                if (!TryXdata(lisp, session.Document, given, out XdataChange endXdata))
+                {
+                    pending.Complex = null;
+                    return null;
+                }
+
+                if (endXdata != null && XdataExceedsLimit(endXdata.Written))
+                {
+                    pending.Complex = null;
+                    return null;
+                }
+
+                complex.EndXdata = endXdata;
                 return End(lisp, session, pending, list);
             }
 
@@ -337,6 +362,7 @@ namespace OpenCAD2D.Lisp
 
             int Whole(int code) => groups.Find(p => p.Key == code).Value is int i ? i : 0;
 
+            int textGen = Whole(71);
             var attribute = new DxfAttributeReference(
                 new GeoPoint3(at[0], at[1], at.Length > 2 ? at[2] : 0.0),
                 value,
@@ -348,8 +374,16 @@ namespace OpenCAD2D.Lisp
                 Rotation = Real(50, 0.0),
                 WidthFactor = Real(41, 1.0),
                 Oblique = Real(51, 0.0),
+                Thickness = Real(39, 0.0),
                 Invisible = (Whole(70) & 1) != 0,
+                IsMirroredInX = (textGen & 2) != 0,
+                IsMirroredInY = (textGen & 4) != 0,
             };
+
+            if (groups.FindLast(p => p.Key == 280).Value is int lockPos)
+            {
+                attribute.LockPositionInBlock = lockPos != 0;
+            }
 
             if (Whole(72) != 0 || Whole(74) != 0)
             {
@@ -391,6 +425,7 @@ namespace OpenCAD2D.Lisp
                 attribute.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)colour);
             }
 
+            ApplyCommonEntityLook(attribute, groups);
             return attribute;
         }
 
@@ -469,6 +504,16 @@ namespace OpenCAD2D.Lisp
                     if (complex.PartXdata[i] != null)
                     {
                         WriteXdata(file, file.FollowerOf(made.Item, i + 1), complex.PartXdata[i]);
+                    }
+                }
+
+                if (complex.EndXdata != null && records > 1)
+                {
+                    DxfItem last = file.FollowerOf(made.Item, records - 1);
+
+                    if (last != null && last.Type == "SEQEND")
+                    {
+                        WriteXdata(file, last, complex.EndXdata);
                     }
                 }
 
@@ -585,13 +630,23 @@ namespace OpenCAD2D.Lisp
             foreach (List<KeyValuePair<int, object>> vertex in complex.Parts)
             {
                 int vertexFlags = vertex.Find(p => p.Key == 70).Value is int own ? own : 0;
+                bool faceRecord = mesh && (vertexFlags & 192) == 128;
                 string kind =
-                    mesh ? ((vertexFlags & 128) != 0 ? "AcDbFaceRecord" : "AcDbPolyFaceMeshVertex")
+                    faceRecord ? "AcDbFaceRecord"
+                    : mesh ? "AcDbPolyFaceMeshVertex"
                     : net ? "AcDbPolygonMeshVertex"
                     : space ? "AcDb3dPolylineVertex"
                     : "AcDb2dVertex";
-                Common("VERTEX", "AcDbVertex");
-                WriteGroup(text, 100, kind);
+
+                if (faceRecord)
+                {
+                    Common("VERTEX", "AcDbFaceRecord");
+                }
+                else
+                {
+                    Common("VERTEX", "AcDbVertex");
+                    WriteGroup(text, 100, kind);
+                }
                 var body = new List<KeyValuePair<int, object>>(vertex);
 
                 if (space && !body.Exists(p => p.Key == 70))
@@ -670,7 +725,8 @@ namespace OpenCAD2D.Lisp
             }
 
             int? flags = given.Find(p => p.Key == 70).Value is int own ? own : (int?)null;
-            pending.Block = new PendingBlock(name, flags, origin);
+            string comments = given.FindLast(p => p.Key == 4).Value as string;
+            pending.Block = new PendingBlock(name, flags, origin, comments);
             return list;
         }
 
@@ -703,6 +759,11 @@ namespace OpenCAD2D.Lisp
 
             if (!anonymous)
             {
+                if (!CadLayerEditor.IsLayerName(name))
+                {
+                    return null;
+                }
+
                 try
                 {
                     DxfSymbolTable.CheckName(name, nameof(name));
@@ -752,6 +813,11 @@ namespace OpenCAD2D.Lisp
                     }
 
                     record.Origin = origin;
+
+                    if (block.Comments != null)
+                    {
+                        record.Comments = block.Comments;
+                    }
                 }
                 else
                 {
@@ -761,6 +827,7 @@ namespace OpenCAD2D.Lisp
                     {
                         Name = name,
                         Origin = origin,
+                        Comments = block.Comments ?? string.Empty,
                         MadePath = block.Name,
                     };
                     s.Database.BlockTable.Add(record);
@@ -771,10 +838,53 @@ namespace OpenCAD2D.Lisp
                     place(s, record, null);
                 }
 
+                // Store the BLOCK description (group 4) on the BLOCK header record so (entget (tblobjname "BLOCK" name)) exposes it.
+                if (block.Comments != null)
+                {
+                    foreach (DxfFileBlock fileBlock in s.Database.File.Blocks.Values)
+                    {
+                        if (
+                            fileBlock.Head != null
+                            && string.Equals(fileBlock.Name, record.Name, StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            SetBlockHeadComment(fileBlock.Head, block.Comments);
+                            break;
+                        }
+                    }
+                }
+
                 made = record.Name;
             });
 
             return result.Succeeded ? made : null;
+        }
+
+        private static void SetBlockHeadComment(DxfItem head, string comments)
+        {
+            List<DxfTypedValue> tail = head.File.TailOf(head, 0);
+            var groups = new List<KeyValuePair<int, string>>(tail.Count + 1);
+            bool replaced = false;
+
+            foreach (DxfTypedValue entry in tail)
+            {
+                if (entry.TypeCode == 4)
+                {
+                    groups.Add(new KeyValuePair<int, string>(4, comments));
+                    replaced = true;
+                }
+                else
+                {
+                    groups.Add(new KeyValuePair<int, string>(entry.TypeCode, entry.Value));
+                }
+            }
+
+            if (!replaced && comments.Length > 0)
+            {
+                groups.Add(new KeyValuePair<int, string>(4, comments));
+            }
+
+            head.File.ReplaceTail(head, 0, groups);
         }
 
         #endregion

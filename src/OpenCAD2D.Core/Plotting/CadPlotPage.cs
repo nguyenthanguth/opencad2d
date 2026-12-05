@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -75,7 +76,20 @@ namespace OpenCAD2D
         public Affine2 DrawingToSheet { get; }
 
         /// <summary>Gets whether there is nothing to plot: an area of no width and no height, or none.</summary>
-        public bool IsEmpty => Area.IsEmpty || !(Scale > 0.0);
+        public bool IsEmpty =>
+            Area.IsEmpty
+            || (Area.Width == 0.0 && Area.Height == 0.0)
+            || !(Scale > 0.0)
+            || double.IsInfinity(Scale)
+            || !IsFiniteBox(Area)
+            || !Guard.IsFinite(OffsetX)
+            || !Guard.IsFinite(OffsetY);
+
+        private static bool IsFiniteBox(DisplayBox box) =>
+            Guard.IsFinite(box.MinX)
+            && Guard.IsFinite(box.MinY)
+            && Guard.IsFinite(box.MaxX)
+            && Guard.IsFinite(box.MaxY);
 
         /// <summary>
         /// Gets whether this page was laid out from the blank-sheet fallback for an empty space plotted by Extents or
@@ -197,7 +211,7 @@ namespace OpenCAD2D
             width = turned ? paper.Height : paper.Width;
             height = turned ? paper.Width : paper.Height;
 
-            // A sheet turned a quarter has its margins turn with it, as the layout's paper is drawn: its bottom margin at the left.
+            // A sheet turned a quarter trades its side margins for its top and bottom, as the layout paper is drawn.
             double left = turned ? paper.MarginBottom : paper.MarginLeft;
             double bottom = turned ? paper.MarginLeft : paper.MarginBottom;
             double right = turned ? paper.MarginTop : paper.MarginRight;
@@ -246,6 +260,16 @@ namespace OpenCAD2D
             {
                 GeoPoint2 min = document.Database.Limmin;
                 GeoPoint2 max = document.Database.Limmax;
+                if (
+                    !Guard.IsFinite(min.X)
+                    || !Guard.IsFinite(min.Y)
+                    || !Guard.IsFinite(max.X)
+                    || !Guard.IsFinite(max.Y)
+                )
+                {
+                    return DisplayBox.Empty;
+                }
+
                 return new DisplayBox(
                     Math.Min(min.X, max.X),
                     Math.Min(min.Y, max.Y),
@@ -255,6 +279,16 @@ namespace OpenCAD2D
             }
 
             DxfExtents2d limits = space.Layout.Limits;
+            if (
+                !Guard.IsFinite(limits.MinPoint.X)
+                || !Guard.IsFinite(limits.MinPoint.Y)
+                || !Guard.IsFinite(limits.MaxPoint.X)
+                || !Guard.IsFinite(limits.MaxPoint.Y)
+            )
+            {
+                return DisplayBox.Empty;
+            }
+
             return new DisplayBox(
                 Math.Min(limits.MinPoint.X, limits.MaxPoint.X),
                 Math.Min(limits.MinPoint.Y, limits.MaxPoint.Y),
@@ -343,6 +377,10 @@ namespace OpenCAD2D
                     && string.Equals(view.Name, name, StringComparison.OrdinalIgnoreCase)
                     && view.Width > 0.0
                     && view.Height > 0.0
+                    && Guard.IsFinite(view.Width)
+                    && Guard.IsFinite(view.Height)
+                    && Guard.IsFinite(view.CenterPoint.X)
+                    && Guard.IsFinite(view.CenterPoint.Y)
                 )
                 {
                     return new DisplayBox(
@@ -376,23 +414,37 @@ namespace OpenCAD2D
         public static int Map(CadPlotStyleTable table, int rgb)
         {
             rgb &= 0xFFFFFF;
-            int r = (rgb >> 16) & 0xFF;
-            int g = (rgb >> 8) & 0xFF;
-            int b = rgb & 0xFF;
-            double luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0;
 
-            if (table == CadPlotStyleTable.Monochrome || luminance >= 0.98)
+            if (table == CadPlotStyleTable.Monochrome || IsNearWhite(rgb))
             {
                 return 0x000000;
             }
 
             if (table == CadPlotStyleTable.Grayscale)
             {
-                int grey = (int)Math.Round(0.299 * r + 0.587 * g + 0.114 * b, MidpointRounding.AwayFromZero);
-                return (grey << 16) | (grey << 8) | grey;
+                return Gray(rgb);
             }
 
             return rgb;
+        }
+
+        /// <summary>Whether a colour is within 2 per cent of white by Rec.709 luminance (white plots black on white paper).</summary>
+        internal static bool IsNearWhite(int rgb)
+        {
+            int r = (rgb >> 16) & 0xFF;
+            int g = (rgb >> 8) & 0xFF;
+            int b = rgb & 0xFF;
+            return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0 >= 0.98;
+        }
+
+        /// <summary>The grey of a colour's brightness by Rec.601 weights (0.299 R + 0.587 G + 0.114 B).</summary>
+        internal static int Gray(int rgb)
+        {
+            int r = (rgb >> 16) & 0xFF;
+            int g = (rgb >> 8) & 0xFF;
+            int b = rgb & 0xFF;
+            int grey = (int)Math.Round(0.299 * r + 0.587 * g + 0.114 * b, MidpointRounding.AwayFromZero);
+            return (grey << 16) | (grey << 8) | grey;
         }
     }
 }
