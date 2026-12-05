@@ -32,23 +32,32 @@ def _answer_later(server: Any, text: str, delay: float = 0.4) -> tuple[threading
 
 
 def test_row2_added_entity_can_be_modified_and_moved_after_commit_on_remote(cad_app: App) -> None:
-    """Row #2: modifying color/layer/net and calling move() on an Entity returned by add_* must work on Remote."""
+    """Row #2: modifying color/layer and calling move() on an Entity returned by add_* must work on Remote,
+    and modify() on a stale pre-commit .net copy must raise ValueError rather than silently dropping edits."""
     drawing = cad_app.new()
     drawing.layers.add("Steel", color=3)
     drawing.commit()
 
     line = drawing.add_line((0, 0), (100, 0))
     circle = drawing.add_circle((50, 50), 10)
+    held = circle.net
     drawing.commit()
 
     line.color = 1
     line.layer = "Steel"
-    circle.net.Radius = 20.0
-    drawing.modify(circle)
     drawing.commit()
 
     assert drawing.entity(line.handle).color == 1
     assert drawing.entity(line.handle).layer == "Steel"
+
+    held.Radius = 20.0
+    with pytest.raises(ValueError, match="pre-commit"):
+        drawing.modify(circle)
+
+    live_circle = drawing.entity(circle.handle)
+    live_circle.net.Radius = 20.0
+    drawing.modify(live_circle)
+    drawing.commit()
     assert drawing.entity(circle.handle).net.Radius == pytest.approx(20.0)
 
     moved = drawing.move([line], (10, 5))

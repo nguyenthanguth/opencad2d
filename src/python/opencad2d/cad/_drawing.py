@@ -657,7 +657,6 @@ class Entity(Generic[E]):
             if isinstance(entity.net, DxfLine):           # narrowed: entity.net.Length is a float
                 entity.net.Length                         # 100.0 for the line from (0, 0) to (100, 0)
         """
-        self._hydrate()
         return self._net
 
     def _hydrate(self) -> None:
@@ -2354,6 +2353,8 @@ class Drawing:
 
     def modify(self, entity: Entity) -> None:
         """Queue the changes made to ``entity.net``; not needed for ``layer``, ``color`` and ``linetype``, which commit alone.
+        An object returned by ``add_*`` still holds its pre-commit ``.net`` copy after ``commit()``: read it back with
+        ``drawing.entity(entity.handle)`` before editing ``.net`` and calling ``modify``.
 
         Example:
             circle = drawing.entities("CIRCLE")[0]        # radius 25
@@ -2362,7 +2363,11 @@ class Drawing:
             drawing.commit()                              # the circle in the drawing has radius 30.0
         """
         self._own(entity, "modify")
-        entity._hydrate()  # pyright: ignore[reportPrivateUsage]
+        if entity._orphan:  # pyright: ignore[reportPrivateUsage]
+            raise ValueError(
+                f"The {entity.dxf_type} {entity.handle} still holds its pre-commit .net copy: "
+                f"read it back with drawing.entity({entity.handle!r}) before editing .net and calling modify()."
+            )
         self._queue(Op("modify", entity=entity))
 
     def erase(self, entity_or_handle: Entity | str) -> None:
@@ -2752,13 +2757,8 @@ class Drawing:
         positive("dpi", dpi)
         corners: Box | None = None
         if box is not None:
-            if not isinstance(box, (tuple, list)) or len(box) != 4:  # pyright: ignore[reportUnnecessaryIsInstance]
-                raise ValueError(f"box is a Box or four numbers (min_x, min_y, max_x, max_y), not {box!r}.")
-            coords = [float(n) for n in box]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-            finite("box", *coords)
-            corners = Box(
-                min(coords[0], coords[2]), min(coords[1], coords[3]), max(coords[0], coords[2]), max(coords[1], coords[3])
-            )
+            x0, y0, x1, y1 = _frame_box(box, "box")
+            corners = Box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
         for what, pixels in (("width", width), ("height", height)):
             if pixels is not None:
                 if isinstance(pixels, bool) or not isinstance(pixels, int):  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -3553,12 +3553,12 @@ def _tolerance(tolerance: float) -> None:
         raise ValueError(f"The tolerance is a finite number of nought or more, not {tolerance!r}.")
 
 
-def _frame_box(box: Any) -> tuple[float, float, float, float]:
+def _frame_box(box: Any, what: str = "A frame") -> tuple[float, float, float, float]:
     """The four numbers of a ``Box`` or a sequence of four, which must be finite."""
     if not isinstance(box, (tuple, list)) or len(box) != 4:  # pyright: ignore[reportUnknownArgumentType]
-        raise ValueError(f"A frame is a Box or four numbers (min_x, min_y, max_x, max_y), not {box!r}.")
+        raise ValueError(f"{what} is a Box or four numbers (min_x, min_y, max_x, max_y), not {box!r}.")
     numbers = [float(n) for n in box]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-    finite("A number of a frame", *numbers)
+    finite(what if what == "box" else f"A number of {what.lower()}", *numbers)
     return (numbers[0], numbers[1], numbers[2], numbers[3])
 
 

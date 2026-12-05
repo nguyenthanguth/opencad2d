@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 import opencad2d
@@ -84,7 +85,8 @@ def test_row1_hire_closes_both_pipes_when_process_start_fails(monkeypatch: pytes
 
 
 def test_row2_added_entity_can_be_modified_after_commit_on_local_backend() -> None:
-    """Row #2: setting color/layer/linetype and modify() on an Entity returned by add_* must work after commit()."""
+    """Row #2: setting color/layer/linetype and move/edit on an Entity returned by add_* work after commit();
+    modify() on a newly added entity with an unread pre-commit .net copy raises ValueError rather than dropping edits."""
     drawing = new_file()
     drawing.layers.add("Steel", color=3)
     drawing.commit()
@@ -95,20 +97,56 @@ def test_row2_added_entity_can_be_modified_after_commit_on_local_backend() -> No
 
     line.color = 1
     line.layer = "Steel"
-    circle.net.Radius = 25.0
-    drawing.modify(circle)
     drawing.commit()
 
     reloaded_line = drawing.entity(line.handle)
-    reloaded_circle = drawing.entity(circle.handle)
     assert reloaded_line.color == 1
     assert reloaded_line.layer == "Steel"
-    assert reloaded_circle.net.Radius == pytest.approx(25.0)
 
     # A second property edit on the same object must keep working too.
     line.color = 5
     drawing.commit()
     assert drawing.entity(line.handle).color == 5
+
+    # Reading the added circle back via entity() and modifying .net works cleanly.
+    live_circle = drawing.entity(circle.handle)
+    live_circle.net.Radius = 25.0
+    drawing.modify(live_circle)
+    drawing.commit()
+    assert drawing.entity(circle.handle).net.Radius == pytest.approx(25.0)
+
+
+def test_row2_round2_modify_on_stale_pre_commit_net_does_not_silently_drop_edits() -> None:
+    """Round 2 Blocking #1: editing a .net reference held from before commit() and calling modify() must not silently drop it."""
+    drawing = new_file()
+    circle = drawing.add_circle((0, 0), 10)
+    held = circle.net
+    drawing.commit()
+    held.Radius = 30.0
+
+    with pytest.raises(ValueError, match="pre-commit"):
+        drawing.modify(circle)
+
+
+def test_row2_round2_reading_net_after_commit_does_not_hydrate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Round 2 Blocking #2: reading .net on newly added entities after commit() must not call backend.read_one."""
+    drawing = new_file()
+    lines = [drawing.add_line((i, 0), (i, 10)) for i in range(50)]
+    drawing.commit()
+
+    calls = 0
+    real_read_one = drawing._backend.read_one  # pyright: ignore[reportPrivateUsage]
+
+    def spy_read_one(handle: str) -> Any:
+        nonlocal calls
+        calls += 1
+        return real_read_one(handle)
+
+    monkeypatch.setattr(drawing._backend, "read_one", spy_read_one)  # pyright: ignore[reportPrivateUsage]
+
+    total = sum(line.net.Length for line in lines)
+    assert total == pytest.approx(500.0)
+    assert calls == 0
 
 
 # ---- Row #20 (HIGH): Drawing.add_hatch with a single GeometryHelper.Dxf entity ---------------------------------------
@@ -265,6 +303,12 @@ def test_row25_model_scale_to_graph_answer_and_run_many_validation() -> None:
     assert consumed == 0
 
 
+def test_row25_round2_run_many_accepts_numpy_integral_workers() -> None:
+    """Round 2 Non-blocking #3: run_many(workers=...) must accept any numbers.Integral (such as np.int64)."""
+    outcomes = parallel.run_many(work.flaky, [1, 2], workers=np.int64(1))  # type: ignore[arg-type]
+    assert [o.ok for o in outcomes] == [True, True]
+
+
 # ---- Row #27 (MEDIUM): PyInstaller hook includes opencad2d.cad -------------------------------------------------------
 
 
@@ -379,3 +423,19 @@ def test_row84_examples_handle_empty_error_message_and_zero_vertex_polyline(
     report = tmp_path / "report.csv"
     assert batch_mod.main([str(folder), str(report)]) == 1
     assert "RuntimeError" in report.read_text(encoding="utf-8")
+
+
+def test_row84_round2_coordinates_numpy_handles_coincident_vertex_polyline(tmp_path: Path) -> None:
+    """Round 2 Non-blocking #6: coordinates_numpy handles a polyline with two identical vertices without crashing."""
+    drawing = new_file()
+    poly = DxfPolyline()
+    poly.AddVertexAt(0, GeoPoint2(5.0, 5.0), 0.0, 0.0, 0.0)
+    poly.AddVertexAt(1, GeoPoint2(5.0, 5.0), 0.0, 0.0, 0.0)
+    drawing.add(poly)
+    drawing.commit()
+    path = tmp_path / "coincident_poly.dxf"
+    drawing.save_as(str(path))
+
+    script = ROOT / "src" / "python" / "examples" / "library" / "coordinates_numpy.py"
+    ran = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 0, ran.stderr

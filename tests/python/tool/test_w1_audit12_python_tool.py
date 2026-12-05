@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from tool_process import ToolProcess
 
 Started = Callable[..., tuple[ToolProcess, str, str]]
@@ -16,7 +16,90 @@ Make = Callable[[str, str], Path]
 Run = Callable[[ToolProcess, str, str], int]
 
 
-def test_row2_and_row25_and_row26_tool_backend(
+def _typed_until(tool: ToolProcess, server: Any, text: str, marker: str, timeout: float = 30.0) -> None:
+    """Types ``text`` on the drawing's command line until ``marker`` appears on the tool's stderr."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        server.send("type " + text)
+        settled = time.monotonic() + 0.5
+        while time.monotonic() < settled:
+            if marker in tool.stderr:
+                return
+            time.sleep(0.05)
+    pytest.fail(f"The tool never reached {marker!r} within {timeout} s. stderr: {tool.stderr}")
+
+
+def test_row2_added_entity_can_be_modified_and_moved_in_tool(
+    start_tool: Started,
+    tool_folder: Make,
+    run_command: Run,
+    drawing: Any,
+    tmp_path: Path,
+) -> None:
+    """Row #2 in a Python tool: entity returned by add_line can have color changed and be moved after commit()."""
+    out = tmp_path / "row2.json"
+    source = f'''
+import json
+from opencad2d.cad import active_drawing, command
+
+@command("ROW2TOOL")
+def row2_tool():
+    d = active_drawing()
+    ln = d.add_line((0.0, 0.0), (100.0, 0.0))
+    d.commit()
+    ln.color = 1
+    d.commit()
+    moved = d.move([ln], (10.0, 5.0))
+    with open({str(out)!r}, "w", encoding="utf-8") as fh:
+        json.dump({{
+            "color": d.entity(ln.handle).color,
+            "moved_start": [moved[0].net.StartPoint.X, moved[0].net.StartPoint.Y],
+        }}, fh)
+'''
+    tool, _, token = start_tool(tool_folder("Row2Tool", source))
+    tool.receive("ready")
+    run_command(tool, "ROW2TOOL", token)
+    tool.receive("ended", timeout=30.0)
+
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["color"] == 1
+    assert data["moved_start"] == [10.0, 5.0]
+
+
+def test_row25_cmd_with_no_arguments_raises_value_error_in_tool(
+    start_tool: Started,
+    tool_folder: Make,
+    run_command: Run,
+    drawing: Any,
+    tmp_path: Path,
+) -> None:
+    """Row #25 in a Python tool: cmd() with no arguments raises ValueError (not IndexError)."""
+    out = tmp_path / "row25.json"
+    source = f'''
+import json
+import opencad2d.cad as cad
+from opencad2d.cad import command
+
+@command("ROW25TOOL")
+def row25_tool():
+    try:
+        cad.cmd()
+        err = "no error"
+    except Exception as exc:
+        err = type(exc).__name__
+    with open({str(out)!r}, "w", encoding="utf-8") as fh:
+        json.dump({{"cmd_err": err}}, fh)
+'''
+    tool, _, token = start_tool(tool_folder("Row25Tool", source))
+    tool.receive("ready")
+    run_command(tool, "ROW25TOOL", token)
+    tool.receive("ended", timeout=30.0)
+
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["cmd_err"] == "ValueError"
+
+
+def test_row26_pick_objects_forwards_custom_message_in_tool(
     server: Any,
     start_tool: Started,
     tool_folder: Make,
@@ -24,80 +107,37 @@ def test_row2_and_row25_and_row26_tool_backend(
     drawing: Any,
     tmp_path: Path,
 ) -> None:
-    """Rows #2, #25, #26 in a Python tool:
-    - Row #2: entity returned by add_line can have color changed and be moved after commit().
-    - Row #25: cmd() with no arguments raises ValueError (not IndexError).
-    - Row #26: active_drawing().pick_objects(message) forwards the custom message to run.Ask.
-    """
-    out = tmp_path / "tool_result.json"
-    asking = tmp_path / "asking.flag"
+    """Row #26 in a Python tool: active_drawing().pick_objects(message) forwards the custom message to run.Ask."""
+    out = tmp_path / "row26.json"
     source = f'''
 import json
-from pathlib import Path
-import opencad2d.cad as cad
+import sys
 from opencad2d.cad import _tool, active_drawing, command
 
-@command("AUDIT12")
-def audit12():
+@command("ROW26TOOL")
+def row26_tool():
     d = active_drawing()
-    # Row #2
-    ln = d.add_line((0.0, 0.0), (100.0, 0.0))
-    d.commit()
-    ln.color = 1
-    d.commit()
-    moved = d.move([ln], (10.0, 5.0))
-    moved_start = [moved[0].net.StartPoint.X, moved[0].net.StartPoint.Y]
-    reloaded_color = d.entity(ln.handle).color
-
-    # Row #25: cmd() with no args -> ValueError
-    try:
-        cad.cmd()
-        cmd_err = "no error"
-    except Exception as exc:
-        cmd_err = type(exc).__name__
-
-    # Row #26: pick_objects forwards custom message
     seen_messages = []
     real_ask = _tool.ask
     def spy_ask(name, kind, message, base, keywords, default):
         seen_messages.append((kind, message))
-        Path({str(asking)!r}).write_text("ready", encoding="utf-8")
         return real_ask(name, kind, message, base, keywords, default)
     _tool.ask = spy_ask
     try:
         picked = d.pick_objects("Select beams")
     finally:
         _tool.ask = real_ask
-
+    print("picked", file=sys.stderr, flush=True)
     with open({str(out)!r}, "w", encoding="utf-8") as fh:
-        json.dump({{
-            "color": reloaded_color,
-            "moved_start": moved_start,
-            "cmd_err": cmd_err,
-            "seen_messages": seen_messages,
-            "picked_count": len(picked),
-        }}, fh)
+        json.dump({{"seen_messages": seen_messages, "picked_count": len(picked)}}, fh)
 '''
-    tool, _, token = start_tool(tool_folder("Audit12Tool", source))
+    tool, _, token = start_tool(tool_folder("Row26Tool", source))
     tool.receive("ready")
 
-    # Wait until the tool is right about to call real_ask, then press Enter to finish pick_objects.
-    def answer_selection() -> None:
-        deadline = time.monotonic() + 20.0
-        while not asking.exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        time.sleep(0.3)
-        server.send("type")
-
-    answering = threading.Thread(target=answer_selection, daemon=True)
-    answering.start()
-    run_command(tool, "AUDIT12", token)
+    run_command(tool, "ROW26TOOL", token)
+    _typed_until(tool, server, "", "picked")
     tool.receive("ended", timeout=30.0)
-    answering.join(timeout=5.0)
 
     data = json.loads(out.read_text(encoding="utf-8"))
-    assert data["color"] == 1
-    assert data["moved_start"] == [10.0, 5.0]
-    assert data["cmd_err"] == "ValueError"
     assert data["seen_messages"] == [["Selection", "Select beams"]]
     assert data["picked_count"] == 0

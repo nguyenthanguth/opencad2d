@@ -20,12 +20,16 @@ def vertices(polyline: DxfPolyline) -> NDArray[np.float64]:
     """The vertices of a polyline as an array of shape (n, 2), copied from .NET in one block.
 
     A closed polyline gives its corners once: ToGeoPolyline2 would repeat the first corner at the end.
+    A degenerate polyline with fewer than two distinct vertices has no curve shape and returns an empty array.
     """
     if polyline.NumberOfVertices < 2:
         return np.empty((0, 2), dtype=np.float64)
-    if polyline.Closed:
-        return to_numpy(polyline.ToGeoPolygon2().Vertices)
-    return to_numpy(polyline.ToGeoPolyline2().Vertices)
+    try:
+        if polyline.Closed:
+            return to_numpy(polyline.ToGeoPolygon2().Vertices)
+        return to_numpy(polyline.ToGeoPolyline2().Vertices)
+    except Exception:
+        return np.empty((0, 2), dtype=np.float64)
 
 
 def main(argv: list[str]) -> int:

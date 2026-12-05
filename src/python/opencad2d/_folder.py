@@ -1,7 +1,7 @@
 """Importing a tool folder by its path, and finding a function of it again in another process.
 
 ``opencad2d.tool`` imports a folder that a module name cannot reach (one named like a module already loaded, ``json``, or with a
-dot or a space in its name) under a name of its own, ``opencad2d_tool_<name>``. A worker process of ``opencad2d.parallel`` is not
+dot or a space in its name) under a name of its own, ``opencad2d_tool_<name>_<hash>`` (with 8 hex digits of the resolved folder path). A worker process of ``opencad2d.parallel`` is not
 given that name by the interpreter, so a function of such a folder is pickled as the place of its folder and found again here,
 when the worker first calls it.
 """
