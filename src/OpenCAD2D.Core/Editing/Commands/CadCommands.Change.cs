@@ -789,22 +789,20 @@ namespace OpenCAD2D
                         }
 
                         // ByLayer is no entry of the drawing: the object names none.
-                        string handle = null;
+                        string error = CadPropertyEditor.ResolvePlotStyle(
+                            db,
+                            typed,
+                            out string shown,
+                            out string chosen
+                        );
 
-                        if (!string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase))
+                        if (error != null)
                         {
-                            if (names == null || !names.Contains(typed))
-                            {
-                                c.Write("Plot style \"" + typed + "\" not found.");
-                                continue;
-                            }
-
-                            handle = names.GetAt(typed).Handle;
+                            c.Write(error);
+                            continue;
                         }
 
-                        plotStyle = typed;
-                        string shown = typed;
-                        string chosen = handle;
+                        plotStyle = shown;
                         ChangeEach(
                             c,
                             "Plot style",
@@ -993,35 +991,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Gives an entity the thickness: a line, circle, arc, text, point, solid or polyline; any other kind is left.</summary>
-        private static void SetThickness(DxfEntity entity, double depth)
-        {
-            switch (entity)
-            {
-                case DxfLine line:
-                    line.Thickness = depth;
-                    break;
-                case DxfCircle circle:
-                    circle.Thickness = depth;
-                    break;
-                case DxfArc arc:
-                    arc.Thickness = depth;
-                    break;
-                case DxfDBText text:
-                    text.Thickness = depth;
-                    break;
-                case DxfDBPoint point:
-                    point.Thickness = depth;
-                    break;
-                case DxfSolid solid:
-                    solid.Thickness = depth;
-                    break;
-                case DxfPolyline polyline:
-                    polyline.Thickness = depth;
-                    break;
-                case DxfPolyline2d polyline2d:
-                    polyline2d.Thickness = depth;
-                    break;
-            }
-        }
+        private static void SetThickness(DxfEntity entity, double depth) =>
+            CadPropertyEditor.TrySetThickness(entity, depth);
     }
 }

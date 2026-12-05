@@ -361,6 +361,22 @@ namespace OpenCAD2D
                     return true;
                 }
 
+                case "Justify":
+                {
+                    bool ok = CadCommands.TryParseTextJustify(
+                        text,
+                        out DxfAttachmentPoint target,
+                        out int across,
+                        out int level
+                    );
+                    write = e =>
+                        CadCommands.RejustifyDbText(CadDocument.Showing(db), (DxfDBText)e, target, across, level);
+                    error = ok
+                        ? null
+                        : "Justify is one of " + string.Join(", ", CadProperties.TextJustifyChoices) + ".";
+                    return true;
+                }
+
                 case "Width factor":
                     write = e => ((DxfDBText)e).WidthFactor = v;
                     error = number && v > 0.0 ? null : notPositive;
