@@ -769,6 +769,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Gets the status toggles currently followed by this dialog (for testing single subscription).</summary>
+        internal IReadOnlyList<StatusToggleViewModel> FollowedToggles => _toggles;
+
         private void OnToggleChanged(object sender, PropertyChangedEventArgs e) => Refresh();
 
         private void Follow()
@@ -785,7 +788,7 @@ namespace OpenCAD2D.Wpf
             _session.SystemVariableChanged += OnSystemVariableChanged;
             _document.Changed += OnDocumentChanged;
 
-            foreach (StatusToggleViewModel toggle in _model.Toggles.Concat(new[] { _model.DynamicInput }))
+            foreach (StatusToggleViewModel toggle in _model.Toggles)
             {
                 toggle.PropertyChanged += OnToggleChanged;
                 _toggles.Add(toggle);

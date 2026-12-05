@@ -143,31 +143,51 @@ namespace OpenCAD2D.Wpf
                 PolarAngle = Math.PI / 2.0,
             };
             // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 439 here, the
-            // snaps the presenter ticks: AutoCAD's own is 4133).
+            // snaps the presenter ticks: AutoCAD's own is 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
+            // GRID, SNAP, DYN, ORTHO, POLAR, ISODRAFT, OTRACK, OSNAP, LWT, and hidden-by-default SC and QP.
+            DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
+            DynamicInput.PropertyChanged += OnDynamicInputChanged;
             Toggles = new ObservableCollection<StatusToggleViewModel>
             {
                 new StatusToggleViewModel("GRID", false),
                 new StatusToggleViewModel("SNAP", false),
+                DynamicInput,
                 new StatusToggleViewModel("ORTHO", false),
                 new StatusToggleViewModel("POLAR", true),
+                new StatusToggleViewModel("ISODRAFT", false),
                 new StatusToggleViewModel("OTRACK", true),
                 new StatusToggleViewModel("OSNAP", true),
+                new StatusToggleViewModel("LWT", _settings.ShowLineWeights),
+                new StatusToggleViewModel("SC", true),
+                new StatusToggleViewModel("QP", false),
             };
 
             foreach (StatusToggleViewModel toggle in Toggles)
             {
-                toggle.PropertyChanged += OnToggleChanged;
+                if (!ReferenceEquals(toggle, DynamicInput))
+                {
+                    toggle.PropertyChanged += OnToggleChanged;
+                }
             }
 
             ApplyToggles();
-            DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
-            DynamicInput.PropertyChanged += OnDynamicInputChanged;
+            SyncStatusBarVisibility();
             PropertyChanged += OnInputSourceChanged;
             PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(HasDocument) || e.PropertyName == nameof(IsPropertiesPanelShown))
                 {
                     Raise(nameof(IsPropertiesPanelVisible));
+                }
+
+                if (e.PropertyName == nameof(HasDocument))
+                {
+                    RaiseStatusBarVisibility();
+                }
+
+                if (e.PropertyName == nameof(Prompt))
+                {
+                    RefreshPromptRuns();
                 }
             };
             StartLoadSecurity();
@@ -2687,6 +2707,7 @@ namespace OpenCAD2D.Wpf
                 SyncHistory();
             }
 
+            SyncStatusBarControls();
             Raise(nameof(Prompt));
             Raise(nameof(IsCommandRunning));
             Raise(nameof(PromptTakesSpaces));
@@ -3140,6 +3161,7 @@ namespace OpenCAD2D.Wpf
             UpdateProperties();
             RaiseModified();
             SyncTableCell();
+            SyncStatusBarControls();
 
             if (e.Kind != CadChangeKind.Saved)
             {
@@ -3207,6 +3229,11 @@ namespace OpenCAD2D.Wpf
 
         private void OnToggleChanged(object sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName != nameof(StatusToggleViewModel.IsOn))
+            {
+                return;
+            }
+
             ApplyToggles();
 
             // SNAP, GRID and ORTHO switched are written to the drawing too, as AutoCAD saves SNAPMODE, GRIDMODE and ORTHOMODE with it.
@@ -3218,6 +3245,7 @@ namespace OpenCAD2D.Wpf
                 // the other way about, and AutoCAD's line is written ("<Ortho on>").
                 if (!_settingToggle && !_loadingDrafting)
                 {
+                    HandleExtraStatusToggle(toggle);
                     TurnOffOtherOfOrthoAndPolar(toggle);
                     SayToggle(toggle);
                 }
@@ -3444,6 +3472,7 @@ namespace OpenCAD2D.Wpf
             RaiseSpace();
             RaiseDocumentCommands();
             Raise(nameof(IsGroupSelectionOn));
+            SyncStatusBarControls();
             SyncHistory();
             SyncInPlace();
             SyncTableCell();

@@ -281,6 +281,8 @@ namespace OpenCAD2D.Wpf
 
             Raise(nameof(Settings));
             Raise(nameof(GridStyle));
+            SyncStatusBarVisibility();
+            SyncStatusBarControls();
             SettingsApplied?.Invoke(this, EventArgs.Empty);
 
             if (firstApply)
@@ -999,6 +1001,7 @@ namespace OpenCAD2D.Wpf
                 else
                 {
                     Session.ToggleSelectionCycling();
+                    SyncStatusBarControls();
                 }
 
                 return true;

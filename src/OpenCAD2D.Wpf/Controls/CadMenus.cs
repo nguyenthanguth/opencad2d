@@ -120,6 +120,12 @@ namespace OpenCAD2D.Wpf
                     ToolTip = item.ToolTip,
                     InputGestureText = item.Shortcut,
                 };
+                if (item.StaysOpenOnClick)
+                {
+                    menuItem.IsCheckable = item.IsCheckable;
+                    menuItem.StaysOpenOnClick = true;
+                }
+
                 if (item.IsDefault)
                 {
                     menuItem.FontWeight = FontWeights.SemiBold;

@@ -297,10 +297,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             var model = new MainViewModel();
 
             Assert.Equal(
-                new[] { "GRID", "SNAP", "ORTHO", "POLAR", "OTRACK", "OSNAP" },
+                new[] { "GRID", "SNAP", "DYN", "ORTHO", "POLAR", "ISODRAFT", "OTRACK", "OSNAP", "LWT", "SC", "QP" },
                 model.Toggles.Select(t => t.Name)
             );
-            Assert.Equal(new[] { false, false, false, true, true, true }, model.Toggles.Select(t => t.IsOn));
+            Assert.Equal(
+                new[] { false, false, true, false, true, false, true, true, true, true, false },
+                model.Toggles.Select(t => t.IsOn)
+            );
 
             model.Toggles[0].ToggleCommand.Execute(null);
 

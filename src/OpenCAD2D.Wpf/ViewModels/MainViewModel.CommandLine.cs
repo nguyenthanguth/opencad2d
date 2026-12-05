@@ -278,8 +278,101 @@ namespace OpenCAD2D.Wpf
         private readonly HashSet<string> _collapsedKinds = new HashSet<string>(StringComparer.Ordinal);
         private IReadOnlyList<CommandSuggestionViewModel> _suggestions = Array.Empty<CommandSuggestionViewModel>();
         private IReadOnlyList<CommandSuggestionViewModel> _allSuggestions = Array.Empty<CommandSuggestionViewModel>();
+        private IReadOnlyList<PromptRunViewModel> _promptRuns = Array.Empty<PromptRunViewModel>();
         private string _lastUnknown;
         private bool _commandUseUnsaved;
+
+        /// <summary>
+        /// Gets the runs of the command line's live <see cref="MainViewModel.Prompt"/>: plain text outside the brackets, and a
+        /// clickable <see cref="PromptRunViewModel"/> for each <c>/</c>-separated option inside the last <c>[...]</c> that
+        /// matches a keyword of <see cref="CadPrompt.Keywords"/>.
+        /// </summary>
+        public IReadOnlyList<PromptRunViewModel> PromptRuns => _promptRuns;
+
+        /// <summary>Rebuilds <see cref="PromptRuns"/> from the current <see cref="MainViewModel.Prompt"/> and its keywords.</summary>
+        private void RefreshPromptRuns()
+        {
+            _promptRuns = BuildPromptRuns(Prompt, Session?.Prompt?.Keywords);
+            Raise(nameof(PromptRuns));
+        }
+
+        private IReadOnlyList<PromptRunViewModel> BuildPromptRuns(string text, IReadOnlyList<string> keywords)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return Array.Empty<PromptRunViewModel>();
+            }
+
+            int close = text.LastIndexOf(']');
+            int open = close > 0 ? text.LastIndexOf('[', close - 1) : -1;
+
+            if (open < 0 || close <= open + 1 || keywords == null || keywords.Count == 0)
+            {
+                return new[] { PromptRunViewModel.Plain(text) };
+            }
+
+            var runs = new List<PromptRunViewModel>();
+            var plain = new System.Text.StringBuilder(text.Substring(0, open + 1));
+            string[] parts = text.Substring(open + 1, close - open - 1).Split('/');
+
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (i > 0)
+                {
+                    plain.Append('/');
+                }
+
+                string part = parts[i];
+                string matched = null;
+
+                for (int k = 0; k < keywords.Count; k++)
+                {
+                    if (string.Equals(keywords[k], part, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matched = keywords[k];
+                        break;
+                    }
+                }
+
+                if (matched != null)
+                {
+                    if (plain.Length > 0)
+                    {
+                        runs.Add(PromptRunViewModel.Plain(plain.ToString()));
+                        plain.Clear();
+                    }
+
+                    string chosen = matched;
+                    runs.Add(
+                        PromptRunViewModel.FromKeyword(
+                            part,
+                            chosen,
+                            new DelegateCommand(_ => ChoosePromptKeyword(chosen))
+                        )
+                    );
+                }
+                else
+                {
+                    plain.Append(part);
+                }
+            }
+
+            plain.Append(text.Substring(close));
+
+            if (plain.Length > 0)
+            {
+                runs.Add(PromptRunViewModel.Plain(plain.ToString()));
+            }
+
+            return runs;
+        }
+
+        /// <summary>Drops any half-typed command text and answers the prompt with the clicked keyword option.</summary>
+        private void ChoosePromptKeyword(string keyword)
+        {
+            CommandText = string.Empty;
+            ChooseOption(keyword);
+        }
 
         /// <summary>Gets the rows of the AutoComplete list, empty while it is closed.</summary>
         public IReadOnlyList<CommandSuggestionViewModel> Suggestions

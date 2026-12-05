@@ -356,6 +356,19 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(GridSpacingY));
             Raise(nameof(GridDisplay));
             Raise(nameof(ShowLineWeights));
+            StatusToggleViewModel iso = FindToggle("ISODRAFT");
+
+            if (iso != null)
+            {
+                SetToggle(iso, layout.Isometric);
+            }
+
+            StatusToggleViewModel lwt = FindToggle("LWT");
+
+            if (lwt != null)
+            {
+                SetToggle(lwt, ShowLineWeights);
+            }
         }
 
         /// <summary>
@@ -594,6 +607,13 @@ namespace OpenCAD2D.Wpf
             {
                 ChangeSettings(s => s.ShowLineWeights = on);
                 Raise(nameof(ShowLineWeights));
+                StatusToggleViewModel windowLwt = FindToggle("LWT");
+
+                if (windowLwt != null)
+                {
+                    SetToggle(windowLwt, ShowLineWeights);
+                }
+
                 return;
             }
 
@@ -603,6 +623,12 @@ namespace OpenCAD2D.Wpf
                 WriteHeaderFlag(database, "$LWDISPLAY", on, v => database.LineWeightDisplay = v)
             );
             Raise(nameof(ShowLineWeights));
+            StatusToggleViewModel docLwt = FindToggle("LWT");
+
+            if (docLwt != null)
+            {
+                SetToggle(docLwt, ShowLineWeights);
+            }
         }
 
         /// <summary>

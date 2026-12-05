@@ -19,6 +19,7 @@ namespace OpenCAD2D.Wpf
     {
         private bool _historyShowsWelcome;
         private int _historyShownLines = -1;
+        private int _promptExtraLines;
         private double _historyLineHeight;
         private double _gripFrom;
         private double _gripStartHeight;
@@ -193,7 +194,39 @@ namespace OpenCAD2D.Wpf
             int kept = _model.Settings.CommandLineHistoryLines;
             int most =
                 DrawingArea.ActualHeight > 0.0 ? CommandHistoryRules.MostLines(DrawingArea.ActualHeight, line) : kept;
-            ShowHistoryLines(CommandHistoryRules.Shown(kept, most));
+            int shown = Math.Max(0, CommandHistoryRules.Shown(kept, most) - _promptExtraLines);
+            ShowHistoryLines(shown);
+        }
+
+        /// <summary>Keeps at least 80 DIP for the command input while allowing a long prompt to wrap up to 3 lines (D-D4).</summary>
+        private void OnPromptAreaSizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (PromptAndInputPanel == null || PromptItems == null)
+            {
+                return;
+            }
+
+            // Leave 80 DIP for CommandBox and 8 DIP for the right margin between prompt and input.
+            double maxPrompt = Math.Max(0.0, PromptAndInputPanel.ActualWidth - 88.0);
+            PromptItems.MaxWidth = maxPrompt;
+        }
+
+        /// <summary>Adjusts the history box height when a wrapped prompt takes 2 or 3 lines so the bar height stays unchanged (D-D4).</summary>
+        private void OnPromptItemsSizeChanged(object sender, SizeChangedEventArgs e) => UpdatePromptExtraLines();
+
+        private void UpdatePromptExtraLines()
+        {
+            int promptLines =
+                _model == null || _model.PromptRuns.Count == 0 || PromptItems == null || PromptItems.ActualHeight <= 0.0
+                    ? 1
+                    : Math.Max(1, Math.Min(3, (int)Math.Ceiling((PromptItems.ActualHeight - 2.0) / 20.0)));
+            int extra = promptLines - 1;
+
+            if (extra != _promptExtraLines)
+            {
+                _promptExtraLines = extra;
+                ApplyHistoryLines();
+            }
         }
 
         private void ShowHistoryLines(int lines)

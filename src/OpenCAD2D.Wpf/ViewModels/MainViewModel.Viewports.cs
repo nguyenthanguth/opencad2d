@@ -162,6 +162,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(HasStatusScale));
             Raise(nameof(StatusScale));
             Raise(nameof(IsViewportLocked));
+            RaiseStatusBarVisibility();
         }
 
         /// <summary>Gets whether MODEL/PAPER is a button: in a layout, where it runs MSPACE and PSPACE; on the Model tab it is a label.</summary>
