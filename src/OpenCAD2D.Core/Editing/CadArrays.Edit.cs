@@ -190,6 +190,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The object is not an associative array.");
             }
 
+            if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
             double turn = array.SourceTurn();
             change(array);
             return document.ApplyEdit(

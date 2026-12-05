@@ -330,10 +330,17 @@ namespace OpenCAD2D
             GeoPoint2 centre = default(GeoPoint2);
             double round = 0.0;
             int seen = 0;
+            ISet<string> hidden =
+                space == document.ModelSpace ? CadViewportSnap.FrozenIn(document.ActiveViewport) : null;
 
             foreach (DxfEntity entity in space.Block)
             {
-                if (entity.IsErased || !CadDocument.IsDrawn(document.Database, entity, null) || ++seen > MostObjects)
+                if (
+                    entity.IsErased
+                    || (hidden != null && hidden.Contains(entity.Layer ?? "0"))
+                    || !CadDocument.IsDrawn(document.Database, entity, null)
+                    || ++seen > MostObjects
+                )
                 {
                     continue;
                 }

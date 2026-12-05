@@ -152,6 +152,11 @@ namespace OpenCAD2D
 
         private static bool Has(DxfDatabase database, CadDesignCenterKind kind, string name)
         {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+
             switch (kind)
             {
                 case CadDesignCenterKind.Blocks:
@@ -163,6 +168,7 @@ namespace OpenCAD2D
                 case CadDesignCenterKind.Layouts:
                     return database.Layouts.Any(l =>
                         l.BlockTableRecord != null
+                        && !string.Equals(l.LayoutName, "Model", StringComparison.OrdinalIgnoreCase)
                         && string.Equals(l.LayoutName, name, StringComparison.OrdinalIgnoreCase)
                     );
                 case CadDesignCenterKind.Linetypes:
@@ -366,6 +372,7 @@ namespace OpenCAD2D
 
         private static CadEditResult CopyDimStyle(CadDocument document, CadDesignCenterDrawing from, string name)
         {
+            CadGroupMark mark = document.MarkGroup();
             SortedDictionary<string, object> values = CadDimStyleEditor.Read(from.Database.DimStyleTable[name]);
             string Text(string key) => values.TryGetValue(key, out object value) ? value as string : null;
 
@@ -377,7 +384,19 @@ namespace OpenCAD2D
                 new[] { Text("Dimblk"), Text("Dimblk1"), Text("Dimblk2"), Text("Dimldrblk") }
             );
             string start = CadDimStyleEditor.Current(document.Database);
-            return CadDimStyleEditor.Add(document, from.Database.DimStyleTable[name].Name, start, values);
+            CadEditResult final = CadDimStyleEditor.Add(
+                document,
+                from.Database.DimStyleTable[name].Name,
+                start,
+                values
+            );
+
+            if (!final.Succeeded)
+            {
+                document.BackTo(mark);
+            }
+
+            return final;
         }
 
         private static CadEditResult CopyMLeaderStyle(CadDocument document, CadDesignCenterDrawing from, string name)

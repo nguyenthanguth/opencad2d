@@ -52,6 +52,30 @@ namespace OpenCAD2D
             "Lineweight",
         };
 
+        private static readonly HashSet<string> TextProperties = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Color",
+            "Layer",
+            "Linetype",
+            "Lineweight",
+            "Plot style",
+            "Contents",
+            "Text",
+            "Style",
+            "Name",
+            "Block name",
+            "Pattern name",
+            "Table style",
+            "Dim style",
+            "Multileader style",
+            "Text override",
+            "Tag",
+            "Prompt",
+            "Hyperlink",
+            "Image name",
+            "Saved path",
+        };
+
         private readonly CadDocument _document;
         private readonly List<DxfEntity> _scope = new List<DxfEntity>();
         private readonly Func<DxfEntity, bool, List<CadPropertyRow>> _rows;
@@ -79,8 +103,18 @@ namespace OpenCAD2D
             }
             else
             {
-                var handles = new List<string>(current);
-                handles.Sort(StringComparer.OrdinalIgnoreCase);
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var handles = new List<string>();
+
+                foreach (string handle in current)
+                {
+                    if (!string.IsNullOrEmpty(handle) && seen.Add(handle))
+                    {
+                        handles.Add(handle);
+                    }
+                }
+
+                handles.Sort(CompareHandles);
 
                 foreach (string handle in handles)
                 {
@@ -207,7 +241,9 @@ namespace OpenCAD2D
         {
             var found = new List<string>();
             double within = tolerance.EqualPoint;
-            bool hasNumber = TryNumber(value, out double wanted);
+            bool numeric = property == null || !TextProperties.Contains(property);
+            double wanted = 0.0;
+            bool hasNumber = numeric && TryNumber(value, out wanted);
             System.Text.RegularExpressions.Regex pattern =
                 op == CadQuickSelectOperator.Wildcard ? CadWildcard.ToRegex(value ?? string.Empty, true, true) : null;
 
@@ -227,7 +263,8 @@ namespace OpenCAD2D
                 {
                     string own = ValueOf(entity, property);
                     matches =
-                        own != null && Compare(own, op, value ?? string.Empty, hasNumber, wanted, within, pattern);
+                        own != null
+                        && Compare(own, op, value ?? string.Empty, numeric, hasNumber, wanted, within, pattern);
                 }
 
                 if (matches == include)
@@ -236,7 +273,7 @@ namespace OpenCAD2D
                 }
             }
 
-            found.Sort(StringComparer.OrdinalIgnoreCase);
+            found.Sort(CompareHandles);
             return found;
         }
 
@@ -294,17 +331,25 @@ namespace OpenCAD2D
             return null;
         }
 
+        private static int CompareHandles(string a, string b)
+        {
+            int order = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+            return order != 0 ? order : StringComparer.Ordinal.Compare(a, b);
+        }
+
         private static bool Compare(
             string own,
             CadQuickSelectOperator op,
             string value,
+            bool numeric,
             bool hasNumber,
             double wanted,
             double within,
             System.Text.RegularExpressions.Regex pattern
         )
         {
-            bool isNumber = TryNumber(own, out double number);
+            double ownNumber = 0.0;
+            bool isNumber = numeric && TryNumber(own, out ownNumber);
 
             switch (op)
             {
@@ -312,13 +357,13 @@ namespace OpenCAD2D
                 case CadQuickSelectOperator.NotEqualTo:
                     bool same =
                         isNumber && hasNumber
-                            ? Math.Abs(number - wanted) <= within
+                            ? Math.Abs(ownNumber - wanted) <= within
                             : string.Equals(own.Trim(), value.Trim(), StringComparison.OrdinalIgnoreCase);
                     return same == (op == CadQuickSelectOperator.EqualTo);
                 case CadQuickSelectOperator.GreaterThan:
-                    return isNumber && hasNumber && number - wanted > within;
+                    return isNumber && hasNumber && ownNumber - wanted > within;
                 case CadQuickSelectOperator.LessThan:
-                    return isNumber && hasNumber && wanted - number > within;
+                    return isNumber && hasNumber && wanted - ownNumber > within;
                 case CadQuickSelectOperator.Wildcard:
                     return pattern.IsMatch(own);
                 default:

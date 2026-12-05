@@ -89,11 +89,14 @@ namespace OpenCAD2D
                 return found;
             }
 
+            ISet<string> hidden =
+                space == document.ModelSpace ? CadViewportSnap.FrozenIn(document.ActiveViewport) : null;
+
             foreach (DxfEntity entity in space.Block)
             {
                 if (
                     !string.IsNullOrEmpty(entity.Handle)
-                    && CanBePicked(document.Database, entity)
+                    && CanBePicked(document.Database, entity, hidden)
                     && keys.Contains(KeyOf(entity, mode))
                 )
                 {
@@ -104,21 +107,20 @@ namespace OpenCAD2D
             return found;
         }
 
-        /// <summary>Whether an object can be picked: visible, on a layer that is neither off nor frozen, and not the paper's own viewport.</summary>
-        private static bool CanBePicked(DxfDatabase database, DxfEntity entity)
+        /// <summary>Whether an object can be picked: visible, on a layer that is neither off nor frozen (globally or in the active viewport), and not the paper's own viewport.</summary>
+        private static bool CanBePicked(DxfDatabase database, DxfEntity entity, ISet<string> hidden)
         {
-            if (!entity.Visible || (entity is DxfViewport viewport && viewport.Number == 1))
+            if (entity is DxfViewport viewport && viewport.Number == 1)
             {
                 return false;
             }
 
-            if (!database.LayerTable.Has(entity.Layer))
+            if (hidden != null && hidden.Contains(entity.Layer ?? "0"))
             {
-                return true;
+                return false;
             }
 
-            DxfLayerTableRecord layer = database.LayerTable[entity.Layer];
-            return !layer.IsFrozen && !layer.IsOff;
+            return CadDocument.IsDrawn(database, entity, null);
         }
 
         /// <summary>

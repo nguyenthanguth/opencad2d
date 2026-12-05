@@ -2689,7 +2689,7 @@ ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 f
 by handle), restored in the properties its mask holds (on an R2000 drawing without true colours or transparency, a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
-a colour, linetype, lineweight or transparency of the state that is not the layer's own becomes its override there (one
+a colour, linetype, lineweight, transparency or (in named-plot-style drawings) plot style of the state that is not the layer's own becomes its override there (one
 that is the layer's own takes the override off), a layer the state has off or frozen is frozen in the viewport and one
 it has on and thawed is thawed there, and with "Turn off layers not found in layer state" the layers the state does not
 name are frozen there too. Locking, plotting, the freeze in new viewports and the current layer have no form of one

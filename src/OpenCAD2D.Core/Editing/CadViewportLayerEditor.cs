@@ -519,9 +519,9 @@ namespace OpenCAD2D
             }
 
             string wanted = (plotStyle ?? string.Empty).Trim();
-            DxfDBDictionary names = document.Database.PlotStyleNameDictionary;
+            string set = CadLayerEditor.FindPlotStyle(document.Database, wanted);
 
-            if (names == null || !names.Contains(wanted))
+            if (set == null)
             {
                 return CadEditResult.Refuse("The drawing has no plot style \"" + wanted + "\".");
             }
@@ -532,8 +532,8 @@ namespace OpenCAD2D
                 layer,
                 "VP Plot Style",
                 l => l.PlotStyleName,
-                wanted,
-                l => l.PlotStyleName = wanted
+                set,
+                l => l.PlotStyleName = set
             );
         }
 

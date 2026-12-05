@@ -418,12 +418,7 @@ namespace OpenCAD2D
                 case Kind.Transparency:
                     return Compare(TransparencyRankOf(entity.Transparency), _numbers[0], _operators[0]);
                 case Kind.Color:
-                    DxfColor color = entity.Color;
-                    int index =
-                        color == null || color.IsByLayer ? 256
-                        : color.IsByBlock ? 0
-                        : color.ColorIndex;
-                    return Compare(index, _numbers[0], _operators[0]);
+                    return Compare(EntityColorIndex(entity), _numbers[0], _operators[0]);
                 default:
                     break;
             }
@@ -483,13 +478,22 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The ACI colour index of an entity as AutoCAD's filter reads it: 256 for ByLayer, 0 for ByBlock, else its index.</summary>
+        internal static int EntityColorIndex(DxfEntity entity)
+        {
+            DxfColor color = entity.Color;
+            return color == null || color.IsByLayer ? 256
+                : color.IsByBlock ? 0
+                : color.ColorIndex;
+        }
+
         /// <summary>Writes a colour index as AutoCAD's filter list writes it: "1 - Red", "8", "256 - By Layer", "0 - By Block".</summary>
         /// <param name="index">The index, 0 to 256.</param>
         /// <returns>The words.</returns>
         public static string ColorWords(int index) =>
             index == 256 ? "256 - By Layer"
             : index == 0 ? "0 - By Block"
-            : index <= 7 ? index.ToString(CultureInfo.InvariantCulture) + " - " + ColorNames[index - 1]
+            : index >= 1 && index <= 7 ? index.ToString(CultureInfo.InvariantCulture) + " - " + ColorNames[index - 1]
             : index.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Gets the name the Select Filter list gives a property: "Arc Radius", "Xdata ID", "** Begin   AND".</summary>

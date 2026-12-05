@@ -316,35 +316,49 @@ namespace OpenCAD2D
                 )
                 {
                     DxfEntity ownerEntity = document.FindEntity(result.Handle) ?? document.FindEntity(result.Target);
-
-                    if (ownerEntity != null && CadLayerEditor.IsLocked(document.Database, ownerEntity.Layer))
-                    {
-                        hadLocked = true;
-                        continue;
-                    }
+                    DxfEntity targetEntity = document.Database.TryGetObject(result.Target, out DxfDBObject foundTarget)
+                        ? foundTarget as DxfEntity
+                        : null;
 
                     if (
-                        result.Row >= 0
-                        && ownerEntity is DxfTable tbl
-                        && CadTableEditor.LockedIn(
-                            tbl,
-                            new DxfCellRange(result.Row, result.Column, result.Row, result.Column),
-                            true,
-                            false
-                        ) != null
+                        (ownerEntity != null && CadLayerEditor.IsLocked(document.Database, ownerEntity.Layer))
+                        || (targetEntity != null && CadLayerEditor.IsLocked(document.Database, targetEntity.Layer))
                     )
                     {
                         hadLocked = true;
                         continue;
                     }
 
+                    if (result.Row >= 0 && ownerEntity is DxfTable tbl)
+                    {
+                        if (
+                            CadTableEditor.LockedIn(
+                                tbl,
+                                new DxfCellRange(result.Row, result.Column, result.Row, result.Column),
+                                true,
+                                false
+                            ) != null
+                        )
+                        {
+                            hadLocked = true;
+                            continue;
+                        }
+
+                        if (tbl.GetFormula(result.Row, result.Column, 0) != null)
+                        {
+                            continue;
+                        }
+                    }
+
                     unique.Add(result);
                 }
             }
 
-            if (unique.Count == 0 && hadLocked)
+            if (unique.Count == 0)
             {
-                return CadEditResult.Refuse("The object is on a locked layer.");
+                return hadLocked
+                    ? CadEditResult.Refuse("The object is on a locked layer.")
+                    : CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
             results = unique;
@@ -419,7 +433,8 @@ namespace OpenCAD2D
             {
                 case DxfTable table when result.Row >= 0:
                     if (
-                        CadTableEditor.LockedIn(
+                        table.GetFormula(result.Row, result.Column, 0) != null
+                        || CadTableEditor.LockedIn(
                             table,
                             new DxfCellRange(result.Row, result.Column, result.Row, result.Column),
                             true,
@@ -443,7 +458,7 @@ namespace OpenCAD2D
 
                     break;
                 case DxfMLeader leader:
-                    DxfMText words = leader.MText;
+                    DxfMText words = leader.ContentType == DxfContentType.MTextContent ? leader.MText : null;
 
                     if (words != null)
                     {
@@ -760,7 +775,7 @@ namespace OpenCAD2D
 
                         break;
                     case DxfMLeader leader:
-                        if (_options.DimensionText)
+                        if (_options.DimensionText && leader.ContentType == DxfContentType.MTextContent)
                         {
                             DxfMText words = leader.MText;
 
