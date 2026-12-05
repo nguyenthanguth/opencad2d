@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -129,7 +130,13 @@
                 />
             </UniformGrid>
 
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                BorderThickness="0,1,0,0"
+                local:CadDialogFit.DividerFor="{Binding ScrollableHeight, ElementName=BodyScroll}"
+                Padding="16,10"
+            >
                 <DockPanel>
                     <Button
                         DockPanel.Dock="Right"
@@ -170,199 +177,231 @@
                 </DockPanel>
             </Border>
 
-            <Grid Margin="16,0,16,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="12" />
-                    <ColumnDefinition Width="220" />
-                </Grid.ColumnDefinitions>
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <Grid Margin="16,0,16,12" local:CadDialogFit.MinBodyHeight="390">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="220" />
+                    </Grid.ColumnDefinitions>
 
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="{Binding TreeTitle}" FontWeight="SemiBold" Margin="0,0,0,6" />
-                    <StackPanel
-                        DockPanel.Dock="Bottom"
-                        Visibility="{Binding IsPurgeable, Converter={StaticResource Shown}}"
-                    >
-                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Options" Margin="0,4,0,0">
-                            <StackPanel>
-                                <CheckBox
-                                    Style="{StaticResource BlockCheck}"
-                                    Content="Confirm each item to be purged"
-                                    IsChecked="{Binding ConfirmEach, Mode=TwoWay}"
-                                />
-                                <CheckBox
-                                    Style="{StaticResource BlockCheck}"
-                                    Content="Purge nested items"
-                                    IsChecked="{Binding PurgeNested, Mode=TwoWay}"
-                                    Margin="0"
-                                />
-                            </StackPanel>
-                        </HeaderedContentControl>
-                        <HeaderedContentControl
-                            Style="{StaticResource BlockGroup}"
-                            Header="Unnamed Objects"
-                            Margin="0,4,0,0"
-                        >
-                            <StackPanel>
-                                <CheckBox
-                                    Style="{StaticResource BlockCheck}"
-                                    Content="{Binding ZeroLengthText}"
-                                    IsChecked="{Binding PurgeZeroLength, Mode=TwoWay}"
-                                />
-                                <CheckBox
-                                    Style="{StaticResource BlockCheck}"
-                                    Content="{Binding EmptyTextText}"
-                                    IsChecked="{Binding PurgeEmptyText, Mode=TwoWay}"
-                                />
-                                <CheckBox
-                                    Style="{StaticResource BlockCheck}"
-                                    Content="Clean up orphaned data"
-                                    IsEnabled="False"
-                                    Margin="0"
-                                    ToolTip="Not built: the DXF reader keeps no orphaned data."
-                                    ToolTipService.ShowOnDisabled="True"
-                                />
-                            </StackPanel>
-                        </HeaderedContentControl>
-                    </StackPanel>
-                    <Border
-                        BorderBrush="{StaticResource GhBorder}"
-                        BorderThickness="1"
-                        CornerRadius="4"
-                        Background="{StaticResource GhInput}"
-                        Padding="0,4"
-                    >
-                        <ListBox
-                            ItemsSource="{Binding Nodes}"
-                            SelectedItem="{Binding Selected, Mode=TwoWay}"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            ItemContainerStyle="{StaticResource TreeRow}"
-                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                        >
-                            <ListBox.ItemTemplate>
-                                <DataTemplate DataType="{x:Type local:PurgeNodeViewModel}">
-                                    <DockPanel x:Name="Line" Margin="{Binding Indent}" Background="Transparent">
-                                        <TextBlock
-                                            DockPanel.Dock="Right"
-                                            Text="{Binding Count}"
-                                            Foreground="{StaticResource GhTextMuted}"
-                                            FontFamily="{StaticResource GhMonoFont}"
-                                            Margin="6,3,10,3"
-                                        />
-                                        <TextBlock
-                                            Text="{Binding Twisty}"
-                                            Width="12"
-                                            Foreground="{StaticResource GhTextMuted}"
-                                            Margin="0,3,6,3"
-                                            MouseLeftButtonDown="OnTwisty"
-                                            Cursor="Hand"
-                                        />
-                                        <CheckBox
-                                            Style="{StaticResource StyleCheck}"
-                                            IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                            IsEnabled="{Binding IsEnabled}"
-                                            Margin="0,3,6,3"
-                                            Visibility="{Binding HasCheckBox, Converter={StaticResource Shown}}"
-                                            AutomationProperties.Name="{Binding Name}"
-                                        />
-                                        <TextBlock
-                                            x:Name="Name"
-                                            Text="{Binding Name}"
-                                            Margin="0,3"
-                                            TextTrimming="CharacterEllipsis"
-                                        />
-                                    </DockPanel>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsEnabled}" Value="False">
-                                            <Setter
-                                                TargetName="Name"
-                                                Property="Foreground"
-                                                Value="{StaticResource GhTextMuted}"
-                                            />
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Border>
-                </DockPanel>
-
-                <StackPanel Grid.Column="2" Visibility="{Binding IsPurgeable, Converter={StaticResource Shown}}">
-                    <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,0,0,6" />
-                    <Border
-                        Height="180"
-                        BorderBrush="{StaticResource GhBorder}"
-                        BorderThickness="1"
-                        CornerRadius="4"
-                        Background="#000000"
-                        Margin="0,0,0,6"
-                    >
-                        <Grid>
-                            <Image Source="{Binding Preview}" Stretch="None" />
-                            <!-- A table style is drawn as the Table Style dialog draws it, on white. -->
-                            <local:TableStylePreview Settings="{Binding TablePreview}">
-                                <local:TableStylePreview.Style>
-                                    <Style TargetType="local:TableStylePreview">
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding TablePreview}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </local:TableStylePreview.Style>
-                            </local:TableStylePreview>
-                        </Grid>
-                    </Border>
-                    <Border Padding="10,8" BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
+                    <DockPanel>
                         <TextBlock
-                            Text="{Binding PreviewNote}"
-                            Foreground="{StaticResource GhTextMuted}"
-                            TextWrapping="Wrap"
+                            DockPanel.Dock="Top"
+                            Text="{Binding TreeTitle}"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,6"
                         />
-                    </Border>
-                </StackPanel>
-
-                <DockPanel Grid.Column="2" Visibility="{Binding IsNonPurgeable, Converter={StaticResource Shown}}">
-                    <TextBlock DockPanel.Dock="Top" Text="Possible reasons" FontWeight="SemiBold" Margin="0,0,0,6" />
-                    <Border Padding="10,8" BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
-                        <StackPanel>
-                            <TextBlock
-                                Text="{Binding ReasonsTitle}"
-                                FontFamily="{StaticResource GhMonoFont}"
-                                Margin="0,0,0,8"
-                            />
-                            <ItemsControl ItemsSource="{Binding Reasons}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,8" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <Button
-                                Style="{StaticResource GhDialogButton}"
-                                Padding="10,4"
-                                HorizontalAlignment="Left"
-                                Click="OnSelectObjects"
-                                IsEnabled="{Binding CanSelectObjects}"
+                        <StackPanel
+                            DockPanel.Dock="Bottom"
+                            Visibility="{Binding IsPurgeable, Converter={StaticResource Shown}}"
+                        >
+                            <HeaderedContentControl
+                                Style="{StaticResource BlockGroup}"
+                                Header="Options"
+                                Margin="0,4,0,0"
                             >
-                                <StackPanel Orientation="Horizontal">
-                                    <Path
-                                        Data="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14M20 20l-4-4"
-                                        Stroke="#C9D1DB"
-                                        StrokeThickness="1.8"
-                                        Width="14"
-                                        Height="14"
-                                        Stretch="Uniform"
-                                        Margin="0,0,6,0"
+                                <StackPanel>
+                                    <CheckBox
+                                        Style="{StaticResource BlockCheck}"
+                                        Content="Confirm each item to be purged"
+                                        IsChecked="{Binding ConfirmEach, Mode=TwoWay}"
                                     />
-                                    <TextBlock Text="Select Objects" />
+                                    <CheckBox
+                                        Style="{StaticResource BlockCheck}"
+                                        Content="Purge nested items"
+                                        IsChecked="{Binding PurgeNested, Mode=TwoWay}"
+                                        Margin="0"
+                                    />
                                 </StackPanel>
-                            </Button>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl
+                                Style="{StaticResource BlockGroup}"
+                                Header="Unnamed Objects"
+                                Margin="0,4,0,0"
+                            >
+                                <StackPanel>
+                                    <CheckBox
+                                        Style="{StaticResource BlockCheck}"
+                                        Content="{Binding ZeroLengthText}"
+                                        IsChecked="{Binding PurgeZeroLength, Mode=TwoWay}"
+                                    />
+                                    <CheckBox
+                                        Style="{StaticResource BlockCheck}"
+                                        Content="{Binding EmptyTextText}"
+                                        IsChecked="{Binding PurgeEmptyText, Mode=TwoWay}"
+                                    />
+                                    <CheckBox
+                                        Style="{StaticResource BlockCheck}"
+                                        Content="Clean up orphaned data"
+                                        IsEnabled="False"
+                                        Margin="0"
+                                        ToolTip="Not built: the DXF reader keeps no orphaned data."
+                                        ToolTipService.ShowOnDisabled="True"
+                                    />
+                                </StackPanel>
+                            </HeaderedContentControl>
                         </StackPanel>
-                    </Border>
-                </DockPanel>
-            </Grid>
+                        <Border
+                            MinHeight="110"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Background="{StaticResource GhInput}"
+                            Padding="0,4"
+                        >
+                            <ListBox
+                                ItemsSource="{Binding Nodes}"
+                                SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ItemContainerStyle="{StaticResource TreeRow}"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                            >
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:PurgeNodeViewModel}">
+                                        <DockPanel x:Name="Line" Margin="{Binding Indent}" Background="Transparent">
+                                            <TextBlock
+                                                DockPanel.Dock="Right"
+                                                Text="{Binding Count}"
+                                                Foreground="{StaticResource GhTextMuted}"
+                                                FontFamily="{StaticResource GhMonoFont}"
+                                                Margin="6,3,10,3"
+                                            />
+                                            <TextBlock
+                                                Text="{Binding Twisty}"
+                                                Width="12"
+                                                Foreground="{StaticResource GhTextMuted}"
+                                                Margin="0,3,6,3"
+                                                MouseLeftButtonDown="OnTwisty"
+                                                Cursor="Hand"
+                                            />
+                                            <CheckBox
+                                                Style="{StaticResource StyleCheck}"
+                                                IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                IsEnabled="{Binding IsEnabled}"
+                                                Margin="0,3,6,3"
+                                                Visibility="{Binding HasCheckBox, Converter={StaticResource Shown}}"
+                                                AutomationProperties.Name="{Binding Name}"
+                                            />
+                                            <TextBlock
+                                                x:Name="Name"
+                                                Text="{Binding Name}"
+                                                Margin="0,3"
+                                                TextTrimming="CharacterEllipsis"
+                                            />
+                                        </DockPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                <Setter
+                                                    TargetName="Name"
+                                                    Property="Foreground"
+                                                    Value="{StaticResource GhTextMuted}"
+                                                />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                    </DockPanel>
+
+                    <StackPanel Grid.Column="2" Visibility="{Binding IsPurgeable, Converter={StaticResource Shown}}">
+                        <TextBlock Text="Preview" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <Border
+                            Height="180"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Background="#000000"
+                            Margin="0,0,0,6"
+                        >
+                            <Grid>
+                                <Image Source="{Binding Preview}" Stretch="None" />
+                                <!-- A table style is drawn as the Table Style dialog draws it, on white. -->
+                                <local:TableStylePreview Settings="{Binding TablePreview}">
+                                    <local:TableStylePreview.Style>
+                                        <Style TargetType="local:TableStylePreview">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding TablePreview}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </local:TableStylePreview.Style>
+                                </local:TableStylePreview>
+                            </Grid>
+                        </Border>
+                        <Border
+                            Padding="10,8"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                        >
+                            <TextBlock
+                                Text="{Binding PreviewNote}"
+                                Foreground="{StaticResource GhTextMuted}"
+                                TextWrapping="Wrap"
+                            />
+                        </Border>
+                    </StackPanel>
+
+                    <DockPanel Grid.Column="2" Visibility="{Binding IsNonPurgeable, Converter={StaticResource Shown}}">
+                        <TextBlock
+                            DockPanel.Dock="Top"
+                            Text="Possible reasons"
+                            FontWeight="SemiBold"
+                            Margin="0,0,0,6"
+                        />
+                        <Border
+                            Padding="10,8"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                        >
+                            <StackPanel>
+                                <TextBlock
+                                    Text="{Binding ReasonsTitle}"
+                                    FontFamily="{StaticResource GhMonoFont}"
+                                    Margin="0,0,0,8"
+                                />
+                                <ItemsControl ItemsSource="{Binding Reasons}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button
+                                    Style="{StaticResource GhDialogButton}"
+                                    Padding="10,4"
+                                    HorizontalAlignment="Left"
+                                    Click="OnSelectObjects"
+                                    IsEnabled="{Binding CanSelectObjects}"
+                                >
+                                    <StackPanel Orientation="Horizontal">
+                                        <Path
+                                            Data="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14M20 20l-4-4"
+                                            Stroke="#C9D1DB"
+                                            StrokeThickness="1.8"
+                                            Width="14"
+                                            Height="14"
+                                            Stretch="Uniform"
+                                            Margin="0,0,6,0"
+                                        />
+                                        <TextBlock Text="Select Objects" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </DockPanel>
+                </Grid>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

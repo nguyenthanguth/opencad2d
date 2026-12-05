@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
@@ -203,7 +204,13 @@
                 </StackPanel>
             </Border>
 
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,4,4,8">
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+                Padding="12,4,4,8"
+            >
                 <ItemsControl ItemsSource="{Binding Tiles}" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

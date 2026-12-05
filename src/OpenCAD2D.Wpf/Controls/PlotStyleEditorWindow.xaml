@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -188,7 +189,13 @@
             </Border>
 
             <!-- Footer: what went wrong, then Save As, Cancel and Save and Close. -->
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                BorderThickness="0,1,0,0"
+                local:CadDialogFit.DividerFor="{Binding ScrollableHeight, ElementName=BodyScroll}"
+                Padding="16,10"
+            >
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
@@ -250,179 +257,18 @@
                 />
             </StackPanel>
 
-            <Grid Margin="16,8,16,12">
-                <!-- General: the file, its description and the global scale factor. -->
-                <StackPanel Visibility="{Binding IsGeneral, Converter={StaticResource Shown}}">
-                    <Grid Margin="0,0,0,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="130" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock Text="File name" Style="{StaticResource StyleLabel}" />
-                        <TextBlock
-                            Grid.Column="1"
-                            Text="{Binding FileName}"
-                            FontFamily="{StaticResource GhMonoFont}"
-                            Margin="0,0,0,6"
-                        />
-                        <TextBlock Grid.Row="1" Text="Kind" Style="{StaticResource StyleLabel}" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Kind}" Margin="0,0,0,6" />
-                        <TextBlock Grid.Row="2" Text="Number of styles" Style="{StaticResource StyleLabel}" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding StyleCountText}" Margin="0,0,0,6" />
-                        <TextBlock Grid.Row="3" Text="Location" Style="{StaticResource StyleLabel}" />
-                        <TextBlock
-                            Grid.Row="3"
-                            Grid.Column="1"
-                            Text="{Binding Location}"
-                            FontFamily="{StaticResource GhMonoFont}"
-                            TextTrimming="CharacterEllipsis"
-                        />
-                    </Grid>
-                    <TextBlock Text="Description" Style="{StaticResource StyleLabel}" Margin="0,0,0,4" />
-                    <TextBox
-                        Style="{StaticResource StyleBox}"
-                        Height="64"
-                        TextWrapping="Wrap"
-                        AcceptsReturn="False"
-                        VerticalContentAlignment="Top"
-                        Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
-                        AutomationProperties.Name="Description"
-                    />
-                    <HeaderedContentControl
-                        Style="{StaticResource BlockGroup}"
-                        Header="Non-ISO linetypes"
-                        Margin="0,14,0,0"
-                    >
-                        <StackPanel>
-                            <CheckBox
-                                Style="{StaticResource StyleCheck}"
-                                Content="Apply global scale factor to non-ISO linetypes"
-                                IsChecked="{Binding ApplyGlobalScaleFactor, Mode=TwoWay}"
-                                Margin="0,0,0,8"
-                            />
-                            <DockPanel>
-                                <TextBlock
-                                    Text="Global scale factor"
-                                    Style="{StaticResource StyleLabel}"
-                                    Width="130"
-                                    VerticalAlignment="Center"
-                                />
-                                <TextBox
-                                    Style="{StaticResource StyleBox}"
-                                    Width="100"
-                                    HorizontalAlignment="Left"
-                                    FontFamily="{StaticResource GhMonoFont}"
-                                    Text="{Binding ScaleFactor, UpdateSourceTrigger=LostFocus}"
-                                    AutomationProperties.Name="Global scale factor"
-                                />
-                            </DockPanel>
-                        </StackPanel>
-                    </HeaderedContentControl>
-                    <TextBlock
-                        Margin="0,14,0,0"
-                        TextWrapping="Wrap"
-                        Foreground="{StaticResource GhTextMuted}"
-                        Text="Dithering, the pen numbers, adaptive adjustment, the fill style and the scale factor are kept in the file; a PDF or an image has no pens, and a filled area is plotted solid."
-                    />
-                </StackPanel>
-
-                <!-- Table View: a row for each style, a column for each property. The header and the rows are in one horizontal
-                     scroll, so that the header moves with the cells; the header starts 12 in, where the cells do (the list's
-                     border 1, its padding 1 and a row's padding 10). -->
-                <ScrollViewer
-                    Visibility="{Binding IsTableView, Converter={StaticResource Shown}}"
-                    HorizontalScrollBarVisibility="Auto"
-                    VerticalScrollBarVisibility="Disabled"
-                >
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,0,0,4">
-                            <TextBlock Style="{StaticResource HeadText}" Width="92" Text="Name" />
-                            <Border Width="19" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="112" Text="Color" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="44" Text="Dither" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="52" Text="Gray" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="66" Text="Pen" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="66" Text="Virtual" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="52" Text="Screen" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="150" Text="Linetype" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="52" Text="Adaptive" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="128" Text="Lineweight" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="132" Text="Line end" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="132" Text="Line join" />
-                            <TextBlock Style="{StaticResource HeadText}" Width="132" Text="Fill" />
-                        </StackPanel>
-                        <ListBox
-                            ItemsSource="{Binding Rows}"
-                            ItemTemplate="{StaticResource TableRow}"
-                            ItemContainerStyle="{StaticResource StyleListItem}"
-                            Background="{StaticResource GhInput}"
-                            BorderBrush="{StaticResource GhBorder}"
-                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                            ScrollViewer.VerticalScrollBarVisibility="Auto"
-                            Focusable="False"
-                            AutomationProperties.Name="Plot styles"
-                        />
-                    </DockPanel>
-                </ScrollViewer>
-
-                <!-- Form View: the styles in a list, the properties of the one chosen. -->
-                <Grid Visibility="{Binding IsFormView, Converter={StaticResource Shown}}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="260" />
-                        <ColumnDefinition Width="16" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <DockPanel>
-                        <StackPanel
-                            DockPanel.Dock="Bottom"
-                            Orientation="Horizontal"
-                            Margin="0,8,0,0"
-                            Visibility="{Binding IsNamed, Converter={StaticResource Shown}}"
-                        >
-                            <Button
-                                Style="{StaticResource GhDialogButton}"
-                                Content="Add Style"
-                                Padding="12,4"
-                                Margin="0,0,8,0"
-                                Click="OnAddStyle"
-                                IsEnabled="{Binding CanAddStyle}"
-                            />
-                            <Button
-                                Style="{StaticResource GhDialogButton}"
-                                Content="Delete Style"
-                                Padding="12,4"
-                                Click="OnDeleteStyle"
-                                IsEnabled="{Binding CanDeleteStyle}"
-                            />
-                        </StackPanel>
-                        <TextBlock DockPanel.Dock="Top" Text="Plot styles" FontWeight="SemiBold" Margin="0,0,0,4" />
-                        <ListBox
-                            ItemsSource="{Binding Rows}"
-                            SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
-                            DisplayMemberPath="Name"
-                            ItemContainerStyle="{StaticResource StyleListItem}"
-                            Background="{StaticResource GhInput}"
-                            BorderBrush="{StaticResource GhBorder}"
-                            AutomationProperties.Name="Plot styles"
-                        />
-                    </DockPanel>
-
-                    <HeaderedContentControl
-                        Grid.Column="2"
-                        Style="{StaticResource BlockGroup}"
-                        Header="Properties"
-                        DataContext="{Binding SelectedRow}"
-                    >
-                        <Grid>
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <Grid Margin="16,8,16,12" local:CadDialogFit.MinBodyHeight="460">
+                    <!-- General: the file, its description and the global scale factor. -->
+                    <StackPanel Visibility="{Binding IsGeneral, Converter={StaticResource Shown}}">
+                        <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="170" />
-                                <ColumnDefinition Width="280" />
+                                <ColumnDefinition Width="130" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <Grid.RowDefinitions>
@@ -430,240 +276,408 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Text="Name" Style="{StaticResource StyleLabel}" VerticalAlignment="Center" />
-                            <TextBox
-                                Grid.Column="1"
-                                Style="{StaticResource StyleBox}"
-                                Margin="0,3"
-                                Text="{Binding Name, UpdateSourceTrigger=LostFocus}"
-                                IsReadOnly="{Binding IsNameLocked}"
-                                AutomationProperties.Name="Name"
-                            />
+                            <TextBlock Text="File name" Style="{StaticResource StyleLabel}" />
                             <TextBlock
-                                Grid.Row="1"
-                                Text="Description"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <TextBox
-                                Grid.Row="1"
                                 Grid.Column="1"
-                                Style="{StaticResource StyleBox}"
-                                Margin="0,3"
-                                Text="{Binding Description, UpdateSourceTrigger=LostFocus}"
-                                AutomationProperties.Name="Description"
+                                Text="{Binding FileName}"
+                                FontFamily="{StaticResource GhMonoFont}"
+                                Margin="0,0,0,6"
                             />
-                            <TextBlock
-                                Grid.Row="2"
-                                Text="Color"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,3">
-                                <ContentControl ContentTemplate="{StaticResource Swatch}" Content="{Binding}" />
-                                <TextBox
-                                    Style="{StaticResource StyleBox}"
-                                    Width="240"
-                                    Text="{Binding Color, UpdateSourceTrigger=LostFocus}"
-                                    AutomationProperties.Name="Color"
-                                />
-                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Kind" Style="{StaticResource StyleLabel}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Kind}" Margin="0,0,0,6" />
+                            <TextBlock Grid.Row="2" Text="Number of styles" Style="{StaticResource StyleLabel}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding StyleCountText}" Margin="0,0,0,6" />
+                            <TextBlock Grid.Row="3" Text="Location" Style="{StaticResource StyleLabel}" />
                             <TextBlock
                                 Grid.Row="3"
-                                Text="Enable dithering"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <CheckBox
-                                Grid.Row="3"
                                 Grid.Column="1"
-                                Style="{StaticResource CellCheck}"
-                                Margin="0,3"
-                                HorizontalAlignment="Left"
-                                IsChecked="{Binding Dither, Mode=TwoWay}"
-                                AutomationProperties.Name="Enable dithering"
-                            />
-                            <TextBlock
-                                Grid.Row="4"
-                                Text="Convert to grayscale"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <CheckBox
-                                Grid.Row="4"
-                                Grid.Column="1"
-                                Style="{StaticResource CellCheck}"
-                                Margin="0,3"
-                                HorizontalAlignment="Left"
-                                IsChecked="{Binding Grayscale, Mode=TwoWay}"
-                                AutomationProperties.Name="Convert to grayscale"
-                            />
-                            <TextBlock
-                                Grid.Row="5"
-                                Text="Use assigned pen number"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <TextBox
-                                Grid.Row="5"
-                                Grid.Column="1"
-                                Style="{StaticResource StyleBox}"
-                                Margin="0,3"
-                                Width="100"
-                                HorizontalAlignment="Left"
-                                Text="{Binding PhysicalPen, UpdateSourceTrigger=LostFocus}"
-                                AutomationProperties.Name="Use assigned pen number"
-                            />
-                            <TextBlock
-                                Grid.Row="6"
-                                Text="Virtual pen number"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <TextBox
-                                Grid.Row="6"
-                                Grid.Column="1"
-                                Style="{StaticResource StyleBox}"
-                                Margin="0,3"
-                                Width="100"
-                                HorizontalAlignment="Left"
-                                Text="{Binding VirtualPen, UpdateSourceTrigger=LostFocus}"
-                                AutomationProperties.Name="Virtual pen number"
-                            />
-                            <TextBlock
-                                Grid.Row="7"
-                                Text="Screening"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <TextBox
-                                Grid.Row="7"
-                                Grid.Column="1"
-                                Style="{StaticResource StyleBox}"
-                                Margin="0,3"
-                                Width="100"
-                                HorizontalAlignment="Left"
-                                Text="{Binding Screening, UpdateSourceTrigger=LostFocus}"
-                                AutomationProperties.Name="Screening"
-                            />
-                            <TextBlock
-                                Grid.Row="8"
-                                Text="Linetype"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <ComboBox
-                                Grid.Row="8"
-                                Grid.Column="1"
-                                Style="{StaticResource CellCombo}"
-                                Margin="0,3"
-                                ItemsSource="{x:Static local:PlotStyleChoices.Linetypes}"
-                                SelectedItem="{Binding Linetype, Mode=TwoWay}"
-                                AutomationProperties.Name="Linetype"
-                            />
-                            <TextBlock
-                                Grid.Row="9"
-                                Text="Adaptive adjustment"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <CheckBox
-                                Grid.Row="9"
-                                Grid.Column="1"
-                                Style="{StaticResource CellCheck}"
-                                Margin="0,3"
-                                HorizontalAlignment="Left"
-                                IsChecked="{Binding Adaptive, Mode=TwoWay}"
-                                AutomationProperties.Name="Adaptive adjustment"
-                            />
-                            <TextBlock
-                                Grid.Row="10"
-                                Text="Lineweight"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <ComboBox
-                                Grid.Row="10"
-                                Grid.Column="1"
-                                Style="{StaticResource CellCombo}"
-                                Margin="0,3"
-                                ItemsSource="{Binding DataContext.LineWeightOptions, RelativeSource={RelativeSource AncestorType=Window}}"
-                                SelectedItem="{Binding LineWeight, Mode=TwoWay}"
-                                AutomationProperties.Name="Lineweight"
-                            />
-                            <TextBlock
-                                Grid.Row="11"
-                                Text="Line End Style"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <ComboBox
-                                Grid.Row="11"
-                                Grid.Column="1"
-                                Style="{StaticResource CellCombo}"
-                                Margin="0,3"
-                                ItemsSource="{x:Static local:PlotStyleChoices.LineEnds}"
-                                SelectedItem="{Binding LineEnd, Mode=TwoWay}"
-                                AutomationProperties.Name="Line end style"
-                            />
-                            <TextBlock
-                                Grid.Row="12"
-                                Text="Line Join Style"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <ComboBox
-                                Grid.Row="12"
-                                Grid.Column="1"
-                                Style="{StaticResource CellCombo}"
-                                Margin="0,3"
-                                ItemsSource="{x:Static local:PlotStyleChoices.LineJoins}"
-                                SelectedItem="{Binding LineJoin, Mode=TwoWay}"
-                                AutomationProperties.Name="Line join style"
-                            />
-                            <TextBlock
-                                Grid.Row="13"
-                                Text="Fill Style"
-                                Style="{StaticResource StyleLabel}"
-                                Margin="0,3"
-                                VerticalAlignment="Center"
-                            />
-                            <ComboBox
-                                Grid.Row="13"
-                                Grid.Column="1"
-                                Style="{StaticResource CellCombo}"
-                                Margin="0,3"
-                                ItemsSource="{x:Static local:PlotStyleChoices.Fills}"
-                                SelectedItem="{Binding Fill, Mode=TwoWay}"
-                                AutomationProperties.Name="Fill style"
+                                Text="{Binding Location}"
+                                FontFamily="{StaticResource GhMonoFont}"
+                                TextTrimming="CharacterEllipsis"
                             />
                         </Grid>
-                    </HeaderedContentControl>
+                        <TextBlock Text="Description" Style="{StaticResource StyleLabel}" Margin="0,0,0,4" />
+                        <TextBox
+                            Style="{StaticResource StyleBox}"
+                            Height="64"
+                            TextWrapping="Wrap"
+                            AcceptsReturn="False"
+                            VerticalContentAlignment="Top"
+                            Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Description"
+                        />
+                        <HeaderedContentControl
+                            Style="{StaticResource BlockGroup}"
+                            Header="Non-ISO linetypes"
+                            Margin="0,14,0,0"
+                        >
+                            <StackPanel>
+                                <CheckBox
+                                    Style="{StaticResource StyleCheck}"
+                                    Content="Apply global scale factor to non-ISO linetypes"
+                                    IsChecked="{Binding ApplyGlobalScaleFactor, Mode=TwoWay}"
+                                    Margin="0,0,0,8"
+                                />
+                                <DockPanel>
+                                    <TextBlock
+                                        Text="Global scale factor"
+                                        Style="{StaticResource StyleLabel}"
+                                        Width="130"
+                                        VerticalAlignment="Center"
+                                    />
+                                    <TextBox
+                                        Style="{StaticResource StyleBox}"
+                                        Width="100"
+                                        HorizontalAlignment="Left"
+                                        FontFamily="{StaticResource GhMonoFont}"
+                                        Text="{Binding ScaleFactor, UpdateSourceTrigger=LostFocus}"
+                                        AutomationProperties.Name="Global scale factor"
+                                    />
+                                </DockPanel>
+                            </StackPanel>
+                        </HeaderedContentControl>
+                        <TextBlock
+                            Margin="0,14,0,0"
+                            TextWrapping="Wrap"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Text="Dithering, the pen numbers, adaptive adjustment, the fill style and the scale factor are kept in the file; a PDF or an image has no pens, and a filled area is plotted solid."
+                        />
+                    </StackPanel>
+
+                    <!-- Table View: a row for each style, a column for each property. The header and the rows are in one horizontal
+                     scroll, so that the header moves with the cells; the header starts 12 in, where the cells do (the list's
+                     border 1, its padding 1 and a row's padding 10). -->
+                    <ScrollViewer
+                        Visibility="{Binding IsTableView, Converter={StaticResource Shown}}"
+                        HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Disabled"
+                    >
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="12,0,0,4">
+                                <TextBlock Style="{StaticResource HeadText}" Width="92" Text="Name" />
+                                <Border Width="19" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="112" Text="Color" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="44" Text="Dither" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="52" Text="Gray" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="66" Text="Pen" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="66" Text="Virtual" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="52" Text="Screen" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="150" Text="Linetype" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="52" Text="Adaptive" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="128" Text="Lineweight" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="132" Text="Line end" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="132" Text="Line join" />
+                                <TextBlock Style="{StaticResource HeadText}" Width="132" Text="Fill" />
+                            </StackPanel>
+                            <ListBox
+                                ItemsSource="{Binding Rows}"
+                                ItemTemplate="{StaticResource TableRow}"
+                                ItemContainerStyle="{StaticResource StyleListItem}"
+                                Background="{StaticResource GhInput}"
+                                BorderBrush="{StaticResource GhBorder}"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                Focusable="False"
+                                AutomationProperties.Name="Plot styles"
+                            />
+                        </DockPanel>
+                    </ScrollViewer>
+
+                    <!-- Form View: the styles in a list, the properties of the one chosen. -->
+                    <Grid Visibility="{Binding IsFormView, Converter={StaticResource Shown}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <DockPanel>
+                            <StackPanel
+                                DockPanel.Dock="Bottom"
+                                Orientation="Horizontal"
+                                Margin="0,8,0,0"
+                                Visibility="{Binding IsNamed, Converter={StaticResource Shown}}"
+                            >
+                                <Button
+                                    Style="{StaticResource GhDialogButton}"
+                                    Content="Add Style"
+                                    Padding="12,4"
+                                    Margin="0,0,8,0"
+                                    Click="OnAddStyle"
+                                    IsEnabled="{Binding CanAddStyle}"
+                                />
+                                <Button
+                                    Style="{StaticResource GhDialogButton}"
+                                    Content="Delete Style"
+                                    Padding="12,4"
+                                    Click="OnDeleteStyle"
+                                    IsEnabled="{Binding CanDeleteStyle}"
+                                />
+                            </StackPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Plot styles" FontWeight="SemiBold" Margin="0,0,0,4" />
+                            <ListBox
+                                ItemsSource="{Binding Rows}"
+                                SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                                DisplayMemberPath="Name"
+                                ItemContainerStyle="{StaticResource StyleListItem}"
+                                Background="{StaticResource GhInput}"
+                                BorderBrush="{StaticResource GhBorder}"
+                                AutomationProperties.Name="Plot styles"
+                            />
+                        </DockPanel>
+
+                        <HeaderedContentControl
+                            Grid.Column="2"
+                            Style="{StaticResource BlockGroup}"
+                            Header="Properties"
+                            DataContext="{Binding SelectedRow}"
+                        >
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="280" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Name" Style="{StaticResource StyleLabel}" VerticalAlignment="Center" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Style="{StaticResource StyleBox}"
+                                    Margin="0,3"
+                                    Text="{Binding Name, UpdateSourceTrigger=LostFocus}"
+                                    IsReadOnly="{Binding IsNameLocked}"
+                                    AutomationProperties.Name="Name"
+                                />
+                                <TextBlock
+                                    Grid.Row="1"
+                                    Text="Description"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <TextBox
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Style="{StaticResource StyleBox}"
+                                    Margin="0,3"
+                                    Text="{Binding Description, UpdateSourceTrigger=LostFocus}"
+                                    AutomationProperties.Name="Description"
+                                />
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Text="Color"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Margin="0,3">
+                                    <ContentControl ContentTemplate="{StaticResource Swatch}" Content="{Binding}" />
+                                    <TextBox
+                                        Style="{StaticResource StyleBox}"
+                                        Width="240"
+                                        Text="{Binding Color, UpdateSourceTrigger=LostFocus}"
+                                        AutomationProperties.Name="Color"
+                                    />
+                                </StackPanel>
+                                <TextBlock
+                                    Grid.Row="3"
+                                    Text="Enable dithering"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <CheckBox
+                                    Grid.Row="3"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CellCheck}"
+                                    Margin="0,3"
+                                    HorizontalAlignment="Left"
+                                    IsChecked="{Binding Dither, Mode=TwoWay}"
+                                    AutomationProperties.Name="Enable dithering"
+                                />
+                                <TextBlock
+                                    Grid.Row="4"
+                                    Text="Convert to grayscale"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <CheckBox
+                                    Grid.Row="4"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CellCheck}"
+                                    Margin="0,3"
+                                    HorizontalAlignment="Left"
+                                    IsChecked="{Binding Grayscale, Mode=TwoWay}"
+                                    AutomationProperties.Name="Convert to grayscale"
+                                />
+                                <TextBlock
+                                    Grid.Row="5"
+                                    Text="Use assigned pen number"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <TextBox
+                                    Grid.Row="5"
+                                    Grid.Column="1"
+                                    Style="{StaticResource StyleBox}"
+                                    Margin="0,3"
+                                    Width="100"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding PhysicalPen, UpdateSourceTrigger=LostFocus}"
+                                    AutomationProperties.Name="Use assigned pen number"
+                                />
+                                <TextBlock
+                                    Grid.Row="6"
+                                    Text="Virtual pen number"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <TextBox
+                                    Grid.Row="6"
+                                    Grid.Column="1"
+                                    Style="{StaticResource StyleBox}"
+                                    Margin="0,3"
+                                    Width="100"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding VirtualPen, UpdateSourceTrigger=LostFocus}"
+                                    AutomationProperties.Name="Virtual pen number"
+                                />
+                                <TextBlock
+                                    Grid.Row="7"
+                                    Text="Screening"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <TextBox
+                                    Grid.Row="7"
+                                    Grid.Column="1"
+                                    Style="{StaticResource StyleBox}"
+                                    Margin="0,3"
+                                    Width="100"
+                                    HorizontalAlignment="Left"
+                                    Text="{Binding Screening, UpdateSourceTrigger=LostFocus}"
+                                    AutomationProperties.Name="Screening"
+                                />
+                                <TextBlock
+                                    Grid.Row="8"
+                                    Text="Linetype"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <ComboBox
+                                    Grid.Row="8"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CellCombo}"
+                                    Margin="0,3"
+                                    ItemsSource="{x:Static local:PlotStyleChoices.Linetypes}"
+                                    SelectedItem="{Binding Linetype, Mode=TwoWay}"
+                                    AutomationProperties.Name="Linetype"
+                                />
+                                <TextBlock
+                                    Grid.Row="9"
+                                    Text="Adaptive adjustment"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <CheckBox
+                                    Grid.Row="9"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CellCheck}"
+                                    Margin="0,3"
+                                    HorizontalAlignment="Left"
+                                    IsChecked="{Binding Adaptive, Mode=TwoWay}"
+                                    AutomationProperties.Name="Adaptive adjustment"
+                                />
+                                <TextBlock
+                                    Grid.Row="10"
+                                    Text="Lineweight"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <ComboBox
+                                    Grid.Row="10"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CellCombo}"
+                                    Margin="0,3"
+                                    ItemsSource="{Binding DataContext.LineWeightOptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    SelectedItem="{Binding LineWeight, Mode=TwoWay}"
+                                    AutomationProperties.Name="Lineweight"
+                                />
+                                <TextBlock
+                                    Grid.Row="11"
+                                    Text="Line End Style"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <ComboBox
+                                    Grid.Row="11"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CellCombo}"
+                                    Margin="0,3"
+                                    ItemsSource="{x:Static local:PlotStyleChoices.LineEnds}"
+                                    SelectedItem="{Binding LineEnd, Mode=TwoWay}"
+                                    AutomationProperties.Name="Line end style"
+                                />
+                                <TextBlock
+                                    Grid.Row="12"
+                                    Text="Line Join Style"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <ComboBox
+                                    Grid.Row="12"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CellCombo}"
+                                    Margin="0,3"
+                                    ItemsSource="{x:Static local:PlotStyleChoices.LineJoins}"
+                                    SelectedItem="{Binding LineJoin, Mode=TwoWay}"
+                                    AutomationProperties.Name="Line join style"
+                                />
+                                <TextBlock
+                                    Grid.Row="13"
+                                    Text="Fill Style"
+                                    Style="{StaticResource StyleLabel}"
+                                    Margin="0,3"
+                                    VerticalAlignment="Center"
+                                />
+                                <ComboBox
+                                    Grid.Row="13"
+                                    Grid.Column="1"
+                                    Style="{StaticResource CellCombo}"
+                                    Margin="0,3"
+                                    ItemsSource="{x:Static local:PlotStyleChoices.Fills}"
+                                    SelectedItem="{Binding Fill, Mode=TwoWay}"
+                                    AutomationProperties.Name="Fill style"
+                                />
+                            </Grid>
+                        </HeaderedContentControl>
+                    </Grid>
                 </Grid>
-            </Grid>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>
