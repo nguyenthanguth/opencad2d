@@ -152,7 +152,11 @@ namespace OpenCAD2D.UnitTest
             openClosed.AddVertexAt(4, new GeoPoint2(0, 0), 0, 0, 0);
             db.ModelSpace.AppendEntity(openClosed);
 
-            // Large circle R=1000 outline must be accurate for point 0.5 inside circumference
+            // Circle of radius 50 must preserve exact quadrant points (-50, 50) so HPORIGINMODE bottom-left stays (-50, -50)
+            var r50Circle = new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 50.0);
+            db.ModelSpace.AppendEntity(r50Circle);
+
+            // Large circle R=1000 outline must be accurate for point 0.5 inside circumference AND keep exact quadrant points
             var bigCircle = new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 1000.0);
             db.ModelSpace.AppendEntity(bigCircle);
 
@@ -178,19 +182,51 @@ namespace OpenCAD2D.UnitTest
             CadBoundaryLoop one = Assert.Single(openLoops);
             Assert.Equal(100.0, one.Area, 6);
 
+            CadBoundaryLoop r50Loop = Assert.Single(
+                CadBoundaryFinder.FromObjects(doc, new[] { r50Circle.Handle }, Tolerance.Default, out _)
+            );
+            Assert.Equal(64, r50Loop.Outline.Count);
+            Assert.Equal(-50.0, r50Loop.Outline.Min(p => p.Y), 12);
+            Assert.Equal(50.0, r50Loop.Outline.Max(p => p.Y), 12);
+            Assert.Equal(-50.0, r50Loop.Outline.Min(p => p.X), 12);
+            Assert.Equal(50.0, r50Loop.Outline.Max(p => p.X), 12);
+
+            // HATCH with HPORIGINMODE = BottomLeft inside radius-50 circle gets exact (-50, -50) origin
+            var originDb = new DxfDatabase("AC1027");
+            var originCircle = new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 50.0);
+            originDb.ModelSpace.AppendEntity(originCircle);
+            CadDocument originDoc = CadDocument.From(originDb, "r50.dxf");
+            originDoc.HatchSettings.PatternName = "ANSI31";
+            originDoc.HatchSettings.OriginMode = CadHatchOriginMode.BottomLeft;
+            CadCommandSession originSession = EditingDrawings.Session(originDoc);
+            originSession.Tolerance = Tolerance.Default;
+            EditingDrawings.Run(
+                originSession,
+                "HATCH",
+                "S",
+                new[] { originCircle.Handle },
+                EditingDrawings.Enter,
+                EditingDrawings.Enter
+            );
+            DxfHatch circleHatch = Assert.Single(originDoc.ModelSpace.Block.OfType<DxfHatch>());
+            GeoPoint2 hatchOrigin = CadHatchOrigin.Of(circleHatch, originDoc);
+            Assert.Equal(-50.0, hatchOrigin.X, 12);
+            Assert.Equal(-50.0, hatchOrigin.Y, 12);
+
             CadBoundaryLoop circleLoop = Assert.Single(
                 CadBoundaryFinder.FromObjects(doc, new[] { bigCircle.Handle }, Tolerance.Default, out _)
             );
+            Assert.Equal(-1000.0, circleLoop.Outline.Min(p => p.Y), 9);
             // Midpoint of a 64-gon chord on R=1000 is at distance 998.795; point at radius 999.5 must be inside!
             double midAngle = Math.PI / 64.0;
             Assert.True(circleLoop.Contains(new GeoPoint2(999.5 * Math.Cos(midAngle), 999.5 * Math.Sin(midAngle))));
         }
 
-        // #90: Missing comma rejected, Across==0 / all-zero dashes rejected, Place rejects scale <= 0
+        // #90: Across==0 / all-zero dashes rejected, Place rejects scale <= 0, blanks in field keep base behaviour
         [Fact]
         public void Row90_PatternParseRejectsMalformedLinesAndPlaceRejectsNonPositiveScale()
         {
-            Assert.Empty(CadPatternFile.Parse("*BAD\n45, 0 0, 0, 3.175, 5, -5\n"));
+            Assert.Single(CadPatternFile.Parse("*BLANK\n0, 0,0, 0,.125 .5\n"));
             Assert.Empty(CadPatternFile.Parse("*ZEROACROSS\n45, 0,0, 0,0\n"));
             Assert.Empty(CadPatternFile.Parse("*ZERODASH\n45, 0,0, 0,3.175, 0,0\n"));
 

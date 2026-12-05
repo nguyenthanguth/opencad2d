@@ -260,7 +260,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gives the record of a layer of a reference the properties of the layer of the drawing referenced, those that differ
         /// alone, or says whether any differs (<paramref name="write"/> false). What a drawing of its version holds, as AutoCAD
-        /// writes it: lineweights and plotting from R2000, true colours and transparency from R2004; one older keeps none of them.
+        /// and GeometryHelper write it: lineweights and plotting from R2000 (including a DXF without <c>$ACADVER</c>), true
+        /// colours and transparency from R2004, and description on every version.
         /// </summary>
         private static bool Copy(
             DxfDatabase host,
@@ -277,9 +278,8 @@ namespace OpenCAD2D
                 linetype = host.LinetypeTable.Has(xref + "|" + linetype) ? xref + "|" + linetype : "Continuous";
             }
 
-            string version = host.Version ?? string.Empty;
-            bool r2000 = string.CompareOrdinal(version, "AC1015") >= 0;
-            bool r2004 = string.CompareOrdinal(version, "AC1018") >= 0;
+            bool r2000 = host.Version == null || string.CompareOrdinal(host.Version, "AC1015") >= 0;
+            bool r2004 = host.Version != null && string.CompareOrdinal(host.Version, "AC1018") >= 0;
             bool differs = false;
             Change(ref differs, write, record.ColorIndex != layer.ColorIndex, () =>
                 record.ColorIndex = layer.ColorIndex
@@ -301,6 +301,9 @@ namespace OpenCAD2D
             Change(ref differs, write, record.IsOff != layer.IsOff, () => record.IsOff = layer.IsOff);
             Change(ref differs, write, record.IsFrozen != layer.IsFrozen, () => record.IsFrozen = layer.IsFrozen);
             Change(ref differs, write, record.IsLocked != layer.IsLocked, () => record.IsLocked = layer.IsLocked);
+            Change(ref differs, write, record.Description != layer.Description, () =>
+                record.Description = layer.Description
+            );
 
             if (r2000)
             {
@@ -310,11 +313,12 @@ namespace OpenCAD2D
                 Change(ref differs, write, record.IsPlottable != layer.IsPlottable, () =>
                     record.IsPlottable = layer.IsPlottable
                 );
+            }
+
+            if (r2004)
+            {
                 Change(ref differs, write, record.Transparency != layer.Transparency, () =>
                     record.Transparency = layer.Transparency
-                );
-                Change(ref differs, write, record.Description != layer.Description, () =>
-                    record.Description = layer.Description
                 );
             }
 

@@ -906,7 +906,7 @@ namespace OpenCAD2D
             return byName != 0 ? byName : string.CompareOrdinal(a, b);
         }
 
-        private void Watch(string fullPath)
+        internal void Watch(string fullPath)
         {
             string folder;
 

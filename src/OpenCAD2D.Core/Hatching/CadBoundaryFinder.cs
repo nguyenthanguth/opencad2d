@@ -443,7 +443,8 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsClosedPolyline(DxfPolyline polyline, Tolerance tolerance) =>
+        /// <summary>Whether an unclosed polyline's first and last vertices meet within <paramref name="tolerance"/>.</summary>
+        internal static bool IsClosedPolyline(DxfPolyline polyline, Tolerance tolerance) =>
             polyline.NumberOfVertices >= 3
             && polyline.GetPoint2dAt(0).DistanceTo(polyline.GetPoint2dAt(polyline.NumberOfVertices - 1))
                 <= tolerance.EqualPoint;
@@ -514,21 +515,25 @@ namespace OpenCAD2D
                     && Arc(a, b, bulges[i], out GeoPoint2 centre, out double radius, out double from, out double sweep)
                 )
                 {
-                    double stepAngle = Math.PI / 32.0;
+                    // Refine by powers of two over the base pi/32 subdivision only when the arc sagitta exceeds 0.1 units,
+                    // keeping every base vertex (including all quadrant points) as an exact subset.
+                    int baseSteps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 32.0)));
+                    int factor = 1;
 
-                    if (radius > 1E-6)
+                    while (factor < 8 && radius > 1E-6)
                     {
-                        // Cap arc sagitta error around 0.01 drawing units on large circles while capping segments per arc.
-                        double cosHalf = Math.Max(-1.0, 1.0 - Math.Min(0.01, radius * 0.5) / radius);
-                        double sagittaAngle = 2.0 * Math.Acos(cosHalf);
+                        double halfStep = Math.Abs(sweep) / (2.0 * baseSteps * factor);
+                        double sagitta = radius * (1.0 - Math.Cos(halfStep));
 
-                        if (sagittaAngle > 0.0)
+                        if (sagitta <= 0.1)
                         {
-                            stepAngle = Math.Min(stepAngle, sagittaAngle);
+                            break;
                         }
+
+                        factor *= 2;
                     }
 
-                    int steps = Math.Max(2, Math.Min(512, (int)Math.Ceiling(Math.Abs(sweep) / stepAngle)));
+                    int steps = baseSteps * factor;
 
                     for (int k = 1; k < steps; k++)
                     {

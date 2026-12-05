@@ -916,7 +916,7 @@ Store as default origin; Click to set new origin, by HATCH and by HATCHEDIT, clo
 dialog again with the point as Origin X, Y and Specified origin on, Esc showing it as it was) and Gap tolerance (0 to 5000,
 `Value must be between 0 and 5000.`). A specified origin not stored
 as default lays the hatches of this HATCH alone, the current origin given back when it ends; a corner of the extents is kept
-either way, as -HATCH keeps it.
+either way, as -HATCH keeps it. In the dialog's preview swatch, a custom pattern whose file cannot be read or holds no matching definition is shown as an empty preview frame (pattern name `UNAVAILABLE`) rather than falling back to a solid fill.
 
 HATCHSETORIGIN (Set Origin of a hatch's right-click menu) asks `Select hatch objects:` (hatches selected before it are
 taken, anything else picked is left out, and a hatch on a locked layer is passed over with `1 was on a locked layer.`), then

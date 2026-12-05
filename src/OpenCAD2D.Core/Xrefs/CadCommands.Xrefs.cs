@@ -2207,9 +2207,11 @@ namespace OpenCAD2D
 
             bool inverted = false;
             List<GeoPoint2> corners = null;
+            List<GeoPoint2> pixelRect = null;
             DxfClipBoundaryType type = DxfClipBoundaryType.Rectangle;
+            Tolerance tolerance = c.Session.Tolerance;
 
-            while (corners == null)
+            while (corners == null && pixelRect == null)
             {
                 c.Write(
                     inverted
@@ -2235,6 +2237,26 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Rectangular"))
                 {
+                    GeoTransform3 toPixels;
+
+                    try
+                    {
+                        toPixels = picked.PixelToModelTransform.Inverse(tolerance);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        c.Write("Invalid clipping boundary.");
+                        yield break;
+                    }
+
+                    GeoPoint3 pixelOrigin = picked.PixelToModelTransform.Transform(new GeoPoint3(0.0, 0.0, 0.0));
+                    double pxU = picked
+                        .PixelToModelTransform.Transform(new GeoPoint3(1.0, 0.0, 0.0))
+                        .DistanceTo(pixelOrigin);
+                    double pxV = picked
+                        .PixelToModelTransform.Transform(new GeoPoint3(0.0, 1.0, 0.0))
+                        .DistanceTo(pixelOrigin);
+
                     yield return CadPrompt.ForPoint("Specify first corner point");
 
                     if (!c.Input.IsPoint)
@@ -2243,32 +2265,43 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 first = c.Input.Point;
-                    yield return CadPrompt.ForPoint("Specify opposite corner point", first);
+                    GeoPoint3 pf = toPixels.Transform(new GeoPoint3(first.X, first.Y, 0.0));
 
-                    if (!c.Input.IsPoint)
+                    while (true)
                     {
-                        yield break;
+                        yield return CadPrompt.ForPoint("Specify opposite corner point", first);
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        GeoPoint2 second = c.Input.Point;
+                        GeoPoint3 ps = toPixels.Transform(new GeoPoint3(second.X, second.Y, 0.0));
+
+                        if (
+                            Math.Abs(ps.X - pf.X) * pxU <= tolerance.EqualPoint
+                            || Math.Abs(ps.Y - pf.Y) * pxV <= tolerance.EqualPoint
+                        )
+                        {
+                            c.Write("Zero size rectangular clipping boundary is not allowed.");
+                            continue;
+                        }
+
+                        var p0 = new GeoPoint2(pf.X, pf.Y);
+                        var p1 = new GeoPoint2(ps.X, ps.Y);
+                        pixelRect = new List<GeoPoint2>
+                        {
+                            p0,
+                            new GeoPoint2(p0.X, p1.Y),
+                            p1,
+                            new GeoPoint2(p1.X, p0.Y),
+                            p0,
+                        };
+                        type = DxfClipBoundaryType.Rectangle;
+                        break;
                     }
 
-                    GeoPoint2 second = c.Input.Point;
-
-                    if (
-                        Math.Abs(second.X - first.X) <= c.Session.Tolerance.EqualPoint
-                        || Math.Abs(second.Y - first.Y) <= c.Session.Tolerance.EqualPoint
-                    )
-                    {
-                        c.Write("Zero size rectangular clipping boundary is not allowed.");
-                        yield break;
-                    }
-
-                    corners = new List<GeoPoint2>
-                    {
-                        first,
-                        new GeoPoint2(first.X, second.Y),
-                        second,
-                        new GeoPoint2(second.X, first.Y),
-                        first,
-                    };
                     continue;
                 }
 
@@ -2354,32 +2387,35 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            Tolerance tolerance = c.Session.Tolerance;
-            List<GeoPoint2> open = corners.GetRange(0, corners.Count - 1);
+            if (pixelRect == null)
+            {
+                List<GeoPoint2> open = corners.GetRange(0, corners.Count - 1);
 
-            if (PdfSelfIntersects(open))
-            {
-                c.Write("Self-intersecting clip boundaries are not acceptable.");
-                yield break;
-            }
+                if (PdfSelfIntersects(open))
+                {
+                    c.Write("Self-intersecting clip boundaries are not acceptable.");
+                    yield break;
+                }
 
-            if (Math.Abs(CadBoundaryFinder.Signed(open, null)) <= tolerance.EqualPoint * tolerance.EqualPoint)
-            {
-                c.Write("Invalid clipping boundary.");
-                yield break;
-            }
+                if (Math.Abs(CadBoundaryFinder.Signed(open, null)) <= tolerance.EqualPoint * tolerance.EqualPoint)
+                {
+                    c.Write("Invalid clipping boundary.");
+                    yield break;
+                }
 
-            try
-            {
-                picked.PixelToModelTransform.Inverse(tolerance);
-            }
-            catch (InvalidOperationException)
-            {
-                c.Write("Invalid clipping boundary.");
-                yield break;
+                try
+                {
+                    picked.PixelToModelTransform.Inverse(tolerance);
+                }
+                catch (InvalidOperationException)
+                {
+                    c.Write("Invalid clipping boundary.");
+                    yield break;
+                }
             }
 
             List<GeoPoint2> world = corners;
+            List<GeoPoint2> rectPixels = pixelRect;
             DxfClipBoundaryType kind = type;
             bool invert = inverted;
             c.Apply(
@@ -2396,37 +2432,27 @@ namespace OpenCAD2D
                 s =>
                 {
                     var image = (DxfRasterImage)s.Document.FindEntity(handle);
-                    GeoTransform3 toPixels = image.PixelToModelTransform.Inverse(tolerance);
-                    var pixels = new List<GeoPoint2>();
+                    List<GeoPoint2> pixels;
 
-                    foreach (GeoPoint2 corner in world)
+                    if (rectPixels != null)
                     {
-                        GeoPoint3 pixel = toPixels.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
-                        pixels.Add(new GeoPoint2(pixel.X, pixel.Y));
+                        pixels = rectPixels;
                     }
-
-                    pixels[pixels.Count - 1] = pixels[0];
-                    DxfClipBoundaryType effectiveKind = kind;
-
-                    if (effectiveKind == DxfClipBoundaryType.Rectangle && pixels.Count >= 4)
+                    else
                     {
-                        bool aligned =
-                            (
-                                Math.Abs(pixels[0].X - pixels[1].X) <= 1E-9 * Math.Max(1.0, Math.Abs(pixels[0].X))
-                                && Math.Abs(pixels[1].Y - pixels[2].Y) <= 1E-9 * Math.Max(1.0, Math.Abs(pixels[1].Y))
-                            )
-                            || (
-                                Math.Abs(pixels[0].Y - pixels[1].Y) <= 1E-9 * Math.Max(1.0, Math.Abs(pixels[0].Y))
-                                && Math.Abs(pixels[1].X - pixels[2].X) <= 1E-9 * Math.Max(1.0, Math.Abs(pixels[1].X))
-                            );
+                        GeoTransform3 toPixels = image.PixelToModelTransform.Inverse(tolerance);
+                        pixels = new List<GeoPoint2>();
 
-                        if (!aligned)
+                        foreach (GeoPoint2 corner in world)
                         {
-                            effectiveKind = DxfClipBoundaryType.Poly;
+                            GeoPoint3 pixel = toPixels.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
+                            pixels.Add(new GeoPoint2(pixel.X, pixel.Y));
                         }
+
+                        pixels[pixels.Count - 1] = pixels[0];
                     }
 
-                    image.SetClipBoundary(effectiveKind, pixels);
+                    image.SetClipBoundary(kind, pixels);
                     image.IsClipped = true;
 
                     if (invert || image.IsClipInverted)

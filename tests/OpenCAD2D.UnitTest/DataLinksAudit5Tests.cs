@@ -533,6 +533,25 @@ namespace OpenCAD2D.UnitTest
             };
             reversed.Filters.Add(new CadExtractionFilter("General/Layer", CadFilterCondition.Between, "Z", "A"));
             Assert.Equal(2, CadExtraction.Run(doc, reversed).Sheet.RowCount);
+
+            // Equal / NotEqual compare on the shown (4-decimal) number so Area = 314.1593 matches a circle of radius 10
+            var eqShown = new CadExtractionSettings
+            {
+                SelectedTypes = new List<string> { "Circle" },
+                SelectedProperties = new List<string> { "Geometry/Area" },
+            };
+            eqShown.Filters.Add(new CadExtractionFilter("Geometry/Area", CadFilterCondition.Equal, "314.1593"));
+            CadExtractionResult eqResult = CadExtraction.Run(doc, eqShown);
+            Assert.Equal(2, eqResult.Sheet.RowCount);
+            Assert.Equal("Circle", eqResult.Sheet[1, 1].Text);
+
+            var neqShown = new CadExtractionSettings
+            {
+                SelectedTypes = new List<string> { "Circle" },
+                SelectedProperties = new List<string> { "Geometry/Area" },
+            };
+            neqShown.Filters.Add(new CadExtractionFilter("Geometry/Area", CadFilterCondition.NotEqual, "314.1593"));
+            Assert.Equal(1, CadExtraction.Run(doc, neqShown).Sheet.RowCount);
         }
 
         // #74: Current drawing not double-counted via Folders, and unsaved drawing File Location is empty

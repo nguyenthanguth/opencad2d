@@ -129,7 +129,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("\"detail\" loaded: " + Path.GetFullPath(detailPath), session2.History);
         }
 
-        // #28: Dispose stops watching cleanly without throwing or firing FilesChanged after Dispose, and UnauthorizedAccess is handled
+        // #28: Dispose stops watching cleanly, refuses late Watch/WatchFiles=true without leaking watchers or firing FilesChanged, and handles UnauthorizedAccess
         [Fact]
         public async Task Row28_ConcurrentReadAndDisposeDoesNotLeakOrThrow()
         {
@@ -140,6 +140,33 @@ namespace OpenCAD2D.UnitTest
                     new DxfBlockReference(new GeoPoint3(0, 0, 0), db.AttachXref("grid.dxf", "grid"))
                 )
             );
+
+            // Deterministic check 1: Watch() called after WatchFiles=false / Dispose() (the exact race window) must not create a watcher or fire FilesChanged
+            {
+                CadDocument doc = CadDocument.Open(hostPath);
+                var lateFired = new ManualResetEventSlim(false);
+                doc.Xrefs.FilesChanged += (s, e) => lateFired.Set();
+                doc.Xrefs.Read(gridPath);
+                doc.Xrefs.Dispose();
+                // Enabling WatchFiles after Dispose must stay false, and a late Watch() call must be ignored
+                doc.Xrefs.WatchFiles = true;
+                Assert.False(doc.Xrefs.WatchFiles);
+                doc.Xrefs.Watch(gridPath);
+                File.AppendAllText(gridPath, "\n");
+                Assert.False(lateFired.Wait(300));
+            }
+
+            // Deterministic check 2: Watch() while WatchFiles==false must not attach a watcher
+            {
+                CadDocument doc = CadDocument.Open(hostPath);
+                var fired = new ManualResetEventSlim(false);
+                doc.Xrefs.FilesChanged += (s, e) => fired.Set();
+                Assert.False(doc.Xrefs.WatchFiles);
+                doc.Xrefs.Watch(gridPath);
+                File.AppendAllText(gridPath, "\n");
+                Assert.False(fired.Wait(300));
+                doc.Xrefs.Dispose();
+            }
 
             for (int i = 0; i < 10; i++)
             {
@@ -249,7 +276,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Path.GetFullPath(existing), doc.Xrefs.Locate(existing));
         }
 
-        // #31: IMAGECLIP 0-vertex polyline guard, rotated Rectangular -> Poly, degenerate/self-intersecting checks
+        // #31: IMAGECLIP 0-vertex polyline guard, rotated Rectangular in image axes (refuses collinear & re-asks, keeps Rectangle type 1), self-intersecting checks
         [Fact]
         public void Row31_ImageClipGuardsEmptyPolylineRotatedRectAndSelfIntersection()
         {
@@ -267,13 +294,48 @@ namespace OpenCAD2D.UnitTest
             Run(session, "IMAGECLIP", new[] { img.Handle }, "N", "S", new[] { emptyPl.Handle });
             Assert.False(session.IsRunning);
 
-            // 2. Rectangular clip on 45-deg rotated image must store as Poly (not corrupted Rectangle)
+            // 2. Rectangular clip on 45-deg rotated image: (0,0)-(10,10) lies along the image U axis -> refused and re-asks opposite corner (matching AutoCAD 2021)
             Run(session, "IMAGECLIP", new[] { img.Handle }, "N", "R", P(0, 0), P(10, 10));
-            Assert.Equal(DxfClipBoundaryType.Poly, img.ClipBoundaryType);
-
-            // 3. Zero-size rectangle refused
-            Run(session, "IMAGECLIP", new[] { img.Handle }, "N", "Y", "R", P(5, 5), P(5, 10));
             Assert.Contains("Zero size rectangular clipping boundary is not allowed.", session.History);
+            Assert.True(session.IsRunning);
+            Assert.Contains("Specify opposite corner point", session.PromptText);
+
+            // Giving a valid opposite corner (2,8) completes the command with Rectangular (type 1, 2 vertices in DXF)
+            Run(session, P(2, 8));
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfClipBoundaryType.Rectangle, img.ClipBoundaryType);
+            IReadOnlyList<GeoPoint2> rectPixels = img.GetClipBoundary();
+            Assert.Equal(5, rectPixels.Count);
+            // Axis-aligned in pixel space: edges alternate horizontal/vertical in pixel coordinates
+            Assert.Equal(rectPixels[0].X, rectPixels[1].X, 9);
+            Assert.Equal(rectPixels[1].Y, rectPixels[2].Y, 9);
+            Assert.Equal(rectPixels[2].X, rectPixels[3].X, 9);
+            Assert.Equal(rectPixels[3].Y, rectPixels[4].Y, 9);
+            string[] dxfLines = doc.Database.ToText().Replace("\r\n", "\n").Split('\n');
+            int imageIdx = Array.LastIndexOf(dxfLines, "IMAGE");
+            Assert.True(imageIdx >= 0);
+            string code71 = null;
+            string code91 = null;
+
+            for (int i = imageIdx + 1; i + 1 < dxfLines.Length && dxfLines[i].Trim() != "0"; i += 2)
+            {
+                if (dxfLines[i].Trim() == "71")
+                {
+                    code71 = dxfLines[i + 1].Trim();
+                }
+                else if (dxfLines[i].Trim() == "91")
+                {
+                    code91 = dxfLines[i + 1].Trim();
+                }
+            }
+
+            Assert.Equal("1", code71);
+            Assert.Equal("2", code91);
+
+            // 3. (0,0)-(10,0) on 45-deg rotated image is non-zero in both image axes -> accepted as Rectangular
+            Run(session, "IMAGECLIP", new[] { img.Handle }, "N", "Y", "R", P(0, 0), P(10, 0));
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfClipBoundaryType.Rectangle, img.ClipBoundaryType);
 
             // 4. Self-intersecting polygon refused
             Run(
@@ -647,7 +709,7 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // #108: Reloading R2018 xref with TrueColor layer into R2000 host (VISRETAIN=0) does not create empty Undo step
+        // #108: Reloading R2018 xref into R2000 host (VISRETAIN=0) does not create empty Undo step, and missing $ACADVER is treated as modern
         [Fact]
         public void Row108_ReloadR2018XrefIntoR2000HostWithVisretain0DoesNotCreateEmptyUndoStep()
         {
@@ -659,6 +721,8 @@ namespace OpenCAD2D.UnitTest
                     var wall = new DxfLayerTableRecord { Name = "WALL" };
                     db.LayerTable.Add(wall);
                     db.LayerTable["WALL"].TrueColor = 0x112233;
+                    db.LayerTable["WALL"].LineWeight = DxfLineWeight.LineWeight050;
+                    db.LayerTable["WALL"].Transparency = new DxfTransparency(127);
                     db.ModelSpace.AppendEntity(
                         new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)) { Layer = "WALL" }
                     );
@@ -679,13 +743,36 @@ namespace OpenCAD2D.UnitTest
 
             CadDocument doc = CadDocument.Open(hostPath);
             CadCommandSession session = Session(doc);
-            // First reload brings ref|WALL into R2000 host
+            // First reload brings ref|WALL into R2000 host (LineWeight comes across; TrueColor and Transparency are R2004+)
             Run(session, "-XREF", "R", "ref");
+            Assert.Equal(DxfLineWeight.LineWeight050, doc.Database.LayerTable["ref|WALL"].LineWeight);
             CadUndoStep afterFirst = doc.NextUndo;
 
             // Second reload when file unchanged must NOT add an empty undo step
             Run(session, "-XREF", "R", "ref");
             Assert.Same(afterFirst, doc.NextUndo);
+
+            // A host DXF written without $ACADVER (Version == null) brings R2000 properties (LineWeight, IsPlottable, Description) and creates no empty undo step on re-reload
+            var tempHost = new DxfDatabase("AC1032") { Visretain = false };
+            tempHost.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(0, 0, 0), tempHost.AttachXref("ref.dxf", "ref"))
+            );
+            string noVersionDxf = tempHost
+                .ToText()
+                .Replace("\r\n", "\n")
+                .Replace("  9\n$ACADVER\n  1\nAC1032\n", string.Empty);
+            string noVerPath = Path.Combine(folder, "nover.dxf");
+            File.WriteAllText(noVerPath, noVersionDxf, new System.Text.UTF8Encoding(false));
+            CadDocument noVerDoc = CadDocument.Open(noVerPath);
+            Assert.Null(noVerDoc.Database.Version);
+            CadCommandSession noVerSession = Session(noVerDoc);
+            Run(noVerSession, "-XREF", "R", "ref");
+            Assert.True(noVerDoc.Database.LayerTable.Has("ref|WALL"));
+            DxfLayerTableRecord brought = noVerDoc.Database.LayerTable["ref|WALL"];
+            Assert.Equal(DxfLineWeight.LineWeight050, brought.LineWeight);
+            CadUndoStep noVerUndo = noVerDoc.NextUndo;
+            Run(noVerSession, "-XREF", "R", "ref");
+            Assert.Same(noVerUndo, noVerDoc.NextUndo);
         }
     }
 }

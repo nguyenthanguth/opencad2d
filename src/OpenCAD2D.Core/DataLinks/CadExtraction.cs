@@ -301,7 +301,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            string type = block ? (insert.DynamicBlockTableRecord?.Name ?? insert.Name) : CadProperties.KindOf(entity);
+            string type = block ? CadDynamicBlocks.NameOf(insert) : CadProperties.KindOf(entity);
 
             if (block && string.IsNullOrEmpty(type))
             {
@@ -886,6 +886,9 @@ namespace OpenCAD2D
                 out double right
             );
             bool numbers = leftNumeric && rightNumeric;
+            double shownLeft = 0.0;
+            bool shownNumbers =
+                rightNumeric && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out shownLeft);
 
             // An object that lacks the property being filtered numerically does not satisfy ordered/range predicates.
             if (
@@ -906,6 +909,9 @@ namespace OpenCAD2D
             int compare = numbers
                 ? left.CompareTo(right)
                 : string.Compare(text, filter.Value, StringComparison.OrdinalIgnoreCase);
+            int equalCompare = shownNumbers
+                ? shownLeft.CompareTo(right)
+                : string.Compare(text, filter.Value, StringComparison.OrdinalIgnoreCase);
 
             switch (filter.Condition)
             {
@@ -918,9 +924,9 @@ namespace OpenCAD2D
                 case CadFilterCondition.LessOrEqual:
                     return compare <= 0;
                 case CadFilterCondition.Equal:
-                    return compare == 0;
+                    return equalCompare == 0;
                 case CadFilterCondition.NotEqual:
-                    return compare != 0;
+                    return equalCompare != 0;
                 case CadFilterCondition.Contains:
                     return text.IndexOf(filter.Value, StringComparison.OrdinalIgnoreCase) >= 0;
                 case CadFilterCondition.BeginsWith:
@@ -1095,7 +1101,13 @@ namespace OpenCAD2D
                 case DxfPolyline polyline:
                     Add("Geometry", "Closed", polyline.Closed ? "Yes" : "No");
                     Add("Geometry", "Length", polyline.Length);
-                    Add("Geometry", "Area", polyline.Closed || IsClosedByEndpoints(polyline) ? polyline.Area : 0.0);
+                    Add(
+                        "Geometry",
+                        "Area",
+                        polyline.Closed || CadBoundaryFinder.IsClosedPolyline(polyline, Tolerance.Default)
+                            ? polyline.Area
+                            : 0.0
+                    );
                     Add("Geometry", "Number of vertices", polyline.NumberOfVertices);
                     Add("Geometry", "Elevation", polyline.Elevation);
                     break;
@@ -1136,11 +1148,6 @@ namespace OpenCAD2D
 
             return values;
         }
-
-        private static bool IsClosedByEndpoints(DxfPolyline polyline) =>
-            polyline.NumberOfVertices >= 3
-            && polyline.GetPoint2dAt(0).DistanceTo(polyline.GetPoint2dAt(polyline.NumberOfVertices - 1))
-                <= Tolerance.Default.EqualPoint;
 
         private static string ColorText(DxfColor color)
         {

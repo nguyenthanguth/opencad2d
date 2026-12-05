@@ -112,6 +112,7 @@ namespace OpenCAD2D
         /// <param name="originX">The x of the hatch's origin.</param>
         /// <param name="originY">The y of the hatch's origin.</param>
         /// <returns>The lines, for <see cref="DxfHatch.SetPatternDefinitions"/>.</returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when a number is not finite or <paramref name="scale"/> is not above nought.</exception>
         public IReadOnlyList<DxfPatternDefinition> Place(double angle, double scale, double originX, double originY)
         {
             CadLinetypeFile.Finite(angle, nameof(angle));
@@ -398,8 +399,15 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                int blank = field.IndexOfAny(new[] { ' ', '\t' });
+
                 if (
-                    !double.TryParse(field, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                    !double.TryParse(
+                        blank < 0 ? field : field.Substring(0, blank),
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out double value
+                    )
                     || double.IsNaN(value)
                     || double.IsInfinity(value)
                 )
