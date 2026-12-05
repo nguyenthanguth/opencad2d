@@ -308,73 +308,80 @@ namespace OpenCAD2D.Wpf.UnitTest
                 using (var folder = new TestFolder())
                 {
                     MainViewModel model = Plan(folder, out _, out _);
-                    var palette = new ExternalReferencesWindow(new ExternalReferencesViewModel(model));
-                    var dialog = new AttachReferenceWindow(
-                        new AttachReferenceViewModel(new CadAttachRequest(model.Document, CadAttachKind.Image))
-                    );
+                    var windows = new List<(Window Window, FrameworkElement Body)>();
 
-                    foreach (
-                        (Window window, FrameworkElement body) in new (Window, FrameworkElement)[]
-                        {
-                            (palette, palette.Body),
-                            (dialog, dialog.Body),
-                        }
-                    )
+                    try
                     {
-                        Style title = (Style)window.FindResource("GhTitleCloseButton");
-                        object context = window.DataContext;
-                        window.Content = null;
-                        body.DataContext = context;
-                        Layout(body);
-                        Button cross = Assert.Single(Descendants(body).OfType<Button>(), b => b.Style == title);
-                        Assert.Equal(
-                            Color.FromRgb(0xF2, 0x6B, 0x3A),
-                            ((SolidColorBrush)Descendants(cross).OfType<IconView>().Single().Stroke).Color
+                        var palette = new ExternalReferencesWindow(new ExternalReferencesViewModel(model));
+                        windows.Add((palette, palette.Body));
+                        var dialog = new AttachReferenceWindow(
+                            new AttachReferenceViewModel(new CadAttachRequest(model.Document, CadAttachKind.Image))
                         );
-                        window.Close();
-                    }
+                        windows.Add((dialog, dialog.Body));
 
-                    List<string> texts = Descendants(palette.Body).OfType<TextBlock>().Select(t => t.Text).ToList();
-                    Assert.Contains("EXTERNAL REFERENCES", texts);
-                    Assert.Contains("File References", texts);
-                    Assert.Contains("Reference Name", texts);
+                        foreach ((Window window, FrameworkElement body) in windows)
+                        {
+                            Style title = (Style)window.FindResource("GhTitleCloseButton");
+                            object context = window.DataContext;
+                            window.Content = null;
+                            body.DataContext = context;
+                            Layout(body);
+                            Button cross = Assert.Single(Descendants(body).OfType<Button>(), b => b.Style == title);
+                            Assert.Equal(
+                                Color.FromRgb(0xF2, 0x6B, 0x3A),
+                                ((SolidColorBrush)Descendants(cross).OfType<IconView>().Single().Stroke).Color
+                            );
+                        }
 
-                    var attach = (ContextMenu)palette.FindResource("AttachMenu");
-                    List<MenuItem> items = attach.Items.OfType<MenuItem>().ToList();
-                    Assert.Equal(7, items.Count);
-                    Assert.Equal(
-                        4,
-                        items.Count(i =>
-                            !i.IsEnabled && ((string)i.Header).EndsWith("not offered", StringComparison.Ordinal)
-                        )
-                    );
+                        List<string> texts = Descendants(palette.Body).OfType<TextBlock>().Select(t => t.Text).ToList();
+                        Assert.Contains("EXTERNAL REFERENCES", texts);
+                        Assert.Contains("File References", texts);
+                        Assert.Contains("Reference Name", texts);
 
-                    var rowStyle = (Style)Descendants(palette.Body).OfType<ListBox>().Single().ItemContainerStyle;
-                    var rowMenu = (ContextMenu)
-                        rowStyle
-                            .Setters.OfType<Setter>()
-                            .Single(s => s.Property == FrameworkElement.ContextMenuProperty)
-                            .Value;
-                    Assert.Equal(
-                        new[] { "Open", "Attach…", "Unload", "Reload", "Detach", "Bind…" },
-                        rowMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header).ToArray()
-                    );
-                    Assert.Equal(
-                        "BindCommand",
-                        System
-                            .Windows.Data.BindingOperations.GetBinding(
-                                rowMenu.Items.OfType<MenuItem>().Last(),
-                                MenuItem.CommandProperty
+                        var attach = (ContextMenu)palette.FindResource("AttachMenu");
+                        List<MenuItem> items = attach.Items.OfType<MenuItem>().ToList();
+                        Assert.Equal(7, items.Count);
+                        Assert.Equal(
+                            4,
+                            items.Count(i =>
+                                !i.IsEnabled && ((string)i.Header).EndsWith("not offered", StringComparison.Ordinal)
                             )
-                            .Path.Path
-                    );
+                        );
 
-                    List<string> dialogTexts = Descendants(dialog.Body)
-                        .OfType<TextBlock>()
-                        .Select(t => t.Text)
-                        .ToList();
-                    Assert.Contains("Attach Image", dialogTexts);
-                    Assert.Contains("Resolution", dialogTexts);
+                        var rowStyle = (Style)Descendants(palette.Body).OfType<ListBox>().Single().ItemContainerStyle;
+                        var rowMenu = (ContextMenu)
+                            rowStyle
+                                .Setters.OfType<Setter>()
+                                .Single(s => s.Property == FrameworkElement.ContextMenuProperty)
+                                .Value;
+                        Assert.Equal(
+                            new[] { "Open", "Attach…", "Unload", "Reload", "Detach", "Bind…" },
+                            rowMenu.Items.OfType<MenuItem>().Select(i => (string)i.Header).ToArray()
+                        );
+                        Assert.Equal(
+                            "BindCommand",
+                            System
+                                .Windows.Data.BindingOperations.GetBinding(
+                                    rowMenu.Items.OfType<MenuItem>().Last(),
+                                    MenuItem.CommandProperty
+                                )
+                                .Path.Path
+                        );
+
+                        List<string> dialogTexts = Descendants(dialog.Body)
+                            .OfType<TextBlock>()
+                            .Select(t => t.Text)
+                            .ToList();
+                        Assert.Contains("Attach Image", dialogTexts);
+                        Assert.Contains("Resolution", dialogTexts);
+                    }
+                    finally
+                    {
+                        foreach ((Window window, _) in windows)
+                        {
+                            window.Close();
+                        }
+                    }
                 }
             });
         }

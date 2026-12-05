@@ -194,24 +194,32 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var model = new MainViewModel();
                 model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "w.dxf"));
                 var window = new TextStyleWindow(model.CreateTextStyle());
-                var box = new ComboBox
+
+                try
                 {
-                    Style = (Style)window.FindResource("GhComboBox"),
-                    ItemsSource = Enumerable.Range(0, 1500).Select(i => "Font " + i).ToList(),
-                    SelectedIndex = 0,
-                };
-                window.Content = box;
-                box.ApplyTemplate();
-                var popup = (Popup)box.Template.FindName("PART_Popup", box);
-                popup.Child.Measure(new Size(400, 600));
-                popup.Child.Arrange(new Rect(0, 0, 400, 600));
-                ((FrameworkElement)popup.Child).UpdateLayout();
+                    var box = new ComboBox
+                    {
+                        Style = (Style)window.FindResource("GhComboBox"),
+                        ItemsSource = Enumerable.Range(0, 1500).Select(i => "Font " + i).ToList(),
+                        SelectedIndex = 0,
+                    };
+                    window.Content = box;
+                    box.ApplyTemplate();
+                    var popup = (Popup)box.Template.FindName("PART_Popup", box);
+                    popup.Child.Measure(new Size(400, 600));
+                    popup.Child.Arrange(new Rect(0, 0, 400, 600));
+                    ((FrameworkElement)popup.Child).UpdateLayout();
 
-                int rows = Enumerable
-                    .Range(0, box.Items.Count)
-                    .Count(i => box.ItemContainerGenerator.ContainerFromIndex(i) != null);
+                    int rows = Enumerable
+                        .Range(0, box.Items.Count)
+                        .Count(i => box.ItemContainerGenerator.ContainerFromIndex(i) != null);
 
-                Assert.InRange(rows, 1, 150);
+                    Assert.InRange(rows, 1, 150);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 

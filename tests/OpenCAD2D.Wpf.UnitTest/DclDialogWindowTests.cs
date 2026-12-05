@@ -141,6 +141,20 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Null(failure);
         }
 
+        private static void WithWindow(DclDialog dialog, Action<DclDialogWindow> body)
+        {
+            var window = new DclDialogWindow(dialog);
+
+            try
+            {
+                body(window);
+            }
+            finally
+            {
+                window.Release();
+            }
+        }
+
         private static void Lay(DclDialogWindow window)
         {
             window.Chrome.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -192,38 +206,36 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheEditDialog_HasTheBoxThreeHundredSeventyTwoWide_StartingWhereItsLabelEnds()
         {
             // AutoCAD 2021 (GUI g1): the label "Text:" is 31 wide and the box of 60 characters 372, from where the label ends
-            OnSta(() =>
-            {
-                var window = new DclDialogWindow(Make("ghedit"));
-                Lay(window);
+            OnSta(() => WithWindow(Make("ghedit"), window =>
+                {
+                    Lay(window);
 
-                var box = (Border)Find<TextBox>(window, "text").Parent;
-                var tile = (Grid)window.ViewOf("text").Element;
-                Assert.Equal(31, tile.ColumnDefinitions[0].Width.Value, 6);
-                Assert.Equal(372, box.ActualWidth, 6);
-                Assert.Equal(19, box.ActualHeight, 6);
-                Assert.Equal(31 + 372, tile.ActualWidth, 6);
-            });
+                    var box = (Border)Find<TextBox>(window, "text").Parent;
+                    var tile = (Grid)window.ViewOf("text").Element;
+                    Assert.Equal(31, tile.ColumnDefinitions[0].Width.Value, 6);
+                    Assert.Equal(372, box.ActualWidth, 6);
+                    Assert.Equal(19, box.ActualHeight, 6);
+                    Assert.Equal(31 + 372, tile.ActualWidth, 6);
+                }));
         }
 
         [Fact]
         public void TheEditDialog_PutsTheWindowAtTheWidthOfAutoCads_AndTheButtonsOnTheBoardsSizes()
         {
             // AutoCAD 2021 (GUI g1): the window is 433 wide, the edit tile at 16 from its left, OK 49 and Cancel 55 by 22
-            OnSta(() =>
-            {
-                var window = new DclDialogWindow(Make("ghedit"));
-                Lay(window);
+            OnSta(() => WithWindow(Make("ghedit"), window =>
+                {
+                    Lay(window);
 
-                Assert.Equal(433, window.Chrome.ActualWidth, 6);
-                var ok = Find<Button>(window, "accept");
-                var cancel = Find<Button>(window, "cancel");
-                Assert.Equal(49, ok.Width, 6);
-                Assert.Equal(22, ok.Height, 6);
-                Assert.Equal(55, cancel.Width, 6);
-                Point tile = window.ViewOf("text").Element.TranslatePoint(new Point(0, 0), window.Chrome);
-                Assert.Equal(16, tile.X, 6);
-            });
+                    Assert.Equal(433, window.Chrome.ActualWidth, 6);
+                    var ok = Find<Button>(window, "accept");
+                    var cancel = Find<Button>(window, "cancel");
+                    Assert.Equal(49, ok.Width, 6);
+                    Assert.Equal(22, ok.Height, 6);
+                    Assert.Equal(55, cancel.Width, 6);
+                    Point tile = window.ViewOf("text").Element.TranslatePoint(new Point(0, 0), window.Chrome);
+                    Assert.Equal(16, tile.X, 6);
+                }));
         }
 
         [Fact]
@@ -233,54 +245,56 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                IReadOnlyDictionary<DclTile, DclRect> placed = DclLayout.Arrange(dialog.Root, window.Metrics);
-                Lay(window);
-
-                var kinds = new Dictionary<string, Type>
+                WithWindow(dialog, window =>
                 {
-                    ["txt"] = typeof(Grid),
-                    ["dis"] = typeof(Grid),
-                    ["pop"] = typeof(Grid),
-                    ["on"] = typeof(CheckBox),
-                    ["off"] = typeof(CheckBox),
-                    ["one"] = typeof(RadioButton),
-                    ["two"] = typeof(RadioButton),
-                    ["sl"] = typeof(Slider),
-                    ["slv"] = typeof(Slider),
-                    ["tx"] = typeof(TextBlock),
-                    ["bold"] = typeof(TextBlock),
-                    ["lst"] = typeof(Grid),
-                    ["tab"] = typeof(Grid),
-                    ["img"] = typeof(DclPictureView),
-                    ["ib"] = typeof(Button),
-                    ["btn"] = typeof(Button),
-                    ["bdis"] = typeof(Button),
-                    ["accept"] = typeof(Button),
-                    ["cancel"] = typeof(Button),
-                    ["help"] = typeof(Button),
-                    ["error"] = typeof(TextBlock),
-                    ["rr"] = typeof(Canvas),
-                };
+                    IReadOnlyDictionary<DclTile, DclRect> placed = DclLayout.Arrange(dialog.Root, window.Metrics);
+                    Lay(window);
 
-                foreach (KeyValuePair<string, Type> kind in kinds)
-                {
-                    DclTileView view = window.ViewOf(kind.Key);
-                    Assert.True(view != null, kind.Key + " has a control");
-                    Assert.IsType(kind.Value, view.Element);
-                    DclRect rect = placed[dialog.Find(kind.Key)];
-                    Assert.Equal(Math.Floor(rect.X), Canvas.GetLeft(view.Element), 6);
-                    Assert.Equal(Math.Floor(rect.Y), Canvas.GetTop(view.Element), 6);
-                }
+                    var kinds = new Dictionary<string, Type>
+                    {
+                        ["txt"] = typeof(Grid),
+                        ["dis"] = typeof(Grid),
+                        ["pop"] = typeof(Grid),
+                        ["on"] = typeof(CheckBox),
+                        ["off"] = typeof(CheckBox),
+                        ["one"] = typeof(RadioButton),
+                        ["two"] = typeof(RadioButton),
+                        ["sl"] = typeof(Slider),
+                        ["slv"] = typeof(Slider),
+                        ["tx"] = typeof(TextBlock),
+                        ["bold"] = typeof(TextBlock),
+                        ["lst"] = typeof(Grid),
+                        ["tab"] = typeof(Grid),
+                        ["img"] = typeof(DclPictureView),
+                        ["ib"] = typeof(Button),
+                        ["btn"] = typeof(Button),
+                        ["bdis"] = typeof(Button),
+                        ["accept"] = typeof(Button),
+                        ["cancel"] = typeof(Button),
+                        ["help"] = typeof(Button),
+                        ["error"] = typeof(TextBlock),
+                        ["rr"] = typeof(Canvas),
+                    };
 
-                // the clusters that are not boxed and the spacers draw nothing: only the tiles above have views
-                int visible = dialog
-                    .Root.Descendants()
-                    .Count(tile =>
-                        tile.Kind != "spacer"
-                        && !((tile.Kind == "cluster" || tile.Kind == "radio_cluster") && !tile.IsTrue("boxed"))
-                    );
-                Assert.Equal(visible, window.Views.Count);
+                    foreach (KeyValuePair<string, Type> kind in kinds)
+                    {
+                        DclTileView view = window.ViewOf(kind.Key);
+                        Assert.True(view != null, kind.Key + " has a control");
+                        Assert.IsType(kind.Value, view.Element);
+                        DclRect rect = placed[dialog.Find(kind.Key)];
+                        Assert.Equal(Math.Floor(rect.X), Canvas.GetLeft(view.Element), 6);
+                        Assert.Equal(Math.Floor(rect.Y), Canvas.GetTop(view.Element), 6);
+                    }
+
+                    // the clusters that are not boxed and the spacers draw nothing: only the tiles above have views
+                    int visible = dialog
+                        .Root.Descendants()
+                        .Count(tile =>
+                            tile.Kind != "spacer"
+                            && !((tile.Kind == "cluster" || tile.Kind == "radio_cluster") && !tile.IsTrue("boxed"))
+                        );
+                    Assert.Equal(visible, window.Views.Count);
+                });
             });
         }
 
@@ -288,22 +302,21 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheHeightsOfTheControls_AreAutoCadsMeasuredOnes()
         {
             // AutoCAD 2021 (GUI g1): button 22, edit 19, popup 21, toggle 15, radio 19 (a boxed radio row 48), text 13, slider 17
-            OnSta(() =>
-            {
-                var window = new DclDialogWindow(Make("ghsizes"));
-                Lay(window);
+            OnSta(() => WithWindow(Make("ghsizes"), window =>
+                {
+                    Lay(window);
 
-                Assert.Equal(22, Find<Button>(window, "btn").ActualHeight, 6);
-                Assert.Equal(19, ((Border)Find<TextBox>(window, "txt").Parent).ActualHeight, 6);
-                Assert.Equal(21, Find<ComboBox>(window, "pop").ActualHeight, 6);
-                Assert.Equal(15, Find<CheckBox>(window, "on").ActualHeight, 6);
-                Assert.Equal(19, Find<RadioButton>(window, "one").ActualHeight, 6);
-                Assert.Equal(13, window.ViewOf("tx").Element.ActualHeight, 6);
-                Assert.Equal(17, Find<Slider>(window, "sl").ActualHeight, 6);
-                Assert.Equal(17, Find<Slider>(window, "slv").ActualWidth, 6);
-                Assert.Equal(13, window.Metrics.CharHeight, 6);
-                Assert.Equal(6, window.Metrics.CharWidth, 6);
-            });
+                    Assert.Equal(22, Find<Button>(window, "btn").ActualHeight, 6);
+                    Assert.Equal(19, ((Border)Find<TextBox>(window, "txt").Parent).ActualHeight, 6);
+                    Assert.Equal(21, Find<ComboBox>(window, "pop").ActualHeight, 6);
+                    Assert.Equal(15, Find<CheckBox>(window, "on").ActualHeight, 6);
+                    Assert.Equal(19, Find<RadioButton>(window, "one").ActualHeight, 6);
+                    Assert.Equal(13, window.ViewOf("tx").Element.ActualHeight, 6);
+                    Assert.Equal(17, Find<Slider>(window, "sl").ActualHeight, 6);
+                    Assert.Equal(17, Find<Slider>(window, "slv").ActualWidth, 6);
+                    Assert.Equal(13, window.Metrics.CharHeight, 6);
+                    Assert.Equal(6, window.Metrics.CharWidth, 6);
+                }));
         }
 
         [Fact]
@@ -313,14 +326,16 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghlist");
-                var window = new DclDialogWindow(dialog);
-                Lay(window);
+                WithWindow(dialog, window =>
+                {
+                    Lay(window);
 
-                var tile = (Grid)window.ViewOf("lst").Element;
-                var list = Find<ListBox>(window, "lst");
-                Assert.Equal(120, list.ActualWidth, 6);
-                Assert.Equal(68, tile.ActualHeight, 6);
-                Assert.Equal(54, list.ActualHeight, 6);
+                    var tile = (Grid)window.ViewOf("lst").Element;
+                    var list = Find<ListBox>(window, "lst");
+                    Assert.Equal(120, list.ActualWidth, 6);
+                    Assert.Equal(68, tile.ActualHeight, 6);
+                    Assert.Equal(54, list.ActualHeight, 6);
+                });
             });
         }
 
@@ -333,54 +348,58 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
 
-                Assert.Equal("zz", Find<TextBox>(window, "txt").Text);
-                Assert.Equal("off", Find<TextBox>(window, "dis").Text);
-                Assert.False(Find<TextBox>(window, "dis").IsEnabled);
-                Assert.Equal(1, Find<ComboBox>(window, "pop").SelectedIndex);
-                Assert.Equal(
-                    new object[] { "one", "two", "three" },
-                    Find<ComboBox>(window, "pop").Items.Cast<object>()
-                );
-                Assert.True(Find<CheckBox>(window, "on").IsChecked);
-                Assert.False(Find<CheckBox>(window, "off").IsChecked);
-                Assert.False(Find<RadioButton>(window, "one").IsChecked);
-                Assert.True(Find<RadioButton>(window, "two").IsChecked);
-                Assert.Equal(40, Find<Slider>(window, "sl").Value, 6);
-                Assert.Equal(3, Find<Slider>(window, "slv").Value, 6);
-                Assert.Equal("Changed", ((TextBlock)window.ViewOf("tx").Element).Text);
-                Assert.Equal(5, Find<ListBox>(window, "lst").Items.Count);
-                Assert.False(Find<Button>(window, "bdis").IsEnabled);
+                    Assert.Equal("zz", Find<TextBox>(window, "txt").Text);
+                    Assert.Equal("off", Find<TextBox>(window, "dis").Text);
+                    Assert.False(Find<TextBox>(window, "dis").IsEnabled);
+                    Assert.Equal(1, Find<ComboBox>(window, "pop").SelectedIndex);
+                    Assert.Equal(
+                        new object[] { "one", "two", "three" },
+                        Find<ComboBox>(window, "pop").Items.Cast<object>()
+                    );
+                    Assert.True(Find<CheckBox>(window, "on").IsChecked);
+                    Assert.False(Find<CheckBox>(window, "off").IsChecked);
+                    Assert.False(Find<RadioButton>(window, "one").IsChecked);
+                    Assert.True(Find<RadioButton>(window, "two").IsChecked);
+                    Assert.Equal(40, Find<Slider>(window, "sl").Value, 6);
+                    Assert.Equal(3, Find<Slider>(window, "slv").Value, 6);
+                    Assert.Equal("Changed", ((TextBlock)window.ViewOf("tx").Element).Text);
+                    Assert.Equal(5, Find<ListBox>(window, "lst").Items.Count);
+                    Assert.False(Find<Button>(window, "bdis").IsEnabled);
 
-                // what a routine's set_tile, mode_tile and start_list do
-                dialog.SetValue(dialog.Find("txt"), "typed");
-                dialog.SetValue(dialog.Find("pop"), "2");
-                dialog.SetValue(dialog.Find("off"), "1");
-                dialog.SetValue(dialog.Find("one"), "1");
-                dialog.SetValue(dialog.Find("sl"), "75");
-                dialog.SetValue(dialog.Find("tx"), "Now this");
-                dialog.Find("lst").Value = "1 3";
-                dialog.Find("btn").IsEnabled = false;
-                dialog.Find("dis").IsEnabled = true;
-                dialog.Find("tab").Items.AddRange(new[] { "p\tq" });
-                window.Refresh();
+                    // what a routine's set_tile, mode_tile and start_list do
+                    dialog.SetValue(dialog.Find("txt"), "typed");
+                    dialog.SetValue(dialog.Find("pop"), "2");
+                    dialog.SetValue(dialog.Find("off"), "1");
+                    dialog.SetValue(dialog.Find("one"), "1");
+                    dialog.SetValue(dialog.Find("sl"), "75");
+                    dialog.SetValue(dialog.Find("tx"), "Now this");
+                    dialog.Find("lst").Value = "1 3";
+                    dialog.Find("btn").IsEnabled = false;
+                    dialog.Find("dis").IsEnabled = true;
+                    dialog.Find("tab").Items.AddRange(new[] { "p\tq" });
+                    window.Refresh();
 
-                Assert.Equal("typed", Find<TextBox>(window, "txt").Text);
-                Assert.Equal(2, Find<ComboBox>(window, "pop").SelectedIndex);
-                Assert.True(Find<CheckBox>(window, "off").IsChecked);
-                Assert.True(Find<RadioButton>(window, "one").IsChecked);
-                Assert.False(Find<RadioButton>(window, "two").IsChecked);
-                Assert.Equal(75, Find<Slider>(window, "sl").Value, 6);
-                Assert.Equal("Now this", ((TextBlock)window.ViewOf("tx").Element).Text);
-                Assert.Equal(
-                    new[] { "b", "d" },
-                    Find<ListBox>(window, "lst").SelectedItems.Cast<FrameworkElement>().Select(row => (string)row.Tag)
-                );
-                Assert.False(Find<Button>(window, "btn").IsEnabled);
-                Assert.True(Find<TextBox>(window, "dis").IsEnabled);
-                Assert.Equal(3, Find<ListBox>(window, "tab").Items.Count);
+                    Assert.Equal("typed", Find<TextBox>(window, "txt").Text);
+                    Assert.Equal(2, Find<ComboBox>(window, "pop").SelectedIndex);
+                    Assert.True(Find<CheckBox>(window, "off").IsChecked);
+                    Assert.True(Find<RadioButton>(window, "one").IsChecked);
+                    Assert.False(Find<RadioButton>(window, "two").IsChecked);
+                    Assert.Equal(75, Find<Slider>(window, "sl").Value, 6);
+                    Assert.Equal("Now this", ((TextBlock)window.ViewOf("tx").Element).Text);
+                    Assert.Equal(
+                        new[] { "b", "d" },
+                        Find<ListBox>(window, "lst")
+                            .SelectedItems.Cast<FrameworkElement>()
+                            .Select(row => (string)row.Tag)
+                    );
+                    Assert.False(Find<Button>(window, "btn").IsEnabled);
+                    Assert.True(Find<TextBox>(window, "dis").IsEnabled);
+                    Assert.Equal(3, Find<ListBox>(window, "tab").Items.Count);
+                });
             });
         }
 
@@ -391,17 +410,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                List<DclEvent> events = Listen(window);
-                window.Refresh();
-                dialog.SetValue(dialog.Find("pop"), "0");
-                dialog.SetValue(dialog.Find("on"), "0");
-                dialog.SetValue(dialog.Find("sl"), "10");
-                dialog.Find("lst").Value = "2";
-                window.Refresh();
+                WithWindow(dialog, window =>
+                {
+                    List<DclEvent> events = Listen(window);
+                    window.Refresh();
+                    dialog.SetValue(dialog.Find("pop"), "0");
+                    dialog.SetValue(dialog.Find("on"), "0");
+                    dialog.SetValue(dialog.Find("sl"), "10");
+                    dialog.Find("lst").Value = "2";
+                    window.Refresh();
 
-                Assert.Empty(events);
-                Assert.Null(dialog.PendingEditKey);
+                    Assert.Empty(events);
+                    Assert.Null(dialog.PendingEditKey);
+                });
             });
         }
 
@@ -412,18 +433,20 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                Lay(window);
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    Lay(window);
 
-                var list = Find<ListBox>(window, "tab");
-                var row = (Canvas)list.Items[0];
-                var cells = row.Children.Cast<TextBlock>().ToArray();
-                Assert.Equal(2, cells.Length);
-                Assert.Equal(0, Canvas.GetLeft(cells[0]), 6);
-                Assert.Equal(60, Canvas.GetLeft(cells[1]), 6);
-                Assert.Equal("x", cells[0].Text);
-                Assert.Equal("y", cells[1].Text);
+                    var list = Find<ListBox>(window, "tab");
+                    var row = (Canvas)list.Items[0];
+                    var cells = row.Children.Cast<TextBlock>().ToArray();
+                    Assert.Equal(2, cells.Length);
+                    Assert.Equal(0, Canvas.GetLeft(cells[0]), 6);
+                    Assert.Equal(60, Canvas.GetLeft(cells[1]), 6);
+                    Assert.Equal("x", cells[0].Text);
+                    Assert.Equal("y", cells[1].Text);
+                });
             });
         }
 
@@ -435,13 +458,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 DclDialog dialog = Make("ghplain");
                 dialog.Find("pw").Value = "secret";
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
 
-                Assert.IsType<PasswordBox>(window.ViewOf("pw").FocusTarget);
-                Assert.Equal("secret", ((PasswordBox)window.ViewOf("pw").FocusTarget).Password);
-                Assert.IsType<TextBox>(window.ViewOf("eb").FocusTarget);
-                Assert.Equal(132, ((TextBox)window.ViewOf("eb").FocusTarget).MaxLength);
+                    Assert.IsType<PasswordBox>(window.ViewOf("pw").FocusTarget);
+                    Assert.Equal("secret", ((PasswordBox)window.ViewOf("pw").FocusTarget).Password);
+                    Assert.IsType<TextBox>(window.ViewOf("eb").FocusTarget);
+                    Assert.Equal(132, ((TextBox)window.ViewOf("eb").FocusTarget).MaxLength);
+                });
             });
         }
 
@@ -458,9 +483,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
                 var dialog = new DclDialog(file.NewDialog("lim"), 1, "lim", null);
                 dialog.Initialise();
-                var window = new DclDialogWindow(dialog);
-
-                Assert.Equal(5, Find<TextBox>(window, "e").MaxLength);
+                WithWindow(dialog, window => Assert.Equal(5, Find<TextBox>(window, "e").MaxLength));
             });
         }
 
@@ -473,31 +496,33 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghradios");
-                var window = new DclDialogWindow(dialog);
-                var a1 = Find<RadioButton>(window, "a1");
-                var a2 = Find<RadioButton>(window, "a2");
-                var b1 = Find<RadioButton>(window, "b1");
-                var b2 = Find<RadioButton>(window, "b2");
+                WithWindow(dialog, window =>
+                {
+                    var a1 = Find<RadioButton>(window, "a1");
+                    var a2 = Find<RadioButton>(window, "a2");
+                    var b1 = Find<RadioButton>(window, "b1");
+                    var b2 = Find<RadioButton>(window, "b2");
 
-                Assert.Equal(a1.GroupName, a2.GroupName);
-                Assert.Equal(b1.GroupName, b2.GroupName);
-                Assert.NotEqual(a1.GroupName, b1.GroupName);
+                    Assert.Equal(a1.GroupName, a2.GroupName);
+                    Assert.Equal(b1.GroupName, b2.GroupName);
+                    Assert.NotEqual(a1.GroupName, b1.GroupName);
 
-                dialog.SetValue(dialog.Find("a2"), "1");
-                dialog.SetValue(dialog.Find("b1"), "1");
-                window.Refresh();
+                    dialog.SetValue(dialog.Find("a2"), "1");
+                    dialog.SetValue(dialog.Find("b1"), "1");
+                    window.Refresh();
 
-                Assert.True(a2.IsChecked);
-                Assert.False(a1.IsChecked);
-                Assert.True(b1.IsChecked);
-                Assert.False(b2.IsChecked);
+                    Assert.True(a2.IsChecked);
+                    Assert.False(a1.IsChecked);
+                    Assert.True(b1.IsChecked);
+                    Assert.False(b2.IsChecked);
 
-                dialog.SetValue(dialog.Find("ra"), "a1");
-                window.Refresh();
+                    dialog.SetValue(dialog.Find("ra"), "a1");
+                    window.Refresh();
 
-                Assert.True(a1.IsChecked);
-                Assert.False(a2.IsChecked);
-                Assert.True(b1.IsChecked);
+                    Assert.True(a1.IsChecked);
+                    Assert.False(a2.IsChecked);
+                    Assert.True(b1.IsChecked);
+                });
             });
         }
 
@@ -508,14 +533,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-
-                Assert.Equal("_Button", Find<Button>(window, "btn").Content);
-                Assert.Equal("_Help", Find<Button>(window, "help").Content);
-                var label = ((Grid)window.ViewOf("txt").Element).Children.OfType<Label>().Single();
-                Assert.Equal("_Text:", label.Content);
-                Assert.Same(Find<TextBox>(window, "txt"), label.Target);
-                Assert.Null(((Grid)window.ViewOf("dis").Element).Children.OfType<Label>().Single().Target);
+                WithWindow(dialog, window =>
+                {
+                    Assert.Equal("_Button", Find<Button>(window, "btn").Content);
+                    Assert.Equal("_Help", Find<Button>(window, "help").Content);
+                    var label = ((Grid)window.ViewOf("txt").Element).Children.OfType<Label>().Single();
+                    Assert.Equal("_Text:", label.Content);
+                    Assert.Same(Find<TextBox>(window, "txt"), label.Target);
+                    Assert.Null(((Grid)window.ViewOf("dis").Element).Children.OfType<Label>().Single().Target);
+                });
             });
         }
 
@@ -565,20 +591,22 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghplain");
-                var window = new DclDialogWindow(dialog);
-                Lay(window);
-                List<DclEvent> events = Listen(window);
+                WithWindow(dialog, window =>
+                {
+                    Lay(window);
+                    List<DclEvent> events = Listen(window);
 
-                Click(Find<Button>(window, "b1"));
+                    Click(Find<Button>(window, "b1"));
 
-                DclEvent clicked = Assert.Single(events);
-                Assert.Equal(DclEventKind.Tile, clicked.Kind);
-                Assert.Equal("b1", clicked.Key);
-                Assert.Equal("1", clicked.Value);
-                Assert.Equal(1, clicked.Reason);
-                var button = Find<Button>(window, "b1");
-                Assert.Equal((int)Math.Floor(button.ActualWidth / 2), clicked.X);
-                Assert.Equal((int)Math.Floor(button.ActualHeight / 2), clicked.Y);
+                    DclEvent clicked = Assert.Single(events);
+                    Assert.Equal(DclEventKind.Tile, clicked.Kind);
+                    Assert.Equal("b1", clicked.Key);
+                    Assert.Equal("1", clicked.Value);
+                    Assert.Equal(1, clicked.Reason);
+                    var button = Find<Button>(window, "b1");
+                    Assert.Equal((int)Math.Floor(button.ActualWidth / 2), clicked.X);
+                    Assert.Equal((int)Math.Floor(button.ActualHeight / 2), clicked.Y);
+                });
             });
         }
 
@@ -589,24 +617,26 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
-                var off = Find<CheckBox>(window, "off");
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
+                    var off = Find<CheckBox>(window, "off");
 
-                off.IsChecked = true;
-                Click(off);
+                    off.IsChecked = true;
+                    Click(off);
 
-                DclEvent clicked = Assert.Single(events);
-                Assert.Equal("off", clicked.Key);
-                Assert.Equal("1", clicked.Value);
-                Assert.Equal(1, clicked.Reason);
-                Assert.Equal("1", dialog.Find("off").Value);
+                    DclEvent clicked = Assert.Single(events);
+                    Assert.Equal("off", clicked.Key);
+                    Assert.Equal("1", clicked.Value);
+                    Assert.Equal(1, clicked.Reason);
+                    Assert.Equal("1", dialog.Find("off").Value);
 
-                off.IsChecked = false;
-                Click(off);
-                Assert.Equal("0", events[1].Value);
-                Assert.Equal("0", dialog.Find("off").Value);
+                    off.IsChecked = false;
+                    Click(off);
+                    Assert.Equal("0", events[1].Value);
+                    Assert.Equal("0", dialog.Find("off").Value);
+                });
             });
         }
 
@@ -617,17 +647,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
 
-                Click(Find<RadioButton>(window, "one"));
+                    Click(Find<RadioButton>(window, "one"));
 
-                DclEvent clicked = Assert.Single(events);
-                Assert.Equal("one", clicked.Key);
-                Assert.Equal("1", clicked.Value);
-                Assert.Equal("1", dialog.Find("one").Value);
-                Assert.Equal("0", dialog.Find("two").Value);
+                    DclEvent clicked = Assert.Single(events);
+                    Assert.Equal("one", clicked.Key);
+                    Assert.Equal("1", clicked.Value);
+                    Assert.Equal("1", dialog.Find("one").Value);
+                    Assert.Equal("0", dialog.Find("two").Value);
+                });
             });
         }
 
@@ -638,15 +670,17 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghplain");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
 
-                Find<TextBox>(window, "eb").Text = "hey";
+                    Find<TextBox>(window, "eb").Text = "hey";
 
-                Assert.Empty(events);
-                Assert.Equal("hey", dialog.Find("eb").Value);
-                Assert.Equal("eb", dialog.PendingEditKey);
+                    Assert.Empty(events);
+                    Assert.Equal("hey", dialog.Find("eb").Value);
+                    Assert.Equal("eb", dialog.PendingEditKey);
+                });
             });
         }
 
@@ -657,26 +691,28 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghplain");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
-                var edit = Find<TextBox>(window, "eb");
-                var other = Find<Button>(window, "b1");
-                edit.Text = "hey";
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
+                    var edit = Find<TextBox>(window, "eb");
+                    var other = Find<Button>(window, "b1");
+                    edit.Text = "hey";
 
-                edit.RaiseEvent(
-                    new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, edit, other)
-                    {
-                        RoutedEvent = Keyboard.LostKeyboardFocusEvent,
-                    }
-                );
+                    edit.RaiseEvent(
+                        new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, edit, other)
+                        {
+                            RoutedEvent = Keyboard.LostKeyboardFocusEvent,
+                        }
+                    );
 
-                DclEvent left = Assert.Single(events);
-                Assert.Equal(DclEventKind.Tile, left.Kind);
-                Assert.Equal("eb", left.Key);
-                Assert.Equal("hey", left.Value);
-                Assert.Equal(2, left.Reason);
-                Assert.Null(dialog.PendingEditKey);
+                    DclEvent left = Assert.Single(events);
+                    Assert.Equal(DclEventKind.Tile, left.Kind);
+                    Assert.Equal("eb", left.Key);
+                    Assert.Equal("hey", left.Value);
+                    Assert.Equal(2, left.Reason);
+                    Assert.Null(dialog.PendingEditKey);
+                });
             });
         }
 
@@ -687,19 +723,21 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghplain");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
-                var edit = Find<TextBox>(window, "eb");
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
+                    var edit = Find<TextBox>(window, "eb");
 
-                edit.RaiseEvent(
-                    new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, edit, Find<Button>(window, "b1"))
-                    {
-                        RoutedEvent = Keyboard.LostKeyboardFocusEvent,
-                    }
-                );
+                    edit.RaiseEvent(
+                        new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, edit, Find<Button>(window, "b1"))
+                        {
+                            RoutedEvent = Keyboard.LostKeyboardFocusEvent,
+                        }
+                    );
 
-                Assert.Empty(events);
+                    Assert.Empty(events);
+                });
             });
         }
 
@@ -710,21 +748,23 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghplain");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
-                var edit = Find<TextBox>(window, "eb");
-                edit.Text = "hey";
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
+                    var edit = Find<TextBox>(window, "eb");
+                    edit.Text = "hey";
 
-                edit.RaiseEvent(
-                    new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, edit, null)
-                    {
-                        RoutedEvent = Keyboard.LostKeyboardFocusEvent,
-                    }
-                );
+                    edit.RaiseEvent(
+                        new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, 0, edit, null)
+                        {
+                            RoutedEvent = Keyboard.LostKeyboardFocusEvent,
+                        }
+                    );
 
-                Assert.Empty(events);
-                Assert.Equal("eb", dialog.PendingEditKey);
+                    Assert.Empty(events);
+                    Assert.Equal("eb", dialog.PendingEditKey);
+                });
             });
         }
 
@@ -748,16 +788,18 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghedit");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
-                window.NoteFocus(window.ViewOf("text"));
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
+                    window.NoteFocus(window.ViewOf("text"));
 
-                Press(window, Key.Enter);
+                    Press(window, Key.Enter);
 
-                DclEvent enter = Assert.Single(events);
-                Assert.Equal(DclEventKind.Enter, enter.Kind);
-                Assert.Equal("text", enter.Key);
+                    DclEvent enter = Assert.Single(events);
+                    Assert.Equal(DclEventKind.Enter, enter.Kind);
+                    Assert.Equal("text", enter.Key);
+                });
             });
         }
 
@@ -765,51 +807,48 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void EnterWithNothingFocused_ReportsEnterWithNoKey()
         {
             // reference: Enter presses the default tile
-            OnSta(() =>
-            {
-                var window = new DclDialogWindow(Make("ghedit"));
-                List<DclEvent> events = Listen(window);
+            OnSta(() => WithWindow(Make("ghedit"), window =>
+                {
+                    List<DclEvent> events = Listen(window);
 
-                Press(window, Key.Enter);
+                    Press(window, Key.Enter);
 
-                DclEvent enter = Assert.Single(events);
-                Assert.Equal(DclEventKind.Enter, enter.Kind);
-                Assert.Null(enter.Key);
-            });
+                    DclEvent enter = Assert.Single(events);
+                    Assert.Equal(DclEventKind.Enter, enter.Kind);
+                    Assert.Null(enter.Key);
+                }));
         }
 
         [Fact]
         public void EscapeAndTheCloseBox_ReportEscape()
         {
             // AutoCAD 2021 (GUI g1): Esc and the close box press the cancel tile (D324)
-            OnSta(() =>
-            {
-                var window = new DclDialogWindow(Make("ghedit"));
-                List<DclEvent> events = Listen(window);
+            OnSta(() => WithWindow(Make("ghedit"), window =>
+                {
+                    List<DclEvent> events = Listen(window);
 
-                Press(window, Key.Escape);
-                window.Close();
+                    Press(window, Key.Escape);
+                    window.Close();
 
-                Assert.Equal(2, events.Count);
-                Assert.All(events, e => Assert.Equal(DclEventKind.Escape, e.Kind));
-                Assert.False(window.IsReleased);
-            });
+                    Assert.Equal(2, events.Count);
+                    Assert.All(events, e => Assert.Equal(DclEventKind.Escape, e.Kind));
+                    Assert.False(window.IsReleased);
+                }));
         }
 
         [Fact]
         public void AWindowTheHostReleases_ReportsNothingWhenItCloses()
         {
             // ours: D334 (only the user's closing is an act)
-            OnSta(() =>
-            {
-                var window = new DclDialogWindow(Make("ghedit"));
-                List<DclEvent> events = Listen(window);
+            OnSta(() => WithWindow(Make("ghedit"), window =>
+                {
+                    List<DclEvent> events = Listen(window);
 
-                window.Release();
+                    window.Release();
 
-                Assert.Empty(events);
-                Assert.True(window.IsReleased);
-            });
+                    Assert.Empty(events);
+                    Assert.True(window.IsReleased);
+                }));
         }
 
         [Fact]
@@ -819,33 +858,35 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                Lay(window);
-                List<DclEvent> events = Listen(window);
-                var list = Find<ListBox>(window, "lst");
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    Lay(window);
+                    List<DclEvent> events = Listen(window);
+                    var list = Find<ListBox>(window, "lst");
 
-                list.SelectedItems.Add(list.Items[3]);
-                list.SelectedItems.Add(list.Items[1]);
+                    list.SelectedItems.Add(list.Items[3]);
+                    list.SelectedItems.Add(list.Items[1]);
 
-                Assert.Equal(2, events.Count);
-                Assert.Equal("lst", events[1].Key);
-                Assert.Equal("1 3", events[1].Value);
-                Assert.Equal(1, events[1].Reason);
-                Assert.Equal("1 3", dialog.Find("lst").Value);
+                    Assert.Equal(2, events.Count);
+                    Assert.Equal("lst", events[1].Key);
+                    Assert.Equal("1 3", events[1].Value);
+                    Assert.Equal(1, events[1].Reason);
+                    Assert.Equal("1 3", dialog.Find("lst").Value);
 
-                var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1);
-                list.RaiseEvent(
-                    new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                    {
-                        RoutedEvent = Control.MouseDoubleClickEvent,
-                        Source = row,
-                    }
-                );
+                    var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(1);
+                    list.RaiseEvent(
+                        new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                        {
+                            RoutedEvent = Control.MouseDoubleClickEvent,
+                            Source = row,
+                        }
+                    );
 
-                DclEvent doubled = events[events.Count - 1];
-                Assert.Equal(4, doubled.Reason);
-                Assert.Equal("1 3", doubled.Value);
+                    DclEvent doubled = events[events.Count - 1];
+                    Assert.Equal(4, doubled.Reason);
+                    Assert.Equal("1 3", doubled.Value);
+                });
             });
         }
 
@@ -856,17 +897,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
 
-                Find<ComboBox>(window, "pop").SelectedIndex = 2;
+                    Find<ComboBox>(window, "pop").SelectedIndex = 2;
 
-                DclEvent chosen = Assert.Single(events);
-                Assert.Equal("pop", chosen.Key);
-                Assert.Equal("2", chosen.Value);
-                Assert.Equal(1, chosen.Reason);
-                Assert.Equal("2", dialog.Find("pop").Value);
+                    DclEvent chosen = Assert.Single(events);
+                    Assert.Equal("pop", chosen.Key);
+                    Assert.Equal("2", chosen.Value);
+                    Assert.Equal(1, chosen.Reason);
+                    Assert.Equal("2", dialog.Find("pop").Value);
+                });
             });
         }
 
@@ -877,17 +920,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                List<DclEvent> events = Listen(window);
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    List<DclEvent> events = Listen(window);
 
-                Find<Slider>(window, "sl").Value = 62;
+                    Find<Slider>(window, "sl").Value = 62;
 
-                DclEvent moved = Assert.Single(events);
-                Assert.Equal("sl", moved.Key);
-                Assert.Equal("62", moved.Value);
-                Assert.Equal(1, moved.Reason);
-                Assert.Equal("62", dialog.Find("sl").Value);
+                    DclEvent moved = Assert.Single(events);
+                    Assert.Equal("sl", moved.Key);
+                    Assert.Equal("62", moved.Value);
+                    Assert.Equal(1, moved.Reason);
+                    Assert.Equal("62", dialog.Find("sl").Value);
+                });
             });
         }
 
@@ -895,27 +940,26 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void AnImageButtonClicked_ReportsItsPixelsAndADoubleClickReasonFour()
         {
             // reference: $x $y the point of a click in an image button, in its pixels; $reason 4 a double click
-            OnSta(() =>
-            {
-                var window = new DclDialogWindow(Make("ghall"));
-                window.Refresh();
-                Lay(window);
-                List<DclEvent> events = Listen(window);
-                var button = Find<Button>(window, "ib");
+            OnSta(() => WithWindow(Make("ghall"), window =>
+                {
+                    window.Refresh();
+                    Lay(window);
+                    List<DclEvent> events = Listen(window);
+                    var button = Find<Button>(window, "ib");
 
-                Click(button);
-                button.RaiseEvent(
-                    new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
-                    {
-                        RoutedEvent = Control.MouseDoubleClickEvent,
-                    }
-                );
+                    Click(button);
+                    button.RaiseEvent(
+                        new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+                        {
+                            RoutedEvent = Control.MouseDoubleClickEvent,
+                        }
+                    );
 
-                Assert.Equal(2, events.Count);
-                Assert.Equal("ib", events[0].Key);
-                Assert.Equal(1, events[0].Reason);
-                Assert.Equal(4, events[1].Reason);
-            });
+                    Assert.Equal(2, events.Count);
+                    Assert.Equal("ib", events[0].Key);
+                    Assert.Equal(1, events[0].Reason);
+                    Assert.Equal(4, events[1].Reason);
+                }));
         }
 
         // ---- images ----
@@ -929,21 +973,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 DclDialog dialog = Make("ghall");
                 dialog.Find("img").Picture.Add(new DclImageOp(DclImageOpKind.Fill, 0, 0, 60, 52, 2));
                 dialog.Find("img").Picture.Add(new DclImageOp(DclImageOpKind.Vector, 0, 0, 10, 10, 1));
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
 
-                var picture = (DclPictureView)window.ViewOf("img").Element;
-                Assert.Equal(2, picture.Operations.Count);
-                Assert.Equal(DclImageOpKind.Vector, picture.Operations[1].Kind);
-                Assert.Equal(0xFFFF00, DclPictureView.ColorOf(2));
-                Assert.Equal(0xFF0000, DclPictureView.ColorOf(1));
-                Assert.Equal(0x000000, DclPictureView.ColorOf(-2));
-                Assert.Equal(0x262B33, DclPictureView.ColorOf(-15));
-                Assert.Equal(0xE6E9ED, DclPictureView.ColorOf(-16));
-                Assert.Equal(0x3A414C, DclPictureView.ColorOf(-18));
-                Assert.Equal(0xFFFFFF, DclPictureView.ColorOf("white", 0));
-                Assert.Equal(0x262B33, DclPictureView.ColorOf("dialog_background", 0));
-                Assert.Equal(0x14181D, DclPictureView.ColorOf("nonsense", 0x14181D));
+                    var picture = (DclPictureView)window.ViewOf("img").Element;
+                    Assert.Equal(2, picture.Operations.Count);
+                    Assert.Equal(DclImageOpKind.Vector, picture.Operations[1].Kind);
+                    Assert.Equal(0xFFFF00, DclPictureView.ColorOf(2));
+                    Assert.Equal(0xFF0000, DclPictureView.ColorOf(1));
+                    Assert.Equal(0x000000, DclPictureView.ColorOf(-2));
+                    Assert.Equal(0x262B33, DclPictureView.ColorOf(-15));
+                    Assert.Equal(0xE6E9ED, DclPictureView.ColorOf(-16));
+                    Assert.Equal(0x3A414C, DclPictureView.ColorOf(-18));
+                    Assert.Equal(0xFFFFFF, DclPictureView.ColorOf("white", 0));
+                    Assert.Equal(0x262B33, DclPictureView.ColorOf("dialog_background", 0));
+                    Assert.Equal(0x14181D, DclPictureView.ColorOf("nonsense", 0x14181D));
+                });
             });
         }
 
@@ -954,15 +1000,17 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 DclDialog dialog = Make("ghall");
-                var window = new DclDialogWindow(dialog);
-                window.Refresh();
-                var picture = (DclPictureView)((Button)window.ViewOf("ib").Element).Content;
-                Assert.False(picture.IsFlipped);
+                WithWindow(dialog, window =>
+                {
+                    window.Refresh();
+                    var picture = (DclPictureView)((Button)window.ViewOf("ib").Element).Content;
+                    Assert.False(picture.IsFlipped);
 
-                dialog.Find("ib").IsFlipped = true;
-                window.Refresh();
+                    dialog.Find("ib").IsFlipped = true;
+                    window.Refresh();
 
-                Assert.True(picture.IsFlipped);
+                    Assert.True(picture.IsFlipped);
+                });
             });
         }
 
@@ -979,22 +1027,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                 DclDialog fields = Make("ghfields");
                 host.Open(edit);
                 host.Open(fields);
-                Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                DclDialogWindow editWindow = host.WindowOf(edit);
-                DclDialogWindow fieldsWindow = host.WindowOf(fields);
 
-                // initial_focus names the edit box, its text selected; with none the first tile that takes the Tab key is it
-                Assert.Same(Find<TextBox>(editWindow, "text"), FocusManager.GetFocusedElement(editWindow));
-                Assert.Equal("text", edit.FocusKey);
-                Assert.Same(Find<ListBox>(fieldsWindow, "lst"), FocusManager.GetFocusedElement(fieldsWindow));
+                try
+                {
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                    DclDialogWindow editWindow = host.WindowOf(edit);
+                    DclDialogWindow fieldsWindow = host.WindowOf(fields);
 
-                // mode_tile 2 moves it
-                edit.FocusKey = "cancel";
-                editWindow.Refresh();
+                    // initial_focus names the edit box, its text selected; with none the first tile that takes the Tab key is it
+                    Assert.Same(Find<TextBox>(editWindow, "text"), FocusManager.GetFocusedElement(editWindow));
+                    Assert.Equal("text", edit.FocusKey);
+                    Assert.Same(Find<ListBox>(fieldsWindow, "lst"), FocusManager.GetFocusedElement(fieldsWindow));
 
-                Assert.Same(Find<Button>(editWindow, "cancel"), FocusManager.GetFocusedElement(editWindow));
-                host.Close(fields);
-                host.Close(edit);
+                    // mode_tile 2 moves it
+                    edit.FocusKey = "cancel";
+                    editWindow.Refresh();
+
+                    Assert.Same(Find<Button>(editWindow, "cancel"), FocusManager.GetFocusedElement(editWindow));
+                }
+                finally
+                {
+                    host.Close(fields);
+                    host.Close(edit);
+                }
             });
         }
 
@@ -1012,26 +1067,33 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Top = 30100,
                     ShowInTaskbar = false,
                 };
-                main.Show();
                 var host = new DclWindowHost(() => main);
                 DclDialog dialog = Make("ghedit");
 
-                host.Open(dialog);
-                DclDialogWindow window = host.WindowOf(dialog);
+                try
+                {
+                    main.Show();
+                    host.Open(dialog);
+                    DclDialogWindow window = host.WindowOf(dialog);
 
-                Assert.NotNull(window);
-                Assert.True(window.IsVisible);
-                Assert.Same(main, window.Owner);
-                Assert.False(main.IsEnabled);
-                Assert.False(window.ShowInTaskbar);
-                Assert.Equal("Edit text", window.Title);
+                    Assert.NotNull(window);
+                    Assert.True(window.IsVisible);
+                    Assert.Same(main, window.Owner);
+                    Assert.False(main.IsEnabled);
+                    Assert.False(window.ShowInTaskbar);
+                    Assert.Equal("Edit text", window.Title);
 
-                host.Close(dialog);
+                    host.Close(dialog);
 
-                Assert.True(main.IsEnabled);
-                Assert.False(window.IsVisible);
-                Assert.Null(host.WindowOf(dialog));
-                main.Close();
+                    Assert.True(main.IsEnabled);
+                    Assert.False(window.IsVisible);
+                    Assert.Null(host.WindowOf(dialog));
+                }
+                finally
+                {
+                    host.Close(dialog);
+                    main.Close();
+                }
             });
         }
 
@@ -1053,20 +1115,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                     ShowInTaskbar = false,
                     Content = held,
                 };
-                main.Show();
-                Keyboard.Focus(held);
-                Assert.Same(held, Keyboard.FocusedElement);
                 var host = new DclWindowHost(() => main);
                 DclDialog dialog = Make("ghedit");
 
-                host.Open(dialog);
-                Keyboard.ClearFocus();
-                FocusManager.SetFocusedElement(main, null);
-                host.Close(dialog);
+                try
+                {
+                    main.Show();
+                    Keyboard.Focus(held);
+                    Assert.Same(held, Keyboard.FocusedElement);
 
-                Assert.True(main.IsEnabled);
-                Assert.Same(held, Keyboard.FocusedElement);
-                main.Close();
+                    host.Open(dialog);
+                    Keyboard.ClearFocus();
+                    FocusManager.SetFocusedElement(main, null);
+                    host.Close(dialog);
+
+                    Assert.True(main.IsEnabled);
+                    Assert.Same(held, Keyboard.FocusedElement);
+                }
+                finally
+                {
+                    host.Close(dialog);
+                    main.Close();
+                }
             });
         }
 
@@ -1087,17 +1157,25 @@ namespace OpenCAD2D.Wpf.UnitTest
                     ShowInTaskbar = false,
                     Content = elsewhere,
                 };
-                main.Show();
-                Keyboard.ClearFocus();
-                Assert.Null(Keyboard.FocusedElement);
                 var host = new DclWindowHost(() => main, () => Keyboard.Focus(elsewhere));
                 DclDialog dialog = Make("ghedit");
 
-                host.Open(dialog);
-                host.Close(dialog);
+                try
+                {
+                    main.Show();
+                    Keyboard.ClearFocus();
+                    Assert.Null(Keyboard.FocusedElement);
 
-                Assert.Same(elsewhere, Keyboard.FocusedElement);
-                main.Close();
+                    host.Open(dialog);
+                    host.Close(dialog);
+
+                    Assert.Same(elsewhere, Keyboard.FocusedElement);
+                }
+                finally
+                {
+                    host.Close(dialog);
+                    main.Close();
+                }
             });
         }
 
@@ -1118,16 +1196,24 @@ namespace OpenCAD2D.Wpf.UnitTest
                     ShowInTaskbar = false,
                     Content = workspace,
                 };
-                main.Show();
-                Keyboard.ClearFocus();
-                Assert.Null(Keyboard.FocusedElement);
                 DclDialog dialog = Make("ghedit");
 
-                model.DclHost.Open(dialog);
-                model.DclHost.Close(dialog);
+                try
+                {
+                    main.Show();
+                    Keyboard.ClearFocus();
+                    Assert.Null(Keyboard.FocusedElement);
 
-                Assert.Same(workspace.CanvasView, Keyboard.FocusedElement);
-                main.Close();
+                    model.DclHost.Open(dialog);
+                    model.DclHost.Close(dialog);
+
+                    Assert.Same(workspace.CanvasView, Keyboard.FocusedElement);
+                }
+                finally
+                {
+                    model.DclHost.Close(dialog);
+                    main.Close();
+                }
             });
         }
 
@@ -1145,7 +1231,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Top = 30040,
                     ShowInTaskbar = false,
                 };
-                main.Show();
                 var host = new DclWindowHost(() => main);
                 DclDialog centred = Make("ghedit");
                 centred.ScreenX = null;
@@ -1154,20 +1239,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                 placed.ScreenX = 30120;
                 placed.ScreenY = 30090;
 
-                host.Open(centred);
-                DclDialogWindow first = host.WindowOf(centred);
-                double middle = first.Left + first.ActualWidth / 2;
-                Assert.Equal(main.Left + main.ActualWidth / 2, middle, 0);
-                host.Close(centred);
+                try
+                {
+                    main.Show();
+                    host.Open(centred);
+                    DclDialogWindow first = host.WindowOf(centred);
+                    double middle = first.Left + first.ActualWidth / 2;
+                    Assert.Equal(main.Left + main.ActualWidth / 2, middle, 0);
+                    host.Close(centred);
 
-                host.Open(placed);
-                DclDialogWindow second = host.WindowOf(placed);
-                Assert.Equal(30120, second.PointToScreen(new Point(0, 0)).X, 0);
-                Assert.Equal(30090, second.PointToScreen(new Point(0, 0)).Y, 0);
-                Assert.Equal(30120, placed.PositionX);
-                Assert.Equal(30090, placed.PositionY);
-                host.Close(placed);
-                main.Close();
+                    host.Open(placed);
+                    DclDialogWindow second = host.WindowOf(placed);
+                    Assert.Equal(30120, second.PointToScreen(new Point(0, 0)).X, 0);
+                    Assert.Equal(30090, second.PointToScreen(new Point(0, 0)).Y, 0);
+                    Assert.Equal(30120, placed.PositionX);
+                    Assert.Equal(30090, placed.PositionY);
+                    host.Close(placed);
+                }
+                finally
+                {
+                    host.Close(placed);
+                    host.Close(centred);
+                    main.Close();
+                }
             });
         }
 
@@ -1185,10 +1279,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Top = 30100,
                     ShowInTaskbar = false,
                 };
-                main.Show();
                 var host = new DclWindowHost(() => main);
                 DclDialog parent = Make("ghedit");
-                host.Open(parent);
                 var child = new DclDialog(
                     DclParser.Parse(Kit, @"C:\dcl\kit.dcl", null).NewDialog("ghplain"),
                     1,
@@ -1197,24 +1289,34 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
                 child.Initialise();
 
-                host.Open(child);
+                try
+                {
+                    main.Show();
+                    host.Open(parent);
+                    host.Open(child);
 
-                DclDialogWindow parentWindow = host.WindowOf(parent);
-                DclDialogWindow childWindow = host.WindowOf(child);
-                Assert.Same(parentWindow, childWindow.Owner);
-                Assert.False(parentWindow.IsEnabled);
-                Assert.True(childWindow.IsEnabled);
-                Assert.Equal(new[] { parentWindow, childWindow }, host.Windows);
+                    DclDialogWindow parentWindow = host.WindowOf(parent);
+                    DclDialogWindow childWindow = host.WindowOf(child);
+                    Assert.Same(parentWindow, childWindow.Owner);
+                    Assert.False(parentWindow.IsEnabled);
+                    Assert.True(childWindow.IsEnabled);
+                    Assert.Equal(new[] { parentWindow, childWindow }, host.Windows);
 
-                host.Close(child);
+                    host.Close(child);
 
-                Assert.True(parentWindow.IsEnabled);
-                Assert.False(main.IsEnabled);
+                    Assert.True(parentWindow.IsEnabled);
+                    Assert.False(main.IsEnabled);
 
-                host.Close(parent);
+                    host.Close(parent);
 
-                Assert.True(main.IsEnabled);
-                main.Close();
+                    Assert.True(main.IsEnabled);
+                }
+                finally
+                {
+                    host.Close(child);
+                    host.Close(parent);
+                    main.Close();
+                }
             });
         }
 
@@ -1227,23 +1329,30 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var host = new DclWindowHost(() => null);
                 DclDialog dialog = Make("ghedit");
                 host.Open(dialog);
-                DclDialogWindow window = host.WindowOf(dialog);
-                dialog.SetValue(dialog.Find("text"), "OLD");
-                Dispatcher.CurrentDispatcher.BeginInvoke(
-                    new Action(() =>
-                    {
-                        // by then the value the routine set is on the screen
-                        Assert.Equal("OLD", Find<TextBox>(window, "text").Text);
-                        Click(Find<Button>(window, "cancel"));
-                    }),
-                    DispatcherPriority.Background
-                );
 
-                DclEvent next = host.Next(dialog);
+                try
+                {
+                    DclDialogWindow window = host.WindowOf(dialog);
+                    dialog.SetValue(dialog.Find("text"), "OLD");
+                    Dispatcher.CurrentDispatcher.BeginInvoke(
+                        new Action(() =>
+                        {
+                            // by then the value the routine set is on the screen
+                            Assert.Equal("OLD", Find<TextBox>(window, "text").Text);
+                            Click(Find<Button>(window, "cancel"));
+                        }),
+                        DispatcherPriority.Background
+                    );
 
-                Assert.Equal(DclEventKind.Tile, next.Kind);
-                Assert.Equal("cancel", next.Key);
-                host.Close(dialog);
+                    DclEvent next = host.Next(dialog);
+
+                    Assert.Equal(DclEventKind.Tile, next.Kind);
+                    Assert.Equal("cancel", next.Key);
+                }
+                finally
+                {
+                    host.Close(dialog);
+                }
             });
         }
 
@@ -1256,22 +1365,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var host = new DclWindowHost(() => null);
                 DclDialog dialog = Make("ghplain");
                 host.Open(dialog);
-                DclDialogWindow window = host.WindowOf(dialog);
-                Dispatcher.CurrentDispatcher.BeginInvoke(
-                    new Action(() =>
-                    {
-                        Click(Find<Button>(window, "b1"));
-                        Click(Find<Button>(window, "accept"));
-                    }),
-                    DispatcherPriority.Background
-                );
 
-                DclEvent first = host.Next(dialog);
-                DclEvent second = host.Next(dialog);
+                try
+                {
+                    DclDialogWindow window = host.WindowOf(dialog);
+                    Dispatcher.CurrentDispatcher.BeginInvoke(
+                        new Action(() =>
+                        {
+                            Click(Find<Button>(window, "b1"));
+                            Click(Find<Button>(window, "accept"));
+                        }),
+                        DispatcherPriority.Background
+                    );
 
-                Assert.Equal("b1", first.Key);
-                Assert.Equal("accept", second.Key);
-                host.Close(dialog);
+                    DclEvent first = host.Next(dialog);
+                    DclEvent second = host.Next(dialog);
+
+                    Assert.Equal("b1", first.Key);
+                    Assert.Equal("accept", second.Key);
+                }
+                finally
+                {
+                    host.Close(dialog);
+                }
             });
         }
 
@@ -1284,16 +1400,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var host = new DclWindowHost(() => null);
                 DclDialog dialog = Make("ghplain");
                 host.Open(dialog);
-                DclDialogWindow window = host.WindowOf(dialog);
-                Dispatcher.CurrentDispatcher.BeginInvoke(
-                    new Action(() => window.Close()),
-                    DispatcherPriority.Background
-                );
 
-                DclEvent next = host.Next(dialog);
+                try
+                {
+                    DclDialogWindow window = host.WindowOf(dialog);
+                    Dispatcher.CurrentDispatcher.BeginInvoke(
+                        new Action(() => window.Close()),
+                        DispatcherPriority.Background
+                    );
 
-                Assert.Equal(DclEventKind.Escape, next.Kind);
-                host.Close(dialog);
+                    DclEvent next = host.Next(dialog);
+
+                    Assert.Equal(DclEventKind.Escape, next.Kind);
+                }
+                finally
+                {
+                    host.Close(dialog);
+                }
             });
         }
 
@@ -1520,13 +1643,20 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var host = new DclWindowHost(() => null);
                     host.Open(shot.Value);
-                    DclDialogWindow window = host.WindowOf(shot.Value);
-                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                    string path = System.IO.Path.Combine(folder, shot.Key);
-                    window.RenderPng(path);
-                    host.Close(shot.Value);
 
-                    Assert.True(new FileInfo(path).Length > 1000, shot.Key);
+                    try
+                    {
+                        DclDialogWindow window = host.WindowOf(shot.Value);
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                        string path = System.IO.Path.Combine(folder, shot.Key);
+                        window.RenderPng(path);
+
+                        Assert.True(new FileInfo(path).Length > 1000, shot.Key);
+                    }
+                    finally
+                    {
+                        host.Close(shot.Value);
+                    }
                 }
             });
         }

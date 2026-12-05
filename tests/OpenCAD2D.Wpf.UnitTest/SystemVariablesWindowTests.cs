@@ -793,7 +793,16 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             OnSta(() =>
             {
-                scale = VisualTreeHelper.GetDpi(new Window()).DpiScaleX;
+                var dpiProbe = new Window();
+
+                try
+                {
+                    scale = VisualTreeHelper.GetDpi(dpiProbe).DpiScaleX;
+                }
+                finally
+                {
+                    dpiProbe.Close();
+                }
                 first.KeepPlacement(new CadWindowPlacement(120, 140, 720, 460, false, scale));
                 SystemVariablesWindow opened = SystemVariablesWindow.Open(null, first, w => { });
 

@@ -230,11 +230,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static SheetSetManagerWindow Made(SheetSetManagerViewModel palette, out FrameworkElement body)
         {
             var window = new SheetSetManagerWindow(palette);
-            body = window.Body;
-            CadAppHost.TakeOut(window, body);
-            body.DataContext = palette;
-            Layout(body, 320, 610);
-            return window;
+
+            try
+            {
+                body = window.Body;
+                CadAppHost.TakeOut(window, body);
+                body.DataContext = palette;
+                Layout(body, 320, 610);
+                return window;
+            }
+            catch
+            {
+                window.Close();
+                throw;
+            }
         }
 
         private static string Png(FrameworkElement element, string name)
@@ -336,44 +345,53 @@ namespace OpenCAD2D.Wpf.UnitTest
                 palette.OpenSet(Dst);
                 SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                // On the Sheet List tab the host of the other tabs is empty.
-                Assert.Empty(Descendants(body).OfType<SheetViewsTab>());
+                try
+                {
+                    // On the Sheet List tab the host of the other tabs is empty.
+                    Assert.Empty(Descendants(body).OfType<SheetViewsTab>());
 
-                palette.Tab = "Sheet Views";
-                Layout(body, 320, 610);
+                    palette.Tab = "Sheet Views";
+                    Layout(body, 320, 610);
 
-                SheetViewsTab tab = Descendants(body).OfType<SheetViewsTab>().Single();
-                Assert.Equal(
-                    new[] { "New View Category", "View by Category", "View by Sheet" },
-                    Descendants(tab)
-                        .OfType<FrameworkElement>()
-                        .Select(e => e.GetValue(System.Windows.Automation.AutomationProperties.NameProperty) as string)
-                        .Where(n => !string.IsNullOrEmpty(n))
-                        .Take(3)
-                        .ToArray()
-                );
-                Assert.True(tab.TreeList.Items.Count > 5);
-                Assert.Equal(SelectionMode.Extended, tab.TreeList.SelectionMode);
-                List<string> words = Descendants(tab).OfType<TextBlock>().Select(t => t.Text).ToList();
-                Assert.Contains("Example Tower", words);
-                Assert.Contains("Plans", words);
-                Assert.Contains("1 - Ground Floor Plan", words);
-                Assert.Contains("A-101", words);
-                Assert.True(tab.ActualHeight > 100);
-                Assert.Equal(
-                    1,
-                    Descendants(body)
-                        .OfType<ListBox>()
-                        .Count(l => l.Visibility == Visibility.Visible && l.ActualHeight > 0)
-                );
+                    SheetViewsTab tab = Descendants(body).OfType<SheetViewsTab>().Single();
+                    Assert.Equal(
+                        new[] { "New View Category", "View by Category", "View by Sheet" },
+                        Descendants(tab)
+                            .OfType<FrameworkElement>()
+                            .Select(e =>
+                                e.GetValue(System.Windows.Automation.AutomationProperties.NameProperty) as string
+                            )
+                            .Where(n => !string.IsNullOrEmpty(n))
+                            .Take(3)
+                            .ToArray()
+                    );
+                    Assert.True(tab.TreeList.Items.Count > 5);
+                    Assert.Equal(SelectionMode.Extended, tab.TreeList.SelectionMode);
+                    List<string> words = Descendants(tab).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    Assert.Contains("Example Tower", words);
+                    Assert.Contains("Plans", words);
+                    Assert.Contains("1 - Ground Floor Plan", words);
+                    Assert.Contains("A-101", words);
+                    Assert.True(tab.ActualHeight > 100);
+                    Assert.Equal(
+                        1,
+                        Descendants(body)
+                            .OfType<ListBox>()
+                            .Count(l => l.Visibility == Visibility.Visible && l.ActualHeight > 0)
+                    );
 
-                // The toolbar of the Sheet List tab is hidden, and the tab radio buttons follow the model's.
-                Assert.All(Descendants(body).OfType<Button>().Where(b => b.ToolTip as string == "Publish to PDF"), b =>
-                    Assert.False(b.IsVisible)
-                );
-                palette.Tab = "Sheet List";
-                Assert.Empty(Descendants(body).OfType<SheetViewsTab>());
-                window.Close();
+                    // The toolbar of the Sheet List tab is hidden, and the tab radio buttons follow the model's.
+                    Assert.All(
+                        Descendants(body).OfType<Button>().Where(b => b.ToolTip as string == "Publish to PDF"),
+                        b => Assert.False(b.IsVisible)
+                    );
+                    palette.Tab = "Sheet List";
+                    Assert.Empty(Descendants(body).OfType<SheetViewsTab>());
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -387,20 +405,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                 SheetSetManagerViewModel palette = new MainViewModel().SheetSetManager;
                 palette.OpenSet(Dst);
                 palette.Tab = "Sheet Views";
-                Made(palette, out FrameworkElement body);
-                SheetViewsTab tab = Descendants(body).OfType<SheetViewsTab>().Single();
-                List<RadioButton> buttons = Descendants(tab).OfType<RadioButton>().ToList();
+                SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                Assert.Equal(2, buttons.Count);
-                Assert.True(buttons[0].IsChecked);
-                Assert.False(buttons[1].IsChecked);
+                try
+                {
+                    SheetViewsTab tab = Descendants(body).OfType<SheetViewsTab>().Single();
+                    List<RadioButton> buttons = Descendants(tab).OfType<RadioButton>().ToList();
 
-                buttons[1].IsChecked = true;
+                    Assert.Equal(2, buttons.Count);
+                    Assert.True(buttons[0].IsChecked);
+                    Assert.False(buttons[1].IsChecked);
 
-                Assert.True(palette.ViewsBySheet);
-                Assert.False(buttons[0].IsChecked);
-                Assert.Equal("A-101 - Ground Floor Plan", ((SheetSetTabRow)tab.TreeList.Items[1]).Text);
-                Assert.Equal("1:100", ((SheetSetTabRow)tab.TreeList.Items[2]).Detail);
+                    buttons[1].IsChecked = true;
+
+                    Assert.True(palette.ViewsBySheet);
+                    Assert.False(buttons[0].IsChecked);
+                    Assert.Equal("A-101 - Ground Floor Plan", ((SheetSetTabRow)tab.TreeList.Items[1]).Text);
+                    Assert.Equal("1:100", ((SheetSetTabRow)tab.TreeList.Items[2]).Detail);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -414,30 +440,40 @@ namespace OpenCAD2D.Wpf.UnitTest
                 SheetSetManagerViewModel palette = new MainViewModel().SheetSetManager;
                 palette.OpenSet(Dst);
                 palette.Tab = "Model Views";
-                Made(palette, out FrameworkElement body);
-                ModelViewsTab tab = Descendants(body).OfType<ModelViewsTab>().Single();
+                SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                Assert.Equal(
-                    new[] { "Refresh", "Add New Location" },
-                    Descendants(tab)
-                        .OfType<Button>()
-                        .Select(b => b.GetValue(System.Windows.Automation.AutomationProperties.NameProperty) as string)
-                        .ToArray()
-                );
-                Assert.Equal(4, tab.TreeList.Items.Count);
+                try
+                {
+                    ModelViewsTab tab = Descendants(body).OfType<ModelViewsTab>().Single();
 
-                palette.PaneShown = false;
-                Layout(body, 320, 610);
-                Assert.Equal(
-                    Visibility.Collapsed,
-                    Descendants(body).OfType<DockPanel>().First(d => d.Name == "Pane").Visibility
-                );
-                palette.PaneShown = true;
-                Layout(body, 320, 610);
-                Assert.Equal(
-                    Visibility.Visible,
-                    Descendants(body).OfType<DockPanel>().First(d => d.Name == "Pane").Visibility
-                );
+                    Assert.Equal(
+                        new[] { "Refresh", "Add New Location" },
+                        Descendants(tab)
+                            .OfType<Button>()
+                            .Select(b =>
+                                b.GetValue(System.Windows.Automation.AutomationProperties.NameProperty) as string
+                            )
+                            .ToArray()
+                    );
+                    Assert.Equal(4, tab.TreeList.Items.Count);
+
+                    palette.PaneShown = false;
+                    Layout(body, 320, 610);
+                    Assert.Equal(
+                        Visibility.Collapsed,
+                        Descendants(body).OfType<DockPanel>().First(d => d.Name == "Pane").Visibility
+                    );
+                    palette.PaneShown = true;
+                    Layout(body, 320, 610);
+                    Assert.Equal(
+                        Visibility.Visible,
+                        Descendants(body).OfType<DockPanel>().First(d => d.Name == "Pane").Visibility
+                    );
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -451,28 +487,35 @@ namespace OpenCAD2D.Wpf.UnitTest
                     n.Length == 0 ? "A view category is named." : null
                 );
                 var window = new ViewCategoryWindow(dialog);
-                CadAppHost.TakeOut(window, window.Body);
-                window.Body.DataContext = dialog;
-                Layout(window.Body, 406, 302);
 
-                List<string> words = Descendants(window.Body).OfType<TextBlock>().Select(t => t.Text).ToList();
-                Assert.Contains("View Category", words);
-                Assert.Contains("Category name:", words);
-                Assert.Contains("Select the callout blocks to be used in this category:", words);
-                Assert.Contains("The set names no callout blocks.", words);
-                Assert.Contains("A view category is named.", words);
-                Button ok = Descendants(window.Body).OfType<Button>().Single(b => (b.Content as string) == "OK");
-                Assert.False(ok.IsEnabled);
-                Assert.False(
-                    Descendants(window.Body)
-                        .OfType<Button>()
-                        .Single(b => (b.Content as string) == "Add Blocks…")
-                        .IsEnabled
-                );
+                try
+                {
+                    CadAppHost.TakeOut(window, window.Body);
+                    window.Body.DataContext = dialog;
+                    Layout(window.Body, 406, 302);
 
-                dialog.Name = "Details";
-                Assert.True(ok.IsEnabled);
-                window.Close();
+                    List<string> words = Descendants(window.Body).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    Assert.Contains("View Category", words);
+                    Assert.Contains("Category name:", words);
+                    Assert.Contains("Select the callout blocks to be used in this category:", words);
+                    Assert.Contains("The set names no callout blocks.", words);
+                    Assert.Contains("A view category is named.", words);
+                    Button ok = Descendants(window.Body).OfType<Button>().Single(b => (b.Content as string) == "OK");
+                    Assert.False(ok.IsEnabled);
+                    Assert.False(
+                        Descendants(window.Body)
+                            .OfType<Button>()
+                            .Single(b => (b.Content as string) == "Add Blocks…")
+                            .IsEnabled
+                    );
+
+                    dialog.Name = "Details";
+                    Assert.True(ok.IsEnabled);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -489,23 +532,30 @@ namespace OpenCAD2D.Wpf.UnitTest
                 };
                 var dialog = new RenameRenumberViewDialogViewModel(views, 0, (id, number, title) => true);
                 var window = new RenameRenumberViewWindow(dialog);
-                CadAppHost.TakeOut(window, window.Body);
-                window.Body.DataContext = dialog;
-                Layout(window.Body, 470, 222);
 
-                List<string> words = Descendants(window.Body).OfType<TextBlock>().Select(t => t.Text).ToList();
-                Assert.Contains("Number:", words);
-                Assert.Contains("View title:", words);
-                Assert.Contains("Sheet: A-501 - Wall Sections.", words);
-                List<Button> buttons = Descendants(window.Body).OfType<Button>().ToList();
-                Assert.False(buttons.Single(b => (b.Content as string) == "< Previous").IsEnabled);
-                Assert.True(buttons.Single(b => (b.Content as string) == "Next >").IsEnabled);
+                try
+                {
+                    CadAppHost.TakeOut(window, window.Body);
+                    window.Body.DataContext = dialog;
+                    Layout(window.Body, 470, 222);
 
-                dialog.Next();
+                    List<string> words = Descendants(window.Body).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    Assert.Contains("Number:", words);
+                    Assert.Contains("View title:", words);
+                    Assert.Contains("Sheet: A-501 - Wall Sections.", words);
+                    List<Button> buttons = Descendants(window.Body).OfType<Button>().ToList();
+                    Assert.False(buttons.Single(b => (b.Content as string) == "< Previous").IsEnabled);
+                    Assert.True(buttons.Single(b => (b.Content as string) == "Next >").IsEnabled);
 
-                Assert.True(buttons.Single(b => (b.Content as string) == "< Previous").IsEnabled);
-                Assert.False(buttons.Single(b => (b.Content as string) == "Next >").IsEnabled);
-                window.Close();
+                    dialog.Next();
+
+                    Assert.True(buttons.Single(b => (b.Content as string) == "< Previous").IsEnabled);
+                    Assert.False(buttons.Single(b => (b.Content as string) == "Next >").IsEnabled);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -529,75 +579,105 @@ namespace OpenCAD2D.Wpf.UnitTest
                 palette.Tab = "Sheet Views";
                 SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                // Board 1: by category, the first view selected, Details collapsed as the board has it.
-                Row(palette.ViewRows, "Details").IsExpanded = false;
-                Row(palette.ViewRows, "1 - Ground Floor Plan").IsSelected = true;
-                Layout(body, 320, 610);
-                Png(body, "sheetviews-by-category");
+                try
+                {
+                    // Board 1: by category, the first view selected, Details collapsed as the board has it.
+                    Row(palette.ViewRows, "Details").IsExpanded = false;
+                    Row(palette.ViewRows, "1 - Ground Floor Plan").IsSelected = true;
+                    Layout(body, 320, 610);
+                    Png(body, "sheetviews-by-category");
 
-                // Board 2: by sheet.
-                palette.ViewsBySheet = true;
-                Row(palette.ViewRows, "A-103 - Roof Plan").IsExpanded = false;
-                Row(palette.ViewRows, "1 - First Floor Plan").IsSelected = true;
-                Layout(body, 320, 610);
-                Png(body, "sheetviews-by-sheet");
+                    // Board 2: by sheet.
+                    palette.ViewsBySheet = true;
+                    Row(palette.ViewRows, "A-103 - Roof Plan").IsExpanded = false;
+                    Row(palette.ViewRows, "1 - First Floor Plan").IsSelected = true;
+                    Layout(body, 320, 610);
+                    Png(body, "sheetviews-by-sheet");
 
-                // Board 3: the menu of a view with Set Category open.
-                palette.ViewsByCategory = true;
-                SheetSetTabRow view = Row(palette.ViewRows, "1 - Section A-A");
-                IReadOnlyList<CadMenuItemViewModel> menu = palette.SheetViewsMenuFor(view);
-                FrameworkElement top = MenuPicture(menu, 200);
-                FrameworkElement sub = MenuPicture(menu.Single(i => i.Header == "Set Category").Items, 140);
-                var pair = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent };
-                pair.Children.Add(top);
-                pair.Children.Add(sub);
-                Png(pair, "sheetviews-menu");
-
-                // Board 4: the View Category dialog on Sections.
-                var category = new ViewCategoryDialogViewModel("Sections", n => null);
-                var categoryWindow = new ViewCategoryWindow(category);
-                CadAppHost.TakeOut(categoryWindow, categoryWindow.Body);
-                categoryWindow.Body.DataContext = category;
-                Layout(categoryWindow.Body, 406, 302);
-                Png(categoryWindow.Body, "sheetviews-category");
-
-                // Board 5: Rename & Renumber View on Section A-A.
-                var rename = new RenameRenumberViewDialogViewModel(
-                    new List<SheetViewEntry>
+                    // Board 3: the menu of a view with Set Category open.
+                    palette.ViewsByCategory = true;
+                    SheetSetTabRow view = Row(palette.ViewRows, "1 - Section A-A");
+                    IReadOnlyList<CadMenuItemViewModel> menu = palette.SheetViewsMenuFor(view);
+                    FrameworkElement top = MenuPicture(menu, 200);
+                    FrameworkElement sub = MenuPicture(menu.Single(i => i.Header == "Set Category").Items, 140);
+                    var pair = new StackPanel
                     {
-                        new SheetViewEntry("a", "1", "Section A-A", "A-501 - Wall Sections"),
-                        new SheetViewEntry("b", "2", "Section B-B", "A-501 - Wall Sections"),
-                    },
-                    0,
-                    (id, number, title) => true
-                );
-                var renameWindow = new RenameRenumberViewWindow(rename);
-                CadAppHost.TakeOut(renameWindow, renameWindow.Body);
-                renameWindow.Body.DataContext = rename;
-                Layout(renameWindow.Body, 470, 222);
-                Png(renameWindow.Body, "sheetviews-rename");
+                        Orientation = Orientation.Horizontal,
+                        Background = Brushes.Transparent,
+                    };
+                    pair.Children.Add(top);
+                    pair.Children.Add(sub);
+                    Png(pair, "sheetviews-menu");
 
-                // The Model Views tab: the first drawing open, a view selected.
-                palette.Tab = "Model Views";
-                Row(palette.ModelRows, "Tower model.dwg").IsExpanded = true;
-                Row(palette.ModelRows, "Ground floor").IsSelected = true;
-                Layout(body, 320, 610);
-                Png(body, "modelviews");
+                    // Board 4: the View Category dialog on Sections.
+                    var category = new ViewCategoryDialogViewModel("Sections", n => null);
+                    var categoryWindow = new ViewCategoryWindow(category);
 
-                IReadOnlyList<CadMenuItemViewModel> viewMenu = palette.ModelViewsMenuFor(
-                    Row(palette.ModelRows, "Ground floor")
-                );
-                IReadOnlyList<CadMenuItemViewModel> locationMenu = palette.ModelViewsMenuFor(palette.ModelRows[0]);
-                var menus = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent };
-                FrameworkElement first = MenuPicture(viewMenu, 160);
-                FrameworkElement second = MenuPicture(locationMenu, 160);
-                first.Margin = new Thickness(0, 0, 16, 0);
-                first.VerticalAlignment = VerticalAlignment.Top;
-                second.VerticalAlignment = VerticalAlignment.Top;
-                menus.Children.Add(first);
-                menus.Children.Add(second);
-                Png(menus, "modelviews-menus");
-                window.Close();
+                    try
+                    {
+                        CadAppHost.TakeOut(categoryWindow, categoryWindow.Body);
+                        categoryWindow.Body.DataContext = category;
+                        Layout(categoryWindow.Body, 406, 302);
+                        Png(categoryWindow.Body, "sheetviews-category");
+                    }
+                    finally
+                    {
+                        categoryWindow.Close();
+                    }
+
+                    // Board 5: Rename & Renumber View on Section A-A.
+                    var rename = new RenameRenumberViewDialogViewModel(
+                        new List<SheetViewEntry>
+                        {
+                            new SheetViewEntry("a", "1", "Section A-A", "A-501 - Wall Sections"),
+                            new SheetViewEntry("b", "2", "Section B-B", "A-501 - Wall Sections"),
+                        },
+                        0,
+                        (id, number, title) => true
+                    );
+                    var renameWindow = new RenameRenumberViewWindow(rename);
+
+                    try
+                    {
+                        CadAppHost.TakeOut(renameWindow, renameWindow.Body);
+                        renameWindow.Body.DataContext = rename;
+                        Layout(renameWindow.Body, 470, 222);
+                        Png(renameWindow.Body, "sheetviews-rename");
+                    }
+                    finally
+                    {
+                        renameWindow.Close();
+                    }
+
+                    // The Model Views tab: the first drawing open, a view selected.
+                    palette.Tab = "Model Views";
+                    Row(palette.ModelRows, "Tower model.dwg").IsExpanded = true;
+                    Row(palette.ModelRows, "Ground floor").IsSelected = true;
+                    Layout(body, 320, 610);
+                    Png(body, "modelviews");
+
+                    IReadOnlyList<CadMenuItemViewModel> viewMenu = palette.ModelViewsMenuFor(
+                        Row(palette.ModelRows, "Ground floor")
+                    );
+                    IReadOnlyList<CadMenuItemViewModel> locationMenu = palette.ModelViewsMenuFor(palette.ModelRows[0]);
+                    var menus = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Background = Brushes.Transparent,
+                    };
+                    FrameworkElement first = MenuPicture(viewMenu, 160);
+                    FrameworkElement second = MenuPicture(locationMenu, 160);
+                    first.Margin = new Thickness(0, 0, 16, 0);
+                    first.VerticalAlignment = VerticalAlignment.Top;
+                    second.VerticalAlignment = VerticalAlignment.Top;
+                    menus.Children.Add(first);
+                    menus.Children.Add(second);
+                    Png(menus, "modelviews-menus");
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
     }

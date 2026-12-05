@@ -117,10 +117,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                     };
                     var rename = new RenameRenumberViewDialogViewModel(views, 0, (id, number, title) => true);
                     var renameWindow = new RenameRenumberViewWindow(rename);
-                    CadAppHost.TakeOut(renameWindow, renameWindow.Body);
-                    renameWindow.Body.DataContext = rename;
-                    FitAt(renameWindow.Body, 470);
-                    AssertTheFooterFits("RenameRenumberView", renameWindow.Body, 470);
+
+                    try
+                    {
+                        CadAppHost.TakeOut(renameWindow, renameWindow.Body);
+                        renameWindow.Body.DataContext = rename;
+                        FitAt(renameWindow.Body, 470);
+                        AssertTheFooterFits("RenameRenumberView", renameWindow.Body, 470);
+                    }
+                    finally
+                    {
+                        renameWindow.Close();
+                    }
 
                     var setupName = new PageSetupNameViewModel(
                         "New Page Setup",
@@ -131,21 +139,45 @@ namespace OpenCAD2D.Wpf.UnitTest
                         ImportPageSetups = () => new[] { "A2 plan" },
                     };
                     var setupWindow = new PageSetupNameWindow(setupName);
-                    FitAt(setupWindow.Body, 420);
-                    AssertTheFooterFits("PageSetupName", setupWindow.Body, 420);
+
+                    try
+                    {
+                        FitAt(setupWindow.Body, 420);
+                        AssertTheFooterFits("PageSetupName", setupWindow.Body, 420);
+                    }
+                    finally
+                    {
+                        setupWindow.Close();
+                    }
 
                     var sizeWindow = new MTextSizeWindow(new MTextSizeViewModel(false, 55.0));
-                    var sizeBody = (FrameworkElement)sizeWindow.Content;
-                    FitAt(sizeBody, 290);
-                    AssertTheFooterFits("MTextSize", sizeBody, 290);
+
+                    try
+                    {
+                        var sizeBody = (FrameworkElement)sizeWindow.Content;
+                        FitAt(sizeBody, 290);
+                        AssertTheFooterFits("MTextSize", sizeBody, 290);
+                    }
+                    finally
+                    {
+                        sizeWindow.Close();
+                    }
 
                     var importWindow = new SheetImportOptionsWindow(
                         new SheetImportOptionsViewModel(new CadSheetImportOptions())
                     );
-                    CadAppHost.TakeOut(importWindow, importWindow.Body);
-                    importWindow.Body.DataContext = importWindow.DataContext;
-                    FitAt(importWindow.Body, 380);
-                    AssertTheFooterFits("SheetImportOptions", importWindow.Body, 380);
+
+                    try
+                    {
+                        CadAppHost.TakeOut(importWindow, importWindow.Body);
+                        importWindow.Body.DataContext = importWindow.DataContext;
+                        FitAt(importWindow.Body, 380);
+                        AssertTheFooterFits("SheetImportOptions", importWindow.Body, 380);
+                    }
+                    finally
+                    {
+                        importWindow.Close();
+                    }
 
                     var layers = new List<PdfLayer>
                     {
@@ -163,13 +195,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                         layers
                     );
                     var pdfWindow = new PdfLayersWindow(new PdfLayersViewModel(request));
-                    FitAt(pdfWindow.Body, 420);
-                    AssertTheFooterFits("PdfLayers", pdfWindow.Body, 420);
+
+                    try
+                    {
+                        FitAt(pdfWindow.Body, 420);
+                        AssertTheFooterFits("PdfLayers", pdfWindow.Body, 420);
+                    }
+                    finally
+                    {
+                        pdfWindow.Close();
+                    }
 
                     var security = new LoadSecurityViewModel(SecurityKit.Code(folder, "tool.lsp"));
                     var securityWindow = new LoadSecurityWindow(security);
-                    FitAt(securityWindow.Body, 616);
-                    AssertTheFooterFits("LoadSecurity", securityWindow.Body, 616);
+
+                    try
+                    {
+                        FitAt(securityWindow.Body, 616);
+                        AssertTheFooterFits("LoadSecurity", securityWindow.Body, 616);
+                    }
+                    finally
+                    {
+                        securityWindow.Close();
+                    }
 
                     // MTextFindReplace needs a text editor open in a drawing: it is built as TextEditorToolsTests builds it.
                     var model = new MainViewModel();
@@ -186,8 +234,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.OpenDocument(document, "notes.dxf");
                     Assert.True(model.EditTextAt(mtext.Handle));
                     var findWindow = new MTextFindReplaceWindow(model.TextEditor);
-                    FitAt(findWindow.Body, 470);
-                    AssertTheFooterFits("MTextFindReplace", findWindow.Body, 470, true);
+
+                    try
+                    {
+                        FitAt(findWindow.Body, 470);
+                        AssertTheFooterFits("MTextFindReplace", findWindow.Body, 470, true);
+                    }
+                    finally
+                    {
+                        findWindow.Close();
+                    }
                 });
             }
         }
@@ -208,15 +264,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var dialog = new SelectTemplateViewModel(folder.FullPath, new string[0]);
                     var window = new SelectTemplateWindow(dialog);
-                    window.Body.Measure(new Size(520, 440));
-                    window.Body.Arrange(new Rect(0, 0, 520, 440));
-                    window.Body.UpdateLayout();
 
-                    ListBox list = Descendants(window.Body)
-                        .OfType<ListBox>()
-                        .Single(l => System.Windows.Automation.AutomationProperties.GetName(l) == "Templates");
-                    Assert.Same(window.FindResource("GhListBox"), list.Style);
-                    Assert.Equal(new Thickness(1), list.BorderThickness);
+                    try
+                    {
+                        window.Body.Measure(new Size(520, 440));
+                        window.Body.Arrange(new Rect(0, 0, 520, 440));
+                        window.Body.UpdateLayout();
+
+                        ListBox list = Descendants(window.Body)
+                            .OfType<ListBox>()
+                            .Single(l => System.Windows.Automation.AutomationProperties.GetName(l) == "Templates");
+                        Assert.Same(window.FindResource("GhListBox"), list.Style);
+                        Assert.Equal(new Thickness(1), list.BorderThickness);
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 });
             }
         }
@@ -229,25 +293,41 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var database = new DxfDatabase("AC1027");
                 CadDocument document = CadDocument.From(database, "notes.dxf");
                 CadQuestionWindow question = CadQuestionWindow.ForSave(new[] { document });
-                var buttons = (StackPanel)question.FindName("Buttons");
 
-                Assert.Equal(
-                    new[] { "Save", "Don't save", "Cancel" },
-                    buttons
-                        .Children.OfType<Button>()
-                        .Where(b => b.Visibility == Visibility.Visible)
-                        .Select(b => (string)b.Content)
-                        .ToArray()
-                );
+                try
+                {
+                    var buttons = (StackPanel)question.FindName("Buttons");
+
+                    Assert.Equal(
+                        new[] { "Save", "Don't save", "Cancel" },
+                        buttons
+                            .Children.OfType<Button>()
+                            .Where(b => b.Visibility == Visibility.Visible)
+                            .Select(b => (string)b.Content)
+                            .ToArray()
+                    );
+                }
+                finally
+                {
+                    question.Close();
+                }
 
                 // And a two-button question has no gap left of its last button where the third would be.
                 var two = new CadQuestionWindow("Title", "Text", "Detail", "Load", "Do not load");
-                var twoButtons = (StackPanel)two.FindName("Buttons");
-                two.Content = null;
-                twoButtons.Measure(new Size(400, 100));
-                twoButtons.Arrange(new Rect(0, 0, 400, 100));
-                Button last = twoButtons.Children.OfType<Button>().First(b => "Do not load".Equals(b.Content));
-                Assert.Equal(0.0, last.Margin.Right);
+
+                try
+                {
+                    var twoButtons = (StackPanel)two.FindName("Buttons");
+                    two.Content = null;
+                    twoButtons.Measure(new Size(400, 100));
+                    twoButtons.Arrange(new Rect(0, 0, 400, 100));
+                    Button last = twoButtons.Children.OfType<Button>().First(b => "Do not load".Equals(b.Content));
+                    Assert.Equal(0.0, last.Margin.Right);
+                }
+                finally
+                {
+                    two.Close();
+                }
             });
         }
 
@@ -259,23 +339,40 @@ namespace OpenCAD2D.Wpf.UnitTest
                 OnSta(() =>
                 {
                     CadPlotStyleFolder.EnsureBuiltIns(folder.FullPath);
+                    Color ground;
                     var window = new PlotStylesWindow(new PlotStylesManagerViewModel(folder.FullPath, false));
-                    Color ground = ((SolidColorBrush)window.FindResource("GhInput")).Color;
-                    FrameworkElement body = Laid(window, window.Body, 480);
 
-                    ListBox files = Descendants(body).OfType<ListBox>().Single();
-                    Assert.Equal(ground, ((SolidColorBrush)files.Background).Color);
+                    try
+                    {
+                        ground = ((SolidColorBrush)window.FindResource("GhInput")).Color;
+                        FrameworkElement body = Laid(window, window.Body, 480);
+
+                        ListBox files = Descendants(body).OfType<ListBox>().Single();
+                        Assert.Equal(ground, ((SolidColorBrush)files.Background).Color);
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
 
                     var editor = new PlotStyleEditorViewModel(
                         CadPlotStyleFolder.BuiltIn("monochrome.ctb"),
                         @"D:\Plot Styles"
                     );
                     var editorWindow = new PlotStyleEditorWindow(editor);
-                    FrameworkElement editorBody = Laid(editorWindow, editorWindow.Body, 680);
-                    List<ListBox> lists = Descendants(editorBody).OfType<ListBox>().ToList();
 
-                    Assert.Equal(2, lists.Count);
-                    Assert.All(lists, l => Assert.Equal(ground, ((SolidColorBrush)l.Background).Color));
+                    try
+                    {
+                        FrameworkElement editorBody = Laid(editorWindow, editorWindow.Body, 680);
+                        List<ListBox> lists = Descendants(editorBody).OfType<ListBox>().ToList();
+
+                        Assert.Equal(2, lists.Count);
+                        Assert.All(lists, l => Assert.Equal(ground, ((SolidColorBrush)l.Background).Color));
+                    }
+                    finally
+                    {
+                        editorWindow.Close();
+                    }
                 });
             }
         }
@@ -297,50 +394,58 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(editor.Rows[1].HasColor);
 
                 var window = new PlotStyleEditorWindow(editor);
-                FrameworkElement body = Laid(window, window.Body, 680);
-                editor.Tab = PlotStyleEditorViewModel.TableViewTab;
-                body.UpdateLayout();
 
-                ScrollViewer scroll = Descendants(body)
-                    .OfType<ScrollViewer>()
-                    .First(s => s.IsShown() && s.Content is DockPanel);
-                string[][] columns =
+                try
                 {
-                    new[] { "Name", "Name" },
-                    new[] { "Color", "Color" },
-                    new[] { "Dither", "Enable dithering" },
-                    new[] { "Pen", "Use assigned pen number" },
-                    new[] { "Linetype", "Linetype" },
-                    new[] { "Lineweight", "Lineweight" },
-                    new[] { "Fill", "Fill style" },
-                };
-
-                foreach (double offset in new[] { 0.0, 100.0 })
-                {
-                    scroll.ScrollToHorizontalOffset(offset);
+                    FrameworkElement body = Laid(window, window.Body, 680);
+                    editor.Tab = PlotStyleEditorViewModel.TableViewTab;
                     body.UpdateLayout();
-                    var rows = Descendants(scroll).OfType<ListBoxItem>().Where(i => i.IsShown()).Take(2).ToList();
-                    Assert.Equal(2, rows.Count);
 
-                    foreach (string[] column in columns)
+                    ScrollViewer scroll = Descendants(body)
+                        .OfType<ScrollViewer>()
+                        .First(s => s.IsShown() && s.Content is DockPanel);
+                    string[][] columns =
                     {
-                        TextBlock head = Descendants(scroll)
-                            .OfType<TextBlock>()
-                            .First(t => t.Text == column[0] && t.IsShown() && t.Width > 0);
-                        double headX = head.TransformToAncestor(body).Transform(new Point(0, 0)).X;
+                        new[] { "Name", "Name" },
+                        new[] { "Color", "Color" },
+                        new[] { "Dither", "Enable dithering" },
+                        new[] { "Pen", "Use assigned pen number" },
+                        new[] { "Linetype", "Linetype" },
+                        new[] { "Lineweight", "Lineweight" },
+                        new[] { "Fill", "Fill style" },
+                    };
 
-                        foreach (ListBoxItem row in rows)
+                    foreach (double offset in new[] { 0.0, 100.0 })
+                    {
+                        scroll.ScrollToHorizontalOffset(offset);
+                        body.UpdateLayout();
+                        var rows = Descendants(scroll).OfType<ListBoxItem>().Where(i => i.IsShown()).Take(2).ToList();
+                        Assert.Equal(2, rows.Count);
+
+                        foreach (string[] column in columns)
                         {
-                            FrameworkElement cell = Descendants(row)
-                                .OfType<FrameworkElement>()
-                                .First(e => System.Windows.Automation.AutomationProperties.GetName(e) == column[1]);
-                            double cellX = cell.TransformToAncestor(body).Transform(new Point(0, 0)).X;
-                            Assert.True(
-                                Math.Abs(headX - cellX) <= 0.5,
-                                column[0] + " at scroll " + offset + ": header " + headX + ", cell " + cellX
-                            );
+                            TextBlock head = Descendants(scroll)
+                                .OfType<TextBlock>()
+                                .First(t => t.Text == column[0] && t.IsShown() && t.Width > 0);
+                            double headX = head.TransformToAncestor(body).Transform(new Point(0, 0)).X;
+
+                            foreach (ListBoxItem row in rows)
+                            {
+                                FrameworkElement cell = Descendants(row)
+                                    .OfType<FrameworkElement>()
+                                    .First(e => System.Windows.Automation.AutomationProperties.GetName(e) == column[1]);
+                                double cellX = cell.TransformToAncestor(body).Transform(new Point(0, 0)).X;
+                                Assert.True(
+                                    Math.Abs(headX - cellX) <= 0.5,
+                                    column[0] + " at scroll " + offset + ": header " + headX + ", cell " + cellX
+                                );
+                            }
                         }
                     }
+                }
+                finally
+                {
+                    window.Close();
                 }
             });
         }
@@ -356,27 +461,37 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
                 editor.Tab = PlotStyleEditorViewModel.FormViewTab;
                 var window = new PlotStyleEditorWindow(editor);
-                FrameworkElement body = Laid(window, window.Body, 680);
-                Grid grid = Descendants(body).OfType<Grid>().Single(g => g.RowDefinitions.Count == 14 && g.IsShown());
 
-                object box = window.FindResource("StyleBox");
-                List<TextBox> boxes = Descendants(grid)
-                    .OfType<TextBox>()
-                    .Where(b => b.TemplatedParent == null)
-                    .ToList();
-                Assert.Equal(6, boxes.Count);
-                Assert.All(boxes, b => Assert.Same(box, b.Style));
-
-                for (int row = 0; row < 14; row++)
+                try
                 {
-                    // The row is as high as its tallest cell and six more: three above and three below.
-                    double tallest = grid
-                        .Children.OfType<FrameworkElement>()
-                        .Where(c => Grid.GetRow(c) == row)
-                        .Max(c => c.ActualHeight);
-                    // Layout rounding may add a pixel to a row; a row with no gap (today's) is six away.
-                    double gap = grid.RowDefinitions[row].ActualHeight - tallest;
-                    Assert.True(gap >= 6.0 - 0.5 && gap <= 6.0 + 1.0, "row " + row + ": " + gap);
+                    FrameworkElement body = Laid(window, window.Body, 680);
+                    Grid grid = Descendants(body)
+                        .OfType<Grid>()
+                        .Single(g => g.RowDefinitions.Count == 14 && g.IsShown());
+
+                    object box = window.FindResource("StyleBox");
+                    List<TextBox> boxes = Descendants(grid)
+                        .OfType<TextBox>()
+                        .Where(b => b.TemplatedParent == null)
+                        .ToList();
+                    Assert.Equal(6, boxes.Count);
+                    Assert.All(boxes, b => Assert.Same(box, b.Style));
+
+                    for (int row = 0; row < 14; row++)
+                    {
+                        // The row is as high as its tallest cell and six more: three above and three below.
+                        double tallest = grid
+                            .Children.OfType<FrameworkElement>()
+                            .Where(c => Grid.GetRow(c) == row)
+                            .Max(c => c.ActualHeight);
+                        // Layout rounding may add a pixel to a row; a row with no gap (today's) is six away.
+                        double gap = grid.RowDefinitions[row].ActualHeight - tallest;
+                        Assert.True(gap >= 6.0 - 0.5 && gap <= 6.0 + 1.0, "row " + row + ": " + gap);
+                    }
+                }
+                finally
+                {
+                    window.Close();
                 }
             });
         }

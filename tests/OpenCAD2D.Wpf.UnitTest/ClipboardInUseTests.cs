@@ -106,7 +106,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                 };
                 var window = new TextWindow(model);
 
-                window.CopyLines();
+                try
+                {
+                    window.CopyLines();
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             Assert.Equal(3, clipboard.Calls);
@@ -129,7 +136,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                 };
                 var window = new TextWindow(model);
 
-                window.CopyLines();
+                try
+                {
+                    window.CopyLines();
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             Assert.Equal(5, clipboard.Calls);

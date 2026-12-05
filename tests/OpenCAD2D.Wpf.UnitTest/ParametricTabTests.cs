@@ -358,37 +358,53 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var dialog = new ConstraintSettingsWindow(
                     new ConstraintSettingsViewModel(new CadConstraintSettingsRequest(new CadConstraintSettings(), 0))
                 );
-                Assert.Equal("Constraint Settings", dialog.Title);
-                FrameworkElement body = dialog.Body;
-                object context = dialog.DataContext;
-                dialog.Content = null;
-                body.DataContext = context;
-                body.Measure(new Size(560, 520));
-                body.Arrange(new Rect(0, 0, 560, 520));
-                body.UpdateLayout();
 
-                List<string> boxes = Descendants(body).OfType<CheckBox>().Select(c => c.Content as string).ToList();
-                Assert.Contains("Horizontal", boxes);
-                Assert.Contains("Symmetric", boxes);
-                Assert.Contains("Show constraint bars after applying constraints to selected objects", boxes);
-                Assert.Equal(
-                    new[] { "Geometric", "Dimensional", "AutoConstrain" },
-                    Descendants(body).OfType<RadioButton>().Select(r => r.Content as string).Take(3).ToArray()
-                );
+                try
+                {
+                    Assert.Equal("Constraint Settings", dialog.Title);
+                    FrameworkElement body = dialog.Body;
+                    object context = dialog.DataContext;
+                    dialog.Content = null;
+                    body.DataContext = context;
+                    body.Measure(new Size(560, 520));
+                    body.Arrange(new Rect(0, 0, 560, 520));
+                    body.UpdateLayout();
+
+                    List<string> boxes = Descendants(body).OfType<CheckBox>().Select(c => c.Content as string).ToList();
+                    Assert.Contains("Horizontal", boxes);
+                    Assert.Contains("Symmetric", boxes);
+                    Assert.Contains("Show constraint bars after applying constraints to selected objects", boxes);
+                    Assert.Equal(
+                        new[] { "Geometric", "Dimensional", "AutoConstrain" },
+                        Descendants(body).OfType<RadioButton>().Select(r => r.Content as string).Take(3).ToArray()
+                    );
+                }
+                finally
+                {
+                    dialog.Close();
+                }
 
                 var palette = new ParametersPaletteWindow(new ParametersPaletteViewModel());
-                Assert.Equal("Parameters Manager", palette.Title);
-                FrameworkElement pbody = palette.Body;
-                object pcontext = palette.DataContext;
-                palette.Content = null;
-                pbody.DataContext = pcontext;
-                pbody.Measure(new Size(520, 380));
-                pbody.Arrange(new Rect(0, 0, 520, 380));
-                pbody.UpdateLayout();
-                Assert.Contains(Descendants(pbody).OfType<TextBlock>(), t => t.Text == "Expression");
-                Assert.Contains(Descendants(pbody).OfType<Button>(), b =>
-                    (b.Content as string) == "New User Parameter"
-                );
+
+                try
+                {
+                    Assert.Equal("Parameters Manager", palette.Title);
+                    FrameworkElement pbody = palette.Body;
+                    object pcontext = palette.DataContext;
+                    palette.Content = null;
+                    pbody.DataContext = pcontext;
+                    pbody.Measure(new Size(520, 380));
+                    pbody.Arrange(new Rect(0, 0, 520, 380));
+                    pbody.UpdateLayout();
+                    Assert.Contains(Descendants(pbody).OfType<TextBlock>(), t => t.Text == "Expression");
+                    Assert.Contains(Descendants(pbody).OfType<Button>(), b =>
+                        (b.Content as string) == "New User Parameter"
+                    );
+                }
+                finally
+                {
+                    palette.Close();
+                }
             });
         }
 

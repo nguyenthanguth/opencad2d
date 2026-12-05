@@ -988,25 +988,32 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new AppLoadWindow(dialog);
-                title = window.Title;
-                FrameworkElement root = window.Body;
-                window.Content = null;
-                root.DataContext = dialog;
-                root.Measure(new Size(900, 700));
-                root.Arrange(new Rect(0, 0, 900, 700));
-                root.UpdateLayout();
-                List<DependencyObject> all = Descendants(root).ToList();
-                texts = all.OfType<TextBlock>()
-                    .Select(t => t.Text)
-                    .Concat(all.OfType<Button>().Select(b => b.Content as string))
-                    .Concat(all.OfType<RadioButton>().Select(b => b.Content as string))
-                    .ToArray();
-                rows = all.OfType<ListBoxItem>().Count(i => i.DataContext is AppLoadRow);
-                List<TextBlock> kinds = all.OfType<TextBlock>().Where(t => t.Name == "Kind").ToList();
-                lispKind = ((SolidColorBrush)kinds.Single(t => t.Text == "Lisp").Foreground).Color;
-                pluginKind = ((SolidColorBrush)kinds.Single(t => t.Text == "Plugin").Foreground).Color;
-                boxes = all.OfType<CheckBox>().Count();
-                window.Close();
+
+                try
+                {
+                    title = window.Title;
+                    FrameworkElement root = window.Body;
+                    window.Content = null;
+                    root.DataContext = dialog;
+                    root.Measure(new Size(900, 700));
+                    root.Arrange(new Rect(0, 0, 900, 700));
+                    root.UpdateLayout();
+                    List<DependencyObject> all = Descendants(root).ToList();
+                    texts = all.OfType<TextBlock>()
+                        .Select(t => t.Text)
+                        .Concat(all.OfType<Button>().Select(b => b.Content as string))
+                        .Concat(all.OfType<RadioButton>().Select(b => b.Content as string))
+                        .ToArray();
+                    rows = all.OfType<ListBoxItem>().Count(i => i.DataContext is AppLoadRow);
+                    List<TextBlock> kinds = all.OfType<TextBlock>().Where(t => t.Name == "Kind").ToList();
+                    lispKind = ((SolidColorBrush)kinds.Single(t => t.Text == "Lisp").Foreground).Color;
+                    pluginKind = ((SolidColorBrush)kinds.Single(t => t.Text == "Plugin").Foreground).Color;
+                    boxes = all.OfType<CheckBox>().Count();
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             Assert.Equal("Load/Unload Applications", title);
@@ -1222,21 +1229,28 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new AppLoadWindow(dialog);
-                FrameworkElement root = window.Body;
-                window.Content = null;
-                root.DataContext = dialog;
-                root.Measure(new Size(900, 700));
-                root.Arrange(new Rect(0, 0, 900, 700));
-                root.UpdateLayout();
-                List<DependencyObject> all = Descendants(root).ToList();
-                texts = all.OfType<TextBlock>()
-                    .Select(t => t.Text)
-                    .Concat(all.OfType<Button>().Select(b => b.Content as string))
-                    .Concat(all.OfType<RadioButton>().Select(b => b.Content as string))
-                    .ToArray();
-                TextBlock kind = all.OfType<TextBlock>().Single(t => t.Name == "Kind");
-                sourceKind = ((SolidColorBrush)kind.Foreground).Color;
-                window.Close();
+
+                try
+                {
+                    FrameworkElement root = window.Body;
+                    window.Content = null;
+                    root.DataContext = dialog;
+                    root.Measure(new Size(900, 700));
+                    root.Arrange(new Rect(0, 0, 900, 700));
+                    root.UpdateLayout();
+                    List<DependencyObject> all = Descendants(root).ToList();
+                    texts = all.OfType<TextBlock>()
+                        .Select(t => t.Text)
+                        .Concat(all.OfType<Button>().Select(b => b.Content as string))
+                        .Concat(all.OfType<RadioButton>().Select(b => b.Content as string))
+                        .ToArray();
+                    TextBlock kind = all.OfType<TextBlock>().Single(t => t.Name == "Kind");
+                    sourceKind = ((SolidColorBrush)kind.Foreground).Color;
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             Assert.Contains("C# source", texts);

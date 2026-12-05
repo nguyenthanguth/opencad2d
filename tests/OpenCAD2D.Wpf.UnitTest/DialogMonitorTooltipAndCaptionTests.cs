@@ -49,11 +49,19 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(SystemParameters.WorkArea, CadWindowPlacer.MonitorWorkArea(null, new DpiScale(1.5, 1.5)));
 
                 var unshown = new Window();
-                Assert.Equal(SystemParameters.WorkArea, CadWindowPlacer.MonitorWorkArea(unshown));
-                Assert.Equal(
-                    SystemParameters.WorkArea,
-                    CadWindowPlacer.MonitorWorkArea(unshown, new DpiScale(1.5, 1.5))
-                );
+
+                try
+                {
+                    Assert.Equal(SystemParameters.WorkArea, CadWindowPlacer.MonitorWorkArea(unshown));
+                    Assert.Equal(
+                        SystemParameters.WorkArea,
+                        CadWindowPlacer.MonitorWorkArea(unshown, new DpiScale(1.5, 1.5))
+                    );
+                }
+                finally
+                {
+                    unshown.Close();
+                }
             });
         }
 
@@ -63,59 +71,75 @@ namespace OpenCAD2D.Wpf.UnitTest
             TextWindowTextBoxTests.OnSta(() =>
             {
                 var secondary = new Rect(1920, 0, 2560, 1400);
-                var preview = new Window { WindowStartupLocation = WindowStartupLocation.CenterScreen };
-                var owner = new Window
-                {
-                    WindowState = WindowState.Maximized,
-                    Left = 2100,
-                    Top = 100,
-                };
-                Window queried = null;
+                var created = new List<Window>();
 
-                PlotPreviewWindow.PlaceOverOwner(preview, owner, w =>
+                try
                 {
-                    queried = w;
-                    return secondary;
-                });
+                    var preview = new Window { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+                    created.Add(preview);
+                    var owner = new Window
+                    {
+                        WindowState = WindowState.Maximized,
+                        Left = 2100,
+                        Top = 100,
+                    };
+                    created.Add(owner);
+                    Window queried = null;
 
-                Assert.Same(owner, queried);
-                Assert.Equal(WindowStartupLocation.Manual, preview.WindowStartupLocation);
-                Assert.Equal(secondary.Left, preview.Left);
-                Assert.Equal(secondary.Top, preview.Top);
-                Assert.Equal(secondary.Width, preview.Width);
-                Assert.Equal(secondary.Height, preview.Height);
+                    PlotPreviewWindow.PlaceOverOwner(preview, owner, w =>
+                    {
+                        queried = w;
+                        return secondary;
+                    });
 
-                // Normal owner uses its own rectangle without querying the monitor work area.
-                bool queriedForNormal = false;
-                var normalOwner = new Window
-                {
-                    WindowState = WindowState.Normal,
-                    Left = 2050,
-                    Top = 120,
-                };
-                PlotPreviewWindow.PlaceOverOwner(preview, normalOwner, _ =>
-                {
-                    queriedForNormal = true;
-                    return secondary;
-                });
-                Assert.False(queriedForNormal);
-                Assert.Equal(2050, preview.Left);
-                Assert.Equal(120, preview.Top);
+                    Assert.Same(owner, queried);
+                    Assert.Equal(WindowStartupLocation.Manual, preview.WindowStartupLocation);
+                    Assert.Equal(secondary.Left, preview.Left);
+                    Assert.Equal(secondary.Top, preview.Top);
+                    Assert.Equal(secondary.Width, preview.Width);
+                    Assert.Equal(secondary.Height, preview.Height);
 
-                // Null or minimised owner leaves preview startup location and bounds untouched.
-                var untouched = new Window
+                    // Normal owner uses its own rectangle without querying the monitor work area.
+                    bool queriedForNormal = false;
+                    var normalOwner = new Window
+                    {
+                        WindowState = WindowState.Normal,
+                        Left = 2050,
+                        Top = 120,
+                    };
+                    created.Add(normalOwner);
+                    PlotPreviewWindow.PlaceOverOwner(preview, normalOwner, _ =>
+                    {
+                        queriedForNormal = true;
+                        return secondary;
+                    });
+                    Assert.False(queriedForNormal);
+                    Assert.Equal(2050, preview.Left);
+                    Assert.Equal(120, preview.Top);
+
+                    // Null or minimised owner leaves preview startup location and bounds untouched.
+                    var untouched = new Window
+                    {
+                        WindowStartupLocation = WindowStartupLocation.CenterScreen,
+                        Width = 900,
+                        Height = 600,
+                    };
+                    created.Add(untouched);
+                    var minimized = new Window { WindowState = WindowState.Minimized };
+                    created.Add(minimized);
+                    PlotPreviewWindow.PlaceOverOwner(untouched, null, _ => secondary);
+                    PlotPreviewWindow.PlaceOverOwner(untouched, minimized, _ => secondary);
+                    Assert.Equal(WindowStartupLocation.CenterScreen, untouched.WindowStartupLocation);
+                    Assert.Equal(900, untouched.Width);
+                    Assert.Equal(600, untouched.Height);
+                }
+                finally
                 {
-                    WindowStartupLocation = WindowStartupLocation.CenterScreen,
-                    Width = 900,
-                    Height = 600,
-                };
-                PlotPreviewWindow.PlaceOverOwner(untouched, null, _ => secondary);
-                PlotPreviewWindow.PlaceOverOwner(untouched, new Window { WindowState = WindowState.Minimized }, _ =>
-                    secondary
-                );
-                Assert.Equal(WindowStartupLocation.CenterScreen, untouched.WindowStartupLocation);
-                Assert.Equal(900, untouched.Width);
-                Assert.Equal(600, untouched.Height);
+                    foreach (Window w in created)
+                    {
+                        w.Close();
+                    }
+                }
             });
         }
 
@@ -233,14 +257,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                             new CadExportPdfOptions(true, new CadPlotSettings(), new CadPlotStamp())
                         )
                     );
-                    AssertAllDisabledTooltipsEnabled(pdfOptions.Body, 440, 440, 4);
-                    pdfOptions.Close();
+
+                    try
+                    {
+                        AssertAllDisabledTooltipsEnabled(pdfOptions.Body, 440, 440, 4);
+                    }
+                    finally
+                    {
+                        pdfOptions.Close();
+                    }
 
                     var sheetSetOptions = new SheetSetPublishOptionsWindow(
                         new SheetSetPublishOptionsViewModel(sheetSet, null)
                     );
-                    AssertAllDisabledTooltipsEnabled(sheetSetOptions.Body, 480, 606, 4);
-                    sheetSetOptions.Close();
+
+                    try
+                    {
+                        AssertAllDisabledTooltipsEnabled(sheetSetOptions.Body, 480, 606, 4);
+                    }
+                    finally
+                    {
+                        sheetSetOptions.Close();
+                    }
 
                     var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
                     model.OpenDocument(document);
@@ -254,8 +292,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Execute("PURGE");
                     Assert.NotNull(purgeVm);
                     var purge = new PurgeWindow(purgeVm);
-                    AssertAllDisabledTooltipsEnabled(purge.Body, 640, 700, 1);
-                    purge.Close();
+
+                    try
+                    {
+                        AssertAllDisabledTooltipsEnabled(purge.Body, 640, 700, 1);
+                    }
+                    finally
+                    {
+                        purge.Close();
+                    }
 
                     BlockAttributeManagerViewModel battmanVm = null;
                     model.ShowBlockAttributeManager = vm =>
@@ -268,9 +313,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                     var editAttribute = new EditAttributeWindow(
                         new EditAttributeViewModel(document, battmanVm.Block, battmanVm.Request.Rows[0])
                     );
-                    // Auto preview changes (IsEnabled="False") plus the % Insert field button (CanInsertField == false when AskField is unset).
-                    AssertAllDisabledTooltipsEnabled(editAttribute.Body, 600, 560, 2);
-                    editAttribute.Close();
+
+                    try
+                    {
+                        // Auto preview changes (IsEnabled="False") plus the % Insert field button (CanInsertField == false when AskField is unset).
+                        AssertAllDisabledTooltipsEnabled(editAttribute.Body, 600, 560, 2);
+                    }
+                    finally
+                    {
+                        editAttribute.Close();
+                    }
 
                     string templatePath = Path.Combine(folder.FullPath, "sheet.dwt");
                     model.AskExportFile = job => job.FileName = templatePath;
@@ -285,8 +337,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Execute(document.Spaces[1].Name);
                     Assert.NotNull(templateVm);
                     var template = new TemplateOptionsWindow(templateVm);
-                    AssertAllDisabledTooltipsEnabled(template.Body, 400, 400, 1);
-                    template.Close();
+
+                    try
+                    {
+                        AssertAllDisabledTooltipsEnabled(template.Body, 400, 400, 1);
+                    }
+                    finally
+                    {
+                        template.Close();
+                    }
                 });
             }
         }
@@ -334,23 +393,31 @@ namespace OpenCAD2D.Wpf.UnitTest
             TextWindowTextBoxTests.OnSta(() =>
             {
                 var window = new CadAppWindow(new MainViewModel(), "OpenCAD2D");
-                var titleBar = (DependencyObject)window.WorkspaceView.TitleBarContent;
-                List<Button> buttons = RibbonWave4Harness.Descendants(titleBar).OfType<Button>().ToList();
 
-                Assert.Equal(3, buttons.Count);
-                Assert.Equal("Minimize", AutomationProperties.GetName(buttons[0]));
-                Assert.Equal("Maximize", AutomationProperties.GetName(buttons[1]));
-                Assert.Equal("Close", AutomationProperties.GetName(buttons[2]));
+                try
+                {
+                    var titleBar = (DependencyObject)window.WorkspaceView.TitleBarContent;
+                    List<Button> buttons = RibbonWave4Harness.Descendants(titleBar).OfType<Button>().ToList();
 
-                window.WindowState = WindowState.Maximized;
-                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                Assert.Equal("Restore", AutomationProperties.GetName(window.MaximiseButton));
-                Assert.Equal("Restore Down", window.MaximiseButton.ToolTip);
+                    Assert.Equal(3, buttons.Count);
+                    Assert.Equal("Minimize", AutomationProperties.GetName(buttons[0]));
+                    Assert.Equal("Maximize", AutomationProperties.GetName(buttons[1]));
+                    Assert.Equal("Close", AutomationProperties.GetName(buttons[2]));
 
-                window.WindowState = WindowState.Normal;
-                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                Assert.Equal("Maximize", AutomationProperties.GetName(window.MaximiseButton));
-                Assert.Equal("Maximise", window.MaximiseButton.ToolTip);
+                    window.WindowState = WindowState.Maximized;
+                    window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Assert.Equal("Restore", AutomationProperties.GetName(window.MaximiseButton));
+                    Assert.Equal("Restore Down", window.MaximiseButton.ToolTip);
+
+                    window.WindowState = WindowState.Normal;
+                    window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Assert.Equal("Maximize", AutomationProperties.GetName(window.MaximiseButton));
+                    Assert.Equal("Maximise", window.MaximiseButton.ToolTip);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
     }

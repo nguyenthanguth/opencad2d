@@ -182,45 +182,56 @@ namespace OpenCAD2D.Wpf.UnitTest
                     MainViewModel model = Opened(folder, out string bottom, out _);
                     model.Document.FindEntity(bottom).Hyperlinks.Add(new DxfHyperLink { Name = "a.pdf" });
                     var windows = new List<Window>();
-                    model.ShowDrawingProperties = dialog =>
-                    {
-                        dialog.Add();
-                        dialog.CustomProperties[0].Name = "Part number";
-                        var window = new DrawingPropertiesWindow(dialog);
-                        windows.Add(window);
 
-                        foreach (string tab in new[] { "General", "Summary", "Statistics", "Custom" })
+                    try
+                    {
+                        model.ShowDrawingProperties = dialog =>
                         {
-                            dialog.Tab = tab;
+                            dialog.Add();
+                            dialog.CustomProperties[0].Name = "Part number";
+                            var window = new DrawingPropertiesWindow(dialog);
+                            windows.Add(window);
+
+                            foreach (string tab in new[] { "General", "Summary", "Statistics", "Custom" })
+                            {
+                                dialog.Tab = tab;
+                                Measured(window);
+                            }
+
+                            dialog.Cancel();
+                            return true;
+                        };
+                        model.Execute("DWGPROPS");
+                        string linkTitle = null;
+                        model.ShowHyperlink = dialog =>
+                        {
+                            var window = new HyperlinkWindow(dialog);
+                            linkTitle = dialog.WindowTitle;
+                            windows.Add(window);
+                            Assert.True(dialog.CanRemove);
+
+                            dialog.IsViewKind = true;
                             Measured(window);
-                        }
+                            dialog.IsEmailKind = true;
+                            Measured(window);
+                            dialog.IsFileKind = true;
+                            Measured(window);
+                            dialog.Cancel();
+                            return true;
+                        };
+                        model.Document.Selection.Set(new[] { bottom });
+                        model.Execute("HYPERLINK");
 
-                        dialog.Cancel();
-                        return true;
-                    };
-                    model.Execute("DWGPROPS");
-                    string linkTitle = null;
-                    model.ShowHyperlink = dialog =>
+                        Assert.Equal(2, windows.Count);
+                        Assert.Equal("Edit Hyperlink", linkTitle);
+                    }
+                    finally
                     {
-                        var window = new HyperlinkWindow(dialog);
-                        linkTitle = dialog.WindowTitle;
-                        windows.Add(window);
-                        Assert.True(dialog.CanRemove);
-
-                        dialog.IsViewKind = true;
-                        Measured(window);
-                        dialog.IsEmailKind = true;
-                        Measured(window);
-                        dialog.IsFileKind = true;
-                        Measured(window);
-                        dialog.Cancel();
-                        return true;
-                    };
-                    model.Document.Selection.Set(new[] { bottom });
-                    model.Execute("HYPERLINK");
-
-                    Assert.Equal(2, windows.Count);
-                    Assert.Equal("Edit Hyperlink", linkTitle);
+                        foreach (Window window in windows)
+                        {
+                            window.Close();
+                        }
+                    }
                 }
             });
         }

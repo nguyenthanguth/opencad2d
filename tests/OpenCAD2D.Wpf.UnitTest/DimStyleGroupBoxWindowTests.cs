@@ -79,10 +79,20 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Tab = tab,
             };
             var window = new DimStyleEditWindow(editor);
-            FrameworkElement body = window.Body;
-            object context = window.DataContext;
-            window.Content = null;
-            body.DataContext = context;
+            FrameworkElement body;
+
+            try
+            {
+                body = window.Body;
+                object context = window.DataContext;
+                window.Content = null;
+                body.DataContext = context;
+            }
+            finally
+            {
+                window.Close();
+            }
+
             body.Measure(new Size(Width, Height));
             body.Arrange(new Rect(0, 0, Width, Height));
             body.UpdateLayout();
@@ -480,12 +490,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                     )
                 );
 
-                Assert.Equal(Width, window.Width);
-                Assert.Equal(Height, window.Height);
-                Assert.Equal(Width, window.MinWidth);
-                Assert.Equal(Height, window.MinHeight);
-                Assert.Equal(ResizeMode.CanResizeWithGrip, window.ResizeMode);
-                window.Close();
+                try
+                {
+                    Assert.Equal(Width, window.Width);
+                    Assert.Equal(Height, window.Height);
+                    Assert.Equal(Width, window.MinWidth);
+                    Assert.Equal(Height, window.MinHeight);
+                    Assert.Equal(ResizeMode.CanResizeWithGrip, window.ResizeMode);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
     }

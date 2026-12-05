@@ -238,11 +238,19 @@ namespace OpenCAD2D.Wpf.UnitTest
                                 "Arial"
                             )
                         );
-                        window.Body.Measure(new System.Windows.Size(window.Width, double.PositiveInfinity));
 
-                        Assert.Equal("Missing Fonts · plan.dxf", window.Title);
-                        Assert.True(window.Body.DesiredSize.Height > 100.0);
-                        Assert.Equal(shx, window.Model.HasShx);
+                        try
+                        {
+                            window.Body.Measure(new System.Windows.Size(window.Width, double.PositiveInfinity));
+
+                            Assert.Equal("Missing Fonts · plan.dxf", window.Title);
+                            Assert.True(window.Body.DesiredSize.Height > 100.0);
+                            Assert.Equal(shx, window.Model.HasShx);
+                        }
+                        finally
+                        {
+                            window.Close();
+                        }
                     }
                 }
                 catch (Exception ex)
