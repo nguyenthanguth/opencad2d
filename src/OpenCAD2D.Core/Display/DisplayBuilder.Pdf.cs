@@ -12,29 +12,17 @@ namespace OpenCAD2D
         /// <summary>Where the page's points go: the page's inches (a point is 1/72 of an inch, or the page's user unit) through the underlay's transform and the block it stands in.</summary>
         private sealed class PdfPlacement
         {
-            private readonly Affine2 _m;
-            private readonly double _ox;
-            private readonly double _oy;
-            private readonly double _ax;
-            private readonly double _ay;
-            private readonly double _bx;
-            private readonly double _by;
+            private readonly Affine2 _inches;
 
             public PdfPlacement(DxfPdfUnderlay underlay, Affine2 m, double inchesPerPoint)
             {
-                _m = m;
                 GeoTransform3 t = underlay.Transform;
                 GeoPoint3 o = t.Transform(new GeoPoint3(0.0, 0.0, 0.0));
                 GeoPoint3 ex = t.Transform(new GeoPoint3(1.0, 0.0, 0.0));
                 GeoPoint3 ey = t.Transform(new GeoPoint3(0.0, 1.0, 0.0));
-                _ox = o.X;
-                _oy = o.Y;
-                _ax = ex.X - o.X;
-                _ay = ex.Y - o.Y;
-                _bx = ey.X - o.X;
-                _by = ey.Y - o.Y;
+                _inches = new Affine2(ex.X - o.X, ex.Y - o.Y, ey.X - o.X, ey.Y - o.Y, o.X, o.Y).Then(m);
                 InchesPerPoint = inchesPerPoint;
-                Unit = Math.Sqrt(_ax * _ax + _ay * _ay) * inchesPerPoint;
+                Unit = Math.Sqrt(_inches.A * _inches.A + _inches.B * _inches.B) * inchesPerPoint;
             }
 
             /// <summary>Gets how many inches a point of the page is.</summary>
@@ -44,10 +32,10 @@ namespace OpenCAD2D
             public double Unit { get; }
 
             /// <summary>The X of a place given in inches from the page's corner.</summary>
-            public double XInches(double x, double y) => _m.X(_ox + _ax * x + _bx * y, _oy + _ay * x + _by * y);
+            public double XInches(double x, double y) => _inches.X(x, y);
 
             /// <summary>The Y of a place given in inches from the page's corner.</summary>
-            public double YInches(double x, double y) => _m.Y(_ox + _ax * x + _bx * y, _oy + _ay * x + _by * y);
+            public double YInches(double x, double y) => _inches.Y(x, y);
 
             /// <summary>The X of a place given in points of the page.</summary>
             public double X(double x, double y) => XInches(x * InchesPerPoint, y * InchesPerPoint);
@@ -109,7 +97,7 @@ namespace OpenCAD2D
             double widthPoints = page == null ? 72.0 : page.Width;
             double heightPoints = page == null ? 72.0 : page.Height;
             var placement = new PdfPlacement(underlay, frame.Matrix, inchesPerPoint);
-            DisplayClipRegion root = RootClip(underlay, placement, widthPoints, heightPoints);
+            DisplayClipRegion root = RootClip(underlay, placement, widthPoints, heightPoints, list.CurrentClip);
 
             if (scene != null)
             {
@@ -251,7 +239,8 @@ namespace OpenCAD2D
             DxfPdfUnderlay underlay,
             PdfPlacement placement,
             double widthPoints,
-            double heightPoints
+            double heightPoints,
+            DisplayClipRegion parent
         )
         {
             if (!underlay.IsClipped || !underlay.HasClipBoundary)
@@ -290,7 +279,7 @@ namespace OpenCAD2D
                 ring = slit.ToArray();
             }
 
-            return new DisplayClipRegion(new DisplayClip2(ring, new double[ring.Length / 2]), null);
+            return new DisplayClipRegion(new DisplayClip2(ring, new double[ring.Length / 2]), parent);
         }
 
         private void DrawPdfScene(
@@ -376,7 +365,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                DisplayClipRegion region = root;
+                DisplayClipRegion region = root ?? list.CurrentClip;
 
                 foreach (PdfClip clip in chain)
                 {
@@ -581,13 +570,26 @@ namespace OpenCAD2D
 
                     if (along > 0.0 && up > 0.0)
                     {
+                        bool backward = ux * vy - uy * vx < 0.0;
+                        double rotation = Math.Atan2(uy, ux);
+
+                        if (backward)
+                        {
+                            rotation += Math.PI;
+
+                            if (rotation > Math.PI)
+                            {
+                                rotation -= 2.0 * Math.PI;
+                            }
+                        }
+
                         list.Add(
                             new DisplayText2(
                                 words.Text,
                                 x0,
                                 y0,
                                 words.Height * up,
-                                Math.Atan2(uy, ux),
+                                rotation,
                                 along / up,
                                 0,
                                 0,
@@ -596,7 +598,7 @@ namespace OpenCAD2D
                                 layerName,
                                 words.Family,
                                 0.0,
-                                false
+                                backward
                             )
                         );
                     }
