@@ -1228,6 +1228,17 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> changes = EntityChangesOf(given);
             CompletePoints(item.Type, changes);
 
+            // AutoCAD 2021 (probe-r2b, probe-r3): a partial HATCH list carrying body groups or AcDbHatch
+            // without the core hatch structure (pattern name 2, solid flag 70, loop count 91) is refused (nil).
+            if (
+                item.Type == "HATCH"
+                && (HasMarker(given, "AcDbHatch") || changes.Exists(p => !LispEntityData.IsHeadCode(p.Key)))
+                && (!Has(changes, 2) || !Has(changes, 70) || !Has(changes, 91))
+            )
+            {
+                return null;
+            }
+
             if (!Fits(document, item.Type, changes))
             {
                 return null;

@@ -1389,23 +1389,67 @@ namespace OpenCAD2D.Lisp
                 held[pair.Key] = held.TryGetValue(pair.Key, out int count) ? count + 1 : 1;
             }
 
-            // From the end, so that the last group of a code is the one kept; the groups come back in their order.
             var kept = new List<KeyValuePair<int, object>>(changes.Count);
-            var seen = new HashSet<int>();
 
-            for (int i = changes.Count - 1; i >= 0; i--)
+            if (type == "HATCH")
             {
-                int code = changes[i].Key;
+                // AutoCAD 2021 (probe-r2b, probe-r3): HATCH header groups (8, 62, ...) take the last value, while
+                // AcDbHatch body groups (53, 40, 52, 41, ...) are read first-wins and ignore trailing appended duplicates.
+                var lastHead = new Dictionary<int, int>();
 
-                if (!seen.Add(code) && !Repeats(type, code, held))
+                for (int i = 0; i < changes.Count; i++)
                 {
-                    continue;
+                    if (IsHeadCode(changes[i].Key))
+                    {
+                        lastHead[changes[i].Key] = i;
+                    }
                 }
 
-                kept.Add(changes[i]);
-            }
+                var bodyTaken = new Dictionary<int, int>();
 
-            kept.Reverse();
+                for (int i = 0; i < changes.Count; i++)
+                {
+                    int code = changes[i].Key;
+
+                    if (IsHeadCode(code))
+                    {
+                        if (lastHead[code] == i)
+                        {
+                            kept.Add(changes[i]);
+                        }
+
+                        continue;
+                    }
+
+                    int limit = held.TryGetValue(code, out int existing) ? existing : 1;
+                    bodyTaken.TryGetValue(code, out int used);
+
+                    if (used < limit)
+                    {
+                        bodyTaken[code] = used + 1;
+                        kept.Add(changes[i]);
+                    }
+                }
+            }
+            else
+            {
+                // From the end, so that the last group of a code is the one kept; the groups come back in their order.
+                var seen = new HashSet<int>();
+
+                for (int i = changes.Count - 1; i >= 0; i--)
+                {
+                    int code = changes[i].Key;
+
+                    if (!seen.Add(code) && !Repeats(type, code, held))
+                    {
+                        continue;
+                    }
+
+                    kept.Add(changes[i]);
+                }
+
+                kept.Reverse();
+            }
             var result = new List<KeyValuePair<int, object>>(kept.Count);
 
             foreach (KeyValuePair<int, object> pair in kept)

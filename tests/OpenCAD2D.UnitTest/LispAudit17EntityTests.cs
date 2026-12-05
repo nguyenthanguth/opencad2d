@@ -207,7 +207,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row23_EntmodHatchAppendAndDuplicateCode_DoesNotDuplicateSingleGroups()
+        public void Row23_EntmodHatch_MatchesAutoCad2021ForAppendedAndPartialBodyGroups()
         {
             CadCommandSession session = Session(
                 CadDocument.From(
@@ -219,33 +219,63 @@ namespace OpenCAD2D.UnitTest
                             + "75\n1\n76\n1\n52\n0\n41\n1\n77\n0\n78\n1\n53\n45\n43\n0\n44\n0\n45\n-1.4142135623730951\n"
                             + "46\n1.4142135623730951\n79\n0\n98\n0\n"
                     ),
-                    "hatch-r2.dxf"
+                    "hatch-r3.dxf"
                 )
             );
             Value(session, "(setq h (entlast))");
 
+            // AutoCAD 2021 (probe-r2b.utf8.txt [H1-append53], [H1-append40], [H1-partial-dup53], [H1-partial-one53]):
+            // appending 53 or 40 to a full HATCH list succeeds and leaves the old body value;
+            // a partial list with one or two 53 groups returns nil and leaves the HATCH unchanged.
             Assert.Equal(
-                "1",
+                "(T ((78 . 1) (53 . 0.785398)))",
                 Eval(
                     session,
-                    "(entmod (append (entget h) '((53 . 1.0)))) "
-                        + "(length (vl-remove-if-not '(lambda (x) (= (car x) 53)) (entget h)))"
+                    "(setq r (entmod (append (entget h) '((53 . 1.0))))) "
+                        + "(list (not (null r)) (vl-remove-if-not '(lambda (x) (member (car x) '(78 53))) (entget h)))"
                 )
             );
             Assert.Equal(
-                "1",
+                "(T ((93 . 1) (40 . 3.0)))",
                 Eval(
                     session,
-                    "(entmod (append (entget h) '((40 . 9.0)))) "
-                        + "(length (vl-remove-if-not '(lambda (x) (= (car x) 40)) (entget h)))"
+                    "(setq r (entmod (append (entget h) '((40 . 9.0))))) "
+                        + "(list (not (null r)) (vl-remove-if-not '(lambda (x) (member (car x) '(93 40))) (entget h)))"
                 )
             );
             Assert.Equal(
-                "((53 . 2.0))",
+                "(nil ((78 . 1) (53 . 0.785398)))",
                 Eval(
                     session,
-                    "(entmod (list (cons -1 h) '(53 . 1.0) '(53 . 2.0))) "
-                        + "(vl-remove-if-not '(lambda (x) (= (car x) 53)) (entget h))"
+                    "(setq r (entmod (list (cons -1 h) '(53 . 0.5) '(53 . 1.0)))) "
+                        + "(list (not (null r)) (vl-remove-if-not '(lambda (x) (member (car x) '(78 53))) (entget h)))"
+                )
+            );
+            Assert.Equal(
+                "(nil ((78 . 1) (53 . 0.785398)))",
+                Eval(
+                    session,
+                    "(setq r (entmod (list (cons -1 h) '(53 . 1.0)))) "
+                        + "(list (not (null r)) (vl-remove-if-not '(lambda (x) (member (car x) '(78 53))) (entget h)))"
+                )
+            );
+
+            // AutoCAD 2021 (probe-r3.utf8.txt [H-append-8], [H-subst-53]):
+            // appending a header group (layer 8) takes the appended value, and substituting 53 in place updates it.
+            Assert.Equal(
+                "(T (8 . \"L23\"))",
+                Eval(
+                    session,
+                    "(setq r (entmod (append (entget h) '((8 . \"L23\"))))) "
+                        + "(list (not (null r)) (assoc 8 (entget h)))"
+                )
+            );
+            Assert.Equal(
+                "(T ((78 . 1) (53 . 1.0)))",
+                Eval(
+                    session,
+                    "(setq r (entmod (subst '(53 . 1.0) (assoc 53 (entget h)) (entget h)))) "
+                        + "(list (not (null r)) (vl-remove-if-not '(lambda (x) (member (car x) '(78 53))) (entget h)))"
                 )
             );
         }
