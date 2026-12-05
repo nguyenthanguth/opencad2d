@@ -605,6 +605,24 @@ namespace OpenCAD2D
 
         internal static readonly string[] YesNoChoices = { "Yes", "No" };
         internal static readonly string[] EnabledChoices = { "Enabled", "Disabled" };
+        internal static readonly string[] TextJustifyChoices =
+        {
+            "Left",
+            "Center",
+            "Right",
+            "Aligned",
+            "Middle",
+            "Fit",
+            "Top left",
+            "Top center",
+            "Top right",
+            "Middle left",
+            "Middle center",
+            "Middle right",
+            "Bottom left",
+            "Bottom center",
+            "Bottom right",
+        };
         internal static readonly string[] JustifyChoices =
         {
             "Top left",
@@ -1364,6 +1382,7 @@ namespace OpenCAD2D
 
                     words.Add(Row("Contents", () => text.TextString));
                     words.Add(Pick("Style", () => text.TextStyleName, TextStyles(f.Database)));
+                    words.Add(Pick("Justify", () => TextJustifyText(text.Justify), TextJustifyChoices));
                     words.Add(Row("Height", () => Length(text.Height)));
                     words.Add(Row("Rotation", () => f.Angle(text.Rotation)));
                     words.Add(Row("Width factor", () => Length(text.WidthFactor)));
@@ -1973,6 +1992,36 @@ namespace OpenCAD2D
             }
 
             return names;
+        }
+
+        internal static string TextJustifyText(DxfAttachmentPoint justify)
+        {
+            switch (justify)
+            {
+                case DxfAttachmentPoint.BaseLeft:
+                    return "Left";
+                case DxfAttachmentPoint.BaseCenter:
+                    return "Center";
+                case DxfAttachmentPoint.BaseRight:
+                    return "Right";
+                case DxfAttachmentPoint.BaseAlign:
+                case DxfAttachmentPoint.BottomAlign:
+                case DxfAttachmentPoint.MiddleAlign:
+                case DxfAttachmentPoint.TopAlign:
+                    return "Aligned";
+                case DxfAttachmentPoint.BaseMid:
+                case DxfAttachmentPoint.BottomMid:
+                case DxfAttachmentPoint.MiddleMid:
+                case DxfAttachmentPoint.TopMid:
+                    return "Middle";
+                case DxfAttachmentPoint.BaseFit:
+                case DxfAttachmentPoint.BottomFit:
+                case DxfAttachmentPoint.MiddleFit:
+                case DxfAttachmentPoint.TopFit:
+                    return "Fit";
+                default:
+                    return JustifyText(justify);
+            }
         }
 
         internal static string JustifyText(DxfAttachmentPoint attachment)
