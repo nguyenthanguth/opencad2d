@@ -537,14 +537,17 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   files after it, and the answer says that the plan's edits were kept as one undo step. `run_command` is
   refused unless the server has `--allow-scripts`, as it is alone, and is never allowed in a plan on an app (a command it starts may
   wait for the user's answer, and the plan could not end its group while it does). On a file its text is typed **as written**: no
-  reference is read in it, so no earlier answer can reach the command line. No command it starts — the first word of the first
-  line, of a line after a blank line, or after a zero-prompt command (`REGEN`, `REGENALL`, `REDRAW`, `REDRAWALL`), or the first
-  string argument of an AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)` call (and any string argument immediately
-  after `""` or a zero-prompt command) or `(c:...)` call — may be `U`, `UNDO`, `REDO`, `MREDO`, `QSAVE`, `SAVE`, `SAVEAS`,
-  `OPEN`, `NEW`, `CLOSE`, `QUIT` or `EXIT` (in either case, with or without leading `'`, `_`, `.` or `-`), and a non-literal
-  command name in `(command ...)` is refused as well; prompt answers, keywords (such as `-LAYER` `New` or `-VIEW` `Save`) and
-  text lines are left alone. They step through the plan's own history or write or replace the drawing's file, which the plan's
-  one undo step cannot hold. A plan with **any** step that writes is refused by `--read-only` before
+  reference is read in it, so no earlier answer can reach the command line. Before running, the plan scans the text and refuses
+  `U`, `UNDO`, `REDO`, `MREDO`, `QSAVE`, `SAVE`, `SAVEAS`, `OPEN`, `NEW`, `CLOSE`, `QUIT` or `EXIT` (in either case, with or
+  without leading `'`, `_`, `.` or `-`) when it appears at the start of a script line that begins a command (the first command
+  line, or words/lines immediately after a zero-prompt command `REGEN`, `REGENALL`, `REDRAW`, `REDRAWALL`), as the first
+  argument of an AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)` call (or right after a zero-prompt command
+  literal), or as a `(c:...)` call, and refuses a non-literal first command argument in `(command ...)`. Blank lines and `""`
+  can accept prompt defaults and are not treated as starting a new command, so prompt answers, keywords (such as `-LAYER` `New`,
+  `-VIEW` `Save` or `TEXT` after a default-taking blank) and text lines are left alone; because this is a pre-run text check
+  rather than a command-start hook, a script can still reach a refused command in other ways (for example after a command that
+  ends on its own answer or after a blank line that ends a command). Those commands step through the plan's own history or write
+  or replace the drawing's file, which the plan's one undo step cannot hold. A plan with **any** step that writes is refused by `--read-only` before
   anything runs, naming those steps; a plan of reading tools runs on a read-only server.
 - At most 200 steps. A picture a step makes (`render_png`) is reported by its type and size, not its data (the step answers metadata
   only): call `render_png` alone to see it.

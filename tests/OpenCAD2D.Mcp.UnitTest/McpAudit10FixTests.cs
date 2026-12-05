@@ -305,11 +305,11 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "REGEN\nQSAVE\n",
                 "(command \"_QSAVE\")",
                 "(command \"-SAVEAS\" \"\" \"copy.dxf\")",
-                "(command \"LINE\" '(0 0) '(10 0) \"\" \"_QSAVE\")",
-                "(command (strcat \"Q\" \"SAVE\"))",
+                "(command \"REGEN\" \"QSAVE\")",
+                "(if t (command \"_QSAVE\"))",
+                "(c:qsave)",
                 "REGEN\nUNDO Control None\n",
                 "REGEN QSAVE",
-                "LINE 0,0 10,0\n\nU\n",
                 "_QSAVE",
                 ".SAVEAS",
                 "-SAVE",
@@ -325,7 +325,22 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.Contains("not allowed", (string)refused["steps"][0]["error"]);
             }
 
-            // Ordinary drafting scripts whose prompt answers/keywords happen to share command names must pass.
+            // A non-literal first command argument in (command ...) is refused with a reason explaining it cannot be verified.
+            foreach (string dynamicScript in new[] { "(command (strcat \"Q\" \"SAVE\"))", "(command pause)" })
+            {
+                string steps = JsonSerializer.Serialize(
+                    new[] { new { tool = "run_command", arguments = new { text = dynamicScript } } }
+                );
+                JsonNode refused = await Plan(harness, steps, dryRun: true);
+                Assert.False((bool)refused["ok"], "Expected refusal for dynamic script: " + dynamicScript);
+                string err = (string)refused["steps"][0]["error"];
+                Assert.Contains("not allowed", err);
+                Assert.Contains("non-literal", err);
+                Assert.DoesNotContain("steps through the history", err);
+            }
+
+            // Ordinary drafting scripts whose prompt answers/keywords (including after default-taking blank lines or "")
+            // happen to share command names must pass.
             string[] goodScripts =
             {
                 "CIRCLE 50,50 5\n\n",
@@ -334,9 +349,13 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "-VIEW\nSave\nV1\n",
                 "UCS\nSave\nU1\n",
                 "TEXT\n0,0\n2.5\n0\nOpen area\n",
+                "TEXT\n0,0\n2.5\n\nOpen area\n",
+                "TEXT\n0,0\n2.5\n\nNew wall\n",
+                "(command \"-LAYER\")\nNew\nWALLS\n\n",
                 "(command \"-LAYER\" \"New\" \"WALLS\" \"\")",
                 "(command \"_.-VIEW\" \"_Save\" \"V2\")",
                 "(command \"TEXT\" '(0 0) 2.5 0 \"Open area\")",
+                "(command \"TEXT\" \"0,0\" \"2.5\" \"\" \"Open\")",
             };
 
             foreach (string good in goodScripts)

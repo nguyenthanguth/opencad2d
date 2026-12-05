@@ -462,15 +462,11 @@ namespace OpenCAD2D.Mcp
 
             if (item.ToolName == "run_command")
             {
-                string refused = RefusedCommand(item.Arguments["text"]);
+                string refusal = RefusedCommandError(item.Arguments["text"]);
 
-                if (refused != null)
+                if (refusal != null)
                 {
-                    item.Errors.Add(
-                        "run_command is not allowed to start "
-                            + refused
-                            + " in a plan: it steps through the history the plan's undo step is part of, or writes or replaces the drawing's file, which a plan that stops cannot take back. Call it alone."
-                    );
+                    item.Errors.Add(refusal);
                     return;
                 }
             }
@@ -501,11 +497,33 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>
-        /// Any refused command a <c>run_command</c> text would start: checks only the first word of each command started (the first
-        /// line, lines after an empty line, and words/lines after a zero-prompt command) and AutoLISP <c>(command ...)</c> /
-        /// <c>(command-s ...)</c> / <c>(vl-cmdf ...)</c> / <c>(c:...)</c> calls using <see cref="LispReader"/>; never checks
-        /// prompt answers, keywords or text lines. Null when none is found.
+        /// Refusal message for a <c>run_command</c> text that visibly starts a refused command: checks only the first word of a
+        /// script line that begins a command (the first non-blank command line and words/lines immediately after a zero-prompt
+        /// command) and AutoLISP <c>(command ...)</c> / <c>(command-s ...)</c> / <c>(vl-cmdf ...)</c> (first argument or right
+        /// after a zero-prompt command literal) / <c>(c:...)</c> calls using <see cref="LispReader"/>; blank lines and <c>""</c>
+        /// can accept defaults and are not treated as command starts. Null when none is found.
         /// </summary>
+        private static string RefusedCommandError(JsonNode text)
+        {
+            string refused = RefusedCommand(text);
+
+            if (refused == null)
+            {
+                return null;
+            }
+
+            if (refused == DynamicCommandMarker)
+            {
+                return "run_command is not allowed to pass a non-literal command name to AutoLISP (command ...) in a plan: the plan cannot verify before running that it will not start a refused history or file command. Pass a literal command name, or call run_command alone.";
+            }
+
+            return "run_command is not allowed to start "
+                + refused
+                + " in a plan: it steps through the history the plan's undo step is part of, or writes or replaces the drawing's file, which a plan that stops cannot take back. Call it alone.";
+        }
+
+        private const string DynamicCommandMarker = "#dynamic";
+
         private static string RefusedCommand(JsonNode text)
         {
             if (!(text is JsonValue leaf) || leaf.GetValueKind() != JsonValueKind.String)
@@ -521,13 +539,7 @@ namespace OpenCAD2D.Mcp
             {
                 string trimmed = lines[lineIndex].Trim();
 
-                if (trimmed.Length == 0)
-                {
-                    commandStart = true;
-                    continue;
-                }
-
-                if (trimmed[0] == ';')
+                if (trimmed.Length == 0 || trimmed[0] == ';')
                 {
                     continue;
                 }
@@ -542,6 +554,8 @@ namespace OpenCAD2D.Mcp
                         return lisp;
                     }
 
+                    // An AutoLISP block such as (command "-LAYER") may leave a command waiting for prompt answers on the next line.
+                    commandStart = false;
                     continue;
                 }
 
@@ -704,7 +718,6 @@ namespace OpenCAD2D.Mcp
         private static string RefusedInCommandCall(object arguments)
         {
             bool atCommandStart = true;
-            bool afterBlank = false;
 
             for (object rest = arguments; rest is LispCons arg; rest = arg.Cdr)
             {
@@ -714,12 +727,12 @@ namespace OpenCAD2D.Mcp
                 {
                     if (literal.Length == 0)
                     {
+                        // "" can accept a prompt default (e.g. (command "TEXT" "0,0" "2.5" "" "Open")), so do not treat it as a new command.
                         atCommandStart = false;
-                        afterBlank = true;
                         continue;
                     }
 
-                    if (atCommandStart || afterBlank)
+                    if (atCommandStart)
                     {
                         string cmd = CanonicalCommand(literal);
 
@@ -730,7 +743,6 @@ namespace OpenCAD2D.Mcp
 
                         string head = literal.TrimStart('\'', '_', '.').ToUpperInvariant();
                         atCommandStart = ZeroPromptCommands.Contains(head);
-                        afterBlank = false;
                     }
 
                     continue;
@@ -739,17 +751,15 @@ namespace OpenCAD2D.Mcp
                 if (item == null)
                 {
                     atCommandStart = false;
-                    afterBlank = false;
                     continue;
                 }
 
                 if (atCommandStart)
                 {
-                    // A non-literal command name in (command ...) cannot be verified against the refused command list.
-                    return "dynamic command";
+                    // A non-literal first command argument in (command ...) cannot be verified against the refused command list.
+                    return DynamicCommandMarker;
                 }
 
-                afterBlank = false;
                 string nested = RefusedInForm(item);
 
                 if (nested != null)

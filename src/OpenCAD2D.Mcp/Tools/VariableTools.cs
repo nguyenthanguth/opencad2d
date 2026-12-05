@@ -50,6 +50,9 @@ namespace OpenCAD2D.Mcp
         /// <see cref="SystemVariables.VariableKind.Angle"/> variable plus the engine's non-documented radian angle
         /// variables registered via <c>CadSystemVariable.Angle</c> (<c>DIMJOGANG</c>, <c>HPANG</c>, <c>SNAPANG</c>;
         /// <see cref="CadSystemVariable.Kind"/> is <see cref="CadVariableKind.Real"/> and does not distinguish angles).
+        /// When a new radian angle system variable is added to the engine, add its name to <c>AngleVariables</c> in
+        /// <c>Tools/VariableTools.cs</c> (or add it to <see cref="SystemVariables.Documented"/> with
+        /// <see cref="SystemVariables.VariableKind.Angle"/> if it should also be documented and settable).
         /// </summary>
         private static readonly HashSet<string> AngleVariables = new HashSet<string>(
             SystemVariables
