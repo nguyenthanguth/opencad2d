@@ -610,8 +610,10 @@ namespace OpenCAD2D
 
             int maxPlaces = Math.Max(0, 15 - exp10);
             int places = Math.Min(decimals, maxPlaces);
-            // AutoCAD 2021's rtos rounds at the uncapped decimal place before truncating to 16 significant digits when
-            // places >= 15 (|value| < 10) and decimals exceeds the 16-significant-digit cap.
+            // A rule fitted to the ATTEXT values measured in AutoCAD 2021: round at the uncapped decimal place, then truncate
+            // to 16 significant digits, when places >= 15 (|value| < 10) and decimals exceeds the cap. It matches ten of
+            // the eleven measured values; 0.1234567890123456789 is written ...457 by AutoCAD and ...456 here (known
+            // difference). LispUnits.Rtos is not reused because it misses two of the measured values.
             int roundAt = decimals > maxPlaces && maxPlaces >= 15 ? decimals : places;
 
             BigInteger scale = BigInteger.Pow(10, roundAt);
