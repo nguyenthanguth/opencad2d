@@ -1,6 +1,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using GeometryHelper.Dxf;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -181,6 +184,146 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(20, onDisk.GripSize);
             Assert.Equal(10, onDisk.AperturePixels);
             Assert.False(File.Exists(path + ".lock"));
+        }
+
+        [Fact]
+        public void GlobalSettingsDialogOk_DoesNotDoubleCountCommandUsesSavedWhileDialogWasOpen()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+            new GlobalSettings
+            {
+                PickboxPixels = 5,
+                GripSize = 5,
+                AperturePixels = 10,
+            }.Save(path);
+
+            MainViewModel copyA = CopyAt(path);
+            MainViewModel copyB = CopyAt(path);
+            CadAppHost.AttachSettingsPersistence(copyA);
+            CadAppHost.AttachSettingsPersistence(copyB);
+
+            string drawing = _folder.Write("a.dxf", TestFiles.Room(out _, out _));
+            Assert.True(copyA.Open(drawing));
+
+            // Open Global Settings on Copy A.
+            GlobalSettingsViewModel dialog = copyA.CreateGlobalSettings("Appearance");
+
+            // While the dialog is open: Copy A runs LINE and flushes command uses, Copy A also changes APERTURE
+            // (moving the live baseline forward), and Copy B saves PickboxPixels = 17.
+            copyA.Execute("LINE");
+            copyA.Escape();
+            copyA.SaveCommandUse();
+            copyA.Execute("APERTURE");
+            copyA.Execute("16");
+            copyB.ChangeSettings(s => s.PickboxPixels = 17, "copy B changed pickbox");
+
+            Assert.Equal(1, GlobalSettings.Load(path).CommandUses["LINE"]);
+
+            // Copy A changes Grip size in the dialog and clicks OK.
+            dialog.Row("Appearance", "Grip size").Value = "9";
+            Assert.True(dialog.Ok());
+
+            GlobalSettings afterOk = GlobalSettings.Load(path);
+            Assert.Equal(1, afterOk.CommandUses["LINE"]);
+            Assert.Equal(9, afterOk.GripSize);
+            Assert.Equal(17, afterOk.PickboxPixels);
+            Assert.Equal(16, afterOk.AperturePixels);
+
+            // Running LINE once more and flushing must move the count from 1 to 2, not 3.
+            copyA.Execute("LINE");
+            copyA.Escape();
+            copyA.SaveCommandUse();
+
+            GlobalSettings afterNext = GlobalSettings.Load(path);
+            Assert.Equal(2, afterNext.CommandUses["LINE"]);
+        }
+
+        [Fact]
+        public void MissingShxDoNotShowAgain_PreservesUnrelatedChangesSavedByAnotherCopy()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings.json");
+            new GlobalSettings { PickboxPixels = 5, ShowMissingShxDialog = true }.Save(path);
+
+            MainViewModel copyA = CopyAt(path);
+            MainViewModel copyB = CopyAt(path);
+
+            // Copy B changes PickboxPixels and saves while Copy A still has the earlier settings loaded.
+            copyB.ChangeSettings(s => s.PickboxPixels = 19, "copy B changed pickbox");
+
+            // Copy A opens a drawing with a missing SHX font and ticks Do not show again.
+            var database = new DxfDatabase("AC1027");
+            database.TextStyleTable["Standard"].FileName = CadFonts.BuiltInName + ".shx";
+            database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Dims", FileName = "romand.shx" });
+            string drawing = _folder.Write("missing-shx.dxf", database);
+
+            copyA.ShowMissingShx = dialog =>
+            {
+                dialog.DoNotShowAgain = true;
+                return true;
+            };
+            Assert.True(copyA.Open(drawing));
+
+            GlobalSettings onDisk = GlobalSettings.Load(path);
+            Assert.False(onDisk.ShowMissingShxDialog);
+            Assert.Equal(19, onDisk.PickboxPixels);
+        }
+
+        [Fact]
+        public void WithLock_ThrowsUnauthorizedAccess_WhenWriteIsDeniedOnLockFileOnly()
+        {
+            string path = Path.Combine(_folder.FullPath, "locked-only.json");
+            new GlobalSettings { PickboxPixels = 5 }.Save(path);
+
+            string lockPath = path + ".lock";
+            File.WriteAllBytes(lockPath, Array.Empty<byte>());
+            var lockInfo = new FileInfo(lockPath);
+            var deny = new FileSystemAccessRule(
+                WindowsIdentity.GetCurrent().User,
+                FileSystemRights.Write | FileSystemRights.Delete,
+                AccessControlType.Deny
+            );
+            FileSecurity security = lockInfo.GetAccessControl();
+            security.AddAccessRule(deny);
+            lockInfo.SetAccessControl(security);
+
+            try
+            {
+                GlobalSettings settings = GlobalSettings.Load(path);
+                settings.PickboxPixels = 14;
+
+                Assert.Throws<UnauthorizedAccessException>(() => settings.SaveChanged(path));
+
+                // Through ChangeSettings, the error is logged and SettingsSaveFailed is set without overwriting disk.
+                MainViewModel model = CopyAt(path);
+                model.ChangeSettings(s => s.PickboxPixels = 14, "deny lock write test");
+                Assert.True(model.SettingsSaveFailed);
+                Assert.Equal(5, GlobalSettings.Load(path).PickboxPixels);
+            }
+            finally
+            {
+                security.RemoveAccessRule(deny);
+                lockInfo.SetAccessControl(security);
+                File.Delete(lockPath);
+            }
+        }
+
+        [Fact]
+        public void WithLock_ThrowsUnauthorizedAccess_WhenLockFileCannotBeCreatedInReadOnlyFolder()
+        {
+            string sub = Path.Combine(_folder.FullPath, "readonly-lock");
+            Directory.CreateDirectory(sub);
+            string path = Path.Combine(sub, "settings.json");
+            new GlobalSettings { PickboxPixels = 5 }.Save(path);
+
+            GlobalSettings settings = GlobalSettings.Load(path);
+            settings.PickboxPixels = 14;
+
+            using (new SecurityKit.ReadOnlyFolder(sub))
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => settings.SaveChanged(path));
+            }
+
+            Assert.Equal(5, GlobalSettings.Load(path).PickboxPixels);
         }
     }
 }

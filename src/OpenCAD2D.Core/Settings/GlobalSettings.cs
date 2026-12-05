@@ -1503,6 +1503,63 @@ namespace OpenCAD2D
             GeometryHelperLog.Info("GlobalSettings: saved changes to " + path + ".");
         }
 
+        private static readonly string[] RecordBaselineKeys =
+        {
+            "commandUses",
+            "autoCorrections",
+            "recentFiles",
+            "recentCommands",
+            "recentSheetSets",
+            "customPixelSizes",
+        };
+
+        /// <summary>
+        /// Copies only the record and plugin-state entries of <paramref name="other"/>'s <c>_savedJson</c> baseline into
+        /// this copy's baseline without touching any other key, so <see cref="SaveChanged"/> neither double-counts
+        /// <c>commandUses</c> nor treats unchanged pre-dialog keys as edits when records are copied from a live instance.
+        /// </summary>
+        /// <param name="other">The live settings whose record baseline is taken.</param>
+        internal void CopyRecordsBaselineFrom(GlobalSettings other)
+        {
+            if (other == null || _savedJson == null || other._savedJson == null)
+            {
+                return;
+            }
+
+            var target = RemoteJson.Parse(_savedJson) as JsonObject;
+            var source = RemoteJson.Parse(other._savedJson) as JsonObject;
+
+            if (target == null || source == null)
+            {
+                return;
+            }
+
+            foreach (string key in RecordBaselineKeys)
+            {
+                CopyJsonMember(source, target, key);
+            }
+
+            if (source.Get("canvas") is JsonObject sourceCanvas && target.Get("canvas") is JsonObject targetCanvas)
+            {
+                CopyJsonMember(sourceCanvas, targetCanvas, "pluginSettings");
+                CopyJsonMember(sourceCanvas, targetCanvas, "pluginSnaps");
+            }
+
+            _savedJson = RemoteJson.Write(target);
+        }
+
+        private static void CopyJsonMember(JsonObject source, JsonObject target, string key)
+        {
+            if (source.ContainsKey(key))
+            {
+                target.Set(key, source.Get(key));
+            }
+            else
+            {
+                target.Remove(key);
+            }
+        }
+
         private static void MergeChanged(
             JsonObject baseline,
             JsonObject current,

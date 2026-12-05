@@ -1407,6 +1407,7 @@ namespace OpenCAD2D.Wpf
             _working.CopyRecordsFrom(live);
             _working.PluginSettings = new List<string>(live.PluginSettings);
             _working.PluginSnaps = new List<string>(live.PluginSnaps);
+            _working.CopyRecordsBaselineFrom(live);
             _model.ApplySettings(_working);
             Notice = "Applied.";
             return true;

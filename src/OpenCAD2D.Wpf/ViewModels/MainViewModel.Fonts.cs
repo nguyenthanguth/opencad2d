@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
-using GeometryHelper;
 
 namespace OpenCAD2D.Wpf
 {
@@ -63,24 +61,7 @@ namespace OpenCAD2D.Wpf
 
             if (dialog.DoNotShowAgain)
             {
-                _settings.ShowMissingShxDialog = false;
-
-                try
-                {
-                    _settings.Save(SettingsPath);
-                }
-                catch (Exception ex)
-                    when (ex is IOException
-                        || ex is UnauthorizedAccessException
-                        || ex is ArgumentException
-                        || ex is NotSupportedException
-                    )
-                {
-                    GeometryHelperLog.Warn(
-                        "MainViewModel: Global settings were not saved after Do not show again.",
-                        ex
-                    );
-                }
+                ChangeSettings(s => s.ShowMissingShxDialog = false, "Do not show again");
             }
         }
 

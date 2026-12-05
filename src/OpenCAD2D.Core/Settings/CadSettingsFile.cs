@@ -72,18 +72,12 @@ namespace OpenCAD2D
                 catch (UnauthorizedAccessException)
                 {
                     // DeleteOnClose briefly leaves the lock file in delete-pending state (ERROR_ACCESS_DENIED) as another holder
-                    // closes it; retry briefly, then fall back on a read-only-folder ACL when the target file already exists.
+                    // closes it; retry briefly, then throw so work never runs without the lock.
                     if (watch.ElapsedMilliseconds < 150)
                     {
                         System.Threading.Thread.Sleep(pause);
                         pause = Math.Min(pause * 2, 25);
                         continue;
-                    }
-
-                    if (!File.Exists(lockPath) && File.Exists(full))
-                    {
-                        work();
-                        return;
                     }
 
                     throw;
