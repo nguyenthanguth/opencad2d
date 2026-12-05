@@ -817,8 +817,8 @@ namespace OpenCAD2D
             private Atom New(Kind kind, string text, CadMTextLook look)
             {
                 CadFontFace face = _faceOf(look);
-                bool bold = face.Shx == null && look.Bold;
-                bool italic = face.Shx == null && look.Italic;
+                bool bold = face.Shx == null && (look.Font == null ? face.Bold || look.Bold : look.Bold);
+                bool italic = face.Shx == null && (look.Font == null ? face.Italic || look.Italic : look.Italic);
 
                 return new Atom
                 {

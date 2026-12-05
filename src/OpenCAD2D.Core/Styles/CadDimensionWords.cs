@@ -217,7 +217,7 @@ namespace OpenCAD2D
 
             try
             {
-                CadFontFace face = fonts.FaceOf(file, bigFile, typeface, folder);
+                CadFontFace face = fonts.FaceOf(file, bigFile, typeface, folder, fontBold, fontItalic);
 
                 // A face whose letters are not read (an SHX font not found, though another is drawn for it, a TrueType font with no
                 // file) is left to the estimate.

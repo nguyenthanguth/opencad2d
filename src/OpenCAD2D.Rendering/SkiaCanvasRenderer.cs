@@ -2649,9 +2649,21 @@ namespace OpenCAD2D.Wpf
             return width / 100.0;
         }
 
-        /// <summary>The bold or italic face of a typeface's family, the typeface itself where the family has none.</summary>
+        /// <summary>The typeface a display text is drawn in (shared by on-screen display, previews, raster and PDF): its font face styled bold or italic where asked.</summary>
+        private SKTypeface TypefaceOf(DisplayText2 text, CanvasOptions options)
+        {
+            SKTypeface regular = Face(text.FontName, options.FontName);
+            return text.IsBold || text.IsItalic ? Styled(regular, text.IsBold, text.IsItalic) : regular;
+        }
+
+        /// <summary>The bold or italic face of a typeface's family, the typeface itself where the family has none; every lookup is cached in <see cref="_faces"/>.</summary>
         private SKTypeface Styled(SKTypeface regular, bool bold, bool italic)
         {
+            if (regular.IsBold == bold && regular.IsItalic == italic)
+            {
+                return regular;
+            }
+
             string key =
                 "\u0001" + regular.FamilyName + "|" + (bold ? "b" : string.Empty) + (italic ? "i" : string.Empty);
 
@@ -3082,10 +3094,7 @@ namespace OpenCAD2D.Wpf
             float px = (float)m.X(text.X, text.Y);
             float py = (float)m.Y(text.X, text.Y);
 
-            SKTypeface typeface =
-                text.IsBold || text.IsItalic
-                    ? Styled(Face(text.FontName, options.FontName), text.IsBold, text.IsItalic)
-                    : Face(text.FontName, options.FontName);
+            SKTypeface typeface = TypefaceOf(text, options);
 
             using (var font = new SKFont(typeface, (float)(heightPx / 0.72)))
             {
@@ -3189,10 +3198,7 @@ namespace OpenCAD2D.Wpf
             double height = text.Height;
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
-            SKTypeface typeface =
-                text.IsBold || text.IsItalic
-                    ? Styled(Face(text.FontName, options.FontName), text.IsBold, text.IsItalic)
-                    : Face(text.FontName, options.FontName);
+            SKTypeface typeface = TypefaceOf(text, options);
             string[] lines = text.Text.Split('\n');
             int n = lines.Length;
             double lineStep = height * 1.25;

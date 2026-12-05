@@ -144,7 +144,7 @@ namespace OpenCAD2D.UnitTest
         public void Row10_DieselEdTimeSupports12HourAmPmLowercaseAndMsec()
         {
             var diesel = new CadDiesel(null, new DateTime(2026, 12, 5, 15, 30, 0), CultureInfo.InvariantCulture);
-            double julian = CadDiesel.Julian(new DateTime(2026, 12, 5, 15, 30, 0, 123));
+            double julian = CadDocumentTimes.JulianDay(new DateTime(2026, 12, 5, 15, 30, 0, 123));
             string j = julian.ToString("R", CultureInfo.InvariantCulture);
 
             Assert.Equal("3:30 PM", diesel.Evaluate("$(edtime," + j + ",H:MM AM/PM)"));
@@ -153,8 +153,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("3:30 p", diesel.Evaluate("$(edtime," + j + ",H:MM a/p)"));
             Assert.Equal("15:30:00.123", diesel.Evaluate("$(edtime," + j + ",HH:MM:SS.MSEC)"));
 
-            string midnight = CadDiesel
-                .Julian(new DateTime(2026, 12, 5, 0, 5, 0))
+            string midnight = CadDocumentTimes
+                .JulianDay(new DateTime(2026, 12, 5, 0, 5, 0))
                 .ToString("R", CultureInfo.InvariantCulture);
             Assert.Equal("12:05 AM", diesel.Evaluate("$(edtime," + midnight + ",H:MM AM/PM)"));
         }
