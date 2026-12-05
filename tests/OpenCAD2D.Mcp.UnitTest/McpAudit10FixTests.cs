@@ -304,9 +304,15 @@ namespace OpenCAD2D.Mcp.UnitTest
             {
                 "REGEN\nQSAVE\n",
                 "(command \"_QSAVE\")",
+                "(command \"-SAVEAS\" \"\" \"copy.dxf\")",
+                "(command \"LINE\" '(0 0) '(10 0) \"\" \"_QSAVE\")",
+                "(command (strcat \"Q\" \"SAVE\"))",
                 "REGEN\nUNDO Control None\n",
                 "REGEN QSAVE",
                 "LINE 0,0 10,0\n\nU\n",
+                "_QSAVE",
+                ".SAVEAS",
+                "-SAVE",
             };
 
             foreach (string bad in badScripts)
@@ -319,16 +325,28 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.Contains("not allowed", (string)refused["steps"][0]["error"]);
             }
 
-            // Valid command and valid LISP command still work.
-            string goodSteps = JsonSerializer.Serialize(
-                new[]
-                {
-                    new { tool = "run_command", arguments = new { text = "CIRCLE 50,50 5\n\n" } },
-                    new { tool = "run_command", arguments = new { text = "(command \"LINE\" '(0 0) '(10 0) \"\")" } },
-                }
-            );
-            JsonNode ok = await Plan(harness, goodSteps, dryRun: true);
-            Assert.True((bool)ok["ok"], (string)ok["message"]);
+            // Ordinary drafting scripts whose prompt answers/keywords happen to share command names must pass.
+            string[] goodScripts =
+            {
+                "CIRCLE 50,50 5\n\n",
+                "(command \"LINE\" '(0 0) '(10 0) \"\")",
+                "-LAYER\nNew\nWALLS\n\n",
+                "-VIEW\nSave\nV1\n",
+                "UCS\nSave\nU1\n",
+                "TEXT\n0,0\n2.5\n0\nOpen area\n",
+                "(command \"-LAYER\" \"New\" \"WALLS\" \"\")",
+                "(command \"_.-VIEW\" \"_Save\" \"V2\")",
+                "(command \"TEXT\" '(0 0) 2.5 0 \"Open area\")",
+            };
+
+            foreach (string good in goodScripts)
+            {
+                string goodSteps = JsonSerializer.Serialize(
+                    new[] { new { tool = "run_command", arguments = new { text = good } } }
+                );
+                JsonNode ok = await Plan(harness, goodSteps, dryRun: true);
+                Assert.True((bool)ok["ok"], "Expected success for script " + good + " but got: " + ok.ToJsonString());
+            }
         }
 
         // ---- Row 16 (HIGH) ----
@@ -530,6 +548,12 @@ namespace OpenCAD2D.Mcp.UnitTest
             JsonNode hpang = (await harness.CallAsync("get_variables", ("names", new[] { "HPANG" })))["variables"][0];
             Assert.Equal("angle", (string)hpang["kind"]);
             Assert.Equal(45.0, (double)hpang["value"], 4);
+
+            JsonNode jogang = (await harness.CallAsync("get_variables", ("names", new[] { "DIMJOGANG" })))["variables"][
+                0
+            ];
+            Assert.Equal("angle", (string)jogang["kind"]);
+            Assert.Equal(45.0, (double)jogang["value"], 4);
 
             JsonNode dimstyle = (await harness.CallAsync("get_variables", ("names", new[] { "DIMSTYLE" })))[
                 "variables"

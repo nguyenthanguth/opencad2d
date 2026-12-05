@@ -45,6 +45,20 @@ namespace OpenCAD2D.Mcp
                 return new VariablesResult { Variables = wanted.Select(n => Read(drawing, n)).ToList() };
             });
 
+        /// <summary>
+        /// Engine system variables stored in radians and reported in degrees by <c>get_variables</c>: every documented
+        /// <see cref="SystemVariables.VariableKind.Angle"/> variable plus the engine's non-documented radian angle
+        /// variables registered via <c>CadSystemVariable.Angle</c> (<c>DIMJOGANG</c>, <c>HPANG</c>, <c>SNAPANG</c>;
+        /// <see cref="CadSystemVariable.Kind"/> is <see cref="CadVariableKind.Real"/> and does not distinguish angles).
+        /// </summary>
+        private static readonly HashSet<string> AngleVariables = new HashSet<string>(
+            SystemVariables
+                .Documented.Where(e => e.Kind == SystemVariables.VariableKind.Angle)
+                .Select(e => e.Name)
+                .Concat(new[] { "DIMJOGANG", "HPANG", "SNAPANG" }),
+            StringComparer.OrdinalIgnoreCase
+        );
+
         private static bool IsSettableVariable(SystemVariables.Entry entry)
         {
             if (entry == null || !entry.Settable)
@@ -62,7 +76,6 @@ namespace OpenCAD2D.Mcp
         private static VariableValue Read(IDrawingBackend drawing, string name)
         {
             SystemVariables.Entry entry = SystemVariables.Find(name);
-            CadSystemVariable registered = RemoteBackend.Commands.Value.FindVariable(entry?.Name ?? name);
             var value = new VariableValue
             {
                 Name = (entry?.Name ?? name).ToUpperInvariant(),
@@ -73,9 +86,7 @@ namespace OpenCAD2D.Mcp
             try
             {
                 object raw = drawing.Variable(name);
-                bool angle =
-                    (entry != null && entry.Kind == SystemVariables.VariableKind.Angle)
-                    || (registered != null && registered.Rule.StartsWith("An angle,", StringComparison.Ordinal));
+                bool angle = AngleVariables.Contains(value.Name);
 
                 switch (raw)
                 {

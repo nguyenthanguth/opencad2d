@@ -8,6 +8,7 @@ using System.Threading;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D.Mcp
 {
@@ -66,32 +67,7 @@ namespace OpenCAD2D.Mcp
             "UNDO",
         };
 
-        /// <summary>Commands whose remaining text on the same line is free text or a name rather than another command.</summary>
-        private static readonly SortedSet<string> LineTextCommands = new SortedSet<string>(StringComparer.Ordinal)
-        {
-            "-ATTDEF",
-            "-BEDIT",
-            "-BLOCK",
-            "-INSERT",
-            "-LAYER",
-            "-MTEXT",
-            "-RENAME",
-            "-TEXT",
-            "-UCS",
-            "-VIEW",
-            "ATTDEF",
-            "BEDIT",
-            "DTEXT",
-            "LAYOUT",
-            "LEADER",
-            "MINSERT",
-            "MLEADER",
-            "MTEXT",
-            "SETVAR",
-            "TEXT",
-        };
-
-        /// <summary>Commands that finish immediately with no prompt, so the very next line starts a new command.</summary>
+        /// <summary>Commands that finish immediately with no prompt, so the next word or line starts a new command.</summary>
         private static readonly SortedSet<string> ZeroPromptCommands = new SortedSet<string>(StringComparer.Ordinal)
         {
             "REDRAW",
@@ -99,6 +75,8 @@ namespace OpenCAD2D.Mcp
             "REGEN",
             "REGENALL",
         };
+
+        private static readonly LispSymbol QuoteSymbol = new LispSymbol("QUOTE");
 
         private readonly McpSession _session;
         private readonly McpServerPrimitiveCollection<McpServerTool> _tools;
@@ -523,8 +501,10 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>
-        /// Any refused command a <c>run_command</c> text would start: checks every line, multi-command lines, command aliases, and
-        /// AutoLISP <c>(command ...)</c> / <c>(command-s ...)</c> / <c>(vl-cmdf ...)</c> / <c>(c:...)</c> calls; null when none is found.
+        /// Any refused command a <c>run_command</c> text would start: checks only the first word of each command started (the first
+        /// line, lines after an empty line, and words/lines after a zero-prompt command) and AutoLISP <c>(command ...)</c> /
+        /// <c>(command-s ...)</c> / <c>(vl-cmdf ...)</c> / <c>(c:...)</c> calls using <see cref="LispReader"/>; never checks
+        /// prompt answers, keywords or text lines. Null when none is found.
         /// </summary>
         private static string RefusedCommand(JsonNode text)
         {
@@ -534,19 +514,12 @@ namespace OpenCAD2D.Mcp
             }
 
             string raw = leaf.GetValue<string>();
-            string lisp = RefusedInLisp(raw);
-
-            if (lisp != null)
-            {
-                return lisp;
-            }
-
             string[] lines = raw.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             bool commandStart = true;
 
-            foreach (string line in lines)
+            for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
             {
-                string trimmed = line.Trim();
+                string trimmed = lines[lineIndex].Trim();
 
                 if (trimmed.Length == 0)
                 {
@@ -554,7 +527,25 @@ namespace OpenCAD2D.Mcp
                     continue;
                 }
 
-                if (trimmed[0] == '(' || trimmed[0] == ';')
+                if (trimmed[0] == ';')
+                {
+                    continue;
+                }
+
+                if (trimmed[0] == '(')
+                {
+                    string lispBlock = CollectLisp(lines, ref lineIndex);
+                    string lisp = RefusedInLisp(lispBlock);
+
+                    if (lisp != null)
+                    {
+                        return lisp;
+                    }
+
+                    continue;
+                }
+
+                if (!commandStart)
                 {
                     continue;
                 }
@@ -562,33 +553,58 @@ namespace OpenCAD2D.Mcp
                 string[] words = trimmed.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
                 string first = CanonicalCommand(words[0]);
 
-                if (first != null && RefusedCommands.Contains(first))
+                if (first != null)
                 {
-                    if (commandStart || (first != "U" && first != "CLOSE" && (first != "UNDO" || words.Length > 1)))
-                    {
-                        return first;
-                    }
+                    return first;
                 }
 
                 string head = words[0].TrimStart('\'', '_', '.').ToUpperInvariant();
 
-                if (!LineTextCommands.Contains(head))
+                if (ZeroPromptCommands.Contains(head))
                 {
-                    for (int i = 1; i < words.Length; i++)
+                    for (int w = 1; w < words.Length; w++)
                     {
-                        string next = CanonicalCommand(words[i]);
+                        string next = CanonicalCommand(words[w]);
 
-                        if (next != null && RefusedCommands.Contains(next) && next != "U" && next != "CLOSE")
+                        if (next != null)
                         {
                             return next;
                         }
+
+                        string nextHead = words[w].TrimStart('\'', '_', '.').ToUpperInvariant();
+
+                        if (!ZeroPromptCommands.Contains(nextHead))
+                        {
+                            commandStart = false;
+                            break;
+                        }
                     }
                 }
-
-                commandStart = ZeroPromptCommands.Contains(head);
+                else
+                {
+                    commandStart = false;
+                }
             }
 
             return null;
+        }
+
+        private static string CollectLisp(string[] lines, ref int index)
+        {
+            var block = new System.Text.StringBuilder(lines[index]);
+
+            while (LispInterpreter.OpenParens(block.ToString(), out bool inString) > 0 || inString)
+            {
+                if (index + 1 >= lines.Length)
+                {
+                    break;
+                }
+
+                index++;
+                block.Append('\n').Append(lines[index]);
+            }
+
+            return block.ToString();
         }
 
         private static string CanonicalCommand(string token)
@@ -609,63 +625,16 @@ namespace OpenCAD2D.Mcp
             return resolved != null && RefusedCommands.Contains(resolved) ? resolved : null;
         }
 
-        /// <summary>Checks AutoLISP calls to <c>command</c>, <c>command-s</c>, <c>vl-cmdf</c> and <c>c:</c> commands for refused commands.</summary>
-        private static string RefusedInLisp(string raw)
+        /// <summary>Parses AutoLISP text with the engine's <see cref="LispReader"/> and inspects calls to <c>command</c>, <c>command-s</c>, <c>vl-cmdf</c> and <c>c:</c> commands.</summary>
+        private static string RefusedInLisp(string source)
         {
-            int i = 0;
+            var reader = new LispReader(source, name => new LispSymbol(name), QuoteSymbol);
 
-            while (i < raw.Length)
+            try
             {
-                if (raw[i] == ';')
+                while (reader.TryRead(out object form))
                 {
-                    while (i < raw.Length && raw[i] != '\n')
-                    {
-                        i++;
-                    }
-
-                    continue;
-                }
-
-                if (raw[i] == '"')
-                {
-                    SkipLispString(raw, ref i);
-                    continue;
-                }
-
-                if (raw[i] != '(')
-                {
-                    i++;
-                    continue;
-                }
-
-                i++;
-                SkipSpace(raw, ref i);
-                string head = ReadLispSymbol(raw, ref i);
-
-                if (string.IsNullOrEmpty(head))
-                {
-                    continue;
-                }
-
-                if (head.StartsWith("C:", StringComparison.OrdinalIgnoreCase))
-                {
-                    string cmd = CanonicalCommand(head.Substring(2));
-
-                    if (cmd != null)
-                    {
-                        return cmd;
-                    }
-
-                    continue;
-                }
-
-                if (
-                    string.Equals(head, "command", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(head, "command-s", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(head, "vl-cmdf", StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    string found = RefusedInCommandCall(raw, ref i);
+                    string found = RefusedInForm(form);
 
                     if (found != null)
                     {
@@ -673,179 +642,123 @@ namespace OpenCAD2D.Mcp
                     }
                 }
             }
+            catch (LispException)
+            {
+                // Malformed LISP is left for run_command itself to report.
+            }
 
             return null;
         }
 
-        private static string RefusedInCommandCall(string raw, ref int i)
+        private static string RefusedInForm(object form)
         {
-            bool expectCommand = true;
-
-            while (i < raw.Length)
+            if (!(form is LispCons cell))
             {
-                SkipSpace(raw, ref i);
+                return null;
+            }
 
-                if (i >= raw.Length || raw[i] == ')')
+            if (cell.Car is LispSymbol head)
+            {
+                if (string.Equals(head.Name, "QUOTE", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (i < raw.Length)
-                    {
-                        i++;
-                    }
-
                     return null;
                 }
 
-                if (raw[i] == '"')
+                if (head.Name.StartsWith("C:", StringComparison.OrdinalIgnoreCase))
                 {
-                    string literal = ReadLispString(raw, ref i);
+                    string cmd = CanonicalCommand(head.Name.Substring(2));
 
-                    if (literal.Length == 0)
-                    {
-                        expectCommand = true;
-                        continue;
-                    }
-
-                    string cmd = CanonicalCommand(literal);
-
-                    if (cmd != null && (expectCommand || (cmd != "U" && cmd != "CLOSE")))
+                    if (cmd != null)
                     {
                         return cmd;
                     }
+                }
+                else if (
+                    string.Equals(head.Name, "COMMAND", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(head.Name, "COMMAND-S", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(head.Name, "VL-CMDF", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return RefusedInCommandCall(cell.Cdr);
+                }
+            }
 
-                    expectCommand = false;
+            for (object current = cell; current is LispCons node; current = node.Cdr)
+            {
+                string found = RefusedInForm(node.Car);
+
+                if (found != null)
+                {
+                    return found;
+                }
+
+                if (!(node.Cdr is LispCons) && node.Cdr != null)
+                {
+                    return RefusedInForm(node.Cdr);
+                }
+            }
+
+            return null;
+        }
+
+        private static string RefusedInCommandCall(object arguments)
+        {
+            bool atCommandStart = true;
+            bool afterBlank = false;
+
+            for (object rest = arguments; rest is LispCons arg; rest = arg.Cdr)
+            {
+                object item = arg.Car;
+
+                if (item is string literal)
+                {
+                    if (literal.Length == 0)
+                    {
+                        atCommandStart = false;
+                        afterBlank = true;
+                        continue;
+                    }
+
+                    if (atCommandStart || afterBlank)
+                    {
+                        string cmd = CanonicalCommand(literal);
+
+                        if (cmd != null)
+                        {
+                            return cmd;
+                        }
+
+                        string head = literal.TrimStart('\'', '_', '.').ToUpperInvariant();
+                        atCommandStart = ZeroPromptCommands.Contains(head);
+                        afterBlank = false;
+                    }
+
                     continue;
                 }
 
-                if (expectCommand)
+                if (item == null)
+                {
+                    atCommandStart = false;
+                    afterBlank = false;
+                    continue;
+                }
+
+                if (atCommandStart)
                 {
                     // A non-literal command name in (command ...) cannot be verified against the refused command list.
                     return "dynamic command";
                 }
 
-                SkipLispForm(raw, ref i);
+                afterBlank = false;
+                string nested = RefusedInForm(item);
+
+                if (nested != null)
+                {
+                    return nested;
+                }
             }
 
             return null;
-        }
-
-        private static void SkipSpace(string raw, ref int i)
-        {
-            while (i < raw.Length && char.IsWhiteSpace(raw[i]))
-            {
-                i++;
-            }
-        }
-
-        private static string ReadLispSymbol(string raw, ref int i)
-        {
-            int start = i;
-
-            while (i < raw.Length && !char.IsWhiteSpace(raw[i]) && raw[i] != '(' && raw[i] != ')' && raw[i] != '"')
-            {
-                i++;
-            }
-
-            return raw.Substring(start, i - start);
-        }
-
-        private static string ReadLispString(string raw, ref int i)
-        {
-            int start = ++i;
-            var chars = new System.Text.StringBuilder();
-
-            while (i < raw.Length)
-            {
-                char c = raw[i++];
-
-                if (c == '\\' && i < raw.Length)
-                {
-                    chars.Append(raw[i++]);
-                    continue;
-                }
-
-                if (c == '"')
-                {
-                    return chars.ToString();
-                }
-
-                chars.Append(c);
-            }
-
-            return chars.ToString();
-        }
-
-        private static void SkipLispString(string raw, ref int i)
-        {
-            i++;
-
-            while (i < raw.Length)
-            {
-                char c = raw[i++];
-
-                if (c == '\\' && i < raw.Length)
-                {
-                    i++;
-                }
-                else if (c == '"')
-                {
-                    return;
-                }
-            }
-        }
-
-        private static void SkipLispForm(string raw, ref int i)
-        {
-            if (i < raw.Length && raw[i] == '\'')
-            {
-                i++;
-            }
-
-            if (i >= raw.Length)
-            {
-                return;
-            }
-
-            if (raw[i] == '"')
-            {
-                SkipLispString(raw, ref i);
-                return;
-            }
-
-            if (raw[i] == '(')
-            {
-                int depth = 0;
-
-                while (i < raw.Length)
-                {
-                    if (raw[i] == '"')
-                    {
-                        SkipLispString(raw, ref i);
-                    }
-                    else if (raw[i] == '(')
-                    {
-                        depth++;
-                        i++;
-                    }
-                    else if (raw[i] == ')')
-                    {
-                        depth--;
-                        i++;
-
-                        if (depth == 0)
-                        {
-                            return;
-                        }
-                    }
-                    else
-                    {
-                        i++;
-                    }
-                }
-
-                return;
-            }
-
-            ReadLispSymbol(raw, ref i);
         }
 
         /// <summary>Finds the references of a value and checks that each names an earlier step.</summary>
