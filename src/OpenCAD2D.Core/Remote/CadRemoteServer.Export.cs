@@ -72,7 +72,12 @@ namespace OpenCAD2D
 
                 return new JsonObject().Set("text", text);
             }
-            catch (ArgumentException exception)
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is NotSupportedException
+                )
             {
                 throw new Refusal(exception.Message.Split('\n')[0].TrimEnd('\r'));
             }
