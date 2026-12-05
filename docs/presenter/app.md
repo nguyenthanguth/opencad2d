@@ -1041,12 +1041,15 @@ as `mainWindow` when the window closes, a close the user cancels at the
 question about unsaved drawings keeping nothing. Every automatic settings save — closing the window (`mainWindow`), the
 one-minute `SaveCommandUse` timer, `SettingsChanged` (variables, toggles, recent files, preferences), "Do not show again"
 choices (including Missing SHX), and clicking OK in Global Settings — now read-modify-writes only the keys that changed since
-this copy last loaded or saved under an exclusive file lock (`settings.json.lock`, deleted on close), merging `commandUses`
-counts additively so settings saved by another running copy of OpenCAD2D (or a hand edit made while the app runs) are
-preserved per key; when both copies change the same list (`recentFiles`, `recentCommands`, `autoCorrections`), the last
-writer's whole array wins. The lock runs on the UI thread for `SettingsChanged`, DYN/OSNAP toggles and dialog saves, waiting
-up to 3 seconds while another copy holds it before throwing (and throwing on access denied rather than writing without the
-lock), in which case callers log the error and drop that save. Where there is no file yet or where the file does not read
+this copy last loaded or saved under an exclusive file lock (`settings.json.lock`, deleted on close; in a folder where files
+may be changed but none created, it falls back after a short retry to a path-keyed named mutex
+`Local\OpenCAD2D.Settings.<SHA-256>` so saves still serialize and write over the file via `CadSettingsFile.Replacing`),
+merging `commandUses` counts additively so settings saved by another running copy of OpenCAD2D (or a hand edit made while
+the app runs) are preserved per key; when both copies change any list (for example `recentFiles`, `recentCommands`,
+`autoCorrections`), the last writer's whole array wins. The lock runs on the UI thread for `SettingsChanged`, DYN/OSNAP
+toggles and dialog saves, waiting up to 3 seconds while another copy holds it before throwing (and throwing on access denied
+to an existing `.lock` rather than writing without a lock), in which case callers log the error; that save is skipped, and
+the change goes out with the next save that succeeds. Where there is no file yet or where the file does not read
 (cut off, a hand edit left it broken), the settings in use are written. The rectangle is the one the window has when not maximised, so a window
 closed maximised comes back maximised and, restored, to its old size; it is in pixels of the whole screen (all monitors side by
 side, so a monitor left of the main one has negative values), with the system scale it stood at (1 at 96 dpi, 1.5 at 144: the app is system-DPI aware, so the one

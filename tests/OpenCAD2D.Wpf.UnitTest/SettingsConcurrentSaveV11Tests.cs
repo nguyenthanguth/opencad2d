@@ -1,8 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Security.AccessControl;
-using System.Security.Principal;
+using System.Threading;
 using GeometryHelper.Dxf;
 using Xunit;
 
@@ -269,61 +268,153 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void WithLock_ThrowsUnauthorizedAccess_WhenWriteIsDeniedOnLockFileOnly()
-        {
-            string path = Path.Combine(_folder.FullPath, "locked-only.json");
-            new GlobalSettings { PickboxPixels = 5 }.Save(path);
-
-            string lockPath = path + ".lock";
-            File.WriteAllBytes(lockPath, Array.Empty<byte>());
-            var lockInfo = new FileInfo(lockPath);
-            var deny = new FileSystemAccessRule(
-                WindowsIdentity.GetCurrent().User,
-                FileSystemRights.Write | FileSystemRights.Delete,
-                AccessControlType.Deny
-            );
-            FileSecurity security = lockInfo.GetAccessControl();
-            security.AddAccessRule(deny);
-            lockInfo.SetAccessControl(security);
-
-            try
-            {
-                GlobalSettings settings = GlobalSettings.Load(path);
-                settings.PickboxPixels = 14;
-
-                Assert.Throws<UnauthorizedAccessException>(() => settings.SaveChanged(path));
-
-                // Through ChangeSettings, the error is logged and SettingsSaveFailed is set without overwriting disk.
-                MainViewModel model = CopyAt(path);
-                model.ChangeSettings(s => s.PickboxPixels = 14, "deny lock write test");
-                Assert.True(model.SettingsSaveFailed);
-                Assert.Equal(5, GlobalSettings.Load(path).PickboxPixels);
-            }
-            finally
-            {
-                security.RemoveAccessRule(deny);
-                lockInfo.SetAccessControl(security);
-                File.Delete(lockPath);
-            }
-        }
-
-        [Fact]
-        public void WithLock_ThrowsUnauthorizedAccess_WhenLockFileCannotBeCreatedInReadOnlyFolder()
+        public void WithLock_FallsBackToNamedMutexAndSaves_WhenFolderDeniesFileCreation()
         {
             string sub = Path.Combine(_folder.FullPath, "readonly-lock");
             Directory.CreateDirectory(sub);
             string path = Path.Combine(sub, "settings.json");
-            new GlobalSettings { PickboxPixels = 5 }.Save(path);
+            new GlobalSettings { PickboxPixels = 5, GripSize = 5 }.Save(path);
 
             GlobalSettings settings = GlobalSettings.Load(path);
             settings.PickboxPixels = 14;
 
             using (new SecurityKit.ReadOnlyFolder(sub))
             {
-                Assert.Throws<UnauthorizedAccessException>(() => settings.SaveChanged(path));
+                settings.SaveChanged(path);
+                Assert.False(File.Exists(path + ".lock"));
+                Assert.Equal(14, GlobalSettings.Load(path).PickboxPixels);
+                Assert.Equal(5, GlobalSettings.Load(path).GripSize);
+
+                settings.GripSize = 9;
+                settings.Save(path);
+                Assert.False(File.Exists(path + ".lock"));
             }
 
-            Assert.Equal(5, GlobalSettings.Load(path).PickboxPixels);
+            GlobalSettings onDisk = GlobalSettings.Load(path);
+            Assert.Equal(14, onDisk.PickboxPixels);
+            Assert.Equal(9, onDisk.GripSize);
+            Assert.Equal(new[] { "settings.json" }, Directory.GetFiles(sub).Select(Path.GetFileName).ToArray());
+        }
+
+        [Fact]
+        public void WithLock_NamedMutexFallback_SerializesConcurrentSavesAndHandlesAbandonedMutex()
+        {
+            string sub = Path.Combine(_folder.FullPath, "readonly-mutex");
+            Directory.CreateDirectory(sub);
+            string path = Path.Combine(sub, "settings.json");
+            new GlobalSettings
+            {
+                PickboxPixels = 5,
+                GripSize = 5,
+                AperturePixels = 10,
+            }.Save(path);
+
+            string mutexName = CadSettingsFile.FallbackMutexName(path);
+            Assert.StartsWith("Local\\OpenCAD2D.Settings.", mutexName, StringComparison.Ordinal);
+            Assert.Equal("Local\\OpenCAD2D.Settings.".Length + 64, mutexName.Length);
+
+            using (new SecurityKit.ReadOnlyFolder(sub))
+            {
+                // Two concurrent copies serialize through the named mutex without losing each other's keys.
+                GlobalSettings a = GlobalSettings.Load(path);
+                GlobalSettings b = GlobalSettings.Load(path);
+                Exception errorA = null;
+                Exception errorB = null;
+
+                var threadA = new Thread(() =>
+                {
+                    try
+                    {
+                        for (int i = 6; i <= 15; i++)
+                        {
+                            a.PickboxPixels = i;
+                            a.SaveChanged(path);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errorA = ex;
+                    }
+                });
+                var threadB = new Thread(() =>
+                {
+                    try
+                    {
+                        for (int i = 6; i <= 15; i++)
+                        {
+                            b.GripSize = i;
+                            b.SaveChanged(path);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errorB = ex;
+                    }
+                });
+
+                threadA.Start();
+                threadB.Start();
+                threadA.Join();
+                threadB.Join();
+
+                Assert.Null(errorA);
+                Assert.Null(errorB);
+
+                GlobalSettings afterConcurrent = GlobalSettings.Load(path);
+                Assert.Equal(15, afterConcurrent.PickboxPixels);
+                Assert.Equal(15, afterConcurrent.GripSize);
+                Assert.Equal(10, afterConcurrent.AperturePixels);
+
+                // Holding the named mutex blocks a save until released (proving the fallback is locked, not unlocked).
+                using (var held = new ManualResetEventSlim(false))
+                {
+                    bool released = false;
+                    var holder = new Thread(() =>
+                    {
+                        using (var m = new Mutex(false, mutexName))
+                        {
+                            Assert.True(m.WaitOne(3000));
+                            held.Set();
+                            Thread.Sleep(250);
+                            Volatile.Write(ref released, true);
+                            m.ReleaseMutex();
+                        }
+                    });
+                    holder.Start();
+                    Assert.True(held.Wait(3000));
+
+                    GlobalSettings waiting = GlobalSettings.Load(path);
+                    waiting.AperturePixels = 18;
+                    waiting.SaveChanged(path);
+                    Assert.True(Volatile.Read(ref released));
+                    holder.Join();
+                }
+
+                Assert.Equal(18, GlobalSettings.Load(path).AperturePixels);
+
+                // An abandoned mutex from a crashed copy is treated as acquired rather than failing the save.
+                using (var keepAlive = new Mutex(false, mutexName))
+                {
+                    var abandoner = new Thread(() =>
+                    {
+                        using (var m = new Mutex(false, mutexName))
+                        {
+                            Assert.True(m.WaitOne(3000));
+                            // Intentionally exit without ReleaseMutex to abandon the mutex.
+                        }
+                    });
+                    abandoner.Start();
+                    abandoner.Join();
+
+                    GlobalSettings afterAbandon = GlobalSettings.Load(path);
+                    afterAbandon.AperturePixels = 20;
+                    afterAbandon.SaveChanged(path);
+                    GC.KeepAlive(keepAlive);
+                }
+
+                Assert.Equal(20, GlobalSettings.Load(path).AperturePixels);
+                Assert.False(File.Exists(path + ".lock"));
+            }
         }
     }
 }
