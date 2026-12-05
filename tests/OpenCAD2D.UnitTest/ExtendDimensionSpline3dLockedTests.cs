@@ -597,7 +597,9 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(25, 23, 0), afterMoveA.DimLinePoint, 1E-4);
             Assert.Equal(25.0, afterMoveA.Measurement, 4);
 
-            // Extending the remaining tied origin (13) releases DimAssoc completely and writes the message.
+            // Extending the remaining tied origin (13) releases DimAssoc completely and writes
+            // "Dimension disassociated." (AutoCAD 2021 accoreconsole: 2-of-2 -> 1-of-2 writes
+            // "Dimension extension disassociated."; 1-of-2 -> 0-of-2 writes "Dimension disassociated.").
             CadCommandSession extALast = Start(
                 docA,
                 "EXTEND",
@@ -608,7 +610,7 @@ namespace OpenCAD2D.UnitTest
                 P(0, 12),
                 Enter
             );
-            Assert.Contains("Dimension extension disassociated.", extALast.History);
+            Assert.Contains("Dimension disassociated.", extALast.History);
             Assert.Null(Entity<DxfRotatedDimension>(docA, dimAHandle).DimAssoc);
 
             // Case B: extend XLine1 (PointIndex 0), keeping XLine2 (PointIndex 1) tied.
