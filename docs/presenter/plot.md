@@ -76,7 +76,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
-| Display | what the view shows, the extents where no view is given; PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH, -PUBLISH, `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`) and `CadOutputJobs.PublishPdf` all share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents |
+| Display | what the view shows, the extents where no view is given; PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH and -PUBLISH share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents; `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`) and `CadOutputJobs.PublishPdf` reuse the same lookup with no session, so they always use paper-space viewport 1's saved view (or extents) and never the live view, even through `CadLiveOutput` on a drawing open in the app |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
 
 [`CadPlotScale.ListFor`](xref:OpenCAD2D.CadPlotScale) gives the Scale list: 1:1, 1:2, 1:5, 1:10, 1:20,
@@ -502,9 +502,10 @@ Detailed plot configuration? [Yes/No] <No>:
 ```
 
 On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. Both plot-area
-defaults are remembered in the session independently of the layout's saved `PlotType` (as AutoCAD keeps
-`EXPORTMODELSPACE` for Model and `EXPORTPAPERSPACE` for layouts, updating as soon as the area is answered without
-modifying the layout's DXF plot settings; pressing Enter on `<Window>` re-asks both corners). For Current layout,
+defaults are kept in the drawing's `AcDbVariableDictionary` as `DICTIONARYVAR` entries independently of the layout's
+saved `PlotType` and `PlotWindowArea` (as AutoCAD keeps `EXPORTMODELSPACE` for Model and `EXPORTPAPERSPACE` for
+layouts, surviving save and reopen in DXF and DWG, recorded in the `-EXPORT` undo step and marking the drawing modified
+when changed; pressing Enter on `<Window>` re-asks both corners). For Current layout,
 answering No to detailed configuration keeps the layout's saved page setup plot area (so a layout saved with a valid Window
 exports that window rather than the whole layout, and one saved with an empty or sub-`1e-6` Window prints
 `Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes overrides the area to Layout. All layouts

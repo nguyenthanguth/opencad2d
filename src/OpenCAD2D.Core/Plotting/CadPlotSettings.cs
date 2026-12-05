@@ -285,18 +285,26 @@ namespace OpenCAD2D
         public DisplayBox Window { get; set; } = DisplayBox.Empty;
 
         /// <summary>
-        /// Whether <paramref name="window"/> is a non-empty, finite rectangle whose width and height meet AutoCAD 2021's
-        /// <see cref="MinWindowSize"/> limit (allowing for IEEE-754 subtraction rounding at non-origin coordinates).
+        /// Whether <paramref name="window"/> is a non-empty, finite rectangle with positive width and height meeting
+        /// AutoCAD 2021's <see cref="MinWindowSize"/> limit (with a capped IEEE-754 subtraction margin so coordinates near
+        /// 20 tolerate <c>20.000001 - 20.0</c> without letting zero or sub-1e-6 windows pass at large UTM coordinates).
         /// </summary>
         internal static bool IsValidWindow(DisplayBox window)
         {
-            if (window.IsEmpty || double.IsInfinity(window.Width) || double.IsInfinity(window.Height))
+            if (
+                window.IsEmpty
+                || double.IsInfinity(window.Width)
+                || double.IsInfinity(window.Height)
+                || window.Width <= 0.0
+                || window.Height <= 0.0
+            )
             {
                 return false;
             }
 
-            double xMargin = 1e-15 * Math.Max(Math.Abs(window.MinX), Math.Abs(window.MaxX));
-            double yMargin = 1e-15 * Math.Max(Math.Abs(window.MinY), Math.Abs(window.MaxY));
+            const double maxMargin = 1e-13;
+            double xMargin = Math.Min(1e-15 * Math.Max(Math.Abs(window.MinX), Math.Abs(window.MaxX)), maxMargin);
+            double yMargin = Math.Min(1e-15 * Math.Max(Math.Abs(window.MinY), Math.Abs(window.MaxY)), maxMargin);
             return window.Width >= MinWindowSize - xMargin && window.Height >= MinWindowSize - yMargin;
         }
 

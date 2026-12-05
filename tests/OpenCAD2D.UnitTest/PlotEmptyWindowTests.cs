@@ -42,6 +42,14 @@ namespace OpenCAD2D.UnitTest
                 new DisplayBox(0, 0, 0.000000999999, 40),
                 new DisplayBox(20, 20, 20.000000999999, 60),
                 new DisplayBox(20, 20, 60, 20.0000001),
+                // Large UTM coordinates (measured in AutoCAD 2021 -PLOT): zero width/height and
+                // 1200000000.000001 - 1200000000 (~9.54e-7 in double) are refused as Invalid Window.
+                new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.0),
+                new DisplayBox(1_200_000_000.0, 0, 1_200_000_000.0, 100),
+                new DisplayBox(0, -1_200_000_000.0, 100, -1_200_000_000.0),
+                new DisplayBox(0, 10_000_000_000.0, 100, 10_000_000_000.0),
+                new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.000001),
+                new DisplayBox(1_200_000_000.0, 0, 1_200_000_000.000001, 100),
             };
             DisplayBox[] valid =
             {
@@ -49,6 +57,12 @@ namespace OpenCAD2D.UnitTest
                 new DisplayBox(20, 20, 20.000001, 60),
                 new DisplayBox(20, 20, 60, 20.000001),
                 new DisplayBox(20, 20, 20.0005, 60),
+                // Measured in AutoCAD 2021 -PLOT at y = 1.2e9, x = 1.2e9, and y = 1e10:
+                // 1.192e-6 (1200000000.0000012 - 1.2e9) and 0.0005 all plot.
+                new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.0000012),
+                new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.0005),
+                new DisplayBox(1_200_000_000.0, 0, 1_200_000_000.0005, 100),
+                new DisplayBox(0, 10_000_000_000.0, 100, 10_000_000_000.0005),
             };
 
             foreach (CadSpace space in new[] { model, layout })
