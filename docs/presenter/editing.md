@@ -5201,6 +5201,8 @@ canvas): a light popup, rows of 22 pixels, the row under the cursor highlighted,
 | extension line origin of a linear dimension | Stretch, Continue Dimension, Baseline Dimension |
 | arrowhead (end of the dimension line) of a linear dimension | Stretch, Continue Dimension, Baseline Dimension, Flip Arrow |
 | words of a dimension | Stretch, Move Text Only, Move with Leader, Move with Dim Line, Above Dim Line, Center Vertically, Reset Text Position |
+| landing grip of a multileader | Stretch, Lengthen Landing, Add Leader, Remove Leader |
+| arrowhead (leader end) of a multileader | Stretch, Add Leader, Remove Leader |
 
 The words, the command line texts and the prompts are those of AutoCAD 2021's grip table, read from the string tables of
 `acdb24res.dll` and `acadres.dll` (the console cannot show a menu: its `MultiModesGripPE` is not loaded, so the table was read
@@ -5293,6 +5295,7 @@ undo step named GRIP, and Esc at its prompt changes nothing:
   along a linear dimension back onto its line; and Reset Text Position (`** RESET TEXT POSITION **`, `Pick to reset text to
   default location:`), which puts them where the style does. AutoCAD's menu is not in the console, so what each item writes
   into the dimension is the presenter's reading of the words, not checked in the GUI.
+- A multileader's landing grips (dogleg start and end) offer Stretch, Lengthen Landing (`** LENGTHEN LEADER LANDING **`, `Specify leader landing endpoint:`), Add Leader (`** ADD LEADER **`, `Specify leader arrowhead location:`) and Remove Leader (`** REMOVE LEADER **`, `Pick to remove leader:`); its leader arrowhead grips offer Stretch, Add Leader and Remove Leader. Lengthen Landing projects the picked point along the dogleg direction (keeping the words in place from the landing start and keeping the landing start in place from the landing end) and is grey when the multileader has no dogleg or uses splined leaders; Add Leader adds leader lines until Enter or Esc and Remove Leader removes a picked leader line (reusing `MLEADEREDIT`'s helpers, grey when only one leader line remains). All support Ctrl cycling and commit as one undo step named GRIP.
 - A 2D POLYLINE fitted with a curve or a spline has a grip on each vertex of its frame alone, as AutoCAD 2021's `GetGripPoints`
   gives them (four for the frame (0, 0), (100, 0), (100, 60), (0, 60), whatever the curve has added), and no menu. Dragging
   one straightens the polyline, moves the vertex and fits it again as AutoCAD does (a curve as before, a spline by SPLINETYPE
@@ -5326,13 +5329,13 @@ The static members are `CadGrips.AddVertex`, `RemoveVertex`, `ConvertToArc`, `Co
 [`CadProperties.Describe(document, space, handles)`](xref:OpenCAD2D.CadProperties) gives what the Properties panel shows for a selection, a
 [`CadSelectionInfo`](xref:OpenCAD2D.CadSelectionInfo) with the text of the selection box ("Circle (1)") and
 [`CadPropertyGroup`](xref:OpenCAD2D.CadPropertyGroup)s of [`CadPropertyRow`](xref:OpenCAD2D.CadPropertyRow)s.
-For the circle: General (Color ByLayer, Layer Steel, Linetype ByLayer, Linetype scale 1.0000, Lineweight ByLayer) and Geometry
+For the circle: General (Color ByLayer, Layer Steel, Linetype ByLayer, Linetype scale 1.0000, Plot style ByColor, Lineweight ByLayer, Transparency ByLayer, Hyperlink, Thickness 0.0000) and Geometry
 (Center X 50.0000, Center Y 30.0000, Radius 10.0000, Diameter 20.0000, Circumference 62.8319, Area 314.1593, read only). Entities that differ in a row
-show `*Varies*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
+show `*VARIES*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
 lineweight and transparency, the plot style and the view.
 
 **The selection box.** With objects of several kinds selected the box reads `All (7)` and shows only the General rows, the
-values that differ as `*Varies*`. It is a list, as AutoCAD 2021's is: `All (7)` first, then one row for each kind with its
+values that differ as `*VARIES*`. It is a list, as AutoCAD 2021's is: `All (7)` first, then one row for each kind with its
 count, in the order of the kinds' names, so that five MTEXTs and two OLE frames give `All (7)`, `MText (5)` and `OLE Object (2)`
 ([`CadProperties.Kinds(document, handles)`](xref:OpenCAD2D.CadProperties) gives the rows, each a
 [`CadSelectionKind`](xref:OpenCAD2D.CadSelectionKind) with the handles of its objects). Choosing `MText (5)`
@@ -5354,8 +5357,8 @@ CadPropertyEditor.Set(document, new[] { handle }, "Radius", "12.5");     // Done
 ```
 
 The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or `255,128,0`), Layer, Linetype,
-Linetype scale, Lineweight and Transparency (ByLayer, ByBlock, or 0 to 90 per cent) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
-circle; the centre, radius and start and end angles of an arc; the contents, style, height, rotation, width factor, obliquing
+Linetype scale, Plot style (in named-plot-style drawings; read-only `ByColor` in color-dependent drawings), Lineweight, Transparency (ByLayer, ByBlock, or 0 to 90 per cent), Hyperlink, and Thickness (for lines, circles, arcs, texts, points, 2D solids and 2D/light polylines) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
+circle; the centre, radius and start and end angles of an arc; the contents, style, justify (AutoCAD 2021's 15 justifications, moving the alignment point so the text stays in place), height, rotation, width factor, obliquing
 (degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, a circle its Area and an arc its Total angle and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
@@ -5371,7 +5374,7 @@ and a viewport, Position X, Y and Z of a point, a text, an MTEXT, a block refere
 polyline or a 2D polyline, Vertex X, Y and Z of a 3D polyline, a 2D solid or a 3D face. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
 line of history for the point picked; Esc leaves the point. The pick sets X and Y together as one undo step, the Z each object
 has kept: a circle about (50, 30, 0) picked at (120.5, 80.25) has its centre there, and one undo puts it back. With several
-objects selected, whatever their *Varies* rows say, all of them are set to the point picked. The button is grey while a command
+objects selected, whatever their `*VARIES*` rows say, all of them are set to the point picked. The button is grey while a command
 runs, and an object on a locked layer is refused on the command line as a typed value is. Radius, Scale X, Origin X of a hatch,
 Text position X of a dimension and the read-only rows have no button.
 [`CadPropertyEditor.SetPoint`](xref:OpenCAD2D.CadPropertyEditor) does the setting for the window.
@@ -5394,8 +5397,8 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | Dimension | Dim style; the Lines & Arrows, Text, Fit and Primary Units rows of the Dimension Style dialog's variables; Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Measurement |
 | MTEXT | Contents, Style, Justify, Direction, Text height, Rotation, Line space factor, distance and style, Defined width, Columns, Position | |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy) |
-| Viewport | Center, Height, Width, On, Display locked, Standard scale, Custom scale | Clipped, Visual style |
-| Multileader | Multileader style, Leader type, Arrowhead, Horizontal landing, Landing distance, Contents, Text style, Text height | |
+| Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
+| Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom attachment; Block: Source block, Attachment, Block color, Block scale, Block rotation | Leader linetype |
 | Point | Position X, Y and Z | |
 | Spline | | Control points, Fit points, Degree, Length, Method (Fit or Control vertices), Closed |
 | Xline, Ray | Basepoint, Second point and Direction vector, each X, Y and Z | |
