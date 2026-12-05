@@ -83,6 +83,7 @@
                     IsEnabled="False"
                     Margin="0,10,0,0"
                     ToolTip="The presenter keeps no reconciled layers"
+                    ToolTipService.ShowOnDisabled="True"
                 >
                     <StackPanel>
                         <RadioButton
