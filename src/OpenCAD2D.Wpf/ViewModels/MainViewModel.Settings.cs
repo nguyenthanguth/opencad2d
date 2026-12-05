@@ -937,6 +937,7 @@ namespace OpenCAD2D.Wpf
         /// Ctrl+Shift+H, which hides Properties, the Drawings list and the command line and, pressed again, shows them as they
         /// were (HIDEPALETTES, SHOWPALETTES), Ctrl+R, which works through the next viewport of the layout shown while one is worked through, and F5 and Ctrl+E,
         /// which turn to the next isometric plane (SNAPISOPAIR), a command running going on, F1, which opens the guide at the page of the command running (HELP) and does not end it, and Ctrl+0, which hides the ribbon, Properties and the Drawings list and, pressed again, shows them as they were (CLEANSCREENON, CLEANSCREENOFF).
+        /// U, REDO, QSAVE and ERASE get the window's own handling only on Ctrl+Z, Ctrl+Y, Ctrl+S and Delete; given to any other key they run as typed on the command line (QSAVE then asks there, and REDO ends a running command even with nothing to redo).
         /// </summary>
         /// <param name="gesture">The key, as the shortcuts write it: Ctrl+1, F3, Ctrl+Shift+P.</param>
         /// <returns>Whether the key was given something, and it ran.</returns>
