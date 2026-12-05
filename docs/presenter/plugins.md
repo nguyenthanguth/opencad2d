@@ -358,7 +358,7 @@ it with no .NET SDK, as `dotnet restore` does, and compiles and runs the plugin 
   does not count: a package is in the cache once its `.sha512` file is written, after everything else.
   A connection to the source is given up after 5 s, so the line comes after about 5 s even where a firewall drops the
   packets and nothing answers (5 s in two runs, to an address no router carries; Windows alone waits 42.8 s over its two tries),
-  and a server that sends nothing for 30 s is given up (`The request timed out.`).
+  and a request whose server sends nothing for 30 s is given up; NuGet tries such a request again, so the line (`The request timed out.`) can come after about 90 s.
 - **Where.** The packages are extracted into `%LocalAppData%\OpenCAD2D\NuGet\packages` in the layout of NuGet's global-packages
   folder (`<id>\<version>\`), shared by every plugin, and their signatures are checked as `dotnet restore` checks them. The
   source is nuget.org only: no `nuget.config` is read. The list a plugin resolved to (ids, versions, the SHA-512 of each
