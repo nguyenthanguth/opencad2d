@@ -79,7 +79,11 @@ namespace OpenCAD2D
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
             {
-                Font(c, settings, c.Input.Text.Trim());
+                if (!Font(c, settings, c.Input.Text.Trim()))
+                {
+                    c.Write("Font not available.");
+                    yield break;
+                }
             }
 
             // Annotative asks whether the style is, and whether its text matches the orientation of the layout (not kept: the library
@@ -214,38 +218,55 @@ namespace OpenCAD2D
         /// family where one of that exact name is installed (Arial) or the file is named .ttf, .ttc or .otf; else an SHX file by
         /// the name typed (nosuchfont.shx), which the presenter draws in its substitute.
         /// </summary>
-        private static void Font(CadCommandContext c, CadTextStyleSettings settings, string typed)
+        private static bool Font(CadCommandContext c, CadTextStyleSettings settings, string typed)
         {
-            string extension = Path.GetExtension(typed).ToLowerInvariant();
-            bool shx =
-                extension == ".shx"
-                || (
-                    extension.Length == 0
-                    && (
-                        CadFonts.IsBuiltIn(typed)
-                        || Array.Exists(AutoCadShxFonts, n =>
-                            string.Equals(n, typed, StringComparison.OrdinalIgnoreCase)
-                        )
-                        || c.Document.Fonts.Locate(typed + ".shx", c.Document.FontFolder) != null
-                        || !CadTrueTypeFonts.Families.Any(f =>
-                            string.Equals(f, typed, StringComparison.OrdinalIgnoreCase)
-                        )
-                    )
-                );
-
-            if (shx)
+            if (CadTrueTypeFonts.HasInvalidPathChars(typed))
             {
-                settings.FileName = extension.Length == 0 ? typed + ".shx" : typed;
-                settings.Font = default;
-                return;
+                return false;
             }
 
-            bool file = extension == ".ttf" || extension == ".ttc" || extension == ".otf";
-            string family = file ? CadTrueTypeFonts.FamilyOf(typed) ?? Path.GetFileNameWithoutExtension(typed) : typed;
-            settings.FileName = file ? typed : CadTrueTypeFonts.FileOf(typed);
+            string extension = CadTrueTypeFonts.SafeExtension(typed);
+
+            if (extension == ".shx")
+            {
+                settings.FileName = typed;
+                settings.Font = default;
+                return true;
+            }
+
+            if (CadTrueTypeFonts.IsTrueTypeExtension(extension))
+            {
+                string family = CadTrueTypeFonts.FamilyOf(typed)
+                    ?? CadTrueTypeFonts.SafeFileNameWithoutExtension(typed);
+                settings.FileName = typed;
+                settings.BigFontFileName = string.Empty;
+                settings.Font = new DxfFontDescriptor(family, false, false, 0, 34);
+                settings.Vertical = false;
+                return true;
+            }
+
+            bool knownShx =
+                CadFonts.IsBuiltIn(typed)
+                || Array.Exists(AutoCadShxFonts, n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase))
+                || c.Document.Fonts.Locate(typed + ".shx", c.Document.FontFolder) != null;
+            string installed = knownShx
+                ? null
+                : CadTrueTypeFonts.Families.FirstOrDefault(f =>
+                    string.Equals(f, typed, StringComparison.OrdinalIgnoreCase)
+                );
+
+            if (installed == null)
+            {
+                settings.FileName = typed + ".shx";
+                settings.Font = default;
+                return true;
+            }
+
+            settings.FileName = CadTrueTypeFonts.FileOf(installed);
             settings.BigFontFileName = string.Empty;
-            settings.Font = new DxfFontDescriptor(family, false, false, 0, 34);
+            settings.Font = new DxfFontDescriptor(typed, false, false, 0, 34);
             settings.Vertical = false;
+            return true;
         }
 
         /// <summary>STYLE ?: each style as AutoCAD lists it, its font files, height, width factor, obliquing angle and generation.</summary>

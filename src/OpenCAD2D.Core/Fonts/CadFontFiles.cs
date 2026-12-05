@@ -99,8 +99,17 @@ namespace OpenCAD2D
             {
                 if (!Read.TryGetValue(key, out FaceNames[] faces))
                 {
-                    faces = ReadNames(file);
-                    Read[key] = faces;
+                    faces = ReadNames(file, out bool readFailed);
+
+                    if (!readFailed)
+                    {
+                        if (Read.Count >= 4096)
+                        {
+                            Read.Clear();
+                        }
+
+                        Read[key] = faces;
+                    }
                 }
 
                 return faces;
@@ -108,8 +117,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>The names of each face of a file; none where it is no font or cannot be read.</summary>
-        private static FaceNames[] ReadNames(FileInfo file)
+        private static FaceNames[] ReadNames(FileInfo file, out bool readFailed)
         {
+            readFailed = false;
+
             try
             {
                 using (FileStream stream = file.OpenRead())
@@ -151,6 +162,7 @@ namespace OpenCAD2D
                 when (e is IOException || e is UnauthorizedAccessException || e is System.Security.SecurityException)
             {
                 GeometryHelperLog.Debug("CadFontFiles: " + file.FullName + " was not read (" + e.Message + ").");
+                readFailed = true;
                 return new FaceNames[0];
             }
         }

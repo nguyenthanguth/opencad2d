@@ -17,6 +17,8 @@ namespace OpenCAD2D
     /// </summary>
     public static class CadTrueTypeFonts
     {
+        private static readonly char[] InvalidPathChars = Path.GetInvalidPathChars();
+
         private static readonly Lazy<FontCatalog> Catalog = new Lazy<FontCatalog>(ScanCatalog);
 
         private static Func<string, bool, bool, string, double> _measureWidth;
@@ -82,32 +84,67 @@ namespace OpenCAD2D
                 : Array.Empty<string>();
         }
 
-        /// <summary>Gets the family of a font file a style names (arial.ttf gives Arial); null where none found has that file.</summary>
+        /// <summary>Gets the family of a font file a style names (arial.ttf or arialbd.ttf gives Arial); null where none found has that file.</summary>
         /// <param name="fileName">The file, with or without its folder.</param>
         /// <returns>The family, or null.</returns>
-        public static string FamilyOf(string fileName)
-        {
-            string file = Path.GetFileName(fileName ?? string.Empty);
-            return Catalog
-                .Value.Files.Where(p => string.Equals(p.Value, file, StringComparison.OrdinalIgnoreCase))
-                .Select(p => p.Key)
-                .FirstOrDefault();
-        }
+        public static string FamilyOf(string fileName) => FamilyIn(Catalog.Value, fileName);
+
+        /// <summary>Gets whether a path string contains characters forbidden by <see cref="Path"/> on .NET Framework.</summary>
+        internal static bool HasInvalidPathChars(string path) =>
+            !string.IsNullOrEmpty(path) && path.IndexOfAny(InvalidPathChars) >= 0;
+
+        /// <summary>Gets the lower-case file extension of a path, or empty where the path is null, empty or has invalid path characters.</summary>
+        internal static string SafeExtension(string path) =>
+            string.IsNullOrEmpty(path) || HasInvalidPathChars(path)
+                ? string.Empty
+                : Path.GetExtension(path).ToLowerInvariant();
+
+        /// <summary>Gets the file name of a path, or null where the path is null, empty or has invalid path characters.</summary>
+        internal static string SafeFileName(string path) =>
+            string.IsNullOrEmpty(path) || HasInvalidPathChars(path) ? null : Path.GetFileName(path);
+
+        /// <summary>Gets the file name without extension of a path, or empty where the path is null, empty or has invalid path characters.</summary>
+        internal static string SafeFileNameWithoutExtension(string path) =>
+            string.IsNullOrEmpty(path) || HasInvalidPathChars(path)
+                ? string.Empty
+                : Path.GetFileNameWithoutExtension(path);
+
+        /// <summary>Gets whether a lower-case extension names a TrueType or OpenType font file (.ttf, .ttc or .otf).</summary>
+        internal static bool IsTrueTypeExtension(string extension) =>
+            extension == ".ttf" || extension == ".ttc" || extension == ".otf";
+
+        /// <summary>Gets whether a path or file name has a TrueType or OpenType font extension (.ttf, .ttc or .otf).</summary>
+        internal static bool IsTrueTypePath(string path) => IsTrueTypeExtension(SafeExtension(path));
 
         /// <summary>
         /// Gets the path of the font file a face is read from, for measuring its letters: a file by its path, or in the Fonts
         /// folders by its name; a family by the file of its bold, italic or regular face as asked, the regular one where it has
         /// no such face; Arial for no name. Null where no file is found.
         /// </summary>
-        internal static string PathOf(string name, bool bold, bool italic)
-        {
-            FontCatalog catalog = Catalog.Value;
-            string family = string.IsNullOrWhiteSpace(name) ? "Arial" : name.Trim();
-            string extension = Path.GetExtension(family).ToLowerInvariant();
+        internal static string PathOf(string name, bool bold, bool italic) => PathIn(Catalog.Value, name, bold, italic);
 
-            if (extension == ".ttf" || extension == ".ttc" || extension == ".otf")
+        private static string FamilyIn(FontCatalog catalog, string fileName)
+        {
+            string file = SafeFileName(fileName);
+            return !string.IsNullOrEmpty(file) && catalog.FamiliesByFile.TryGetValue(file, out string family)
+                ? family
+                : null;
+        }
+
+        private static string PathIn(FontCatalog catalog, string name, bool bold, bool italic)
+        {
+            string family = string.IsNullOrWhiteSpace(name) ? "Arial" : name.Trim();
+
+            if (HasInvalidPathChars(family))
             {
-                string styled = bold || italic ? FamilyOf(family) : null;
+                return null;
+            }
+
+            string extension = SafeExtension(family);
+
+            if (IsTrueTypeExtension(extension))
+            {
+                string styled = bold || italic ? FamilyIn(catalog, family) : null;
 
                 if (
                     styled != null
@@ -122,7 +159,10 @@ namespace OpenCAD2D
                     return family;
                 }
 
-                return catalog.Paths.TryGetValue("/" + Path.GetFileName(family), out string byFile) ? byFile : null;
+                string file = SafeFileName(family);
+                return !string.IsNullOrEmpty(file) && catalog.Paths.TryGetValue("/" + file, out string byFile)
+                    ? byFile
+                    : null;
             }
 
             if (
@@ -145,23 +185,31 @@ namespace OpenCAD2D
         /// <summary>The other names of each family from a fresh scan of the font folders, uncached (for tests).</summary>
         internal static Dictionary<string, string[]> ScanOthers() => ScanCatalog().Others;
 
-        private static FontCatalog ScanCatalog()
+        /// <summary>Scans the given folders into an isolated catalog (for tests).</summary>
+        internal static FontCatalog ScanFolders(IEnumerable<string> folders) => ScanCatalog(folders);
+
+        private static FontCatalog ScanCatalog() =>
+            ScanCatalog(
+                new[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
+                    Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "Microsoft",
+                        "Windows",
+                        "Fonts"
+                    ),
+                }
+            );
+
+        private static FontCatalog ScanCatalog(IEnumerable<string> folders)
         {
             // For each family the file of its regular face, else of the shortest name, ties by the name's letters.
             var best = new SortedDictionary<string, KeyValuePair<int, string>>(StringComparer.OrdinalIgnoreCase);
             var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var familiesByFile = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var others = new Dictionary<string, List<KeyValuePair<int, string>>>(StringComparer.OrdinalIgnoreCase);
-            var folders = new[]
-            {
-                Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
-                Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Microsoft",
-                    "Windows",
-                    "Fonts"
-                ),
-            };
 
             foreach (string folder in folders.Where(f => !string.IsNullOrEmpty(f) && Directory.Exists(f)))
             {
@@ -180,66 +228,85 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                Array.Sort(found, StringComparer.OrdinalIgnoreCase);
+                Array.Sort(found, (a, b) =>
+                {
+                    int cmp = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                    return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a, b);
+                });
 
                 foreach (string path in found)
                 {
-                    string extension = Path.GetExtension(path).ToLowerInvariant();
-
-                    if (
-                        (extension != ".ttf" && extension != ".ttc" && extension != ".otf")
-                        || !TryNames(path, out string family, out string face, out var named)
-                    )
+                    if (!IsTrueTypePath(path))
                     {
                         continue;
                     }
 
-                    if (!others.TryGetValue(family, out List<KeyValuePair<int, string>> listed))
+                    List<FaceInfo> faces = ReadFaces(path);
+
+                    if (faces.Count == 0)
                     {
-                        others[family] = listed = new List<KeyValuePair<int, string>>();
+                        continue;
                     }
 
-                    listed.AddRange(named);
                     string file = Path.GetFileName(path);
-                    string styleName = face ?? string.Empty;
-                    bool bold = styleName.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0;
-                    bool italic =
-                        styleName.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0
-                        || styleName.IndexOf("Oblique", StringComparison.OrdinalIgnoreCase) >= 0;
-                    string styled = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
-                    bool plain =
-                        styleName.Length == 0
-                        || new[] { "Regular", "Bold", "Italic", "Bold Italic", "Oblique", "Bold Oblique" }.Contains(
-                            styleName,
-                            StringComparer.OrdinalIgnoreCase
-                        );
-                    int faceRank = (plain ? 0 : 1000) + file.Length;
 
                     if (!paths.ContainsKey("/" + file))
                     {
                         paths["/" + file] = path;
                     }
 
-                    if (
-                        !ranks.TryGetValue(styled, out int keptRank)
-                        || faceRank < keptRank
-                        || (faceRank == keptRank && string.CompareOrdinal(path, paths[styled]) < 0)
-                    )
+                    if (!familiesByFile.ContainsKey(file))
                     {
-                        ranks[styled] = faceRank;
-                        paths[styled] = path;
+                        familiesByFile[file] = faces[0].Family;
                     }
 
-                    int rank =
-                        (string.Equals(face, "Regular", StringComparison.OrdinalIgnoreCase) ? 0 : 1000) + file.Length;
-
-                    if (
-                        !best.TryGetValue(family, out KeyValuePair<int, string> kept)
-                        || rank < kept.Key
-                        || (rank == kept.Key && string.CompareOrdinal(file, kept.Value) < 0)
-                    )
+                    foreach (FaceInfo info in faces)
                     {
-                        best[family] = new KeyValuePair<int, string>(rank, file);
+                        string family = info.Family;
+                        string face = info.Face;
+
+                        if (!others.TryGetValue(family, out List<KeyValuePair<int, string>> listed))
+                        {
+                            others[family] = listed = new List<KeyValuePair<int, string>>();
+                        }
+
+                        listed.AddRange(info.Named);
+                        string styleName = face ?? string.Empty;
+                        bool bold = styleName.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0;
+                        bool italic =
+                            styleName.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0
+                            || styleName.IndexOf("Oblique", StringComparison.OrdinalIgnoreCase) >= 0;
+                        string styled = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
+                        bool plain =
+                            styleName.Length == 0
+                            || new[] { "Regular", "Bold", "Italic", "Bold Italic", "Oblique", "Bold Oblique" }.Contains(
+                                styleName,
+                                StringComparer.OrdinalIgnoreCase
+                            );
+                        int faceRank = (plain ? 0 : 1000) + file.Length;
+
+                        if (
+                            !ranks.TryGetValue(styled, out int keptRank)
+                            || faceRank < keptRank
+                            || (faceRank == keptRank && string.CompareOrdinal(path, paths[styled]) < 0)
+                        )
+                        {
+                            ranks[styled] = faceRank;
+                            paths[styled] = path;
+                        }
+
+                        int rank =
+                            (string.Equals(face, "Regular", StringComparison.OrdinalIgnoreCase) ? 0 : 1000)
+                            + file.Length;
+
+                        if (
+                            !best.TryGetValue(family, out KeyValuePair<int, string> kept)
+                            || rank < kept.Key
+                            || (rank == kept.Key && string.CompareOrdinal(file, kept.Value) < 0)
+                        )
+                        {
+                            best[family] = new KeyValuePair<int, string>(rank, file);
+                        }
                     }
                 }
             }
@@ -251,20 +318,22 @@ namespace OpenCAD2D
                 files[pair.Key] = pair.Value.Value;
             }
 
-            return new FontCatalog(files, paths, OtherNames(others));
+            return new FontCatalog(files, paths, familiesByFile, OtherNames(others));
         }
 
         /// <summary>An immutable snapshot of the machine's TrueType families, face paths and local names, published once by <see cref="Catalog"/>.</summary>
-        private sealed class FontCatalog
+        internal sealed class FontCatalog
         {
             internal FontCatalog(
                 SortedDictionary<string, string> files,
                 Dictionary<string, string> paths,
+                Dictionary<string, string> familiesByFile,
                 Dictionary<string, string[]> others
             )
             {
                 Files = files;
                 Paths = paths;
+                FamiliesByFile = familiesByFile;
                 Others = others;
             }
 
@@ -272,7 +341,30 @@ namespace OpenCAD2D
 
             internal Dictionary<string, string> Paths { get; }
 
+            internal Dictionary<string, string> FamiliesByFile { get; }
+
             internal Dictionary<string, string[]> Others { get; }
+
+            internal string FamilyOf(string fileName) => CadTrueTypeFonts.FamilyIn(this, fileName);
+
+            internal string PathOf(string name, bool bold, bool italic) =>
+                CadTrueTypeFonts.PathIn(this, name, bold, italic);
+        }
+
+        private sealed class FaceInfo
+        {
+            internal FaceInfo(string family, string face, List<KeyValuePair<int, string>> named)
+            {
+                Family = family;
+                Face = face;
+                Named = named;
+            }
+
+            internal string Family { get; }
+
+            internal string Face { get; }
+
+            internal List<KeyValuePair<int, string>> Named { get; }
         }
 
         /// <summary>
@@ -313,12 +405,132 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Reads the family (name 1) and the face (name 2) of the first font of a file from its name table, in English of the
-        /// Windows platform where it has them, else the first of the Windows platform; and every family name (name 1 and the
-        /// typographic family name 16) of the platform in any language, each with its language id.
+        /// Reads the family (name 1), the face (name 2) and all Windows family names (name 1 and 16) of every font face
+        /// in a TrueType/OpenType file or .ttc collection.
         /// </summary>
-        private static bool TryNames(
-            string path,
+        private static List<FaceInfo> ReadFaces(string path)
+        {
+            var faces = new List<FaceInfo>();
+
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                using (var reader = new BinaryReader(stream))
+                {
+                    foreach (long faceOffset in ReadSfntFaceOffsets(stream, reader))
+                    {
+                        Dictionary<string, long[]> tables = ReadSfntTables(stream, reader, faceOffset);
+
+                        if (
+                            tables.TryGetValue("name", out long[] nameTable)
+                            && TryReadSfntFaceNames(
+                                stream,
+                                reader,
+                                nameTable[0],
+                                out string family,
+                                out string face,
+                                out List<KeyValuePair<int, string>> named
+                            )
+                        )
+                        {
+                            faces.Add(new FaceInfo(family, face, named));
+                        }
+                    }
+                }
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                )
+            {
+                return faces;
+            }
+
+            return faces;
+        }
+
+        /// <summary>
+        /// Reads the face offsets of an SFNT file (single face at 0) or a TrueType Collection (<c>ttcf</c>, every face
+        /// within the stream up to 256). Shared by <see cref="CadTrueTypeFonts"/> and <see cref="CadFontMetrics"/>.
+        /// </summary>
+        internal static long[] ReadSfntFaceOffsets(Stream stream, BinaryReader reader)
+        {
+            if (stream.Length < 12)
+            {
+                return Array.Empty<long>();
+            }
+
+            stream.Position = 0;
+
+            if (ReadSfntTag(reader) != "ttcf")
+            {
+                return new[] { 0L };
+            }
+
+            stream.Position = 8;
+            long count = ReadBig32(reader);
+
+            if (count <= 0 || count > 256 || 12 + (4 * count) > stream.Length)
+            {
+                return Array.Empty<long>();
+            }
+
+            var offsets = new List<long>((int)count);
+
+            for (int i = 0; i < count; i++)
+            {
+                long offset = ReadBig32(reader);
+
+                if (offset >= 0 && offset + 12 <= stream.Length)
+                {
+                    offsets.Add(offset);
+                }
+            }
+
+            return offsets.ToArray();
+        }
+
+        /// <summary>
+        /// Reads the table directory of a single SFNT face at <paramref name="faceOffset"/> as a map from 4-byte ASCII tag
+        /// to <c>[offset, length]</c>. Shared by <see cref="CadTrueTypeFonts"/> and <see cref="CadFontMetrics"/>.
+        /// </summary>
+        internal static Dictionary<string, long[]> ReadSfntTables(Stream stream, BinaryReader reader, long faceOffset)
+        {
+            var offsets = new Dictionary<string, long[]>(StringComparer.Ordinal);
+
+            if (faceOffset < 0 || faceOffset + 12 > stream.Length)
+            {
+                return offsets;
+            }
+
+            stream.Position = faceOffset + 4;
+            int tables = ReadBig16(reader);
+
+            if (tables <= 0 || faceOffset + 12 + (16L * tables) > stream.Length)
+            {
+                return offsets;
+            }
+
+            for (int i = 0; i < tables; i++)
+            {
+                stream.Position = faceOffset + 12 + (16L * i);
+                string tag = ReadSfntTag(reader);
+                ReadBig32(reader);
+                offsets[tag] = new[] { ReadBig32(reader), ReadBig32(reader) };
+            }
+
+            return offsets;
+        }
+
+        /// <summary>
+        /// Reads the Windows platform (3) family (name 1), face (name 2) and all family names (name 1 and 16) from an SFNT
+        /// <c>name</c> table, preferring US English (0x0409) for <paramref name="family"/> and <paramref name="face"/>.
+        /// </summary>
+        internal static bool TryReadSfntFaceNames(
+            Stream stream,
+            BinaryReader reader,
+            long table,
             out string family,
             out string face,
             out List<KeyValuePair<int, string>> named
@@ -328,107 +540,80 @@ namespace OpenCAD2D
             face = null;
             named = new List<KeyValuePair<int, string>>();
 
-            try
-            {
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-                using (var reader = new BinaryReader(stream))
-                {
-                    long font = 0;
-
-                    if (Tag(reader) == "ttcf")
-                    {
-                        stream.Position = 12;
-                        font = Big32(reader);
-                    }
-
-                    stream.Position = font + 4;
-                    int tables = Big16(reader);
-                    long table = -1;
-
-                    for (int i = 0; i < tables; i++)
-                    {
-                        stream.Position = font + 12 + 16 * i;
-                        string tag = Tag(reader);
-                        Big32(reader);
-                        long offset = Big32(reader);
-
-                        if (tag == "name")
-                        {
-                            table = offset;
-                            break;
-                        }
-                    }
-
-                    if (table < 0)
-                    {
-                        return false;
-                    }
-
-                    stream.Position = table + 2;
-                    int count = Big16(reader);
-                    long strings = table + Big16(reader);
-                    var names = new Dictionary<int, string>();
-
-                    for (int i = 0; i < count; i++)
-                    {
-                        stream.Position = table + 6 + 12 * i;
-                        int platform = Big16(reader);
-                        Big16(reader);
-                        int language = Big16(reader);
-                        int id = Big16(reader);
-                        int length = Big16(reader);
-                        int offset = Big16(reader);
-
-                        if (platform != 3 || (id != 1 && id != 2 && id != 16))
-                        {
-                            continue;
-                        }
-
-                        bool keep = id != 16 && (!names.ContainsKey(id) || language == 0x409);
-
-                        if (!keep && id == 2)
-                        {
-                            continue;
-                        }
-
-                        stream.Position = strings + offset;
-                        string text = Encoding.BigEndianUnicode.GetString(reader.ReadBytes(length));
-
-                        if (keep)
-                        {
-                            names[id] = text;
-                        }
-
-                        if (id != 2 && text.Trim().Length > 0)
-                        {
-                            named.Add(new KeyValuePair<int, string>(language, text.Trim()));
-                        }
-                    }
-
-                    names.TryGetValue(1, out family);
-                    names.TryGetValue(2, out face);
-                    return !string.IsNullOrWhiteSpace(family);
-                }
-            }
-            catch (Exception exception)
-                when (exception is IOException
-                    || exception is UnauthorizedAccessException
-                    || exception is ArgumentException
-                )
+            if (table < 0 || table + 6 > stream.Length)
             {
                 return false;
             }
+
+            stream.Position = table + 2;
+            int count = ReadBig16(reader);
+            long strings = table + ReadBig16(reader);
+            var names = new Dictionary<int, string>();
+
+            for (int i = 0; i < count; i++)
+            {
+                long record = table + 6 + (12L * i);
+
+                if (record + 12 > stream.Length)
+                {
+                    break;
+                }
+
+                stream.Position = record;
+                int platform = ReadBig16(reader);
+                ReadBig16(reader);
+                int language = ReadBig16(reader);
+                int id = ReadBig16(reader);
+                int length = ReadBig16(reader);
+                int offset = ReadBig16(reader);
+
+                if (platform != 3 || (id != 1 && id != 2 && id != 16))
+                {
+                    continue;
+                }
+
+                bool keep = id != 16 && (!names.ContainsKey(id) || language == 0x409);
+
+                if (!keep && id == 2)
+                {
+                    continue;
+                }
+
+                long start = strings + offset;
+
+                if (length <= 0 || start < 0 || start + length > stream.Length)
+                {
+                    continue;
+                }
+
+                stream.Position = start;
+                string text = Encoding.BigEndianUnicode.GetString(reader.ReadBytes(length));
+
+                if (keep)
+                {
+                    names[id] = text;
+                }
+
+                if (id != 2 && text.Trim().Length > 0)
+                {
+                    named.Add(new KeyValuePair<int, string>(language, text.Trim()));
+                }
+            }
+
+            names.TryGetValue(1, out family);
+            names.TryGetValue(2, out face);
+            return !string.IsNullOrWhiteSpace(family);
         }
 
-        private static string Tag(BinaryReader reader) => Encoding.ASCII.GetString(reader.ReadBytes(4));
+        internal static string ReadSfntTag(BinaryReader reader) => Encoding.ASCII.GetString(reader.ReadBytes(4));
 
-        private static int Big16(BinaryReader reader)
+        internal static int ReadBig16(BinaryReader reader)
         {
             byte[] b = reader.ReadBytes(2);
             return b.Length < 2 ? 0 : (b[0] << 8) | b[1];
         }
 
-        private static long Big32(BinaryReader reader)
+        internal static long ReadBig32(BinaryReader reader)
         {
             byte[] b = reader.ReadBytes(4);
             return b.Length < 4 ? 0 : ((long)b[0] << 24) | ((long)b[1] << 16) | ((long)b[2] << 8) | b[3];

@@ -58,22 +58,34 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="path">The file.</param>
         /// <returns>The metrics, or null.</returns>
-        public static CadFontMetrics Of(string path)
+        public static CadFontMetrics Of(string path) => Of(path, null);
+
+        /// <summary>
+        /// Gets the metrics of a font file, selecting the matching family face when <paramref name="path"/> is a TrueType
+        /// collection (.ttc) and <paramref name="family"/> is given; falls back to the first face otherwise.
+        /// </summary>
+        /// <param name="path">The file.</param>
+        /// <param name="family">The optional family name to pick within a .ttc collection.</param>
+        /// <returns>The metrics, or null.</returns>
+        public static CadFontMetrics Of(string path, string family)
         {
             if (string.IsNullOrEmpty(path))
             {
                 return null;
             }
 
+            string wanted = string.IsNullOrWhiteSpace(family) ? null : family.Trim();
+            string key = wanted == null ? path : path + "|" + wanted;
+
             lock (Cache)
             {
-                if (!Cache.TryGetValue(path, out CadFontMetrics metrics))
+                if (!Cache.TryGetValue(key, out CadFontMetrics metrics))
                 {
-                    metrics = Read(path, out bool readFailed);
+                    metrics = Read(path, wanted, out bool readFailed);
 
                     if (!readFailed)
                     {
-                        Cache[path] = metrics;
+                        Cache[key] = metrics;
                     }
                 }
 
@@ -132,7 +144,7 @@ namespace OpenCAD2D
             return 0;
         }
 
-        private static CadFontMetrics Read(string path, out bool readFailed)
+        private static CadFontMetrics Read(string path, string family, out bool readFailed)
         {
             readFailed = false;
 
@@ -141,25 +153,50 @@ namespace OpenCAD2D
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 using (var reader = new BinaryReader(stream))
                 {
-                    long font = 0;
+                    long[] faceOffsets = CadTrueTypeFonts.ReadSfntFaceOffsets(stream, reader);
 
-                    if (Tag(reader) == "ttcf")
+                    if (faceOffsets.Length == 0)
                     {
-                        stream.Position = 12;
-                        font = Big32(reader);
+                        return null;
                     }
 
-                    stream.Position = font + 4;
-                    int tables = Big16(reader);
-                    var offsets = new Dictionary<string, long[]>();
+                    Dictionary<string, long[]> offsets = null;
 
-                    for (int i = 0; i < tables; i++)
+                    if (family != null && faceOffsets.Length > 1)
                     {
-                        stream.Position = font + 12 + 16 * i;
-                        string tag = Tag(reader);
-                        Big32(reader);
-                        offsets[tag] = new[] { Big32(reader), Big32(reader) };
+                        foreach (long candidate in faceOffsets)
+                        {
+                            Dictionary<string, long[]> tables = CadTrueTypeFonts.ReadSfntTables(
+                                stream,
+                                reader,
+                                candidate
+                            );
+
+                            if (
+                                tables.TryGetValue("name", out long[] nameTable)
+                                && CadTrueTypeFonts.TryReadSfntFaceNames(
+                                    stream,
+                                    reader,
+                                    nameTable[0],
+                                    out string faceFamily,
+                                    out _,
+                                    out List<KeyValuePair<int, string>> named
+                                )
+                                && (
+                                    string.Equals(faceFamily, family, StringComparison.OrdinalIgnoreCase)
+                                    || named.Exists(n =>
+                                        string.Equals(n.Value, family, StringComparison.OrdinalIgnoreCase)
+                                    )
+                                )
+                            )
+                            {
+                                offsets = tables;
+                                break;
+                            }
+                        }
                     }
+
+                    offsets = offsets ?? CadTrueTypeFonts.ReadSfntTables(stream, reader, faceOffsets[0]);
 
                     if (
                         !offsets.TryGetValue("head", out long[] head)
@@ -171,7 +208,7 @@ namespace OpenCAD2D
                     }
 
                     stream.Position = head[0] + 18;
-                    int units = Big16(reader);
+                    int units = CadTrueTypeFonts.ReadBig16(reader);
 
                     if (units <= 0)
                     {
@@ -179,18 +216,18 @@ namespace OpenCAD2D
                     }
 
                     stream.Position = hhea[0] + 34;
-                    int hMetrics = Big16(reader);
+                    int hMetrics = CadTrueTypeFonts.ReadBig16(reader);
                     stream.Position = os2[0];
-                    int version = Big16(reader);
+                    int version = CadTrueTypeFonts.ReadBig16(reader);
                     stream.Position = os2[0] + 74;
-                    int winAscent = Big16(reader);
-                    int winDescent = Big16(reader);
+                    int winAscent = CadTrueTypeFonts.ReadBig16(reader);
+                    int winDescent = CadTrueTypeFonts.ReadBig16(reader);
                     int cap = 0;
 
                     if (version >= 2 && os2[1] >= 90)
                     {
                         stream.Position = os2[0] + 88;
-                        cap = Big16(reader);
+                        cap = CadTrueTypeFonts.ReadBig16(reader);
                     }
 
                     var advances = new int[0];
@@ -202,8 +239,8 @@ namespace OpenCAD2D
 
                         for (int i = 0; i < hMetrics; i++)
                         {
-                            advances[i] = Big16(reader);
-                            Big16(reader);
+                            advances[i] = CadTrueTypeFonts.ReadBig16(reader);
+                            CadTrueTypeFonts.ReadBig16(reader);
                         }
                     }
 
@@ -216,15 +253,15 @@ namespace OpenCAD2D
                     if (offsets.TryGetValue("cmap", out long[] cmap))
                     {
                         stream.Position = cmap[0] + 2;
-                        int count = Big16(reader);
+                        int count = CadTrueTypeFonts.ReadBig16(reader);
                         long subtable = -1;
 
                         for (int i = 0; i < count; i++)
                         {
                             stream.Position = cmap[0] + 4 + 8 * i;
-                            int platform = Big16(reader);
-                            int encoding = Big16(reader);
-                            long offset = Big32(reader);
+                            int platform = CadTrueTypeFonts.ReadBig16(reader);
+                            int encoding = CadTrueTypeFonts.ReadBig16(reader);
+                            long offset = CadTrueTypeFonts.ReadBig32(reader);
 
                             if (platform == 3 && (encoding == 1 || subtable < 0))
                             {
@@ -236,14 +273,14 @@ namespace OpenCAD2D
                         {
                             stream.Position = subtable;
 
-                            if (Big16(reader) == 4)
+                            if (CadTrueTypeFonts.ReadBig16(reader) == 4)
                             {
-                                int length = Big16(reader);
-                                Big16(reader);
-                                int segments = Big16(reader) / 2;
+                                int length = CadTrueTypeFonts.ReadBig16(reader);
+                                CadTrueTypeFonts.ReadBig16(reader);
+                                int segments = CadTrueTypeFonts.ReadBig16(reader) / 2;
                                 stream.Position = subtable + 14;
                                 ends = ReadWords(reader, segments);
-                                Big16(reader);
+                                CadTrueTypeFonts.ReadBig16(reader);
                                 starts = ReadWords(reader, segments);
                                 deltas = ReadWords(reader, segments);
                                 rangeOffsets = ReadWords(reader, segments);
@@ -278,24 +315,10 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
-                words[i] = Big16(reader);
+                words[i] = CadTrueTypeFonts.ReadBig16(reader);
             }
 
             return words;
-        }
-
-        private static string Tag(BinaryReader reader) => System.Text.Encoding.ASCII.GetString(reader.ReadBytes(4));
-
-        private static int Big16(BinaryReader reader)
-        {
-            byte[] b = reader.ReadBytes(2);
-            return b.Length < 2 ? 0 : (b[0] << 8) | b[1];
-        }
-
-        private static long Big32(BinaryReader reader)
-        {
-            byte[] b = reader.ReadBytes(4);
-            return b.Length < 4 ? 0 : ((long)b[0] << 24) | ((long)b[1] << 16) | ((long)b[2] << 8) | b[3];
         }
     }
 }

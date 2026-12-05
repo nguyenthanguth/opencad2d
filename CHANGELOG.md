@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-STYLE` now treats unknown font names containing a dot (such as `my.1`) as SHX (`my.1.shx`) rather than TrueType (`my.1.ttf`), refuses font names with invalid path characters (such as `bad|name`) with AutoCAD 2021's `Font not available.` instead of throwing on .NET Framework, and `CadTrueTypeFonts.FamilyOf` / `PathOf` return `null` on invalid path characters.
+
+- **FIXED.** `CadTrueTypeFonts` now indexes every face of a TrueType collection (`.ttc`, such as `MS PGothic` in `msgothic.ttc`, `NSimSun` in `simsun.ttc` and `Cambria Math` in `cambria.ttc`), resolves Bold/Italic font files (`arialbd.ttf`, `ariali.ttf`, `arialbi.ttf`) back to their family (`Arial`) in `FamilyOf` and `PathOf`, and `CadFontMetrics.Of(path, family)` reads the matching face of a `.ttc` collection.
+
+- **FIXED.** Dimension text measurement (`CadDimensionWords`) now measures TrueType text styles using their Bold and Italic faces (for `"100.0000"` at height `2.5` in `Arial`, distinguishing Regular `14.0194`, Bold `14.1183` and Italic `14.0825` as AutoCAD 2021 does) instead of always measuring the Regular face.
+
+- **FIXED.** Text ink and font-folder caches now avoid stale and mis-cached entries: `CadTextInk` no longer caches a big font's ASCII lead byte (`< 0x80`) as a single character, reloads a TrueType file when its size or modification time changes (bounding the file cache to 256 entries), and `CadFontFiles.Find` retries a font file after a transient `IOException` instead of caching an empty face list for the rest of the session.
+
 - **FIXED.** Annotative `TEXT`, `MTEXT`, `ATTDEF`, `ATTRIB` and `INSERT` objects viewed at an annotation scale (`CANNOSCALE`) they do not support with `ANNOALLVISIBLE` on now draw at their default scale representation rather than their `1:1` size, matching AutoCAD 2021 and the `Model text height` row in Properties: for example, an annotative `TEXT` or `MTEXT` with scales `1:50` (default) and `1:1` and paper height `2.5` now draws `125` high at `CANNOSCALE` `1:2` (and hides when `ANNOALLVISIBLE` is `0`) instead of `2.5` high, and an annotative `INSERT` with scales `1:50` (default) and `1:1` draws at its `1:50` scale at both `1:50` and unsupported `1:2` instead of `1:1`.
 
 - **FIXED.** Headless hosts (the MCP server, local Python) no longer keep text measurements made before the first `CadRender.Prepare`: a width kept under one measure is not reused once another is set, and measuring text from several threads at once gives the same widths as one thread.
