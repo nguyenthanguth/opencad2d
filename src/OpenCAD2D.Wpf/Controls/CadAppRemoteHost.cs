@@ -25,7 +25,7 @@ namespace OpenCAD2D.Wpf
         private readonly Dispatcher _dispatcher;
         private readonly Func<CadCanvas> _canvas;
         private readonly string _crashLog;
-        private readonly CadLiveOutput _output = new CadLiveOutput();
+        private readonly CadLiveOutput _output;
 
         public CadAppRemoteHost(
             MainViewModel model,
@@ -40,6 +40,7 @@ namespace OpenCAD2D.Wpf
             _dispatcher = dispatcher;
             _canvas = canvas;
             _crashLog = crashLog ?? CadCrashLog.DefaultPath;
+            _output = new CadLiveOutput(SessionOf);
         }
 
         public string Title => _title();

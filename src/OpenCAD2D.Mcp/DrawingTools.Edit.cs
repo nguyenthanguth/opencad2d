@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -345,14 +346,14 @@ namespace OpenCAD2D.Mcp
             )]
                 double dpi = 0.0,
             [Description(BackgroundText)] string background = null,
-            [Description(TextText)] string text = null,
+            [Description(TextText)] JsonElement? text = null,
             [Description(PlotPreviewText)] bool plot_preview = false,
             [Description(PreviewStyleText)] string plot_style = null
         ) => _session.Run("render_png", false, drawing =>
             {
                 double[] part = Normalised("box", box);
                 RenderOptions.Ground(background);
-                RenderOptions.EveryText(text);
+                string textOption = RenderOptions.TextValue(text);
                 string style = PreviewStyle(drawing, plot_preview, plot_style, background);
 
                 if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
@@ -369,7 +370,7 @@ namespace OpenCAD2D.Mcp
                         Height = height,
                         Dpi = dpi,
                         Background = background,
-                        Text = text,
+                        Text = textOption,
                         PlotPreview = plot_preview,
                         PlotStyle = style,
                     }

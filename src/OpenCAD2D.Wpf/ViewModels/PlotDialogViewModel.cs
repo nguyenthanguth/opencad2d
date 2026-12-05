@@ -488,6 +488,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the space plotted.</summary>
         public CadSpace Space => _job.Space;
 
+        /// <summary>The box a plot of Display takes, as the job that opened the dialog gives it (for tests).</summary>
+        internal DisplayBox JobDisplay => _job.Display;
+
         /// <summary>Gets whether this is PAGESETUP's form.</summary>
         public bool IsPageSetup { get; }
 

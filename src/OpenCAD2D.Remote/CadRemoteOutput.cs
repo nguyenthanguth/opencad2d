@@ -28,7 +28,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Gets or sets the ground: <c>white</c> (colour 7 drawn black, as on paper) or <c>dark</c> (the canvas's own black); null for white.</summary>
         public string Background { get; set; }
 
-        /// <summary>Gets or sets the level of detail of small text: <c>canvas</c> (a text under 5 pixels high is a bar) or <c>full</c>; null for canvas.</summary>
+        /// <summary>Gets or sets the level of detail of small text: <c>canvas</c> (a text under 5 pixels high is a bar), <c>full</c> (0, every text in its letters), or a non-negative finite number of pixels (such as <c>2.5</c>); null for canvas.</summary>
         public string Text { get; set; }
 
         /// <summary>

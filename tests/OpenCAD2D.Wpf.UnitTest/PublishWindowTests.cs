@@ -1052,5 +1052,165 @@ namespace OpenCAD2D.Wpf.UnitTest
             thread.Join();
             Assert.Null(failure);
         }
+
+        [Fact]
+        public void AttachedAppPlotPdfAndPublishPdf_DisplayLayoutPannedAfterSave_UseLiveViewNotSavedViewport1()
+        {
+            // CadOutputJobs calls CadRender.Prepare, which sets CadTrueTypeFonts.MeasureWidth for the whole process.
+            Func<string, bool, bool, string, double> was = CadTrueTypeFonts.MeasureWidth;
+            try
+            {
+                using (var folder = new TestFolder())
+                {
+                    DxfDatabase database = CadTemplate.CreateMetric();
+                    DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+                    DxfViewport vp1 = layout1.GetViewports().FirstOrDefault(v => v.Number == 1) ?? layout1.Initialize();
+                    vp1.ViewCenter = new GeoPoint2(30.0, 20.0);
+                    vp1.ViewHeight = 60.0;
+                    vp1.Width = 100.0;
+                    vp1.Height = 60.0;
+                    layout1.PlotType = DxfPlotType.Display;
+
+                    layout1.BlockTableRecord.AppendEntity(
+                        new DxfDBText
+                        {
+                            TextString = "SAVED",
+                            Position = new GeoPoint3(20.0, 18.0, 0.0),
+                            Height = 8.0,
+                        }
+                    );
+                    layout1.BlockTableRecord.AppendEntity(
+                        new DxfDBText
+                        {
+                            TextString = "LIVE",
+                            Position = new GeoPoint3(270.0, 176.0, 0.0),
+                            Height = 8.0,
+                        }
+                    );
+
+                    string path = Path.Combine(folder.FullPath, "attached-live-display.dxf");
+                    CadDocument saved = CadDocument.From(database, path);
+                    saved.SaveAs(path);
+
+                    var model = new MainViewModel();
+                    Assert.True(model.Open(path));
+                    CadSpace l1 = model.Document.Spaces.Single(s => s.Name == "Layout1");
+                    model.SelectSpaceCommand.Execute(model.SpaceTabs.Single(t => t.Name == "Layout1"));
+
+                    var liveView = new CadView(942.0, 534.0);
+                    liveView.ZoomToHeight(280.0, 180.0, 80.0);
+                    model.Session.View = liveView;
+                    model.Session.ViewOfSpace = space => ReferenceEquals(space, l1) ? liveView : null;
+
+                    var host = new CadAppRemoteHost(
+                        model,
+                        () => "attached-live-display.dxf - OpenCAD2D",
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher
+                    );
+                    string plotPdf = Path.Combine(folder.FullPath, "attached-plot.pdf");
+                    string pubPdf = Path.Combine(folder.FullPath, "attached-pub.pdf");
+                    var req = new Remote.CadRemotePlotRequest { Layout = "Layout1" };
+
+                    CadPlotPage plotted = host.PlotPdf(model.Document, plotPdf, req);
+                    IReadOnlyList<CadPlotPage> published = host.PublishPdf(model.Document, pubPdf, new[] { req });
+
+                    Assert.Equal(liveView.VisibleBox, plotted.Area);
+                    Assert.Equal(liveView.VisibleBox, published[0].Area);
+                    string plotWords = Pdf.Text(File.ReadAllBytes(plotPdf));
+                    string pubWords = Pdf.Text(File.ReadAllBytes(pubPdf));
+                    Assert.Contains("LIVE", plotWords);
+                    Assert.DoesNotContain("SAVED", plotWords);
+                    Assert.Contains("LIVE", pubWords);
+                    Assert.DoesNotContain("SAVED", pubWords);
+                }
+            }
+            finally
+            {
+                CadTrueTypeFonts.MeasureWidth = was;
+            }
+        }
+
+        [Fact]
+        public void SpaceTabMultiLayoutPublish_DisplayLayoutPannedAfterSave_UsesLiveViewNotSavedViewport1()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase database = CadTemplate.CreateMetric();
+                DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+                DxfViewport vp1 = layout1.GetViewports().FirstOrDefault(v => v.Number == 1) ?? layout1.Initialize();
+                vp1.ViewCenter = new GeoPoint2(30.0, 20.0);
+                vp1.ViewHeight = 60.0;
+                vp1.Width = 100.0;
+                vp1.Height = 60.0;
+                layout1.PlotType = DxfPlotType.Display;
+
+                layout1.BlockTableRecord.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "SAVED",
+                        Position = new GeoPoint3(20.0, 18.0, 0.0),
+                        Height = 8.0,
+                    }
+                );
+                layout1.BlockTableRecord.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "LIVE",
+                        Position = new GeoPoint3(270.0, 176.0, 0.0),
+                        Height = 8.0,
+                    }
+                );
+
+                var layout2 = new DxfLayout { LayoutName = "Layout2" };
+                layout2.AddToLayoutDictionary(database, null);
+                layout2.Initialize();
+                layout2.BlockTableRecord.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "SHEET2",
+                        Position = new GeoPoint3(50.0, 50.0, 0.0),
+                        Height = 8.0,
+                    }
+                );
+
+                string path = Path.Combine(folder.FullPath, "tab-multi-live-display.dxf");
+                CadDocument saved = CadDocument.From(database, path);
+                saved.SaveAs(path);
+
+                var model = new MainViewModel();
+                Assert.True(model.Open(path));
+                CadSpace l1 = model.Document.Spaces.Single(s => s.Name == "Layout1");
+                SpaceTabViewModel tab1 = model.SpaceTabs.Single(t => t.Name == "Layout1");
+                SpaceTabViewModel tab2 = model.SpaceTabs.Single(t => t.Name == "Layout2");
+                model.ClickSpaceTab(tab1, ctrl: false, shift: false);
+
+                var liveView = new CadView(942.0, 534.0);
+                liveView.ZoomToHeight(280.0, 180.0, 80.0);
+                model.Session.View = liveView;
+                model.Session.ViewOfSpace = space => ReferenceEquals(space, l1) ? liveView : null;
+
+                // Choose both Layout1 and Layout2 so tab menu Plot... opens Publish for the chosen tabs.
+                model.ClickSpaceTab(tab2, ctrl: true, shift: false);
+
+                string pubPdf = Path.Combine(folder.FullPath, "tab-pub.pdf");
+                bool shown = false;
+                model.ShowPublish = dialog =>
+                {
+                    shown = true;
+                    dialog.FileName = pubPdf;
+                    return dialog.Accept();
+                };
+
+                CadMenuItemViewModel plotItem = tab1.Menu().Single(m => m.Header == "Plot…");
+                plotItem.Command.Execute(null);
+
+                Assert.True(shown);
+                Assert.True(File.Exists(pubPdf));
+                string words = Pdf.Text(File.ReadAllBytes(pubPdf));
+                Assert.Contains("LIVE", words);
+                Assert.DoesNotContain("SAVED", words);
+                Assert.Contains("SHEET2", words);
+            }
+        }
     }
 }

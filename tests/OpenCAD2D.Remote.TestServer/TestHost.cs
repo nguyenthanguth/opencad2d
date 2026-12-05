@@ -37,8 +37,13 @@ namespace OpenCAD2D.Remote.TestServer
         private readonly List<CadDocument> _documents = new List<CadDocument>();
         private readonly Dictionary<CadDocument, CadCommandSession> _sessions =
             new Dictionary<CadDocument, CadCommandSession>();
-        private readonly CadLiveOutput _output = new CadLiveOutput();
+        private readonly CadLiveOutput _output;
         private int _newCount;
+
+        public TestHost()
+        {
+            _output = new CadLiveOutput(SessionOf);
+        }
 
         public string Title => "OpenCAD2D (test server)";
 

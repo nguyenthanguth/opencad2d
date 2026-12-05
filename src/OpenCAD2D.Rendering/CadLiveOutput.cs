@@ -12,6 +12,22 @@ namespace OpenCAD2D
     /// </summary>
     public sealed class CadLiveOutput : ICadRemoteOutput
     {
+        private readonly Func<CadDocument, CadCommandSession> _sessionOf;
+
+        /// <summary>Makes a live output with no session lookup (Display plots use paper-space viewport 1's saved view or extents).</summary>
+        public CadLiveOutput()
+            : this(null) { }
+
+        /// <summary>
+        /// Makes a live output that asks <paramref name="sessionOf"/> for the document's command session so Display plots and
+        /// publishes of an open drawing use the live view shown on screen, as PLOT and PUBLISH do.
+        /// </summary>
+        /// <param name="sessionOf">Returns the command session of an open document, or null for none.</param>
+        public CadLiveOutput(Func<CadDocument, CadCommandSession> sessionOf)
+        {
+            _sessionOf = sessionOf;
+        }
+
         /// <summary>Draws a layout of the live drawing to a PNG.</summary>
         /// <param name="document">The drawing, open in the app.</param>
         /// <param name="request">The layout, the part, the size and the ground.</param>
@@ -49,7 +65,7 @@ namespace OpenCAD2D
         public CadPlotPage PlotPdf(CadDocument document, string path, CadRemotePlotRequest request)
         {
             CadRender.Adopt(document);
-            return CadOutputJobs.PlotPdf(path, document, request);
+            return CadOutputJobs.PlotPdf(path, document, request, _sessionOf?.Invoke(document));
         }
 
         /// <summary>Plots several sheets of the live drawing to one PDF file.</summary>
@@ -66,7 +82,7 @@ namespace OpenCAD2D
         )
         {
             CadRender.Adopt(document);
-            return CadOutputJobs.PublishPdf(path, document, sheets);
+            return CadOutputJobs.PublishPdf(path, document, sheets, _sessionOf?.Invoke(document));
         }
 
         /// <summary>The width and height in pixels of a PNG, read from its header.</summary>

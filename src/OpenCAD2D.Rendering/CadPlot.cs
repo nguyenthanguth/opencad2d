@@ -93,6 +93,18 @@ namespace OpenCAD2D
             bool fit,
             DisplayBox? window,
             string plotStyle
+        ) => WritePdf(path, document, layout, paper, scale, fit, window, plotStyle, null);
+
+        internal static CadPlotPage WritePdf(
+            string path,
+            CadDocument document,
+            string layout,
+            string paper,
+            string scale,
+            bool fit,
+            DisplayBox? window,
+            string plotStyle,
+            CadCommandSession session
         )
         {
             if (path == null)
@@ -132,7 +144,7 @@ namespace OpenCAD2D
             // that reads the plot back) finds the words: PDFSHX. The picture is the same.
             settings.PdfShx = true;
             Adjust(document, space, settings, paper, scale, fit, window, plotStyle);
-            return CadPdfWriter.Write(path, document, space, settings, CadCommands.DisplayOf(null, document, space));
+            return CadPdfWriter.Write(path, document, space, settings, CadCommands.DisplayOf(session, document, space));
         }
 
         /// <summary>
