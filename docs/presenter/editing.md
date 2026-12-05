@@ -3829,8 +3829,9 @@ from `$TDINDWG` and the time since the drawing was opened, the user's Elapsed ti
 `<no modifications yet>` until the drawing has a change not saved and then counts SAVETIME minutes down from it) in AutoCAD's columns,
 a time as `Tuesday, November 17, 2026  8:34:00:000 AM` and a span as `0 days 00:09:59:999`, then asks `Enter option
 [Display/ON/OFF/Reset]:` until Enter or Esc: Display shows it again, OFF and ON stop and start the elapsed timer (`Timer off.`,
-`Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and
-TDUSRTIMER read the same times as Julian dates or days to eight places (`TDCREATE = 2461362.36004630 (read only)`); USRTIMER is the
+`Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables DATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and
+TDUSRTIMER read the current and drawing times as AutoCAD's midnight-based Julian dates (for example, `2026-01-01 00:00:00` is
+`2461042.00000000`) or days to eight places (`TDCREATE = 2461362.36004630 (read only)`); USRTIMER is the
 timer's switch. A save writes the editing time and the timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`) and counts on from
 there, so that a drawing with 2 hours of editing in its file, worked on for 1 hour and saved, has 3 hours in it and shows them again when
 it is opened.

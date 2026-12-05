@@ -1147,14 +1147,12 @@ namespace OpenCAD2D
                 {
                     if (database.GetHeader(stamp.Key) != null)
                     {
-                        // A Julian day and the part of the day gone since midnight; 1 January of the year 1 is the day 1721426.
-                        double julian =
-                            1721426.0
-                            + (stamp.Value.Date - DateTime.MinValue).Days
-                            + stamp.Value.TimeOfDay.Ticks / (double)TimeSpan.TicksPerDay;
                         database.SetHeader(
                             stamp.Key,
-                            new DxfTypedValue(40, julian.ToString("R", CultureInfo.InvariantCulture))
+                            new DxfTypedValue(
+                                40,
+                                CadDocumentTimes.JulianDay(stamp.Value).ToString("R", CultureInfo.InvariantCulture)
+                            )
                         );
                     }
                 }

@@ -756,7 +756,9 @@ namespace OpenCAD2D
                 CadSystemVariable.ReadOnly("DWGPREFIX", CadVariableKind.Text, s => "\"" + Prefix(s.Document) + "\"")
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly("DATE", CadVariableKind.Real, s => JulianDate(DateTime.Now))
+                CadSystemVariable.ReadOnly("DATE", CadVariableKind.Real, s =>
+                    CadDocumentTimes.Julian(s.Document.Times.Clock())
+                )
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("CDATE", CadVariableKind.Real, s =>
@@ -1159,9 +1161,5 @@ namespace OpenCAD2D
 
         /// <summary>The three coordinates of a point, as CAL's getvar takes them.</summary>
         private static double[] CoordinatesOf(GeoPoint3 point) => new[] { point.X, point.Y, point.Z };
-
-        /// <summary>A time as AutoCAD's DATE gives it: the Julian day and the fraction of it, 2461355.60431713.</summary>
-        private static string JulianDate(DateTime time) =>
-            (time.ToOADate() + 2415018.5).ToString("0.00000000", CultureInfo.InvariantCulture);
     }
 }
