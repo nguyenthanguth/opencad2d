@@ -30,8 +30,19 @@ namespace OpenCAD2D
         private readonly List<string> _tokens = new List<string>();
         private readonly List<ToolSettings> _toolSettings = new List<ToolSettings>();
 
+        /// <summary>One slot in <see cref="_runs"/>: holds the live run while running, and only its name, token and outcome once ended so closed documents are not retained.</summary>
+        private sealed class RunEntry
+        {
+            public CadRemoteToolRun Live;
+            public string Name;
+            public string Token;
+            public CadRemoteToolRunOutcome? Outcome;
+
+            public bool IsEnded => Live == null;
+        }
+
         // The runs, touched only on the dispatcher's thread.
-        private readonly Dictionary<int, CadRemoteToolRun> _runs = new Dictionary<int, CadRemoteToolRun>();
+        private readonly Dictionary<int, RunEntry> _runs = new Dictionary<int, RunEntry>();
         private int _lastRun;
 
         /// <summary>
@@ -275,14 +286,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(token));
             }
 
-            var command = new CadCommand(name, c => Running(c, token, started), usesSelection) { IsProgramRun = true };
-
-            lock (_gate)
-            {
-                _runCommands.Add(command);
-            }
-
-            return command;
+            return new CadCommand(name, c => Running(c, token, started), usesSelection) { IsProgramRun = true };
         }
 
         // ---- The body of the command ---------------------------------------------------------------------------------
@@ -309,7 +313,12 @@ namespace OpenCAD2D
                     _runs.Remove(old);
                 }
 
-                _runs[run.Id] = run;
+                _runs[run.Id] = new RunEntry
+                {
+                    Live = run,
+                    Name = run.Name,
+                    Token = run.Token,
+                };
 
                 try
                 {
@@ -386,6 +395,12 @@ namespace OpenCAD2D
                 }
 
                 run.Close(outcome);
+
+                if (_runs.TryGetValue(run.Id, out RunEntry entry))
+                {
+                    entry.Outcome = outcome;
+                    entry.Live = null;
+                }
             }
         }
 
@@ -480,7 +495,7 @@ namespace OpenCAD2D
 
             long id = request.GetLong("run", -1);
 
-            if (!_runs.TryGetValue((int)id, out CadRemoteToolRun run))
+            if (id < 1 || id > int.MaxValue || !_runs.TryGetValue((int)id, out RunEntry entry))
             {
                 throw new Refusal(
                     id > 0 && id <= _lastRun
@@ -489,19 +504,19 @@ namespace OpenCAD2D
                 );
             }
 
-            if (!SameToken(run.Token, token))
+            if (!SameToken(entry.Token, token))
             {
-                throw new Refusal("The run " + id + " of " + run.Name + " belongs to another tool.");
+                throw new Refusal("The run " + id + " of " + entry.Name + " belongs to another tool.");
             }
 
-            if (run.IsEnded)
+            if (entry.IsEnded)
             {
-                throw run.Outcome == CadRemoteToolRunOutcome.Cancelled
-                    ? new Refusal("The run " + id + " of " + run.Name + " was ended with Esc.", true)
-                    : new Refusal("The run " + id + " of " + run.Name + " has ended.");
+                throw entry.Outcome == CadRemoteToolRunOutcome.Cancelled
+                    ? new Refusal("The run " + id + " of " + entry.Name + " was ended with Esc.", true)
+                    : new Refusal("The run " + id + " of " + entry.Name + " has ended.");
             }
 
-            return run;
+            return entry.Live;
         }
 
         /// <summary>Whether an op is one that only makes sense inside a run.</summary>

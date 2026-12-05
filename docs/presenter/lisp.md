@@ -590,7 +590,10 @@ there with a `setvar` and a `load`:
 | `D:\Work` | the files in `D:\Work`, not those of `D:\Work\Lisp` |
 
 Only a backslash before `...` takes the folders below; `D:/Lisp/...` trusts `D:\Lisp` alone, as in AutoCAD. An entry that
-is not a rooted path, such as `Lisp`, is passed over (the presenter's choice; AutoCAD's was not measured).
+is not a full drive (`D:\...`) or network share (`\\server\share`) path — including relative paths (`Lisp`), drive-relative
+paths (`\...`, `\Lisp`, `D:Lisp`), incomplete shares (`\\`, `\\server\`), wildcards (`*`, `?`) and quoted strings — is passed
+over, matching AutoCAD 2021. Paths written with `\\?\`, 8.3 short names or forward slashes are matched against their canonical
+folder.
 
 A refused file named with a folder is the error `File load canceled:` and the name as it was given, slashes and all, at
 SECURELOAD 1 and 2 alike; the second argument of `load` is not given back for it, as in AutoCAD, so `vl-catch-all-apply`
