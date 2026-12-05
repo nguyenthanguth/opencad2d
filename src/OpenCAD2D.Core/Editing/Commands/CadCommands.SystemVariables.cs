@@ -661,7 +661,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            CadLimits.WritePaperLimits(c.Database, c.Document.WorkingSpace, v, null);
+                            CadLimits.SetPaperLimits(c.Database, c.Document.WorkingSpace, v, null);
                         }
                     },
                     "$LIMMIN"
@@ -684,7 +684,7 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            CadLimits.WritePaperLimits(c.Database, c.Document.WorkingSpace, null, v);
+                            CadLimits.SetPaperLimits(c.Database, c.Document.WorkingSpace, null, v);
                         }
                     },
                     "$LIMMAX"

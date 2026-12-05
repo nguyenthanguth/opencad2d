@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -121,39 +122,190 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Writes paper-space limits (<c>$PLIMMIN</c>/<c>$PLIMMAX</c> in the header when <paramref name="space"/> is
-        /// <c>*Paper_Space</c>), matching AutoCAD 2021's layout initialization and paper-space <c>LIMMIN</c>/<c>LIMMAX</c>.
+        /// Writes <c>$PLIMMIN</c> and/or <c>$PLIMMAX</c> through <see cref="DxfDatabase.Plimmin"/> and
+        /// <see cref="DxfDatabase.Plimmax"/>, ensuring the header variable is written even when the new value matches
+        /// GeometryHelper's absent-header fallback (<c>(0, 0)</c> / <c>(420, 297)</c>).
         /// </summary>
-        internal static void WritePaperLimits(DxfDatabase database, CadSpace space, GeoPoint2? min, GeoPoint2? max)
+        internal static void SetPrimaryPaperLimits(DxfDatabase database, GeoPoint2? min, GeoPoint2? max)
         {
-            if (database == null || !IsPrimaryPaperSpace(space))
+            if (database == null)
             {
                 return;
             }
 
             if (min.HasValue)
             {
-                database.SetHeader(
-                    "$PLIMMIN",
-                    new DxfTypedValue(10, min.Value.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
-                    new DxfTypedValue(20, min.Value.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
-                );
+                if (min.Value.IsValid && database.GetHeader("$PLIMMIN") == null)
+                {
+                    database.Plimmin = new GeoPoint2(min.Value.X + 1.0, min.Value.Y + 1.0);
+                }
+
+                database.Plimmin = min.Value;
             }
 
             if (max.HasValue)
             {
-                database.SetHeader(
-                    "$PLIMMAX",
-                    new DxfTypedValue(10, max.Value.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
-                    new DxfTypedValue(20, max.Value.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                if (max.Value.IsValid && database.GetHeader("$PLIMMAX") == null)
+                {
+                    database.Plimmax = new GeoPoint2(max.Value.X + 1.0, max.Value.Y + 1.0);
+                }
+
+                database.Plimmax = max.Value;
+            }
+        }
+
+        /// <summary>
+        /// Keeps <c>$PLIMMIN</c>/<c>$PLIMMAX</c> in step with the sheet of the primary layout (<c>*Paper_Space</c>)
+        /// whenever OpenCAD2D sets that layout's sheet (templates, <c>PAGESETUP</c>, <c>-PLOT</c> and first-visit
+        /// default page setup).
+        /// </summary>
+        internal static void SyncPrimaryPaperLimits(DxfDatabase database, DxfLayout layout)
+        {
+            if (database == null || !IsPrimaryPaperSpace(layout))
+            {
+                return;
+            }
+
+            DisplayBox sheet = CadSpace.SheetBox(layout);
+
+            if (!sheet.IsEmpty && sheet.Width > 0.0 && sheet.Height > 0.0)
+            {
+                SetPrimaryPaperLimits(
+                    database,
+                    new GeoPoint2(sheet.MinX, sheet.MinY),
+                    new GeoPoint2(sheet.MaxX, sheet.MaxY)
                 );
             }
         }
 
+        /// <summary>
+        /// Writes paper-space limits for <paramref name="space"/>: <c>$PLIMMIN</c>/<c>$PLIMMAX</c> for
+        /// <c>*Paper_Space</c>, or <c>AcDbLayout</c> groups 10/20/11/21 for any other layout.
+        /// </summary>
+        internal static void SetPaperLimits(DxfDatabase database, CadSpace space, GeoPoint2? min, GeoPoint2? max)
+        {
+            if (space == null || space.IsModel)
+            {
+                return;
+            }
+
+            if (IsPrimaryPaperSpace(space))
+            {
+                SetPrimaryPaperLimits(database, min, max);
+            }
+            else if (space.Layout != null)
+            {
+                SetLayoutLimits(space.Layout, min, max);
+                space.ForgetPaper();
+            }
+        }
+
+        /// <summary>
+        /// Writes groups 10/20 (<paramref name="min"/>) and/or 11/21 (<paramref name="max"/>) of a layout's
+        /// <c>AcDbLayout</c> subclass, keeping <see cref="DxfLayout.Limits"/> in step.
+        /// </summary>
+        internal static void SetLayoutLimits(DxfLayout layout, GeoPoint2? min, GeoPoint2? max)
+        {
+            DxfItem item = layout?.Item;
+
+            if (item?.File == null || (!min.HasValue && !max.HasValue))
+            {
+                return;
+            }
+
+            var updates = new List<KeyValuePair<int, string>>(4);
+
+            if (min.HasValue)
+            {
+                updates.Add(new KeyValuePair<int, string>(10, FormatReal(min.Value.X)));
+                updates.Add(new KeyValuePair<int, string>(20, FormatReal(min.Value.Y)));
+            }
+
+            if (max.HasValue)
+            {
+                updates.Add(new KeyValuePair<int, string>(11, FormatReal(max.Value.X)));
+                updates.Add(new KeyValuePair<int, string>(21, FormatReal(max.Value.Y)));
+            }
+
+            DxfFile file = item.File;
+            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
+            List<int> indices = CadLayouts.SubclassGroups(groups, "AcDbLayout", out int markerIndex);
+
+            if (markerIndex < 0)
+            {
+                return;
+            }
+
+            var missing = new List<KeyValuePair<int, string>>();
+
+            foreach (KeyValuePair<int, string> pair in updates)
+            {
+                bool found = false;
+
+                foreach (int i in indices)
+                {
+                    if (groups[i].TypeCode == pair.Key)
+                    {
+                        file.SetValueAt(item, i, pair.Value);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    missing.Add(pair);
+                }
+            }
+
+            if (missing.Count == 0)
+            {
+                return;
+            }
+
+            groups = file.GroupsOf(item);
+            indices = CadLayouts.SubclassGroups(groups, "AcDbLayout", out markerIndex);
+            int insertAfter = markerIndex;
+
+            foreach (int i in indices)
+            {
+                int code = groups[i].TypeCode;
+
+                if (code == 1 || code == 70 || code == 71 || code == 10 || code == 20 || code == 11 || code == 21)
+                {
+                    insertAfter = i;
+                }
+            }
+
+            int start = markerIndex + 1;
+            List<DxfTypedValue> tail = file.TailOf(item, start);
+            int insertAt = insertAfter >= start ? Math.Min(insertAfter - start + 1, tail.Count) : 0;
+            var updated = new List<KeyValuePair<int, string>>(tail.Count + missing.Count);
+
+            for (int i = 0; i < tail.Count; i++)
+            {
+                updated.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
+            }
+
+            updated.InsertRange(insertAt, missing);
+            file.ReplaceTail(item, start, updated);
+        }
+
+        private static string FormatReal(double value) => (value + 0.0).ToString("R", CultureInfo.InvariantCulture);
+
         private static bool IsPrimaryPaperSpace(CadSpace space) =>
             space != null
             && !space.IsModel
-            && string.Equals(space.Block?.Name, "*Paper_Space", StringComparison.OrdinalIgnoreCase);
+            && string.Equals(space.Block?.Name, DxfBlockTableRecord.PaperSpace, StringComparison.OrdinalIgnoreCase);
+
+        internal static bool IsPrimaryPaperSpace(DxfLayout layout) =>
+            layout != null
+            && !layout.ModelType
+            && string.Equals(
+                layout.BlockTableRecord?.Name,
+                DxfBlockTableRecord.PaperSpace,
+                StringComparison.OrdinalIgnoreCase
+            );
 
         /// <summary>
         /// Gets the finite, non-empty limits box of model space (<c>$LIMMIN</c>..<c>$LIMMAX</c>), or

@@ -451,7 +451,7 @@ namespace OpenCAD2D
 
             if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged))
             {
-                AddNewSpaces();
+                AddNewSpaces(records);
             }
 
             if (_groupDepth > 0)
@@ -2573,7 +2573,7 @@ namespace OpenCAD2D
         /// erased (-LAYOUT Delete) out, the next tab shown where it was the one shown, else the one before it, the new layout that
         /// replaces a deleted only sheet among them.
         /// </summary>
-        private void AddNewSpaces()
+        private void AddNewSpaces(List<CadEditRecord> records)
         {
             int shownWas = -1;
             string shownName = null;
@@ -2641,7 +2641,34 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    _spaces.Add(new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout));
+                    // Layouts freshly created in this session (-LAYOUT N, CadLayouts.Add, or the replacement layout
+                    // after deleting the last sheet) carry DxfLayout.Initialize's placeholder viewport 1 rather than a
+                    // saved view from disk, so their first visit must route through FitLayoutInitialView.
+                    bool isNewUnvisited =
+                        records != null
+                        && records.Exists(r =>
+                            r.Kind == CadEditRecordKind.TableChanged
+                            && (
+                                (
+                                    string.Equals(r.Property, "New layout", StringComparison.Ordinal)
+                                    && string.Equals(r.NewValue, layout.LayoutName, StringComparison.OrdinalIgnoreCase)
+                                ) || string.Equals(r.Property, "Delete layout", StringComparison.Ordinal)
+                            )
+                        );
+                    _spaces.Add(
+                        isNewUnvisited
+                            ? new CadSpace(
+                                this,
+                                layout.LayoutName,
+                                false,
+                                layout.BlockTableRecord,
+                                layout,
+                                false,
+                                false,
+                                false
+                            )
+                            : new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout)
+                    );
                 }
             }
 

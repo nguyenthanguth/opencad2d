@@ -302,6 +302,7 @@ namespace OpenCAD2D.UnitTest
         {
             // Model LINEs x=1, 2, 3 with unsorted handles 100, 104, 102 and Layout1 LINEs x=10, 11 with unsorted handles 103, 101.
             CadDocument source = Blank();
+            CadTemplate.UseMillimetreSheet(source.Database);
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(1, 0, 0), new GeoPoint3(1, 1, 0)));
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(2, 0, 0), new GeoPoint3(2, 1, 0)));
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(3, 0, 0), new GeoPoint3(3, 1, 0)));
@@ -361,6 +362,7 @@ namespace OpenCAD2D.UnitTest
             // Adding a layout entity appends it after 102 without reordering Model handles; adding another Model entity
             // appends after that layout entity. Erasing walks entlast backwards through the exact same order.
             CadDocument source = Blank();
+            CadTemplate.UseMillimetreSheet(source.Database);
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(1, 0, 0), new GeoPoint3(1, 1, 0)));
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(2, 0, 0), new GeoPoint3(2, 1, 0)));
             source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(3, 0, 0), new GeoPoint3(3, 1, 0)));

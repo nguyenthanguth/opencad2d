@@ -132,26 +132,63 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Computes a layout's full sheet bounds in paper-space units from its plot settings (<c>PlotPaperSize</c>,
+        /// <c>PlotPaperMargins</c>, <c>PlotOrigin</c>, <c>PlotRotation</c> and <c>PlotPaperUnits</c>); empty when the
+        /// layout has no positive configured paper size. Inch values (converted from millimetres by dividing by 25.4)
+        /// are rounded to 12 decimal places so exact sheets such as Letter with 0.25 in margins land on <c>-0.25</c>,
+        /// <c>10.75</c> and <c>8.25</c> without IEEE-754 division noise.
+        /// </summary>
+        internal static DisplayBox SheetBox(DxfLayout layout)
+        {
+            if (layout == null)
+            {
+                return DisplayBox.Empty;
+            }
+
+            GeoPoint2 size = layout.PlotPaperSize;
+
+            if (!(size.X > 0.0) || !(size.Y > 0.0))
+            {
+                return DisplayBox.Empty;
+            }
+
+            // The plot settings are in millimetres; a layout of inches is drawn in inches.
+            bool inches = layout.PlotPaperUnits == DxfPlotPaperUnit.Inches;
+            double divisor = inches ? 25.4 : 1.0;
+            DxfExtents2d margins = layout.PlotPaperMargins;
+            GeoPoint2 origin = layout.PlotOrigin;
+            bool turned =
+                layout.PlotRotation == DxfPlotRotation.Degrees090 || layout.PlotRotation == DxfPlotRotation.Degrees270;
+            double width = (turned ? size.Y : size.X) / divisor;
+            double height = (turned ? size.X : size.Y) / divisor;
+            double left = ((turned ? margins.MinPoint.Y : margins.MinPoint.X) + origin.X) / divisor;
+            double bottom = ((turned ? margins.MinPoint.X : margins.MinPoint.Y) + origin.Y) / divisor;
+            double minX = -left;
+            double minY = -bottom;
+            double maxX = width - left;
+            double maxY = height - bottom;
+
+            if (inches)
+            {
+                minX = Math.Round(minX, 12);
+                minY = Math.Round(minY, 12);
+                maxX = Math.Round(maxX, 12);
+                maxY = Math.Round(maxY, 12);
+            }
+
+            return new DisplayBox(minX, minY, maxX, maxY);
+        }
+
         private DisplayBox Paper()
         {
             try
             {
-                GeoPoint2 size = Layout.PlotPaperSize;
+                DisplayBox sheet = SheetBox(Layout);
 
-                if (size.X > 0.0 && size.Y > 0.0)
+                if (!sheet.IsEmpty)
                 {
-                    // The plot settings are in millimetres; a layout of inches is drawn in inches.
-                    double unit = Layout.PlotPaperUnits == DxfPlotPaperUnit.Inches ? 1.0 / 25.4 : 1.0;
-                    DxfExtents2d margins = Layout.PlotPaperMargins;
-                    GeoPoint2 origin = Layout.PlotOrigin;
-                    bool turned =
-                        Layout.PlotRotation == DxfPlotRotation.Degrees090
-                        || Layout.PlotRotation == DxfPlotRotation.Degrees270;
-                    double width = (turned ? size.Y : size.X) * unit;
-                    double height = (turned ? size.X : size.Y) * unit;
-                    double left = ((turned ? margins.MinPoint.Y : margins.MinPoint.X) + origin.X) * unit;
-                    double bottom = ((turned ? margins.MinPoint.X : margins.MinPoint.Y) + origin.Y) * unit;
-                    return new DisplayBox(-left, -bottom, width - left, height - bottom);
+                    return sheet;
                 }
 
                 DxfExtents2d limits = Layout.Limits;
@@ -195,9 +232,10 @@ namespace OpenCAD2D
             Layout = layout;
             _paper = null;
 
-            if (!IsModel && !CadZoom.HasConfiguredPaperSize(layout))
+            if (!IsModel && !HadConfiguredPageSetup)
             {
-                InitializedDefaultPageSetup = false;
+                InitializedDefaultPageSetup =
+                    CadZoom.HasConfiguredPaperSize(layout) && CadCommands.TrySavedLayoutView(this, out _, out _, out _);
             }
         }
 

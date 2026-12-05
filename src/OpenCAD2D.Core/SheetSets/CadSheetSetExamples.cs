@@ -166,6 +166,7 @@ namespace OpenCAD2D.SheetSets
             a1.CanonicalMediaName = "ISO_A1_(841.00_x_594.00_MM)";
             a1.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
             a1.PlotType = DxfPlotType.Layout;
+            CadLimits.SyncPrimaryPaperLimits(database, a1);
             DxfBlockTableRecord block = MakeTitleBlock(database);
             Place(CadDocument.From(database, TemplateFileName), a1, block, 841.0, 594.0);
             return database;

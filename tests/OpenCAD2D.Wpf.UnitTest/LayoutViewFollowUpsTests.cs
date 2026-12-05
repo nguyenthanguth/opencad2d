@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -232,6 +233,59 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(15.0, ViewSize(model), 6);
                 Assert.Equal(1.0, model.View.CenterX, 6);
                 Assert.Equal(2.0, model.View.CenterY, 6);
+            }
+        }
+
+        [Fact]
+        public void WindowLayoutInitialView_MetricTemplateAndShippedDwt_FrameFullSheet_AndUnconfiguredRoundTripsSaveReopen()
+        {
+            using (var folder = new TestFolder())
+            {
+                const double consoleAspect = 941.0 / 533.0;
+                double expectedA3Cx = -5.0 + 297.0 * consoleAspect / 2.0;
+
+                // New metric drawing (CreateMetric) opens Layout1 framing the full A3 sheet, not a 9.0 corner.
+                string metricPath = folder.Write("new-metric.dxf", CadTemplate.CreateMetric());
+                var metricModel = new MainViewModel();
+                metricModel.SetCanvasSize(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                Assert.True(metricModel.Open(metricPath));
+                metricModel.SelectSpace(metricModel.Document.Spaces.Single(s => s.Name == "Layout1"));
+                Assert.Equal(297.0, ViewSize(metricModel), 6);
+                Assert.Equal(expectedA3Cx, metricModel.View.CenterX, 6);
+                Assert.Equal(143.5, metricModel.View.CenterY, 6);
+
+                // Shipped OpenCAD2D-mm.dwt opens A3 framing the full A3 sheet.
+                string shippedSample = Path.Combine(
+                    CadSupportFolders.Default.FolderOf(CadSupportKind.DrawingTemplates),
+                    CadTemplate.SampleFileName
+                );
+                var sampleModel = new MainViewModel();
+                sampleModel.SetCanvasSize(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                Assert.True(sampleModel.Open(shippedSample));
+                sampleModel.SelectSpace(sampleModel.Document.Spaces.Single(s => s.Name == "A3"));
+                Assert.Equal(297.0, ViewSize(sampleModel), 6);
+                Assert.Equal(expectedA3Cx, sampleModel.View.CenterX, 6);
+                Assert.Equal(143.5, sampleModel.View.CenterY, 6);
+
+                // Unconfigured imperial layout: first visit -> SaveAs DXF -> reopen preserves 8.993 @ (5.25, 4.0).
+                string blankPath = folder.Write("blank-roundtrip.dxf", new DxfDatabase("AC1027"));
+                string savedPath = Path.Combine(Path.GetDirectoryName(blankPath), "blank-visited.dxf");
+                var visitModel = new MainViewModel();
+                visitModel.SetCanvasSize(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                Assert.True(visitModel.Open(blankPath));
+                visitModel.SelectSpace(visitModel.Document.Spaces.Single(s => s.Name == "Layout1"));
+                Assert.Equal(8.993, ViewSize(visitModel), 6);
+                Assert.Equal(5.25, visitModel.View.CenterX, 6);
+                Assert.Equal(4.0, visitModel.View.CenterY, 6);
+                visitModel.Document.SaveAs(savedPath);
+
+                var reopenedModel = new MainViewModel();
+                reopenedModel.SetCanvasSize(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                Assert.True(reopenedModel.Open(savedPath));
+                reopenedModel.SelectSpace(reopenedModel.Document.Spaces.Single(s => s.Name == "Layout1"));
+                Assert.Equal(8.993, ViewSize(reopenedModel), 6);
+                Assert.Equal(5.25, reopenedModel.View.CenterX, 6);
+                Assert.Equal(4.0, reopenedModel.View.CenterY, 6);
             }
         }
     }
