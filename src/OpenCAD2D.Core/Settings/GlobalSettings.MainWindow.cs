@@ -72,11 +72,12 @@ namespace OpenCAD2D
             return settings.MainWindow;
         }
 
-        /// <summary>Writes the groups of the main window's and the System Variables window's placement; nothing where none is kept.</summary>
+        /// <summary>Writes the groups of the main window's, System Variables window's and Layer manager's placement; nothing where none is kept.</summary>
         private void WriteMainWindow(JsonText w)
         {
             WritePlacement(w, "mainWindow", MainWindow);
             WritePlacement(w, "systemVariablesWindow", SystemVariablesWindow);
+            WritePlacement(w, "layerManagerBounds", LayerManagerBounds);
         }
 
         private static void WritePlacement(JsonText w, string group, CadWindowPlacement placement)

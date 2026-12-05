@@ -5585,6 +5585,8 @@ has Layer Translator (Configure and Check stay parked). Without a window LAYTRAN
 
 ### Layer manager columns and filters
 
+`LAYER` opens (or brings to the front) the Layer Properties Manager as a modeless palette that floats over the canvas or docks left or right of it; `LAYERCLOSE` closes it, and both `'LAYER` and `'LAYERCLOSE` run transparently while another command waits (interactive `'LAYER` shows the palette with editing paused until the command ends, while in scripts, AutoLISP, program calls or headless sessions `'LAYER` continues to run `-LAYER`'s prompts). Every edit applies immediately as one undo step, so the palette has no OK/Cancel/Close footer buttons; switching drawings rebuilds the view model for the new drawing while carrying over the chosen filter name (when present), sort column and direction, and Name column width.
+
 Besides Name, On, Freeze, Lock, Colour, Linetype and Weight, the Layer manager lists the columns of AutoCAD 2021's Layer
 Properties Manager that follow them: Transparency (0 to 90 per cent, typed or chosen in the cell, set when the cell is left
 or Enter is pressed; 50 is kept as the alpha 127 in the layer's AcCmTransparency data), Plot Style, Plot (the printer

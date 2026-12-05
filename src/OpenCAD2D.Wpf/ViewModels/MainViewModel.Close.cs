@@ -474,6 +474,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(Document));
             Raise(nameof(Session));
             FollowParametersDocument();
+            FollowLayerManagerDocument();
             Raise(nameof(Space));
             Raise(nameof(View));
             RaiseDrafting();

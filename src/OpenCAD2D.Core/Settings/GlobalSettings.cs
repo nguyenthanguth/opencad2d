@@ -1654,6 +1654,9 @@ namespace OpenCAD2D
             w.Value("fileListOnRight", FileListOnRight);
             w.Value("propertiesOnLeft", PropertiesOnLeft);
             w.Value("drawingsShowOpenOnly", DrawingsShowOpenOnly);
+            w.Value("layerManagerDock", _layerManagerDock);
+            w.Value("layerManagerWidth", _layerManagerWidth);
+            w.Value("layerManagerOpen", LayerManagerOpen);
             w.Close();
             WriteMainWindow(w);
             WriteInputAndRecords(w);
@@ -1864,8 +1867,12 @@ namespace OpenCAD2D
                 Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
+                Text("panels", "layerManagerDock", v => _s.LayerManagerDock = v);
+                Number("panels", "layerManagerWidth", v => _s.LayerManagerWidth = v);
+                Flag("panels", "layerManagerOpen", v => _s.LayerManagerOpen = v);
                 ReadMainWindow();
                 ReadSystemVariablesWindow();
+                ReadLayerManagerBounds();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
                 Flag("input", "autoCorrect", v => _s.AutoCorrect = v);
                 Flag("input", "searchSystemVariables", v => _s.SearchSystemVariables = v);
@@ -1974,6 +1981,10 @@ namespace OpenCAD2D
             // The same for the System Variables window.
             private void ReadSystemVariablesWindow() =>
                 _s.SystemVariablesWindow = ReadPlacement("systemVariablesWindow") ?? _s.SystemVariablesWindow;
+
+            // The same for the floating Layer Properties Manager palette.
+            private void ReadLayerManagerBounds() =>
+                _s.LayerManagerBounds = ReadPlacement("layerManagerBounds") ?? _s.LayerManagerBounds;
 
             private CadWindowPlacement ReadPlacement(string name)
             {

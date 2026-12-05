@@ -137,11 +137,11 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                         try
                         {
-                            // Layout mode asks for 1700 x 660.
+                            // Layout mode still reports its wide table hint on the model while the floating palette defaults to 860 x 480.
                             Assert.Equal(1700, manager.WindowWidth);
                             Assert.Equal(660, manager.WindowHeight);
 
-                            // Large secondary monitor lets the dialog open at its full model size.
+                            // Large secondary monitor lets the floating palette open at its default 860 x 480 size.
                             var largeSecondary = new Rect(1920, 0, 2560, 1400);
                             Window queried = null;
                             dialog.FitToOwnerMonitor(w =>
@@ -150,23 +150,25 @@ namespace OpenCAD2D.Wpf.UnitTest
                                 return largeSecondary;
                             });
                             Assert.Same(dialog, queried);
-                            Assert.Equal(1700, dialog.Width);
-                            Assert.Equal(660, dialog.Height);
+                            Assert.Equal(860, dialog.Width);
+                            Assert.Equal(480, dialog.Height);
+                            Assert.Equal(1960, dialog.Left, 6);
+                            Assert.Equal(40, dialog.Top, 6);
 
-                            // Smaller secondary monitor clamps to workArea - 16 and keeps the dialog centred inside it.
-                            var smallSecondary = new Rect(-1280, 0, 1024, 540);
-                            dialog.Left = -1280;
-                            dialog.Top = 0;
+                            // Smaller secondary monitor clamps size to workArea - 16 and keeps the palette inside it.
+                            var smallSecondary = new Rect(-1280, 0, 720, 420);
+                            dialog.Left = -200;
+                            dialog.Top = 100;
                             dialog.FitToWorkArea(smallSecondary);
-                            Assert.Equal(1008, dialog.Width);
-                            Assert.Equal(524, dialog.Height);
+                            Assert.Equal(704, dialog.Width);
+                            Assert.Equal(404, dialog.Height);
                             Assert.Equal(-1264, dialog.Left, 6);
                             Assert.Equal(16, dialog.Top, 6);
 
-                            // Very small work area still honours the 800 x 480 floors.
-                            dialog.FitToWorkArea(new Rect(0, 0, 600, 400));
-                            Assert.Equal(800, dialog.Width);
-                            Assert.Equal(480, dialog.Height);
+                            // Very small work area still honours the 520 x 300 floating palette floors.
+                            dialog.FitToWorkArea(new Rect(0, 0, 400, 260));
+                            Assert.Equal(520, dialog.Width);
+                            Assert.Equal(300, dialog.Height);
                         }
                         finally
                         {

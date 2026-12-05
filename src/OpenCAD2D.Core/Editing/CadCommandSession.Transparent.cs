@@ -37,6 +37,7 @@ namespace OpenCAD2D
             "ID",
             "LAYER",
             "-LAYER",
+            "LAYERCLOSE",
             "COLOR",
             "-COLOR",
             "LINETYPE",
@@ -64,10 +65,10 @@ namespace OpenCAD2D
             "HELP",
         };
 
-        // Dialog commands whose transparent form runs on the command line: LAYER, COLOR, LINETYPE and LWEIGHT always map to
-        // their "-" forms (so 'LAYER asks "Enter an option [?/Make/Set/...]:"). UNITS maps to -UNITS only when no UI host is
-        // attached or when fed from a script, AutoLISP or a program (Remote, tools, MCP); interactive 'UNITS and menu macros
-        // open the Drawing Units dialog.
+        // Dialog commands whose transparent form runs on the command line: COLOR, LINETYPE and LWEIGHT always map to
+        // their "-" forms; LAYER and UNITS map to their "-" forms when no UI host is attached or when fed from a script,
+        // AutoLISP or a program (Remote, tools, MCP), while interactive 'LAYER opens the modeless Layer Properties
+        // Manager palette and interactive 'UNITS opens the Drawing Units dialog.
         private static readonly Dictionary<string, string> TransparentForms = new Dictionary<string, string>
         {
             ["LAYER"] = "-LAYER",
@@ -152,7 +153,13 @@ namespace OpenCAD2D
 
             if (
                 TransparentForms.TryGetValue(command.Name, out string form)
-                && (command.Name != "UNITS" || UiRequested == null || _scriptFeeding || _lispFeeding || _programFeeding)
+                && (
+                    (command.Name != "UNITS" && command.Name != "LAYER")
+                    || UiRequested == null
+                    || _scriptFeeding
+                    || _lispFeeding
+                    || _programFeeding
+                )
             )
             {
                 command = Registry.Find(form) ?? command;

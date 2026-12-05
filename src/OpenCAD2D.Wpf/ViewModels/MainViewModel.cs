@@ -196,7 +196,7 @@ namespace OpenCAD2D.Wpf
             UndoCommand = new DelegateCommand(_ => Undo());
             RedoCommand = new DelegateCommand(_ => Redo(), _ => _current?.Document.HasStepsToRedo == true);
             SaveCommand = new DelegateCommand(_ => Save());
-            LayerManagerCommand = new DelegateCommand(_ => StartCommand("LAYER"));
+            LayerManagerCommand = new DelegateCommand(_ => ToggleLayerManagerFromRibbon());
             MakeCurrentCommand = new DelegateCommand(_ => StartCommand("LAYMCUR"));
             MatchLayerCommand = new DelegateCommand(_ => StartCommand("LAYMCH"));
             NewOfferedDocumentCommand = new DelegateCommand(
@@ -1640,6 +1640,11 @@ namespace OpenCAD2D.Wpf
                 return nameof(IsDesignCenterShown);
             }
 
+            if (string.Equals(name, "LAYER", StringComparison.OrdinalIgnoreCase))
+            {
+                return nameof(IsLayerManagerShown);
+            }
+
             return null;
         }
 
@@ -1659,6 +1664,11 @@ namespace OpenCAD2D.Wpf
             if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
             {
                 return _isDesignCenterShown;
+            }
+
+            if (string.Equals(name, "LAYER", StringComparison.OrdinalIgnoreCase))
+            {
+                return _isLayerManagerShown;
             }
 
             return false;
@@ -1735,6 +1745,11 @@ namespace OpenCAD2D.Wpf
             if (string.Equals(name, "PARAMETERS", StringComparison.OrdinalIgnoreCase))
             {
                 return ToggleParameters();
+            }
+
+            if (string.Equals(name, "LAYER", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleLayerManagerFromRibbon();
             }
 
             return false;
@@ -2225,7 +2240,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the view model of the Layer manager over the drawing shown; null with none. Dispose it when the dialog closes.</summary>
         /// <returns>The view model.</returns>
         public LayerManagerViewModel CreateLayerManager() =>
-            _current == null ? null : new LayerManagerViewModel(_current.Document, Say);
+            _current == null
+                ? null
+                : new LayerManagerViewModel(_current.Document, Say, _current.Session)
+                {
+                    OpenLayerStates = () =>
+                    {
+                        if (_current != null && !_current.Session.IsRunning)
+                        {
+                            StartCommand("LAYERSTATE");
+                        }
+                    },
+                };
 
         /// <summary>Puts the line typed before the one shown into the command line, as Up does.</summary>
         public void RecallPrevious()
@@ -2751,12 +2777,12 @@ namespace OpenCAD2D.Wpf
                     e.Handled = true;
                     break;
                 case "LAYER":
-                    if (LayerManagerRequested != null)
-                    {
-                        LayerManagerRequested(this, EventArgs.Empty);
-                        e.Handled = true;
-                    }
-
+                    OpenLayerManager(LayerManagerOpenedFromRibbon);
+                    e.Handled = true;
+                    break;
+                case "LAYERCLOSE":
+                    CloseLayerManager();
+                    e.Handled = true;
                     break;
                 case "COLOR":
                     // COLOR: the Select Color dialog for the colour of new objects, once the command has ended; with no
@@ -3379,6 +3405,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(Document));
             Raise(nameof(Session));
             FollowParametersDocument();
+            FollowLayerManagerDocument();
             Raise(nameof(CurrentLayer));
             RaiseCurrentColor();
             RaiseCurrentLinetype();

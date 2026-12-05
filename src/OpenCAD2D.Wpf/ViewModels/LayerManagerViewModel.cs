@@ -59,10 +59,18 @@ namespace OpenCAD2D.Wpf
         };
 
         private readonly Action<string> _say;
+        private readonly CadCommandSession _session;
+        private readonly DelegateCommand _newLayer;
         private readonly DelegateCommand _setCurrent;
         private readonly DelegateCommand _delete;
         private readonly DelegateCommand _rename;
+        private readonly DelegateCommand _layerStates;
         private string _searchText = string.Empty;
+        private string _sortColumn = "Name";
+        private bool _sortDescending;
+        private bool _isFilterTreeExpanded = true;
+        private bool _lastEditable = true;
+        private string _lastRunningCommand = string.Empty;
         private LayerRowViewModel _selected;
         private string _summary = string.Empty;
         private bool _disposed;
@@ -71,19 +79,42 @@ namespace OpenCAD2D.Wpf
         /// <param name="document">The document.</param>
         /// <param name="say">Writes a line on the command line, as a refusal; null for none.</param>
         public LayerManagerViewModel(CadDocument document, Action<string> say = null)
+            : this(document, say, null) { }
+
+        /// <summary>Makes the Layer manager of a document, tracking a command session so edits pause while a command runs.</summary>
+        /// <param name="document">The document.</param>
+        /// <param name="say">Writes a line on the command line, as a refusal; null for none.</param>
+        /// <param name="session">The command session to watch for running commands; null for none.</param>
+        public LayerManagerViewModel(CadDocument document, Action<string> say, CadCommandSession session)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
             _say = say ?? (_ => { });
-            NewLayerCommand = new DelegateCommand(_ => NewLayer());
-            _setCurrent = new DelegateCommand(_ => SetCurrent(), _ => _selected != null && !_selected.IsCurrent);
+            _session = session;
+            _lastEditable = IsEditable;
+            _lastRunningCommand = RunningCommand;
+            _newLayer = new DelegateCommand(_ => NewLayer(), _ => IsEditable);
+            NewLayerCommand = _newLayer;
+            _setCurrent = new DelegateCommand(
+                _ => SetCurrent(),
+                _ => IsEditable && _selected != null && !_selected.IsCurrent
+            );
             SetCurrentCommand = _setCurrent;
-            _delete = new DelegateCommand(_ => Delete(), _ => _selected != null);
+            _delete = new DelegateCommand(_ => Delete(), _ => IsEditable && _selected != null);
             DeleteCommand = _delete;
-            _rename = new DelegateCommand(_ => BeginRename(), _ => CanRename(_selected));
+            _rename = new DelegateCommand(_ => BeginRename(), _ => IsEditable && CanRename(_selected));
             RenameCommand = _rename;
+            _layerStates = new DelegateCommand(_ => OpenLayerStates?.Invoke(), _ => IsEditable);
+            LayerStatesCommand = _layerStates;
+            SortCommand = new DelegateCommand(p => SortBy(p as string));
+            ToggleFilterTreeCommand = new DelegateCommand(_ => IsFilterTreeExpanded = !IsFilterTreeExpanded);
             Document.Changed += OnChanged;
             Document.ActiveViewportChanged += OnActiveViewportChanged;
             Document.LayerFilterChanged += OnLayerFilterChanged;
+
+            if (_session != null)
+            {
+                _session.PromptChanged += OnSessionPromptChanged;
+            }
 
             // Everything changed while the dialog is open is one set for LAYERP, as AutoCAD's Layer Properties Manager makes one.
             Document.BeginLayerSet();
@@ -95,6 +126,98 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the title of the dialog: "Layer manager · plan.dxf", and in a layout " · Layout1, viewport 2 1:20 current" after it.</summary>
         public string Title => "Layer manager · " + Document.Title + ViewportTitle();
+
+        /// <summary>Gets the header line above the toolbar: "Current layer: WALLS · plan-level2.dxf".</summary>
+        public string CurrentLayerLabel =>
+            "Current layer: " + (Document.Database.Clayer ?? "0") + " · " + Document.Title;
+
+        /// <summary>Gets whether edits are allowed: false while a command is running on the watched session.</summary>
+        public bool IsEditable => _session == null || !_session.IsRunning;
+
+        /// <summary>Gets the name of the running command when edits are paused; empty when idle.</summary>
+        public string RunningCommand =>
+            _session != null && _session.IsRunning ? (_session.Current?.Name ?? string.Empty) : string.Empty;
+
+        /// <summary>Gets the notice shown in the yellow strip while a command runs; empty when idle.</summary>
+        public string RunningCommandBanner =>
+            IsEditable
+                ? string.Empty
+                : (RunningCommand.Length > 0 ? RunningCommand + " is running." : "A command is running.")
+                    + " Changes can be made when it ends (Esc ends it).";
+
+        /// <summary>Gets or sets the column the rows are sorted by (Name by default).</summary>
+        public string SortColumn
+        {
+            get => _sortColumn;
+            set
+            {
+                string next = string.IsNullOrWhiteSpace(value) ? "Name" : value.Trim();
+
+                if (Set(ref _sortColumn, next))
+                {
+                    Refresh();
+                }
+            }
+        }
+
+        /// <summary>Gets or sets whether the current sort column runs in descending order.</summary>
+        public bool SortDescending
+        {
+            get => _sortDescending;
+            set
+            {
+                if (Set(ref _sortDescending, value))
+                {
+                    Refresh();
+                }
+            }
+        }
+
+        /// <summary>Gets or sets whether the filter tree sidebar is expanded (false when folded behind »).</summary>
+        public bool IsFilterTreeExpanded
+        {
+            get => _isFilterTreeExpanded;
+            set => Set(ref _isFilterTreeExpanded, value);
+        }
+
+        /// <summary>Gets the command that sorts rows by a column header name, toggling direction when already sorted by it.</summary>
+        public ICommand SortCommand { get; }
+
+        /// <summary>Gets the command that folds or unfolds the filter tree sidebar.</summary>
+        public ICommand ToggleFilterTreeCommand { get; }
+
+        /// <summary>Gets the command that opens the Layer States Manager (LAYERSTATE).</summary>
+        public ICommand LayerStatesCommand { get; }
+
+        /// <summary>Gets or sets what opens the Layer States Manager when the Layer states toolbar button is pressed.</summary>
+        public Action OpenLayerStates { get; set; }
+
+        /// <summary>Sorts the rows by the named column, reversing direction if already sorted by that column.</summary>
+        /// <param name="column">The column name, as Name, On, Frz, Lock, Colour, Linetype, Weight, Transparency, Plot Style, Plot or Description.</param>
+        public void SortBy(string column)
+        {
+            if (string.IsNullOrWhiteSpace(column))
+            {
+                return;
+            }
+
+            string trimmed = column.Trim();
+
+            if (string.Equals(_sortColumn, trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                _sortDescending = !_sortDescending;
+                Raise(nameof(SortDescending));
+            }
+            else
+            {
+                _sortColumn = trimmed;
+                _sortDescending = false;
+                Raise(nameof(SortColumn));
+                Raise(nameof(SortDescending));
+            }
+
+            Refresh();
+        }
 
         /// <summary>Gets the rows of the layers whose name holds the search text, by name.</summary>
         public ObservableCollection<LayerRowViewModel> Rows { get; } = new ObservableCollection<LayerRowViewModel>();
@@ -164,6 +287,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>The name added, or null where it was refused.</returns>
         public string NewLayer()
         {
+            if (!IsEditable)
+            {
+                return null;
+            }
+
             int n = 1;
 
             while (Document.Database.LayerTable.Has("Layer" + n.ToString(CultureInfo.InvariantCulture)))
@@ -187,7 +315,8 @@ namespace OpenCAD2D.Wpf
         /// deleted, as one undo step, each one that cannot said on the command line with its reason.
         /// </summary>
         /// <returns>Whether every layer was deleted; why not is said on the command line.</returns>
-        public bool Delete() => _selected != null && Each(_selected, name => CadLayerEditor.Delete(Document, name));
+        public bool Delete() =>
+            IsEditable && _selected != null && Each(_selected, name => CadLayerEditor.Delete(Document, name));
 
         /// <summary>
         /// Makes a change of a row's layer as AutoCAD's Layer Properties Manager does: of every layer chosen where the row is among
@@ -198,6 +327,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether every change was made.</returns>
         internal bool Each(LayerRowViewModel row, Func<string, CadEditResult> change)
         {
+            if (!IsEditable)
+            {
+                return false;
+            }
+
             List<string> names = row.IsChosen
                 ? Rows.Where(r => r.IsChosen).Select(r => r.Name).ToList()
                 : new List<string>();
@@ -249,6 +383,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the cell was opened.</returns>
         public bool BeginRename(LayerRowViewModel row = null)
         {
+            if (!IsEditable)
+            {
+                return false;
+            }
+
             row = row ?? _selected;
 
             if (row == null)
@@ -283,7 +422,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the cell was shut: the layer renamed, or its name left as it was.</returns>
         public bool CommitRename(LayerRowViewModel row)
         {
-            if (row == null || !row.IsRenaming)
+            if (!IsEditable || row == null || !row.IsRenaming)
             {
                 return false;
             }
@@ -319,7 +458,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the chosen layer current.</summary>
         public void SetCurrent()
         {
-            if (_selected != null)
+            if (IsEditable && _selected != null)
             {
                 Done(CadLayerEditor.SetCurrent(Document, _selected.Name));
             }
@@ -332,6 +471,11 @@ namespace OpenCAD2D.Wpf
             Document.ActiveViewportChanged -= OnActiveViewportChanged;
             Document.LayerFilterChanged -= OnLayerFilterChanged;
 
+            if (_session != null)
+            {
+                _session.PromptChanged -= OnSessionPromptChanged;
+            }
+
             if (!_disposed)
             {
                 _disposed = true;
@@ -340,6 +484,37 @@ namespace OpenCAD2D.Wpf
                 Document.KeepLayerFilter();
                 Document.EndLayerSet();
             }
+        }
+
+        /// <summary>Carries over the user's filter name (when the new drawing has it), sort state, Name column width and tree state.</summary>
+        internal void ApplyCarriedState(
+            IReadOnlyList<string> filterPath,
+            string sortColumn,
+            bool sortDescending,
+            double nameWidth,
+            bool isFilterTreeExpanded
+        )
+        {
+            NameWidth = nameWidth;
+            _sortColumn = string.IsNullOrWhiteSpace(sortColumn) ? "Name" : sortColumn;
+            _sortDescending = sortDescending;
+            _isFilterTreeExpanded = isFilterTreeExpanded;
+            Raise(nameof(SortColumn));
+            Raise(nameof(SortDescending));
+            Raise(nameof(IsFilterTreeExpanded));
+
+            if (filterPath != null && filterPath.Count > 0)
+            {
+                LayerFilterNodeViewModel match = Find(filterPath);
+
+                if (match != null)
+                {
+                    SelectedFilter = match;
+                    return;
+                }
+            }
+
+            Refresh();
         }
 
         /// <summary>Reads the layer table again.</summary>
@@ -380,6 +555,7 @@ namespace OpenCAD2D.Wpf
             layers = layers.Where(l => shown.Contains(l.Name)).ToList();
             FilterStatus = StatusOf(layers.Count, total);
             Rows.Clear();
+            var built = new List<LayerRowViewModel>(layers.Count);
 
             foreach (CadLayerInfo layer in layers)
             {
@@ -412,6 +588,13 @@ namespace OpenCAD2D.Wpf
                     row.ReadColumns(record, Document.Database);
                 }
 
+                built.Add(row);
+            }
+
+            built.Sort(CompareRows);
+
+            foreach (LayerRowViewModel row in built)
+            {
                 Rows.Add(row);
             }
 
@@ -420,6 +603,7 @@ namespace OpenCAD2D.Wpf
                     ? null
                     : Rows.FirstOrDefault(r => string.Equals(r.Name, chosen, StringComparison.OrdinalIgnoreCase));
             Raise(nameof(SelectedRow));
+            Raise(nameof(CurrentLayerLabel));
             _setCurrent.RaiseCanExecuteChanged();
             _delete.RaiseCanExecuteChanged();
             _rename.RaiseCanExecuteChanged();
@@ -463,6 +647,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Shows Select Color for a row and gives its layer the colour chosen, one undo step; nothing on Cancel.</summary>
         internal void ChooseColor(LayerRowViewModel row)
         {
+            if (!IsEditable)
+            {
+                return;
+            }
+
             var dialog = new SelectColorViewModel(row.Color, false);
 
             if (PickColor != null && PickColor(dialog) && !dialog.Color.Equals(row.Color))
@@ -474,6 +663,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Shows Select Linetype for a row and gives its layer the linetype chosen, one undo step; nothing on Cancel. A linetype loaded by its Load... is its own undo step.</summary>
         internal void ChooseLinetype(LayerRowViewModel row)
         {
+            if (!IsEditable)
+            {
+                return;
+            }
+
             var dialog = new SelectLinetypeViewModel(Document, row.Linetype);
 
             if (
@@ -495,6 +689,80 @@ namespace OpenCAD2D.Wpf
 
             _say(result.Message);
             return false;
+        }
+
+        private int CompareRows(LayerRowViewModel a, LayerRowViewModel b)
+        {
+            int primary = ComparePrimary(a, b);
+
+            if (primary != 0)
+            {
+                return _sortDescending ? -primary : primary;
+            }
+
+            int byName = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+            return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
+        }
+
+        private int ComparePrimary(LayerRowViewModel a, LayerRowViewModel b)
+        {
+            switch (_sortColumn.ToUpperInvariant())
+            {
+                case "ON":
+                    return a.IsOn.CompareTo(b.IsOn);
+                case "FRZ":
+                case "FREEZE":
+                    return a.IsFrozen.CompareTo(b.IsFrozen);
+                case "LOCK":
+                    return a.IsLocked.CompareTo(b.IsLocked);
+                case "COLOUR":
+                case "COLOR":
+                    return string.Compare(a.ColorName, b.ColorName, StringComparison.OrdinalIgnoreCase);
+                case "LINETYPE":
+                    return string.Compare(a.Linetype, b.Linetype, StringComparison.OrdinalIgnoreCase);
+                case "WEIGHT":
+                case "LINEWEIGHT":
+                    return string.Compare(a.Weight, b.Weight, StringComparison.OrdinalIgnoreCase);
+                case "TRANSPARENCY":
+                    return string.Compare(a.Transparency, b.Transparency, StringComparison.OrdinalIgnoreCase);
+                case "PLOT STYLE":
+                    return string.Compare(a.PlotStyle, b.PlotStyle, StringComparison.OrdinalIgnoreCase);
+                case "PLOT":
+                    return a.IsPlotted.CompareTo(b.IsPlotted);
+                case "DESCRIPTION":
+                    return string.Compare(a.Description, b.Description, StringComparison.OrdinalIgnoreCase);
+                default:
+                    int byName = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+                    return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
+            }
+        }
+
+        private void OnSessionPromptChanged(object sender, EventArgs e)
+        {
+            bool editable = IsEditable;
+            string command = RunningCommand;
+
+            if (editable != _lastEditable || !string.Equals(command, _lastRunningCommand, StringComparison.Ordinal))
+            {
+                _lastEditable = editable;
+                _lastRunningCommand = command;
+                Raise(nameof(IsEditable));
+                Raise(nameof(RunningCommand));
+                Raise(nameof(RunningCommandBanner));
+                RaiseEditCommands();
+            }
+        }
+
+        private void RaiseEditCommands()
+        {
+            DelegateCommand.RaiseCanExecuteChanged(_newLayer, _setCurrent, _delete, _rename, _layerStates);
+            RaiseViewportEditCommands();
+            UpdateFilterCommands();
+
+            foreach (LayerRowViewModel row in Rows)
+            {
+                row.RaiseEditCommands();
+            }
         }
 
         private void OnActiveViewportChanged(object sender, EventArgs e) => Refresh();
@@ -521,6 +789,8 @@ namespace OpenCAD2D.Wpf
         private readonly CadLayerInfo _layer;
         private readonly int _colorIndex;
         private readonly DxfLineWeight _weight;
+        private readonly DelegateCommand _chooseColor;
+        private readonly DelegateCommand _chooseLinetype;
         private bool _isRenaming;
         private string _editName = string.Empty;
 
@@ -539,8 +809,15 @@ namespace OpenCAD2D.Wpf
             Color = color;
             _weight = weight;
             IsCurrent = isCurrent;
-            ChooseColorCommand = new DelegateCommand(_ => _owner.ChooseColor(this));
-            ChooseLinetypeCommand = new DelegateCommand(_ => _owner.ChooseLinetype(this));
+            _chooseColor = new DelegateCommand(_ => _owner.ChooseColor(this), _ => _owner.IsEditable);
+            _chooseLinetype = new DelegateCommand(_ => _owner.ChooseLinetype(this), _ => _owner.IsEditable);
+            ChooseColorCommand = _chooseColor;
+            ChooseLinetypeCommand = _chooseLinetype;
+        }
+
+        internal void RaiseEditCommands()
+        {
+            DelegateCommand.RaiseCanExecuteChanged(_chooseColor, _chooseLinetype, _chooseVpColor, _chooseVpLinetype);
         }
 
         /// <summary>Gets the name.</summary>
