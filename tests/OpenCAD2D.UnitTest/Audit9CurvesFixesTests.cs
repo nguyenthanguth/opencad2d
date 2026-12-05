@@ -317,11 +317,33 @@ namespace OpenCAD2D.UnitTest
             DxfSpline spline = Assert.Single(All<DxfSpline>(document.ModelSpace));
             Assert.Equal(10.0, spline.GetFitPointAt(0).Z, 9);
 
-            // Tiny increment <= EqualPoint in Spline mode does not throw an uncaught exception.
+            // Tiny increment <= EqualPoint in Spline mode does not throw an uncaught exception and reports SPLINE's failure message.
             Run(session, "SKETCH", "T", "S", "I", "1e-12", P(0, 30));
             session.Feed(P(1e-11, 30));
             Run(session, Enter, Enter);
             Assert.False(session.IsRunning);
+            Assert.Contains("*Invalid* The spline cannot be made through those points.", session.History);
+            Assert.Single(All<DxfSpline>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void Sketch_LinesMode_SmallIncrementBelowTolerance_HonoursIncrement()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "SKETCH", "T", "L", "I", "0.0005", P(0, 0));
+            session.Feed(P(0.0006, 0));
+            session.Feed(P(0.0012, 0));
+            Run(session, Enter, Enter);
+
+            Assert.False(session.IsRunning);
+            DxfLine[] lines = All<DxfLine>(document.ModelSpace).ToArray();
+            Assert.Equal(2, lines.Length);
+            Assert.Equal(0.0, lines[0].StartPoint.X, 9);
+            Assert.Equal(0.0006, lines[0].EndPoint.X, 9);
+            Assert.Equal(0.0006, lines[1].StartPoint.X, 9);
+            Assert.Equal(0.0012, lines[1].EndPoint.X, 9);
         }
 
         [Fact]

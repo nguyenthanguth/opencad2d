@@ -1065,22 +1065,8 @@ namespace OpenCAD2D
 
             while (length - at >= cloud.Least / 2.0)
             {
-                if (points.Count >= RevCloudMost)
-                {
-                    tooLarge = true;
-                    return new List<GeoPoint2>();
-                }
-
                 points.Add(RevCloudFlat(curve.GetPointAtDist(at)));
-                double next = at + cloud.Next(random);
-
-                if (!(next > at))
-                {
-                    tooLarge = true;
-                    return new List<GeoPoint2>();
-                }
-
-                at = next;
+                at += cloud.Next(random);
             }
 
             if (!closed)

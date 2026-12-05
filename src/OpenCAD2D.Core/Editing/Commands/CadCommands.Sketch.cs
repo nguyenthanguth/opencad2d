@@ -123,7 +123,7 @@ namespace OpenCAD2D
                 }
 
                 // The pen is down at the point: the cursor records a point each time it has gone the increment from the last.
-                double increment = Math.Max(c.Database.Sketchinc, c.Session.Tolerance.EqualPoint);
+                double increment = c.Database.Sketchinc;
                 var stroke = new List<GeoPoint3> { InputPoint3(c) };
 
                 while (true)
@@ -172,7 +172,7 @@ namespace OpenCAD2D
                 polyline.AddVertexAt(i, P2(points[i]), 0.0, 0.0, 0.0);
             }
 
-            if (points.Count > 0 && points[0].Z != 0.0)
+            if (points.Count > 0)
             {
                 polyline.Elevation = points[0].Z;
             }

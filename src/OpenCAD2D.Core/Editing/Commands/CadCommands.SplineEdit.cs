@@ -594,6 +594,7 @@ namespace OpenCAD2D
                     int prev = where > 0 ? where - 1 : (spline.Closed ? fitCount - 1 : -1);
                     int next = where < fitCount ? where : (spline.Closed ? 0 : -1);
 
+                    // AutoCAD 2021 silently ignores a new fit point that lands on an adjacent fit point and re-prompts.
                     if (
                         (prev >= 0 && target.IsEqualTo(spline.GetFitPointAt(prev), c.Session.Tolerance))
                         || (next >= 0 && target.IsEqualTo(spline.GetFitPointAt(next), c.Session.Tolerance))

@@ -8,7 +8,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `SPLINE` `Undo` now resets the last point to the remaining vertex so subsequent relative coordinates such as `@5,0` measure from it (matching AutoCAD 2021); `SPLINEDIT` `Fit data` `Delete` now stops at 3 distinct points on closed splines and 2 on open splines with `Cannot delete beyond this.`, `Add` ignores coincident adjacent fit points, `Move` collapses a fit point moved onto a neighbour or prints `Cannot reduce to a point.` at the minimum count, and `Kink` compares knots within tolerance and clamps its offset inside the spline's parameter domain near the end.
 
-- **FIXED.** `SKETCH` now honours the current elevation and 3D object-snap Z across Lines, Polyline and Spline modes, and clamps tiny sketch increments below the point tolerance so Spline mode no longer fails on coincident points.
+- **FIXED.** `SKETCH` now honours the current elevation and 3D object-snap Z across Lines, Polyline and Spline modes, and reports `*Invalid* The spline cannot be made through those points.` instead of crashing when Spline mode cannot fit a stroke through tiny increments.
 
 - **FIXED.** `MLINE` `Scale` now applies changes smaller than the two-decimal prompt display (for example `1.0` to `1.004` or `0` to `0.001`), `SETVAR CMLSTYLE` now accepts `STANDARD` on a new drawing where `STANDARD` has not been written yet (and resolves styles by their dictionary key), and the `MLSTYLE` dialog's Load and Save now resolve relative `.mln` file names through the drawing folder, support folders and Documents folder like the command-line form.
 
