@@ -481,7 +481,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Ctrl+S, Ctrl+Shift+S | saves, saves as (on an untitled drawing, Ctrl+S ends any command running before opening Save Drawing As, as Ctrl+Shift+S does; both are refused in the Block Editor) |
 | Ctrl+N | runs the new document an extension offers (`MainViewModel.NewDocumentOffer`); where none does, as in OpenCAD2D, makes a new drawing as QNEW does, from the default template of Global settings (AutoCAD's own Ctrl+N is NEW with Select Template, which is Ctrl+Shift+N here) |
 | Ctrl+Shift+N | starts a new drawing from a template: Select Template opened in the `DrawingTemplates` folder (see [Drawing templates](#drawing-templates)), with or without a drawing open |
-| Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone (a LINE that has drawn a segment since an undo has made a step that forgets the steps undone, so Redo is grey then too), and the Redo button of the quick access bar is grey until a step has been undone |
+| Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone (a LINE that has drawn a segment since an undo has made a step that forgets the steps undone, so Redo is grey then too); on the quick access bar, the Undo button is grey while no drawing is open or there is nothing to undo (including under UNDO Control None), and the Redo button is grey until a step has been undone |
 | Delete | erases the selection |
 | F1 | the guide (HELP): opens the page of the command running, or the index of the guide, in the browser; the command goes on (see [HELP and F1](editing.md#help-and-f1)) |
 | F2 | the text window (TEXTSCR): the command history as read-only text in a resizable window, with Copy; F2 or Esc inside it closes it |
@@ -489,7 +489,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | F5, Ctrl+E | the next isometric plane, Left, Top, Right (SNAPISOPAIR), written "<Isoplane Top>"; a command running goes on |
 | Ctrl+0 | the clean screen (CLEANSCREENON, CLEANSCREENOFF): the ribbon, Properties and the Drawings list hidden, the command line kept; pressed again, shown as they were |
 
-The function keys, Delete and the Ctrl keys of [the defaults](editing.md#aliases-and-keys) are rows of the Shortcuts category and can be changed. F5 and Ctrl+E turn the isoplane while no shortcut is given them.
+The function keys, Delete and the Ctrl keys of [the defaults](editing.md#aliases-and-keys) are rows of the Shortcuts category and can be changed: outside text boxes and the MTEXT editor (and outside the command box for Delete), any shortcut assigned in Global settings › Shortcuts runs first, overriding the built-in F3, F7–F11, Delete, Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N and Ctrl+Shift+N keys as AutoCAD's CUI allows; only when no shortcut is set for a key does its built-in action run (and F3 bound to OSNAP or unbound still obeys `F3TogglesSnaps`). F5 and Ctrl+E turn the isoplane while no shortcut is given them.
 
 | Mouse | Does |
 |---|---|

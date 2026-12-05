@@ -459,6 +459,15 @@ namespace OpenCAD2D.Wpf
 
                 e.Handled = true;
             }
+            else if (!inEditor && IsShortcutKey(key, modifiers) && _model.HasKeyShortcut(Gesture(key, modifiers)))
+            {
+                // A user shortcut (Global settings › Shortcuts) wins over the built-in keys below.
+                if (_model.RunKey(Gesture(key, modifiers)))
+                {
+                    FocusCanvasIfCommandLineHidden();
+                    e.Handled = true;
+                }
+            }
             else if (modifiers == ModifierKeys.Control && key == Key.O)
             {
                 // The Open request ends the command running, then the window shows the dialog.
@@ -545,12 +554,21 @@ namespace OpenCAD2D.Wpf
             {
                 // A key the shortcuts give a command or a toggle (Global settings › Shortcuts), as Ctrl+1 gives PROPERTIES; Ctrl+9
                 // hides the command line, and the canvas then takes the keys typed.
-                if (!_model.IsCommandLineShown && CommandBox.IsKeyboardFocusWithin)
-                {
-                    CanvasView.Focus();
-                }
-
+                FocusCanvasIfCommandLineHidden();
                 e.Handled = true;
+            }
+        }
+
+        private bool IsShortcutKey(Key key, ModifierKeys modifiers) =>
+            modifiers != ModifierKeys.None
+            || (key >= Key.F1 && key <= Key.F24)
+            || (key == Key.Delete && !(Keyboard.FocusedElement is TextBoxBase));
+
+        private void FocusCanvasIfCommandLineHidden()
+        {
+            if (!_model.IsCommandLineShown && CommandBox.IsKeyboardFocusWithin)
+            {
+                CanvasView.Focus();
             }
         }
 

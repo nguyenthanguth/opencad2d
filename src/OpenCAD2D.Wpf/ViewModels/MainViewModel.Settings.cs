@@ -917,6 +917,10 @@ namespace OpenCAD2D.Wpf
         public GlobalSettingsViewModel CreateGlobalSettings(string category = null) =>
             new GlobalSettingsViewModel(this, category);
 
+        /// <summary>Gets whether the shortcuts table gives <paramref name="gesture"/> a command or toggle.</summary>
+        internal bool HasKeyShortcut(string gesture) =>
+            !string.IsNullOrEmpty(gesture) && (Session?.Registry.Shortcuts.Keys ?? _settings.Keys).ContainsKey(gesture);
+
         /// <summary>
         /// Runs what a key pressed is given in the shortcuts, as "Ctrl+1": a toggle of the status bar, or a command started on the
         /// command line; nothing for a key given nothing, but Ctrl+9, which shows or hides the command line as in AutoCAD,
@@ -1065,6 +1069,33 @@ namespace OpenCAD2D.Wpf
 
                 OpenGuide?.Invoke(CadHelp.Index);
                 return OpenGuide != null;
+            }
+
+            // A key given U (Ctrl+Z), REDO (Ctrl+Y), QSAVE (Ctrl+S), or Delete given ERASE keeps the window's own
+            // behaviour: committing a pending wheel view first, leaving a running command alone on an empty Redo,
+            // cancelling a running command before Save As on an untitled drawing, and erasing only when objects are selected.
+            if (target == "U")
+            {
+                Undo();
+                return true;
+            }
+
+            if (target == "REDO")
+            {
+                Redo();
+                return true;
+            }
+
+            if (target == "QSAVE")
+            {
+                Save();
+                return true;
+            }
+
+            if (target == "ERASE" && string.Equals(gesture, "Delete", StringComparison.OrdinalIgnoreCase))
+            {
+                EraseSelection();
+                return true;
             }
 
             StatusToggleViewModel toggle = FindToggle(target);
