@@ -69,7 +69,7 @@ namespace OpenCAD2D.Remote
                 case "text":
                     return new CadRemoteAnswer(CadAnswerKind.Text) { Text = answer.GetString("text") };
                 case "selection":
-                    CadRemoteDocument document = app.Known((JsonObject)answer.Get("document"));
+                    CadRemoteDocument document = app.Known(answer.GetObject("document"), answer.GetLong("id"));
                     var handles = new List<string>();
 
                     foreach (object handle in answer.GetArray("handles"))

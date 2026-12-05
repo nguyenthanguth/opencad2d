@@ -148,11 +148,6 @@ namespace OpenCAD2D.Remote
                     ex
                 );
             }
-            catch
-            {
-                stream.Dispose();
-                throw;
-            }
 
             _stream = stream;
             JsonObject hello;
@@ -213,7 +208,7 @@ namespace OpenCAD2D.Remote
             NamedPipeClientStream stream = _stream;
             var gate = new object();
             bool finished = false;
-            int timedOut = 0;
+            bool timedOut = false;
 
             // The timer closes the pipe only while the exchange is on: once it has ended, under the same lock, a timer that is late
             // finds it so and leaves the pipe, good for the next request, alone.
@@ -225,7 +220,7 @@ namespace OpenCAD2D.Remote
                         {
                             if (!finished)
                             {
-                                Interlocked.Exchange(ref timedOut, 1);
+                                timedOut = true;
                                 stream.Dispose();
                             }
                         }
@@ -241,7 +236,7 @@ namespace OpenCAD2D.Remote
                     RemoteFrames.Write(stream, message);
                     JsonObject answer = RemoteFrames.Read(stream);
 
-                    if (answer == null && Volatile.Read(ref timedOut) != 0)
+                    if (answer == null && timedOut)
                     {
                         throw new IOException("It did not answer within " + timeout + " ms.");
                     }
@@ -249,7 +244,7 @@ namespace OpenCAD2D.Remote
                     return answer;
                 }
                 catch (Exception ex)
-                    when (Volatile.Read(ref timedOut) != 0
+                    when (timedOut
                         && (ex is IOException || ex is ObjectDisposedException || ex is OperationCanceledException)
                     )
                 {

@@ -486,7 +486,11 @@ namespace OpenCAD2D.Remote
 
             if (requestId == 0 || requestId >= document.LastSeenRequestId)
             {
-                document.LastSeenRequestId = requestId;
+                if (requestId > document.LastSeenRequestId)
+                {
+                    document.LastSeenRequestId = requestId;
+                }
+
                 document.Update(entry);
             }
 
@@ -500,7 +504,11 @@ namespace OpenCAD2D.Remote
             {
                 if (requestId == 0 || requestId >= document.LastSeenRequestId)
                 {
-                    document.LastSeenRequestId = requestId;
+                    if (requestId > document.LastSeenRequestId)
+                    {
+                        document.LastSeenRequestId = requestId;
+                    }
+
                     document.Update(entry);
                 }
             }

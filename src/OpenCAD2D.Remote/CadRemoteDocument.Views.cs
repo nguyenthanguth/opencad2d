@@ -34,7 +34,7 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <param name="handles">The handles, or tickets of objects committed.</param>
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown, or a handle is the ticket of an object not committed yet.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown, or a handle is the ticket of an object not committed yet or of a commit that made no object (such as an MTEXT inserted into an R12 drawing).</exception>
         public void ZoomObjects(IEnumerable<string> handles)
         {
             if (handles == null)

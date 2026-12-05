@@ -31,7 +31,7 @@ namespace OpenCAD2D.Remote
             }
             else
             {
-                PrepareEntity(entity, fragment, new Dictionary<string, HashSet<string>>(StringComparer.Ordinal));
+                PrepareEntity(entity, fragment);
             }
 
             return MeasurementOf(Ask(RemoteOps.Measure, request => request.Set("fragment", fragment.ToText())));

@@ -254,7 +254,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Queues the erasing of an object.</summary>
         /// <param name="handle">Its handle in the drawing, or the ticket <see cref="Insert"/> gave.</param>
         /// <exception cref="ArgumentNullException">Thrown when the handle is null.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the handle is the ticket of an object not committed yet.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the handle is the ticket of an object not committed yet, or of a commit that made no object (such as an MTEXT inserted into an R12 drawing).</exception>
         public void Delete(string handle) => _queue.Add(new Pending { Kind = "delete", Handle = Resolve(handle) });
 
         /// <summary>Queues the erasing of an object read from this drawing.</summary>
@@ -317,23 +317,19 @@ namespace OpenCAD2D.Remote
                 );
             }
 
-            return PrepareEntity(entity, batch, _appHas);
+            return PrepareEntity(entity, batch);
         }
 
         /// <summary>
         /// Copies an entity made in code into a small drawing (either the commit batch or a measure fragment), adding any
         /// dimension picture block, block definitions, text styles and linetypes it needs before appending it.
         /// </summary>
-        private DxfEntity PrepareEntity(
-            DxfEntity entity,
-            DxfDatabase target,
-            Dictionary<string, HashSet<string>> appHas
-        )
+        private DxfEntity PrepareEntity(DxfEntity entity, DxfDatabase target)
         {
             DxfEntity copy = entity.Clone();
             EnsureDimensionBlock(copy, target);
-            EnsureBlockRecord(entity, target, appHas);
-            Provide(copy, target, appHas);
+            EnsureBlockRecord(entity, target);
+            Provide(copy, target);
             target.ModelSpace.AppendEntity(copy);
             return copy;
         }
@@ -349,7 +345,7 @@ namespace OpenCAD2D.Remote
             }
         }
 
-        private void EnsureBlockRecord(DxfEntity entity, DxfDatabase target, Dictionary<string, HashSet<string>> appHas)
+        private static void EnsureBlockRecord(DxfEntity entity, DxfDatabase target)
         {
             // The block an INSERT places is the drawing's own where it has one; a block of the caller's that holds objects
             // goes with the copy, and any other is carried by its name alone, in a block left empty.
@@ -359,7 +355,7 @@ namespace OpenCAD2D.Remote
 
                 if (Holds(block))
                 {
-                    Bring(target, block, appHas);
+                    Bring(target, block);
                 }
                 else if (!string.IsNullOrEmpty(original.Name) && !target.BlockTable.Has(original.Name))
                 {
@@ -391,7 +387,7 @@ namespace OpenCAD2D.Remote
         /// Makes a block of the caller's in the small drawing the commit travels in, with the blocks it inserts that hold
         /// objects, so that the INSERT copied next places it. A block the small drawing has is left as it is.
         /// </summary>
-        private void Bring(DxfDatabase batch, DxfBlockTableRecord source, Dictionary<string, HashSet<string>> appHas)
+        private static void Bring(DxfDatabase batch, DxfBlockTableRecord source)
         {
             if (batch.BlockTable.Has(source.Name))
             {
@@ -408,11 +404,21 @@ namespace OpenCAD2D.Remote
                     continue;
                 }
 
-                EnsureBlockRecord(inside, batch, appHas);
-                DxfEntity insideCopy = inside.Clone();
-                EnsureDimensionBlock(insideCopy, batch);
-                Provide(insideCopy, batch, appHas);
-                made.AppendEntity(insideCopy);
+                if (inside is DxfBlockReference nested)
+                {
+                    DxfBlockTableRecord inner = nested.BlockTableRecord;
+
+                    if (Holds(inner))
+                    {
+                        Bring(batch, inner);
+                    }
+                    else if (!batch.BlockTable.Has(nested.Name))
+                    {
+                        batch.BlockTable.Add(new DxfBlockTableRecord { Name = nested.Name });
+                    }
+                }
+
+                made.AppendEntity(inside.Clone());
             }
         }
 
@@ -532,7 +538,7 @@ namespace OpenCAD2D.Remote
         /// <param name="handle">The handle in the drawing, or the ticket of an object inserted and committed.</param>
         /// <returns>A copy of the object as it is now, or null when the drawing has no object of that handle.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the handle is null.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the drawing is closed or the handle is the ticket of an object not committed yet.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, or the handle is the ticket of an object not committed yet or of a commit that made no object (such as an MTEXT inserted into an R12 drawing).</exception>
         public DxfEntity GetObject(string handle)
         {
             string real = Resolve(handle);
@@ -563,7 +569,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Selects objects in the drawing, as the user does, in place of what was selected.</summary>
         /// <param name="handles">The handles, or tickets of objects committed; none clears the selection.</param>
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
-        /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, or a handle is the ticket of an object not committed yet or of a commit that made no object (such as an MTEXT inserted into an R12 drawing).</exception>
         public void Select(IEnumerable<string> handles)
         {
             if (handles == null)

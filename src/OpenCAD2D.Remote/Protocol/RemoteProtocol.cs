@@ -380,7 +380,7 @@ namespace OpenCAD2D.Remote
                 Directory.CreateDirectory(folder);
             }
 
-            string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            string temporary = FilePath + ".tmp";
             bool moved = false;
 
             try

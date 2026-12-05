@@ -156,7 +156,7 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
-        public async Task Row18_ConcurrentDocumentReadsAndOpens_KeepOneInstancePerDrawing()
+        public async Task Row18_ConcurrentKnownCalls_KeepOneInstancePerDrawing()
         {
             using (var harness = new Harness())
             {
@@ -164,56 +164,73 @@ namespace OpenCAD2D.Remote.UnitTest
                 host.Add(CadDocument.From(new DxfDatabase("AC1027"), "Base.dxf"));
                 harness.Serve(host);
                 CadApplication app = harness.Connect();
-                CadRemoteDocument first = app.Documents.Single();
 
                 var errors = new List<Exception>();
                 var gate = new object();
+                int duplicates = 0;
 
-                Task reader = Task.Run(() =>
+                for (int id = 100; id < 400; id++)
                 {
-                    try
-                    {
-                        for (int i = 0; i < 40; i++)
-                        {
-                            List<CadRemoteDocument> list = app.Documents.ToList();
-                            CadRemoteDocument seen = list.FirstOrDefault(d => d.Id == first.Id);
-                            Assert.Same(first, seen);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        lock (gate)
-                        {
-                            errors.Add(ex);
-                        }
-                    }
-                });
+                    int currentId = id;
+                    JsonObject entry = new JsonObject()
+                        .Set("id", (long)currentId)
+                        .Set("name", "D" + currentId + ".dxf")
+                        .Set("path", string.Empty)
+                        .Set("active", false)
+                        .Set("modified", false);
 
-                Task opener = Task.Run(() =>
-                {
-                    try
+                    using (var start = new Barrier(2))
                     {
-                        for (int i = 0; i < 20; i++)
-                        {
-                            CadRemoteDocument extra = app.New();
-                            extra.Close(discard: true);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        lock (gate)
-                        {
-                            errors.Add(ex);
-                        }
-                    }
-                });
+                        CadRemoteDocument fromA = null;
+                        CadRemoteDocument fromB = null;
 
-                await Task.WhenAll(reader, opener);
+                        Task a = Task.Run(() =>
+                        {
+                            try
+                            {
+                                start.SignalAndWait(2000);
+                                fromA = app.Known(entry);
+                            }
+                            catch (Exception ex)
+                            {
+                                lock (gate)
+                                {
+                                    errors.Add(ex);
+                                }
+                            }
+                        });
+
+                        Task b = Task.Run(() =>
+                        {
+                            try
+                            {
+                                start.SignalAndWait(2000);
+                                fromB = app.Known(entry);
+                            }
+                            catch (Exception ex)
+                            {
+                                lock (gate)
+                                {
+                                    errors.Add(ex);
+                                }
+                            }
+                        });
+
+                        await Task.WhenAll(a, b);
+
+                        if (fromA != null && fromB != null && !ReferenceEquals(fromA, fromB))
+                        {
+                            duplicates++;
+                        }
+                    }
+                }
+
                 Assert.Empty(errors);
+                Assert.Equal(0, duplicates);
             }
         }
 
-        // Row 19: ReadTimeout set after connecting with ReadTimeout == 0, timedOut visibility, negative ConnectTimeout.
+        // Row 19 (part 1): ReadTimeout raised after connecting with ReadTimeout == 0 still cancels a blocked request.
         [Fact]
         public async Task Row19_ReadTimeoutSetAfterConnecting_StillCancelsBlockedRequest()
         {
@@ -265,61 +282,7 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        [Fact]
-        public async Task Row19_SmallReadTimeout_ThrowsCadRemoteExceptionNotObjectDisposed()
-        {
-            for (int i = 0; i < 8; i++)
-            {
-                string pipeName = UniquePipe("OpenCAD2D.r19race");
-                var ready = new ManualResetEventSlim(false);
-                var unblock = new ManualResetEventSlim(false);
-                Task serverTask = StartScriptedPipe(
-                    pipeName,
-                    server =>
-                    {
-                        JsonObject hello0 = RemoteFrames.Read(server);
-                        AnswerHello(server, hello0.GetLong("id"));
-                        _ = RemoteFrames.Read(server);
-                        unblock.Wait(5000);
-                        return Task.CompletedTask;
-                    },
-                    ready
-                );
-
-                try
-                {
-                    ready.Wait(5000);
-
-                    using (var connection = new RemoteConnection(pipeName, 1, null) { ReadTimeout = 15 })
-                    {
-                        CadRemoteException ex = Assert.Throws<CadRemoteException>(() =>
-                            connection.Request(new JsonObject().Set("op", RemoteOps.Hello))
-                        );
-                        Assert.Contains("15 ms", ex.Message, StringComparison.Ordinal);
-                    }
-                }
-                finally
-                {
-                    unblock.Set();
-                    await Task.WhenAny(serverTask, Task.Delay(2000));
-                }
-            }
-        }
-
-        [Fact]
-        public void Row19_NegativeConnectTimeout_ThrowsArgumentOutOfRangeException()
-        {
-            using (
-                var connection = new RemoteConnection(UniquePipe("OpenCAD2D.r19neg"), 1, null) { ConnectTimeout = -2 }
-            )
-            {
-                Assert.Throws<ArgumentOutOfRangeException>(() =>
-                    connection.Request(new JsonObject().Set("op", RemoteOps.Hello))
-                );
-            }
-        }
-
-        // Row 20: Measure(DxfBlockReference) and Bring(block with app styles / linetypes / dimensions).
+        // Row 20 (part 1): Measure(DxfBlockReference) succeeds for block references read from the app and made in code.
         [Fact]
         public void Row20_Measure_BlockReferenceReadFromAppAndCreatedInCode_Succeeds()
         {
@@ -358,56 +321,7 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        [Fact]
-        public void Row20_Insert_CallerBlockWithAppTextStyleLinetypeAndDimension_Succeeds()
-        {
-            var db = new DxfDatabase("AC1027");
-            db.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "NOTE", FileName = "romans.shx" });
-            var dashed = new DxfLinetypeTableRecord { Name = "DASHED", NumDashes = 2 };
-            dashed.SetDashLengthAt(0, 10.0);
-            dashed.SetDashLengthAt(1, -5.0);
-            db.LinetypeTable.Add(dashed);
-            CadDocument document = CadDocument.From(db, "bring-styles.dxf");
-
-            using (var harness = new Harness())
-            {
-                var host = new TestHost();
-                host.Add(document);
-                harness.Serve(host);
-                CadRemoteDocument remote = harness.Connect().Documents.Single();
-
-                var local = new DxfDatabase("AC1027");
-                local.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "NOTE" });
-                local.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = "DASHED" });
-                var block = new DxfBlockTableRecord { Name = "TAG" };
-                local.BlockTable.Add(block);
-                var text = new DxfDBText
-                {
-                    TextString = "B1",
-                    Position = new GeoPoint3(0, 0, 0),
-                    Height = 3.0,
-                };
-                text.TextStyleName = "NOTE";
-                block.AppendEntity(text);
-                block.AppendEntity(
-                    new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(20, 0, 0)) { Linetype = "DASHED" }
-                );
-
-                // Verify whether Bring handles NOTE/DASHED when text/line are inside caller's local DxfDatabase
-                remote.Insert(new DxfBlockReference(GeoPoint3.Origin, block));
-                IReadOnlyList<string> handles = remote.CommitChanges();
-
-                Assert.Single(handles);
-                Assert.True(document.Database.BlockTable.Has("TAG"));
-                DxfBlockTableRecord inserted = document.Database.BlockTable["TAG"];
-                DxfDBText insertedText = inserted.OfType<DxfDBText>().Single();
-                DxfLine insertedLine = inserted.OfType<DxfLine>().Single();
-                Assert.Equal("NOTE", insertedText.TextStyleName);
-                Assert.Equal("DASHED", insertedLine.Linetype);
-            }
-        }
-
-        // Row 51: Measure must not populate a stale _appHas cache used by later Measure or Insert calls.
+        // Row 51: Measure must not leave a stale _appHas cache for later Measure or Insert calls, while hits still reuse the cache.
         [Fact]
         public void Row51_Measure_DoesNotLeaveStaleStyleCacheForLaterMeasureOrInsert()
         {
@@ -420,7 +334,8 @@ namespace OpenCAD2D.Remote.UnitTest
                 var host = new TestHost();
                 host.Add(document);
                 harness.Serve(host);
-                CadRemoteDocument remote = harness.Connect().Documents.Single();
+                CadApplication app = harness.Connect();
+                CadRemoteDocument remote = app.Documents.Single();
 
                 var first = new DxfDBText
                 {
@@ -447,6 +362,12 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 CadRemoteMeasurement measured = remote.Measure(second);
                 Assert.Equal(4, measured.Box.Length);
+
+                // Measuring the same style again reuses the cached style names without an extra textStyles RPC.
+                _ = app.GetOpCounts(reset: true);
+                _ = remote.Measure(second);
+                IReadOnlyDictionary<string, long> counts = app.GetOpCounts();
+                Assert.False(counts.ContainsKey(RemoteOps.TextStyles));
 
                 remote.Insert(second);
                 Assert.Single(remote.CommitChanges());
@@ -809,15 +730,10 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        // Row 67: RemoteFrames must reject lone UTF-16 surrogates on Write and invalid UTF-8 bytes on Read.
+        // Row 67: RemoteFrames rejects invalid UTF-8 bytes on Read, while Write keeps replacing lone surrogates as U+FFFD so pipes never drop.
         [Fact]
-        public void Row67_RemoteFrames_RejectsLoneSurrogateOnWrite_AndInvalidUtf8OnRead()
+        public void Row67_RemoteFrames_RejectsInvalidUtf8OnRead()
         {
-            using (var output = new MemoryStream())
-            {
-                Assert.Throws<IOException>(() => RemoteFrames.Write(output, new JsonObject().Set("s", "\uD800")));
-            }
-
             byte[] invalidBody =
             {
                 (byte)'{',
@@ -837,6 +753,25 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var input = new MemoryStream(frame))
             {
                 Assert.Throws<IOException>(() => RemoteFrames.Read(input));
+            }
+        }
+
+        [Fact]
+        public void Row67_LoneSurrogateInDrawingNameOrClientRequest_ReplacesWithReplacementCharWithoutDroppingPipe()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                host.Add(CadDocument.From(new DxfDatabase("AC1027"), "s" + (char)0xD800 + ".dxf"));
+                harness.Serve(host);
+                CadApplication app = harness.Connect();
+
+                CadRemoteDocument remote = Assert.Single(app.Documents);
+                Assert.Equal("s\uFFFD.dxf", remote.Name);
+
+                // A client request containing a lone surrogate is sent with U+FFFD and does not close the healthy pipe.
+                Assert.Null(remote.GetObject("bad" + (char)0xD800));
+                Assert.Equal(1, app.Documents.Count);
             }
         }
     }

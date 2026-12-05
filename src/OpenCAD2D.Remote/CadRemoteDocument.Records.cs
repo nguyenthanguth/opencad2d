@@ -135,7 +135,7 @@ namespace OpenCAD2D.Remote
         /// that name alone, so that the app keeps its own record when the object is copied in. A name neither has is left, and
         /// the library refuses the object as it refuses any that names a style its drawing has not.
         /// </summary>
-        private void Provide(DxfEntity entity, DxfDatabase batch, Dictionary<string, HashSet<string>> appHas)
+        private void Provide(DxfEntity entity, DxfDatabase batch)
         {
             string linetype = entity.Linetype;
 
@@ -144,7 +144,7 @@ namespace OpenCAD2D.Remote
                 && !batch.LinetypeTable.Has(linetype)
                 && !string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                && AppHas("LTYPE", linetype, appHas)
+                && AppHas("LTYPE", linetype)
             )
             {
                 batch.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = linetype });
@@ -155,7 +155,7 @@ namespace OpenCAD2D.Remote
                 : entity is DxfMText multi ? multi.TextStyleName
                 : null;
 
-            if (!string.IsNullOrEmpty(text) && !batch.TextStyleTable.Has(text) && AppHas("STYLE", text, appHas))
+            if (!string.IsNullOrEmpty(text) && !batch.TextStyleTable.Has(text) && AppHas("STYLE", text))
             {
                 batch.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = text });
             }
@@ -165,33 +165,38 @@ namespace OpenCAD2D.Remote
             {
                 foreach (DxfAttributeReference attribute in insert.AttributeCollection)
                 {
-                    Provide(attribute, batch, appHas);
+                    Provide(attribute, batch);
                 }
             }
         }
 
-        /// <summary>Whether the app's drawing has a text style (<c>STYLE</c>) or a linetype (<c>LTYPE</c>) of the name, letters of either case alike; the names are asked of the app once per cache.</summary>
-        private bool AppHas(string kind, string name, Dictionary<string, HashSet<string>> appHas)
+        /// <summary>
+        /// Whether the app's drawing has a text style (<c>STYLE</c>) or a linetype (<c>LTYPE</c>) of the name, letters of either case
+        /// alike: hits reuse the cached names so repeated measures or inserts cost one request, while a miss asks the app again so a
+        /// style or linetype added since is found.
+        /// </summary>
+        private bool AppHas(string kind, string name)
         {
-            if (!appHas.TryGetValue(kind, out HashSet<string> names))
+            if (_appHas.TryGetValue(kind, out HashSet<string> names) && names.Contains(name))
             {
-                names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                if (kind == "LTYPE")
-                {
-                    names.UnionWith(Linetypes);
-                }
-                else
-                {
-                    foreach (DxfTextStyleTableRecord style in TextStyles)
-                    {
-                        names.Add(style.Name);
-                    }
-                }
-
-                appHas[kind] = names;
+                return true;
             }
 
+            names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (kind == "LTYPE")
+            {
+                names.UnionWith(Linetypes);
+            }
+            else
+            {
+                foreach (DxfTextStyleTableRecord style in TextStyles)
+                {
+                    names.Add(style.Name);
+                }
+            }
+
+            _appHas[kind] = names;
             return names.Contains(name);
         }
     }
