@@ -547,15 +547,19 @@ namespace OpenCAD2D.Mcp
                 if (trimmed[0] == '(')
                 {
                     string lispBlock = CollectLisp(lines, ref lineIndex);
-                    string lisp = RefusedInLisp(lispBlock);
+                    string lisp = RefusedInLisp(lispBlock, out bool runsCommand);
 
                     if (lisp != null)
                     {
                         return lisp;
                     }
 
-                    // An AutoLISP block such as (command "-LAYER") may leave a command waiting for prompt answers on the next line.
-                    commandStart = false;
+                    if (runsCommand)
+                    {
+                        // An AutoLISP block that runs a command (such as (command "-LAYER")) may leave prompts waiting on the next line.
+                        commandStart = false;
+                    }
+
                     continue;
                 }
 
@@ -639,16 +643,20 @@ namespace OpenCAD2D.Mcp
             return resolved != null && RefusedCommands.Contains(resolved) ? resolved : null;
         }
 
-        /// <summary>Parses AutoLISP text with the engine's <see cref="LispReader"/> and inspects calls to <c>command</c>, <c>command-s</c>, <c>vl-cmdf</c> and <c>c:</c> commands.</summary>
-        private static string RefusedInLisp(string source)
+        /// <summary>
+        /// Parses AutoLISP text with the engine's <see cref="LispReader"/>, inspects calls to <c>command</c>, <c>command-s</c>,
+        /// <c>vl-cmdf</c> and <c>c:</c> commands, and reports in <paramref name="runsCommand"/> whether any such call was seen.
+        /// </summary>
+        private static string RefusedInLisp(string source, out bool runsCommand)
         {
+            runsCommand = false;
             var reader = new LispReader(source, name => new LispSymbol(name), QuoteSymbol);
 
             try
             {
                 while (reader.TryRead(out object form))
                 {
-                    string found = RefusedInForm(form);
+                    string found = RefusedInForm(form, ref runsCommand);
 
                     if (found != null)
                     {
@@ -664,7 +672,7 @@ namespace OpenCAD2D.Mcp
             return null;
         }
 
-        private static string RefusedInForm(object form)
+        private static string RefusedInForm(object form, ref bool runsCommand)
         {
             if (!(form is LispCons cell))
             {
@@ -680,6 +688,7 @@ namespace OpenCAD2D.Mcp
 
                 if (head.Name.StartsWith("C:", StringComparison.OrdinalIgnoreCase))
                 {
+                    runsCommand = true;
                     string cmd = CanonicalCommand(head.Name.Substring(2));
 
                     if (cmd != null)
@@ -693,13 +702,14 @@ namespace OpenCAD2D.Mcp
                     || string.Equals(head.Name, "VL-CMDF", StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    return RefusedInCommandCall(cell.Cdr);
+                    runsCommand = true;
+                    return RefusedInCommandCall(cell.Cdr, ref runsCommand);
                 }
             }
 
             for (object current = cell; current is LispCons node; current = node.Cdr)
             {
-                string found = RefusedInForm(node.Car);
+                string found = RefusedInForm(node.Car, ref runsCommand);
 
                 if (found != null)
                 {
@@ -708,14 +718,14 @@ namespace OpenCAD2D.Mcp
 
                 if (!(node.Cdr is LispCons) && node.Cdr != null)
                 {
-                    return RefusedInForm(node.Cdr);
+                    return RefusedInForm(node.Cdr, ref runsCommand);
                 }
             }
 
             return null;
         }
 
-        private static string RefusedInCommandCall(object arguments)
+        private static string RefusedInCommandCall(object arguments, ref bool runsCommand)
         {
             bool atCommandStart = true;
 
@@ -760,7 +770,7 @@ namespace OpenCAD2D.Mcp
                     return DynamicCommandMarker;
                 }
 
-                string nested = RefusedInForm(item);
+                string nested = RefusedInForm(item, ref runsCommand);
 
                 if (nested != null)
                 {

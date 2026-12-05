@@ -308,6 +308,8 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "(command \"REGEN\" \"QSAVE\")",
                 "(if t (command \"_QSAVE\"))",
                 "(c:qsave)",
+                "(setq x 1)\nQSAVE\n",
+                "(setvar \"CMDECHO\" 0)\nU\n",
                 "REGEN\nUNDO Control None\n",
                 "REGEN QSAVE",
                 "_QSAVE",

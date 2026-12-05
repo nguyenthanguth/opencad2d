@@ -546,7 +546,7 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   can accept prompt defaults and are not treated as starting a new command, so prompt answers, keywords (such as `-LAYER` `New`,
   `-VIEW` `Save` or `TEXT` after a default-taking blank) and text lines are left alone; because this is a pre-run text check
   rather than a command-start hook, a script can still reach a refused command in other ways (for example after a command that
-  ends on its own answer or after a blank line that ends a command). Those commands step through the plan's own history or write
+  ends on its own answer, after a blank line that ends a command, or after an AutoLISP line that runs a command). Those commands step through the plan's own history or write
   or replace the drawing's file, which the plan's one undo step cannot hold. A plan with **any** step that writes is refused by `--read-only` before
   anything runs, naming those steps; a plan of reading tools runs on a read-only server.
 - At most 200 steps. A picture a step makes (`render_png`) is reported by its type and size, not its data (the step answers metadata
