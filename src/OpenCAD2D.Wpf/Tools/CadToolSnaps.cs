@@ -99,6 +99,7 @@ namespace OpenCAD2D.Wpf
         private int _entries;
         private long _nextId;
         private int _epoch;
+        private long _processStarts;
         private bool _flushPosted;
         private bool _answerPosted;
         private bool _closed;
@@ -402,9 +403,16 @@ namespace OpenCAD2D.Wpf
             }
 
             string line;
+            int epoch;
+            long starts;
 
             lock (_gate)
             {
+                if (_closed)
+                {
+                    return;
+                }
+
                 long id = ++_nextId;
                 _asked[id] = sent;
 
@@ -413,6 +421,8 @@ namespace OpenCAD2D.Wpf
                     item.Entry.State = State.Asked;
                 }
 
+                epoch = _epoch;
+                starts = _processStarts;
                 line = RemoteJson.Write(
                     new JsonObject().Set("op", "snap").Set("id", id).Set("fragment", fragment).Set("items", list)
                 );
@@ -420,12 +430,27 @@ namespace OpenCAD2D.Wpf
 
             if (!_send(line))
             {
+                bool started;
+
                 lock (_gate)
                 {
+                    if (_closed || _epoch != epoch)
+                    {
+                        return;
+                    }
+
                     _unsent.Add(line);
+                    started = _processStarts != starts;
                 }
 
-                _start();
+                if (started)
+                {
+                    DrainUnsent();
+                }
+                else
+                {
+                    _start();
+                }
             }
         }
 
@@ -670,24 +695,59 @@ namespace OpenCAD2D.Wpf
         /// <summary>Sends the questions that waited for the tool's process, now it has started; any thread.</summary>
         internal void ProcessStarted()
         {
-            List<string> lines;
-
             lock (_gate)
             {
-                lines = _unsent.ToList();
-                _unsent.Clear();
+                _processStarts++;
             }
 
-            foreach (string line in lines)
+            DrainUnsent();
+        }
+
+        private void DrainUnsent()
+        {
+            while (true)
             {
-                if (!_send(line))
+                List<string> lines;
+                int epoch;
+                long starts;
+
+                lock (_gate)
                 {
-                    lock (_gate)
+                    if (_closed || _unsent.Count == 0)
                     {
-                        _unsent.Add(line);
+                        return;
                     }
 
-                    return;
+                    epoch = _epoch;
+                    starts = _processStarts;
+                    lines = _unsent.ToList();
+                    _unsent.Clear();
+                }
+
+                for (int i = 0; i < lines.Count; i++)
+                {
+                    if (!_send(lines[i]))
+                    {
+                        bool retry;
+
+                        lock (_gate)
+                        {
+                            if (_closed || _epoch != epoch)
+                            {
+                                return;
+                            }
+
+                            _unsent.InsertRange(0, lines.GetRange(i, lines.Count - i));
+                            retry = _processStarts != starts;
+                        }
+
+                        if (!retry)
+                        {
+                            return;
+                        }
+
+                        break;
+                    }
                 }
             }
         }

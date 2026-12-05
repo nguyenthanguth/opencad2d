@@ -320,7 +320,8 @@ The page goes to the printer as pixels, not vectors: SkiaSharp's XPS writer stop
 the plot is drawn at up to 300 dots to the inch in bands of at most 4 million pixels and set into a WPF visual that WPF
 prints, with a print ticket of the paper, the turn and the copies that the driver validates. A sheet of A3 is 4 961 by 3 508
 pixels; a sheet that would take more than 40 million (A0 would take 139 million) is drawn at the resolution that keeps it
-under, 160 dots to the inch for A0. A printer is reached through
+under, 160 dots to the inch for A0 (and a positive fractional resolution below 1 dot per inch for custom sheets whose area
+exceeds 40 million square inches). A printer is reached through
 `IPlotPrinter`, so that a host or a test gives a queue of its own:
 `WindowsPlotPrinter.Installed()` lists the real ones, and `MainViewModel.WindowsPrinters` is where the window gives them.
 
