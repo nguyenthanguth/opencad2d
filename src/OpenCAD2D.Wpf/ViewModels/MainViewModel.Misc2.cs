@@ -140,7 +140,7 @@ namespace OpenCAD2D.Wpf
 
                     StartCommand("-VIEW");
                     Execute("Restore");
-                    Execute(target.View);
+                    FeedPromptAnswer(target.View);
                     return true;
                 case CadHyperlinkTargetKind.File:
                     if (!File.Exists(target.Address) && !Directory.Exists(target.Address))

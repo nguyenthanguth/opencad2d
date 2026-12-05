@@ -2357,15 +2357,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Types a line on the command line as a program's text, one word after another, where a prompt that takes text
-        /// (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -MTEXT, an attribute value, a <c>getstring</c> with spaces) takes the rest
-        /// of the line whole, with its blanks, as a script does (<see cref="RunScript"/>). The blanks between the words of other
-        /// prompts, before the first word and after the last are passed over, not Enter, and a word the session refuses does
-        /// not stop the words after it. A line of nothing but blanks is for <see cref="Enter"/>, which the caller sends.
+        /// Types a line on the command line (used by the app's command line, Remote and MCP), one word after another, where a
+        /// prompt that takes spaces (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -TEXT, -MTEXT, an attribute value, a
+        /// <c>getstring</c> with spaces) or <c>grread</c> takes the rest of the line whole, with its blanks, as a script does
+        /// (<see cref="RunScript"/>). A blank or whitespace-only line runs <see cref="Enter"/>; blanks between the words of
+        /// other prompts, before the first word and after the last are passed over, not Enter, and a word the session refuses
+        /// does not stop the words after it.
         /// </summary>
         /// <param name="line">One line, without its end of line.</param>
         /// <returns>Whether every word was taken.</returns>
-        internal bool FeedLine(string line) => FeedScriptLine(line, true);
+        internal bool FeedLine(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                Enter();
+                return true;
+            }
+
+            return FeedScriptLine(line, true);
+        }
 
         private bool FeedScriptLine(string line, bool asTyped)
         {
@@ -2403,15 +2413,19 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The length of the word at the start of the rest of a script line: all of it for a prompt that takes text, a form of AutoLISP to its closing parenthesis (or the whole rest where it stays open), else up to the next space or tab.</summary>
+        /// <summary>The length of the word at the start of the rest of a script or typed line: all of it for a prompt that takes spaces or <c>grread</c>, a parenthesized form to its closing parenthesis (or the whole rest where it stays open), a double-quoted token with its spaces, else up to the next space or tab.</summary>
         private int ScriptWordLength(string rest)
         {
-            if (_lispText == null && Prompt != null && Prompt.TakesSpaces)
+            if (_lispText == null && Prompt != null && (Prompt.TakesSpaces || IsGrRead))
             {
                 return rest.Length;
             }
 
-            if (_lispText != null || (rest.StartsWith("(", StringComparison.Ordinal) && IsLispInput(rest)))
+            if (
+                _lispText != null
+                || (rest.StartsWith("(", StringComparison.Ordinal) && (IsLispInput(rest) || _lispAsk != null))
+                || (rest.StartsWith("!(", StringComparison.Ordinal) && IsLispInput(rest))
+            )
             {
                 string open = _lispText == null ? string.Empty : _lispText + "\n";
 
@@ -2428,6 +2442,17 @@ namespace OpenCAD2D
                 }
 
                 return rest.Length;
+            }
+
+            if (rest.StartsWith("\"", StringComparison.Ordinal))
+            {
+                int close = rest.IndexOf('"', 1);
+
+                if (close > 0)
+                {
+                    int after = rest.IndexOfAny(new[] { ' ', '\t' }, close + 1);
+                    return after < 0 ? rest.Length : after;
+                }
             }
 
             int end = rest.IndexOfAny(new[] { ' ', '\t' });

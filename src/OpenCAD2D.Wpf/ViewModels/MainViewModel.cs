@@ -1477,29 +1477,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                if (line.Trim().Length == 0)
-                {
-                    session.Enter();
-                }
-                else
-                {
-                    // A line of AutoLISP goes in whole: its spaces are its own, and no word of it is an object snap.
-                    if (
-                        session.Prompt?.Kind == CadPromptKind.String
-                        || session.Prompt?.TakesSpaces == true
-                        || session.IsLispInput(line)
-                    )
-                    {
-                        session.Feed(line);
-                    }
-                    else
-                    {
-                        foreach (string word in line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-                        {
-                            session.FeedTyped(word);
-                        }
-                    }
-                }
+                session.FeedLine(line);
             }
             finally
             {

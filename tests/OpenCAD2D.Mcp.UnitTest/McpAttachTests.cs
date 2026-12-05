@@ -339,5 +339,33 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.NotNull((string)result["output"]);
             Assert.Equal(5, (int)(await harness.CallAsync("info"))["entityCount"]);
         }
+
+        [Fact]
+        public async Task Attached_run_command_matches_file_mode_for_spaces_at_string_prompts_and_one_line_text()
+        {
+            using TestApp app = TestApp.Start();
+            string path = Drawings.Plate(TestFolder.Make("attachspaces"));
+            await using McpHarness harness = await Attach(app, scripts: true);
+            await harness.CallAsync("open_drawing", ("path", path));
+
+            await harness.CallAsync("run_command", ("text", "-LAYER\nN\nL1 S L1\n\n"));
+            JsonNode vars = await harness.CallAsync("get_variables", ("names", new[] { "CLAYER" }));
+            Assert.Equal("L1", (string)vars["variables"][0]["value"]);
+
+            await harness.CallAsync("run_command", ("text", "TEXT 0,0 2.5 0 Room 101\n\n"));
+            await harness.CallAsync("run_command", ("text", "-TEXT 0,10 2.5 0 Hello World\n"));
+            await harness.CallAsync("run_command", ("text", "-MTEXT 0,20 50,10 One line MText\n\n"));
+
+            JsonNode texts = await harness.CallAsync("query_entities", ("kinds", new[] { "TEXT" }));
+            string[] values = texts["entities"]
+                .AsArray()
+                .Select(e => (string)e["geometry"]["text"])
+                .OrderBy(t => t, StringComparer.Ordinal)
+                .ToArray();
+            Assert.Equal(new[] { "Hello World", "PLATE", "Room 101" }, values);
+
+            JsonNode mtexts = await harness.CallAsync("query_entities", ("kinds", new[] { "MTEXT" }));
+            Assert.Equal("One line MText", (string)mtexts["entities"][0]["geometry"]["text"]);
+        }
     }
 }
