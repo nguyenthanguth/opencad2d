@@ -15,13 +15,14 @@ namespace OpenCAD2D.Remote
         /// <summary>The buffer a body starts in, 1 MiB; it doubles as the bytes arrive, up to the declared length.</summary>
         private const int FirstChunk = 1024 * 1024;
 
-        private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+        private static readonly UTF8Encoding Utf8Write = new UTF8Encoding(false);
+        private static readonly UTF8Encoding Utf8Read = new UTF8Encoding(false, true);
 
         /// <summary>Writes a message and flushes it.</summary>
         /// <exception cref="IOException">Thrown when the stream is closed.</exception>
         public static void Write(Stream stream, JsonObject message)
         {
-            byte[] body = Utf8.GetBytes(RemoteJson.Write(message));
+            byte[] body = Utf8Write.GetBytes(RemoteJson.Write(message));
 
             if (body.Length > MaxLength)
             {
@@ -64,8 +65,12 @@ namespace OpenCAD2D.Remote
 
             try
             {
-                return RemoteJson.Parse(Utf8.GetString(body)) as JsonObject
+                return RemoteJson.Parse(Utf8Read.GetString(body)) as JsonObject
                     ?? throw new IOException("A message is not a JSON object.");
+            }
+            catch (DecoderFallbackException ex)
+            {
+                throw new IOException("A message is not valid UTF-8: " + ex.Message, ex);
             }
             catch (FormatException ex)
             {
