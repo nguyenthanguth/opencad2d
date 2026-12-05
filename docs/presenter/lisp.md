@@ -1187,7 +1187,10 @@ The words of a text are written to the drawing in the caret form of a DXF, as Au
 ATTRIB, an ATTDEF and a TOLERANCE, groups 1 and 3 of an MTEXT, groups 1, 3 and 300 to 309 of an XRECORD, and the strings of group 1000 of
 extended data. Groups 1 and 3 of other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font file) and are kept
 as they are, a `^` in a path staying one. A name or another string group with a control character makes `entmake`, `entmakex` and
-`entmod` give `nil`, and so does a real that is infinite or not a number, in an XRECORD or in extended data too. A layer name the
+`entmod` give `nil`, and so does a real that is infinite or not a number (including `LTYPE` dash lengths whose sum overflows),
+in an XRECORD or in extended data too. This is OpenCAD2D's DXF-safety rule and departs from AutoCAD 2021, which accepts
+control characters in `STYLE` font paths, `LTYPE` descriptions and `DICTIONARY` entry names (and overflowing `LTYPE` dash
+sums) in memory. A layer name the
 drawing refuses (`"A<B>C"`) or a colour outside 0 to 256 gives `nil` too, a lineweight (`370`) that is not a standard one is stored as
 `-3`, and `entmake` or `entmod` of a CIRCLE with a negative radius writes `Invalid circle radius (-5.0000) defaulted to 1.0000.` and
 makes radius 1, an ARC the same with `Invalid arc radius (-5.0000) defaulted to 1.0000.`; a radius of 0 is kept with no message.

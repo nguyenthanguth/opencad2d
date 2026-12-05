@@ -1452,8 +1452,6 @@ namespace OpenCAD2D.Lisp
                     return code == 280;
                 case "LTYPE":
                     return IsLtypeDashCode(code);
-                case "HATCH":
-                    return IsHatchRepeatCode(code);
                 default:
                     return false;
             }
@@ -1472,35 +1470,6 @@ namespace OpenCAD2D.Lisp
                 case 44:
                 case 45:
                 case 9:
-                    return true;
-                default:
-                    return false;
-            }
-        }
-
-        private static bool IsHatchRepeatCode(int code)
-        {
-            switch (code)
-            {
-                case 10:
-                case 11:
-                case 40:
-                case 42:
-                case 43:
-                case 44:
-                case 45:
-                case 46:
-                case 49:
-                case 50:
-                case 51:
-                case 53:
-                case 72:
-                case 73:
-                case 79:
-                case 92:
-                case 93:
-                case 97:
-                case 330:
                     return true;
                 default:
                     return false;

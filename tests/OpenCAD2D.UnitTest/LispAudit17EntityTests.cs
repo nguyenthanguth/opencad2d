@@ -207,6 +207,50 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row23_EntmodHatchAppendAndDuplicateCode_DoesNotDuplicateSingleGroups()
+        {
+            CadCommandSession session = Session(
+                CadDocument.From(
+                    TestDrawings.Drawing(
+                        null,
+                        null,
+                        "0\nHATCH\n5\n3A\n100\nAcDbEntity\n8\n0\n100\nAcDbHatch\n10\n0\n20\n0\n30\n0\n210\n0\n220\n0\n230\n1\n"
+                            + "2\nANSI31\n70\n0\n71\n0\n91\n1\n92\n1\n93\n1\n72\n2\n10\n5\n20\n5\n40\n3\n50\n270\n51\n450\n73\n1\n97\n0\n"
+                            + "75\n1\n76\n1\n52\n0\n41\n1\n77\n0\n78\n1\n53\n45\n43\n0\n44\n0\n45\n-1.4142135623730951\n"
+                            + "46\n1.4142135623730951\n79\n0\n98\n0\n"
+                    ),
+                    "hatch-r2.dxf"
+                )
+            );
+            Value(session, "(setq h (entlast))");
+
+            Assert.Equal(
+                "1",
+                Eval(
+                    session,
+                    "(entmod (append (entget h) '((53 . 1.0)))) "
+                        + "(length (vl-remove-if-not '(lambda (x) (= (car x) 53)) (entget h)))"
+                )
+            );
+            Assert.Equal(
+                "1",
+                Eval(
+                    session,
+                    "(entmod (append (entget h) '((40 . 9.0)))) "
+                        + "(length (vl-remove-if-not '(lambda (x) (= (car x) 40)) (entget h)))"
+                )
+            );
+            Assert.Equal(
+                "((53 . 2.0))",
+                Eval(
+                    session,
+                    "(entmod (list (cons -1 h) '(53 . 1.0) '(53 . 2.0))) "
+                        + "(vl-remove-if-not '(lambda (x) (= (car x) 53)) (entget h))"
+                )
+            );
+        }
+
+        [Fact]
         public void Row24_EntmakeComplexAndBlockWithInvalidNegativeGroup_ThrowsBadDxfGroup()
         {
             CadCommandSession session = Session(Blank());
@@ -428,6 +472,55 @@ namespace OpenCAD2D.UnitTest
                         + "(entmake '((0 . \"LINE\") (10 0 0 0) (11 1 0 0))) "
                         + "(setq bn (entmake '((0 . \"ENDBLK\")))) "
                         + "(list bn (assoc 10 (tblsearch \"BLOCK\" \"B30D\")))"
+                )
+            );
+        }
+
+        [Fact]
+        public void Row30_EntmakexTextAppendJustification72And73_UsesLastJustificationAtOldInsertionPoint()
+        {
+            CadCommandSession session = Session(Blank());
+
+            // AutoCAD 2021 (probe-r2 [T-append72]): centred text t1 -> (entmakex (append (entget t1) '((72 . 0))))
+            // produces left-aligned text at t1's group 10 with a single (72 . 0) and (11 0.0 0.0 0.0).
+            Assert.Equal(
+                "(T ((72 . 0)) (11 0.0 0.0 0.0))",
+                Eval(
+                    session,
+                    "(setq t1 (entmakex '((0 . \"TEXT\") (10 0.0 0.0 0.0) (40 . 2.5) (1 . \"hi\") (72 . 1) (11 5.0 0.0 0.0)))) "
+                        + "(setq p10 (assoc 10 (entget t1))) "
+                        + "(setq t2 (entmakex (append (entget t1) '((72 . 0))))) "
+                        + "(setq d2 (entget t2)) "
+                        + "(list (equal p10 (assoc 10 d2)) (vl-remove-if-not '(lambda (x) (= (car x) 72)) d2) (assoc 11 d2))"
+                )
+            );
+            DxfDBText madeLeft = session.Document.ModelSpace.Block.OfType<DxfDBText>().Last();
+            Assert.Equal(DxfTextHorizontalMode.TextLeft, madeLeft.HorizontalMode);
+
+            // AutoCAD 2021 (probe-r2 [T-append73]): middle-aligned text t3 -> (entmakex (append (entget t3) '((73 . 0))))
+            // produces baseline-aligned text at t3's group 10 with a single (73 . 0) and (11 0.0 0.0 0.0).
+            Assert.Equal(
+                "(T ((73 . 0)) (11 0.0 0.0 0.0))",
+                Eval(
+                    session,
+                    "(setq t3 (entmakex '((0 . \"TEXT\") (10 0.0 0.0 0.0) (40 . 2.5) (1 . \"hi\") (72 . 0) (73 . 2) (11 5.0 5.0 0.0)))) "
+                        + "(setq q10 (assoc 10 (entget t3))) "
+                        + "(setq t4 (entmakex (append (entget t3) '((73 . 0))))) "
+                        + "(setq d4 (entget t4)) "
+                        + "(list (equal q10 (assoc 10 d4)) (vl-remove-if-not '(lambda (x) (= (car x) 73)) d4) (assoc 11 d4))"
+                )
+            );
+            DxfDBText madeBase = session.Document.ModelSpace.Block.OfType<DxfDBText>().Last();
+            Assert.Equal(DxfTextVerticalMode.TextBase, madeBase.VerticalMode);
+
+            // AutoCAD 2021 (probe-r2 [T-dup72-direct]): direct list with (72 . 1) then (72 . 0) keeps single (72 . 0).
+            Assert.Equal(
+                "((10 2.0 3.0 0.0) ((72 . 0)) (11 0.0 0.0 0.0))",
+                Eval(
+                    session,
+                    "(setq t5 (entmakex '((0 . \"TEXT\") (10 2.0 3.0 0.0) (40 . 2.5) (1 . \"hi\") (72 . 1) (11 5.0 0.0 0.0) (72 . 0)))) "
+                        + "(setq d5 (entget t5)) "
+                        + "(list (assoc 10 d5) (vl-remove-if-not '(lambda (x) (= (car x) 72)) d5) (assoc 11 d5))"
                 )
             );
         }

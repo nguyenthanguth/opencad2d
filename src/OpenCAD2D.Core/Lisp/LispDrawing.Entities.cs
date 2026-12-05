@@ -1374,6 +1374,21 @@ namespace OpenCAD2D.Lisp
         private static bool HasAttributesFlag(List<KeyValuePair<int, object>> groups) =>
             LastOf(groups, 66) is int attributes && attributes != 0;
 
+        /// <summary>Collapses duplicate occurrences of <paramref name="code"/> in <paramref name="groups"/> to the last one.</summary>
+        private static void KeepLastGroup(List<KeyValuePair<int, object>> groups, int code)
+        {
+            int last = groups.FindLastIndex(p => p.Key == code);
+
+            if (last < 0)
+            {
+                return;
+            }
+
+            KeyValuePair<int, object> kept = groups[last];
+            groups.RemoveAll(p => p.Key == code);
+            groups.Add(kept);
+        }
+
         /// <summary>Rejects negative DXF group codes other than -1 (entity name) and -3 (extended data) with <c>bad DXF group</c>.</summary>
         private static void RejectInvalidNegativeGroups(List<KeyValuePair<int, object>> given)
         {
@@ -1759,14 +1774,18 @@ namespace OpenCAD2D.Lisp
             DefaultRadius(lisp, type, groups);
             DefaultInsertScales(lisp, type, groups);
 
-            // A text left on its baseline has no second point: AutoCAD keeps group 11 of its list at 0,0,0 whatever the list gave.
-            if (
-                type == "TEXT"
-                && !(LastOf(groups, 72) is int hJust && hJust != 0)
-                && !(LastOf(groups, 73) is int vJust && vJust != 0)
-            )
+            // A text takes the last justification groups (72, 73), and one left on its baseline has no second point: AutoCAD keeps group 11 at 0,0,0.
+            if (type == "TEXT")
             {
-                groups.RemoveAll(p => p.Key == 11);
+                KeepLastGroup(groups, 72);
+                KeepLastGroup(groups, 73);
+
+                if (
+                    !(LastOf(groups, 72) is int hJust && hJust != 0) && !(LastOf(groups, 73) is int vJust && vJust != 0)
+                )
+                {
+                    groups.RemoveAll(p => p.Key == 11);
+                }
             }
 
             foreach (int required in RequiredOf(type))
