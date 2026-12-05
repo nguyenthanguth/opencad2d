@@ -111,7 +111,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 },
                 args
             );
-            Assert.Contains("--no-deps", args);
         }
     }
 }

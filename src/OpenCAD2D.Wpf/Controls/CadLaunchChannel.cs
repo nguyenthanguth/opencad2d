@@ -579,7 +579,7 @@ namespace OpenCAD2D.Wpf
                 when (ex is IOException
                     || ex is ObjectDisposedException
                     || ex is InvalidOperationException
-                    || (ex is OperationCanceledException && _stopping)
+                    || ex is OperationCanceledException
                 )
             {
                 GeometryHelperLog.Debug("CadLaunchChannel: a start's connection ended: " + ex.Message);

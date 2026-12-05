@@ -1076,6 +1076,7 @@ namespace OpenCAD2D.UnitTest
                 "\u03C2_2", // ς_2
                 "\u03C3_3", // σ_3
                 "\u03A3_4", // Σ_4
+                "\u03A3A", // ΣA
                 "\u03A5A", // ΥA
                 "\u038EA", // ΎA
                 "\u03ABA", // ΫA
