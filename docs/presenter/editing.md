@@ -624,7 +624,7 @@ nearer end on to the nearest edge every element meets. A multiline is a cutting 
 elements. OFFSET says `Cannot offset that object.`, FILLET `Fillet requires 2 lines, arcs, or circles.`, CHAMFER `Chamfer
 requires 2 lines.`, LENGTHEN `Cannot LENGTHEN this object.` and BREAK `Object can't be broken` and asks again, AutoCAD's words.
 FILLET and CHAMFER take a second object picked with Shift held as "shift-select to apply corner": both objects are cut or run
-to their corner whatever FILLETRAD or the chamfer distances say, in the preview too, and the radius and distances stay as set.
+to their corner whatever FILLETRAD, the chamfer distances or TRIMMODE (including No trim) say, in the preview too, and the radius, distances and trim mode stay as set. CHAMFER on two adjacent segments of one polyline applies Dist1 (or Length and Angle) to the segment picked first and Dist2 to the segment picked second, and refuses invalid chamfer angles (negative, clockwise under ANGDIR = 1, 180 degrees or more, or angles whose sum with the corner angle reaches 180 degrees) with `Invalid chamfer angle.`, matching AutoCAD 2021. With `Edge = Extend`, TRIM and EXTEND in Standard `<select all>` and Quick mode also check non-overlapping objects whose extensions cross the picked object.
 LENGTHEN (shortening), TRIM and BREAK keep the handle of a line, an arc, a ray, a LWPOLYLINE, an elliptical arc and a spline: the
 first piece kept is that object (its extension dictionary and extended data stay), and the other pieces are new objects; a
 circle cut to an arc keeps its handle too, as the ARC (the console shows CIRCLE:181 become ARC:181), but an old-style POLYLINE
@@ -3728,7 +3728,7 @@ OVERKILL asks for the objects and then shows the Delete Duplicate Objects dialog
 line: `Current settings: Tolerance=0.000001, Ignore=None, Optimize polylines=Yes, Combine partial overlap=Yes, Combine
 end-to-end=Yes` and `Enter an option to change [Done/Ignore/tOlerance/optimize Plines/combine parTial overlap/combine
 Endtoend/Associativity] <done>:`, each option asking its question (`Specify tolerance for object comparison precision
-<0.000001>:`, `Optimize segments within plines [segment wiDth/Break polyline/Yes/No] <Yes>:`) and showing the settings again.
+<0.000001>:`, where a negative number writes `The tolerance value must be numeric and non-negative.` and asks again, `Optimize segments within plines [segment wiDth/Break polyline/Yes/No] <Yes>:`) and showing the settings again.
 The settings stay with the session ([`CadCommandSession.Overkill`](xref:OpenCAD2D.CadCommandSession.Overkill))
 from one run to the next. The run writes `1 duplicate(s) deleted` and, where overlaps or ends that meet are combined, `2
 overlapping object(s) or segment(s) deleted`. Two lines, arcs, circles or points of the same place and properties are

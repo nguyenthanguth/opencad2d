@@ -122,7 +122,7 @@ namespace OpenCAD2D
                                         second,
                                         pick,
                                         input.Shift ? 0.0 : c.Database.Filletrad,
-                                        c.Remembered("trimmode", 1.0) != 0.0,
+                                        input.Shift || c.Remembered("trimmode", 1.0) != 0.0,
                                         preview
                                     )
                                 )
@@ -160,7 +160,7 @@ namespace OpenCAD2D
                             second,
                             secondPick,
                             c.Input.Shift ? 0.0 : c.Database.Filletrad,
-                            c.Remembered("trimmode", 1.0) != 0.0
+                            c.Input.Shift || c.Remembered("trimmode", 1.0) != 0.0
                         )
                     );
                 }
@@ -258,9 +258,7 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
                         ChamferDistances(c, out double d1, out double d2, out double angle);
-                        Marked(c, marks, () =>
-                            AllCorners(c, c.Input.Handles[0], false, d1, double.IsNaN(angle) ? d2 : -angle)
-                        );
+                        Marked(c, marks, () => AllCorners(c, c.Input.Handles[0], false, d1, d2, angle));
                     }
 
                     if (multiple)
@@ -310,7 +308,7 @@ namespace OpenCAD2D
                                         d1,
                                         d2,
                                         angle,
-                                        c.Remembered("trimmode", 1.0) != 0.0,
+                                        input.Shift || c.Remembered("trimmode", 1.0) != 0.0,
                                         preview
                                     );
                                 })));
@@ -357,7 +355,7 @@ namespace OpenCAD2D
                             d1,
                             d2,
                             angle,
-                            c.Remembered("trimmode", 1.0) != 0.0
+                            c.Input.Shift || c.Remembered("trimmode", 1.0) != 0.0
                         )
                     );
                 }
@@ -515,7 +513,7 @@ namespace OpenCAD2D
                         Number(c.Database.Chamferd * 180.0 / Math.PI)
                     )
                     .Turning();
-                double angle = c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Database.Chamferd;
+                double angle = c.Input.Kind == CadInputKind.Number ? Turn(c.Input.Number) : c.Database.Chamferd;
                 SetHeader(c, "$CHAMFERC", c.Database.Chamferc, length, d => d.Chamferc = length);
                 SetHeader(c, "$CHAMFERD", c.Database.Chamferd, angle, d => d.Chamferd = angle);
                 SetChamferMode(c, true);
@@ -697,6 +695,7 @@ namespace OpenCAD2D
                     true,
                     radius,
                     0.0,
+                    0.0,
                     double.NaN,
                     trim,
                     preview
@@ -757,8 +756,14 @@ namespace OpenCAD2D
             }
             else
             {
-                Shape one = Shape.Of(a);
-                Shape two = Shape.Of(b);
+                Shape one = Shape.Of(a, c.Session.Tolerance);
+                Shape two = Shape.Of(b, c.Session.Tolerance);
+
+                if (one == null || two == null)
+                {
+                    c.Write("A line of no length cannot be filleted.");
+                    return false;
+                }
 
                 if (
                     !Tangent(one, firstPick, two, secondPick, radius, c.Session.Tolerance, out centre, out from, out to)
@@ -842,7 +847,8 @@ namespace OpenCAD2D
                     false,
                     0.0,
                     d1,
-                    double.IsNaN(angle) ? d2 : -angle,
+                    d2,
+                    angle,
                     trim,
                     preview
                 );
@@ -886,15 +892,12 @@ namespace OpenCAD2D
             {
                 // A length along the first line and an angle from it: the second distance by the law of sines.
                 double between = Math.Acos(Math.Max(-1.0, Math.Min(1.0, u1.X * u2.X + u1.Y * u2.Y)));
-                double sine = Math.Sin(between + angle);
 
-                if (!(sine > 1E-12))
+                if (!TryChamferSecondDistance(d1, angle, between, out along2))
                 {
-                    c.Write("Distance is too large.");
+                    c.Write("Invalid chamfer angle.");
                     return false;
                 }
-
-                along2 = d1 * Math.Sin(angle) / sine;
             }
 
             GeoPoint2 from = corner + u1 * d1;
@@ -1226,6 +1229,35 @@ namespace OpenCAD2D
             return turned < 0.0 ? turned + 2.0 * Math.PI : turned;
         }
 
+        private static bool IsValidChamferAngle(double angle) =>
+            !double.IsNaN(angle) && !double.IsInfinity(angle) && angle >= -1E-12 && angle < Math.PI - 1E-12;
+
+        private static bool TryChamferSecondDistance(double d1, double angle, double between, out double along2)
+        {
+            along2 = 0.0;
+
+            if (!IsValidChamferAngle(angle))
+            {
+                return false;
+            }
+
+            if (angle <= 1E-12)
+            {
+                return true;
+            }
+
+            double sum = between + angle;
+            double sine = Math.Sin(sum);
+
+            if (sum >= Math.PI - 1E-12 || !(sine > 1E-12))
+            {
+                return false;
+            }
+
+            along2 = d1 * Math.Sin(angle) / sine;
+            return true;
+        }
+
         /// <summary>
         /// FILLET or CHAMFER of two straight segments of one polyline that meet at a vertex: the vertex cut back along both and an
         /// arc segment or a straight one put between, or, with No trim, an arc or a line drawn apart from the polyline.
@@ -1240,6 +1272,7 @@ namespace OpenCAD2D
             double radius,
             double d1,
             double d2,
+            double angle,
             bool trim,
             List<DxfEntity> preview
         )
@@ -1263,6 +1296,7 @@ namespace OpenCAD2D
             int i = SegmentAt(polyline, firstPick, segments);
             int j = SegmentAt(polyline, secondPick, segments);
             int vertex = -1;
+            bool reversed = false;
 
             if (j == (i + 1) % count && (closed || j > i))
             {
@@ -1271,11 +1305,12 @@ namespace OpenCAD2D
             else if (i == (j + 1) % count && (closed || i > j))
             {
                 vertex = i;
+                reversed = true;
             }
 
             if (
                 vertex < 0
-                || !Corner(polyline, vertex, fillet, radius, d1, d2, out PolyCorner corner)
+                || !Corner(polyline, vertex, fillet, radius, d1, d2, angle, reversed, out PolyCorner corner)
                 || corner.Straight
             )
             {
@@ -1284,6 +1319,12 @@ namespace OpenCAD2D
                         + (fillet ? "filleted" : "chamfered")
                         + " here."
                 );
+                return false;
+            }
+
+            if (corner.InvalidAngle)
+            {
+                c.Write("Invalid chamfer angle.");
                 return false;
             }
 
@@ -1342,10 +1383,17 @@ namespace OpenCAD2D
         /// <summary>
         /// Polyline of FILLET or CHAMFER: every corner of a polyline between two straight segments rounded or cut where both
         /// segments have room for it, the corners taken in turn and one left where its neighbour took the room, with AutoCAD's
-        /// count of lines filleted and of those too short. For a chamfer <paramref name="second"/> is the second distance, or the
-        /// angle from the first line turned negative.
+        /// count of lines filleted and of those too short. For a chamfer by angle <paramref name="angle"/> is the angle from
+        /// the first line, or <see cref="double.NaN"/> for two distances.
         /// </summary>
-        private static bool AllCorners(CadCommandContext c, string handle, bool fillet, double first, double second)
+        private static bool AllCorners(
+            CadCommandContext c,
+            string handle,
+            bool fillet,
+            double first,
+            double second,
+            double angle = double.NaN
+        )
         {
             if (!(c.Document.FindEntity(handle) is DxfPolyline polyline))
             {
@@ -1355,6 +1403,13 @@ namespace OpenCAD2D
 
             if (!Cornerable(c, handle, fillet))
             {
+                return false;
+            }
+
+            if (!fillet && !double.IsNaN(angle) && !IsValidChamferAngle(angle))
+            {
+                c.Write("Invalid chamfer angle.");
+                c.Write("0 lines were chamfered");
                 return false;
             }
 
@@ -1369,7 +1424,11 @@ namespace OpenCAD2D
 
             for (int k = closed ? 0 : 1; k < (closed ? count : count - 1); k++)
             {
-                if (!Corner(polyline, k, fillet, first, first, second, out PolyCorner corner) || corner.Straight)
+                if (
+                    !Corner(polyline, k, fillet, first, first, second, angle, false, out PolyCorner corner)
+                    || corner.Straight
+                    || corner.InvalidAngle
+                )
                 {
                     continue;
                 }
@@ -1434,8 +1493,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The corner of a polyline at a vertex between two straight segments, in the polyline's own plane: cut back along the
-        /// segment coming in and the one going out, by the fillet's tangent length or the chamfer's distances; a chamfer's
-        /// second distance below nought is the angle from the first line.
+        /// segment coming in and the one going out, by the fillet's tangent length or the chamfer's distances or angle.
         /// </summary>
         private static bool Corner(
             DxfPolyline polyline,
@@ -1444,6 +1502,8 @@ namespace OpenCAD2D
             double radius,
             double d1,
             double d2,
+            double angle,
+            bool reversed,
             out PolyCorner corner
         )
         {
@@ -1482,7 +1542,7 @@ namespace OpenCAD2D
                 Fillet = fillet,
             };
 
-            if (between >= Math.PI - Tolerance.Default.EqualAngleRad)
+            if (between >= Math.PI - Tolerance.Default.EqualAngleRad || between <= Tolerance.Default.EqualAngleRad)
             {
                 made.Straight = true;
                 corner = made;
@@ -1499,15 +1559,32 @@ namespace OpenCAD2D
                 made.Radius = radius;
                 made.Half = between / 2.0;
             }
+            else if (!double.IsNaN(angle))
+            {
+                if (!TryChamferSecondDistance(d1, angle, between, out double other))
+                {
+                    made.InvalidAngle = true;
+                }
+                else if (reversed)
+                {
+                    made.Along1 = other;
+                    made.Along2 = d1;
+                }
+                else
+                {
+                    made.Along1 = d1;
+                    made.Along2 = other;
+                }
+            }
+            else if (reversed)
+            {
+                made.Along1 = d2;
+                made.Along2 = d1;
+            }
             else
             {
                 made.Along1 = d1;
-                made.Along2 = d2 < 0.0 ? d1 * Math.Sin(-d2) / Math.Sin(between - d2) : d2;
-
-                if (d2 < 0.0 && !(Math.Sin(between - d2) > 1E-12))
-                {
-                    made.Along2 = double.PositiveInfinity;
-                }
+                made.Along2 = d2;
             }
 
             corner = made;
@@ -1530,6 +1607,7 @@ namespace OpenCAD2D
             public double Half;
             public bool Fillet;
             public bool Straight;
+            public bool InvalidAngle;
 
             public GeoPoint2 From => Corner + U1 * Along1;
 
@@ -1664,12 +1742,20 @@ namespace OpenCAD2D
             private double _start;
             private double _end;
 
-            public static Shape Of(DxfEntity entity)
+            public static Shape Of(DxfEntity entity, Tolerance? tolerance = null)
             {
+                double equalPoint = (tolerance ?? Tolerance.Default).EqualPoint;
+
                 switch (entity)
                 {
                     case DxfLine line:
                         GeoVector2 way = P2(line.EndPoint) - P2(line.StartPoint);
+
+                        if (way.Length <= equalPoint)
+                        {
+                            return null;
+                        }
+
                         return new Shape
                         {
                             _isLine = true,
@@ -1814,20 +1900,10 @@ namespace OpenCAD2D
                 if (_isLine)
                 {
                     var line = (DxfLine)entity;
-                    GeoVector2 way = pick - at;
-
-                    if (way.Length <= tolerance.EqualPoint)
-                    {
-                        way =
-                            (
-                                (P2(line.StartPoint) - at).Length >= (P2(line.EndPoint) - at).Length
-                                    ? P2(line.StartPoint)
-                                    : P2(line.EndPoint)
-                            ) - at;
-                    }
-
-                    way /= Math.Max(way.Length, 1E-300);
-                    double reach = Math.Max(Dot(P2(line.StartPoint) - at, way), Dot(P2(line.EndPoint) - at, way));
+                    GeoPoint2 start = P2(line.StartPoint);
+                    GeoPoint2 end = P2(line.EndPoint);
+                    GeoVector2 way = Toward(at, _way, pick, start, end);
+                    double reach = Math.Max(Dot(start - at, way), Dot(end - at, way));
                     return reach > tolerance.EqualPoint ? Trimmed.Line(line, at, way, at) : null;
                 }
 

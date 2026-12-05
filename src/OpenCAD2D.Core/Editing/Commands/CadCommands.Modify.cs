@@ -646,7 +646,7 @@ namespace OpenCAD2D
             DisplayBox box = BoxOf(c, curve);
             List<GeoPoint3> meetings = new List<GeoPoint3>();
 
-            foreach (DxfEntity edge in Near(c, box, handle, edges))
+            foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges))
             {
                 meetings.AddRange(Meet(curve, edge, extendEdges));
             }
@@ -858,7 +858,7 @@ namespace OpenCAD2D
                 double best = double.PositiveInfinity;
                 found = false;
 
-                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges))
+                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, extendEdges))
                 {
                     foreach (GeoPoint3 point in Meet(run, edge, extendEdges))
                     {
@@ -948,7 +948,7 @@ namespace OpenCAD2D
             {
                 DisplayBox box = BoxOf(c, curved);
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges))
+                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges))
                 {
                     foreach (GeoPoint3 point in Meet(curved, edge, extendEdges))
                     {
@@ -977,7 +977,7 @@ namespace OpenCAD2D
             {
                 DisplayBox box = BoxOf(c, straight);
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges))
+                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges))
                 {
                     foreach (GeoPoint3 point in Meet(straight, edge, extendEdges))
                     {
@@ -2255,7 +2255,15 @@ namespace OpenCAD2D
                 case DxfPolyline _:
                 case DxfPolyline2d _:
                 case DxfPolyline3d _:
-                    int segment = atStart ? 0 : (int)Math.Round(curve.EndParam) - 1;
+                    int segments = (int)Math.Round(curve.EndParam);
+
+                    if (segments < 1)
+                    {
+                        c.Write("Cannot lengthen this object: its end segment has no length.");
+                        return false;
+                    }
+
+                    int segment = atStart ? 0 : segments - 1;
                     double run = curve.GetDistanceAtParameter(segment + 1) - curve.GetDistanceAtParameter(segment);
 
                     if (!(run > eps))
@@ -2267,7 +2275,12 @@ namespace OpenCAD2D
                     parameter = atStart ? -more / run : curve.EndParam + more / run;
                     break;
                 case DxfEllipse ellipse:
-                    parameter = EllipseReach(ellipse, atStart, more);
+                    if (!TryEllipseReach(ellipse, atStart, more, eps, out parameter))
+                    {
+                        c.Write("Cannot lengthen this object.");
+                        return false;
+                    }
+
                     break;
                 default:
                     c.Write("Cannot LENGTHEN this object.");
@@ -2303,9 +2316,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The parameter an elliptical arc reaches run on a length past an end round its ellipse, found by halving: the arc's
-        /// length grows with its parameter, and short of the whole turn it cannot reach.
+        /// length grows with its parameter, and returns false where the requested length would reach or pass the whole turn.
         /// </summary>
-        private static double EllipseReach(DxfEllipse ellipse, bool atStart, double more)
+        private static bool TryEllipseReach(
+            DxfEllipse ellipse,
+            bool atStart,
+            double more,
+            double eps,
+            out double parameter
+        )
         {
             var whole = new DxfEllipse(
                 ellipse.Center,
@@ -2332,6 +2351,12 @@ namespace OpenCAD2D
                     : total - whole.GetDistanceAtParameter(a) + whole.GetDistanceAtParameter(b - turn);
             };
 
+            if (!(high > 0.0) || !(more < along(high) - eps))
+            {
+                parameter = 0.0;
+                return false;
+            }
+
             for (int i = 0; i < 100 && high - low > 1E-15; i++)
             {
                 double middle = 0.5 * (low + high);
@@ -2347,7 +2372,8 @@ namespace OpenCAD2D
             }
 
             double reach = 0.5 * (low + high);
-            return atStart ? from - reach : from + reach;
+            parameter = atStart ? from - reach : from + reach;
+            return true;
         }
 
         /// <summary>
@@ -2641,7 +2667,7 @@ namespace OpenCAD2D
                     box = box.Add(extents.Min.X, extents.Min.Y).Add(extents.Max.X, extents.Max.Y).Inflate(eps);
                 }
 
-                foreach (DxfEntity edge in Near(c, box, handle, edges))
+                foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges))
                 {
                     foreach (GeoPoint3 point in Meet(chord, edge, extendEdges))
                     {
@@ -2890,7 +2916,7 @@ namespace OpenCAD2D
             hit = default;
             bool found = false;
 
-            foreach (DxfEntity edge in Near(c, BoxOf(c, ray), except, edges))
+            foreach (DxfEntity edge in Near(c, BoxOf(c, ray), except, edges, extendEdges))
             {
                 foreach (GeoPoint3 point in Meet(ray, edge, extendEdges))
                 {
@@ -3125,12 +3151,13 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The objects near a box that may be edges, in ordinal order of their handles: those the pick index draws there, and every xline and ray; or of a list given.</summary>
+        /// <summary>The objects near a box that may be edges, in ordinal order of their handles: those the pick index draws there (or every drawn object when edges may extend past their ends), and every xline and ray; or of a list given.</summary>
         private static List<DxfEntity> Near(
             CadCommandContext c,
             DisplayBox box,
             string except,
-            IReadOnlyList<string> only
+            IReadOnlyList<string> only,
+            bool extendEdges = false
         )
         {
             var handles = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -3141,9 +3168,16 @@ namespace OpenCAD2D
             }
             else
             {
-                foreach (DisplayItem2 item in c.Document.GetPickIndex(c.Space).ItemsNear(box))
+                IEnumerable<DisplayItem2> items = extendEdges
+                    ? (IEnumerable<DisplayItem2>)c.Document.GetDisplay(c.Space).Items
+                    : c.Document.GetPickIndex(c.Space).ItemsNear(box);
+
+                foreach (DisplayItem2 item in items)
                 {
-                    handles.Add(item.Handle);
+                    if (!string.IsNullOrEmpty(item.Handle))
+                    {
+                        handles.Add(item.Handle);
+                    }
                 }
 
                 foreach (DxfEntity entity in c.Space.Block)

@@ -159,20 +159,38 @@ namespace OpenCAD2D
                 bool atStart = curve.StartPoint.DistanceTo(at) < curve.EndPoint.DistanceTo(at);
                 double parameter = atStart ? curve.StartParam : curve.EndParam;
                 GeoVector3 speed = curve.GetFirstDerivative(parameter);
+                double speedLength = speed.Length;
 
-                if (!(speed.Length > 0.0))
+                if (!(speedLength > c.Session.Tolerance.EqualPoint) || double.IsInfinity(speedLength))
                 {
                     return null;
                 }
 
-                GeoVector3 along = speed / speed.Length;
+                GeoVector3 along = speed / speedLength;
                 GeoVector3 bend = new GeoVector3(0.0, 0.0, 0.0);
 
                 try
                 {
                     GeoVector3 acceleration = curve.GetSecondDerivative(parameter);
                     GeoVector3 across = acceleration - along * acceleration.DotProduct(along);
-                    bend = across / speed.LengthSquared;
+                    double speedSquared = speed.LengthSquared;
+
+                    if (speedSquared > 0.0)
+                    {
+                        GeoVector3 candidate = across / speedSquared;
+
+                        if (
+                            !double.IsNaN(candidate.X)
+                            && !double.IsInfinity(candidate.X)
+                            && !double.IsNaN(candidate.Y)
+                            && !double.IsInfinity(candidate.Y)
+                            && !double.IsNaN(candidate.Z)
+                            && !double.IsInfinity(candidate.Z)
+                        )
+                        {
+                            bend = candidate;
+                        }
+                    }
                 }
                 catch (NotSupportedException) { }
 

@@ -596,12 +596,14 @@ namespace OpenCAD2D
                     for (int i = 0; i < (polyline.Closed ? count : count - 1); i++)
                     {
                         double bulge = polyline.GetBulgeAt(i);
-                        double chord = (polyline.GetPoint2dAt((i + 1) % count) - polyline.GetPoint2dAt(i)).Length;
 
-                        if (bulge != 0.0 && held[i] != held[(i + 1) % count] && chord > 0.0)
+                        if (Math.Abs(bulge) <= Tolerance.Default.EqualVector || held[i] == held[(i + 1) % count])
                         {
-                            polyline.SetBulgeAt(i, bulge * chords[i] / chord);
+                            continue;
                         }
+
+                        double chord = (polyline.GetPoint2dAt((i + 1) % count) - polyline.GetPoint2dAt(i)).Length;
+                        polyline.SetBulgeAt(i, chord > Tolerance.Default.EqualPoint ? bulge * chords[i] / chord : 0.0);
                     }
 
                     break;
@@ -694,7 +696,7 @@ namespace OpenCAD2D
                 ny = b.Y - a.Y;
             double reach = Math.Sqrt(nx * nx + ny * ny);
 
-            if (!(chord > 0.0) || !(reach > Tolerance.Default.EqualPoint))
+            if (!(chord > Tolerance.Default.EqualPoint) || !(reach > Tolerance.Default.EqualPoint))
             {
                 arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
                 return;
@@ -703,12 +705,30 @@ namespace OpenCAD2D
             // The height of the middle off the chord, signed to the left of the chord from the start to the end, kept.
             double height =
                 ((middle.X - (from.X + to.X) / 2.0) * -cy + (middle.Y - (from.Y + to.Y) / 2.0) * cx) / chord;
+            double absHeight = Math.Abs(height);
             double half = reach / 2.0;
-            double radius = (half * half + height * height) / (2.0 * Math.Abs(height));
+            double radius = absHeight > 0.0 ? (half * half + height * height) / (2.0 * absHeight) : double.NaN;
             double lx = -ny / reach,
                 ly = nx / reach;
             double off = height - Math.Sign(height) * radius;
-            var centre = new GeoPoint2((a.X + b.X) / 2.0 + lx * off, (a.Y + b.Y) / 2.0 + ly * off);
+            double centreX = (a.X + b.X) / 2.0 + lx * off;
+            double centreY = (a.Y + b.Y) / 2.0 + ly * off;
+
+            if (
+                !(radius > Tolerance.Default.EqualPoint)
+                || double.IsNaN(radius)
+                || double.IsInfinity(radius)
+                || double.IsNaN(centreX)
+                || double.IsInfinity(centreX)
+                || double.IsNaN(centreY)
+                || double.IsInfinity(centreY)
+            )
+            {
+                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
+                return;
+            }
+
+            var centre = new GeoPoint2(centreX, centreY);
             double startAngle = Math.Atan2(a.Y - centre.Y, a.X - centre.X);
             double endAngle = Math.Atan2(b.Y - centre.Y, b.X - centre.X);
             arc.Center = new GeoPoint3(centre.X, centre.Y, arc.Center.Z);
@@ -832,11 +852,15 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 q3 = c.Input.Point;
-                double sourceSide = Cross(p2 - p1, p3 - p1);
-                double targetSide = Cross(q2 - q1, q3 - q1);
+                double sourceDist = Cross(p2 - p1, p3 - p1) / (p2 - p1).Length;
+                double targetDist = Cross(q2 - q1, q3 - q1) / (q2 - q1).Length;
 
                 // Three pairs in the plan turn the objects over the line of the first two where the third lies across it.
-                if (sourceSide * targetSide < 0.0)
+                if (
+                    Math.Abs(sourceDist) > tolerance
+                    && Math.Abs(targetDist) > tolerance
+                    && sourceDist * targetDist < 0.0
+                )
                 {
                     GeoVector2 axis = q2 - q1;
                     moved =
