@@ -449,6 +449,13 @@ namespace OpenCAD2D
             (Kind == CadPromptKind.String || (Kind == CadPromptKind.Keyword && AcceptsText)) && _takesSpaces;
 
         /// <summary>
+        /// Gets whether a space ends the answer even when typed on the command line (as opposed to in a script): true for raw
+        /// prompts made with <see cref="AsRaw"/> and <c>endsAtSpace: true</c> (<c>getstring</c> without its first argument,
+        /// <c>getint</c>/<c>getreal</c>), excluding <c>grread</c> which reads every key directly.
+        /// </summary>
+        internal bool EndsAtSpaceWhenTyped => _raw && !_takesSpaces && !ReadsInput;
+
+        /// <summary>
         /// Makes the prompt for text one where a space is part of the answer (<see cref="TakesSpaces"/>), as AutoCAD's own prompt
         /// for a line of text does; a prompt made with <see cref="ForString"/> ends at a space until this is called.
         /// </summary>

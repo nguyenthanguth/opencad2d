@@ -348,9 +348,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             await using McpHarness harness = await Attach(app, scripts: true);
             await harness.CallAsync("open_drawing", ("path", path));
 
-            await harness.CallAsync("run_command", ("text", "-LAYER\nN\nL1 S L1\n\n"));
+            await harness.CallAsync("run_command", ("text", "-LAYER\nN\nL1 S L1\nS\nL1 S L1\n\n"));
             JsonNode vars = await harness.CallAsync("get_variables", ("names", new[] { "CLAYER" }));
-            Assert.Equal("L1", (string)vars["variables"][0]["value"]);
+            Assert.Equal("L1 S L1", (string)vars["variables"][0]["value"]);
 
             await harness.CallAsync("run_command", ("text", "TEXT 0,0 2.5 0 Room 101\n\n"));
             await harness.CallAsync("run_command", ("text", "-TEXT 0,10 2.5 0 Hello World\n"));

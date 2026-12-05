@@ -230,34 +230,68 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void FeedLine_AndScript_KeepADoubleQuotedPathWithSpacesIntact()
+        public void FeedLine_KeepsSpacesAtTypedNamePrompts_WhileScriptSplitsThem()
         {
-            string dir = Path.Combine(Path.GetTempPath(), "gh string spaces " + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(dir);
-            string inner = Path.Combine(dir, "draw line.scr");
-            File.WriteAllText(inner, "LINE 0,0 10,0 \n");
+            // AutoCAD 2021 typed (stdin, rev2-misc70 q2/q3/q5): a String prompt for a name takes the whole typed line
+            // ("-LAYER N" then "L1 S L1" makes layer "L1 S L1", CLAYER stays "0"; -RENAME LA "L1 S L1" "New Name"
+            // renames it; SETVAR CLAYER "New Name" sets CLAYER to "New Name"). Only scripts split at spaces there.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
 
-            try
-            {
-                CadDocument doc1 = Blank();
-                CadCommandSession s1 = Session(doc1);
-                s1.Tolerance = Tolerance.Default;
-                s1.FeedLine("_SCRIPT");
-                s1.FeedLine("\"" + inner + "\"");
-                Assert.Single(All<DxfLine>(doc1.ModelSpace));
+            session.FeedLine("-LAYER");
+            session.FeedLine("N");
+            session.FeedLine("L1 S L1");
+            session.FeedLine(string.Empty);
+            Assert.True(document.Database.LayerTable.Has("L1 S L1"));
+            Assert.False(document.Database.LayerTable.Has("L1"));
+            Assert.Equal("0", document.Database.Clayer);
 
-                CadDocument doc2 = RunScript("SCRIPT\n\"" + inner + "\"\n", out _);
-                Assert.Single(All<DxfLine>(doc2.ModelSpace));
-            }
-            finally
-            {
-                Directory.Delete(dir, true);
-            }
+            session.FeedLine("-RENAME");
+            session.FeedLine("LA");
+            session.FeedLine("L1 S L1");
+            session.FeedLine("New Name");
+            Assert.False(document.Database.LayerTable.Has("L1 S L1"));
+            Assert.True(document.Database.LayerTable.Has("New Name"));
+
+            session.FeedLine("SETVAR");
+            session.FeedLine("CLAYER");
+            session.FeedLine("New Name");
+            Assert.Equal("New Name", document.Database.Clayer);
+        }
+
+        [Fact]
+        public void FeedLine_AndScript_StripSurroundingQuotesFromDoubleQuotedTokens()
+        {
+            // AutoCAD 2021 (accoreconsole .scr outF):
+            // -LAYER N "My Layer" creates layer "My Layer" (not "\"My Layer\""),
+            // and (getstring "Q: ") given "ab cd" returns "ab cd" (with quotes in the echo).
+            CadDocument scripted = RunScript(
+                "-LAYER N \"My Layer\" S \"My Layer\"\n\n(setq q1 (getstring \"Q: \"))\n\"ab cd\"\n!q1\n",
+                out CadCommandSession scriptSession
+            );
+            Assert.True(scripted.Database.LayerTable.Has("My Layer"));
+            Assert.Equal("My Layer", scripted.Database.Clayer);
+            Assert.Equal("\"ab cd\"", scriptSession.History.Last());
+
+            CadDocument typed = Blank();
+            CadCommandSession typedSession = Session(typed);
+            typedSession.Tolerance = Tolerance.Default;
+            typedSession.FeedLine("-LAYER N \"My Layer\"");
+            typedSession.FeedLine(string.Empty);
+            Assert.True(typed.Database.LayerTable.Has("My Layer"));
+
+            typedSession.FeedLine("(setq q1 (getstring \"Q: \"))");
+            typedSession.FeedLine("\"ab cd\"");
+            Assert.False(typedSession.IsLispWaiting);
+            Assert.Equal("\"ab cd\"", typedSession.History.Last());
+            Assert.DoesNotContain(typedSession.History, l => l.Contains("Unknown command"));
         }
 
         [Fact]
         public void FeedLine_TreatsAWhitespaceLineAsEnter_AndHandlesMinusTextAndMinusMTextOnOneLine()
         {
+            // Guard test (passes on base: -TEXT was registered in fix3/misc9 and -MTEXT in PgpBatch4b).
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;

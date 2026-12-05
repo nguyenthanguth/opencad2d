@@ -1002,7 +1002,14 @@ namespace OpenCAD2D
             switch (Prompt.Kind)
             {
                 case CadPromptKind.String:
-                    return Answer(new CadInput(CadInputKind.Text, default, 0.0, typed, null), echo, null);
+                {
+                    string candidate = ReferenceEquals(Prompt, _lispAskPrompt) ? typed : typed.Trim();
+                    string value =
+                        !Prompt.TakesSpaces && IsQuotedToken(candidate)
+                            ? candidate.Substring(1, candidate.Length - 2)
+                            : typed;
+                    return Answer(new CadInput(CadInputKind.Text, default, 0.0, value, null), echo, null);
+                }
                 case CadPromptKind.Integer:
                     if (int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int whole))
                     {
@@ -2357,12 +2364,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Types a line on the command line (used by the app's command line, Remote and MCP), one word after another, where a
+        /// Types a line on the command line (used by the app's command line, Remote and MCP), one word after another: at a
         /// prompt that takes spaces (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -TEXT, -MTEXT, an attribute value, a
-        /// <c>getstring</c> with spaces) or <c>grread</c> takes the rest of the line whole, with its blanks, as a script does
-        /// (<see cref="RunScript"/>). A blank or whitespace-only line runs <see cref="Enter"/>; blanks between the words of
-        /// other prompts, before the first word and after the last are passed over, not Enter, and a word the session refuses
-        /// does not stop the words after it.
+        /// <c>getstring</c> with spaces), at <c>grread</c>, or at a non-raw String prompt for a name (<c>-LAYER</c>,
+        /// <c>-RENAME</c>, <c>SETVAR</c>, <c>-VIEW</c>, <c>LAYOUT</c>) the rest of the line is taken whole with its blanks, as
+        /// AutoCAD 2021 does when typed; raw prompts that end at a space (<c>getstring</c> without its first argument,
+        /// <c>getint</c>/<c>getreal</c>) split at spaces. A blank or whitespace-only line runs <see cref="Enter"/>; blanks
+        /// between the words of other prompts, before the first word and after the last are passed over, not Enter, and a word
+        /// the session refuses does not stop the words after it.
         /// </summary>
         /// <param name="line">One line, without its end of line.</param>
         /// <returns>Whether every word was taken.</returns>
@@ -2385,7 +2394,7 @@ namespace OpenCAD2D
             while (true)
             {
                 string rest = line.Substring(at);
-                int length = ScriptWordLength(rest);
+                int length = ScriptWordLength(rest, asTyped);
 
                 // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
                 if (!(asTyped && length == 0) && !FeedTyped(rest.Substring(0, length)))
@@ -2413,10 +2422,25 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The length of the word at the start of the rest of a script or typed line: all of it for a prompt that takes spaces or <c>grread</c>, a parenthesized form to its closing parenthesis (or the whole rest where it stays open), a double-quoted token with its spaces, else up to the next space or tab.</summary>
-        private int ScriptWordLength(string rest)
+        /// <summary>True when <paramref name="text"/> is one double-quoted token (<c>"..."</c> with no inner quote).</summary>
+        private static bool IsQuotedToken(string text) =>
+            text.Length >= 2
+            && text[0] == '"'
+            && text[text.Length - 1] == '"'
+            && text.IndexOf('"', 1) == text.Length - 1;
+
+        /// <summary>The length of the word at the start of the rest of a script or typed line: all of it for a prompt that takes spaces, for <c>grread</c>, or (when typed) for a non-raw String prompt; a parenthesized form to its closing parenthesis (or the whole rest where it stays open); a double-quoted token with its spaces; else up to the next space or tab.</summary>
+        private int ScriptWordLength(string rest, bool asTyped)
         {
-            if (_lispText == null && Prompt != null && (Prompt.TakesSpaces || IsGrRead))
+            if (
+                _lispText == null
+                && Prompt != null
+                && (
+                    Prompt.TakesSpaces
+                    || IsGrRead
+                    || (asTyped && Prompt.Kind == CadPromptKind.String && !Prompt.EndsAtSpaceWhenTyped)
+                )
+            )
             {
                 return rest.Length;
             }

@@ -811,7 +811,7 @@ namespace OpenCAD2D
 
             int space = text.IndexOf(' ');
 
-            if (space < 0 || !ReferenceEquals(Prompt, _lispAskPrompt) || Prompt.TakesSpaces)
+            if (space < 0 || !ReferenceEquals(Prompt, _lispAskPrompt) || Prompt.TakesSpaces || IsQuotedToken(text))
             {
                 return false;
             }

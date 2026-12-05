@@ -10,7 +10,8 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// The window types a space only where AutoCAD 2021 takes it as part of the answer (<see cref="MainViewModel.PromptTakesSpaces"/>)
     /// and takes Space as Enter elsewhere: the text of TEXT and a text variable such as POLARADDANG take it, the list of object
     /// snap modes of -OSNAP and a layer name do not. Submitting a whole line through <see cref="MainViewModel.Execute"/> follows
-    /// the same rule as scripts and MCP. Driven with no window.
+    /// AutoCAD 2021's typed-line rule: String prompts for names keep the whole typed line, while raw prompts that end at a space
+    /// such as <c>(getstring)</c> split at spaces, and one-line commands ending in space-taking text keep the text whole. Driven with no window.
     /// </summary>
     public sealed class StringPromptSpacesWindowTests : IDisposable
     {
@@ -64,33 +65,44 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void Execute_AtAStringPromptWithoutTakesSpaces_SplitsAtSpaces_AsScriptsAndAutoCadDo()
+        public void Execute_KeepsTypedNamesWithSpacesWhole_AndSplitsGetstringWithoutT()
         {
             MainViewModel model = Opened();
+            string initialLayer = model.Document.Database.Clayer;
 
-            // At -LAYER N ("Enter name list for new layer(s):", TakesSpaces == false), "L1 S L1" creates layer L1
-            // and runs S -> L1 instead of creating one layer named "L1 S L1".
+            // AutoCAD 2021 typed (stdin, rev2-misc70 q2/q3/q5): -LAYER N given "L1 S L1" creates one layer
+            // "L1 S L1" (CLAYER stays unchanged); -RENAME LA and SETVAR CLAYER keep spaces in typed names.
             model.Execute("-LAYER");
             model.Execute("N");
             model.Execute("L1 S L1");
             model.Execute(string.Empty);
 
-            Assert.True(model.Document.Database.LayerTable.Has("L1"));
-            Assert.False(model.Document.Database.LayerTable.Has("L1 S L1"));
-            Assert.Equal("L1", model.Document.Database.Clayer);
+            Assert.True(model.Document.Database.LayerTable.Has("L1 S L1"));
+            Assert.False(model.Document.Database.LayerTable.Has("L1"));
+            Assert.Equal(initialLayer, model.Document.Database.Clayer);
 
-            // At -RENAME LA ("Enter old layer name:", TakesSpaces == false), "L1 L2" renames L1 to L2.
             model.Execute("-RENAME");
             model.Execute("LA");
-            model.Execute("L1 L2");
+            model.Execute("L1 S L1");
+            model.Execute("New Name");
 
-            Assert.False(model.Document.Database.LayerTable.Has("L1"));
-            Assert.True(model.Document.Database.LayerTable.Has("L2"));
+            Assert.False(model.Document.Database.LayerTable.Has("L1 S L1"));
+            Assert.True(model.Document.Database.LayerTable.Has("New Name"));
 
-            // At (getstring), "ab cd" answers two getstring prompts in a row as AutoCAD 2021 does.
+            model.Execute("SETVAR");
+            model.Execute("CLAYER");
+            model.Execute("New Name");
+            Assert.Equal("New Name", model.Document.Database.Clayer);
+
+            // At (getstring) without T, "ab cd" ends at the space and answers two getstring prompts in a row;
+            // a double-quoted token "\"ab cd\"" is kept whole with quotes stripped.
             model.Execute("(setq r1 (list (getstring \"A: \") (getstring \"B: \")))");
             model.Execute("ab cd");
             Assert.Equal("(\"ab\" \"cd\")", model.History.Last());
+
+            model.Execute("(setq q1 (getstring \"Q: \"))");
+            model.Execute("\"ab cd\"");
+            Assert.Equal("\"ab cd\"", model.History.Last());
         }
 
         [Fact]

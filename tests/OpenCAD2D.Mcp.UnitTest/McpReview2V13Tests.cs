@@ -56,17 +56,20 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
-        public async Task Run_command_on_a_file_splits_non_space_string_prompts_and_supports_minus_text_and_minus_mtext()
+        public async Task Run_command_on_a_file_matches_typed_string_rules_and_supports_minus_text_and_minus_mtext()
         {
             await using McpHarness harness = await Plate("v13spaces");
 
-            await harness.CallAsync("run_command", ("text", "-LAYER\nN\nL1 S L1\n\n"));
+            await harness.CallAsync("run_command", ("text", "-LAYER\nN\nL1 S L1\nS\nL1 S L1\n\n"));
             JsonNode vars = await harness.CallAsync("get_variables", ("names", new[] { "CLAYER" }));
-            Assert.Equal("L1", (string)vars["variables"][0]["value"]);
+            Assert.Equal("L1 S L1", (string)vars["variables"][0]["value"]);
 
             JsonNode gs = await harness.CallAsync(
                 "run_command",
-                ("text", "(list (getstring \"A: \") (getstring \"B: \"))\nab cd\n(getstring T \"T: \")\nab cd\n")
+                (
+                    "text",
+                    "(list (getstring \"A: \") (getstring \"B: \"))\nab cd\n(getstring \"Q: \")\n\"ab cd\"\n(getstring T \"T: \")\nab cd\n"
+                )
             );
             string output = (string)gs["output"];
             Assert.Contains("(\"ab\" \"cd\")", output);
