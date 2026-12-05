@@ -2260,8 +2260,8 @@ four rows of data of AutoCAD's Standard make a table 317.5 wide and 56 high, its
 A table is drawn with its first row in the Title cell style of its table style, its second in the Header and the rest in
 the Data, each look a cell does not give of its own; where the table or its style leaves the title out, the first row is
 the header, and where the header is left out too, every row is data, as AutoCAD 2021 reads such a table.
--TABLE asks the columns, the rows of data and the point (Style, Width, Height) on the command line, and TABLEDIT a cell
-to type in; a double click or F2 on a cell runs it. TABLESTYLE (TS) shows the Table Style dialog
+-TABLE asks the columns, the rows of data (each 1 to 32767, as in AutoCAD 2021) and the point (Style, Width, Height) on the command line, setting `CTABLESTYLE` in the same undo step as the new table, and TABLEDIT a cell
+to type in (refusing tables on locked layers and stopping rather than opening a content-locked cell); a double click or F2 on a cell runs it. TABLESTYLE (TS) shows the Table Style dialog
 ([`CadTableStyleEditor`](xref:OpenCAD2D.CadTableStyleEditor)); a style changed draws its tables anew. A double click on a style in the list of the Table Style dialog, as in the Text Style, Dimension Style, Multileader Style and Multiline Style dialogs, makes it current, as Set Current does; Modify… is its own button. The Format of a cell style in the Modify Table Style dialog opens the Table Cell Format dialog and keeps the kind of data, its unit and the format string in the style (`DxfTableStyle.DataType`, `SetDataType`, `Format` and `SetFormat`, groups 90, 91 and 1 of each cell style, written by a file of AutoCAD 2007 or later); the starting table and the type of a cell style stay grey. A
 click in a cell selects it with the Table Cell tab ([`CadTableEditor`](xref:OpenCAD2D.CadTableEditor)):
 rows and columns put in and taken out, cells merged and unmerged, their alignment, fill and borders, the arrows moving
@@ -2953,7 +2953,7 @@ Show underlay. The Reference panel of the Insert tab has Attach PDF…, Clip (CL
 Not built: PDFIMPORT (a PDF converted to polylines, hatches and text), the underlays of DWF and DGN files, and the layers of an underlay in AutoCAD's own form (the managed
 API has no way to write them, so they are kept in the underlay's extended data and AutoCAD does not see them).
 
-BATTMAN shows the Block Attribute Manager of the block of an INSERT selected, else of the first block with attributes:
+BATTMAN shows the Block Attribute Manager of the block of an INSERT selected (resolving modified dynamic `*U*` inserts to their parent block), else of the first block with attributes:
 its attribute definitions in the block's order, the modes as AutoCAD's letters (I invisible, C constant, V verify, P
 preset, L lock position, M multiple lines), a tag given twice in red. Move Up, Move Down, Edit (tag, prompt, default,
 modes, text options and properties) and Remove change the list; Apply and OK write it into the block, and what the manager did from its opening to its closing is one undo step, BATTMAN (Select block shows the next block in a step of its own); Apply followed by Cancel keeps what was applied, still as that one step,

@@ -315,12 +315,48 @@ namespace OpenCAD2D
 
             // Across the middle of the ink of its words, where the display's fonts read their letters, as AutoCAD 2021 turns it
             // over (mirror-insert GHMI1): "Q1" of arial.ttf 1.5 high, whose Q reaches below the baseline, about a line 0.705 above
-            // it, not 0.75; else across the middle of its height.
-            GeoPoint3 at = text.Position;
+            // it, not 0.75; else across the middle of its height. Measured from the text's baseline, which for aligned texts lies
+            // offset from AlignmentPoint rather than Position.
+            GeoPoint3 at = BaselineOf(document, text, up);
             double middle = document.TextInkHeight(text, out double bottom, out double top)
                 ? (bottom + top) / 2.0
                 : text.Height / 2.0;
             return GeoTransform3.Mirror(new GeoPlane3(at.Add(up.Multiply(middle)), up));
+        }
+
+        /// <summary>A point on a single-line text's baseline, accounting for vertical and horizontal justification.</summary>
+        private static GeoPoint3 BaselineOf(CadDocument document, DxfDBText text, GeoVector3 up)
+        {
+            DxfTextHorizontalMode horizontal = text.HorizontalMode;
+
+            if (
+                text.IsDefaultAlignment
+                || (
+                    (horizontal == DxfTextHorizontalMode.TextAlign || horizontal == DxfTextHorizontalMode.TextFit)
+                    && text.VerticalMode == DxfTextVerticalMode.TextBase
+                )
+            )
+            {
+                return text.Position;
+            }
+
+            GeoPoint3 anchor = text.AlignmentPoint;
+
+            switch (text.VerticalMode)
+            {
+                case DxfTextVerticalMode.TextTop:
+                    return anchor.Add(up.Multiply(-text.Height));
+                case DxfTextVerticalMode.TextVerticalMid:
+                    return anchor.Add(up.Multiply(-text.Height / 2.0));
+                case DxfTextVerticalMode.TextBottom:
+                    TextFrame frame = FrameOf(document, text);
+                    double descent = frame != null ? frame.Descent : text.Height / 3.0;
+                    return anchor.Add(up.Multiply(descent));
+                default:
+                    return horizontal == DxfTextHorizontalMode.TextMid
+                        ? anchor.Add(up.Multiply(-text.Height / 2.0))
+                        : anchor;
+            }
         }
 
         /// <summary>
@@ -471,7 +507,7 @@ namespace OpenCAD2D
 
                     if (_keepHorizontal.HasValue)
                     {
-                        if (_keepHorizontal.Value == 0.0)
+                        if (Math.Abs(_keepHorizontal.Value) <= Tolerance.Default.EqualPoint)
                         {
                             dimension.ClearHorizontalRotation();
                         }

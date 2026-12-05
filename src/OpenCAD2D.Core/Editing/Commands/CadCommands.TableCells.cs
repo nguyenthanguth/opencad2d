@@ -58,6 +58,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (c.Document.FindEntity(handle) is DxfTable dest && CadLayerEditor.IsLocked(c.Database, dest.Layer))
+                {
+                    c.Write("The table is on a locked layer.");
+                    continue;
+                }
+
                 c.OpenUndoStep();
                 CadEditResult result = CadTableEditor.MatchCell(
                     c.Document,
@@ -92,8 +98,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (c.Document.FindEntity(handle) is DxfTable target && CadLayerEditor.IsLocked(c.Database, target.Layer))
+            {
+                c.Write("The table is on a locked layer.");
+                yield break;
+            }
+
             yield return CadPrompt.ForKeyword(
-                "Enter a formula [Sum/Average/Count/Cell/Equation]",
+                "Enter a formula",
                 new[] { "Sum", "Average", "Count", "Cell", "Equation" }
             );
 

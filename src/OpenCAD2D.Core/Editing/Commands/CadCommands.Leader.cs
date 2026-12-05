@@ -577,7 +577,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadEditResult result = c.Apply(
+            c.Apply(
                 new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Leader settings", null, "QLEADER") },
                 s =>
                 {
@@ -590,11 +590,6 @@ namespace OpenCAD2D
                     }
                 }
             );
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>"Enter next line of annotation text:" until Enter, each line added.</summary>
@@ -816,7 +811,7 @@ namespace OpenCAD2D
             DxfDatabase db = c.Database;
             DxfDimStyleTableRecord style = NamedDimStyle(c);
             double scale = LeaderScale(c);
-            double gap = db.Dimgap * scale;
+            double gap = Math.Abs(db.Dimgap) * scale;
             int tad = quick ? 0 : db.Dimtad;
             DxfMText text = words?.Text;
             settings = settings ?? new CadQLeaderSettings();
@@ -972,15 +967,6 @@ namespace OpenCAD2D
                             ? new GeoVector3(x, -raised, 0.0)
                             : new GeoVector3(xAxis.X * x, xAxis.Y * x - raised, 0.0);
                     }
-
-                    // Reuse Next: these words are the ones reused from now on, the settings turned to Reuse Current.
-                    if (quick && settings.Reuse == CadQLeaderReuse.ReuseNext)
-                    {
-                        CadQLeaderSettings kept = settings.Clone();
-                        kept.Reuse = CadQLeaderReuse.ReuseCurrent;
-                        kept.ReusedHandle = text.Handle;
-                        kept.Write(s.Database);
-                    }
                 }
                 else if (block != null)
                 {
@@ -1029,15 +1015,15 @@ namespace OpenCAD2D
                     // Groups 40 and 41: the frame's width and the height of its rows, 0.72 for two rows 0.18 high (GHTQ1).
                     height = width;
                     across = laid.Height;
+                }
 
-                    // Reuse Next: this frame is the one reused from now on, the settings turned to Reuse Current.
-                    if (quick && settings.Reuse == CadQLeaderReuse.ReuseNext)
-                    {
-                        CadQLeaderSettings kept = settings.Clone();
-                        kept.Reuse = CadQLeaderReuse.ReuseCurrent;
-                        kept.ReusedHandle = frame.Handle;
-                        kept.Write(s.Database);
-                    }
+                // Reuse Next: this annotation (text, frame, block or copied insert) is reused from now on, switching to Reuse Current.
+                if (quick && settings.Reuse == CadQLeaderReuse.ReuseNext && leader.Annotation != null)
+                {
+                    CadQLeaderSettings kept = settings.Clone();
+                    kept.Reuse = CadQLeaderReuse.ReuseCurrent;
+                    kept.ReusedHandle = leader.Annotation.Handle;
+                    kept.Write(s.Database);
                 }
 
                 // AutoCAD 2021 writes 74 of 1 on a leader of no annotation too; to a frame, its width as group 40 and the
@@ -1127,7 +1113,8 @@ namespace OpenCAD2D
             CadQLeaderSettings settings
         )
         {
-            double gap = settings.FrameText ? -db.Dimgap : db.Dimgap;
+            double magnitude = Math.Abs(db.Dimgap);
+            double gap = settings.FrameText ? -magnitude : magnitude;
             double tad = settings.Underline ? 1.0 : 0.0;
 
             if (quick)

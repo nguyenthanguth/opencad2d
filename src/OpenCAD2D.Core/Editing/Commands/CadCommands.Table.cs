@@ -64,6 +64,9 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
+        /// <summary>AutoCAD 2021's upper limit on columns and data rows in TABLE / -TABLE.</summary>
+        private const int MaxTableCount = 32767;
+
         private static void AddTablesTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("TABLE", Table));
@@ -127,6 +130,12 @@ namespace OpenCAD2D
             )
             {
                 c.Write("A table needs a column and a data row at least, of a width above nought.");
+                yield break;
+            }
+
+            if (request.Columns > MaxTableCount || request.DataRows > MaxTableCount)
+            {
+                c.Write("Requires an integer between 1 and 32767.");
                 yield break;
             }
 
@@ -318,6 +327,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (columns > MaxTableCount || rows > MaxTableCount)
+            {
+                c.Write("Requires an integer between 1 and 32767, or option keyword.");
+                yield break;
+            }
+
             while (true)
             {
                 yield return CadPrompt
@@ -430,17 +445,6 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            // A cell locked in its content is not opened for typing.
-            if (
-                c.Document.FindEntity(handle) is DxfTable locked
-                && CadTableEditor.LockedIn(locked, new DxfCellRange(row, column, row, column), true, false)
-                    is CadEditResult lockedResult
-            )
-            {
-                c.Write(lockedResult.Message);
-                yield break;
-            }
-
             foreach (CadPrompt prompt in EditCells(c, handle, row, column))
             {
                 yield return prompt;
@@ -465,6 +469,14 @@ namespace OpenCAD2D
             out double[] heights
         )
         {
+            if (columns < 1 || columns > MaxTableCount || dataRows < 1 || dataRows > MaxTableCount)
+            {
+                top = corner;
+                width = 0.0;
+                heights = Array.Empty<double>();
+                return false;
+            }
+
             double margin = style.VerticalCellMargin;
             double Row(DxfRowType kind, int count) => count * style.TextHeight(kind) * 4.0 / 3.0 + 2.0 * margin;
             int rows = dataRows + 2;
@@ -583,7 +595,6 @@ namespace OpenCAD2D
             CadTableStyleEditor.EnsureStandard(scope.Database);
             DxfTableStyle style = CadTableStyleEditor.Find(scope.Database, styleName)
                 ?? CadTableStyleEditor.Find(scope.Database, "Standard");
-            int rows = dataRows + 2;
 
             if (
                 !TableLayout(
@@ -602,6 +613,8 @@ namespace OpenCAD2D
             {
                 throw new InvalidOperationException("The window has no width or height to fill.");
             }
+
+            int rows = dataRows + 2;
 
             var table = new DxfTable(P3(top), rows, columns, heights[2], width);
             table.SetDatabaseDefaults(scope.Database);
@@ -651,24 +664,34 @@ namespace OpenCAD2D
                     lines
                 );
                 handle = table.Handle;
+
+                if (
+                    !string.Equals(
+                        CadTableStyleEditor.Current(s.Database),
+                        styleName,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    // Make the chosen style current inside the same undo step where the drawing can hold CTABLESTYLE;
+                    // a drawing with no DICTIONARYVAR keeps its own style without rolling back the new table.
+                    DxfTableStyle chosen = CadTableStyleEditor.Find(s.Database, styleName);
+
+                    if (chosen != null)
+                    {
+                        try
+                        {
+                            s.Database.Tablestyle = chosen.Name;
+                        }
+                        catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+                        {
+                            // Drawing cannot store CTABLESTYLE; keep the table.
+                        }
+                    }
+                }
             });
 
             c.CloseUndoStep();
-
-            if (
-                result.Succeeded
-                && !string.Equals(
-                    CadTableStyleEditor.Current(c.Database),
-                    styleName,
-                    StringComparison.OrdinalIgnoreCase
-                )
-            )
-            {
-                // The style chosen is current next time, a step of its own, where the drawing can hold CTABLESTYLE; one that
-                // cannot keeps its own, and the table is made all the same (a refusal inside the table's step would take it back).
-                CadTableStyleEditor.SetCurrent(c.Document, styleName);
-            }
-
             return result.Succeeded ? handle : null;
         }
 
@@ -696,9 +719,26 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                if (CadLayerEditor.IsLocked(c.Database, table.Layer))
+                {
+                    c.Write("The table is on a locked layer.");
+                    yield break;
+                }
+
                 DxfCellRange block = table.GetMergeRange(row, column);
                 row = block.TopRow;
                 column = block.LeftColumn;
+
+                // A cell locked in its content is not opened for typing (on pick or after Tab / Shift+Tab / Enter).
+                if (
+                    CadTableEditor.LockedIn(table, new DxfCellRange(row, column, row, column), true, false)
+                    is CadEditResult lockedResult
+                )
+                {
+                    c.Write(lockedResult.Message);
+                    yield break;
+                }
+
                 CadInPlaceEdit edit = CellEdit(table, row, column);
                 edit.TableLive = new CadTableLive(c.Document, handle, row, column);
                 yield return CadPrompt.ForInPlaceEdit("Edit table cell " + CadTableEditor.CellName(row, column), edit);
@@ -835,8 +875,13 @@ namespace OpenCAD2D
             IReadOnlyList<GeoPoint3> corners = table.GetCellExtents(row, column, true);
             double width = corners[0].DistanceTo(corners[1]);
             double tall = corners[0].DistanceTo(corners[3]);
-            GeoVector3 along = corners[0].GetVectorTo(corners[1]).Divide(width);
-            GeoVector3 down = corners[0].GetVectorTo(corners[3]).Divide(tall);
+            GeoVector3 dir = table.Direction;
+            double dirLen = Math.Sqrt(dir.X * dir.X + dir.Y * dir.Y);
+            GeoVector3 fallbackAlong =
+                dirLen > 1E-12 ? new GeoVector3(dir.X / dirLen, dir.Y / dirLen, 0.0) : new GeoVector3(1.0, 0.0, 0.0);
+            GeoVector3 along = width > 1E-12 ? corners[0].GetVectorTo(corners[1]).Divide(width) : fallbackAlong;
+            GeoVector3 down =
+                tall > 1E-12 ? corners[0].GetVectorTo(corners[3]).Divide(tall) : new GeoVector3(along.Y, -along.X, 0.0);
             double h = table.HorizontalCellMargin;
             double v = table.VerticalCellMargin;
             int across = ((int)alignment - 1) % 3;

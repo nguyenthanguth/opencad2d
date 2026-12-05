@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -125,7 +126,11 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    string path = ExtractPath(c.Document, typed, ".txt");
+                    if (!TryExtractPath(c.Document, typed, ".txt", out string path))
+                    {
+                        c.Write("Invalid file name.");
+                        continue;
+                    }
 
                     if (!File.Exists(path))
                     {
@@ -142,7 +147,12 @@ namespace OpenCAD2D
                 {
                     template = ReadTemplate(c, File.ReadAllText(templatePath));
                 }
-                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+                catch (Exception exception)
+                    when (exception is IOException
+                        || exception is UnauthorizedAccessException
+                        || exception is ArgumentException
+                        || exception is NotSupportedException
+                    )
                 {
                     c.Write("Cannot read \"" + templatePath + "\": " + exception.Message);
                     yield break;
@@ -167,7 +177,11 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                string path = ExtractPath(c.Document, typed, dxf ? ".dxx" : ".txt");
+                if (!TryExtractPath(c.Document, typed, dxf ? ".dxx" : ".txt", out string path))
+                {
+                    c.Write("Invalid file name.");
+                    continue;
+                }
 
                 if (
                     templatePath != null
@@ -223,7 +237,12 @@ namespace OpenCAD2D
             {
                 File.WriteAllText(extractPath, lines.ToString(), new UTF8Encoding(false));
             }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
             {
                 c.Write("** Error writing extract file.");
                 return;
@@ -233,6 +252,35 @@ namespace OpenCAD2D
                 written.ToString(CultureInfo.InvariantCulture)
                     + (dxf ? " objects in extract file." : " records in extract file.")
             );
+        }
+
+        /// <summary>Validates and resolves a file name typed, catching illegal characters, bad drives and overlong paths.</summary>
+        private static bool TryExtractPath(CadDocument document, string typed, string extension, out string path)
+        {
+            path = null;
+
+            if (string.IsNullOrEmpty(typed) || typed.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                string candidate = ExtractPath(document, typed, extension);
+                // Probe GetFullPath and GetFileName so invalid colons/names/lengths fail here cleanly.
+                _ = Path.GetFullPath(candidate);
+                _ = Path.GetFileName(candidate);
+                path = candidate;
+                return true;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                return false;
+            }
         }
 
         /// <summary>A file name typed, with the extension given where it has none and the drawing's folder where it has no path.</summary>
@@ -361,11 +409,42 @@ namespace OpenCAD2D
             return template;
         }
 
-        /// <summary>Whether a word is a format: C or N, three figures of width and three of decimals.</summary>
-        private static bool IsFormat(string word) =>
-            word.Length == 7
-            && (word[0] == 'C' || word[0] == 'c' || word[0] == 'N' || word[0] == 'n')
-            && word.Substring(1).All(ch => ch >= '0' && ch <= '9');
+        /// <summary>
+        /// Whether a word is a format: C or N, three figures of width (above nought) and three of decimals (at most the width
+        /// for numeric fields, as AutoCAD 2021 checks them).
+        /// </summary>
+        private static bool IsFormat(string word)
+        {
+            if (
+                word.Length != 7
+                || !(word[0] == 'C' || word[0] == 'c' || word[0] == 'N' || word[0] == 'n')
+                || !word.Substring(1).All(ch => ch >= '0' && ch <= '9')
+            )
+            {
+                return false;
+            }
+
+            int width = int.Parse(word.Substring(1, 3), CultureInfo.InvariantCulture);
+
+            if (width <= 0)
+            {
+                return false;
+            }
+
+            bool numeric = word[0] == 'N' || word[0] == 'n';
+
+            if (numeric)
+            {
+                int decimals = int.Parse(word.Substring(4, 3), CultureInfo.InvariantCulture);
+
+                if (decimals > width)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         #endregion
 
@@ -407,6 +486,8 @@ namespace OpenCAD2D
                                 CultureInfo.InvariantCulture,
                                 out double parsed
                             )
+                            || double.IsNaN(parsed)
+                            || double.IsInfinity(parsed)
                         )
                         {
                             c.Write(
@@ -421,10 +502,15 @@ namespace OpenCAD2D
                         numeric = parsed;
                     }
 
-                    cell = numeric.Value.ToString(
-                        "F" + field.Decimals.ToString(CultureInfo.InvariantCulture),
-                        CultureInfo.InvariantCulture
-                    );
+                    // .NET standard "Fn" format accepts precision 0..99; higher precision would be read as a custom format string.
+                    cell =
+                        field.Decimals <= 99
+                            ? numeric.Value.ToString(
+                                "F" + field.Decimals.ToString(CultureInfo.InvariantCulture),
+                                CultureInfo.InvariantCulture
+                            )
+                            : numeric.Value.ToString("F99", CultureInfo.InvariantCulture)
+                                + new string('0', field.Decimals - 99);
 
                     // A number keeps its sign's place in a comma-delimited file, as it fills its width in a fixed one.
                     if (fixedWidth)
@@ -574,30 +660,31 @@ namespace OpenCAD2D
                 Group(text, 30, Real(insert.Position.Z));
 
                 GeoVector3 scale = insert.ScaleFactors;
+                double tol = Tolerance.Default.EqualPoint;
 
-                if (scale.X != 1.0)
+                if (Math.Abs(scale.X - 1.0) > tol)
                 {
                     Group(text, 41, Real(scale.X));
                 }
 
-                if (scale.Y != 1.0)
+                if (Math.Abs(scale.Y - 1.0) > tol)
                 {
                     Group(text, 42, Real(scale.Y));
                 }
 
-                if (scale.Z != 1.0)
+                if (Math.Abs(scale.Z - 1.0) > tol)
                 {
                     Group(text, 43, Real(scale.Z));
                 }
 
-                if (insert.Rotation != 0.0)
+                if (Math.Abs(insert.Rotation) > tol)
                 {
                     Group(text, 50, Real(Math.Round(insert.Rotation * 180.0 / Math.PI, 9)));
                 }
 
                 GeoVector3 normal = insert.Normal;
 
-                if (normal.X != 0.0 || normal.Y != 0.0 || normal.Z != 1.0)
+                if (Math.Abs(normal.X) > tol || Math.Abs(normal.Y) > tol || Math.Abs(normal.Z - 1.0) > tol)
                 {
                     Group(text, 210, Real(normal.X));
                     Group(text, 220, Real(normal.Y));

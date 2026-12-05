@@ -89,7 +89,11 @@ namespace OpenCAD2D
                         c.Input.Kind == CadInputKind.Number
                             ? c.Input.Number
                             : c.Remembered("scaletext.paper", TextSize(c));
-                    c.Remember("scaletext.paper", value);
+
+                    if (value > 0.0)
+                    {
+                        c.Remember("scaletext.paper", value);
+                    }
                 }
                 else if (c.Input.Is("Match object"))
                 {
@@ -110,17 +114,28 @@ namespace OpenCAD2D
 
                     how = 3;
                     value = picked is DxfMText words ? words.TextHeight : ((DxfDBText)picked).Height;
-                    c.Remember("scaletext.height", value);
+
+                    if (value > 0.0)
+                    {
+                        c.Remember("scaletext.height", value);
+                    }
                 }
                 else if (c.Input.Is("Scale factor"))
                 {
-                    foreach (CadPrompt prompt in AskTextFactor(c))
+                    var asked = new System.Runtime.CompilerServices.StrongBox<double>(0.0);
+
+                    foreach (CadPrompt prompt in AskTextFactor(c, asked))
                     {
                         yield return prompt;
                     }
 
-                    value = c.Remembered("scaletext.factor", 1.0);
+                    value = asked.Value;
                     how = 4;
+
+                    if (value > 0.0)
+                    {
+                        c.Remember("scaletext.factor", value);
+                    }
                 }
                 else
                 {
@@ -129,7 +144,11 @@ namespace OpenCAD2D
                         c.Input.Kind == CadInputKind.Number
                             ? c.Input.Number
                             : c.Remembered("scaletext.height", TextSize(c));
-                    c.Remember("scaletext.height", value);
+
+                    if (value > 0.0)
+                    {
+                        c.Remember("scaletext.height", value);
+                    }
                 }
 
                 if (value > 0.0)
@@ -220,19 +239,21 @@ namespace OpenCAD2D
                 }
             });
 
-            c.Write(
-                result.Succeeded
-                    ? jobs.Count.ToString(CultureInfo.InvariantCulture) + " objects changed"
-                    : result.Message
-            );
+            if (result.Succeeded)
+            {
+                c.Write(jobs.Count.ToString(CultureInfo.InvariantCulture) + " objects changed");
+            }
         }
 
         /// <summary>
-        /// "Specify scale factor or [Reference]:" with the factor kept as the next default, a reference length and a new
-        /// length giving it as their ratio; the factor is left in the session's memory (scaletext.factor), nought where it
-        /// was refused.
+        /// "Specify scale factor or [Reference]:", a reference length and a new length giving it as their ratio; the computed
+        /// factor is written to <paramref name="factor"/> (nought where refused) without overwriting the remembered default until
+        /// validated positive.
         /// </summary>
-        private static IEnumerable<CadPrompt> AskTextFactor(CadCommandContext c)
+        private static IEnumerable<CadPrompt> AskTextFactor(
+            CadCommandContext c,
+            System.Runtime.CompilerServices.StrongBox<double> factor
+        )
         {
             yield return CadPrompt.ForDistance(
                 "Specify scale factor",
@@ -247,14 +268,11 @@ namespace OpenCAD2D
                 double reference = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
                 yield return CadPrompt.ForDistance("Specify new length", null, null, Length(1.0));
                 double length = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
-                c.Remember("scaletext.factor", reference > c.Session.Tolerance.EqualPoint ? length / reference : 0.0);
+                factor.Value = reference > c.Session.Tolerance.EqualPoint ? length / reference : 0.0;
                 yield break;
             }
 
-            c.Remember(
-                "scaletext.factor",
-                c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Remembered("scaletext.factor", 1.0)
-            );
+            factor.Value = c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Remembered("scaletext.factor", 1.0);
         }
 
         /// <summary>
