@@ -694,5 +694,104 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(File.Exists(canceledZip));
             Assert.Contains("canceled", model.History.Last(), StringComparison.Ordinal);
         }
+
+        [Fact]
+        public void ETransmit_OnAnOpenModifiedModelDrawing_AsksToSaveFirst_SaveUpdatesTheZipDontSaveUsesDiskAndCancelStops()
+        {
+            SheetSetManagerViewModel palette = Opened(out MainViewModel model);
+            string towerPath = Path.Combine(ModelFolder, "Tower model.dwg");
+            Assert.True(model.Open(towerPath));
+            CadDocument towerDoc = model.Document;
+            model.Execute("CIRCLE");
+            model.Execute("0,0");
+            model.Execute("25");
+            Assert.True(towerDoc.IsModified);
+
+            // Switch to another open drawing so Save must save Tower model.dwg and restore the active drawing.
+            string sitePath = Path.Combine(ModelFolder, "Site plan.dwg");
+            Assert.True(model.Open(sitePath));
+            CadDocument siteDoc = model.Document;
+            Assert.Same(siteDoc, model.Document);
+
+            SheetSetTabRow towerRow = Row(palette, "Tower model.dwg");
+
+            // Cancel stops without asking for a zip path or writing a zip.
+            CadDocument asked = null;
+            bool askedZip = false;
+            string cancelZip = Path.Combine(_folder.FullPath, "out", "unsaved-cancel.zip");
+            model.AskSaveChanges = doc =>
+            {
+                asked = doc;
+                return CadSaveChoice.Cancel;
+            };
+            palette.AskTransmittalZip = _ =>
+            {
+                askedZip = true;
+                return cancelZip;
+            };
+
+            Assert.False(palette.TransmitModelDrawing(towerRow));
+            Assert.Same(towerDoc, asked);
+            Assert.False(askedZip);
+            Assert.False(File.Exists(cancelZip));
+            Assert.True(towerDoc.IsModified);
+            Assert.Contains("canceled", model.History.Last(), StringComparison.Ordinal);
+
+            // Don't save (No) leaves the drawing modified and packages the file on disk (no circle).
+            string diskZip = Path.Combine(_folder.FullPath, "out", "unsaved-disk.zip");
+            model.AskSaveChanges = doc =>
+            {
+                asked = doc;
+                return CadSaveChoice.DontSave;
+            };
+            palette.AskTransmittalZip = _ => diskZip;
+
+            Assert.True(palette.TransmitModelDrawing(towerRow));
+            Assert.True(File.Exists(diskZip));
+            Assert.True(towerDoc.IsModified);
+            Assert.Empty(ReadZipDrawing(diskZip, "Tower model.dwg").ModelSpace.OfType<DxfCircle>());
+
+            // Save (Yes) saves the modified drawing first, restores the active drawing, and packages the saved circle.
+            string savedZip = Path.Combine(_folder.FullPath, "out", "unsaved-saved.zip");
+            model.AskSaveChanges = doc =>
+            {
+                asked = doc;
+                return CadSaveChoice.Save;
+            };
+            palette.AskTransmittalZip = _ => savedZip;
+
+            Assert.True(palette.TransmitModelDrawing(towerRow));
+            Assert.True(File.Exists(savedZip));
+            Assert.False(towerDoc.IsModified);
+            Assert.Same(siteDoc, model.Document);
+            Assert.Single(ReadZipDrawing(savedZip, "Tower model.dwg").ModelSpace.OfType<DxfCircle>());
+
+            // Once saved, eTransmit does not ask to save again.
+            int savePrompts = 0;
+            string cleanZip = Path.Combine(_folder.FullPath, "out", "unsaved-clean.zip");
+            model.AskSaveChanges = _ =>
+            {
+                savePrompts++;
+                return CadSaveChoice.Cancel;
+            };
+            palette.AskTransmittalZip = _ => cleanZip;
+
+            Assert.True(palette.TransmitModelDrawing(towerRow));
+            Assert.Equal(0, savePrompts);
+            Assert.True(File.Exists(cleanZip));
+        }
+
+        private DxfDatabase ReadZipDrawing(string zipPath, string entryName)
+        {
+            string copy = Path.Combine(_folder.FullPath, "peek-" + Guid.NewGuid().ToString("N") + ".dwg");
+            using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+            {
+                ZipArchiveEntry entry = archive.GetEntry(entryName);
+                Assert.NotNull(entry);
+                entry.ExtractToFile(copy, true);
+            }
+
+            return CadDrawingFile.Open(copy);
+        }
     }
 }

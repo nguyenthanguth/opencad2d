@@ -587,7 +587,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Path.GetFullPath(mainPath), transmittal.DrawingPath);
             Assert.Equal(Path.Combine(modelDir, "Transmittals", "plan.zip"), transmittal.DefaultZipPath);
 
-            IReadOnlyList<CadTransmittalFile> files = transmittal.GatherDrawing();
+            IReadOnlyList<CadTransmittalFile> files = transmittal.Gather(null);
             Assert.Equal(
                 new[]
                 {

@@ -449,6 +449,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Packages the drawing of a row of the Model Views tab with what it references (external references, images, PDF
         /// underlays, data links, fonts and plot style tables) into a transmittal zip, as eTransmit… on the Model Views tab does.
+        /// If the drawing is open in this session with unsaved changes, asks <see cref="MainViewModel.AskSaveChanges"/> first
+        /// (Save saves then packages, DontSave packages the file on disk, Cancel stops).
         /// </summary>
         /// <param name="row">The row of a drawing or one of its views.</param>
         /// <returns>Whether the zip was written; cancellation or failure is said on the command line.</returns>
@@ -471,15 +473,18 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (!_main.ConfirmSaveBeforeTransmittal(row.Path))
+            {
+                return false;
+            }
+
             try
             {
-                string styles = _main.Document?.PlotStyleFolder;
-                if (string.IsNullOrWhiteSpace(styles))
-                {
-                    styles = CadPlotStyleFolder.Resolve(_main.Settings.PlotStyleFolder, _main.SettingsPath);
-                }
-
-                var transmittal = new CadTransmittal(row.Path, styles, _main.Document?.SupportFolders);
+                var transmittal = new CadTransmittal(
+                    row.Path,
+                    _main.TransmittalPlotStyleFolder(),
+                    _main.Document?.SupportFolders
+                );
                 string offered = transmittal.DefaultZipPath;
                 string zipPath;
 
@@ -507,23 +512,9 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                IReadOnlyList<CadTransmittalFile> files = transmittal.GatherDrawing();
+                IReadOnlyList<CadTransmittalFile> files = transmittal.Gather(null);
                 CadTransmittalResult result = transmittal.Write(files, zipPath);
-                _main.Say(
-                    "Transmittal written: "
-                        + result.ZipPath
-                        + " ("
-                        + result.FileCount.ToString(CultureInfo.InvariantCulture)
-                        + (result.FileCount == 1 ? " file, " : " files, ")
-                        + CadTransmittalFile.SizeOf(result.ZipSize)
-                        + ")."
-                );
-
-                foreach (string change in result.Changes)
-                {
-                    _main.Say(change);
-                }
-
+                _main.SayTransmittalResult(result);
                 return true;
             }
             catch (Exception ex) when (IsFileProblem(ex))

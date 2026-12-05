@@ -171,22 +171,14 @@ namespace OpenCAD2D.SheetSets
         }
 
         /// <summary>
-        /// Lists the files needed for a single drawing transmittal: the drawing itself, what it references (external references
-        /// recursively, images, PDF underlays and data links), the plot style tables its layouts name, and the font files its
-        /// text styles name beside the drawings or in the support folders. For a sheet set transmittal, lists the whole set.
-        /// </summary>
-        /// <returns>The files, those found first, in order of kind and then of path.</returns>
-        public IReadOnlyList<CadTransmittalFile> GatherDrawing() =>
-            _file == null ? GatherSingleDrawing() : Gather(null);
-
-        /// <summary>
         /// Lists the files the sheets under a selection need, the .dst and the set's templates and overrides file among them.
         /// A drawing is read once, however often a list is asked for. A sheet with no layout sends nothing; a sheet whose drawing
-        /// is not found is listed by that drawing's path, not found. For a single drawing transmittal, ignores
-        /// <paramref name="selection"/> and lists the drawing and what it references.
+        /// is not found is listed by that drawing's path, not found. For a single drawing transmittal, <paramref name="selection"/>
+        /// is ignored (pass null) and the drawing itself plus what it references (external references recursively, images, PDF
+        /// underlays, data links, layout plot style tables and text style fonts) are listed.
         /// </summary>
-        /// <param name="selection">The selected sheets, subsets and the set; null or empty for the whole set.</param>
-        /// <returns>The files, those found first, in order of kind and then of path; the report's sheet list is that of this call.</returns>
+        /// <param name="selection">The selected sheets, subsets and the set; null or empty for the whole set, and ignored for a single drawing transmittal.</param>
+        /// <returns>The files, those found first, in order of kind and then of path; for a sheet set, the report's sheet list is that of this call.</returns>
         public IReadOnlyList<CadTransmittalFile> Gather(IEnumerable<CadSheetComponent> selection)
         {
             if (_file == null)
