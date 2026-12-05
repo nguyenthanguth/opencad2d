@@ -169,6 +169,11 @@ namespace OpenCAD2D.Wpf
                 {
                     Raise(nameof(IsPropertiesPanelVisible));
                 }
+
+                if (e.PropertyName == nameof(Prompt))
+                {
+                    RefreshPromptRuns();
+                }
             };
             StartLoadSecurity();
             StartLispEnvironment();

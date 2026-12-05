@@ -1837,6 +1837,9 @@ namespace OpenCAD2D.Wpf
                     // Before the first line, the welcome line stands for the history.
                     ShowWelcome();
                     return;
+                case nameof(MainViewModel.PromptRuns):
+                    UpdatePromptExtraLines();
+                    return;
                 case nameof(MainViewModel.ShowLineWeights):
                     // The drawing shown draws its own LWDISPLAY.
                     if (CanvasView.Options.ShowLineWeights != _model.ShowLineWeights)

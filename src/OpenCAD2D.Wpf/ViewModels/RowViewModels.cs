@@ -181,4 +181,123 @@ namespace OpenCAD2D.Wpf
         /// <inheritdoc/>
         public override string ToString() => Name + (IsOn ? " on" : " off");
     }
+
+    /// <summary>
+    /// One piece of the command line's live prompt: plain text, or a clickable option keyword inside the prompt's brackets
+    /// whose key letters (<see cref="Before"/>, <see cref="Key"/>, <see cref="After"/>) are highlighted.
+    /// </summary>
+    public sealed class PromptRunViewModel
+    {
+        private PromptRunViewModel(
+            string text,
+            bool isKeyword,
+            string keyword,
+            string before,
+            string key,
+            string after,
+            ICommand command
+        )
+        {
+            Text = text ?? string.Empty;
+            IsKeyword = isKeyword;
+            Keyword = keyword;
+            Before = before ?? string.Empty;
+            Key = key ?? string.Empty;
+            After = after ?? string.Empty;
+            Command = command;
+        }
+
+        /// <summary>Gets the text shown for this run.</summary>
+        public string Text { get; }
+
+        /// <summary>Gets whether this run is a clickable prompt keyword.</summary>
+        public bool IsKeyword { get; }
+
+        /// <summary>Gets the option keyword answered when clicked; null for plain text.</summary>
+        public string Keyword { get; }
+
+        /// <summary>Gets the letters of the keyword before its highlighted key part; empty for plain text.</summary>
+        public string Before { get; }
+
+        /// <summary>Gets the highlighted key letters (first run of A-Z/0-9, or first letter when none); empty for plain text.</summary>
+        public string Key { get; }
+
+        /// <summary>Gets the letters of the keyword after its highlighted key part; empty for plain text.</summary>
+        public string After { get; }
+
+        /// <summary>Gets the accessible name of a keyword button ("Answer Close"); the text for plain runs.</summary>
+        public string AutomationName => IsKeyword ? "Answer " + Keyword : Text;
+
+        /// <summary>Gets the command executed when a keyword run is clicked; null for plain text.</summary>
+        public ICommand Command { get; }
+
+        /// <summary>Makes a plain-text run.</summary>
+        /// <param name="text">The text.</param>
+        /// <returns>The run.</returns>
+        public static PromptRunViewModel Plain(string text) =>
+            new PromptRunViewModel(text, false, null, string.Empty, string.Empty, string.Empty, null);
+
+        /// <summary>Makes a clickable keyword run, splitting its display text into <see cref="Before"/>, <see cref="Key"/> and <see cref="After"/>.</summary>
+        /// <param name="text">The text shown inside the prompt's brackets.</param>
+        /// <param name="keyword">The keyword passed to the command session when clicked.</param>
+        /// <param name="command">The command run on click.</param>
+        /// <returns>The run.</returns>
+        public static PromptRunViewModel FromKeyword(string text, string keyword, ICommand command)
+        {
+            SplitKeyPart(text ?? string.Empty, out string before, out string key, out string after);
+            return new PromptRunViewModel(text, true, keyword ?? text, before, key, after, command);
+        }
+
+        /// <summary>Splits a keyword into the prefix before its first run of ASCII capitals/digits, that key run (or first letter when none), and the suffix.</summary>
+        /// <param name="text">The keyword text.</param>
+        /// <param name="before">Characters before the key part.</param>
+        /// <param name="key">The key part.</param>
+        /// <param name="after">Characters after the key part.</param>
+        public static void SplitKeyPart(string text, out string before, out string key, out string after)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                before = string.Empty;
+                key = string.Empty;
+                after = string.Empty;
+                return;
+            }
+
+            int start = -1;
+            int end = -1;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+                bool isKey = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+
+                if (isKey)
+                {
+                    if (start < 0)
+                    {
+                        start = i;
+                    }
+
+                    end = i + 1;
+                }
+                else if (start >= 0)
+                {
+                    break;
+                }
+            }
+
+            if (start < 0)
+            {
+                start = 0;
+                end = 1;
+            }
+
+            before = text.Substring(0, start);
+            key = text.Substring(start, end - start);
+            after = text.Substring(end);
+        }
+
+        /// <inheritdoc/>
+        public override string ToString() => Text;
+    }
 }
