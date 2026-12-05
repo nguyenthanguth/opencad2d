@@ -3438,13 +3438,14 @@ closed or of arcs with `The polyline must be closed and made up of only line seg
 type selected.`, each ending the command, and asks `Erase polyline? [Yes/No] <No>:`; the wipeout lies at the polyline's elevation
 (an elevation of 10 gives a wipeout at Z 10), and Yes erases the polyline in the same undo step, except a polyline on a locked layer:
 `Unable to erase polyline.` and the wipeout is made, as AutoCAD 2021 does (checked in its console). Frames asks `Enter mode [ON/OFF/Display but not
-plot] <ON>:` and sets WIPEOUTFRAME 1, 0 or 2, which is the variable of the same name, one undo step. The wipeout is
+plot] <ON>:` and sets WIPEOUTFRAME 1, 0 or 2, which is the variable of the same name, one undo step (refusing R12
+drawings that have no named object dictionary). The wipeout is
 written as AutoCAD's command writes it: the frame the square on the box of the points at their lowest corner (the rectangle
 from (10, 10) to (50, 40) has the frame of side 40 at (10, 10), where `DxfWipeout.SetFrom` lays it on the origin too), the
 points in it from -0.5 to 0.5 as written, the first again at the end, and the variables of wipeouts made with the first
 one (`DxfWipeoutVariables`, group 70 of 1). The frames of the wipeouts are drawn in the entity's colour over their mask while
 WIPEOUTFRAME is 1 or 2 and left out at 0; "Display but not plot" is written as 1, as AutoCAD 2021 writes it, and kept by
-the session, and the plot draws the frames as the screen does.
+the session (restored across UNDO and REDO), and the plot draws the frames as the screen does.
 
 OOPS brings back the objects the last ERASE, BLOCK or WBLOCK took out, with no question and no message, in the space they
 were erased from, one undo step. Only the last set comes back: a second OOPS does nothing, and neither does one after an
@@ -5174,13 +5175,16 @@ New boundary asks `Delete old boundary(s)? [Yes/No] <Yes>:` where a reference ha
 changes nothing), writes `Outside mode - Objects outside boundary will be hidden.`, and asks `Specify clipping boundary or
 select invert option: [Select polyline/Polygonal/Rectangular/Invert clip] <Rectangular>:`. Rectangular asks `Specify first
 corner:` and `Specify opposite corner:`, the sides along the axes of the current UCS. Polygonal asks `Specify first
-point:` and `Specify next point or [Undo]:` until Enter, refusing a point that makes a side of no length (`Invalid point,
-polygon segment is zero length.`) or crosses another (`Invalid point, polygon segments cannot intersect.`); fewer than three
-points or no area say `Boundaries with zero area are not acceptable.`. Select polyline takes the vertices of a polyline or a
-2D polyline, open or closed, its arcs left out, a rectangle of four corners square to the UCS kept as its two corners, and
+point:` and `Specify next point or [Undo]:` until Enter (repeating the first point after three corners also closes the
+boundary, as AutoCAD 2021 accepts), refusing a point that makes a side of no length (`Invalid point,
+polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`);
+on Enter, fewer than three points or no area say `Boundaries with zero area are not acceptable.` and touching
+T-junctions or collinear fold-backs say `Self-intersecting clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
+2D polyline, open or closed, its arcs left out, a rectangle of four corners square to the UCS kept as its two corners,
+refuses self-intersecting boundaries with `Self-intersecting clip boundaries are not acceptable.`, and
 says `Selected object is not a polyline.` for another object. Invert clip says `Inside mode - Objects inside boundary will be
 hidden.` (and the first words again when chosen twice) and keeps the part cut away, as AutoCAD does: a polygon that goes out
-along a slit from the vertex nearest the edge of the block's box, 5 per cent beyond its extents, round it against the turn of
+along a slit from the vertex nearest the edge of the block's 3D box (or the boundary's own box for an empty block), 5 per cent beyond its extents, round it against the turn of
 the polygon, and back in, 4E-5 wide. A rectangle inverted on a block 100 by 100 at (1000, 500), scaled by 2 and turned by 30
 degrees, is the eleven points AutoCAD wrote. The boundary is kept in the UCS that is current, with its matrices, so that
 it goes with the reference when that is moved, turned, scaled or copied, as AutoCAD keeps it. Each run is one undo step,

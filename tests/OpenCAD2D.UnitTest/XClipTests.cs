@@ -476,5 +476,136 @@ namespace OpenCAD2D.UnitTest
             DxfBlockReference reference = again.ModelSpace.OfType<DxfBlockReference>().Single();
             Assert.Equal(4, reference.ClipOutline.Count);
         }
+
+        [Fact]
+        public void APolygonThatTouchesANonAdjacentEdge_IsRefused_AndASelfIntersectingPolylineIsRefused()
+        {
+            CadDocument document = WithReference(out CadCommandSession session, out string handle);
+
+            // AutoCAD 2021 (probe1): T-junction points are accepted at the prompt and refused on Enter.
+            Run(
+                session,
+                "XCLIP",
+                new[] { handle },
+                Enter,
+                "New boundary",
+                "Polygonal",
+                P(0, 0),
+                P(10, 0),
+                P(10, 10),
+                P(5, 0),
+                P(0, 10),
+                Enter
+            );
+            Assert.Equal("Self-intersecting clip boundaries are not acceptable.", session.History.Last());
+            Assert.Null(Reference(document, handle).SpatialFilter);
+
+            // AutoCAD 2021 (probe6): collinear fold-back is likewise refused on Enter.
+            Run(
+                session,
+                "XCLIP",
+                new[] { handle },
+                Enter,
+                "New boundary",
+                "Polygonal",
+                P(0, 0),
+                P(10, 0),
+                P(5, 0),
+                P(5, 10),
+                Enter
+            );
+            Assert.Equal("Self-intersecting clip boundaries are not acceptable.", session.History.Last());
+            Assert.Null(Reference(document, handle).SpatialFilter);
+
+            // Bowtie polyline with non-zero signed area.
+            var bowtie = new DxfPolyline { Closed = true };
+            bowtie.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            bowtie.AddVertexAt(1, new GeoPoint2(10, 0), 0, 0, 0);
+            bowtie.AddVertexAt(2, new GeoPoint2(2, 10), 0, 0, 0);
+            bowtie.AddVertexAt(3, new GeoPoint2(10, 5), 0, 0, 0);
+            document.Database.ModelSpace.AppendEntity(bowtie);
+            document.Regen();
+
+            Run(session, "XCLIP", new[] { handle }, Enter, "New boundary", "Select polyline", new[] { bowtie.Handle });
+            Assert.Equal("Self-intersecting clip boundaries are not acceptable.", session.History.Last());
+            Assert.Null(Reference(document, handle).SpatialFilter);
+
+            // Repeating the start point after four corners closes the polygon cleanly, as AutoCAD 2021 accepts.
+            Run(
+                session,
+                "XCLIP",
+                new[] { handle },
+                Enter,
+                "New boundary",
+                "Polygonal",
+                P(0, 0),
+                P(10, 0),
+                P(10, 10),
+                P(0, 10),
+                P(0, 0)
+            );
+            Assert.NotNull(Reference(document, handle).SpatialFilter);
+            Assert.Equal(4, Reference(document, handle).SpatialFilter.Points.Count);
+        }
+
+        [Fact]
+        public void InvertClipOnAnEmptyBlock_SucceedsWithoutThrowing()
+        {
+            var database = new DxfDatabase("AC1027");
+            var empty = new DxfBlockTableRecord { Name = "EMPTY" };
+            database.BlockTable.Add(empty);
+            var insert = new DxfBlockReference(GeoPoint3.Origin, empty);
+            database.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(database, "empty.dxf");
+            CadCommandSession session = Session(document);
+
+            Run(
+                session,
+                "XCLIP",
+                new[] { insert.Handle },
+                Enter,
+                "New boundary",
+                "Invert clip",
+                "Rectangular",
+                P(0, 0),
+                P(10, 10)
+            );
+
+            Assert.NotNull(Reference(document, insert.Handle).SpatialFilter);
+            Assert.False(session.IsRunning);
+        }
+
+        private sealed class RefuseReshapedGate : ICadEditGate
+        {
+            private readonly string _handle;
+
+            public RefuseReshapedGate(string handle) => _handle = handle;
+
+            public bool Allows(CadDocument document, DxfEntity entity, CadEditRecord record, out string reason)
+            {
+                if (record.Kind == CadEditRecordKind.Reshaped && record.Handle == _handle)
+                {
+                    reason = "Reference may not be reshaped.";
+                    return false;
+                }
+
+                reason = null;
+                return true;
+            }
+        }
+
+        [Fact]
+        public void GeneratePolyline_DoesNotRecordReshapedOnTheClippedReference()
+        {
+            CadDocument document = WithReference(out CadCommandSession session, out string handle);
+            ClipToRectangle(session, handle, P(1010, 510), P(1090, 590));
+            int polylinesBefore = All<DxfPolyline>(document.ModelSpace).Count;
+            document.EditGate = new RefuseReshapedGate(handle);
+
+            Run(session, "XCLIP", new[] { handle }, Enter, "generate Polyline");
+
+            Assert.Equal(polylinesBefore + 1, All<DxfPolyline>(document.ModelSpace).Count);
+            Assert.DoesNotContain(document.NextUndo.Records, r => r.Kind == CadEditRecordKind.Reshaped);
+        }
     }
 }
