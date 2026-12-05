@@ -43,13 +43,50 @@ namespace OpenCAD2D
 
             string fromName = from?.Name;
             string toName = space.Name;
+            CadZoom.LayoutInitSnapshot initSnapshot = null;
 
             return ApplySetting(
                 name,
                 "CTAB",
                 () => CurrentSpace?.Name,
-                () => SetCurrentSpace(space, false),
-                (document, forward) => document.SetCurrentSpace(document.SpaceNamed(forward ? toName : fromName), true),
+                () =>
+                {
+                    if (CadZoom.NeedsDefaultLayoutPageSetup(space))
+                    {
+                        initSnapshot = CadZoom.CaptureLayoutInitSnapshot(space);
+                        CadZoom.EnsureDefaultLayoutPageSetup(space, initSnapshot);
+                        RefreshSpace(space);
+                    }
+
+                    SetCurrentSpace(space, false);
+                },
+                (document, forward) =>
+                {
+                    if (forward)
+                    {
+                        CadSpace target = document.SpaceNamed(toName);
+
+                        if (initSnapshot != null && target != null)
+                        {
+                            CadZoom.EnsureDefaultLayoutPageSetup(target, initSnapshot);
+                            document.RefreshSpace(target);
+                        }
+
+                        document.SetCurrentSpace(target, true);
+                    }
+                    else
+                    {
+                        CadSpace target = document.SpaceNamed(toName);
+
+                        if (initSnapshot != null && target != null)
+                        {
+                            CadZoom.RevertLayoutInit(target, initSnapshot);
+                            document.RefreshSpace(target);
+                        }
+
+                        document.SetCurrentSpace(document.SpaceNamed(fromName), true);
+                    }
+                },
                 false
             );
         }
@@ -86,6 +123,20 @@ namespace OpenCAD2D
             {
                 LeaveViewport();
             }
+        }
+
+        /// <summary>Drops cached display, pick index and handles for a space modified in-place by layout initialization or its undo.</summary>
+        private void RefreshSpace(CadSpace space)
+        {
+            if (space == null)
+            {
+                return;
+            }
+
+            _displays.Remove(space);
+            _indexes.Remove(space);
+            _stale.Remove(space);
+            InvalidateHandles();
         }
 
         /// <summary>Makes a space of the document the one shown, the selection let go where it is another; a space the document no longer has is passed over.</summary>

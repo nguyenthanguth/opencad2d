@@ -451,7 +451,7 @@ namespace OpenCAD2D
 
             if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged))
             {
-                AddNewSpaces();
+                AddNewSpaces(records);
             }
 
             if (_groupDepth > 0)
@@ -2509,13 +2509,16 @@ namespace OpenCAD2D
                                 !s.IsModel
                                 && string.Equals(s.Layout?.Handle, layout.Handle, StringComparison.OrdinalIgnoreCase)
                             );
+                    RememberedLayoutFlags? remembered = sameLayout == null ? RememberedSheetView(layout) : null;
                     kept = new CadSpace(
                         this,
                         layout.LayoutName,
                         false,
                         layout.BlockTableRecord,
                         layout,
-                        sameLayout?.HadSavedSheetView ?? RememberedSheetView(layout)
+                        sameLayout?.HadSavedSheetView ?? remembered?.HadSavedSheetView,
+                        sameLayout?.HadConfiguredPageSetup ?? remembered?.HadConfiguredPageSetup,
+                        sameLayout?.InitializedDefaultPageSetup ?? false
                     );
 
                     if (sameLayout != null)
@@ -2583,7 +2586,7 @@ namespace OpenCAD2D
         /// erased (-LAYOUT Delete) out, the next tab shown where it was the one shown, else the one before it, the new layout that
         /// replaces a deleted only sheet among them.
         /// </summary>
-        private void AddNewSpaces()
+        private void AddNewSpaces(List<CadEditRecord> records)
         {
             int shownWas = -1;
             string shownName = null;
@@ -2629,7 +2632,9 @@ namespace OpenCAD2D
                         false,
                         block,
                         space.Layout,
-                        space.HadSavedSheetView
+                        space.HadSavedSheetView,
+                        space.HadConfiguredPageSetup,
+                        space.InitializedDefaultPageSetup
                     )
                     {
                         ShownView = space.ShownView,
@@ -2656,7 +2661,32 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    var created = new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout);
+                    // Layouts freshly created in this session (-LAYOUT N, CadLayouts.Add, or the replacement layout
+                    // after deleting the last sheet) carry DxfLayout.Initialize's placeholder viewport 1 rather than a
+                    // saved view from disk, so their first visit must route through FitLayoutInitialView.
+                    bool isNewUnvisited =
+                        records != null
+                        && records.Exists(r =>
+                            r.Kind == CadEditRecordKind.TableChanged
+                            && (
+                                (
+                                    string.Equals(r.Property, "New layout", StringComparison.Ordinal)
+                                    && string.Equals(r.NewValue, layout.LayoutName, StringComparison.OrdinalIgnoreCase)
+                                ) || string.Equals(r.Property, "Delete layout", StringComparison.Ordinal)
+                            )
+                        );
+                    var created = isNewUnvisited
+                        ? new CadSpace(
+                            this,
+                            layout.LayoutName,
+                            false,
+                            layout.BlockTableRecord,
+                            layout,
+                            false,
+                            false,
+                            false
+                        )
+                        : new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout);
                     _spaces.Add(created);
                     RememberSheetView(created);
                 }
