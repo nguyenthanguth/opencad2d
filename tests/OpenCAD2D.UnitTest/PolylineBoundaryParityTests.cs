@@ -206,6 +206,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(hLinePl.Closed);
             Assert.Equal(4, hLinePl.NumberOfVertices);
             Near(P(0, 0), hLinePl.GetPoint2dAt(3));
+            Assert.Equal(800.0, Assert.Single(All<DxfHatch>(hLineDoc.ModelSpace)).Area, 6);
 
             // 2) -HATCH draW: Arc CLose when already at start point.
             CadDocument hArcDoc = Blank();
@@ -218,6 +219,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(hArcPl.Closed);
             Assert.Equal(4, hArcPl.NumberOfVertices);
             Assert.Equal(0.0, hArcPl.GetBulgeAt(3), 9);
+            Assert.Equal(800.0, Assert.Single(All<DxfHatch>(hArcDoc.ModelSpace)).Area, 6);
 
             // 3) VPCLIP Polygonal: Line Close when already at start point.
             CadDocument vpLineDoc = WithViewport(out CadCommandSession vpLine, out string vpLineHandle);
