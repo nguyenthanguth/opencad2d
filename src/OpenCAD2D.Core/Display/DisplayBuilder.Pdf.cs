@@ -34,13 +34,16 @@ namespace OpenCAD2D
                 _bx = ey.X - o.X;
                 _by = ey.Y - o.Y;
                 InchesPerPoint = inchesPerPoint;
-                Unit = Math.Sqrt(_ax * _ax + _ay * _ay) * inchesPerPoint;
+                Unit = Math.Sqrt(_ax * _ax + _ay * _ay) * inchesPerPoint * m.Scale;
             }
 
             /// <summary>Gets how many inches a point of the page is.</summary>
             public double InchesPerPoint { get; }
 
-            /// <summary>Gets how many drawing units a point of the page is along the page's width.</summary>
+            /// <summary>
+            /// Gets how many drawing units a point of the page is: the underlay's X scale times the enclosing block's
+            /// <see cref="Affine2.Scale"/> (the square root of its absolute determinant, used under non-uniform block scales).
+            /// </summary>
             public double Unit { get; }
 
             /// <summary>The X of a place given in inches from the page's corner.</summary>
@@ -109,7 +112,7 @@ namespace OpenCAD2D
             double widthPoints = page == null ? 72.0 : page.Width;
             double heightPoints = page == null ? 72.0 : page.Height;
             var placement = new PdfPlacement(underlay, frame.Matrix, inchesPerPoint);
-            DisplayClipRegion root = RootClip(underlay, placement, widthPoints, heightPoints);
+            DisplayClipRegion root = RootClip(underlay, placement, widthPoints, heightPoints, list.CurrentClip);
 
             if (scene != null)
             {
@@ -251,7 +254,8 @@ namespace OpenCAD2D
             DxfPdfUnderlay underlay,
             PdfPlacement placement,
             double widthPoints,
-            double heightPoints
+            double heightPoints,
+            DisplayClipRegion parent
         )
         {
             if (!underlay.IsClipped || !underlay.HasClipBoundary)
@@ -290,7 +294,7 @@ namespace OpenCAD2D
                 ring = slit.ToArray();
             }
 
-            return new DisplayClipRegion(new DisplayClip2(ring, new double[ring.Length / 2]), null);
+            return new DisplayClipRegion(new DisplayClip2(ring, new double[ring.Length / 2]), parent);
         }
 
         private void DrawPdfScene(
@@ -376,7 +380,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                DisplayClipRegion region = root;
+                DisplayClipRegion region = root ?? list.CurrentClip;
 
                 foreach (PdfClip clip in chain)
                 {
@@ -581,13 +585,21 @@ namespace OpenCAD2D
 
                     if (along > 0.0 && up > 0.0)
                     {
+                        double rotation = Orient(
+                            new Affine2(ux, uy, vx, vy, 0.0, 0.0),
+                            0.0,
+                            false,
+                            false,
+                            out bool backward
+                        );
+
                         list.Add(
                             new DisplayText2(
                                 words.Text,
                                 x0,
                                 y0,
                                 words.Height * up,
-                                Math.Atan2(uy, ux),
+                                rotation,
                                 along / up,
                                 0,
                                 0,
@@ -596,7 +608,7 @@ namespace OpenCAD2D
                                 layerName,
                                 words.Family,
                                 0.0,
-                                false
+                                backward
                             )
                         );
                     }
