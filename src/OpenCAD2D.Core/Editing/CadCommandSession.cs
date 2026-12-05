@@ -999,7 +999,11 @@ namespace OpenCAD2D
 
                 if (keyword != null)
                 {
-                    return Answer(new CadInput(CadInputKind.Keyword, default, 0.0, keyword, null), echo, null);
+                    return Answer(
+                        new CadInput(CadInputKind.Keyword, default, 0.0, keyword, null) { Typed = typed },
+                        echo,
+                        null
+                    );
                 }
             }
 

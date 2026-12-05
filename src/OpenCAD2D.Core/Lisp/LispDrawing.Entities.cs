@@ -77,6 +77,9 @@ namespace OpenCAD2D.Lisp
                 return handle;
             }
 
+            /// <summary>Gets whether any <c>entdel</c> restore has renamed an entity handle.</summary>
+            internal bool HasRenames => _renamed.Count > 0;
+
             /// <summary>Notes that the object that had a handle has another now.</summary>
             internal void Rename(string was, string now) => _renamed[was] = now;
         }
