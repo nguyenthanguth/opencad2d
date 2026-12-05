@@ -471,7 +471,7 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) for the current viewport as one drawing-modifying undo step (or part of the group open).</summary>
+        /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) for the current viewport as one undo step that leaves a clean drawing unmodified (or part of the group open).</summary>
         internal CadEditResult ChangeSaveWithViewport(bool save, string stepName = "SETVAR") =>
             ChangeViewportFlag(isFollow: false, save, stepName);
 
@@ -493,12 +493,15 @@ namespace OpenCAD2D
                 );
             }
 
-            return _document.ApplySetting(
+            return _document.RecordSetting(
                 stepName,
                 isFollow ? "UCSFOLLOW" : "UCSVP",
                 () => ReadViewportFlag(target, isFollow) ? "1" : "0",
                 () => SetViewportFlag(target, isFollow, value),
                 ReplayFlag(target, isFollow, was, value),
+                false,
+                false,
+                !isFollow,
                 false
             );
         }
@@ -525,6 +528,7 @@ namespace OpenCAD2D
                 value ? "1" : "0"
             )
             {
+                InMemory = !isFollow && !addsViewport,
                 Replay = addsViewport
                     ? (Action<CadDocument, bool>)(
                         (document, _) =>

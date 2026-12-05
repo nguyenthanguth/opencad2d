@@ -32,11 +32,12 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.IsModified);
             Run(session, "SETVAR", "UCSVP", "0");
             Assert.False(document.Ucs.SaveWithViewport);
-            Assert.True(document.IsModified);
+            Assert.False(document.IsModified);
             Assert.Equal("SETVAR", document.NextUndo.Name);
 
             Run(session, "SETVAR", "UCSFOLLOW", "1");
             Assert.True(document.Ucs.FollowToPlan);
+            Assert.True(document.IsModified);
             Assert.Equal("SETVAR", document.NextUndo.Name);
 
             Run(session, "U");

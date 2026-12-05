@@ -308,5 +308,121 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal("One line MText", Assert.Single(All<DxfMText>(document.ModelSpace)).Text);
         }
+
+        [Fact]
+        public void TypedBlockNamePrompts_KeepSpaces_WhileScriptSplitsAtSpaces()
+        {
+            // AutoCAD 2021 (accoreconsole stdin vs SCRIPT):
+            // Typed -BLOCK / -INSERT / -BEDIT take the rest of the line at "Enter block name or [?]:" (spaces included),
+            // so typed "-INSERT B1 5,5 1 1 0" looks for block "B1 5,5 1 1 0" and inserts nothing, while typed
+            // "-INSERT My Block" inserts the spaced block "My Block", "?" and "=" forms still work, and the exact same
+            // "-INSERT B1 5,5 1 1 0" through SCRIPT splits at spaces and inserts "B1" at (5, 5).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            // Define "My Block" and "B1" via typed -BLOCK.
+            session.FeedLine("LINE 0,0 10,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK My Block");
+            Assert.Contains("Specify insertion base point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+            Assert.True(document.Database.BlockTable.Has("My Block"));
+
+            session.FeedLine("LINE 0,0 5,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK B1");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+            Assert.True(document.Database.BlockTable.Has("B1"));
+
+            // Typed one-line "-INSERT B1 5,5 1 1 0" asks for block "B1 5,5 1 1 0" and inserts nothing.
+            session.FeedLine("-INSERT B1 5,5 1 1 0");
+            Assert.False(session.IsRunning);
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Contains("Block \"B1 5,5 1 1 0\" not found.", session.History);
+
+            // Typed "-INSERT My Block" keeps the space and inserts "My Block".
+            session.FeedLine("-INSERT My Block");
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("5,5");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            session.FeedLine("0");
+            DxfBlockReference inserted = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal("My Block", inserted.Name);
+            Assert.Equal(5.0, inserted.Position.X, 6);
+            Assert.Equal(5.0, inserted.Position.Y, 6);
+
+            // Keyword "?" typed alone at -INSERT, -BLOCK and -BEDIT still works.
+            session.FeedLine("-INSERT ?");
+            Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("*");
+            Assert.Contains(session.History, h => h.Contains("\"My Block\""));
+            session.Escape();
+
+            session.FeedLine("-BLOCK ?");
+            Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("*");
+            Assert.False(session.IsRunning);
+
+            // "=" form with a spaced external file path keeps spaces when typed at -INSERT.
+            string dir = Path.Combine(Path.GetTempPath(), "gh-blk-" + Guid.NewGuid().ToString("N") + " dir");
+            Directory.CreateDirectory(dir);
+            string extFile = Path.Combine(dir, "ext part.dxf");
+
+            try
+            {
+                CadDocument extDoc = Blank();
+                Run(Session(extDoc), "LINE", "0,0", "4,0", Enter);
+                extDoc.SaveAs(extFile);
+
+                session.FeedLine("-INSERT Ext Spaced=" + extFile);
+                Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+                session.FeedLine("20,20");
+                session.FeedLine("1");
+                session.FeedLine("1");
+                session.FeedLine("0");
+                Assert.Contains(All<DxfBlockReference>(document.ModelSpace), r =>
+                    r.Name == "Ext Spaced" && Math.Abs(r.Position.X - 20.0) < 1e-6
+                );
+            }
+            finally
+            {
+                if (Directory.Exists(dir))
+                {
+                    Directory.Delete(dir, true);
+                }
+            }
+
+            // Typed "-BEDIT My Block" keeps the space and opens the Block Editor on "My Block"; "?" still lists blocks.
+            session.FeedLine("-BEDIT ?");
+            Assert.Contains("Defined blocks.", session.History);
+            Assert.Contains("Enter block name or", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("My Block");
+            Assert.NotNull(document.BlockEditor);
+            Assert.Equal("My Block", document.BlockEditor.Name);
+            session.FeedLine("BCLOSE");
+            Assert.Null(document.BlockEditor);
+
+            // The exact same "-INSERT B1 5,5 1 1 0" through SCRIPT splits at spaces and inserts "B1" at (5, 5),
+            // and a double-quoted spaced block name in SCRIPT creates and inserts the spaced block.
+            CadDocument scripted = RunScript(
+                "LINE 0,0 2,0 \n-BLOCK B1 0,0 L \n-INSERT B1 5,5 1 1 0\nLINE 0,0 3,0 \n-BLOCK \"Spaced Scr\" 0,0 L \n-INSERT \"Spaced Scr\" 15,15 1 1 0\n",
+                out CadCommandSession scriptSession
+            );
+            Assert.DoesNotContain(scriptSession.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.True(scripted.Database.BlockTable.Has("B1"));
+            Assert.True(scripted.Database.BlockTable.Has("Spaced Scr"));
+            Assert.Contains(All<DxfBlockReference>(scripted.ModelSpace), r =>
+                r.Name == "B1" && Math.Abs(r.Position.X - 5.0) < 1e-6 && Math.Abs(r.Position.Y - 5.0) < 1e-6
+            );
+            Assert.Contains(All<DxfBlockReference>(scripted.ModelSpace), r =>
+                r.Name == "Spaced Scr" && Math.Abs(r.Position.X - 15.0) < 1e-6 && Math.Abs(r.Position.Y - 15.0) < 1e-6
+            );
+        }
     }
 }

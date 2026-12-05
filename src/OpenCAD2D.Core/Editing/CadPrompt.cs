@@ -449,6 +449,7 @@ namespace OpenCAD2D
         // Whether the message is the whole text, as a get function of AutoLISP shows it, and whether a space is part of the answer.
         private bool _raw;
         private bool _takesSpaces;
+        private bool _keepsSpacesWhenTyped;
 
         /// <summary>
         /// Gets whether a space typed is part of the answer: true only for a prompt for text (<see cref="CadPromptKind.String"/>, or
@@ -466,6 +467,26 @@ namespace OpenCAD2D
         /// <c>getint</c>/<c>getreal</c>), excluding <c>grread</c> which reads every key directly.
         /// </summary>
         internal bool EndsAtSpaceWhenTyped => _raw && !_takesSpaces && !ReadsInput;
+
+        /// <summary>
+        /// Gets whether typed input on the command line keeps the rest of the line whole (with spaces) at this prompt while
+        /// scripts still split at spaces: true for non-raw <see cref="CadPromptKind.String"/> prompts and for keyword-or-text
+        /// prompts marked with <see cref="KeepingSpacesWhenTyped"/> (such as <c>-INSERT</c>, <c>-BLOCK</c> and <c>-BEDIT</c>'s
+        /// block-name prompt).
+        /// </summary>
+        internal bool KeepsSpacesWhenTyped =>
+            (Kind == CadPromptKind.String && !EndsAtSpaceWhenTyped)
+            || (Kind == CadPromptKind.Keyword && AcceptsText && _keepsSpacesWhenTyped);
+
+        /// <summary>
+        /// Makes a keyword-or-text prompt keep spaces when typed on the command line (<see cref="KeepsSpacesWhenTyped"/>),
+        /// following AutoCAD 2021's typed name-prompt rule while scripts still split at spaces.
+        /// </summary>
+        internal CadPrompt KeepingSpacesWhenTyped()
+        {
+            _keepsSpacesWhenTyped = true;
+            return this;
+        }
 
         /// <summary>
         /// Makes the prompt for text one where a space is part of the answer (<see cref="TakesSpaces"/>), as AutoCAD's own prompt
