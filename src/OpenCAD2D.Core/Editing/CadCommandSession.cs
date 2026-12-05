@@ -207,14 +207,16 @@ namespace OpenCAD2D
         /// </summary>
         internal Func<CadSpace, CadView> ViewOfSpace { get; set; }
 
-        private CadView _consoleView;
+        private readonly Dictionary<CadSpace, CadView> _consoleViews = new Dictionary<CadSpace, CadView>();
 
         /// <summary>
-        /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else a
-        /// view of this session's own, 942 by 534 pixels starting from the drawing's saved <c>*Active</c> VPORT centre and
-        /// height (falling back to 10 units of height about the origin when the drawing has none), as AutoCAD 2021's console
-        /// starts a drawing. <see cref="View"/> stays null, and what a drawing with no view does by that (a size in pixels it
-        /// has none of) is as it was.
+        /// The view ZOOM, PAN, -VIEW, VIEWCTR, VIEWSIZE and headless <c>(osnap)</c> work on: <see cref="View"/> where the
+        /// window gave one, else a view of this session's own per space, 942 by 534 pixels. Model space starts from the
+        /// drawing's saved <c>*Active</c> VPORT centre and height (falling back to 10 units of height about the origin when
+        /// the drawing has none), as AutoCAD 2021's console starts a drawing; a layout starts from its saved paper-space
+        /// viewport 1 where present, else its extents (paper and drawn), falling back to 10 units high about the origin.
+        /// <see cref="View"/> stays null, and what a drawing with no view does by that (a size in pixels it has none of) is
+        /// as it was.
         /// </summary>
         internal CadView CommandView
         {
@@ -225,32 +227,74 @@ namespace OpenCAD2D
                     return View;
                 }
 
-                if (_consoleView == null)
-                {
-                    _consoleView = new CadView(942.0, 534.0);
-                    CadTiledViewport saved = Document?.TiledViewports.Current;
+                CadSpace space = Document.CurrentSpace ?? Document.ModelSpace;
 
-                    if (
-                        saved != null
-                        && saved.Height > 0.0
-                        && !double.IsInfinity(saved.Height)
-                        && !double.IsNaN(saved.Height)
-                        && !double.IsInfinity(saved.Center.X)
-                        && !double.IsNaN(saved.Center.X)
-                        && !double.IsInfinity(saved.Center.Y)
-                        && !double.IsNaN(saved.Center.Y)
-                    )
-                    {
-                        _consoleView.ZoomToHeight(saved.Center.X, saved.Center.Y, saved.Height);
-                    }
-                    else
-                    {
-                        _consoleView.ZoomToHeight(0.0, 0.0, 10.0);
-                    }
+                if (!_consoleViews.TryGetValue(space, out CadView consoleView))
+                {
+                    consoleView = MakeConsoleView(space);
+                    _consoleViews[space] = consoleView;
                 }
 
-                return _consoleView;
+                return consoleView;
             }
+        }
+
+        private CadView MakeConsoleView(CadSpace space)
+        {
+            var view = new CadView(942.0, 534.0);
+
+            if (space.IsModel)
+            {
+                CadTiledViewport saved = Document.TiledViewports.Current;
+
+                if (
+                    saved != null
+                    && saved.Height > 0.0
+                    && Guard.IsFinite(saved.Height)
+                    && Guard.IsFinite(saved.Center.X)
+                    && Guard.IsFinite(saved.Center.Y)
+                )
+                {
+                    view.ZoomToHeight(saved.Center.X, saved.Center.Y, saved.Height);
+                }
+                else
+                {
+                    view.ZoomToHeight(0.0, 0.0, 10.0);
+                }
+
+                return view;
+            }
+
+            DisplayBox savedLayout = CadCommands.SavedLayoutView(space, view);
+
+            if (
+                !savedLayout.IsEmpty
+                && savedLayout.Height > 0.0
+                && Guard.IsFinite(savedLayout.Height)
+                && Guard.IsFinite(savedLayout.MinX)
+                && Guard.IsFinite(savedLayout.MaxX)
+                && Guard.IsFinite(savedLayout.MinY)
+                && Guard.IsFinite(savedLayout.MaxY)
+            )
+            {
+                view.ZoomToHeight(
+                    (savedLayout.MinX + savedLayout.MaxX) / 2.0,
+                    (savedLayout.MinY + savedLayout.MaxY) / 2.0,
+                    savedLayout.Height
+                );
+                return view;
+            }
+
+            DisplayBox extents = CadZoom.Extents(Document, space);
+
+            if (!extents.IsEmpty)
+            {
+                view.ZoomTo(extents);
+                return view;
+            }
+
+            view.ZoomToHeight(0.0, 0.0, 10.0);
+            return view;
         }
 
         /// <summary>The view of the canvas in the units of the space worked in: through the viewport worked in, in model units; else <see cref="View"/>.</summary>

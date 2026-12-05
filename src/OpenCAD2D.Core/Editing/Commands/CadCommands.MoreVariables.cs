@@ -438,9 +438,15 @@ namespace OpenCAD2D
         /// <summary>The view VIEWCTR and VIEWSIZE read from: the canvas's work view, or the session's headless console view.</summary>
         private static CadView ActiveView(CadCommandSession session) => session.WorkView ?? session.CommandView;
 
-        /// <summary>VIEWCTR: the point of the drawing at the centre of the view worked in, in the user coordinate system.</summary>
+        /// <summary>VIEWCTR: the point of the drawing at the centre of the view worked in, in the user coordinate system (the active viewport's view centre in MSPACE).</summary>
         private static GeoPoint3 ViewCentre(CadCommandSession session)
         {
+            if (session.Document.ActiveViewport is DxfViewport viewport && viewport.ViewHeight > 0.0)
+            {
+                GeoPoint2 center = CadViewports.FromView(viewport, viewport.ViewCenter);
+                return session.Ucs.ToUcs(new GeoPoint3(center.X, center.Y, 0.0));
+            }
+
             // With no window the view is the session's own (CommandView): the drawing's saved active view (the origin
             // when it has none) until a ZOOM or a PAN moves it.
             CadView view = ActiveView(session);

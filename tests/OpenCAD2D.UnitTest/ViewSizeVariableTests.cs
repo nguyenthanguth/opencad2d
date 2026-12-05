@@ -106,16 +106,26 @@ namespace OpenCAD2D.UnitTest
         public void ViewSize_InPaperSpace_UpdatesAfterZoom_AndReadsActiveViewportHeightInMspace()
         {
             // AutoCAD 2021 (ps-vp.out):
-            // TILEMODE 0, ZOOM C 100,50 200 -> VIEWSIZE 200.0
-            // MVIEW 10,10 60,30, MSPACE, ZOOM C 200,300 75 -> VIEWSIZE 75.0
-            // PSPACE -> VIEWSIZE 200.0
+            // Model ZOOM C 0,0 50 -> VIEWSIZE 50.0, VIEWCTR (0.0 0.0 0.0)
+            // TILEMODE 0, ZOOM C 100,50 200 -> VIEWSIZE 200.0, VIEWCTR (100.0 50.0 0.0)
+            // MVIEW 10,10 60,30, MSPACE, ZOOM C 200,300 75 -> VIEWSIZE 75.0, VIEWCTR (200.0 300.0 0.0)
+            // PSPACE -> VIEWSIZE 200.0, VIEWCTR (100.0 50.0 0.0)
+            // TILEMODE 1 -> Model still keeps VIEWSIZE 50.0, VIEWCTR (0.0 0.0 0.0)
             CadCommandSession session = Session(Blank());
             Assert.Null(session.View);
 
+            Run(session, "ZOOM", "C", "0,0", "50");
+            Assert.Equal("50.0", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(0.0 0.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+
             Run(session, "TILEMODE", "0");
+            // Paper space has its own headless view (not model's 50.0).
+            Assert.NotEqual("50.0", Value(session, "(getvar \"VIEWSIZE\")"));
+
             Run(session, "ZOOM", "C", "100,50", "200");
             Assert.Equal("200.0", Value(session, "(getvar \"VIEWSIZE\")"));
             Assert.Equal(200.0, Assert.IsType<double>(session.Editor.GetVariable("VIEWSIZE")), 6);
+            Assert.Equal("(100.0 50.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
 
             Run(session, "SETVAR", "VIEWSIZE");
             Assert.Equal("VIEWSIZE = 200.0000 (read only)", session.History.Last());
@@ -127,10 +137,71 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ZOOM", "C", "200,300", "75");
             Assert.Equal("75.0", Value(session, "(getvar \"VIEWSIZE\")"));
             Assert.Equal(75.0, Assert.IsType<double>(session.Editor.GetVariable("VIEWSIZE")), 6);
+            Assert.Equal("(200.0 300.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+            double[] msCtr = Assert.IsType<double[]>(session.Editor.GetVariable("VIEWCTR"));
+            Assert.Equal(200.0, msCtr[0], 6);
+            Assert.Equal(300.0, msCtr[1], 6);
+            Assert.Equal(0.0, msCtr[2], 6);
+
+            // VIEWCTR in MSPACE transforms through the active UCS.
+            Run(session, "UCS", P(10, 20), Enter);
+            Assert.Equal("(190.0 280.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+            Run(session, "UCS", "W");
+            Assert.Equal("(200.0 300.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
 
             Run(session, "PSPACE");
             Assert.Null(session.Document.ActiveViewport);
             Assert.Equal("200.0", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(100.0 50.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+
+            // Switching back to model space preserves model's view, and returning to paper preserves paper's.
+            Run(session, "TILEMODE", "1");
+            Assert.Equal("50.0", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(0.0 0.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+
+            Run(session, "TILEMODE", "0");
+            Assert.Equal("200.0", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(100.0 50.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+        }
+
+        [Fact]
+        public void ViewCtrAndViewSize_InMspaceWithWindow_ReadActiveViewportView()
+        {
+            // AutoCAD 2021 (ps-vp.out): with a 1000x500 canvas too, ZOOM C 200,300 75 in MSPACE gives
+            // VIEWSIZE 75.0 and VIEWCTR (200.0 300.0 0.0), not the canvas centre projected through WorkView.
+            CadCommandSession session = Session(Blank());
+            session.View = new CadView(1000, 500);
+
+            Run(session, "TILEMODE", "0");
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "MVIEW", "10,10", "60,30");
+            Run(session, "MSPACE");
+            Assert.NotNull(session.Document.ActiveViewport);
+
+            Run(session, "ZOOM", "C", "200,300", "75");
+            Assert.Equal("75.0", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(200.0 300.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+
+            Run(session, "PSPACE");
+            Assert.Equal("200.0", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(100.0 50.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+        }
+
+        [Fact]
+        public void ViewSizeAndViewCtr_InHeadlessPaperSpace_RestoreSavedSheetViewportOne()
+        {
+            CadDocument document = Blank();
+            DxfLayout layout = document.Spaces[1].Layout;
+            DxfViewport sheet = layout.Initialize();
+            sheet.ViewCenter = new GeometryHelper.Geometry.GeoPoint2(120.0, 80.0);
+            sheet.ViewHeight = 250.0;
+
+            CadCommandSession session = Session(document);
+            Assert.Null(session.View);
+            Run(session, "TILEMODE", "0");
+
+            Assert.Equal("250.0", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(120.0 80.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
         }
     }
 }

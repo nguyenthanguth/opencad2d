@@ -1217,7 +1217,7 @@ one argument more than their documentation names, as AutoCAD's do.
 
 ## System variables
 
-`(getvar name)` takes a string or a symbol, in any case, and gives the value: an integer, a real (angles in radians, or a view height such as `VIEWSIZE`), a
+`(getvar name)` takes a string or a symbol, in any case, and gives the value: an integer, a real (angles in radians), a
 string, or a point as a list of reals (three for LASTPOINT, UCSORG and VIEWCTR). A name the presenter has no variable of gives
 `nil`: the ones AutoCAD has and the presenter lacks. `(getvar 5)` is `bad argument type: (or stringp symbolp): 5`.
 

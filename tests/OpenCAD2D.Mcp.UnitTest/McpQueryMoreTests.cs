@@ -126,7 +126,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal("VIEWSIZE", (string)viewRow["name"]);
             Assert.Equal("real", (string)viewRow["kind"]);
             Assert.False((bool)viewRow["settable"]);
-            Assert.True((double)viewRow["value"] > 0.0);
+            Assert.Equal(10.0, (double)viewRow["value"], 6);
         }
 
         [Fact]
