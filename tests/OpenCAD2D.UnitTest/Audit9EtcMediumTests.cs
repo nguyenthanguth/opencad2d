@@ -114,6 +114,43 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, doc.ModelSpace.Block.OfType<DxfLine>().Count());
         }
 
+        // #55 (N2): when ERASE succeeds but CaptureErased returns null,
+        // the stale OOPS buffer from an earlier erase is cleared.
+        [Fact]
+        public void Erase_WhenCaptureFailsAndEraseSucceeds_ClearsStaleOopsBuffer()
+        {
+            var seed = new DxfDatabase("AC1027");
+            var seedLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            seed.ModelSpace.AppendEntity(seedLine);
+            string dxf = seed.ToText().Replace("\r\n", "\n");
+            // Inject a VIEWPORT with id 69 = 1 into ModelSpace ENTITIES:
+            // CopyToClipboard skips any viewport with Number == 1 (returning null),
+            // while Erase() succeeds because it is not a layout sheet viewport.
+            const string entitiesMarker = "\n  2\nENTITIES\n";
+            int entStart = dxf.IndexOf(entitiesMarker, StringComparison.Ordinal);
+            int entEnd = dxf.IndexOf("\n  0\nENDSEC\n", entStart, StringComparison.Ordinal);
+            string vpText =
+                "\n  0\nVIEWPORT\n  5\nF001\n100\nAcDbEntity\n  8\n0\n100\nAcDbViewport\n"
+                + " 10\n50.0\n 20\n50.0\n 30\n0.0\n 40\n40.0\n 41\n30.0\n 68\n1\n 69\n1";
+            dxf = dxf.Substring(0, entEnd) + vpText + dxf.Substring(entEnd);
+
+            DxfDatabase db = DxfDatabase.Parse(dxf);
+            DxfLine lineA = db.ModelSpace.OfType<DxfLine>().Single();
+            DxfViewport uncapturable = db.ModelSpace.OfType<DxfViewport>().Single();
+            Assert.Equal(1, uncapturable.Number);
+
+            CadDocument doc = CadDocument.From(db, "erase-oops-clear.dxf");
+
+            Start(doc, "ERASE", new[] { lineA.Handle }, Enter);
+            Assert.DoesNotContain(doc.ModelSpace.Block.OfType<DxfLine>(), l => l.Handle == lineA.Handle);
+
+            CadCommandSession eraseSecond = Start(doc, "ERASE", new[] { uncapturable.Handle }, Enter);
+            Assert.True(uncapturable.IsErased, string.Join(" | ", eraseSecond.History));
+
+            Start(doc, "OOPS");
+            Assert.Empty(doc.ModelSpace.Block.OfType<DxfLine>());
+        }
+
         // #56 (part 1): COPY Array makes all copies in one ApplyEdit call instead of count-1 calls
         [Fact]
         public void CopyArray_AppliesAllCopiesInSingleEditTransaction()
@@ -302,6 +339,42 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(listSession.History, l => l.Contains("area   50.0000"));
         }
 
+        // #93 (B2): AREA Object refuses circular arcs (as AutoCAD 2021 does) and keeps chord area on elliptical arcs
+        [Fact]
+        public void AreaObject_OnCircularArc_RefusesAsHavingNoArea_AndDoesNotAddToTotal()
+        {
+            var db = new DxfDatabase("AC1027");
+            var arc = new DxfArc(new GeoPoint3(0, 0, 0), 10.0, 0.0, Math.PI);
+            db.ModelSpace.AppendEntity(arc);
+            CadDocument doc = CadDocument.From(db, "area-arc.dxf");
+
+            CadCommandSession plain = Start(doc, "AREA", "Object", new[] { arc.Handle });
+            Assert.Contains("Selected object does not have an area.", plain.History);
+
+            CadCommandSession add = Start(doc, "AREA", "Add area", "Object", new[] { arc.Handle }, Enter, Enter);
+            Assert.Contains("Selected object does not have an area.", add.History);
+            Assert.Equal(0.0, double.Parse(Var(add, "AREA"), CultureInfo.InvariantCulture), 6);
+        }
+
+        [Fact]
+        public void AreaObject_OnEllipticalArc_ReportsChordArea()
+        {
+            var db = new DxfDatabase("AC1027");
+            var ellipse = new DxfEllipse(
+                new GeoPoint3(0, 0, 0),
+                new GeoVector3(0, 0, 1),
+                new GeoVector3(20, 0, 0),
+                0.5,
+                0.0,
+                Math.PI
+            );
+            db.ModelSpace.AppendEntity(ellipse);
+            CadDocument doc = CadDocument.From(db, "area-elliptical-arc.dxf");
+
+            CadCommandSession session = Start(doc, "AREA", "Object", new[] { ellipse.Handle });
+            Assert.Contains(session.History, l => l.StartsWith("Area = 314.1593, Length = ", StringComparison.Ordinal));
+        }
+
         // #94: LIST on DxfRegion reports bounding box in current UCS
         [Fact]
         public void List_OnRegionUnderShiftedUcs_ReportsBoundingBoxInUcs()
@@ -441,9 +514,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Angle = 90°", session.History);
         }
 
-        // #104: LIMMIN, LIMMAX and LIMCHECK read/write paper-space header vars when in paper space
+        // #104 (B1): LIMMIN, LIMMAX and LIMCHECK in a layout agree with LIMITS (sheet limits + $LIMCHECK) and refuse writes in a layout
         [Fact]
-        public void LimitsVariables_InPaperSpace_ReadAndWritePaperSpaceLimits()
+        public void LimitsVariables_InLayout_AgreeWithLimitsAndRefuseWrite()
         {
             var db = new DxfDatabase("AC1027");
             db.Limmin = new GeoPoint2(1, 2);
@@ -451,19 +524,41 @@ namespace OpenCAD2D.UnitTest
             db.Limcheck = false;
             db.Plimmin = new GeoPoint2(3, 4);
             db.Plimmax = new GeoPoint2(210, 297);
-            db.Plimcheck = true;
+            db.Plimcheck = false;
             CadDocument doc = CadDocument.From(db, "paper-limits.dxf");
-            doc.ShowSpace(doc.Spaces[1]);
+            CadSpace layout1 = doc.Spaces[1];
+            DxfExtents2d sheet1 = layout1.Layout.Limits;
+            doc.ShowSpace(layout1);
 
             CadCommandSession session = Session(doc);
             session.Tolerance = Tol;
 
-            Assert.Equal("3.0000,4.0000", Var(session, "LIMMIN"));
-            Assert.Equal("210.0000,297.0000", Var(session, "LIMMAX"));
-            Assert.Equal("1", Var(session, "LIMCHECK"));
+            string expectedMin =
+                sheet1.MinPoint.X.ToString("F4", CultureInfo.InvariantCulture)
+                + ","
+                + sheet1.MinPoint.Y.ToString("F4", CultureInfo.InvariantCulture);
+            string expectedMax =
+                sheet1.MaxPoint.X.ToString("F4", CultureInfo.InvariantCulture)
+                + ","
+                + sheet1.MaxPoint.Y.ToString("F4", CultureInfo.InvariantCulture);
 
-            Run(session, "SETVAR", "LIMMAX", "100,80");
-            Assert.Equal(new GeoPoint2(100, 80), doc.Database.Plimmax);
+            // LIMMIN/LIMMAX match the layout's sheet limits and what LIMITS prompts.
+            Assert.Equal(expectedMin, Var(session, "LIMMIN"));
+            Assert.Equal(expectedMax, Var(session, "LIMMAX"));
+            Run(session, "LIMITS");
+            Assert.Contains("<" + expectedMin + ">:", session.PromptText);
+
+            // LIMITS ON turns on the same flag LIMCHECK reads.
+            Run(session, "ON");
+            Assert.Equal("1", Var(session, "LIMCHECK"));
+            Assert.True(doc.Database.Limcheck);
+
+            // Writing LIMMAX in a layout is refused as read-only and does not touch Model space limits.
+            Run(session, "SETVAR", "LIMMAX");
+            Assert.Contains("LIMMAX = " + expectedMax + " (read only)", session.History);
+            Assert.Contains("Cannot set LIMMAX when paper margins or background are displayed.", session.History);
+            Assert.Equal(new GeoPoint2(500, 400), doc.Database.Limmax);
+            Assert.False(session.Registry.FindVariable("LIMMAX").SetFromLisp(session, new[] { 100.0, 80.0 }));
             Assert.Equal(new GeoPoint2(500, 400), doc.Database.Limmax);
         }
 
@@ -494,10 +589,7 @@ namespace OpenCAD2D.UnitTest
         {
             var db = new DxfDatabase("AC1027");
             CadDocument doc = CadDocument.From(db, "las-invalid.dxf");
-            string tmp = Path.Combine(
-                @"D:\GitHub\opencad2d\.claude\tmp",
-                "not-a-las-" + Guid.NewGuid().ToString("N") + ".las"
-            );
+            string tmp = Path.Combine(Path.GetTempPath(), "not-a-las-" + Guid.NewGuid().ToString("N") + ".las");
             File.WriteAllText(tmp, "not a layer states file");
             try
             {

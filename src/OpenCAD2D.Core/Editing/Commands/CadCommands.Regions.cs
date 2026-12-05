@@ -225,27 +225,38 @@ namespace OpenCAD2D
             }
 
             double cell = Math.Max(tolerance, 1E-9);
-            GeoPoint3 origin = curves[0].StartPoint;
             const double MaxCells = 1E15;
-            bool useGrid = true;
-
-            foreach (DxfCurve curve in curves)
+            bool FitsGrid(GeoPoint3 anchor)
             {
-                GeoPoint3 a = curve.StartPoint;
-                GeoPoint3 b = curve.EndPoint;
-
-                if (
-                    Math.Abs((a.X - origin.X) / cell) > MaxCells
-                    || Math.Abs((a.Y - origin.Y) / cell) > MaxCells
-                    || Math.Abs((a.Z - origin.Z) / cell) > MaxCells
-                    || Math.Abs((b.X - origin.X) / cell) > MaxCells
-                    || Math.Abs((b.Y - origin.Y) / cell) > MaxCells
-                    || Math.Abs((b.Z - origin.Z) / cell) > MaxCells
-                )
+                foreach (DxfCurve curve in curves)
                 {
-                    useGrid = false;
-                    break;
+                    GeoPoint3 a = curve.StartPoint;
+                    GeoPoint3 b = curve.EndPoint;
+
+                    if (
+                        Math.Abs((a.X - anchor.X) / cell) > MaxCells
+                        || Math.Abs((a.Y - anchor.Y) / cell) > MaxCells
+                        || Math.Abs((a.Z - anchor.Z) / cell) > MaxCells
+                        || Math.Abs((b.X - anchor.X) / cell) > MaxCells
+                        || Math.Abs((b.Y - anchor.Y) / cell) > MaxCells
+                        || Math.Abs((b.Z - anchor.Z) / cell) > MaxCells
+                    )
+                    {
+                        return false;
+                    }
                 }
+
+                return true;
+            }
+
+            // Keep cells anchored at the world origin for ordinary drawings; shift only when coordinates would overflow long.
+            GeoPoint3 origin = GeoPoint3.Origin;
+            bool useGrid = FitsGrid(origin);
+
+            if (!useGrid)
+            {
+                origin = curves[0].StartPoint;
+                useGrid = FitsGrid(origin);
             }
 
             var grid = useGrid ? new Dictionary<(long, long, long), List<int>>() : null;

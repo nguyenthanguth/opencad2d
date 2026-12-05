@@ -75,6 +75,8 @@ namespace OpenCAD2D
 
         private static void CommitErased(CadCommandContext c, ErasedSet captured)
         {
+            LastErased.Remove(c.Document);
+
             if (captured == null)
             {
                 return;
@@ -87,7 +89,6 @@ namespace OpenCAD2D
                 return;
             }
 
-            LastErased.Remove(c.Document);
             LastErased.Add(c.Document, new ErasedSet(captured.Data, gone, captured.Space));
         }
 

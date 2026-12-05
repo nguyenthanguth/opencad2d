@@ -644,44 +644,43 @@ namespace OpenCAD2D
                     "$INSBASE"
                 )
             );
-            registry.AddVariable(
-                CadSystemVariable.Point(
+            CadSystemVariable limmin = null;
+            limmin = CadSystemVariable
+                .Point(
                     "LIMMIN",
                     false,
-                    s => P3(s.Document.WorkingSpace.IsModel ? s.Document.Database.Limmin : s.Document.Database.Plimmin),
+                    s => LimitPoint(s, false),
                     (c, v) =>
                     {
                         if (c.Space.IsModel)
                         {
                             c.Database.Limmin = v;
                         }
-                        else
-                        {
-                            c.Database.Plimmin = v;
-                        }
                     },
                     "$LIMMIN"
                 )
-            );
-            registry.AddVariable(
-                CadSystemVariable.Point(
+                .Asking(c => AskLimitVariable(c, limmin))
+                .AllowingLispSet((c, v) => SetLimitFromLisp(c, false, v));
+            registry.AddVariable(limmin);
+
+            CadSystemVariable limmax = null;
+            limmax = CadSystemVariable
+                .Point(
                     "LIMMAX",
                     false,
-                    s => P3(s.Document.WorkingSpace.IsModel ? s.Document.Database.Limmax : s.Document.Database.Plimmax),
+                    s => LimitPoint(s, true),
                     (c, v) =>
                     {
                         if (c.Space.IsModel)
                         {
                             c.Database.Limmax = v;
                         }
-                        else
-                        {
-                            c.Database.Plimmax = v;
-                        }
                     },
                     "$LIMMAX"
                 )
-            );
+                .Asking(c => AskLimitVariable(c, limmax))
+                .AllowingLispSet((c, v) => SetLimitFromLisp(c, true, v));
+            registry.AddVariable(limmax);
             registry.AddVariable(
                 CadSystemVariable
                     .ReadOnly(
@@ -828,6 +827,12 @@ namespace OpenCAD2D
             }
 
             c.Session.LastVariable = variable.Name;
+
+            if (!c.Space.IsModel && (variable.Name == "LIMMIN" || variable.Name == "LIMMAX"))
+            {
+                WriteLayoutLimitReadOnly(c, variable);
+                yield break;
+            }
 
             foreach (CadPrompt prompt in variable.Ask(c))
             {
@@ -1203,6 +1208,83 @@ namespace OpenCAD2D
             return folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
                 ? folder
                 : folder + Path.DirectorySeparatorChar;
+        }
+
+        /// <summary>The lower-left or upper-right limit of the working space, matching <see cref="CadLimits.Of"/>.</summary>
+        private static GeoPoint3 LimitPoint(CadCommandSession session, bool upper)
+        {
+            CadLimits.Of(session.Document, out GeoPoint2 min, out GeoPoint2 max);
+            return P3(upper ? max : min);
+        }
+
+        private static void WriteLayoutLimitReadOnly(CadCommandContext c, CadSystemVariable variable)
+        {
+            c.Write(variable.Name + " = " + variable.GetValue(c.Session) + " (read only)");
+            c.Write("Cannot set " + variable.Name + " when paper margins or background are displayed.");
+        }
+
+        private static IEnumerable<CadPrompt> AskLimitVariable(CadCommandContext c, CadSystemVariable variable)
+        {
+            if (!c.Space.IsModel)
+            {
+                WriteLayoutLimitReadOnly(c, variable);
+                yield break;
+            }
+
+            foreach (CadPrompt prompt in variable.Ask(c))
+            {
+                yield return prompt;
+            }
+        }
+
+        private static bool SetLimitFromLisp(CadCommandContext c, bool upper, object value)
+        {
+            if (
+                !c.Space.IsModel
+                || !(value is double[] p)
+                || (p.Length != 2 && p.Length != 3)
+                || double.IsNaN(p[0])
+                || double.IsInfinity(p[0])
+                || double.IsNaN(p[1])
+                || double.IsInfinity(p[1])
+                || (p.Length == 3 && (double.IsNaN(p[2]) || double.IsInfinity(p[2])))
+            )
+            {
+                return false;
+            }
+
+            GeoPoint2 old = upper ? c.Database.Limmax : c.Database.Limmin;
+            var target = new GeoPoint2(p[0], p[1]);
+
+            if ((target - old).Length <= c.Session.Tolerance.EqualPoint)
+            {
+                return true;
+            }
+
+            string record = upper ? "$LIMMAX" : "$LIMMIN";
+            return c.Apply(
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.SettingChanged,
+                        null,
+                        record,
+                        Values(old.X, old.Y),
+                        Values(target.X, target.Y)
+                    ),
+                },
+                s =>
+                {
+                    if (upper)
+                    {
+                        s.Database.Limmax = target;
+                    }
+                    else
+                    {
+                        s.Database.Limmin = target;
+                    }
+                }
+            ).Succeeded;
         }
 
         /// <summary>The three coordinates of a point, as CAL's getvar takes them.</summary>

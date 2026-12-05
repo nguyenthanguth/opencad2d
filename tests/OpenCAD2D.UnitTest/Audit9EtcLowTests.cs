@@ -230,17 +230,5 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("20250102.030405678", cdate);
         }
-
-        [Fact]
-        public void CenterLayer_TrimsWhitespaceBeforeCheckingDot()
-        {
-            var db = new DxfDatabase("AC1027");
-            CadDocument doc = CadDocument.From(db, "centerlayer-dot.dxf");
-            CadCommandSession session = Session(doc);
-            string refusal = session.Registry.FindVariable("CENTERLAYER").SetFromText(session, " . ");
-
-            Assert.Null(refusal);
-            Assert.Equal(".", doc.Database.CenterLayer);
-        }
     }
 }

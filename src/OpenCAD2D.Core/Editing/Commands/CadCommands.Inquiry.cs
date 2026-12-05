@@ -153,6 +153,7 @@ namespace OpenCAD2D
                 if (
                     !(c.Document.FindEntity(c.Input.Handles[0]) is DxfCurve curve)
                     || curve is DxfLine
+                    || curve is DxfArc
                     || curve is DxfXline
                     || curve is DxfRay
                 )
