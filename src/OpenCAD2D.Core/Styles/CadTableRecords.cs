@@ -45,36 +45,50 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(source));
             }
 
-            Check(database.TextStyleTable, source.TextStyleTable, textStyles, "text style");
-            Check(database.LinetypeTable, source.LinetypeTable, linetypes, "linetype");
-            Check(database.BlockTable, source.BlockTable, blocks, "block");
-            Check(database.DimStyleTable, source.DimStyleTable, dimensionStyles, "dimension style");
+            Check(database.TextStyleTable, source.TextStyleTable, textStyles, "text style", nameof(textStyles));
+            Check(database.LinetypeTable, source.LinetypeTable, linetypes, "linetype", nameof(linetypes));
+            Check(database.BlockTable, source.BlockTable, blocks, "block", nameof(blocks));
+            Check(
+                database.DimStyleTable,
+                source.DimStyleTable,
+                dimensionStyles,
+                "dimension style",
+                nameof(dimensionStyles)
+            );
             database.File.CopyTableRecords(source.File, "STYLE", textStyles.ToList());
             database.File.CopyTableRecords(source.File, "LTYPE", linetypes.ToList());
             CadRemoteServer.CarryBlocks(database, source, blocks.Select(n => source.BlockTable[n]).ToList());
             database.File.CopyTableRecords(source.File, "DIMSTYLE", dimensionStyles.ToList());
         }
 
-        private static void Check(DxfSymbolTable have, DxfSymbolTable sent, IReadOnlyList<string> names, string word)
+        private static void Check(
+            DxfSymbolTable have,
+            DxfSymbolTable sent,
+            IReadOnlyList<string> names,
+            string word,
+            string paramName
+        )
         {
             if (names == null)
             {
-                throw new ArgumentNullException(nameof(names));
+                throw new ArgumentNullException(paramName);
             }
 
             foreach (string name in names)
             {
                 if (string.IsNullOrEmpty(name) || !sent.Has(name))
                 {
-                    throw new ArgumentException("The source has no " + word + " " + name + ".", nameof(names));
+                    throw new ArgumentException("The source has no " + word + " " + name + ".", paramName);
+                }
+
+                if (sent is DxfBlockTable blockTable && blockTable[name].IsLayout)
+                {
+                    throw new ArgumentException("A layout block cannot be copied: " + name + ".", paramName);
                 }
 
                 if (have.Has(name))
                 {
-                    throw new ArgumentException(
-                        "The drawing has the " + word + " " + name + " already.",
-                        nameof(names)
-                    );
+                    throw new ArgumentException("The drawing has the " + word + " " + name + " already.", paramName);
                 }
             }
         }

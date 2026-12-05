@@ -262,6 +262,11 @@ namespace OpenCAD2D
                     family = CadTrueTypeFonts.SafeFileNameWithoutExtension(typed);
                 }
 
+                if (string.IsNullOrWhiteSpace(family))
+                {
+                    return false;
+                }
+
                 settings.FileName = typed;
                 settings.BigFontFileName = string.Empty;
                 settings.Font = new DxfFontDescriptor(family, bold, italic, 0, 34);
@@ -288,7 +293,7 @@ namespace OpenCAD2D
 
             settings.FileName = CadTrueTypeFonts.FileOf(installed);
             settings.BigFontFileName = string.Empty;
-            settings.Font = new DxfFontDescriptor(typed, false, false, 0, 34);
+            settings.Font = new DxfFontDescriptor(installed, false, false, 0, 34);
             settings.Vertical = false;
             return true;
         }

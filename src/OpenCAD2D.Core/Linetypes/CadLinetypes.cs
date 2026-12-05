@@ -82,13 +82,11 @@ namespace OpenCAD2D
             var wanted = new List<CadLinetypeDefinition>();
             var present = new List<string>();
             var refused = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (CadLinetypeDefinition linetype in linetypes)
             {
-                if (
-                    linetype == null
-                    || wanted.Exists(w => string.Equals(w.Name, linetype.Name, StringComparison.OrdinalIgnoreCase))
-                )
+                if (linetype == null || !seen.Add(linetype.Name))
                 {
                     continue;
                 }
@@ -96,6 +94,10 @@ namespace OpenCAD2D
                 if (document.Database.LinetypeTable.Has(linetype.Name))
                 {
                     present.Add(linetype.Name);
+                }
+                else if (IsKept(linetype.Name))
+                {
+                    refused.Add("The linetype " + linetype.Name + " is reserved by AutoCAD.");
                 }
                 else if (linetype.Fault != null)
                 {
@@ -203,6 +205,14 @@ namespace OpenCAD2D
             }
 
             linetype = CadLinetypeFile.InUnitsOf(linetype, database);
+
+            if (IsKept(linetype.Name))
+            {
+                throw new ArgumentException(
+                    "The linetype " + linetype.Name + " is reserved by AutoCAD.",
+                    nameof(linetype)
+                );
+            }
 
             if (database.LinetypeTable.Has(linetype.Name))
             {
@@ -352,6 +362,11 @@ namespace OpenCAD2D
             if (!CadLayerEditor.IsLayerName(wanted))
             {
                 return CadEditResult.Refuse("Invalid linetype name.");
+            }
+
+            if (IsKept(wanted))
+            {
+                return CadEditResult.Refuse("Cannot rename linetype to \"" + wanted + "\".");
             }
 
             if (string.Equals(wanted, was, StringComparison.Ordinal))

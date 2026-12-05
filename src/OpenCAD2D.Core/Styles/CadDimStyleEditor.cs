@@ -39,13 +39,18 @@ namespace OpenCAD2D
         /// <returns>The name; null where the drawing has no dimension style.</returns>
         public static string Current(DxfDatabase database)
         {
+            if (database == null)
+            {
+                throw new ArgumentNullException(nameof(database));
+            }
+
             string name;
 
             try
             {
                 name = database.Dimstyle;
             }
-            catch (Exception)
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
             {
                 name = null;
             }
@@ -205,6 +210,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("A dimension style needs a name, with no $ in it.");
             }
 
+            if (!CadLayerEditor.IsLayerName(trimmed))
+            {
+                return CadEditResult.Refuse("Invalid dimension style name.");
+            }
+
             if (document.Database.DimStyleTable.Has(trimmed))
             {
                 return CadEditResult.Refuse("Dimension style \"" + trimmed + "\" already exists.");
@@ -316,14 +326,21 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(values));
             }
 
-            List<string> dimensions = (handles ?? Array.Empty<string>())
+            if (handles == null || handles.Count == 0)
+            {
+                return SetOverrides(document, values);
+            }
+
+            List<string> dimensions = handles
+                .Where(h => !string.IsNullOrEmpty(h))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Where(h => document.FindEntity(h) is DxfDimension)
                 .OrderBy(h => h, StringComparer.Ordinal)
                 .ToList();
 
             if (dimensions.Count == 0)
             {
-                return SetOverrides(document, values);
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
             var planned = dimensions
@@ -462,7 +479,7 @@ namespace OpenCAD2D
 
             if (
                 string.Equals(set, "Standard", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(set, Current(document.Database), StringComparison.OrdinalIgnoreCase)
+                || IsStyleOrChild(Current(document.Database), set)
             )
             {
                 return CadEditResult.Refuse("Standard and the current style cannot be deleted.");
@@ -485,7 +502,15 @@ namespace OpenCAD2D
             return document.ApplyEdit(
                 "DIMSTYLE",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete dimension style", set, null) },
-                s => s.Database.DimStyleTable[set].Erase()
+                s =>
+                {
+                    foreach (DxfDimStyleTableRecord child in ChildStyles(s.Database, set))
+                    {
+                        child.Erase();
+                    }
+
+                    s.Database.DimStyleTable[set].Erase();
+                }
             );
         }
 
@@ -520,6 +545,16 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("A dimension style needs a name, with no $ in it.");
             }
 
+            if (!CadLayerEditor.IsLayerName(trimmed))
+            {
+                return CadEditResult.Refuse("Invalid dimension style name.");
+            }
+
+            if (string.Equals(trimmed, set, StringComparison.Ordinal))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             if (
                 !string.Equals(trimmed, set, StringComparison.OrdinalIgnoreCase)
                 && document.Database.DimStyleTable.Has(trimmed)
@@ -528,13 +563,34 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("Dimension style \"" + trimmed + "\" already exists.");
             }
 
+            if (!string.Equals(trimmed, set, StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (DxfDimStyleTableRecord child in ChildStyles(document.Database, set))
+                {
+                    string targetChild = trimmed + child.Name.Substring(set.Length);
+
+                    if (document.Database.DimStyleTable.Has(targetChild))
+                    {
+                        return CadEditResult.Refuse("Dimension style \"" + targetChild + "\" already exists.");
+                    }
+                }
+            }
+
             return document.ApplyEdit(
                 "DIMSTYLE",
                 new[]
                 {
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename dimension style", set, trimmed),
                 },
-                s => s.Database.DimStyleTable[set].Name = trimmed
+                s =>
+                {
+                    foreach (DxfDimStyleTableRecord child in ChildStyles(s.Database, set))
+                    {
+                        child.Name = trimmed + child.Name.Substring(set.Length);
+                    }
+
+                    s.Database.DimStyleTable[set].Name = trimmed;
+                }
             );
         }
 
@@ -563,14 +619,8 @@ namespace OpenCAD2D
                 {
                     if (
                         (entity is DxfDimension dimension && IsDrawnIn(dimension, name))
-                        || (
-                            entity is DxfLeader leader
-                            && string.Equals(leader.DimensionStyleName, name, StringComparison.OrdinalIgnoreCase)
-                        )
-                        || (
-                            entity is DxfTolerance tolerance
-                            && string.Equals(tolerance.DimensionStyleName, name, StringComparison.OrdinalIgnoreCase)
-                        )
+                        || (entity is DxfLeader leader && IsStyleOrChild(leader.DimensionStyleName, name))
+                        || (entity is DxfTolerance tolerance && IsStyleOrChild(tolerance.DimensionStyleName, name))
                     )
                     {
                         count++;
@@ -620,39 +670,9 @@ namespace OpenCAD2D
 
             var database = new DxfDatabase("AC1027");
 
-            if (
-                values.TryGetValue("Dimtxsty", out object textStyle)
-                && textStyle is string styleName
-                && source.TextStyleTable.Has(styleName)
-            )
+            if (values.TryGetValue("Dimtxsty", out object textStyle) && textStyle is string styleName)
             {
-                DxfTextStyleTableRecord from = source.TextStyleTable[styleName];
-                DxfTextStyleTableRecord target;
-
-                if (database.TextStyleTable.Has(styleName))
-                {
-                    target = database.TextStyleTable[styleName];
-                    target.FileName = from.FileName ?? string.Empty;
-                    target.BigFontFileName = from.BigFontFileName ?? string.Empty;
-                    target.XScale = from.XScale > 0.0 && !double.IsInfinity(from.XScale) ? from.XScale : 1.0;
-                    target.ObliquingAngle = from.ObliquingAngle;
-                }
-                else
-                {
-                    database.TextStyleTable.Add(
-                        new DxfTextStyleTableRecord
-                        {
-                            Name = from.Name,
-                            FileName = from.FileName,
-                            BigFontFileName = from.BigFontFileName,
-                            XScale = from.XScale > 0.0 && !double.IsInfinity(from.XScale) ? from.XScale : 1.0,
-                            ObliquingAngle = from.ObliquingAngle,
-                        }
-                    );
-                    target = database.TextStyleTable[from.Name];
-                }
-
-                target.Font = from.Font;
+                CadTextStyleEditor.CopyPreviewTextStyle(database, source, styleName, styleName);
             }
 
             var copy = new DxfDimStyleTableRecord { Name = "Preview" };
@@ -820,21 +840,36 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a dimension is drawn in a style, or in one AutoCAD keeps for a kind of dimension of it (ISO-25$0 of ISO-25).</summary>
-        private static bool IsDrawnIn(DxfDimension dimension, string style)
+        private static bool IsDrawnIn(DxfDimension dimension, string style) =>
+            IsStyleOrChild(dimension.DimensionStyleName, style);
+
+        /// <summary>Whether a style name is a parent style or one of its per-kind child styles (ISO-25$0..$7 of ISO-25).</summary>
+        private static bool IsStyleOrChild(string candidate, string style)
         {
-            if (string.IsNullOrEmpty(style))
+            if (string.IsNullOrEmpty(style) || string.IsNullOrEmpty(candidate))
             {
                 return false;
             }
 
-            string name = dimension.DimensionStyleName ?? string.Empty;
-            return string.Equals(name, style, StringComparison.OrdinalIgnoreCase)
+            return string.Equals(candidate, style, StringComparison.OrdinalIgnoreCase)
                 || (
-                    name.Length > style.Length + 1
-                    && name.StartsWith(style, StringComparison.OrdinalIgnoreCase)
-                    && name[style.Length] == '$'
+                    candidate.Length > style.Length + 1
+                    && candidate.StartsWith(style, StringComparison.OrdinalIgnoreCase)
+                    && candidate[style.Length] == '$'
                 );
         }
+
+        /// <summary>The per-kind child dimension styles (<c>Parent$0</c>..<c>$7</c>) of a parent style, ordered by name.</summary>
+        private static List<DxfDimStyleTableRecord> ChildStyles(DxfDatabase database, string parent) =>
+            database
+                .DimStyleTable.Where(record =>
+                    !string.IsNullOrEmpty(record.Name)
+                    && record.Name.Length > parent.Length + 1
+                    && record.Name.StartsWith(parent, StringComparison.OrdinalIgnoreCase)
+                    && record.Name[parent.Length] == '$'
+                )
+                .OrderBy(record => record.Name, StringComparer.Ordinal)
+                .ToList();
 
         /// <summary>The dimensions of every space and block a test takes, those an owner keeps left out, in the order of the blocks.</summary>
         private static List<DxfDimension> Dimensions(CadDocument document, Func<DxfDimension, bool> test)

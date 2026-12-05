@@ -56,7 +56,7 @@ namespace OpenCAD2D
             {
                 _database = database;
                 _style = style;
-                _k = style.Dimscale > 0.0 ? style.Dimscale : 1.0;
+                _k = PositiveScale(style.Dimscale);
             }
 
             internal CadStyleSample Finish(CadDimSampleKind kind) =>

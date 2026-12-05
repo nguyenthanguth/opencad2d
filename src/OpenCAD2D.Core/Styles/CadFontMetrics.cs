@@ -11,9 +11,24 @@ namespace OpenCAD2D
     /// </summary>
     internal sealed class CadFontMetrics
     {
-        private static readonly Dictionary<string, CadFontMetrics> Cache = new Dictionary<string, CadFontMetrics>(
+        private const int MaxCacheEntries = 256;
+
+        private static readonly Dictionary<string, CachedMetrics> Cache = new Dictionary<string, CachedMetrics>(
             StringComparer.OrdinalIgnoreCase
         );
+
+        private readonly struct CachedMetrics
+        {
+            internal CachedMetrics(long lastWriteTicks, CadFontMetrics metrics)
+            {
+                LastWriteTicks = lastWriteTicks;
+                Metrics = metrics;
+            }
+
+            internal long LastWriteTicks { get; }
+
+            internal CadFontMetrics Metrics { get; }
+        }
 
         private readonly int _units;
         private readonly int[] _advances;
@@ -76,20 +91,45 @@ namespace OpenCAD2D
 
             string wanted = string.IsNullOrWhiteSpace(family) ? null : family.Trim();
             string key = wanted == null ? path : path + "|" + wanted;
+            long stamp = SafeLastWriteTicks(path);
 
             lock (Cache)
             {
-                if (!Cache.TryGetValue(key, out CadFontMetrics metrics))
+                if (Cache.TryGetValue(key, out CachedMetrics cached) && cached.LastWriteTicks == stamp)
                 {
-                    metrics = Read(path, wanted, out bool readFailed);
+                    return cached.Metrics;
+                }
 
-                    if (!readFailed)
+                CadFontMetrics metrics = Read(path, wanted, out bool readFailed);
+
+                if (!readFailed)
+                {
+                    if (Cache.Count >= MaxCacheEntries)
                     {
-                        Cache[key] = metrics;
+                        Cache.Clear();
                     }
+
+                    Cache[key] = new CachedMetrics(stamp, metrics);
                 }
 
                 return metrics;
+            }
+        }
+
+        private static long SafeLastWriteTicks(string path)
+        {
+            try
+            {
+                return File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : -1L;
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
+            {
+                return -1L;
             }
         }
 
@@ -227,7 +267,8 @@ namespace OpenCAD2D
                     if (version >= 2 && os2[1] >= 90)
                     {
                         stream.Position = os2[0] + 88;
-                        cap = CadTrueTypeFonts.ReadBig16(reader);
+                        int rawCap = (short)CadTrueTypeFonts.ReadBig16(reader);
+                        cap = rawCap > 0 ? rawCap : 0;
                     }
 
                     var advances = new int[0];
@@ -255,6 +296,7 @@ namespace OpenCAD2D
                         stream.Position = cmap[0] + 2;
                         int count = CadTrueTypeFonts.ReadBig16(reader);
                         long subtable = -1;
+                        int subtablePriority = -1;
 
                         for (int i = 0; i < count; i++)
                         {
@@ -262,9 +304,16 @@ namespace OpenCAD2D
                             int platform = CadTrueTypeFonts.ReadBig16(reader);
                             int encoding = CadTrueTypeFonts.ReadBig16(reader);
                             long offset = CadTrueTypeFonts.ReadBig32(reader);
+                            int priority =
+                                platform == 3 && encoding == 1 ? 4
+                                : platform == 3 ? 3
+                                : platform == 0 && encoding == 3 ? 2
+                                : platform == 0 ? 1
+                                : -1;
 
-                            if (platform == 3 && (encoding == 1 || subtable < 0))
+                            if (priority > subtablePriority)
                             {
+                                subtablePriority = priority;
                                 subtable = cmap[0] + offset;
                             }
                         }
@@ -303,7 +352,7 @@ namespace OpenCAD2D
                 readFailed = true;
                 return null;
             }
-            catch (ArgumentException)
+            catch (Exception exception) when (exception is ArgumentException || exception is NotSupportedException)
             {
                 return null;
             }

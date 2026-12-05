@@ -267,7 +267,7 @@ namespace OpenCAD2D
                 && picture.Skip(index + 1).Take(4).All(e => e is DxfLine)
             )
             {
-                double scale = style.Dimscale > 0.0 ? style.Dimscale : 1.0;
+                double scale = PositiveScale(style.Dimscale);
                 double width = WordsWidth(style, words.Contents, words.TextHeight, out double tall);
                 List<DxfLine> sides = Frame(
                     P2(words.Location),
@@ -369,7 +369,9 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsFiniteNumber(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+        internal static double PositiveScale(double scale) => scale > 0.0 && Guard.IsFinite(scale) ? scale : 1.0;
+
+        private static bool IsFiniteNumber(double value) => Guard.IsFinite(value);
 
         private static bool IsFinitePoint(GeoPoint3 point) =>
             IsFiniteNumber(point.X) && IsFiniteNumber(point.Y) && IsFiniteNumber(point.Z);
@@ -410,6 +412,18 @@ namespace OpenCAD2D
 
             GeoPoint2 q1 = Foot(p1, onLine, along, oblique);
             GeoPoint2 q2 = Foot(p2, onLine, along, oblique);
+
+            if (
+                !IsFinitePoint(P3(q1))
+                || !IsFinitePoint(P3(q2))
+                || !IsFiniteSpan(p1, q1)
+                || !IsFiniteSpan(p2, q2)
+                || !IsFiniteSpan(q1, q2)
+            )
+            {
+                return null;
+            }
+
             string words = Formatted(dimension, measured, string.Empty);
             GeoPoint2? jog = JogOf(dimension);
             GeoPoint2? placed = dimension.UsingDefaultTextPosition ? (GeoPoint2?)null : P2(dimension.TextPosition);
@@ -487,7 +501,17 @@ namespace OpenCAD2D
 
                 if (Math.Abs(across) > 1E-9)
                 {
-                    return point + slant * (Cross(onLine - point, along) / across);
+                    double step = Cross(onLine - point, along) / across;
+
+                    if (IsFiniteNumber(step))
+                    {
+                        GeoPoint2 hit = point + slant * step;
+
+                        if (IsFiniteNumber(hit.X) && IsFiniteNumber(hit.Y))
+                        {
+                            return hit;
+                        }
+                    }
                 }
             }
 
@@ -667,7 +691,7 @@ namespace OpenCAD2D
         internal static double RoundWordsWidth(DxfDimension dimension, double measured)
         {
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
-            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            double scale = PositiveScale(data.Dimscale);
             string prefix = dimension is DxfDiametricDimension ? "%%c" : "R";
             return WordsWidth(data, Formatted(dimension, measured, prefix), data.Dimtxt * scale, out _);
         }
@@ -685,7 +709,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static void DrawSamples(DxfDatabase database, DxfDimStyleTableRecord style)
         {
-            double k = style.Dimscale > 0.0 ? style.Dimscale : 1.0;
+            double k = PositiveScale(style.Dimscale);
             var part = new[]
             {
                 new GeoPoint2(0, 0),

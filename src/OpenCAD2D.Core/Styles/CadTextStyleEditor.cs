@@ -80,7 +80,11 @@ namespace OpenCAD2D
         /// <returns>True where every value is the same, the font file and big font letters of either case the same.</returns>
         public bool SameAs(CadTextStyleSettings other) =>
             other != null
-            && string.Equals(FileName, other.FileName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(
+                FileName ?? string.Empty,
+                other.FileName ?? string.Empty,
+                StringComparison.OrdinalIgnoreCase
+            )
             && string.Equals(
                 BigFontFileName ?? string.Empty,
                 other.BigFontFileName ?? string.Empty,
@@ -155,6 +159,68 @@ namespace OpenCAD2D
             return count;
         }
 
+        /// <summary>
+        /// Copies the display properties of a text style (font file, big font, sanitized width factor, oblique angle and
+        /// TrueType font descriptor) into a preview drawing, creating the target style when absent.
+        /// </summary>
+        internal static void CopyPreviewTextStyle(
+            DxfDatabase target,
+            DxfDatabase source,
+            string sourceName,
+            string targetName
+        )
+        {
+            if (
+                source == null
+                || string.IsNullOrEmpty(sourceName)
+                || string.IsNullOrEmpty(targetName)
+                || !source.TextStyleTable.Has(sourceName)
+            )
+            {
+                return;
+            }
+
+            DxfTextStyleTableRecord from = source.TextStyleTable[sourceName];
+            double xscale = from.XScale > 0.0 && !double.IsInfinity(from.XScale) ? from.XScale : 1.0;
+            double oblique =
+                !double.IsNaN(from.ObliquingAngle) && !double.IsInfinity(from.ObliquingAngle)
+                    ? from.ObliquingAngle
+                    : 0.0;
+            DxfTextStyleTableRecord destination;
+
+            if (target.TextStyleTable.Has(targetName))
+            {
+                destination = target.TextStyleTable[targetName];
+                destination.FileName = from.FileName ?? string.Empty;
+                destination.BigFontFileName = from.BigFontFileName ?? string.Empty;
+                destination.XScale = xscale;
+                destination.ObliquingAngle = oblique;
+            }
+            else
+            {
+                target.TextStyleTable.Add(
+                    new DxfTextStyleTableRecord
+                    {
+                        Name = from.Name,
+                        FileName = from.FileName,
+                        BigFontFileName = from.BigFontFileName,
+                        XScale = xscale,
+                        ObliquingAngle = oblique,
+                    }
+                );
+                destination = target.TextStyleTable[from.Name];
+            }
+
+            destination.Font = from.Font;
+        }
+
+        /// <summary>
+        /// Gets the Standard text style where the drawing has it, else the current or first non-shape text style, so default
+        /// table and multileader styles work even after Standard has been renamed.
+        /// </summary>
+        internal static string DefaultOrCurrent(DxfDatabase database) =>
+            database.TextStyleTable.Has("Standard") ? database.TextStyleTable["Standard"].Name : Current(database);
+
         /// <summary>Gets the name of the current text style (<c>$TEXTSTYLE</c>), as the drawing's table spells it; Standard where the header names none it has.</summary>
         /// <param name="database">The drawing.</param>
         /// <returns>The name.</returns>
@@ -177,9 +243,25 @@ namespace OpenCAD2D
                 name = null;
             }
 
-            return !string.IsNullOrEmpty(name) && database.TextStyleTable.Has(name)
-                ? database.TextStyleTable[name].Name
-                : "Standard";
+            if (!string.IsNullOrEmpty(name) && database.TextStyleTable.Has(name))
+            {
+                return database.TextStyleTable[name].Name;
+            }
+
+            if (database.TextStyleTable.Has("Standard"))
+            {
+                return database.TextStyleTable["Standard"].Name;
+            }
+
+            foreach (DxfTextStyleTableRecord record in database.TextStyleTable)
+            {
+                if (!record.IsShapeFile && !string.IsNullOrEmpty(record.Name))
+                {
+                    return record.Name;
+                }
+            }
+
+            return "Standard";
         }
 
         /// <summary>Makes a style current (<c>$TEXTSTYLE</c>), as Set Current and the style box do.</summary>
@@ -202,6 +284,12 @@ namespace OpenCAD2D
 
             string set = style.Name;
             string old = Current(document.Database);
+
+            if (string.Equals(set, old, StringComparison.OrdinalIgnoreCase))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             return document.ApplyEdit(
                 "STYLE",
                 new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) },
@@ -277,16 +365,16 @@ namespace OpenCAD2D
                 return refused;
             }
 
+            if (CadTextStyleSettings.Of(style).SameAs(settings))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             string wrong = Check(settings, style);
 
             if (wrong != null)
             {
                 return CadEditResult.Refuse(wrong);
-            }
-
-            if (CadTextStyleSettings.Of(style).SameAs(settings))
-            {
-                return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
             string set = style.Name;
@@ -548,6 +636,19 @@ namespace OpenCAD2D
                 }
             }
 
+            foreach (DxfLinetypeTableRecord linetype in database.LinetypeTable)
+            {
+                for (int i = 0; i < linetype.NumDashes; i++)
+                {
+                    DxfTextStyleTableRecord shapeStyle = linetype.ShapeStyleAt(i);
+
+                    if (shapeStyle != null && string.Equals(shapeStyle.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return "a linetype";
+                    }
+                }
+            }
+
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
                 foreach (DxfEntity entity in block)
@@ -568,6 +669,55 @@ namespace OpenCAD2D
                                     return "a table cell";
                                 }
                             }
+                        }
+                    }
+                    else if (entity is DxfMLeader mleader)
+                    {
+                        if (
+                            mleader.MText != null
+                            && string.Equals(mleader.MText.TextStyleName, name, StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            return "a multileader";
+                        }
+
+                        try
+                        {
+                            var effective = new DxfMLeaderStyle();
+                            mleader.GetOverridedMLeaderStyle(effective);
+
+                            if (
+                                effective.TextStyle != null
+                                && string.Equals(effective.TextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
+                            )
+                            {
+                                return "a multileader";
+                            }
+                        }
+                        catch (Exception exception)
+                            when (exception is InvalidOperationException || exception is ArgumentException)
+                        {
+                            // Skip multileader without a resolvable style.
+                        }
+                    }
+                    else if (entity is DxfDimension dimension)
+                    {
+                        try
+                        {
+                            DxfTextStyleTableRecord dimTextStyle = dimension.TextStyle;
+
+                            if (
+                                dimTextStyle != null
+                                && string.Equals(dimTextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
+                            )
+                            {
+                                return "a dimension";
+                            }
+                        }
+                        catch (Exception exception)
+                            when (exception is InvalidOperationException || exception is ArgumentException)
+                        {
+                            // Older file without per-entity DIMTXSTY.
                         }
                     }
                 }
