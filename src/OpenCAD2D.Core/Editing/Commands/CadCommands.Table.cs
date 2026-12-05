@@ -564,6 +564,60 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Builds and appends a table in <paramref name="space"/> using <see cref="TableLayout"/>, ensuring the drawing has a
+        /// Standard table style, setting the title and header row heights and redrawing the table block. Used by both
+        /// <c>TABLE</c>/<c>-TABLE</c> (<see cref="MakeTable"/>) and <see cref="CadMake"/> <c>add_table</c>.
+        /// </summary>
+        internal static DxfTable BuildTable(
+            CadEditScope scope,
+            CadSpace space,
+            string styleName,
+            GeoPoint2 corner,
+            GeoPoint2? opposite,
+            int columns,
+            double columnWidth,
+            int dataRows,
+            int lines
+        )
+        {
+            CadTableStyleEditor.EnsureStandard(scope.Database);
+            DxfTableStyle style = CadTableStyleEditor.Find(scope.Database, styleName)
+                ?? CadTableStyleEditor.Find(scope.Database, "Standard");
+            int rows = dataRows + 2;
+
+            if (
+                !TableLayout(
+                    style,
+                    corner,
+                    opposite,
+                    columns,
+                    columnWidth,
+                    dataRows,
+                    lines,
+                    out GeoPoint2 top,
+                    out double width,
+                    out double[] heights
+                )
+            )
+            {
+                throw new InvalidOperationException("The window has no width or height to fill.");
+            }
+
+            var table = new DxfTable(P3(top), rows, columns, heights[2], width);
+            table.SetDatabaseDefaults(scope.Database);
+            scope.Append(space, table);
+            table.TableStyle = style;
+
+            for (int r = 0; r < 2; r++)
+            {
+                table.SetRowHeight(r, heights[r]);
+            }
+
+            CadTableEditor.Redraw(table, scope.Document);
+            return table;
+        }
+
+        /// <summary>
         /// Makes a table at a corner, or filling a window, of the style given: a title, a header and the data rows, the title
         /// and header one line of their text high and the data the lines given, each line 4/3 of the text height and the margins
         /// above and below, as AutoCAD lays out a new table; one undo step. The style is made current where the drawing can hold
@@ -585,39 +639,17 @@ namespace OpenCAD2D
             string handle = null;
             CadEditResult result = c.Apply(null, s =>
             {
-                CadTableStyleEditor.EnsureStandard(s.Database);
-                DxfTableStyle style = CadTableStyleEditor.Find(s.Database, styleName)
-                    ?? CadTableStyleEditor.Find(s.Database, "Standard");
-                int rows = dataRows + 2;
-
-                if (
-                    !TableLayout(
-                        style,
-                        corner,
-                        opposite,
-                        columns,
-                        columnWidth,
-                        dataRows,
-                        lines,
-                        out GeoPoint2 top,
-                        out double width,
-                        out double[] heights
-                    )
-                )
-                {
-                    throw new InvalidOperationException("The window has no width or height to fill.");
-                }
-
-                var table = new DxfTable(P3(top), rows, columns, heights[2], width);
-                s.Append(c.Space, Current(c, table));
-                table.TableStyle = style;
-
-                for (int r = 0; r < 2; r++)
-                {
-                    table.SetRowHeight(r, heights[r]);
-                }
-
-                CadTableEditor.Redraw(table, s.Document);
+                DxfTable table = BuildTable(
+                    s,
+                    c.Space,
+                    styleName,
+                    corner,
+                    opposite,
+                    columns,
+                    columnWidth,
+                    dataRows,
+                    lines
+                );
                 handle = table.Handle;
             });
 

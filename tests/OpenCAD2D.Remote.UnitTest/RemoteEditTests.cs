@@ -533,7 +533,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 CadRemoteException refused = Assert.Throws<CadRemoteException>(() => remote.CommitChanges());
 
-                Assert.Contains("busy with the command", refused.Message, StringComparison.Ordinal);
+                Assert.Equal(CadRemoteServer.BusyWords("LINE", "Nothing was changed."), refused.Message);
                 Assert.Empty(document.Database.ModelSpace);
 
                 host.SessionOf(document).Escape();

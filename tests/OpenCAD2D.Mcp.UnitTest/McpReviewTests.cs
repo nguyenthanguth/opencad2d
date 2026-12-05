@@ -242,7 +242,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             {
                 string message = await bench.Fail(tool, arguments);
                 Assert.True(
-                    message.Contains("command is running") || message.Contains("is busy with the command"),
+                    message.Contains("The app is busy with a command of the user: LINE"),
                     tool + " said: " + message
                 );
             }

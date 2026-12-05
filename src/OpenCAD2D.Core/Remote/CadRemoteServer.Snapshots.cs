@@ -18,7 +18,7 @@ namespace OpenCAD2D
         /// </summary>
         private JsonObject TakeSnapshot(CadDocument document)
         {
-            Busy(document, "take a snapshot");
+            RefuseIfBusy(document, _host.SessionOf(document), "No snapshot was taken.");
             ForgetClosedSnapshots();
             CadSnapshot snapshot;
 
@@ -60,7 +60,7 @@ namespace OpenCAD2D
         /// </summary>
         private JsonObject ResetToSnapshot(CadDocument document, JsonObject request)
         {
-            Busy(document, "reset it");
+            RefuseIfBusy(document, _host.SessionOf(document), "Nothing was reset.");
             ForgetClosedSnapshots();
 
             if (!_snapshots.TryGetValue(request.GetLong("snapshot", -1), out CadSnapshot snapshot))
@@ -98,25 +98,6 @@ namespace OpenCAD2D
             ForgetClosedSnapshots();
 
             return new JsonObject();
-        }
-
-        /// <summary>Refuses while a command runs in the drawing: its group of edits is open, and what it holds would not survive.</summary>
-        private void Busy(CadDocument document, string what)
-        {
-            CadCommandSession session = _host.SessionOf(document);
-
-            if (document.IsInGroup || (session != null && session.IsRunning))
-            {
-                throw new Refusal(
-                    "The drawing "
-                        + document.Title
-                        + " is busy with the command "
-                        + (session?.Current?.Name ?? "running in it")
-                        + ": end it, then "
-                        + what
-                        + " again."
-                );
-            }
         }
     }
 }

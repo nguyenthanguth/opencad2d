@@ -335,6 +335,12 @@ namespace OpenCAD2D
                     return UndoOrRedo(Find(request), request, true);
                 case RemoteOps.UndoGroup:
                     return UndoGroupOf(Find(request), request);
+                case RemoteDebugOps.History:
+                {
+                    CadDocument historyDocument = Find(request);
+                    CadCommand current = _host.SessionOf(historyDocument)?.Current;
+                    return History(historyDocument, request).Set("programRun", current != null && current.IsProgramRun);
+                }
                 default:
                     return OtherRequest(op, request);
             }
@@ -507,8 +513,11 @@ namespace OpenCAD2D
         /// </summary>
         private JsonObject Close(CadDocument document, bool discard)
         {
-            // The words are the ones a plugin's CadDocuments.Close is refused with.
-            string refusal = CadDocuments.CloseRefusal(document, _host.SessionOf(document), discard);
+            CadCommandSession session = _host.SessionOf(document);
+            RefuseIfBusy(document, session, "Nothing was closed.");
+
+            // Unsaved-changes check and IsLispWaiting check (BusyWith does not cover IsLispWaiting).
+            string refusal = CadDocuments.CloseRefusal(document, session, discard);
 
             if (refusal != null)
             {

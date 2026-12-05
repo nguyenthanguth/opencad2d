@@ -64,16 +64,7 @@ namespace OpenCAD2D
 
                     session = _host.SessionOf(document);
 
-                    if (document.IsInGroup || session.IsRunning)
-                    {
-                        throw new Refusal(
-                            "The drawing "
-                                + document.Title
-                                + " is busy with the command "
-                                + (session.Current?.Name ?? "running in it")
-                                + ": end it, then ask for the pick again."
-                        );
-                    }
+                    RefuseIfBusy(document, session, "Nothing was picked.");
 
                     run.Command = PickCommand(run, kind, prompt, basePoint);
                     session.Begin(run.Command);

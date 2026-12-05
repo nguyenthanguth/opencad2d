@@ -249,7 +249,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 remote.CurrentLayout = "Model";
                 Assert.False(remote.SendCommand("LINE 0,0", TimeSpan.FromMilliseconds(100)).Completed);
                 CadRemoteException busy = Assert.Throws<CadRemoteException>(() => remote.CurrentLayout = "Layout1");
-                Assert.Contains("busy with the command LINE", busy.Message, StringComparison.Ordinal);
+                Assert.Equal(CadRemoteServer.BusyWords("LINE", "The layout was not switched."), busy.Message);
                 Assert.Equal("Model", document.CurrentSpace.Name);
                 Assert.NotNull(host);
             }
