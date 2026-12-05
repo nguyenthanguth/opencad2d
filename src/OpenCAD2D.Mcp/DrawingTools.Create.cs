@@ -251,6 +251,41 @@ namespace OpenCAD2D.Mcp
             }
         }
 
+        /// <summary>Ensures a layer exists in the drawing, validating its name and creating it with default look if missing.</summary>
+        private static string EnsureLayer(IDrawingBackend drawing, string layer)
+        {
+            if (layer == null)
+            {
+                return null;
+            }
+
+            string name = RecordName(layer, "layer");
+            LayerRow existing = drawing
+                .Layers()
+                .FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                return existing.Name;
+            }
+
+            drawing.AddLayer(
+                new LayerRow
+                {
+                    Name = name,
+                    Color = 7,
+                    Linetype = "Continuous",
+                    LineWeight = -3,
+                    IsOn = true,
+                    IsFrozen = false,
+                    IsLocked = false,
+                    IsPlottable = true,
+                    Description = string.Empty,
+                }
+            );
+            return name;
+        }
+
         /// <summary>Gives made objects the layer and colour asked for, inside the undo step they were made in.</summary>
         private static void Look(IDrawingEditing editing, IReadOnlyList<string> handles, string layer, int? color)
         {
@@ -330,6 +365,7 @@ namespace OpenCAD2D.Mcp
                     ColorRow(color.Value);
                 }
 
+                string targetLayer = layer == null ? null : RecordName(layer, "layer");
                 CadMakeArgs args = new CadMakeArgs()
                     .Set("arrow", new[] { a.X, a.Y })
                     .Set("landing", new[] { b.X, b.Y })
@@ -346,17 +382,38 @@ namespace OpenCAD2D.Mcp
                     args.Set("scale", scale.Value);
                 }
 
-                if (!string.IsNullOrWhiteSpace(layer))
-                {
-                    args.Set("layer", layer.Trim());
-                }
-
                 if (color.HasValue)
                 {
                     args.Set("color", (double)color.Value);
                 }
 
-                string handle = Editing(drawing).Make("add_mleader", args)[0];
+                IDrawingEditing editing = Editing(drawing);
+                string handle = null;
+                bool needsLayer =
+                    targetLayer != null
+                    && !drawing
+                        .Layers()
+                        .Any(l => string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase));
+
+                if (needsLayer)
+                {
+                    editing.Group(() =>
+                    {
+                        string ensured = EnsureLayer(drawing, targetLayer);
+                        args.Set("layer", ensured);
+                        handle = editing.Make("add_mleader", args)[0];
+                    });
+                }
+                else
+                {
+                    if (targetLayer != null)
+                    {
+                        args.Set("layer", targetLayer);
+                    }
+
+                    handle = editing.Make("add_mleader", args)[0];
+                }
+
                 return new AddedResult { Handle = handle, Kind = "MULTILEADER" };
             });
 
@@ -416,6 +473,7 @@ namespace OpenCAD2D.Mcp
                     ColorRow(color.Value);
                 }
 
+                string targetLayer = layer == null ? null : RecordName(layer, "layer");
                 CadMakeArgs args = new CadMakeArgs()
                     .Set("at", new[] { p.X, p.Y })
                     .Set("columns", (double)columns)
@@ -438,17 +496,38 @@ namespace OpenCAD2D.Mcp
                     args.Set("cells", cells.Select(r => r.Select(c => c ?? string.Empty).ToArray()).ToArray());
                 }
 
-                if (!string.IsNullOrWhiteSpace(layer))
-                {
-                    args.Set("layer", layer.Trim());
-                }
-
                 if (color.HasValue)
                 {
                     args.Set("color", (double)color.Value);
                 }
 
-                string handle = Editing(drawing).Make("add_table", args)[0];
+                IDrawingEditing editing = Editing(drawing);
+                string handle = null;
+                bool needsLayer =
+                    targetLayer != null
+                    && !drawing
+                        .Layers()
+                        .Any(l => string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase));
+
+                if (needsLayer)
+                {
+                    editing.Group(() =>
+                    {
+                        string ensured = EnsureLayer(drawing, targetLayer);
+                        args.Set("layer", ensured);
+                        handle = editing.Make("add_table", args)[0];
+                    });
+                }
+                else
+                {
+                    if (targetLayer != null)
+                    {
+                        args.Set("layer", targetLayer);
+                    }
+
+                    handle = editing.Make("add_table", args)[0];
+                }
+
                 return new AddedResult { Handle = handle, Kind = "ACAD_TABLE" };
             });
     }

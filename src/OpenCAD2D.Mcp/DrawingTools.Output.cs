@@ -161,6 +161,11 @@ namespace OpenCAD2D.Mcp
 
             string wanted = plotStyle.Trim();
 
+            if (wanted.Length == 0)
+            {
+                throw new ArgumentException("A plot style table name is not empty: give none or a table name.");
+            }
+
             if (string.Equals(wanted, "none", StringComparison.OrdinalIgnoreCase))
             {
                 return string.Empty;
@@ -211,7 +216,10 @@ namespace OpenCAD2D.Mcp
                 return null;
             }
 
-            if (background != null && !string.Equals(background, "white", StringComparison.OrdinalIgnoreCase))
+            if (
+                !string.IsNullOrWhiteSpace(background)
+                && !string.Equals(background.Trim(), "white", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 throw new ArgumentException(
                     "plot_preview draws on white paper: leave background out or give white, not " + background + "."
@@ -273,6 +281,15 @@ namespace OpenCAD2D.Mcp
                 {
                     PublishSheet sheet = sheets[i];
 
+                    if (sheet == null)
+                    {
+                        throw new ArgumentException(
+                            "Sheet "
+                                + (i + 1).ToString(CultureInfo.InvariantCulture)
+                                + ": give a sheet object {layout, box, paper, scale, fit, plot_style}."
+                        );
+                    }
+
                     try
                     {
                         checkedSheets.Add(
@@ -328,10 +345,48 @@ namespace OpenCAD2D.Mcp
                 };
             });
 
+        /// <summary>Validates common render options and builds a <see cref="RenderRequest"/> shared by <c>render_png</c> and <c>export_svg</c>.</summary>
+        private static RenderRequest BuildRenderRequest(
+            IDrawingBackend drawing,
+            double[] box,
+            string layout,
+            int width,
+            int height,
+            double dpi,
+            string background,
+            JsonElement? text,
+            bool plotPreview,
+            string plotStyle
+        )
+        {
+            double[] part = Normalised("box", box);
+            RenderOptions.Ground(background);
+            string textOption = RenderOptions.TextValue(text);
+            string style = PreviewStyle(drawing, plotPreview, plotStyle, background);
+
+            if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
+            {
+                throw new ArgumentException("A size is not negative.");
+            }
+
+            return new RenderRequest
+            {
+                Layout = Layout(drawing, layout),
+                Box = part,
+                Width = width,
+                Height = height,
+                Dpi = dpi,
+                Background = background,
+                Text = textOption,
+                PlotPreview = plotPreview,
+                PlotStyle = style,
+            };
+        }
+
         [WritesFile]
         [McpServerTool(Name = "export_svg", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Draws a layout (or a part of it) to an SVG file, as the app's canvas draws it on a white ground (colour 7 black, as on paper) or, with background dark, on the canvas's own black ground with colour 7 white: vectors, text as text, at the canvas's level of detail (a text under 5 pixels high is a solid bar). Size, box, plot_preview and plot_style as render_png; where no box is given, the view zoom_window or zoom_object set is drawn. An attached server has the app draw its own drawing as it stands, changes not saved included; no copy of it is sent. Refused with --read-only."
+            "Draws a layout (or a part of it) to an SVG file, as the app's canvas draws it on a white ground (colour 7 black, as on paper) or, with background dark, on the canvas's own black ground with colour 7 white: vectors, text as text, at the canvas's level of detail (a text under 5 pixels high is a solid bar). Size, box, plot_preview and plot_style as render_png; on a drawing file, where no box is given, the view zoom_window or zoom_object set is drawn. An attached server has the app draw its own drawing as it stands, changes not saved included; no copy of it is sent. Refused with --read-only."
         )]
         public FileResult ExportSvg(
             [Description("The SVG file to write; .svg is added where there is no extension.")] string path,
@@ -343,7 +398,7 @@ namespace OpenCAD2D.Mcp
             [Description("Width of the picture in pixels.")] int width = 0,
             [Description("Height of the picture in pixels.")] int height = 0,
             [Description(
-                "Pixels to an inch of paper for a layout, where width and height are left out; 96 is the default."
+                "Pixels to an inch of paper for a layout, where width and height are left out (1024 pixels wide when width, height and dpi are all left out)."
             )]
                 double dpi = 0.0,
             [Description(OverwriteText)] bool overwrite = false,
@@ -353,35 +408,24 @@ namespace OpenCAD2D.Mcp
             [Description(PreviewStyleText)] string plot_style = null
         ) => _session.Run("export_svg", true, drawing =>
             {
-                double[] part = Normalised("box", box);
-                RenderOptions.Ground(background);
-                string textOption = RenderOptions.TextValue(text);
-                string style = PreviewStyle(drawing, plot_preview, plot_style, background);
-
-                if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
-                {
-                    throw new ArgumentException("A size is not negative.");
-                }
-
-                string space = Layout(drawing, layout);
+                RenderRequest request = BuildRenderRequest(
+                    drawing,
+                    box,
+                    layout,
+                    width,
+                    height,
+                    dpi,
+                    background,
+                    text,
+                    plot_preview,
+                    plot_style
+                );
                 string full = McpKit.Target(path, ".svg", overwrite, drawing.Path, false);
-                var request = new RenderRequest
-                {
-                    Layout = space,
-                    Box = part,
-                    Width = width,
-                    Height = height,
-                    Dpi = dpi,
-                    Background = background,
-                    Text = textOption,
-                    PlotPreview = plot_preview,
-                    PlotStyle = style,
-                };
                 McpOutput.Svg(drawing, full, overwrite, request);
                 return new FileResult
                 {
                     Path = full,
-                    Layout = space,
+                    Layout = request.Layout,
                     Bytes = new FileInfo(full).Length,
                 };
             });
@@ -413,11 +457,17 @@ namespace OpenCAD2D.Mcp
 
                 string full = McpKit.Target(path, "." + kind, overwrite, drawing.Path);
                 IReadOnlyList<string> left = McpOutput.SaveCopy(drawing, full, kind, code, overwrite);
+                string writtenVersion = code
+                    ?? (
+                        kind == "dwg"
+                            ? "AC1032"
+                            : Convert.ToString(drawing.Variable("ACADVER"), CultureInfo.InvariantCulture)
+                    );
                 return new SaveAsResult
                 {
                     Path = full,
                     Format = kind,
-                    Version = code,
+                    Version = writtenVersion,
                     Bytes = new FileInfo(full).Length,
                     LeftOut = left,
                 };
@@ -475,6 +525,8 @@ namespace OpenCAD2D.Mcp
             new[] { "multileader style", "multileader styles" },
             new[] { "group", "groups" },
             new[] { "registered application", "registered applications" },
+            new[] { "zero-length geometry object", "zero-length geometry objects" },
+            new[] { "empty text object", "empty text objects" },
         };
 
         [McpServerTool(Name = "purge", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false)]
@@ -539,11 +591,15 @@ namespace OpenCAD2D.Mcp
 
                         if (deleted.Success)
                         {
-                            string label = deleted.Groups[2].Value;
-                            string[] names = PurgedNames.FirstOrDefault(n => n[0] == label || n[1] == label);
-                            string key = names == null ? label : names[1];
                             int number = int.Parse(deleted.Groups[1].Value, CultureInfo.InvariantCulture);
-                            counts[key] = (counts.TryGetValue(key, out int before) ? before : 0) + number;
+
+                            if (number > 0)
+                            {
+                                string label = deleted.Groups[2].Value;
+                                string[] names = PurgedNames.FirstOrDefault(n => n[0] == label || n[1] == label);
+                                string key = names == null ? label : names[1];
+                                counts[key] = (counts.TryGetValue(key, out int before) ? before : 0) + number;
+                            }
                         }
                     }
                 }
@@ -687,6 +743,31 @@ namespace OpenCAD2D.Mcp
                     return AppView(app);
                 }
 
+                string space = Layout(drawing, layout);
+                var inSpace = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                for (int from = 0; from < list.Count; from += MostPageSize)
+                {
+                    List<string> page = list.Skip(from).Take(MostPageSize).ToList();
+                    CadRemoteFindResult found = Q(drawing)
+                        .Find(
+                            new CadRemoteFindRequest
+                            {
+                                Layout = space,
+                                Handles = page,
+                                Take = page.Count,
+                            }
+                        );
+                    inSpace.UnionWith(found.Rows.Select(r => r.Handle));
+                }
+
+                string missing = list.FirstOrDefault(h => !inSpace.Contains(h));
+
+                if (missing != null)
+                {
+                    throw new ArgumentException("The layout " + space + " has no object " + missing + ".");
+                }
+
                 double[] box = McpKit.Union(drawing.BoundsOf(list));
 
                 if (box == null)
@@ -696,7 +777,7 @@ namespace OpenCAD2D.Mcp
 
                 double margin = Math.Max(Math.Max(box[2] - box[0], box[3] - box[1]) * 0.05, 1.0);
                 var view = new[] { box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin };
-                McpViews.Set(McpKit.Snapshot(drawing), Layout(drawing, layout), view);
+                McpViews.Set(McpKit.Snapshot(drawing), space, view);
                 return new ZoomResult { View = "render", Box = Rounded(view) };
             });
 

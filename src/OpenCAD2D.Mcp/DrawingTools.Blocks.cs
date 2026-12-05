@@ -60,6 +60,8 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("The height of an attribute is above nought.");
                 }
 
+                Finite("The rotation", rotation);
+
                 var definition = new DxfAttributeDefinition(
                     Point("at", at),
                     default_value ?? string.Empty,
@@ -194,24 +196,45 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("The scale is above nought and the rotation a number.");
                 }
 
-                if (string.IsNullOrWhiteSpace(name) || name.Any(char.IsWhiteSpace))
+                string blockName = RecordName(name, "block");
+                string targetLayer = layer == null ? null : RecordName(layer, "layer");
+
+                if (color.HasValue)
                 {
-                    throw new ArgumentException("The name of a block is one word with no space in it.");
+                    ColorRow(color.Value);
+                }
+
+                if (
+                    (targetLayer != null || color.HasValue)
+                    && drawing
+                        .Layers()
+                        .Any(l =>
+                            string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
+                            && l.IsLocked
+                        )
+                )
+                {
+                    throw new ArgumentException(
+                        "The current layer \""
+                            + drawing.CurrentLayer
+                            + "\" is locked: unlock it or switch current layer before inserting with layer or color."
+                    );
                 }
 
                 IDrawingEditing editing = Editing(drawing);
                 string handle = null;
                 editing.Group(() => InLayout(drawing, layout, () =>
                     {
+                        string ensuredLayer = EnsureLayer(drawing, targetLayer);
                         handle = InsertBlock(
                             drawing,
-                            name.Trim(),
+                            blockName,
                             p,
                             scale,
                             rotation,
                             values ?? new Dictionary<string, string>()
                         );
-                        Look(editing, new[] { handle }, layer, color);
+                        Look(editing, new[] { handle }, ensuredLayer, color);
                     }));
                 return new AddedResult { Handle = handle, Kind = "INSERT" };
             });
@@ -278,15 +301,50 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("Block \"" + label + "\" already exists.");
                 }
 
-                IReadOnlyList<EntityRef> found = Editing(drawing).Objects(list);
-                var chosen = new List<EntityRef>();
+                IDrawingEditing editing = Editing(drawing);
+                string space = drawing.CurrentLayout;
+                var inCurrent = new HashSet<string>(HandlesOf(editing, space), StringComparer.OrdinalIgnoreCase);
 
                 foreach (string handle in list)
                 {
-                    chosen.Add(
-                        found.FirstOrDefault(e => string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase))
-                            ?? throw new ArgumentException("The drawing has no object " + handle + ".")
-                    );
+                    if (!inCurrent.Contains(handle))
+                    {
+                        throw new ArgumentException(
+                            "The layout "
+                                + space
+                                + " has no object "
+                                + handle
+                                + ": define_block takes objects in the current layout."
+                        );
+                    }
+                }
+
+                IReadOnlyList<EntityRef> found = editing.Objects(list);
+                var chosen = new List<EntityRef>();
+                var lockedLayers = new HashSet<string>(
+                    drawing.Layers().Where(l => l.IsLocked).Select(l => l.Name),
+                    StringComparer.OrdinalIgnoreCase
+                );
+
+                foreach (string handle in list)
+                {
+                    EntityRef item = found.FirstOrDefault(e =>
+                        string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase)
+                    ) ?? throw new ArgumentException("The drawing has no object " + handle + ".");
+
+                    if (item.Entity is DxfViewport)
+                    {
+                        throw new ArgumentException("A viewport cannot be placed in a block.");
+                    }
+
+                    if (how != "keep" && lockedLayers.Contains(item.Entity.Layer ?? string.Empty))
+                    {
+                        throw new ArgumentException(
+                            "The object " + handle + " is on a locked layer and cannot be erased or converted."
+                        );
+                    }
+
+                    chosen.Add(item);
                 }
 
                 var records = new DxfDatabase("AC1027");
@@ -300,7 +358,6 @@ namespace OpenCAD2D.Mcp
                     block.AppendEntity(copy);
                 }
 
-                IDrawingEditing editing = Editing(drawing);
                 string inserted = null;
                 editing.Group(() =>
                 {
@@ -320,7 +377,7 @@ namespace OpenCAD2D.Mcp
                 };
             });
 
-        /// <summary>Gives the small drawing a block is defined in the text styles and linetypes an object names, which the drawing has.</summary>
+        /// <summary>Gives the small drawing a block is defined in the text styles, dimension styles, linetypes and nested blocks an object names, which the drawing has.</summary>
         private static void EnsureRecords(IDrawingBackend drawing, DxfDatabase records, DxfEntity entity)
         {
             string style =
@@ -331,6 +388,38 @@ namespace OpenCAD2D.Mcp
             if (!string.IsNullOrEmpty(style) && !records.TextStyleTable.Has(style))
             {
                 records.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = style });
+            }
+
+            string dimStyle =
+                entity is DxfDimension dimension ? dimension.DimensionStyleName
+                : entity is DxfLeader leader ? leader.DimensionStyleName
+                : null;
+
+            if (
+                !string.IsNullOrEmpty(dimStyle)
+                && !records.DimStyleTable.Has(dimStyle)
+                && drawing
+                    .DimensionStyles()
+                    .Any(s => string.Equals(s.Name, dimStyle, StringComparison.OrdinalIgnoreCase))
+            )
+            {
+                records.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = dimStyle });
+            }
+
+            if (entity is DxfBlockReference nested && !string.IsNullOrEmpty(nested.Name))
+            {
+                if (!records.BlockTable.Has(nested.Name))
+                {
+                    records.BlockTable.Add(new DxfBlockTableRecord { Name = nested.Name });
+                }
+
+                foreach (DxfAttributeReference attr in nested.AttributeCollection)
+                {
+                    if (!attr.IsErased)
+                    {
+                        EnsureRecords(drawing, records, attr);
+                    }
+                }
             }
 
             string linetype = entity.Linetype;

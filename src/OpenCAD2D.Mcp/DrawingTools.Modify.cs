@@ -129,7 +129,10 @@ namespace OpenCAD2D.Mcp
 
             for (int i = 0; i < rows.Handles.Length; i++)
             {
-                boxes[rows.Handles[i]] = string.Join(",", Corners(rows.Boxes, i));
+                boxes[rows.Handles[i]] = string.Join(
+                    ",",
+                    Corners(rows.Boxes, i).Select(v => v.ToString("R", CultureInfo.InvariantCulture))
+                );
             }
 
             IEnumerable<EntityRef> items = Editing(drawing).Objects(handles);
@@ -665,7 +668,7 @@ namespace OpenCAD2D.Mcp
                     }
 
                     Corner(drawing, script, list[0], first_point);
-                    Corner(drawing, script, list[1], second_point);
+                    Corner(drawing, script, list.Count > 1 ? list[1] : list[0], second_point);
                     return script;
                 },
                 "FILLETRAD"
@@ -728,7 +731,7 @@ namespace OpenCAD2D.Mcp
 
                     CommandScript script = new CommandScript().Word("CHAMFER").Word("D").Number(distance1).Number(d2);
                     Corner(drawing, script, list[0], first_point);
-                    Corner(drawing, script, list[1], second_point);
+                    Corner(drawing, script, list.Count > 1 ? list[1] : list[0], second_point);
                     return script;
                 },
                 "CHAMFERA",
@@ -782,8 +785,9 @@ namespace OpenCAD2D.Mcp
             [Description("The delta or total length in millimetres, or the percentage (100 leaves the length).")]
                 double value,
             [Description("A point [x, y] on the object near the end to change.")] double[] end_point
-        ) => Modify("lengthen", new[] { handle }, true, (drawing, list) =>
+        ) => _session.Run("lengthen", true, drawing =>
             {
+                List<string> list = Handles(new[] { handle });
                 string word;
 
                 switch ((mode ?? string.Empty).Trim().ToLowerInvariant())
@@ -803,8 +807,134 @@ namespace OpenCAD2D.Mcp
 
                 Finite("The value", value);
                 GeoPoint3 p = Point("end_point", end_point);
-                return new CommandScript().Word("LENGTHEN").Word(word).Number(value).Point(p.X, p.Y).Enter();
+                IDrawingEditing editing = Editing(drawing);
+                DxfEntity entity = editing.Objects(list).FirstOrDefault()?.Entity;
+                GeoPoint3 pick = LengthenPick(drawing, list[0], entity, p);
+
+                ModifiedResult made = null;
+                editing.Group(() =>
+                {
+                    try
+                    {
+                        made = Script(drawing, list, true, () =>
+                            new CommandScript().Word("LENGTHEN").Word(word).Number(value).Point(pick.X, pick.Y).Enter()
+                        );
+                    }
+                    catch (InvalidOperationException ex)
+                        when (drawing is RemoteBackend && ex.Message.Contains("[Undo]", StringComparison.Ordinal))
+                    {
+                        // In attach mode Group does not auto-rollback: undo the stray LENGTHEN step on another entity.
+                        drawing.Undo();
+                        throw;
+                    }
+                });
+                return made;
             });
+
+        /// <summary>
+        /// Chooses a point on <paramref name="entity"/> on the same half as <paramref name="requested"/>, preferring a
+        /// point away from other objects' bounding boxes so LENGTHEN hits the requested handle rather than a crossing neighbour.
+        /// </summary>
+        private static GeoPoint3 LengthenPick(
+            IDrawingBackend drawing,
+            string handle,
+            DxfEntity entity,
+            GeoPoint3 requested
+        )
+        {
+            if (
+                !(entity is DxfCurve curve)
+                || curve.Closed
+                || !(
+                    curve is DxfLine
+                    || curve is DxfArc
+                    || curve is DxfPolyline
+                    || curve is DxfPolyline2d
+                    || curve is DxfPolyline3d
+                    || curve is DxfEllipse
+                    || curve is DxfSpline
+                )
+            )
+            {
+                return requested;
+            }
+
+            double startParam = curve.StartParam;
+            double endParam = curve.EndParam;
+
+            if (!(endParam > startParam))
+            {
+                return requested;
+            }
+
+            GeoPoint3 closest = curve.GetClosestPointTo(requested, false);
+            double closestParam = curve.GetParameterAtPoint(closest);
+            double span = endParam - startParam;
+            bool atStart = (closestParam - startParam) < span / 2.0;
+
+            BoxRows all = drawing.Bounds(drawing.CurrentLayout);
+            var others = new List<DisplayBox>();
+
+            for (int i = 0; i < all.Handles.Length; i++)
+            {
+                if (!string.Equals(all.Handles[i], handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    others.Add(Row(all.Boxes, i));
+                }
+            }
+
+            double[] fractions = atStart
+                ? new[] { 0.15, 0.05, 0.25, 0.35, 0.45, 0.02 }
+                : new[] { 0.85, 0.95, 0.75, 0.65, 0.55, 0.98 };
+
+            GeoPoint3 best = closest;
+            double bestClearance = Clearance(closest, others);
+
+            if (bestClearance > Tol.EqualPoint)
+            {
+                return closest;
+            }
+
+            foreach (double f in fractions)
+            {
+                GeoPoint3 candidate = curve.GetPointAtParameter(startParam + span * f);
+                double clearance = Clearance(candidate, others);
+
+                if (clearance > bestClearance)
+                {
+                    bestClearance = clearance;
+                    best = candidate;
+                }
+            }
+
+            return best;
+        }
+
+        private static double Clearance(GeoPoint3 point, List<DisplayBox> others)
+        {
+            double min = double.PositiveInfinity;
+
+            for (int i = 0; i < others.Count; i++)
+            {
+                DisplayBox b = others[i];
+                double dx =
+                    point.X < b.MinX ? b.MinX - point.X
+                    : point.X > b.MaxX ? point.X - b.MaxX
+                    : 0.0;
+                double dy =
+                    point.Y < b.MinY ? b.MinY - point.Y
+                    : point.Y > b.MaxY ? point.Y - b.MaxY
+                    : 0.0;
+                double d = Math.Sqrt(dx * dx + dy * dy);
+
+                if (d < min)
+                {
+                    min = d;
+                }
+            }
+
+            return min;
+        }
 
         [McpServerTool(
             Name = "set_draw_order",
@@ -862,13 +992,5 @@ namespace OpenCAD2D.Mcp
                     Message = redone ? "The step was done again." : "There was nothing to do again.",
                 };
             });
-
-        private static void Finite(string what, params double[] numbers)
-        {
-            if (numbers.Any(n => double.IsNaN(n) || double.IsInfinity(n)))
-            {
-                throw new ArgumentException(what + " are finite numbers.");
-            }
-        }
     }
 }

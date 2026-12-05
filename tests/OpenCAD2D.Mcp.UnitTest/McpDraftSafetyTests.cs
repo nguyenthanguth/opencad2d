@@ -153,7 +153,10 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "one word",
                 await bench.Fail("define_block", ("name", "A B"), ("base_point", P), ("handles", new[] { line }))
             );
-            Assert.Contains("one word", await bench.Fail("insert_block_with_attributes", ("name", "A B"), ("at", P)));
+            Assert.Contains(
+                "without any of",
+                await bench.Fail("insert_block_with_attributes", ("name", "A; ERASE ALL"), ("at", P))
+            );
             Assert.Single(await bench.Entities());
         }
     }

@@ -117,10 +117,11 @@ namespace OpenCAD2D.Mcp
 
             DxfLayout layout = space.Layout;
             info.TabOrder = layout.TabOrder;
+            double unit = CadUnitScale.OfPaper(layout);
             info.PaperSize = new[]
             {
-                EntityDescriber.R(layout.PlotPaperSize.X),
-                EntityDescriber.R(layout.PlotPaperSize.Y),
+                EntityDescriber.R(layout.PlotPaperSize.X / unit),
+                EntityDescriber.R(layout.PlotPaperSize.Y / unit),
             };
             info.PaperUnits =
                 layout.PlotPaperUnits == DxfPlotPaperUnit.Millimeters ? "millimetres"

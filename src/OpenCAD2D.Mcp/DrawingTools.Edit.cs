@@ -106,7 +106,9 @@ namespace OpenCAD2D.Mcp
 
                 if (string.IsNullOrEmpty(layer) && !color.HasValue && string.IsNullOrEmpty(linetype))
                 {
-                    throw new ArgumentException("Give a layer, a color or a linetype to set.");
+                    throw new ArgumentException(
+                        "Give a layer, a color, a linetype, a linetype_scale, a lineweight or a transparency to set."
+                    );
                 }
 
                 if (color.HasValue && (color.Value < 0 || color.Value > 256))
@@ -293,18 +295,7 @@ namespace OpenCAD2D.Mcp
                     Description = string.Empty,
                 };
                 drawing.AddLayer(row);
-                return new LayerInfo
-                {
-                    Name = row.Name,
-                    Color = row.Color,
-                    Linetype = row.Linetype,
-                    LineWeight = row.LineWeight,
-                    On = row.IsOn,
-                    Frozen = row.IsFrozen,
-                    Locked = row.IsLocked,
-                    Plottable = row.IsPlottable,
-                    Description = string.Empty,
-                };
+                return Info(row);
             });
 
         private ChangedResult Change(string tool, string[] handles, Action<IDrawingBackend, List<string>> work) =>
@@ -342,7 +333,7 @@ namespace OpenCAD2D.Mcp
             [Description("Width of the picture in pixels.")] int width = 0,
             [Description("Height of the picture in pixels.")] int height = 0,
             [Description(
-                "Pixels to an inch of paper for a layout, where width and height are left out; 96 is the default."
+                "Pixels to an inch of paper for a layout, where width and height are left out (1024 pixels wide when width, height and dpi are all left out)."
             )]
                 double dpi = 0.0,
             [Description(BackgroundText)] string background = null,
@@ -351,30 +342,19 @@ namespace OpenCAD2D.Mcp
             [Description(PreviewStyleText)] string plot_style = null
         ) => _session.Run("render_png", false, drawing =>
             {
-                double[] part = Normalised("box", box);
-                RenderOptions.Ground(background);
-                string textOption = RenderOptions.TextValue(text);
-                string style = PreviewStyle(drawing, plot_preview, plot_style, background);
-
-                if (width < 0 || height < 0 || dpi < 0.0 || double.IsNaN(dpi))
-                {
-                    throw new ArgumentException("A size is not negative.");
-                }
-
-                byte[] png = drawing.RenderPng(
-                    new RenderRequest
-                    {
-                        Layout = Layout(drawing, layout),
-                        Box = part,
-                        Width = width,
-                        Height = height,
-                        Dpi = dpi,
-                        Background = background,
-                        Text = textOption,
-                        PlotPreview = plot_preview,
-                        PlotStyle = style,
-                    }
+                RenderRequest request = BuildRenderRequest(
+                    drawing,
+                    box,
+                    layout,
+                    width,
+                    height,
+                    dpi,
+                    background,
+                    text,
+                    plot_preview,
+                    plot_style
                 );
+                byte[] png = drawing.RenderPng(request);
                 return new CallToolResult
                 {
                     Content = new List<ContentBlock>
