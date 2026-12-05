@@ -480,17 +480,10 @@ namespace OpenCAD2D
 
             try
             {
-                double custom = viewport.CustomScale;
-
-                foreach (DxfAnnotationScale scale in DxfObjectContextCollection.Scales(_database))
-                {
-                    if (Math.Abs(scale.Scale - custom) <= 1E-9 * custom)
-                    {
-                        return string.Equals(scale.Name, _database.Cannoscale, StringComparison.Ordinal)
-                            ? null
-                            : scale.Name;
-                    }
-                }
+                string matched = CadAnnotationScale.MatchScaleName(_database, viewport.CustomScale);
+                return matched == null || string.Equals(matched, _database.Cannoscale, StringComparison.Ordinal)
+                    ? null
+                    : matched;
             }
             catch (Exception)
             {

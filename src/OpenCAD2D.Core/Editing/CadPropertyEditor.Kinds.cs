@@ -235,8 +235,8 @@ namespace OpenCAD2D
                     return FrameRow(db, label, text, number, v, out write, out error);
                 case DxfMText mtext:
                     return MText(db, label, text, mtext, number, v, out write, out error);
-                case DxfMLeader _:
-                    return MLeader(db, label, text, number, v, out write, out error);
+                case DxfMLeader mleader:
+                    return MLeader(db, mleader, label, text, number, v, out write, out error);
                 case DxfBlockReference insert:
                     return Insert(db, label, text, insert, number, v, out write, out error);
                 case DxfViewport _:
@@ -705,6 +705,7 @@ namespace OpenCAD2D
 
         private static bool MLeader(
             DxfDatabase db,
+            DxfMLeader mleader,
             string label,
             string text,
             bool number,
@@ -737,6 +738,63 @@ namespace OpenCAD2D
                     return true;
                 }
 
+                case "Overall scale":
+                    write = e => ((DxfMLeader)e).Scale = v;
+                    error = number && v > 0.0 ? null : label + " is a number above nought.";
+                    return true;
+                case "Content type":
+                {
+                    if (string.Equals(text, "None", StringComparison.OrdinalIgnoreCase))
+                    {
+                        write = e => ((DxfMLeader)e).ContentType = DxfContentType.NoneContent;
+                        error = null;
+                        return true;
+                    }
+
+                    if (string.Equals(text, "Mtext", StringComparison.OrdinalIgnoreCase))
+                    {
+                        write = e =>
+                        {
+                            var m = (DxfMLeader)e;
+
+                            if (m.ContentType != DxfContentType.MTextContent)
+                            {
+                                if (m.MText != null)
+                                {
+                                    m.ContentType = DxfContentType.MTextContent;
+                                }
+                                else
+                                {
+                                    m.MText = new DxfMText
+                                    {
+                                        Contents = string.Empty,
+                                        TextHeight = m.TextHeight > 0.0 ? m.TextHeight : 2.5,
+                                        Location = m.TextLocation,
+                                    };
+                                }
+                            }
+                        };
+                        error = null;
+                        return true;
+                    }
+
+                    if (string.Equals(text, "Block", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (mleader.BlockContent == null)
+                        {
+                            error = "Set a Source block or choose a multileader style with block content.";
+                            return true;
+                        }
+
+                        write = e => ((DxfMLeader)e).ContentType = DxfContentType.BlockContent;
+                        error = null;
+                        return true;
+                    }
+
+                    error = "Content type is Mtext, Block or None.";
+                    return true;
+                }
+
                 case "Leader type":
                 {
                     int index = Array.FindIndex(CadProperties.LeaderTypeChoices, c =>
@@ -747,6 +805,18 @@ namespace OpenCAD2D
                     return true;
                 }
 
+                case "Leader color":
+                    error = ParseColor(text, out DxfColor leaderColor);
+                    write = e => ((DxfMLeader)e).LeaderLineColor = leaderColor;
+                    return true;
+                case "Leader lineweight":
+                    error = ParseLineWeight(text, out DxfLineWeight leaderWeight);
+                    write = e => ((DxfMLeader)e).LeaderLineWeight = leaderWeight;
+                    return true;
+                case "Arrowhead Size":
+                    write = e => ((DxfMLeader)e).ArrowSize = v;
+                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    return true;
                 case "Horizontal landing":
                     return Flag(
                         text,
@@ -765,6 +835,15 @@ namespace OpenCAD2D
                     write = e => ((DxfMLeader)e).DoglegLength = v;
                     error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
                     return true;
+                case "Extend leader to text":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfMLeader)e).ExtendLeaderToText = on,
+                        out write,
+                        out error
+                    );
                 case "Contents":
                     write = e =>
                     {
@@ -790,9 +869,142 @@ namespace OpenCAD2D
                     return true;
                 }
 
+                case "Justify":
+                {
+                    int index = Array.FindIndex(CadProperties.MLeaderAlignmentChoices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    write = e => ((DxfMLeader)e).TextAlignmentType = (DxfTextAlignmentType)index;
+                    error = index < 0 ? "Justify is Left, Center or Right." : null;
+                    return true;
+                }
+
                 case "Text height":
                     write = e => ((DxfMLeader)e).TextHeight = v;
                     error = number && v > 0.0 ? null : label + " is a number above nought.";
+                    return true;
+                case "Rotation":
+                    write = e =>
+                    {
+                        var m = (DxfMLeader)e;
+                        DxfMText words = m.MText;
+                        words.Rotation = Direction(db, v);
+                        m.MText = words;
+                    };
+                    error = number ? null : label + " is a number.";
+                    return true;
+                case "Defined width":
+                    write = e =>
+                    {
+                        var m = (DxfMLeader)e;
+                        DxfMText words = m.MText;
+                        words.Width = v;
+                        m.MText = words;
+                    };
+                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    return true;
+                case "Text color":
+                    error = ParseColor(text, out DxfColor textColor);
+                    write = e => ((DxfMLeader)e).TextColor = textColor;
+                    return true;
+                case "Text frame":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfMLeader)e).EnableFrameText = on,
+                        out write,
+                        out error
+                    );
+                case "Landing gap":
+                    write = e => ((DxfMLeader)e).LandingGap = v;
+                    error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
+                    return true;
+                case "Attachment type":
+                    return Flag(
+                        text,
+                        CadProperties.MLeaderAttachDirectionChoices,
+                        label,
+                        (e, horizontal) =>
+                            ((DxfMLeader)e).TextAttachmentDirection = horizontal
+                                ? DxfTextAttachmentDirection.AttachmentHorizontal
+                                : DxfTextAttachmentDirection.AttachmentVertical,
+                        out write,
+                        out error
+                    );
+                case "Left Attachment":
+                case "Right Attachment":
+                {
+                    bool parsed = CadProperties.TryParseMLeaderSideAttachment(
+                        text,
+                        out DxfTextAttachmentType attachment
+                    );
+                    DxfLeaderDirectionType side =
+                        label == "Left Attachment"
+                            ? DxfLeaderDirectionType.LeftLeader
+                            : DxfLeaderDirectionType.RightLeader;
+                    write = e => ((DxfMLeader)e).SetTextAttachmentType(attachment, side);
+                    error = parsed
+                        ? null
+                        : label + " is one of " + string.Join(", ", CadProperties.MLeaderSideAttachmentChoices) + ".";
+                    return true;
+                }
+
+                case "Top Attachment":
+                case "Bottom Attachment":
+                {
+                    bool top = label == "Top Attachment";
+                    string[] choices = top
+                        ? CadProperties.MLeaderTopAttachmentChoices
+                        : CadProperties.MLeaderBottomAttachmentChoices;
+                    int index = Array.FindIndex(choices, c =>
+                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    );
+                    DxfTextAttachmentType attachment =
+                        index == 1
+                            ? DxfTextAttachmentType.AttachmentLinedCenter
+                            : DxfTextAttachmentType.AttachmentCenter;
+                    DxfLeaderDirectionType side = top
+                        ? DxfLeaderDirectionType.TopLeader
+                        : DxfLeaderDirectionType.BottomLeader;
+                    write = e => ((DxfMLeader)e).SetTextAttachmentType(attachment, side);
+                    error = index < 0 ? label + " is " + choices[0] + " or " + choices[1] + "." : null;
+                    return true;
+                }
+
+                case "Source block":
+                {
+                    bool has =
+                        text.Length > 0 && !text.StartsWith("*", StringComparison.Ordinal) && db.BlockTable.Has(text);
+                    DxfBlockTableRecord record = has ? db.BlockTable[text] : null;
+                    write = e => ((DxfMLeader)e).BlockContent = record;
+                    error = has ? null : "The drawing has no block \"" + text + "\".";
+                    return true;
+                }
+
+                case "Attachment":
+                    return Flag(
+                        text,
+                        CadProperties.MLeaderBlockAttachmentChoices,
+                        label,
+                        (e, extents) =>
+                            ((DxfMLeader)e).BlockConnectionType = extents
+                                ? DxfBlockConnectionType.ConnectExtents
+                                : DxfBlockConnectionType.ConnectBase,
+                        out write,
+                        out error
+                    );
+                case "Block color":
+                    error = ParseColor(text, out DxfColor blockColor);
+                    write = e => ((DxfMLeader)e).BlockColor = blockColor;
+                    return true;
+                case "Block scale":
+                    write = e => ((DxfMLeader)e).BlockScale = new GeoVector3(v, v, v);
+                    error = number && v > 0.0 ? null : label + " is a number above nought.";
+                    return true;
+                case "Block rotation":
+                    write = e => ((DxfMLeader)e).BlockRotation = Direction(db, v);
+                    error = number ? null : label + " is a number.";
                     return true;
             }
 
@@ -958,6 +1170,22 @@ namespace OpenCAD2D
                         out write,
                         out error
                     );
+                case "UCS per viewport":
+                    return Flag(
+                        text,
+                        CadProperties.YesNoChoices,
+                        label,
+                        (e, on) => ((DxfViewport)e).UcsPerViewport = on,
+                        out write,
+                        out error
+                    );
+                case "Shade plot":
+                {
+                    bool ok = CadProperties.TryParseShadePlot(text, out DxfShadePlotType shadePlot);
+                    write = e => ((DxfViewport)e).ShadePlot = shadePlot;
+                    error = ok ? null : "Shade plot is As Displayed, Legacy wireframe, Legacy hidden or Rendered.";
+                    return true;
+                }
             }
 
             error = null;

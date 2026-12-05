@@ -76,6 +76,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             foreach (CadSpace space in document.Spaces)
             {
                 CadPlotSettings settings = CadPlotSettings.Read(document, space);
+                settings.Area = space.IsModel ? CadPlotArea.Extents : CadPlotArea.Layout;
                 settings.Paper = CadPaper.Default;
                 settings.Landscape = true;
                 settings.FitToPaper = true;
@@ -547,6 +548,168 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Throws<InvalidOperationException>(() =>
                 CadRender.WritePdf(Path.Combine(_folder, "empty.pdf"), document, null)
             );
+        }
+
+        [Fact]
+        public void APdf_OfADisplayLayout_MatchesPublish_UsingViewport1SavedView()
+        {
+            // Measured in AutoCAD 2021 (accoreconsole -PLOT Display vs Extents, and -PUBLISH): a Display layout plots
+            // viewport 1's saved view, not paper-space extents, and succeeds even when paper space has no entities.
+            DxfDatabase database = CadTemplate.CreateMetric();
+            DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+            DxfViewport vp1 = layout1.Initialize();
+            vp1.ViewTarget = new GeoPoint3(10.0, 20.0, 0.0);
+            vp1.ViewCenter = new GeoPoint2(40.0, 30.0);
+            vp1.ViewHeight = 60.0;
+            vp1.Width = 100.0;
+            vp1.Height = 60.0;
+            layout1.PlotType = DxfPlotType.Display;
+
+            // INSIDE lies in viewport 1's saved view (0, 20)-(100, 80); OUTSIDE lies far outside at (180, 180).
+            layout1.BlockTableRecord.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "INSIDE",
+                    Position = new GeoPoint3(40.0, 50.0, 0.0),
+                    Height = 5.0,
+                }
+            );
+            layout1.BlockTableRecord.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "OUTSIDE",
+                    Position = new GeoPoint3(180.0, 180.0, 0.0),
+                    Height = 5.0,
+                }
+            );
+
+            var blankDisplay = new DxfLayout { LayoutName = "BlankDisplay" };
+            blankDisplay.AddToLayoutDictionary(database, null);
+            DxfViewport vp2 = blankDisplay.Initialize();
+            vp2.ViewCenter = new GeoPoint2(40.0, 40.0);
+            vp2.ViewHeight = 40.0;
+            vp2.Width = 80.0;
+            vp2.Height = 40.0;
+            blankDisplay.PlotType = DxfPlotType.Display;
+
+            string dxfPath = Path.Combine(_folder, "display-render.dxf");
+            CadDocument document = CadDocument.From(database, dxfPath);
+            document.SaveAs(dxfPath);
+            document = CadDocument.Open(dxfPath);
+
+            IReadOnlyList<CadPlotPage> published = CadOutputJobs.PublishPdf(
+                Path.Combine(_folder, "publish.pdf"),
+                document,
+                new[]
+                {
+                    new Remote.CadRemotePlotRequest { Layout = "Layout1" },
+                    new Remote.CadRemotePlotRequest { Layout = "BlankDisplay" },
+                }
+            );
+
+            string layout1Pdf = Path.Combine(_folder, "render-layout1.pdf");
+            CadPlotPage renderedLayout1 = CadRender.WritePdf(layout1Pdf, document, "Layout1");
+
+            AssertSamePage(published[0], renderedLayout1);
+            Assert.Equal(0.0, renderedLayout1.Area.MinX, 6);
+            Assert.Equal(20.0, renderedLayout1.Area.MinY, 6);
+            Assert.Equal(100.0, renderedLayout1.Area.MaxX, 6);
+            Assert.Equal(80.0, renderedLayout1.Area.MaxY, 6);
+            string words = WordsOf(File.ReadAllBytes(layout1Pdf));
+            Assert.Contains("INSIDE", words);
+            Assert.DoesNotContain("OUTSIDE", words);
+
+            string blankPdf = Path.Combine(_folder, "render-blank.pdf");
+            CadPlotPage renderedBlank = CadRender.WritePdf(blankPdf, document, "BlankDisplay");
+
+            AssertSamePage(published[1], renderedBlank);
+            Assert.Equal(0.0, renderedBlank.Area.MinX, 6);
+            Assert.Equal(20.0, renderedBlank.Area.MinY, 6);
+            Assert.Equal(80.0, renderedBlank.Area.MaxX, 6);
+            Assert.Equal(60.0, renderedBlank.Area.MaxY, 6);
+        }
+
+        [Fact]
+        public void APdf_OfModelAndExtentsLimitsWindowLayouts_IsUnchangedByDisplayLookup()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0.0, 0.0, 0.0), new GeoPoint3(100.0, 50.0, 0.0))
+            );
+            DxfLayout model = database.Layouts.Single(l => l.LayoutName == "Model");
+            model.PlotType = DxfPlotType.Display;
+
+            void AddConfiguredLayout(string name, DxfPlotType plotType, Action<DxfLayout> configure)
+            {
+                DxfLayout layout = database.Layouts.FirstOrDefault(l => l.LayoutName == name);
+
+                if (layout == null)
+                {
+                    layout = new DxfLayout { LayoutName = name };
+                    layout.AddToLayoutDictionary(database, null);
+                }
+
+                DxfViewport vp = layout.GetViewports().FirstOrDefault(v => v.Number == 1) ?? layout.Initialize();
+                vp.ViewCenter = new GeoPoint2(50.0, 50.0);
+                vp.ViewHeight = 60.0;
+                vp.Width = 100.0;
+                vp.Height = 60.0;
+                layout.PlotType = plotType;
+                layout.BlockTableRecord.AppendEntity(
+                    new DxfLine(new GeoPoint3(10.0, 10.0, 0.0), new GeoPoint3(220.0, 190.0, 0.0))
+                );
+                configure?.Invoke(layout);
+            }
+
+            AddConfiguredLayout("Layout1", DxfPlotType.Extents, null);
+            AddConfiguredLayout("LimitsLayout", DxfPlotType.Limits, null);
+            AddConfiguredLayout("WindowLayout", DxfPlotType.Window, l =>
+                l.PlotWindowArea = new DxfExtents2d(new GeoPoint2(25.0, 35.0), new GeoPoint2(125.0, 85.0))
+            );
+
+            string dxfPath = Path.Combine(_folder, "modes-render.dxf");
+            CadDocument document = CadDocument.From(database, dxfPath);
+            document.SaveAs(dxfPath);
+            document = CadDocument.Open(dxfPath);
+
+            CadPlotPage modelPage = CadRender.WritePdf(Path.Combine(_folder, "m.pdf"), document, "Model");
+            Assert.Equal(0.0, modelPage.Area.MinX, 6);
+            Assert.Equal(0.0, modelPage.Area.MinY, 6);
+            Assert.Equal(100.0, modelPage.Area.MaxX, 6);
+            Assert.Equal(50.0, modelPage.Area.MaxY, 6);
+
+            CadPlotPage extentsPage = CadRender.WritePdf(Path.Combine(_folder, "e.pdf"), document, "Layout1");
+            Assert.Equal(10.0, extentsPage.Area.MinX, 6);
+            Assert.Equal(10.0, extentsPage.Area.MinY, 6);
+            Assert.Equal(220.0, extentsPage.Area.MaxX, 6);
+            Assert.Equal(190.0, extentsPage.Area.MaxY, 6);
+
+            DxfExtents2d expectedLimits = document.Spaces.Single(s => s.Name == "LimitsLayout").Layout.Limits;
+            CadPlotPage limitsPage = CadRender.WritePdf(Path.Combine(_folder, "l.pdf"), document, "LimitsLayout");
+            Assert.Equal(Math.Min(expectedLimits.MinPoint.X, expectedLimits.MaxPoint.X), limitsPage.Area.MinX, 6);
+            Assert.Equal(Math.Min(expectedLimits.MinPoint.Y, expectedLimits.MaxPoint.Y), limitsPage.Area.MinY, 6);
+            Assert.Equal(Math.Max(expectedLimits.MinPoint.X, expectedLimits.MaxPoint.X), limitsPage.Area.MaxX, 6);
+            Assert.Equal(Math.Max(expectedLimits.MinPoint.Y, expectedLimits.MaxPoint.Y), limitsPage.Area.MaxY, 6);
+            Assert.NotEqual(100.0, limitsPage.Area.Width);
+
+            CadPlotPage windowPage = CadRender.WritePdf(Path.Combine(_folder, "w.pdf"), document, "WindowLayout");
+            Assert.Equal(25.0, windowPage.Area.MinX, 6);
+            Assert.Equal(35.0, windowPage.Area.MinY, 6);
+            Assert.Equal(125.0, windowPage.Area.MaxX, 6);
+            Assert.Equal(85.0, windowPage.Area.MaxY, 6);
+        }
+
+        private static void AssertSamePage(CadPlotPage expected, CadPlotPage actual)
+        {
+            Assert.Equal(expected.SheetWidth, actual.SheetWidth, 6);
+            Assert.Equal(expected.SheetHeight, actual.SheetHeight, 6);
+            Assert.Equal(expected.Area.MinX, actual.Area.MinX, 6);
+            Assert.Equal(expected.Area.MinY, actual.Area.MinY, 6);
+            Assert.Equal(expected.Area.MaxX, actual.Area.MaxX, 6);
+            Assert.Equal(expected.Area.MaxY, actual.Area.MaxY, 6);
+            Assert.Equal(expected.Scale, actual.Scale, 6);
+            Assert.Equal(expected.OffsetX, actual.OffsetX, 6);
+            Assert.Equal(expected.OffsetY, actual.OffsetY, 6);
         }
 
         /// <summary>

@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
-using GeometryHelper;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -179,7 +180,9 @@ namespace OpenCAD2D
         /// <summary>
         /// -EXPORT, as AutoCAD 2021's console asks it: "Enter file format [Dwf/dwfX/Pdf] &lt;dwfX&gt;", its default the
         /// format last answered (as AutoCAD keeps EXPORTEPLOTFORMAT, whose first value is dwfX); "Enter plot area
-        /// [Display/Extents/Window] &lt;Display&gt;:" on the Model tab, "[Current layout/All layouts]" on a layout;
+        /// [Display/Extents/Window] &lt;Display&gt;:" on the Model tab (kept in the drawing's AcDbVariableDictionary as
+        /// EXPORTMODELSPACE), "[Current layout/All layouts] &lt;Current Layout&gt;:" on a layout (kept in the drawing as
+        /// EXPORTPAPERSPACE);
         /// for Model and Current layout, "Detailed plot configuration? [Yes/No] &lt;No&gt;:", Yes asking the paper size, its
         /// units, the orientation, the scale, the plot styles and the lineweights in -PLOT's words (All layouts skips
         /// Detailed and goes straight to the file); then the file, by the window's Save As PDF dialog or
@@ -244,15 +247,32 @@ namespace OpenCAD2D
 
             if (space.IsModel)
             {
+                // EXPORTMODELSPACE: 0 Display, 1 Extents, 2 Window, kept in the drawing's AcDbVariableDictionary (0 until set).
+                int keptArea = ReadExportAreaVariable(c.Document.Database, "EXPORTMODELSPACE", 2);
+                string defaultArea =
+                    keptArea == 1 ? "Extents"
+                    : keptArea == 2 ? "Window"
+                    : "Display";
                 yield return CadPrompt.ForKeyword(
                     "Enter plot area",
                     new[] { "Display", "Extents", "Window" },
-                    "Display"
+                    defaultArea
                 );
                 settings.Area =
-                    c.Input.Is("Extents") ? CadPlotArea.Extents
+                    c.Input.IsNone
+                        ? (
+                            keptArea == 1 ? CadPlotArea.Extents
+                            : keptArea == 2 ? CadPlotArea.Window
+                            : CadPlotArea.Display
+                        )
+                    : c.Input.Is("Extents") ? CadPlotArea.Extents
                     : c.Input.Is("Window") ? CadPlotArea.Window
                     : CadPlotArea.Display;
+                int nextArea =
+                    settings.Area == CadPlotArea.Extents ? 1
+                    : settings.Area == CadPlotArea.Window ? 2
+                    : 0;
+                WriteExportAreaVariable(c, "EXPORTMODELSPACE", keptArea, nextArea);
 
                 if (settings.Area == CadPlotArea.Window)
                 {
@@ -280,7 +300,7 @@ namespace OpenCAD2D
                         Math.Max(first.Y, second.Y)
                     );
 
-                    if (IsValidExportWindow(picked, c.Session.Tolerance))
+                    if (CadPlotSettings.IsValidWindow(picked))
                     {
                         settings.Window = picked;
                         RememberExportWindow(c.Session, picked);
@@ -295,10 +315,10 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        // AutoCAD 2021: two coinciding Window corners with no earlier valid window end -EXPORT straight
-                        // after the second corner with no message; non-coinciding zero-width/zero-height continue and
-                        // print "Invalid Window Area".
-                        if ((second - first).Length <= c.Session.Tolerance.EqualPoint)
+                        // AutoCAD 2021: (0,0)-(0,0) with no earlier valid window ends -EXPORT straight after the second
+                        // corner with no message; any other invalid window (including (20,20)-(20,20) and sub-1e-6
+                        // windows) continues and prints "Invalid Window Area".
+                        if (first.X == 0.0 && first.Y == 0.0 && second.X == 0.0 && second.Y == 0.0)
                         {
                             yield break;
                         }
@@ -309,13 +329,17 @@ namespace OpenCAD2D
             }
             else
             {
+                // EXPORTPAPERSPACE: 0 Current Layout, 1 All layouts, kept in the drawing's AcDbVariableDictionary (0 until set).
+                int keptPaper = ReadExportAreaVariable(c.Document.Database, "EXPORTPAPERSPACE", 1);
+                bool keptAll = keptPaper == 1;
                 yield return CadPrompt.ForKeyword(
                     "Enter plot area",
                     new[] { "Current layout", "All layouts" },
-                    "Current Layout"
+                    keptAll ? "All layouts" : "Current Layout"
                 );
 
-                all = c.Input.Is("All layouts");
+                all = c.Input.IsNone ? keptAll : c.Input.Is("All layouts");
+                WriteExportAreaVariable(c, "EXPORTPAPERSPACE", keptPaper, all ? 1 : 0);
             }
 
             bool detailed = false;
@@ -430,7 +454,7 @@ namespace OpenCAD2D
                 {
                     settings.Area = CadPlotArea.Layout;
                 }
-                else if (HasInvalidExportWindow(settings, c.Session.Tolerance))
+                else if (HasInvalidExportWindow(settings))
                 {
                     c.Write(InvalidWindowArea);
                     return null;
@@ -469,17 +493,9 @@ namespace OpenCAD2D
             return file;
         }
 
-        /// <summary>Whether <paramref name="window"/> is non-empty and finite with width and height above <paramref name="tolerance"/>.</summary>
-        private static bool IsValidExportWindow(DisplayBox window, Tolerance tolerance) =>
-            !window.IsEmpty
-            && window.Width > tolerance.EqualPoint
-            && window.Height > tolerance.EqualPoint
-            && !double.IsInfinity(window.Width)
-            && !double.IsInfinity(window.Height);
-
-        /// <summary>Whether the settings ask for a Window whose box is empty or whose width or height is not above <paramref name="tolerance"/>.</summary>
-        private static bool HasInvalidExportWindow(CadPlotSettings settings, Tolerance tolerance) =>
-            settings.Area == CadPlotArea.Window && !IsValidExportWindow(settings.Window, tolerance);
+        /// <summary>Whether the settings ask for a Window that fails <see cref="CadPlotSettings.HasValidWindow"/>.</summary>
+        private static bool HasInvalidExportWindow(CadPlotSettings settings) =>
+            settings.Area == CadPlotArea.Window && !settings.HasValidWindow;
 
         /// <summary>The earlier valid Model export window remembered in <paramref name="session"/>, else <paramref name="settings"/>'s saved window where valid, else empty.</summary>
         private static DisplayBox RememberedExportWindow(CadCommandSession session, CadPlotSettings settings)
@@ -493,13 +509,13 @@ namespace OpenCAD2D
             {
                 var kept = new DisplayBox(minX, minY, maxX, maxY);
 
-                if (IsValidExportWindow(kept, session.Tolerance))
+                if (CadPlotSettings.IsValidWindow(kept))
                 {
                     return kept;
                 }
             }
 
-            return IsValidExportWindow(settings.Window, session.Tolerance) ? settings.Window : DisplayBox.Empty;
+            return settings.HasValidWindow ? settings.Window : DisplayBox.Empty;
         }
 
         private static void RememberExportWindow(CadCommandSession session, DisplayBox window)
@@ -511,12 +527,47 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Reads an integer export plot-area variable (EXPORTMODELSPACE or EXPORTPAPERSPACE) from the drawing's
+        /// AcDbVariableDictionary via <see cref="DxfDatabase.Variable"/>; 0 where absent or out of range.
+        /// </summary>
+        private static int ReadExportAreaVariable(DxfDatabase database, string name, int maxValue) =>
+            int.TryParse(database.Variable(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+            && value >= 0
+            && value <= maxValue
+                ? value
+                : 0;
+
+        /// <summary>
+        /// Writes an integer export plot-area variable into the drawing's AcDbVariableDictionary via
+        /// <see cref="DxfDatabase.SetVariable"/> inside the command's undo step when its value changes, matching
+        /// AutoCAD 2021 (DBMOD bit 4 and U reverting under -EXPORT). Skips quietly when the drawing cannot hold a
+        /// DICTIONARYVAR (no named object dictionary or no CLASSES section to list DICTIONARYVAR).
+        /// </summary>
+        private static void WriteExportAreaVariable(CadCommandContext c, string name, int oldValue, int newValue)
+        {
+            if (
+                newValue == oldValue
+                || c.Database.NamedObjectsDictionary == null
+                || (!c.Database.File.HasClass("DICTIONARYVAR") && !c.Database.File.ListsClasses())
+            )
+            {
+                return;
+            }
+
+            string oldText = oldValue.ToString(CultureInfo.InvariantCulture);
+            string newText = newValue.ToString(CultureInfo.InvariantCulture);
+            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, name, oldText, newText) }, s =>
+                s.Database.SetVariable(name, newText)
+            );
+        }
+
+        /// <summary>
         /// The PDF of a plot handed to the window's writer, and what became of it said on the command line. Gives the file
         /// written, null where none was.
         /// </summary>
         private static string ExportedPdf(CadCommandContext c, CadSpace space, CadPlotSettings settings, string file)
         {
-            if (HasInvalidExportWindow(settings, c.Session.Tolerance))
+            if (HasInvalidExportWindow(settings))
             {
                 c.Write(InvalidWindowArea);
                 return null;

@@ -148,7 +148,7 @@ while a command runs in the drawing (as a commit is), a snapshot of another draw
 `drawing.GetProperties(handles)` asks the app what its Properties palette shows for some entities, as it would with them selected:
 a `CadRemoteProperties` with a `Label` (`Line (1)`, `All (2)` for several kinds, `No selection`) and `Groups` (`CadRemotePropertyGroup`:
 `Title`, `Rows` of `CadRemotePropertyRow`: `Label`, `Value` as the palette writes it, `IsReadOnly`). For a line from (0, 0) to
-(300, 400) the group Geometry has `Length` `500.0000`; for two lines that differ the value is `*Varies*`. The selection is not changed.
+(300, 400) the group Geometry has `Length` `500.0000`; for two lines that differ the value is `*VARIES*`. The selection is not changed.
 
 `drawing.GetHandlesIn(layout, how, points, tolerance)` gives the handles of the entities of model space (null) or a layout that lie in
 an area, in the order the space draws them. `how` is `window` or `crossing` (two corners), `fence` (two points or more), `wpolygon` or

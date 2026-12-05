@@ -257,8 +257,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - MERGED fix3/int10 into main 2026-12-05: misc20, misc22, misc23, misc24, ghvp (round 4, GH 4a9268ad, Lib), revrb,
     revui2. Full check F3INT10 green: unit 18308, wpf 4407, plugins 149, remote 400, pystubs 77, mcp 692, python 1789 x2.
     The ghvp PARKED note below is done.
-  - Integration fix3/int11 (from int10): misc21, revtp, misc26, revui1, misc27, big1 (BREAKING `*VARIES*`: the next
-    release is 3.0.0); misc28 MERGE ready. Design part 2 (uic2 spec, artifact 1796443015-d249) coded as uic2a, uic2b1,
+  - MERGED fix3/int11 into main 2026-12-05: misc21, revtp, misc26, revui1, misc27, big1 (BREAKING `*VARIES*`: the
+    next release is 3.0.0), misc28. Full check F3INT11 green: unit 18486, wpf 4421, plugins 149, remote 400, pystubs
+    77, mcp 692, python 1814 x2.
+  - Integration fix3/int12 (from int11): uicd, uic2e3, uic2f (with uic2b1). Running or in review: big2 (round 3),
+    misc25 (round 3), uic2a, uic2bc, uic2d, uic2e1, misc29. Design part 2 (uic2 spec, artifact 1796443015-d249) coded as uic2a, uic2b1,
     uic2bc, uic2e3, uic2f; uicd (UI-04/05/07) under review; D and E1 wait for uicd.
   - PARKED (big2 review): UCSVP and UCSFOLLOW are kept per viewport in the drawing by AutoCAD; ours are app-wide "Not saved".
   - PARKED (big2 review): measure whether AutoCAD 2021's ribbon Dimension Style box asks before discarding overrides.

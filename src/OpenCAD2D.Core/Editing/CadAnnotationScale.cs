@@ -135,6 +135,53 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether the drawing holds any annotation scales in its scale list.</summary>
+        internal static bool HasScales(DxfDatabase database)
+        {
+            if (database == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                return DxfObjectContextCollection.Scales(database).Count > 0;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// The name of the scale in the drawing's list whose paper-to-drawing ratio matches <paramref name="customScale"/>
+        /// within a billionth, or null where none matches.
+        /// </summary>
+        internal static string MatchScaleName(DxfDatabase database, double customScale)
+        {
+            if (database == null || !(customScale > 0.0))
+            {
+                return null;
+            }
+
+            try
+            {
+                foreach (DxfAnnotationScale scale in DxfObjectContextCollection.Scales(database))
+                {
+                    if (Math.Abs(scale.Scale - customScale) <= 1E-9 * customScale)
+                    {
+                        return scale.Name;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // A drawing whose scale list cannot be read has no matching scale.
+            }
+
+            return null;
+        }
+
         private static bool LayerTaken(DxfDatabase database, string layer, int autoScale)
         {
             if (string.IsNullOrEmpty(layer) || !database.LayerTable.Has(layer))

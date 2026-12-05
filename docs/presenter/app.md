@@ -481,7 +481,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | Ctrl+S, Ctrl+Shift+S | saves, saves as (on an untitled drawing, Ctrl+S ends any command running before opening Save Drawing As, as Ctrl+Shift+S does; both are refused in the Block Editor) |
 | Ctrl+N | runs the new document an extension offers (`MainViewModel.NewDocumentOffer`); where none does, as in OpenCAD2D, makes a new drawing as QNEW does, from the default template of Global settings (AutoCAD's own Ctrl+N is NEW with Select Template, which is Ctrl+Shift+N here) |
 | Ctrl+Shift+N | starts a new drawing from a template: Select Template opened in the `DrawingTemplates` folder (see [Drawing templates](#drawing-templates)), with or without a drawing open |
-| Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone (a LINE that has drawn a segment since an undo has made a step that forgets the steps undone, so Redo is grey then too), and the Redo button of the quick access bar is grey until a step has been undone |
+| Ctrl+Z, Ctrl+Y | undo, redo; Redo with no step to redo leaves a command running alone (a LINE that has drawn a segment since an undo has made a step that forgets the steps undone, so Redo is grey then too); on the quick access bar, the Undo button is grey while no drawing is open or there is nothing to undo (including under UNDO Control None), stays on during a command such as LINE once an edit has been drawn (clicking it ends the command and takes the edit back), and the Redo button is grey until a step has been undone |
 | Delete | erases the selection |
 | F1 | the guide (HELP): opens the page of the command running, or the index of the guide, in the browser; the command goes on (see [HELP and F1](editing.md#help-and-f1)) |
 | F2 | the text window (TEXTSCR): the command history as read-only text in a resizable window, with Copy; F2 or Esc inside it closes it |
@@ -489,7 +489,7 @@ tab that shows only while a plugin has added a panel to it (see [Command plugins
 | F5, Ctrl+E | the next isometric plane, Left, Top, Right (SNAPISOPAIR), written "<Isoplane Top>"; a command running goes on |
 | Ctrl+0 | the clean screen (CLEANSCREENON, CLEANSCREENOFF): the ribbon, Properties and the Drawings list hidden, the command line kept; pressed again, shown as they were |
 
-The function keys, Delete and the Ctrl keys of [the defaults](editing.md#aliases-and-keys) are rows of the Shortcuts category and can be changed. F5 and Ctrl+E turn the isoplane while no shortcut is given them.
+The function keys, Delete and the Ctrl keys of [the defaults](editing.md#aliases-and-keys) are rows of the Shortcuts category and can be changed: outside text boxes and the MTEXT editor (and outside the command box for Delete), any shortcut assigned in Global settings › Shortcuts runs first, overriding the built-in F3, F7–F11, Delete, Ctrl+Z, Ctrl+Y, Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N and Ctrl+Shift+N keys as AutoCAD's CUI allows; only when no shortcut is set for a key, or its shortcut cannot run (for example on the start screen), does its built-in action run (and F3 bound to OSNAP or unbound still obeys `F3TogglesSnaps`). F5 and Ctrl+E turn the isoplane while no shortcut is given them. U, REDO, QSAVE and ERASE get the window's own handling only on Ctrl+Z, Ctrl+Y, Ctrl+S and Delete; given to any other key they run as typed on the command line (QSAVE then asks there, and REDO ends a running command even with nothing to redo).
 
 | Mouse | Does |
 |---|---|
@@ -698,7 +698,7 @@ shows its list at the right; a click on the item runs the first entry of its lis
 | Drawing Utilities | Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER), Open the Drawing Recovery Manager (DRAWINGRECOVERY); AutoCAD 2021's Recover with Xrefs has no command here and is left out; its Drawing Standards stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here |
 | Close | Current Drawing (CLOSE), All Drawings |
 
-As AutoCAD's `^C^C` macros, every entry ends the command running first, a LINE waiting at its next point included; so do New › Drawing, Open › Drawing (and the quick access bar's Open) and Save As › Drawing Template, which only show a dialog, and the keys Ctrl+O, Ctrl+Shift+N (New from template, the start screen's button too) and Ctrl+Shift+S.
+As AutoCAD's `^C^C` macros, every entry ends the command running first, a LINE waiting at its next point included; so do New › Drawing, Open › Drawing (and the quick access bar's Open) and Save As › Drawing Template, which only show a dialog, and the keys Ctrl+O, Ctrl+Shift+N (New from template, the start screen's button too) and Ctrl+Shift+S. The six icon-only buttons of the Quick Access Toolbar beside the application menu button expose AutoCAD 2021's UI Automation names (`New`, `Open`, `Save`, `Save As`, `Undo` and `Redo`) via `AutomationProperties.Name`, and every button of the application menu carries visible text or `AutomationProperties.Name`.
 
 With no item under the pointer, the right of the menu shows **Recent Documents**: the pinned files first in the order they
 were pinned, a rule, then the others by the date they were opened, newest first, 9 in all unless more are pinned. A file

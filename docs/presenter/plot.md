@@ -74,9 +74,9 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281) |
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 9) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
-| Window | the window given; an empty one (0, 0) to (0, 0) gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
+| Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
-| Display | what the view shows, the extents where no view is given; PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH and -PUBLISH all share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents |
+| Display | what the view shows, the extents where no view is given; PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH and -PUBLISH share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents; `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`) and `CadOutputJobs.PublishPdf` reuse the same lookup with no session, so they always use paper-space viewport 1's saved view (or extents) and never the live view, even through `CadLiveOutput` on a drawing open in the app; `CadRender.WritePdf` uses the same lookup with no session too (viewport 1's saved view for a Display layout, extents where none is kept) |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
 
 [`CadPlotScale.ListFor`](xref:OpenCAD2D.CadPlotScale) gives the Scale list: 1:1, 1:2, 1:5, 1:10, 1:20,
@@ -471,9 +471,7 @@ opening (the canvas's measure of TrueType letters, the fonts and the default lin
 before; every other member calls it.
 
 An SVG is the PNG in vectors at the picture's size, so it keeps the screen's level of detail: an item under half a pixel is one
-dot, a text under 5 pixels high is a solid bar of its colour, a hatch whose lines or dots are closer than 2 pixels is a tint matching what its strokes cover (DOTS at 1.9 pixels apart fills at about 83 per cent). A PDF is the plot of
-EXPORTPDF, the page setup of the layout (a drawing with no page setup plots at what its file says, a bare DXF made in code at
-1 unit to the inch), at full detail. One picture is drawn at a time in a process.
+dot, a text under 5 pixels high is a solid bar of its colour, a hatch whose lines or dots are closer than 2 pixels is a tint matching what its strokes cover (DOTS at 1.9 pixels apart fills at about 83 per cent). A PDF is the plot of EXPORTPDF and PUBLISH, following the layout's page setup (a Display layout uses its paper-space viewport 1 saved view when present, falling back to extents, and a space with no sheet recorded is fitted to ISO A3), at full detail. One picture is drawn at a time in a process.
 
 Measured on .NET Framework 4.8, a picture of 1 600 by 960 pixels of the ten test drawings: PNG 25 ms, SVG 0.5 to 1.4 ms, PDF
 0.6 to 1.5 ms (26 ms for the page with TrueType text, whose font is subset), each the median of five; the first PNG of a process takes 0.36 s while the native
@@ -501,21 +499,26 @@ Enter plot area [Display/Extents/Window] <Display>: E
 Detailed plot configuration? [Yes/No] <No>:
 ```
 
-On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. For Current layout,
+On a layout the area is asked as `Enter plot area [Current layout/All layouts] <Current Layout>:`. Both plot-area
+defaults are kept in the drawing's `AcDbVariableDictionary` as `DICTIONARYVAR` entries independently of the layout's
+saved `PlotType` and `PlotWindowArea` (as AutoCAD keeps `EXPORTMODELSPACE` for Model and `EXPORTPAPERSPACE` for
+layouts, surviving save and reopen in DXF and DWG, recorded in the `-EXPORT` undo step and marking the drawing modified
+when changed; pressing Enter on `<Window>` re-asks both corners). For Current layout,
 answering No to detailed configuration keeps the layout's saved page setup plot area (so a layout saved with a valid Window
-exports that window rather than the whole layout, and one saved with an empty or zero-width/zero-height Window prints
+exports that window rather than the whole layout, and one saved with an empty or sub-`1e-6` Window prints
 `Invalid Window Area` and writes nothing, matching AutoCAD 2021); answering Yes overrides the area to Layout. All layouts
 skips `Detailed plot configuration?` and goes straight to the file, as AutoCAD 2021 does. Window on Model asks
-`Specify first corner:` and `Specify opposite corner:`. With no earlier valid window, two coinciding corners end
-`-EXPORT` straight after the second corner with no message and no file, whereas a non-coinciding zero-width or
-zero-height window (such as `20,20` to `20,60`) asks detailed configuration and the file name, then prints `Invalid
+`Specify first corner:` and `Specify opposite corner:`. With no earlier valid window, `(0,0)` to `(0,0)` ends
+`-EXPORT` straight after the second corner with no message and no file, whereas any other invalid window (zero-width
+such as `20,20` to `20,60`, zero-height, non-origin coinciding corners such as `20,20` to `20,20`, or any window narrower
+or lower than AutoCAD 2021's `1e-6` limit) asks detailed configuration and the file name, then prints `Invalid
 Window Area` and writes no file, matching AutoCAD 2021. Once a valid window exists (from an earlier `-EXPORT` `Window`
 in the session — kept in session memory without altering Model's saved `PlotWindowArea` — or from Model's saved
-`PlotWindowArea`), any invalid window (zero-width, zero-height, or coinciding corners) prints `Invalid window
+`PlotWindowArea`), any invalid window (width or height below `1e-6`) prints `Invalid window
 specification.` right after the second corner, continues through detailed configuration and the file name, and plots the
-earlier valid window, matching AutoCAD 2021. A window narrower or lower than the session's tolerance (0.001 by default)
-counts as invalid here in the same way (with no earlier valid window it writes no file; with one, it plots that window),
-on layouts too, where AutoCAD 2021 still plots a window 0.0005 wide (and refuses one 1e-7 wide). An empty `Extents` or
+earlier valid window, matching AutoCAD 2021. A window whose width and height are at least `1e-6` (such as `0.0005` or
+`1e-6` on Model or a layout) is valid and plots, matching AutoCAD 2021's measured limit (`0.999999e-6` is refused, `1e-6`
+plots). An empty `Extents` or
 `Display` area on Model is refused with `Nothing to export: the plot area is empty.` and writes no file (where AutoCAD
 2021 writes a blank page, for example `358.50 wide by 297.00 high` with `**Plotting area truncated to maximum**` for
 empty `Extents` on ISO A3). Yes at the detailed configuration asks the paper size, its units, the orientation, the
