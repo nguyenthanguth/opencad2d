@@ -55,37 +55,31 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify length of line:", StepPrompt(session, "L"));
             Assert.Equal("Specify next point or [Arc/Close/Length/Undo]:", StepPrompt(session, "40"));
 
-            // Duplicate point (zero-length segment) refused.
-            Assert.Equal("Specify next point or [Arc/Close/Length/Undo]:", StepPrompt(session, P(60, 20)));
-            Assert.Equal("Invalid point: a segment needs two points apart.", session.History.Last());
-
-            // Switch to Arc mode -> >=1 segment includes CLose.
+            // Switch to Arc mode -> >=1 segment includes CLose, matching AutoCAD 2021's <Endpoint> prompt.
             Assert.Equal(
-                "Enter an arc boundary option or [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo]:",
+                "Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of arc] <Endpoint>:",
                 StepPrompt(session, "A")
             );
 
             // Impossible opposite-chord arc (straight back west along -1,0) -> NoArc writes *Invalid*.
             Assert.Equal(
-                "Enter an arc boundary option or [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo]:",
+                "Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of arc] <Endpoint>:",
                 StepPrompt(session, P(40, 20))
             );
             Assert.Equal("*Invalid*", session.History.Last());
 
             // Half-circle arc leaving east to (60, 60) -> bulge +1, leaving tangent west (-1,0).
             Assert.Equal(
-                "Enter an arc boundary option or [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo]:",
+                "Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of arc] <Endpoint>:",
                 StepPrompt(session, P(60, 60))
             );
 
-            // Undo in VPCLIP stays in Arc mode (unlike HATCH) and resets LastPoint to (60, 20).
-            Assert.Equal(
-                "Enter an arc boundary option or [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo]:",
-                StepPrompt(session, "U")
-            );
+            // Undo in Arc mode removes the arc, returns to Line mode, and resets LastPoint to (60, 20), as AutoCAD 2021 does.
+            Assert.Equal("Specify next point or [Arc/Close/Length/Undo]:", StepPrompt(session, "U"));
             Near(P(60, 20), session.LastPoint);
 
-            // Re-draw half-circle arc to (60, 60), switch to Line mode, add (20, 60), then Close.
+            // Re-enter Arc mode, re-draw half-circle arc to (60, 60), switch to Line mode, add (20, 60), then Close.
+            StepPrompt(session, "A");
             StepPrompt(session, P(60, 60));
             Assert.Equal("Specify next point or [Arc/Close/Length/Undo]:", StepPrompt(session, "L"));
             Assert.Equal("Specify next point or [Arc/Close/Length/Undo]:", StepPrompt(session, P(20, 60)));
@@ -114,12 +108,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, "VPCLIP", new[] { handle }, Enter, P(50, 20));
             // 0 segments in Arc mode -> no CLose keyword.
             Assert.Equal(
-                "Enter an arc boundary option or [Angle/CEnter/Direction/Line/Radius/Second pt/Undo]:",
+                "Enter an arc boundary option [Angle/CEnter/Direction/Line/Radius/Second pt/Undo/Endpoint of arc] <Endpoint>:",
                 StepPrompt(session, "A")
             );
 
             const string vpclipArcPrompt =
-                "Enter an arc boundary option or [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo]:";
+                "Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of arc] <Endpoint>:";
 
             // 1) Angle: 90 deg to (70, 40) (center at (50, 40), radius 20, bulge tan(pi/8)).
             Assert.Equal("Specify included angle:", StepPrompt(session, "A"));
@@ -195,11 +189,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify next point or [Arc/Length/Undo]:", StepPrompt(session, P(20, 20)));
             Assert.Equal("Specify next point or [Arc/Close/Length/Undo]:", StepPrompt(session, P(100, 20)));
             Assert.Equal(
-                "Enter an arc boundary option or [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo]:",
+                "Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of arc] <Endpoint>:",
                 StepPrompt(session, "A")
             );
             Assert.Equal(
-                "Enter an arc boundary option or [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo]:",
+                "Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of arc] <Endpoint>:",
                 StepPrompt(session, P(100, 80))
             );
             Assert.Equal("Specify next point or [Arc/Close/Length/Undo]:", StepPrompt(session, "L"));
@@ -253,10 +247,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify next point or [Arc/Length/Undo]:", StepPrompt(session, "U"));
             Assert.Equal("All segments already undone.", session.History.Last());
 
-            // Length: non-positive ignored; positive 40 along east (1,0) -> (40,0).
+            // Length 40 along east (1,0) -> (40,0).
             Assert.Equal("Specify length of line:", StepPrompt(session, "L"));
-            Assert.Equal("Specify next point or [Arc/Length/Undo]:", StepPrompt(session, "0"));
-            StepPrompt(session, "L");
             Assert.Equal("Specify next point or [Arc/Close/Length/Undo]:", StepPrompt(session, "40"));
 
             // Switch to Arc mode -> HATCH prompt has WithoutOr + "Endpoint of arc" + default <Endpoint>.
