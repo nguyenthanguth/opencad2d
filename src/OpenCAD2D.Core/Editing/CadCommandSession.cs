@@ -1086,13 +1086,6 @@ namespace OpenCAD2D
                     // An argument of AutoLISP's command is a number, not a distance towards a cursor it has not got (q2).
                     if (!_lispFeeding && measured != null && TryLength(typed, out double along))
                     {
-                        if (Prompt.RequiresPositive && !(along > 0.0))
-                        {
-                            return _secondFor != null
-                                ? RestartSecondPoint("Value must be positive and nonzero.", echo)
-                                : Invalid("Value must be positive and nonzero.", echo);
-                        }
-
                         GeoPoint2 reached = AlongTheBand(measured.Value, along);
                         return Answer(new CadInput(CadInputKind.Point, reached, 0.0, typed, null), echo, reached);
                     }
@@ -1134,17 +1127,13 @@ namespace OpenCAD2D
                 case CadPromptKind.Angle:
                     if (TryAngle(typed, Prompt, out double radians))
                     {
-                        return Answer(new CadInput(CadInputKind.Number, default, radians, typed, null), echo, null);
+                        return AnswerAngle(radians, default, typed, echo, null);
                     }
 
                     if (Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 toward2))
                     {
                         GeoVector2 way = toward2 - Prompt.BasePoint.Value;
-                        return Answer(
-                            new CadInput(CadInputKind.Number, toward2, PickedAngle(Prompt, way), typed, null),
-                            echo,
-                            toward2
-                        );
+                        return AnswerAngle(PickedAngle(Prompt, way), toward2, typed, echo, toward2);
                     }
 
                     if (Prompt.BasePoint == null && TryPoint(typed, out GeoPoint2 from2))
@@ -1812,20 +1801,13 @@ namespace OpenCAD2D
                     }
 
                     GeoVector2 way = point - Prompt.BasePoint.Value;
-                    return Answer(
-                        new CadInput(CadInputKind.Number, point, PickedAngle(Prompt, way), null, null)
-                        {
-                            Control = control,
-                        },
-                        echo,
-                        point
-                    );
+                    return AnswerAngle(PickedAngle(Prompt, way), point, null, echo, point, control);
             }
         }
 
         /// <summary>
-        /// Answers a distance prompt with a typed or measured distance, refusing zero or negative values with AutoCAD's
-        /// wording when <see cref="CadPrompt.RequiresPositive"/> is set.
+        /// Answers a distance prompt with a typed or measured distance, refusing values that break
+        /// <see cref="CadPrompt.NumberFlags"/> with AutoCAD 2021's wording.
         /// </summary>
         private bool AnswerDistance(
             double distance,
@@ -1836,9 +1818,11 @@ namespace OpenCAD2D
             bool control = false
         )
         {
-            if (Prompt.RequiresPositive && !(distance > 0.0))
+            string refusal = CadPrompt.NumberRefusal(Prompt.NumberFlags, distance);
+
+            if (refusal != null)
             {
-                return Invalid("Value must be positive and nonzero.", echo);
+                return Invalid(refusal, echo);
             }
 
             return Answer(
@@ -1848,21 +1832,59 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>
+        /// Answers an angle prompt with a typed or measured angle, refusing values whose normalized angle breaks
+        /// <see cref="CadPrompt.NumberFlags"/> with AutoCAD 2021's wording.
+        /// </summary>
+        private bool AnswerAngle(
+            double radians,
+            GeoPoint2 point,
+            string text,
+            string echo,
+            GeoPoint2? recentPoint,
+            bool control = false
+        )
+        {
+            if (Prompt.NumberFlags != 0)
+            {
+                string refusal = CadPrompt.NumberRefusal(Prompt.NumberFlags, MeasuredAngle(Prompt, radians));
+
+                if (refusal != null)
+                {
+                    return Invalid(refusal, echo);
+                }
+            }
+
+            return Answer(
+                new CadInput(CadInputKind.Number, point, radians, text, null) { Control = control },
+                echo,
+                recentPoint
+            );
+        }
+
         private bool Answer(CadInput input, string echo, GeoPoint2? point)
         {
-            // A positive-only second point prompt refuses a point coinciding with its first point and restarts the pair.
+            // A second-point prompt whose outer prompt restricts zero/negative numbers refuses a point whose measured
+            // distance or angle breaks those bits and restarts the pair with the first point cleared.
             if (
-                Prompt.Kind == CadPromptKind.Point
-                && Prompt.RequiresPositive
-                && Prompt.BasePoint.HasValue
+                _secondFor != null
+                && _secondFrom.HasValue
+                && _secondFor.NumberFlags != 0
                 && _modifiers.Count == 0
                 && input.IsPoint
-                && !((input.Point - Prompt.BasePoint.Value).Length > 0.0)
             )
             {
-                return _secondFor != null
-                    ? RestartSecondPoint("Value must be positive and nonzero.", echo)
-                    : Invalid("Value must be positive and nonzero.", echo);
+                GeoVector2 way = input.Point - _secondFrom.Value;
+                double measured =
+                    _secondFor.Kind == CadPromptKind.Angle
+                        ? MeasuredAngle(_secondFor, PickedAngle(_secondFor, way))
+                        : way.Length;
+                string refusal = CadPrompt.NumberRefusal(_secondFor.NumberFlags, measured);
+
+                if (refusal != null)
+                {
+                    return RestartSecondPoint(refusal, echo);
+                }
             }
 
             // "Specify second point:" of a distance or an angle given by two points hands the prompt that asked its answer.
@@ -2547,5 +2569,14 @@ namespace OpenCAD2D
         /// <returns>The angle counted, in radians.</returns>
         public double CountAngle(double direction) =>
             CadUnits.FromDirection(direction, Document.Database.Angbase, Document.Database.Angdir);
+
+        /// <summary>
+        /// Normalizes a direction in radians as an angle prompt reports it: counted from ANGBASE/ANGDIR for
+        /// <c>getangle</c>, or counter-clockwise from east in <c>[0, 2π)</c> for plain angles (<c>getorient</c>).
+        /// </summary>
+        private double MeasuredAngle(CadPrompt prompt, double direction) =>
+            prompt != null && prompt.AsksPlainAngle
+                ? CadUnits.FromDirection(direction, 0.0, false)
+                : CountAngle(direction);
     }
 }
