@@ -92,20 +92,31 @@ namespace OpenCAD2D.UnitTest
 
         #endregion
 
-        #region Row 5: inters tolerances and exact crossings
+        #region Row 5: inters tolerances, near-parallel accuracy, and exact crossings
 
         [Theory]
-        // AutoCAD 2021 (accoreconsole probes):
+        // AutoCAD 2021 (accoreconsole probes — endpoint, skew, parallel, near-parallel Q1-Q7, exact X1-X3):
         [InlineData("(inters '(0 0) '(1 0) '(1.0005 -1) '(1.0005 1))", "nil")]
         [InlineData("(inters '(0 0) '(1 0) '(1.000001 -1) '(1.000001 1))", "nil")]
-        [InlineData("(inters '(0 0) '(1 0) '(1.000000000001 -1) '(1.000000000001 1))", "nil")]
+        [InlineData("(inters '(0 0) '(1 0) '(1.000000000002 -1) '(1.000000000002 1))", "nil")]
+        [InlineData("(inters '(0 0) '(1 0) '(1.0000000000007 -1) '(1.0000000000007 1))", "(1.0 0.0)")]
         [InlineData("(inters '(0 0) '(1 0) '(1.0000000000005 -1) '(1.0000000000005 1))", "(1.0 0.0)")]
         [InlineData("(inters '(0 0) '(1000 0) '(1000.0000001 -1) '(1000.0000001 1))", "nil")]
+        [InlineData("(inters '(0 0) '(1000 0) '(1000.000000002 -1) '(1000.000000002 1))", "nil")]
+        [InlineData("(inters '(0 0) '(1000 0) '(1000.0000000007 -1) '(1000.0000000007 1))", "(1000.0 0.0)")]
+        [InlineData("(inters '(0 0) '(1e6 0) '(1000000.000002 -1) '(1000000.000002 1))", "nil")]
+        [InlineData("(inters '(0 0) '(1e6 0) '(1000000.0000007 -1) '(1000000.0000007 1))", "(1.0e+06 0.0)")]
+        [InlineData("(inters '(0 0) '(0.001 0) '(0.00100000000001 -1) '(0.00100000000001 1))", "nil")]
+        [InlineData("(inters '(0 0) '(0.001 0) '(0.0010000000000001 -1) '(0.0010000000000001 1))", "(0.001 0.0)")]
+        [InlineData("(inters '(-0.000000000002 -1) '(-0.000000000002 1) '(0 0) '(1 0))", "nil")]
+        [InlineData("(inters '(-0.0000000000007 -1) '(-0.0000000000007 1) '(0 0) '(1 0))", "(-7.0e-13 0.0)")]
         [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 0.0005) '(5 5 0.0005))", "nil")]
         [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 1e-6) '(5 5 1e-6))", "nil")]
+        [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 9e-7) '(5 5 9e-7))", "(5.0 0.0 0.0)")]
         [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 2e-7) '(5 5 2e-7))", "(5.0 0.0 0.0)")]
         [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 5e-7) '(5 5 5e-7))", "(5.0 0.0 0.0)")]
         [InlineData("(inters '(0 0 0) '(10000 0 0) '(5000 -5000 5e-7) '(5000 5000 5e-7))", "(5000.0 0.0 0.0)")]
+        [InlineData("(inters '(0 0 0) '(1e5 0 0) '(5e4 -5e4 9e-7) '(5e4 5e4 9e-7))", "(50000.0 0.0 0.0)")]
         [InlineData("(inters '(0 0 0) '(10000 0 0) '(5000 -5000 2e-6) '(5000 5000 2e-6))", "nil")]
         [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 1e-9) '(5 5 1e-9))", "(5.0 0.0 0.0)")]
         [InlineData("(inters '(0 0) '(100000 0) '(0 1) '(100000 0.5) nil)", "(200000.0 0.0)")]
@@ -113,6 +124,13 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(inters '(0 0) '(1 0) '(0 1) '(1 1.0000000001) nil)", "nil")]
         [InlineData("(inters '(0 0) '(1000 0) '(0 1) '(1000 1.000001) nil)", "nil")]
         [InlineData("(inters '(0 0) '(0.001 0) '(0 1) '(0.001 1.000000000001) nil)", "nil")]
+        [InlineData("(inters '(0 0) '(1 0) '(0 1) '(1 1.00000001) nil)", "nil")]
+        [InlineData("(inters '(0 0) '(1 0) '(0 1) '(1 1.00000002) nil)", "(-5.0e+07 0.0)")]
+        [InlineData("(inters '(0 0) '(1000 0) '(0 1) '(1000 1.00002) nil)", "(-5.0e+07 0.0)")]
+        [InlineData("(inters '(0 0) '(1000 0) '(0 1) '(1000 1.00001) nil)", "(-1.0e+08 0.0)")]
+        [InlineData("(inters '(0 0) '(0.001 0) '(0 1) '(0.001 1.00000000002) nil)", "(-5.0e+07 0.0)")]
+        [InlineData("(inters '(0 0) '(0.001 0) '(0 1) '(0.001 1.00000000001) nil)", "(-1.0e+08 0.0)")]
+        [InlineData("(inters '(0 0) '(1 0) '(0 1) '(1 1.000000005) nil)", "nil")]
         [InlineData("(inters '(0 0) '(1e-12 0) '(0.5e-12 -1) '(0.5e-12 1))", "(5.0e-13 0.0)")]
         [InlineData("(equal (inters '(0 0) '(10 10) '(0 10) '(10 0)) '(5.0 5.0) 0.0)", "T")]
         [InlineData("(equal (inters '(0 0) '(9 3) '(6 0) '(6 10)) '(6.0 2.0) 0.0)", "T")]
@@ -120,6 +138,88 @@ namespace OpenCAD2D.UnitTest
         public void Row05_Inters_MatchesAutoCadTolerancesAndExactCrossings(string expression, string expected)
         {
             Assert.Equal(expected, Out(expression));
+        }
+
+        [Theory]
+        // AutoCAD 2021 (accoreconsole I1-I12): 12 random 2D intersections matching AutoCAD's 16 printed digits
+        [InlineData(
+            "(inters (list -2 -1) (list -3 -234.412) (list -286.653 5.3) (list 6.4 -216.542))",
+            -2.893300018897215,
+            -209.5069440108370
+        )]
+        [InlineData(
+            "(inters (list -10.0 4.7) (list 0 1) (list 6 -182.825) (list 10 -7.0) nil)",
+            10.09700798059840,
+            -2.735892952821409
+        )]
+        [InlineData(
+            "(inters (list 5 10) (list -10 -0.1) (list 6.5 5) (list -461.901 -527.368) nil)",
+            19.47408076622455,
+            19.74588104925786
+        )]
+        [InlineData(
+            "(inters (list -1.5 0) (list 360.411 -1.6) (list -1.5 8) (list 9.7 10) nil)",
+            -45.21766139708955,
+            0.1932747505197225
+        )]
+        [InlineData(
+            "(inters (list 10 -8) (list -2.3 819.504) (list 5 -7) (list 8.6 -3) nil)",
+            9.904141529741092,
+            -1.550953855843229
+        )]
+        [InlineData(
+            "(inters (list 564.022 777.404) (list 0 10) (list 7.5 41.654) (list 2.5 7.5) nil)",
+            3.578840354085456,
+            14.86934269068693
+        )]
+        [InlineData(
+            "(inters (list 2.0 5) (list -10 -7) (list -5 -9) (list 5 7.3) nil)",
+            6.111111111111108,
+            9.111111111111108
+        )]
+        [InlineData(
+            "(inters (list 469.296 5) (list -4 0.9) (list 7 4.3) (list 509.362 5))",
+            461.6158733405963,
+            4.933469711758488
+        )]
+        [InlineData(
+            "(inters (list 2.5 -358.326) (list -5.8 -522.216) (list 5 497.725) (list -7.5 5) nil)",
+            -36.00638721112399,
+            -1118.664771088085
+        )]
+        [InlineData(
+            "(inters (list 5 0.5) (list 8.3 922.692) (list 4 3) (list 2 -9) nil)",
+            5.031084052163582,
+            9.186504312981499
+        )]
+        [InlineData(
+            "(inters (list 332.872 6) (list 7.5 -56.217) (list 2.5 -6.8) (list 7.9 0.9) nil)",
+            -38.29757756599705,
+            -64.97432356632912
+        )]
+        [InlineData(
+            "(inters (list 7.5 265.153) (list -377.116 -542.468) (list 5 694.131) (list 2 5))",
+            3.092234383069192,
+            255.8975242129520
+        )]
+        public void Row05_Inters_Random2DCases_MatchAutoCadDigits(string expression, double expectedX, double expectedY)
+        {
+            var lisp = new LispInterpreter();
+            LispResult result = lisp.Run(expression);
+            Assert.False(result.Failed, result.Error);
+            var list = Assert.IsType<LispCons>(result.Value);
+            double actualX = Assert.IsType<double>(list.Car);
+            var tail = Assert.IsType<LispCons>(list.Cdr);
+            double actualY = Assert.IsType<double>(tail.Car);
+
+            Assert.True(
+                Math.Abs(actualX - expectedX) <= 5e-15 * Math.Abs(expectedX),
+                $"X mismatch: actual={actualX:G17}, expected={expectedX:G17}"
+            );
+            Assert.True(
+                Math.Abs(actualY - expectedY) <= 5e-15 * Math.Abs(expectedY),
+                $"Y mismatch: actual={actualY:G17}, expected={expectedY:G17}"
+            );
         }
 
         #endregion
@@ -294,14 +394,15 @@ namespace OpenCAD2D.UnitTest
 
         #endregion
 
-        #region Row 41: load decodes UTF-16 BOM and stops at bad UTF-8 BOM byte like AutoCAD 2021
+        #region Row 41: load decodes UTF-16 BOM and models AutoCAD 2021 bad UTF-8 BOM bytes
 
         [Fact]
-        public void Row41_Load_DecodesUtf16BomAndStopsAtInvalidUtf8BomByte()
+        public void Row41_Load_DecodesUtf16BomAndMatchesAutoCadOnInvalidUtf8BomByte()
         {
-            // AutoCAD 2021 (accoreconsole): UTF-16 LE BOM => ("hi" 3), UTF-16 BE BOM => ("ok" 7);
-            // UTF-8 BOM with an invalid byte stops reading at that byte (returning nil when on line 1, even with fallback,
-            // and returning the last form evaluated before the bad byte otherwise).
+            // AutoCAD 2021 (accoreconsole): UTF-16 LE/BE BOM decode cleanly; in a UTF-8 BOM file, an invalid
+            // byte inside a string becomes U+FFFD and reading continues (f1), while an invalid lead byte at the
+            // end of a ';' comment consumes its UTF-8 sequence stride across the line break so the next line joins
+            // the comment (f2, f3, u8bad, u8mid).
             string u16le = Path.Combine(_folder, "u16le.lsp");
             var leBytes = new List<byte> { 0xFF, 0xFE };
             leBytes.AddRange(Encoding.Unicode.GetBytes("(list \"hi\" (+ 1 2))"));
@@ -328,6 +429,27 @@ namespace OpenCAD2D.UnitTest
             midBytes.AddRange(Encoding.ASCII.GetBytes("(setq after_bad 22) 99\n"));
             File.WriteAllBytes(u8mid, midBytes.ToArray());
 
+            string f1 = Path.Combine(_folder, "f1.lsp");
+            var f1Bytes = new List<byte> { 0xEF, 0xBB, 0xBF };
+            f1Bytes.AddRange(Encoding.ASCII.GetBytes("(setq a1 1) (setq s \"caf"));
+            f1Bytes.Add(0xE9);
+            f1Bytes.AddRange(Encoding.ASCII.GetBytes("xyz\") (setq a2 2)\r\n(setq a3 3)\r\n"));
+            File.WriteAllBytes(f1, f1Bytes.ToArray());
+
+            string f2 = Path.Combine(_folder, "f2.lsp");
+            var f2Bytes = new List<byte> { 0xEF, 0xBB, 0xBF };
+            f2Bytes.AddRange(Encoding.ASCII.GetBytes("(setq b1 1)\r\n;"));
+            f2Bytes.Add(0xE9);
+            f2Bytes.AddRange(Encoding.ASCII.GetBytes("\r\n\r\n(setq b2 2)\r\n"));
+            File.WriteAllBytes(f2, f2Bytes.ToArray());
+
+            string f3 = Path.Combine(_folder, "f3.lsp");
+            var f3Bytes = new List<byte> { 0xEF, 0xBB, 0xBF };
+            f3Bytes.AddRange(Encoding.ASCII.GetBytes("(setq c1 1)\r\n;"));
+            f3Bytes.Add(0xE9);
+            f3Bytes.AddRange(Encoding.ASCII.GetBytes("\r\n(setq c2 2)\r\n(setq c3 3)\r\n"));
+            File.WriteAllBytes(f3, f3Bytes.ToArray());
+
             var lisp = new LispInterpreter();
             Assert.Equal("(\"hi\" 3)", Out(lisp, "(load " + Q(u16le) + ")"));
             Assert.Equal("(\"ok\" 7)", Out(lisp, "(load " + Q(u16be) + ")"));
@@ -335,6 +457,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Out(lisp, "(load " + Q(u8bad) + " \"fb\")"));
             Assert.Equal("11", Out(lisp, "(load " + Q(u8mid) + ")"));
             Assert.Equal("(11 nil)", Out(lisp, "(list before_bad after_bad)"));
+            Assert.Equal("(3 1 \"caf\uFFFDxyz\" 2 3)", Out(lisp, "(list (load " + Q(f1) + ") a1 s a2 a3)"));
+            Assert.Equal("(2 1 2)", Out(lisp, "(list (load " + Q(f2) + ") b1 b2)"));
+            Assert.Equal("(3 1 nil 3)", Out(lisp, "(list (load " + Q(f3) + ") c1 c2 c3)"));
         }
 
         #endregion

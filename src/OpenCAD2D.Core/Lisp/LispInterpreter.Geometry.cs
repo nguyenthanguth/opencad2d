@@ -173,16 +173,56 @@ namespace OpenCAD2D.Lisp
             double sx = d.X - c.X;
             double sy = d.Y - c.Y;
             double sz = space ? d.Z - c.Z : 0.0;
-            double wx = a.X - c.X;
-            double wy = a.Y - c.Y;
-            double wz = space ? a.Z - c.Z : 0.0;
+            double qx = c.X - a.X;
+            double qy = c.Y - a.Y;
+            double qz = space ? c.Z - a.Z : 0.0;
             double rr = rx * rx + ry * ry + rz * rz;
             double ss = sx * sx + sy * sy + sz * sz;
-            double rs = rx * sx + ry * sy + rz * sz;
-            double rw = rx * wx + ry * wy + rz * wz;
-            double sw = sx * wx + sy * wy + sz * wz;
             double sine = ParallelSineTolerance;
-            double apart = rr * ss - rs * rs;
+            double t;
+            double u;
+
+            if (!space)
+            {
+                // Cancellation-free 2D cross-product form avoids losing precision near the 1e-8 parallel limit.
+                double cross = rx * sy - ry * sx;
+
+                if (!(rr > 0.0) || !(ss > 0.0) || !(cross * cross > sine * sine * rr * ss))
+                {
+                    return null;
+                }
+
+                t = (qx * sy - qy * sx) / cross;
+                u = (qx * ry - qy * rx) / cross;
+
+                if (
+                    onSegments
+                    && (
+                        t <= -SegmentParameterTolerance
+                        || t >= 1.0 + SegmentParameterTolerance
+                        || u <= -SegmentParameterTolerance
+                        || u >= 1.0 + SegmentParameterTolerance
+                    )
+                )
+                {
+                    return null;
+                }
+
+                // Step from the closer endpoint of segment a-b to avoid subtracting nearly equal large coordinates.
+                if (Math.Abs(t) <= Math.Abs(1.0 - t))
+                {
+                    return ListOfNumbers(a.X + t * rx, a.Y + t * ry, 0.0, false);
+                }
+
+                double tb = ((c.X - b.X) * sy - (c.Y - b.Y) * sx) / cross;
+                return ListOfNumbers(b.X + tb * rx, b.Y + tb * ry, 0.0, false);
+            }
+
+            // 3D cross-product form: |r x s|^2 = rr * ss * sin^2(theta), avoiding cancellation in rr * ss - rs * rs.
+            double nx = ry * sz - rz * sy;
+            double ny = rz * sx - rx * sz;
+            double nz = rx * sy - ry * sx;
+            double apart = nx * nx + ny * ny + nz * nz;
 
             // A line with no length, or two that run the same way, has no single crossing.
             if (!(rr > 0.0) || !(ss > 0.0) || !(apart > sine * sine * rr * ss))
@@ -190,8 +230,8 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            double t = (rs * sw - ss * rw) / apart;
-            double u = (rr * sw - rs * rw) / apart;
+            t = ((qy * sz - qz * sy) * nx + (qz * sx - qx * sz) * ny + (qx * sy - qy * sx) * nz) / apart;
+            u = ((qy * rz - qz * ry) * nx + (qz * rx - qx * rz) * ny + (qx * ry - qy * rx) * nz) / apart;
 
             if (
                 onSegments
@@ -208,21 +248,17 @@ namespace OpenCAD2D.Lisp
 
             double px = a.X + t * rx;
             double py = a.Y + t * ry;
-            double pz = space ? a.Z + t * rz : 0.0;
+            double pz = a.Z + t * rz;
+            double gx = px - (c.X + u * sx);
+            double gy = py - (c.Y + u * sy);
+            double gz = pz - (c.Z + u * sz);
 
-            if (space)
+            if (Math.Sqrt(gx * gx + gy * gy + gz * gz) >= SkewDistanceTolerance)
             {
-                double gx = px - (c.X + u * sx);
-                double gy = py - (c.Y + u * sy);
-                double gz = pz - (c.Z + u * sz);
-
-                if (Math.Sqrt(gx * gx + gy * gy + gz * gz) >= SkewDistanceTolerance)
-                {
-                    return null;
-                }
+                return null;
             }
 
-            return ListOfNumbers(px, py, pz, space);
+            return ListOfNumbers(px, py, pz, true);
         }
 
         /// <summary>
