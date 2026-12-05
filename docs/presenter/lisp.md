@@ -594,8 +594,8 @@ there with a `setvar` and a `load`:
 
 Only a backslash before `...` takes the folders below; `D:/Lisp/...` trusts `D:\Lisp` alone, as in AutoCAD. An entry that
 is not a full drive (`D:\...`) or network share (`\\server\share`) path — including drive-relative paths (`\...`, `\Lisp`,
-`D:Lisp`), incomplete shares (`\\`, `\\server\`, `\\...`) and wildcards (`*`, `?`) — is passed over, as measured in AutoCAD
-2021 (plain relative entries such as `Lisp` are passed over too). Paths written with `\\?\`, 8.3 short names or forward
+`D:Lisp`), incomplete shares (`\\`, `\\server\`, `\\...`) and wildcards (`*`, `?`) — is passed over
+(plain relative entries such as `Lisp` too; AutoCAD 2021 was measured with the drive-relative forms, not with `\\`, `\\server\` or `?`). Paths written with `\\?\`, 8.3 short names or forward
 slashes are matched against their canonical folder.
 
 A refused file named with a folder is the error `File load canceled:` and the name as it was given, slashes and all, at

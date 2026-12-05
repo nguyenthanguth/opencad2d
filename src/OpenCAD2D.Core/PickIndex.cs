@@ -193,8 +193,8 @@ namespace OpenCAD2D
         private const int SameLengthLookahead = 256;
         private const int UnequalReplaceLookahead = 12;
 
-        // Cap on the unmatched middle scanned by the dictionary fallback: hashing costs ~4x a fresh CSR build per item,
-        // so scanning more than min(N / 16, 8192) items is slower than rebuilding whole.
+        // Cap on the unmatched middle scanned by the dictionary fallback: hashing costs about 1.4x a fresh build per item,
+        // so capping the scan at min(N / 16, 8192) items keeps it well under a rebuild.
         private const int MaxMapRegionDivisor = 16;
         private const int MaxMapRegionItems = 8192;
 
