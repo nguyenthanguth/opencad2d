@@ -2510,7 +2510,7 @@ namespace OpenCAD2D
                 double a = from + (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0);
                 double b = to - (trim2 > 0.0 ? ChordTurn(radius, trim2) : 0.0);
 
-                if (breakTo > breakFrom && breakTo > a && breakFrom < b)
+                if (b > a + 1E-12 && breakTo > breakFrom && breakTo > a && breakFrom < b)
                 {
                     if (breakFrom > a + 1E-12)
                     {

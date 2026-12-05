@@ -103,6 +103,9 @@ namespace OpenCAD2D
 
             if (!SetGroup8())
             {
+                // Entities that omit group 8 default to layer "0", so setting "0" is a no-op; assigning a non-"0" valid
+                // layer name materializes group 8 without creating a layer table record so SetGroup8 can overwrite it with
+                // *ADSK_CONSTRAINTS (which the Layer property setter itself refuses because of the leading '*').
                 dimension.Layer = "Temp";
                 SetGroup8();
             }
@@ -133,6 +136,25 @@ namespace OpenCAD2D
                 return null;
             }
 
+            CadEditResult result = c.Apply(null, s =>
+                AddConstraintDimension(s, c, work, constraint, value, location, style)
+            );
+            return result.Succeeded ? AddedHandle(result) : null;
+        }
+
+        /// <summary>
+        /// Builds and appends the DIMENSION of a dimensional constraint inside an active <see cref="CadEditScope"/>.
+        /// </summary>
+        internal static string AddConstraintDimension(
+            CadEditScope s,
+            CadCommandContext c,
+            CadConstraints.Work work,
+            CadDimConstraint constraint,
+            double value,
+            GeoPoint2 location,
+            DxfDimStyleTableRecord style
+        )
+        {
             DxfDimension made;
 
             switch (constraint.Kind)
@@ -208,41 +230,32 @@ namespace OpenCAD2D
 
             string layer = constraint.Dynamic ? CadConstraintStore.DynamicLayer : null;
             CadSpace space = c.Space;
-            CadEditResult result = c.Apply(null, s =>
+
+            if (layer != null)
             {
-                if (layer != null)
-                {
-                    EnsureConstraintLayer(s.Database);
-                }
+                EnsureConstraintLayer(s.Database);
+            }
 
-                var block = new DxfBlockTableRecord { Name = "*D" };
-                s.Database.BlockTable.Add(block);
-                DxfDimStyleTableRecord named = s.Database.DimStyleTable.Has(style.Name)
-                    ? s.Database.DimStyleTable[style.Name]
-                    : NamedDimStyle(c);
-                made.DimensionStyle = named;
-                made.DimBlock = block;
-                made.Layer = s.Database.Clayer;
-                space.Block.AppendEntity(made);
-                made.SetDatabaseDefaults(s.Database);
-                made.DimensionText = ConstraintWords(
-                    made,
-                    constraint.Kind,
-                    constraint.Name,
-                    value,
-                    constraint.NameFormat
-                );
+            var block = new DxfBlockTableRecord { Name = "*D" };
+            s.Database.BlockTable.Add(block);
+            DxfDimStyleTableRecord named = s.Database.DimStyleTable.Has(style.Name)
+                ? s.Database.DimStyleTable[style.Name]
+                : NamedDimStyle(c);
+            made.DimensionStyle = named;
+            made.DimBlock = block;
+            made.Layer = s.Database.Clayer;
+            space.Block.AppendEntity(made);
+            made.SetDatabaseDefaults(s.Database);
+            made.DimensionText = ConstraintWords(made, constraint.Kind, constraint.Name, value, constraint.NameFormat);
 
-                if (layer != null)
-                {
-                    PutOnConstraintLayer(made);
-                }
+            if (layer != null)
+            {
+                PutOnConstraintLayer(made);
+            }
 
-                Redraw(made);
-                s.Added(space, made);
-            });
-
-            return result.Succeeded ? AddedHandle(result) : null;
+            Redraw(made);
+            s.Added(space, made);
+            return made.Handle;
         }
 
         /// <summary>

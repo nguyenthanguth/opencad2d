@@ -642,7 +642,7 @@ namespace OpenCAD2D
                 Formatted(dimension, sweep, string.Empty),
                 placed,
                 0.0,
-                null,
+                ExplicitTextRotation(dimension),
                 out bool outside,
                 out _
             );
@@ -672,22 +672,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>The words of a dimension of a drawing: the measurement as it writes it, in place of the &lt;&gt; of its own text.</summary>
-        private static string Formatted(DxfDimension dimension, double measured, string prefix)
-        {
-            string number;
-
-            try
-            {
-                number = prefix + dimension.FormatMeasurement(measured, string.Empty);
-            }
-            catch (Exception)
-            {
-                number = prefix + measured.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-            }
-
-            string typed = dimension.DimensionText;
-            return string.IsNullOrEmpty(typed) ? number : typed.Replace("<>", number);
-        }
+        private static string Formatted(DxfDimension dimension, double measured, string prefix) =>
+            FormatDimensionWords(dimension, measured, dimension.DimensionText, prefix);
 
         /// <summary>
         /// Draws the sample dimensions of the Dimension Style Manager's preview into model space of a drawing of its own, in a

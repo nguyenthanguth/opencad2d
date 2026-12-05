@@ -85,28 +85,107 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "CIRCLE", P(0, 0), "30");
             DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
 
-            // DIMRADIUS with Angle 45 must rotate the 4 frame lines to 45 deg (not axis-aligned).
+            // DIMRADIUS with Angle 45 must rotate the 4 frame lines to 45/135 deg around the text center.
             Run(session, "DIMRADIUS", new[] { circle.Handle }, "Angle", "45", P(20, 0));
             DxfRadialDimension rad = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            DxfMText radText = rad.DimBlock.OfType<DxfMText>().Single();
             List<DxfLine> radFrame = rad
                 .DimBlock.OfType<DxfLine>()
                 .Where(l =>
                     Math.Abs(l.StartPoint.X - l.EndPoint.X) > 1E-3 && Math.Abs(l.StartPoint.Y - l.EndPoint.Y) > 1E-3
                 )
                 .ToList();
-            Assert.Equal(4, radFrame.Count);
+            AssertRotatedFrame(radFrame, P(radText.Location.X, radText.Location.Y), 45.0);
 
-            // DIMANGULAR with DIMTAD=1 and Angle 45 must rotate the 4 frame lines AND break the arc around the rotated text.
+            // DIMANGULAR with DIMTAD=1 and Angle 45 must rotate the 4 frame lines AND give identical arc breaks at creation and after Redraw.
             Run(session, "DIMANGULAR", Enter, P(100, 0), P(130, 0), P(100, 30), "Angle", "45", P(120, 20));
             DxfPoint3AngularDimension ang = Assert.Single(All<DxfPoint3AngularDimension>(document.ModelSpace));
-            List<DxfLine> angFrame = ang
+            DxfMText angText = ang.DimBlock.OfType<DxfMText>().Single();
+            List<DxfLine> angFrameBefore = ang
                 .DimBlock.OfType<DxfLine>()
                 .Where(l =>
                     Math.Abs(l.StartPoint.X - l.EndPoint.X) > 1E-3 && Math.Abs(l.StartPoint.Y - l.EndPoint.Y) > 1E-3
                 )
                 .ToList();
-            Assert.Equal(4, angFrame.Count);
-            Assert.Equal(2, ang.DimBlock.OfType<DxfArc>().Count());
+            AssertRotatedFrame(angFrameBefore, P(angText.Location.X, angText.Location.Y), 45.0);
+            List<(double Start, double End)> arcsBefore = ang
+                .DimBlock.OfType<DxfArc>()
+                .OrderBy(a => a.StartAngle)
+                .Select(a => (a.StartAngle, a.EndAngle))
+                .ToList();
+            Assert.Equal(2, arcsBefore.Count);
+            Assert.True(arcsBefore[0].End < arcsBefore[1].Start);
+
+            CadCommands.Redraw(ang);
+            List<(double Start, double End)> arcsAfter = ang
+                .DimBlock.OfType<DxfArc>()
+                .OrderBy(a => a.StartAngle)
+                .Select(a => (a.StartAngle, a.EndAngle))
+                .ToList();
+            Assert.Equal(2, arcsAfter.Count);
+            Assert.Equal(arcsBefore[0].Start, arcsAfter[0].Start, 6);
+            Assert.Equal(arcsBefore[0].End, arcsAfter[0].End, 6);
+            Assert.Equal(arcsBefore[1].Start, arcsAfter[1].Start, 6);
+            Assert.Equal(arcsBefore[1].End, arcsAfter[1].End, 6);
+
+            // Also verify positive DIMGAP (+0.625) gives identical arc break positions at creation and after Redraw.
+            style.Dimgap = 0.625;
+            StandardCurrent(document.Database);
+            Run(session, "DIMANGULAR", Enter, P(200, 0), P(230, 0), P(200, 30), "Angle", "45", P(220, 20));
+            DxfPoint3AngularDimension angPos = All<DxfPoint3AngularDimension>(document.ModelSpace)
+                .Single(d => d.Handle != ang.Handle);
+            List<(double Start, double End)> posBefore = angPos
+                .DimBlock.OfType<DxfArc>()
+                .OrderBy(a => a.StartAngle)
+                .Select(a => (a.StartAngle, a.EndAngle))
+                .ToList();
+            Assert.Equal(2, posBefore.Count);
+            CadCommands.Redraw(angPos);
+            List<(double Start, double End)> posAfter = angPos
+                .DimBlock.OfType<DxfArc>()
+                .OrderBy(a => a.StartAngle)
+                .Select(a => (a.StartAngle, a.EndAngle))
+                .ToList();
+            Assert.Equal(2, posAfter.Count);
+            Assert.Equal(posBefore[0].Start, posAfter[0].Start, 6);
+            Assert.Equal(posBefore[0].End, posAfter[0].End, 6);
+            Assert.Equal(posBefore[1].Start, posAfter[1].Start, 6);
+            Assert.Equal(posBefore[1].End, posAfter[1].End, 6);
+        }
+
+        private static void AssertRotatedFrame(List<DxfLine> frame, GeoPoint2 center, double degrees)
+        {
+            Assert.Equal(4, frame.Count);
+            int along = 0;
+            int across = 0;
+            double cx = 0.0;
+            double cy = 0.0;
+
+            foreach (DxfLine side in frame)
+            {
+                double ang =
+                    Math.Atan2(side.EndPoint.Y - side.StartPoint.Y, side.EndPoint.X - side.StartPoint.X)
+                    * 180.0
+                    / Math.PI;
+                ang = ((ang % 180.0) + 180.0) % 180.0;
+
+                if (Math.Abs(ang - degrees) < 0.01)
+                {
+                    along++;
+                }
+                else if (Math.Abs(ang - ((degrees + 90.0) % 180.0)) < 0.01)
+                {
+                    across++;
+                }
+
+                cx += (side.StartPoint.X + side.EndPoint.X) / 2.0;
+                cy += (side.StartPoint.Y + side.EndPoint.Y) / 2.0;
+            }
+
+            Assert.Equal(2, along);
+            Assert.Equal(2, across);
+            Assert.Equal(center.X, cx / 4.0, 5);
+            Assert.Equal(center.Y, cy / 4.0, 5);
         }
 
         [Fact]
@@ -610,8 +689,9 @@ namespace OpenCAD2D.UnitTest
             DxfRotatedDimension d1 = Assert.Single(All<DxfRotatedDimension>(doc1.ModelSpace));
             d1.Layer = "LOCKED";
 
-            Run(s1, "DCCONVERT", new[] { d1.Handle }, Enter);
-            Assert.Contains("1 was on a locked layer.", s1.History);
+            Run(s1, "DCCONVERT", new[] { d1.Handle, "DEADBEEF" }, Enter);
+            Assert.Single(s1.History, h => h == "1 was on a locked layer.");
+            Assert.DoesNotContain(s1.History, h => h == "2 were on a locked layer.");
             Assert.NotNull(Entity<DxfRotatedDimension>(doc1, d1.Handle).DimAssoc);
             Assert.Equal("LOCKED", Entity<DxfRotatedDimension>(doc1, d1.Handle).Layer);
 
@@ -651,11 +731,18 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "DCHORIZONTAL", P(0, 0), P(10, 0), P(5, 5), "20");
 
-            // Dimension creation failed -> line must not have moved to length 20 and no orphaned constraint may remain.
+            // Dimension creation failed -> line must not have moved to length 20, no orphaned constraint may remain,
+            // and no redo entry may exist so REDO does nothing.
             DxfLine line = Assert.Single(All<DxfLine>(document.ModelSpace));
             Assert.Equal(10.0, line.EndPoint.X - line.StartPoint.X, 6);
             Assert.Empty(CadConstraints.Open(document, document.ModelSpace).Set.Dimensional);
             Assert.Contains("*Invalid* The dimension measures nothing.", session.History);
+            Assert.False(document.CanRedo);
+            Assert.False(document.Redo());
+            Run(session, "REDO");
+            DxfLine afterRedo = Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(10.0, afterRedo.EndPoint.X - afterRedo.StartPoint.X, 6);
+            Assert.Empty(CadConstraints.Open(document, document.ModelSpace).Set.Dimensional);
         }
 
         [Fact]

@@ -384,5 +384,30 @@ namespace OpenCAD2D.UnitTest
             Run(s2, "DIMBLK", "_MyArrow");
             Assert.Equal(0, changes);
         }
+
+        [Fact]
+        public void Row70_WordsAndFormatted_UseSameDegreeFallbackOnAngularDimension()
+        {
+            // Both creation (Words) and redraw (Formatted) share FormatDimensionWords and agree on normal and fallback degrees.
+            var dim = new DxfPoint3AngularDimension(
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(20, 0, 0),
+                new GeoPoint3(0, 20, 0),
+                new GeoPoint3(10, 10, 0),
+                "A=<>",
+                null
+            );
+            Assert.Equal(
+                "A=90°",
+                CadCommands.FormatDimensionWords(dim, Math.PI / 2.0, dim.DimensionText, string.Empty)
+            );
+
+            // When SetDimstyleData throws (e.g., unsupported DIMAUNIT 4 on a style copy), fallback formats degrees ("90"), not radians ("1.57").
+            var badStyle = new DxfDimStyleTableRecord { Name = "Bad", Dimaunit = 4 };
+            Assert.Equal(
+                "A=90",
+                CadCommands.FormatDimensionWords(dim, Math.PI / 2.0, dim.DimensionText, string.Empty, badStyle)
+            );
+        }
     }
 }

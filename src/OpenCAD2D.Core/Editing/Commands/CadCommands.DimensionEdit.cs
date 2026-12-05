@@ -1093,7 +1093,7 @@ namespace OpenCAD2D
             CadCommandContext c,
             DxfDimension baseDimension,
             IReadOnlyList<string> handles,
-            double? spacing,
+            double spacing,
             SortedDictionary<string, double> moves
         )
         {
@@ -1138,36 +1138,22 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                double offset;
-
-                if (angular)
-                {
-                    if (
-                        !AngularRays(other, out GeoPoint2 otherVertex, out _, out _, out double radius)
-                        || (otherVertex - vertex).Length > tolerance.EqualPoint
+                if (
+                    !TryParallelOffset(
+                        other,
+                        angular,
+                        vertex,
+                        baseRadius,
+                        baseAngle,
+                        baseLine,
+                        square,
+                        tolerance,
+                        out double offset
                     )
-                    {
-                        apart++;
-                        continue;
-                    }
-
-                    offset = radius - baseRadius;
-                }
-                else
+                )
                 {
-                    Chain chain =
-                        other is DxfRotatedDimension || other is DxfAlignedDimension
-                            ? ChainOf(other, null, false)
-                            : null;
-                    double turn = chain == null ? double.NaN : Math.Abs(Math.Sin(chain.Angle - baseAngle));
-
-                    if (chain == null || !(turn <= tolerance.EqualVector))
-                    {
-                        apart++;
-                        continue;
-                    }
-
-                    offset = (chain.Line - baseLine).X * square.X + (chain.Line - baseLine).Y * square.Y;
+                    apart++;
+                    continue;
                 }
 
                 sides[offset < 0.0 ? 1 : 0].Add(new KeyValuePair<double, string>(Math.Abs(offset), handle));
@@ -1184,17 +1170,156 @@ namespace OpenCAD2D
                         }
                     );
 
-                double step = spacing
-                    ?? (sides[side].Count > 0 ? sides[side][sides[side].Count - 1].Key / sides[side].Count : 0.0);
-
                 for (int k = 0; k < sides[side].Count; k++)
                 {
-                    double wanted = step * (k + 1);
+                    double wanted = spacing * (k + 1);
                     moves[sides[side][k].Value] = (wanted - sides[side][k].Key) * (side == 0 ? 1.0 : -1.0);
                 }
             }
 
             return apart;
+        }
+
+        /// <summary>
+        /// Spaces every parallel picked dimension (including the first) evenly between the two outermost, as AutoCAD 2021's
+        /// DIM Distribute Equal does (probe5.utf8.txt sections 3c &amp; 3d).
+        /// </summary>
+        private static int SpacedEqual(
+            CadCommandContext c,
+            DxfDimension reference,
+            IReadOnlyList<string> handles,
+            SortedDictionary<string, double> moves
+        )
+        {
+            Tolerance tolerance = c.Session.Tolerance;
+            bool angular = !(reference is DxfRotatedDimension || reference is DxfAlignedDimension);
+            GeoPoint2 vertex = default;
+            double baseRadius = 0.0;
+            double baseAngle = 0.0;
+            GeoPoint2 baseLine = default;
+
+            if (angular)
+            {
+                if (!AngularRays(reference, out vertex, out _, out _, out baseRadius))
+                {
+                    return handles.Count;
+                }
+            }
+            else
+            {
+                Chain chain = ChainOf(reference, null, false);
+
+                if (chain == null)
+                {
+                    return handles.Count;
+                }
+
+                baseAngle = chain.Angle;
+                baseLine = chain.Line;
+            }
+
+            var square = new GeoVector2(-Math.Sin(baseAngle), Math.Cos(baseAngle));
+            var items = new List<KeyValuePair<double, string>>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int apart = 0;
+
+            foreach (string handle in handles)
+            {
+                if (!seen.Add(handle) || !(c.Document.FindEntity(handle) is DxfDimension other))
+                {
+                    continue;
+                }
+
+                if (
+                    !TryParallelOffset(
+                        other,
+                        angular,
+                        vertex,
+                        baseRadius,
+                        baseAngle,
+                        baseLine,
+                        square,
+                        tolerance,
+                        out double offset
+                    )
+                )
+                {
+                    apart++;
+                    continue;
+                }
+
+                items.Add(new KeyValuePair<double, string>(offset, handle));
+            }
+
+            if (items.Count < 2)
+            {
+                return apart;
+            }
+
+            items.Sort(
+                (a, b) =>
+                {
+                    int byOffset = a.Key.CompareTo(b.Key);
+                    return byOffset != 0 ? byOffset : string.CompareOrdinal(a.Value, b.Value);
+                }
+            );
+            double min = items[0].Key;
+            double max = items[items.Count - 1].Key;
+            double step = (max - min) / (items.Count - 1);
+
+            for (int k = 0; k < items.Count; k++)
+            {
+                double wanted = min + step * k;
+                double delta = wanted - items[k].Key;
+
+                if (Math.Abs(delta) > 1E-12)
+                {
+                    moves[items[k].Value] = delta;
+                }
+            }
+
+            return apart;
+        }
+
+        private static bool TryParallelOffset(
+            DxfDimension other,
+            bool angular,
+            GeoPoint2 vertex,
+            double baseRadius,
+            double baseAngle,
+            GeoPoint2 baseLine,
+            GeoVector2 square,
+            Tolerance tolerance,
+            out double offset
+        )
+        {
+            if (angular)
+            {
+                if (
+                    !AngularRays(other, out GeoPoint2 otherVertex, out _, out _, out double radius)
+                    || (otherVertex - vertex).Length > tolerance.EqualPoint
+                )
+                {
+                    offset = 0.0;
+                    return false;
+                }
+
+                offset = radius - baseRadius;
+                return true;
+            }
+
+            Chain chain =
+                other is DxfRotatedDimension || other is DxfAlignedDimension ? ChainOf(other, null, false) : null;
+            double turn = chain == null ? double.NaN : Math.Abs(Math.Sin(chain.Angle - baseAngle));
+
+            if (chain == null || !(turn <= tolerance.EqualVector))
+            {
+                offset = 0.0;
+                return false;
+            }
+
+            offset = (chain.Line - baseLine).X * square.X + (chain.Line - baseLine).Y * square.Y;
+            return true;
         }
 
         /// <summary>

@@ -203,6 +203,15 @@ namespace OpenCAD2D
                 return false;
             }
 
+            DxfDimStyleTableRecord style = DimStyle(c);
+
+            if (style == null)
+            {
+                Undo(work, constraint, parameter);
+                c.Write("*Invalid* The dimension measures nothing.");
+                return false;
+            }
+
             List<CadEditRecord> planned = CadConstraints.Moves(work, result);
 
             if (planned.Count == 0)
@@ -212,23 +221,19 @@ namespace OpenCAD2D
                 );
             }
 
-            CadEditResult first = c.Apply(planned, s => CadConstraints.Commit(work, result));
+            // Commit the geometry move and the constraint dimension in one atomic step so any failure rolls back
+            // inside the step without leaving an undone move on the redo stack; then write the new handle once indexed.
+            string handle = null;
+            CadEditResult applied = c.Apply(planned, s =>
+            {
+                CadConstraints.Commit(work, result);
+                handle = AddConstraintDimension(s, c, work, constraint, parameter.Value, location, style);
+            });
 
-            if (!first.Succeeded)
+            if (!applied.Succeeded || handle == null)
             {
                 Undo(work, constraint, parameter);
-                c.Write(first.Message);
-                return false;
-            }
-
-            string handle = MakeConstraintDimension(c, work, constraint, parameter.Value, location);
-
-            if (handle == null)
-            {
-                Undo(work, constraint, parameter);
-                c.CloseUndoStep();
-                c.Document.Undo();
-                c.Write("*Invalid* The dimension measures nothing.");
+                c.Write(applied.Succeeded ? "*Invalid* The dimension measures nothing." : applied.Message);
                 return false;
             }
 
@@ -779,15 +784,7 @@ namespace OpenCAD2D
 
             int converted = 0;
             int failed = 0;
-            var handles = new List<string>(c.Unlocked(c.Input.Handles));
-            int locked = c.Input.Handles.Count - handles.Count;
-
-            if (locked > 0)
-            {
-                c.Write(CadCommandContext.LockedLine(locked));
-            }
-
-            handles.Sort(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<string> handles = c.Unlocked(c.Input.Handles);
 
             foreach (string handle in handles)
             {

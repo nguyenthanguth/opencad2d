@@ -355,51 +355,78 @@ namespace OpenCAD2D
                 equal = c.Input.Is("Equal");
             }
 
-            yield return CadPrompt.ForEntity("Select base dimension");
-
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
-            DxfDimension baseDimension = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
-
-            if (baseDimension == null || !IsChained(baseDimension))
-            {
-                c.Write("The base dimension must be linear or angular.");
-                yield break;
-            }
-
-            yield return CadPrompt.ForSelection(
-                distribute ? "Select dimensions to distribute" : "Select dimensions to align"
-            );
-
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
-            IReadOnlyList<string> handles = c.Unlocked(c.Input.Handles);
+            DxfDimension baseDimension;
+            IReadOnlyList<string> handles;
             double? spacing = 0.0;
 
-            if (distribute && !equal)
+            if (distribute && equal)
             {
-                yield return CadPrompt.ForDistance("Specify offset distance");
+                // AutoCAD 2021 (probe5.utf8.txt sections 3c & 3d): DIM Distribute Equal has no base prompt;
+                // every picked dimension, the first included, is spaced evenly between the two outermost.
+                yield return CadPrompt.ForSelection("Select dimensions to distribute");
 
-                if (c.Input.Kind != CadInputKind.Number || c.Input.Number < 0.0)
+                if (c.Input.Kind != CadInputKind.Selection)
                 {
                     yield break;
                 }
 
-                spacing = c.Input.Number;
-            }
-            else if (distribute)
-            {
+                handles = c.Unlocked(c.Input.Handles);
+                baseDimension = handles
+                    .Select(h => c.Document.FindEntity(h) as DxfDimension)
+                    .FirstOrDefault(d => d != null && IsChained(d));
+
+                if (baseDimension == null)
+                {
+                    yield break;
+                }
+
                 spacing = null;
+            }
+            else
+            {
+                yield return CadPrompt.ForEntity("Select base dimension");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                baseDimension = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
+
+                if (baseDimension == null || !IsChained(baseDimension))
+                {
+                    c.Write("The base dimension must be linear or angular.");
+                    yield break;
+                }
+
+                yield return CadPrompt.ForSelection(
+                    distribute ? "Select dimensions to distribute" : "Select dimensions to align"
+                );
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                handles = c.Unlocked(c.Input.Handles);
+
+                if (distribute)
+                {
+                    yield return CadPrompt.ForDistance("Specify offset distance");
+
+                    if (c.Input.Kind != CadInputKind.Number || c.Input.Number < 0.0)
+                    {
+                        yield break;
+                    }
+
+                    spacing = c.Input.Number;
+                }
             }
 
             var moves = new SortedDictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-            int apart = Spaced(c, baseDimension, handles, spacing, moves);
+            int apart = spacing.HasValue
+                ? Spaced(c, baseDimension, handles, spacing.Value, moves)
+                : SpacedEqual(c, baseDimension, handles, moves);
 
             if (apart > 0)
             {

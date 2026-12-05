@@ -70,9 +70,11 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row03_DimDistributeEqual_CountsCoincidentDimensionAndSpacesEachSideIndependently()
+        public void Row03_DimDistributeEqual_SpacesAllPickedDimensionsEvenlyBetweenOutermost()
         {
-            // Case 1: base at Y=0, D1 at Y=0, D2 at Y=10 -> D1 moves to Y=5, D2 stays at Y=10 (not Y=20).
+            // Matches AutoCAD 2021 probe5.utf8.txt section 3c & 3d: no base prompt; every picked dimension (including the first)
+            // is spaced evenly between the two outermost.
+            // Case 1 (3c): Y = 0, 0, 10 -> 0, 5, 10 (and Y = 0, 2, 10 -> 0, 5, 10).
             CadDocument doc1 = Blank();
             CadCommandSession s1 = Start(
                 doc1,
@@ -90,43 +92,36 @@ namespace OpenCAD2D.UnitTest
                 P(25, 10)
             );
             List<DxfRotatedDimension> dims1 = All<DxfRotatedDimension>(doc1.ModelSpace);
-            Run(
-                s1,
-                "DIM",
-                "D",
-                "E",
-                new[] { dims1[0].Handle },
-                new[] { dims1[1].Handle, dims1[2].Handle },
-                Enter,
-                Enter
-            );
+            Run(s1, "DIM", "D", "E", new[] { dims1[0].Handle, dims1[1].Handle, dims1[2].Handle }, Enter, Enter);
+            Assert.DoesNotContain(s1.History, h => h.Contains("Select base dimension"));
+            Assert.Equal(0.0, Entity<DxfRotatedDimension>(doc1, dims1[0].Handle).DimLinePoint.Y, 6);
             Assert.Equal(5.0, Entity<DxfRotatedDimension>(doc1, dims1[1].Handle).DimLinePoint.Y, 6);
             Assert.Equal(10.0, Entity<DxfRotatedDimension>(doc1, dims1[2].Handle).DimLinePoint.Y, 6);
 
-            // Case 2: base at Y=0, three above (10, 20, 30) and one below (-100) -> each side keeps its farthest.
+            // Case 2 (3d): Y = 0, 10, 20, 30, -100 -> -100, -67.5, -35, -2.5, 30.
             CadDocument doc2 = Blank();
             CadCommandSession s2 = Start(
                 doc2,
                 "DLI",
-                P(0, 0),
-                P(50, 0),
-                P(25, 0),
+                P(100, 0),
+                P(150, 0),
+                P(125, 0),
                 "DLI",
-                P(0, 0),
-                P(50, 0),
-                P(25, 10),
+                P(100, 0),
+                P(150, 0),
+                P(125, 10),
                 "DLI",
-                P(0, 0),
-                P(50, 0),
-                P(25, 20),
+                P(100, 0),
+                P(150, 0),
+                P(125, 20),
                 "DLI",
-                P(0, 0),
-                P(50, 0),
-                P(25, 30),
+                P(100, 0),
+                P(150, 0),
+                P(125, 30),
                 "DLI",
-                P(0, 0),
-                P(50, 0),
-                P(25, -100)
+                P(100, 0),
+                P(150, 0),
+                P(125, -100)
             );
             List<DxfRotatedDimension> dims2 = All<DxfRotatedDimension>(doc2.ModelSpace);
             Run(
@@ -134,13 +129,13 @@ namespace OpenCAD2D.UnitTest
                 "DIM",
                 "D",
                 "E",
-                new[] { dims2[0].Handle },
-                new[] { dims2[1].Handle, dims2[2].Handle, dims2[3].Handle, dims2[4].Handle },
+                new[] { dims2[0].Handle, dims2[1].Handle, dims2[2].Handle, dims2[3].Handle, dims2[4].Handle },
                 Enter,
                 Enter
             );
-            Assert.Equal(10.0, Entity<DxfRotatedDimension>(doc2, dims2[1].Handle).DimLinePoint.Y, 6);
-            Assert.Equal(20.0, Entity<DxfRotatedDimension>(doc2, dims2[2].Handle).DimLinePoint.Y, 6);
+            Assert.Equal(-67.5, Entity<DxfRotatedDimension>(doc2, dims2[0].Handle).DimLinePoint.Y, 6);
+            Assert.Equal(-35.0, Entity<DxfRotatedDimension>(doc2, dims2[1].Handle).DimLinePoint.Y, 6);
+            Assert.Equal(-2.5, Entity<DxfRotatedDimension>(doc2, dims2[2].Handle).DimLinePoint.Y, 6);
             Assert.Equal(30.0, Entity<DxfRotatedDimension>(doc2, dims2[3].Handle).DimLinePoint.Y, 6);
             Assert.Equal(-100.0, Entity<DxfRotatedDimension>(doc2, dims2[4].Handle).DimLinePoint.Y, 6);
         }
@@ -292,6 +287,42 @@ namespace OpenCAD2D.UnitTest
                 out _
             );
             Assert.All(pic3.OfType<DxfArc>(), a => Assert.True(Math.Abs(a.StartAngle - a.EndAngle) > 1E-9));
+        }
+
+        [Fact]
+        public void Row06_AngularLaidOut_DimtixNarrowAngleWithDimtadZero_KeepsLongArc()
+        {
+            // Regression test: 8-degree angle at R=20 with DIMTIX=1, DIMTAD=0 (a > b) must keep the 7.167 -> 0.833 arc.
+            CadDocument document = Blank();
+            DxfDimStyleTableRecord style = document.Database.DimStyleTable["Standard"];
+            style.Dimasz = 2.5;
+            style.Dimtxt = 2.5;
+            style.Dimgap = 0.625;
+            style.Dimtix = true;
+            style.Dimsoxd = false;
+            style.Dimtad = 0;
+
+            double sweep8 = 8.0 * Math.PI / 180.0;
+            List<DxfEntity> picture = CadCommands.AngularLaidOut(
+                style,
+                1.0,
+                2.5,
+                GeoPoint2.Origin,
+                20.0,
+                0.0,
+                sweep8,
+                new[] { 40.0, 40.0 },
+                new[] { 40.0, 40.0 },
+                "8°",
+                null,
+                0.0,
+                null,
+                out _,
+                out _
+            );
+            DxfArc arc = Assert.Single(picture.OfType<DxfArc>());
+            Assert.Equal(7.168, arc.StartAngle * 180.0 / Math.PI, 2);
+            Assert.Equal(0.832, arc.EndAngle * 180.0 / Math.PI, 2);
         }
 
         [Fact]

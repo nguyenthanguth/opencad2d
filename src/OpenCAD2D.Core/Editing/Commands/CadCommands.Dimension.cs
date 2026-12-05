@@ -792,7 +792,6 @@ namespace OpenCAD2D
 
             if (!(radius > c.Session.Tolerance.EqualPoint))
             {
-                c.Write("*Invalid* The circle or arc has no radius.");
                 yield break;
             }
 
@@ -1924,19 +1923,38 @@ namespace OpenCAD2D
             double measured,
             string typed,
             string prefix
+        ) => FormatDimensionWords(dimension, measured, typed, prefix, style);
+
+        /// <summary>
+        /// Formats a dimension's displayed text, optionally using a detached copy with <paramref name="style"/> applied
+        /// (for creation before the dimension is in a drawing), with a narrowed fallback in degrees for angular dimensions.
+        /// </summary>
+        internal static string FormatDimensionWords(
+            DxfDimension dimension,
+            double measured,
+            string typed,
+            string prefix,
+            DxfDimStyleTableRecord style = null
         )
         {
             string number;
 
             try
             {
-                dimension.DimensionStyleName = style.Name;
+                if (style != null)
+                {
+                    dimension.DimensionStyleName = style.Name;
 
-                // A dimension in no drawing yet reads AutoCAD's own variables, not its style's: the measurement is written by a
-                // copy given the style's variables as its own, as the dimension reads them once it is in the drawing.
-                var probe = (DxfDimension)dimension.Clone();
-                probe.SetDimstyleData(style);
-                number = probe.FormatMeasurement(measured, string.Empty);
+                    // A dimension in no drawing yet reads AutoCAD's own variables, not its style's: the measurement is written by a
+                    // copy given the style's variables as its own, as the dimension reads them once it is in the drawing.
+                    var probe = (DxfDimension)dimension.Clone();
+                    probe.SetDimstyleData(style);
+                    number = probe.FormatMeasurement(measured, string.Empty);
+                }
+                else
+                {
+                    number = dimension.FormatMeasurement(measured, string.Empty);
+                }
             }
             catch (Exception ex)
                 when (ex is ArgumentException || ex is InvalidOperationException || ex is FormatException)
