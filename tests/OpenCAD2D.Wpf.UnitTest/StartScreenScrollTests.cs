@@ -239,5 +239,61 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
             });
         }
+
+        [Fact]
+        public void At600By300Canvas_OpenStaysVisible_CompactMargin16AndGap12Apply_AndListKeepsTwoRows()
+        {
+            OnWorkspace(960, 600, (model, workspace, cell) =>
+            {
+                // Size the workspace so the canvas cell itself is 600 x 300 (design UicStartScroll state 3).
+                double chromeW = 960.0 - cell.ActualWidth;
+                double chromeH = 600.0 - cell.ActualHeight;
+                Layout(workspace, 600.0 + chromeW, 300.0 + chromeH);
+
+                Assert.InRange(cell.ActualWidth, 599.0, 601.0);
+                Assert.InRange(cell.ActualHeight, 299.0, 301.0);
+
+                Button open = OpenButton(workspace);
+                var buttons = (WrapPanel)VisualTreeHelper.GetParent(open);
+                var panel = (StartScreenPanel)VisualTreeHelper.GetParent(buttons);
+                var title = (FrameworkElement)panel.Children[0];
+                var subtitle = (FrameworkElement)panel.Children[1];
+                var recentBox = (FrameworkElement)panel.Children[3];
+
+                // Compact margins (16 top and left) and compact gaps (12 subtitle->buttons and last-button->recent).
+                Point titleAt = title.TranslatePoint(new Point(0, 0), cell);
+                Assert.Equal(16.0, titleAt.Y, 1);
+                Assert.Equal(16.0, titleAt.X, 1);
+
+                double subtitleBottom = subtitle.TranslatePoint(new Point(0, 0), cell).Y + subtitle.ActualHeight;
+                double buttonsTop = buttons.TranslatePoint(new Point(0, 0), cell).Y;
+                Assert.Equal(12.0, buttonsTop - subtitleBottom, 1);
+
+                double lastButtonBottom = buttons
+                    .Children.OfType<FrameworkElement>()
+                    .Where(c => c.Visibility == Visibility.Visible)
+                    .Max(c => c.TranslatePoint(new Point(0, 0), cell).Y + c.ActualHeight);
+                double recentBoxTop = recentBox.TranslatePoint(new Point(0, 0), cell).Y;
+                Assert.Equal(12.0, recentBoxTop - lastButtonBottom, 1);
+
+                // Open stays visible at the top, all buttons fit inside the 600-wide canvas, and the recent list keeps its 84-pixel (two-row) minimum.
+                Point openAt = open.TranslatePoint(new Point(0, 0), cell);
+                Assert.True(openAt.Y >= 0.0, "Open top was clipped at 600x300: " + openAt.Y + ".");
+                Assert.True(
+                    openAt.Y + open.ActualHeight <= cell.ActualHeight + 0.5,
+                    "Open bottom fell past the 600x300 canvas cell."
+                );
+
+                Button fromTemplate = Descendants(workspace)
+                    .OfType<Button>()
+                    .Single(b => "New from template  ·  Ctrl+Shift+N".Equals(b.Content));
+                Point templateAt = fromTemplate.TranslatePoint(new Point(0, 0), cell);
+                Assert.True(templateAt.X + fromTemplate.ActualWidth <= cell.ActualWidth + 0.5);
+
+                ScrollViewer recent = RecentScroll(workspace);
+                Assert.NotNull(recent);
+                Assert.True(recent.ActualHeight >= 84.0 - 0.5, "Recent list height was " + recent.ActualHeight);
+            });
+        }
     }
 }

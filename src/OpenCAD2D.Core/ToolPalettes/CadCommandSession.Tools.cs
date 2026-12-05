@@ -49,16 +49,28 @@ namespace OpenCAD2D
 
                     if (transparent && IsRunning)
                     {
-                        if (Prompt == null || Prompt.Kind == CadPromptKind.String)
+                        if (_captured != null || Prompt == null || Prompt.Kind == CadPromptKind.String)
                         {
-                            Write("** That command may not be invoked transparently **");
+                            // A tool refusal belongs to the history, not to a value being captured for a window.
+                            System.Collections.Generic.List<string> held = _captured;
+                            _captured = null;
+
+                            try
+                            {
+                                Write(CannotInvokeTransparently);
+                            }
+                            finally
+                            {
+                                _captured = held;
+                            }
+
                             Changed();
                             return false;
                         }
 
                         int before = _suspended.Count;
 
-                        if (!TryTransparent("'" + words[0], tool))
+                        if (!TryTransparent("'" + words[0], tool, out bool started))
                         {
                             if (Registry.Find(words[0]) == null && Registry.FindVariable(words[0]) == null)
                             {
@@ -68,6 +80,11 @@ namespace OpenCAD2D
                             }
 
                             Changed();
+                            return false;
+                        }
+
+                        if (!started)
+                        {
                             return false;
                         }
 

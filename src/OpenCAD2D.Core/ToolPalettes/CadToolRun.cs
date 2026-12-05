@@ -49,13 +49,6 @@ namespace OpenCAD2D
             return words;
         }
 
-        /// <summary>Gets whether a command tool's macro runs transparently inside a running command (<c>'…</c> with no leading <c>^C</c>).</summary>
-        internal static bool IsTransparent(string command)
-        {
-            Words(command, out bool transparent);
-            return transparent;
-        }
-
         /// <summary>
         /// Wraps a command so that the overrides of a tool hold while it runs. A command a tool with no overrides starts is not
         /// wrapped, which makes it the command typed.

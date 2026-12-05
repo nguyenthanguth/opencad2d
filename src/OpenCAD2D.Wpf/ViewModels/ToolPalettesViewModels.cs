@@ -142,10 +142,27 @@ namespace OpenCAD2D.Wpf
         public bool HasDescription => !string.IsNullOrEmpty(Tool.Description);
 
         /// <summary>Gets how a command tool behaves when another command is running, or null for other tool kinds.</summary>
-        public string RunRule =>
-            Tool.Kind != CadToolKind.Command ? null
-            : CadToolRun.IsTransparent(Tool.Command) ? "Runs inside the running command"
-            : "Ends the running command first";
+        public string RunRule
+        {
+            get
+            {
+                if (Tool.Kind != CadToolKind.Command)
+                {
+                    return null;
+                }
+
+                IReadOnlyList<string> words = CadToolRun.Words(Tool.Command, out bool transparent);
+
+                if (!transparent)
+                {
+                    return "Ends the running command first";
+                }
+
+                return CadCommandSession.IsTransparentName(_owner.Model.Session?.Registry, words[0])
+                    ? "Runs inside the running command"
+                    : "Cannot run inside a command; runs only at the Command prompt";
+            }
+        }
 
         /// <summary>Gets the command macro of a command tool, or null for other tool kinds.</summary>
         public string Macro => Tool.Kind == CadToolKind.Command ? Tool.Command : null;

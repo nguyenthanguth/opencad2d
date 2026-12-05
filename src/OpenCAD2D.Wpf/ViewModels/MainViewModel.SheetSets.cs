@@ -7,6 +7,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The Sheet Set Manager palette of SHEETSET and SHEETSETHIDE.</summary>
     public sealed partial class MainViewModel
     {
+        private const string SheetSetWindowMessage = "The Sheet Set Manager is shown by the window.";
         private SheetSetManagerViewModel _sheetSetManager;
         private bool _isSheetSetShown;
 
@@ -79,7 +80,7 @@ namespace OpenCAD2D.Wpf
         {
             if (ShowSheetSetManager == null)
             {
-                Say("The Sheet Set Manager is a palette of the window; there is none to show.");
+                Say(SheetSetWindowMessage);
                 return;
             }
 
@@ -91,7 +92,7 @@ namespace OpenCAD2D.Wpf
         {
             if (CloseSheetSetManager == null)
             {
-                Say("The Sheet Set Manager is a palette of the window; there is none to close.");
+                Say(SheetSetWindowMessage);
                 return;
             }
 

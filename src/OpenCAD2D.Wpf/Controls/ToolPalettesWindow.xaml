@@ -108,9 +108,6 @@
                     <DataTrigger Binding="{Binding IsCommand}" Value="True">
                         <Setter Property="ToolTip" Value="{StaticResource TpCommandToolTip}" />
                     </DataTrigger>
-                    <DataTrigger Binding="{Binding IsSeparator}" Value="True">
-                        <Setter Property="ToolTip" Value="{x:Null}" />
-                    </DataTrigger>
                 </Style.Triggers>
             </Style>
 
