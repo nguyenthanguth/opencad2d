@@ -12,8 +12,6 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** The Dimension Style Manager preview now uses the drawing's customized `Standard` text style (for example, `Arial` with width factor `0.75` and `10°` oblique) instead of falling back to the default `txt` style.
 
-- **FIXED.** Redrawing a dimension whose text override contains `[]` with alternate units (`DIMALT`) turned on (for example, `<> (=[])` on a `100` mm dimension) now places the alternate measurement at `[]` (`100 (=[3.94])`) instead of leaving `[]` literally in the text.
-
 - **FIXED.** Applying unchanged dimension style settings no longer records an empty `DIMSTYLE` undo step or redraws dimensions needlessly.
 
 - **FIXED.** Overriding or modifying a dimension style on imported dimensions that share an anonymous `*D` block now gives each dimension its own picture block instead of overwriting the sibling dimension.
@@ -37,6 +35,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Adding a multileader or table style to an AutoCAD R12 DXF drawing, or applying a TrueColor value to a table style, now returns a clean refusal instead of an internal error.
 
 - **FIXED.** Setting `Standard` as the current multileader or table style now repairs `CMLEADERSTYLE` or `CTABLESTYLE` when the variable still names a deleted style.
+
+- **FIXED.** Adding an annotation scale to or redrawing a radial or diametric dimension whose anonymous picture block is missing, or whose text sits at overflowing coordinates (such as `(1E308, 1E308)`), no longer crashes.
+
+- **FIXED.** Adding or updating an annotation scale whose ratio underflows so its inverse dimension scale overflows to infinity (for example, `1E-300` paper units to `1E30` drawing units) no longer fails with a dimension-scale overflow error.
+
+- **FIXED.** Multileader style previews and dimension callouts now guard against non-finite (`+Infinity`) style scales and text-style width factors instead of producing infinite preview coordinates.
+
+- **CHANGED.** Public style-editor null handling: `CadDimStyleEditor.Override(document, handles, null)`, `CadDimStyleEditor.Samples(source, null)`, `CadDimStyleEditor.CountUses(null, name)`, `CadTableStyleEditor.Current(null)` and `CadTextStyleEditor.Current(null)` now throw `ArgumentNullException` (where they previously returned a failed result or threw `NullReferenceException`), and `CadTableStyleEditor.CountUses(database, null)` now returns `0` instead of counting tables with a `null` style name.
 
 - **FIXED.** Annotative `TEXT`, `MTEXT`, `ATTDEF`, `ATTRIB` and `INSERT` objects viewed at an annotation scale (`CANNOSCALE`) they do not support with `ANNOALLVISIBLE` on now draw at their default scale representation rather than their `1:1` size, matching AutoCAD 2021 and the `Model text height` row in Properties: for example, an annotative `TEXT` or `MTEXT` with scales `1:50` (default) and `1:1` and paper height `2.5` now draws `125` high at `CANNOSCALE` `1:2` (and hides when `ANNOALLVISIBLE` is `0`) instead of `2.5` high, and an annotative `INSERT` with scales `1:50` (default) and `1:1` draws at its `1:50` scale at both `1:50` and unsupported `1:2` instead of `1:1`.
 

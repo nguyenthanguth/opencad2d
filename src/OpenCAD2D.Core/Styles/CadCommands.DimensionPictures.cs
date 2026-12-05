@@ -672,35 +672,14 @@ namespace OpenCAD2D
             return WordsWidth(data, Formatted(dimension, measured, prefix), data.Dimtxt * scale, out _);
         }
 
-        /// <summary>The words of a dimension of a drawing: the measurement as it writes it, in place of the &lt;&gt; of its own text, with alternate units placed at [].</summary>
+        /// <summary>The words of a dimension of a drawing: the measurement as it writes it, in place of the &lt;&gt; of its own text.</summary>
         private static string Formatted(DxfDimension dimension, double measured, string prefix)
         {
-            string typed = dimension.DimensionText;
-            string effectivePrefix = prefix ?? string.Empty;
-
-            if (typed == " ")
-            {
-                return string.Empty;
-            }
+            string number;
 
             try
             {
-                if (effectivePrefix.Length == 0)
-                {
-                    return dimension.FormatMeasurement(measured, typed);
-                }
-
-                if (string.IsNullOrEmpty(typed))
-                {
-                    return effectivePrefix + dimension.FormatMeasurement(measured, string.Empty);
-                }
-
-                if (typed.IndexOf("<>", StringComparison.Ordinal) >= 0)
-                {
-                    return dimension.FormatMeasurement(measured, ReplaceFirst(typed, "<>", effectivePrefix + "<>"));
-                }
-
-                return dimension.FormatMeasurement(measured, typed);
+                number = prefix + dimension.FormatMeasurement(measured, string.Empty);
             }
             catch (Exception exception)
                 when (exception is ArgumentOutOfRangeException
@@ -708,16 +687,11 @@ namespace OpenCAD2D
                     || exception is ArgumentException
                 )
             {
-                string number =
-                    effectivePrefix + measured.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-                return string.IsNullOrEmpty(typed) ? number : ReplaceFirst(typed, "<>", number);
+                number = prefix + measured.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
             }
-        }
 
-        private static string ReplaceFirst(string text, string mark, string replacement)
-        {
-            int at = text.IndexOf(mark, StringComparison.Ordinal);
-            return at < 0 ? text : text.Substring(0, at) + replacement + text.Substring(at + mark.Length);
+            string typed = dimension.DimensionText;
+            return string.IsNullOrEmpty(typed) ? number : typed.Replace("<>", number);
         }
 
         /// <summary>

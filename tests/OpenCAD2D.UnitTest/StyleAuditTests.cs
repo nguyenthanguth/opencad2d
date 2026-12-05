@@ -83,9 +83,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(Math.Abs(copied.ObliquingAngle - 10.0 * Math.PI / 180.0) <= Tol.EqualPoint);
         }
 
-        // Row 14a: Alternate units placement with [] in DimensionText.
+        // Row 14a: New DLI dimension and its redrawn picture agree on "<> (=[])" with DIMALT on (LEFT: waits for one shared formatter with Words).
         [Fact]
-        public void Row14a_RedrawDimension_PlacesAlternateUnitsAtSquareBrackets()
+        public void Row14a_NewDimensionAndRedrawnDimension_AgreeWithAlternateBrackets()
         {
             CadDocument document = Blank();
             DxfDimStyleTableRecord style = document.Database.DimStyleTable[
@@ -101,18 +101,17 @@ namespace OpenCAD2D.UnitTest
             document.Database.SetDimstyleData(style);
 
             CadCommandSession session = Session(document);
-            Run(session, "DLI", P(0, 0), P(100, 0), P(50, 20));
+            Run(session, "DLI", P(0, 0), P(100, 0), "Text", "<> (=[])", P(50, 20));
             DxfRotatedDimension dimension = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
-            dimension.DimensionText = "<> (=[])";
+            string before = dimension.DimBlock.OfType<DxfMText>().Single().Contents;
+
             Assert.True(CadCommands.Redraw(dimension, document.Database));
 
-            DxfMText words = dimension.DimBlock.OfType<DxfMText>().Single();
-            Assert.DoesNotContain("[]", words.Contents, StringComparison.Ordinal);
-            Assert.Contains("3.94", words.Contents, StringComparison.Ordinal);
-            Assert.StartsWith("100 (=", words.Contents, StringComparison.Ordinal);
+            string after = dimension.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.Equal(before, after);
         }
 
-        // Row 14: New dimensions (DLI/DRA) and their redrawn pictures must agree under DIMTOL/DIMLIM and DIMPOST "<>".
+        // Row 14: New dimensions (DLI/DRA/DAN) and their redrawn pictures must agree under DIMTOL/DIMLIM, DIMPOST "<>", and repeated "<>".
         [Fact]
         public void Row14_NewDimensionAndRedrawnDimension_AgreeUnderDimtolAndDimpostPrefix()
         {
@@ -164,6 +163,29 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadCommands.Redraw(radial, document.Database));
             string radialAfter = radial.DimBlock.OfType<DxfMText>().Single().Contents;
             Assert.Equal(radialBefore, radialAfter);
+
+            // Repeated "<>" placeholders with DIMALT off agree between DLI/DAN creation and Redraw.
+            style.Dimpost = string.Empty;
+            style.Dimalt = false;
+            document.Database.SetDimstyleData(style);
+
+            Run(session, "DLI", P(0, 80), P(100, 80), "Text", "<> / <>", P(50, 100));
+            DxfRotatedDimension repeatedLinear = All<DxfRotatedDimension>(document.ModelSpace).Last();
+            string repeatedLinearBefore = repeatedLinear.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.Equal("100 / 100", repeatedLinearBefore);
+            Assert.True(CadCommands.Redraw(repeatedLinear, document.Database));
+            string repeatedLinearAfter = repeatedLinear.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.Equal(repeatedLinearBefore, repeatedLinearAfter);
+
+            Run(session, "DAN", Enter, P(0, 0), P(100, 0), P(0, 100), "Text", "<> / <>", P(40, 40));
+            DxfPoint3AngularDimension repeatedAngular = Assert.Single(
+                All<DxfPoint3AngularDimension>(document.ModelSpace)
+            );
+            string repeatedAngularBefore = repeatedAngular.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.DoesNotContain("<>", repeatedAngularBefore, StringComparison.Ordinal);
+            Assert.True(CadCommands.Redraw(repeatedAngular, document.Database));
+            string repeatedAngularAfter = repeatedAngular.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.Equal(repeatedAngularBefore, repeatedAngularAfter);
         }
 
         // Row 15: CadMLeaderStyleEditor.Apply preserves mleader.Scale when modifying unrelated style properties.
