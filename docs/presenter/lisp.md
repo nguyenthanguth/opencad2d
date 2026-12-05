@@ -121,14 +121,28 @@ with a 32-bit shift at precision 31 and above (`(rtos 0.3 5 31)` is `"-644245093
 `(rtos -2147483648 5 2)` is `"--2147483648 -1/0"`). A mode outside 1 to 5 (such as `6`, `7` or `-1`) raises `bad argument
 value: rtos mode: <n>`, and a negative precision raises `bad argument value: rtos prec: <n>`.
 
-`angtos` in surveyor's units (mode 4) writes a bearing: `(angtos 0.5 4 0)` is `"N 61d E"`. From precision 1 a letter stands for the
-quarter where the bearing, rounded to the places the precision shows, is the quarter: `(angtos 0.0 4 2)` is `"E"`, `(angtos 0.0087 4 2)`
-is `"N 89d30' E"`. At precision 0 AutoCAD 2021 writes a letter for east or west only for a bearing of 89d30' up to 89d31' from north
-or south, and never one for north or south, and the presenter does the same: `(angtos 0.0087 4 0)` is `"E"` (0.4985 degrees from
-east), `(angtos 0.0088 4 0)` is `"N 89d E"`, and the quarters themselves are `(angtos 0.0 4 0)` `"N 90d E"`, `(angtos pi 4 0)`
-`"S 90d W"`, `(angtos (/ pi 2) 4 0)` `"N 0d W"` and `(angtos (* 1.5 pi) 4 0)` `"S 0d E"`. The side comes from the angle as given, not from
-the quarter it is rounded to: `(angtos 3.14159265358979 4 0)`, a hair under pi, is `"N 90d W"`, and a hair under a whole turn is
-`"S 90d E"`.
+`angtos` formats angles in all five modes across every precision (0 and above) using AutoCAD 2021's turn reduction and
+sharing the 16-digit decimal rounding of `rtos`. At low and half-unit precisions (0 to 4), decimal degrees, grads and radians
+follow the shared binary-normalized rounding — `(angtos (* 5.5 (/ pi 180.0)) 0 0)` is `"6"`, `(angtos (* 255.5 (/ pi 200.0)) 2 0)`
+is `"256g"`, `(angtos 0.905 3 2)` is `"0.90r"`, and `(angtos 6.275 3 1)` is `"6.3r"` — while degrees/minutes/seconds (mode 1)
+adds half a degree at precision 0 (`(angtos (* 11.5 (/ pi 180.0)) 1 0)` is `"11d"`), half a minute at precisions 1 and 2
+(`(angtos (* (/ 2.5 60.0) (/ pi 180.0)) 1 2)` is `"0d2'"`), and formats seconds through the decimal rounder from precision 3 on
+(`(angtos (* (/ 21.5 3600.0) (/ pi 180.0)) 1 4)` is `"0d0'22\""`). An angle rounding up to a full turn wraps to zero in modes 0
+and 1 (`(angtos (- (* 2 pi) 1e-12) 0 8)` is `"0.00000000"` and `(angtos (- (* 2 pi) 1e-12) 1 8)` is `"0d0'0.0000\""`), while grads and radians keep
+`"400g"` (`(angtos (- (* 2 pi) 1e-12) 2 0)`) and `"6.2832r"` (`(angtos (- (* 2 pi) 1e-12) 3 4)`). At high precisions (16 and
+above), mode 1 writes up to 13 decimal places of seconds (from precision 17) and mode 4 up to 9 (from precision 13):
+`(angtos 1.4 1 16)` is `"80d12'50.728745934866\""`, `(angtos 1.4 1 17)` is `"80d12'50.7287459348663\""`,
+`(angtos 1.4 2 16)` is `"89.12676813146138g"`, and `(angtos 0.1 3 20)` is `"0.09999999999999998r"`.
+
+In surveyor's units (mode 4), `angtos` writes a bearing in degrees from north or south: `(angtos 0.5 4 0)` is
+`"N 61d E"`. From precision 1 a letter stands for the quarter where the bearing, rounded to the places the precision shows,
+is the quarter: `(angtos 0.0 4 2)` is `"E"`, `(angtos 0.0087 4 2)` is `"N 89d30' E"`. At precision 0 AutoCAD 2021 adds half
+a degree and writes a letter for east or west only where that lands on `90d0'` (bearings of 89d30' up to, not counting,
+89d31' from north or south), and never one for north or south, and the presenter does the same: `(angtos (* 0.5 (/ pi 180.0)) 4 0)`
+and `(angtos 0.0087 4 0)` are `"E"`, `(angtos (+ (* 0.5 (/ pi 180.0)) 1e-14) 4 0)` and `(angtos 0.0088 4 0)` are `"N 89d E"`,
+and the quarters themselves are `(angtos 0.0 4 0)` `"N 90d E"`, `(angtos pi 4 0)` `"S 90d W"`, `(angtos (/ pi 2) 4 0)` `"N 0d W"`
+and `(angtos (* 1.5 pi) 4 0)` `"S 0d E"`. The side comes from the angle as given, not from the quarter it is rounded to:
+`(angtos 3.14159265358979 4 0)`, a hair under pi, is `"N 90d W"`, and a hair under a whole turn is `"S 90d E"`.
 
 ### Errors
 

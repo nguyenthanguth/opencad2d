@@ -1363,34 +1363,7 @@ namespace OpenCAD2D.Wpf
                 .Select(i => new MLeaderChoice(Attachment((DxfTextAttachmentType)i), (DxfTextAttachmentType)i))
                 .ToList();
 
-        private static string Attachment(DxfTextAttachmentType type)
-        {
-            switch (type)
-            {
-                case DxfTextAttachmentType.AttachmentTopOfTop:
-                    return "Top of top line";
-                case DxfTextAttachmentType.AttachmentMiddleOfTop:
-                    return "Middle of top line";
-                case DxfTextAttachmentType.AttachmentMiddle:
-                    return "Middle of multi-line text";
-                case DxfTextAttachmentType.AttachmentMiddleOfBottom:
-                    return "Middle of bottom line";
-                case DxfTextAttachmentType.AttachmentBottomOfBottom:
-                    return "Bottom of bottom line";
-                case DxfTextAttachmentType.AttachmentBottomLine:
-                    return "Underline bottom line";
-                case DxfTextAttachmentType.AttachmentBottomOfTopLine:
-                    return "Underline top line";
-                case DxfTextAttachmentType.AttachmentBottomOfTop:
-                    return "Bottom of top line";
-                case DxfTextAttachmentType.AttachmentAllLine:
-                    return "Underline all text";
-                case DxfTextAttachmentType.AttachmentCenter:
-                    return "Center";
-                default:
-                    return "Overline and center";
-            }
-        }
+        private static string Attachment(DxfTextAttachmentType type) => CadProperties.MLeaderAttachmentText(type);
 
         private static string LeaderWord(DxfLeaderType type) =>
             type == DxfLeaderType.SplineLeader ? "spline"

@@ -247,7 +247,7 @@ namespace OpenCAD2D
                 CadSystemVariable.Whole(
                     "SELECTIONCYCLING",
                     false,
-                    0,
+                    -2,
                     2,
                     s => s.Document.SelectionCycling,
                     (c, v) => c.Document.SelectionCycling = v

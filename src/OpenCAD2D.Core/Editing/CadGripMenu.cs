@@ -66,6 +66,15 @@ namespace OpenCAD2D
 
         /// <summary>A dimension's text grip: asks for a pick and puts the words back where the style puts them.</summary>
         ResetTextPosition,
+
+        /// <summary>A multileader's landing grip: asks for the new landing endpoint and sets the dogleg length.</summary>
+        LengthenLanding,
+
+        /// <summary>A multileader's landing or leader-end grip: asks for arrowhead points and adds leader lines.</summary>
+        AddLeader,
+
+        /// <summary>A multileader's landing or leader-end grip: asks for a pick and removes a leader line.</summary>
+        RemoveLeader,
     }
 
     /// <summary>One item of a multi-functional grip's hover menu.</summary>
@@ -202,6 +211,38 @@ namespace OpenCAD2D
                         CadGrips.SplineCanLoseAPoint(spline)
                     )
                 );
+                return items;
+            }
+
+            if (entity is DxfMLeader mleader)
+            {
+                CadGrips.MLeaderGrip grip = CadGrips.MLeaderGripAt(mleader, gripIndex);
+
+                if (grip == null)
+                {
+                    return items;
+                }
+
+                bool canRemove = mleader.LeaderLineCount > 1;
+                bool canLengthen =
+                    mleader.EnableLanding
+                    && mleader.EnableDogleg
+                    && mleader.LeaderLineType != DxfLeaderType.SplineLeader;
+
+                if (grip.Role == CadGrips.MLeaderRole.Landing || grip.Role == CadGrips.MLeaderRole.LandingEnd)
+                {
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.LengthenLanding, "Lengthen Landing", canLengthen));
+                    items.Add(new CadGripMenuItem(CadGripAction.AddLeader, "Add Leader", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.RemoveLeader, "Remove Leader", canRemove));
+                }
+                else if (grip.Role == CadGrips.MLeaderRole.Vertex && grip.Vertex == 0)
+                {
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.AddLeader, "Add Leader", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.RemoveLeader, "Remove Leader", canRemove));
+                }
+
                 return items;
             }
 

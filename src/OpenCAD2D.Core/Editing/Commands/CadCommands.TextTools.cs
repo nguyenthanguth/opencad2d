@@ -136,16 +136,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>The picture of a TEXT in the display of its space; null where it is drawn nowhere.</summary>
-        private static DisplayText2 TextItem(CadCommandContext c, string handle)
+        private static DisplayText2 TextItem(CadDocument document, string handle)
         {
-            CadSpace space = c.Document.FindSpace(handle);
+            if (document == null)
+            {
+                return null;
+            }
+
+            CadSpace space = document.FindSpace(handle);
 
             if (space == null)
             {
                 return null;
             }
 
-            foreach (DisplayItem2 item in c.Document.GetDisplay(space).Items)
+            foreach (DisplayItem2 item in document.GetDisplay(space).Items)
             {
                 if (item is DisplayText2 text && string.Equals(item.Handle, handle, StringComparison.OrdinalIgnoreCase))
                 {
@@ -157,11 +162,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>The box of a TEXT as the display draws it, of an MTEXT as it is laid out; null for a text drawn nowhere.</summary>
-        private static TextFrame FrameOf(CadCommandContext c, DxfEntity entity)
+        private static TextFrame FrameOf(CadCommandContext c, DxfEntity entity) => FrameOf(c.Document, entity);
+
+        /// <summary>The box of a TEXT as the display draws it, of an MTEXT as it is laid out; null for a text drawn nowhere.</summary>
+        private static TextFrame FrameOf(CadDocument document, DxfEntity entity)
         {
+            if (document == null || entity == null)
+            {
+                return null;
+            }
+
             if (entity is DxfMText mtext)
             {
-                CadMTextLayout layout = c.Document.LayoutOf(mtext);
+                CadMTextLayout layout = document.LayoutOf(mtext);
                 GeoVector3 direction = mtext.Direction;
                 double length = Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y);
                 double ax = length > 1E-12 ? direction.X / length : 1.0;
@@ -185,7 +198,7 @@ namespace OpenCAD2D
                 };
             }
 
-            DisplayText2 item = TextItem(c, entity.Handle);
+            DisplayText2 item = TextItem(document, entity.Handle);
 
             if (item == null)
             {
@@ -208,6 +221,111 @@ namespace OpenCAD2D
                 Height = item.Height,
                 Descent = baseline - y0,
             };
+        }
+
+        /// <summary>
+        /// Gives a <see cref="DxfDBText"/> a new justification while keeping its letters where they stand: its alignment point
+        /// moves to the matching corner of its drawn box (and its first point moves to the start of its baseline for Left, Align
+        /// and Fit), shared by JUSTIFYTEXT and the Properties Justify row.
+        /// </summary>
+        private static void ApplyDbTextJustify(
+            DxfDBText dbText,
+            DxfAttachmentPoint target,
+            TextFrame frame,
+            int across,
+            int level
+        )
+        {
+            if (frame == null)
+            {
+                GeoPoint3 anchor = dbText.IsDefaultAlignment ? dbText.Position : dbText.AlignmentPoint;
+                dbText.Justify = target;
+
+                if (target == DxfAttachmentPoint.BaseLeft)
+                {
+                    dbText.Position = anchor;
+                }
+                else
+                {
+                    dbText.AlignmentPoint = anchor;
+                }
+
+                return;
+            }
+
+            GeoPoint2 held = frame.At(across, level);
+            GeoPoint2 start = frame.At(0, 0);
+            double z = dbText.Position.Z;
+            dbText.Justify = target;
+
+            // Left, Align and Fit hold the first point, which is where the words start.
+            if (
+                target == DxfAttachmentPoint.BaseLeft
+                || target == DxfAttachmentPoint.BaseAlign
+                || target == DxfAttachmentPoint.BaseFit
+            )
+            {
+                dbText.Position = new GeoPoint3(start.X, start.Y, z);
+            }
+
+            if (target != DxfAttachmentPoint.BaseLeft)
+            {
+                dbText.AlignmentPoint = new GeoPoint3(held.X, held.Y, z);
+            }
+        }
+
+        /// <summary>
+        /// Reads a Properties Justify choice of a <see cref="DxfDBText"/> ("Left" through "Bottom right", AutoCAD 2021's 15
+        /// justifications) into its attachment point and box anchor; false where the text is none of them.
+        /// </summary>
+        internal static bool TryParseTextJustify(
+            string text,
+            out DxfAttachmentPoint target,
+            out int across,
+            out int level
+        )
+        {
+            int index = Array.FindIndex(CadProperties.TextJustifyChoices, c =>
+                string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+            );
+
+            if (index < 0)
+            {
+                target = DxfAttachmentPoint.BaseLeft;
+                across = 0;
+                level = 0;
+                return false;
+            }
+
+            string option = JustifyTextOptions[
+                index == 0 ? 0
+                : index == 1 ? 3
+                : index == 2 ? 5
+                : index == 3 ? 1
+                : index == 4 ? 4
+                : index == 5 ? 2
+                : index
+            ];
+            TextHold(option, out across, out level);
+            target = TextPoints[Array.IndexOf(DTextJustifications, option)];
+            return true;
+        }
+
+        /// <summary>Changes a <see cref="DxfDBText"/>'s justification in place using its drawn frame from <paramref name="document"/>.</summary>
+        internal static void RejustifyDbText(
+            CadDocument document,
+            DxfDBText dbText,
+            DxfAttachmentPoint target,
+            int across,
+            int level
+        )
+        {
+            if (dbText.Justify == target)
+            {
+                return;
+            }
+
+            ApplyDbTextJustify(dbText, target, FrameOf(document, dbText), across, level);
         }
     }
 }

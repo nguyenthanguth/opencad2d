@@ -162,7 +162,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return AskingObjects(message);
+                yield return AskingObjects(message).Filtering(only);
 
                 foreach (string handle in Input.Handles ?? Array.Empty<string>())
                 {
@@ -203,7 +203,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return prompt;
+            yield return only != null ? prompt.Filtering(only) : prompt;
         }
 
         /// <summary>
@@ -291,7 +291,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return prompt;
+            yield return only != null && filtering ? prompt.Filtering(only) : prompt;
         }
 
         /// <summary>"3 found", as AutoCAD counts the objects a selection took.</summary>

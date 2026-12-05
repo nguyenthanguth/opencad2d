@@ -13,12 +13,6 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
-        /// <summary>The tab name of Drafting Settings' Dynamic Input tab (added in uic2f; opens on the first tab until merged).</summary>
-        internal const string DynamicInputDraftingTab = "Dynamic Input";
-
-        /// <summary>The tab name of Drafting Settings' Selection Cycling tab (added in uic2f; opens on the first tab until merged).</summary>
-        internal const string SelectionCyclingDraftingTab = "Selection Cycling";
-
         /// <summary>AutoCAD 2021's eight polar increment angles on the POLAR status menu, in order.</summary>
         private static readonly double[] PolarMenuAngles = { 90.0, 45.0, 30.0, 22.5, 18.0, 15.0, 10.0, 5.0 };
 
@@ -269,7 +263,7 @@ namespace OpenCAD2D.Wpf
             new[]
             {
                 new CadMenuItemViewModel("Dynamic Input Settings\u2026", () =>
-                    RequestDraftingSettings(DynamicInputDraftingTab)
+                    RequestDraftingSettings(DraftingSettingsViewModel.DynamicInputTab)
                 ),
             };
 
@@ -294,7 +288,7 @@ namespace OpenCAD2D.Wpf
             new[]
             {
                 new CadMenuItemViewModel("Selection Cycling Settings\u2026", () =>
-                    RequestDraftingSettings(SelectionCyclingDraftingTab)
+                    RequestDraftingSettings(DraftingSettingsViewModel.SelectionCyclingTab)
                 ),
             };
 

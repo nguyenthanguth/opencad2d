@@ -16,9 +16,10 @@ namespace OpenCAD2D
         public int PickStyle { get; set; } = 1;
 
         /// <summary>
-        /// Gets or sets SELECTIONCYCLING, as AutoCAD's: 2 (the default) for the list of the objects under a pick where more than
-        /// one lies there, 1 for cycling through them with Shift+Space only, 0 off; the window shows the list and cycles. Kept
-        /// by the presenter, not in the drawing. Ctrl+W switches it between 0 and 2, as AutoCAD's does; the command
+        /// Gets or sets SELECTIONCYCLING (-2 to 2), as AutoCAD 2021's: 2 (the default) for the list of the objects under
+        /// a pick where more than one lies there, 1 for cycling through them with Shift+Space only, 0 off, and -1/-2 off
+        /// while remembering the 1/2 list-box choice; the window shows the list and cycles. Kept by the presenter, not in
+        /// the drawing. Ctrl+W negates it (2 ↔ -2, 1 ↔ -1, and 0 → 2), as AutoCAD 2021's does; the command
         /// SELECTIONCYCLING sets it.
         /// </summary>
         public int SelectionCycling { get; set; } = 2;

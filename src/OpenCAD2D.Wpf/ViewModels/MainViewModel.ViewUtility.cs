@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Wpf
@@ -13,8 +14,6 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
-        private static readonly string[] QuickLabels = { "Color", "Layer", "Linetype" };
-
         // QPMODE as AutoCAD 2021 starts: -1, the panel off, 1 coming back with Ctrl+Shift+P.
         private int _quickPropertiesMode = -1;
         private int _quickPropertiesLocation;
@@ -102,7 +101,7 @@ namespace OpenCAD2D.Wpf
             private set => Set(ref _isQuickPropertiesShown, value);
         }
 
-        /// <summary>Gets the rows the Quick Properties panel shows: Color, Layer and Linetype of the selection, edited as in Properties.</summary>
+        /// <summary>Gets the rows the Quick Properties panel shows for the kind chosen in <see cref="SelectedKind"/>, in AutoCAD's CUIX order, edited as in Properties.</summary>
         public IReadOnlyList<PropertyRowViewModel> QuickPropertyRows
         {
             get => _quickRows;
@@ -140,8 +139,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets or sets QPLOCATION: 0, where AutoCAD 2021 starts, puts the Quick Properties panel by the cursor; 1 would keep it where it
-        /// was left. The value is kept and answered by SETVAR and CAL's getvar as AutoCAD's is; the panel is always placed by the cursor.
+        /// Gets or sets QPLOCATION: 0, where AutoCAD 2021 starts, puts the Quick Properties panel by the cursor (using
+        /// <see cref="GlobalSettings.QuickPropertiesQuadrant"/> and <see cref="GlobalSettings.QuickPropertiesDistance"/>);
+        /// 1 keeps it at its last static location.
         /// </summary>
         public int QuickPropertiesLocation
         {
@@ -173,13 +173,58 @@ namespace OpenCAD2D.Wpf
                 _quickPropertiesAsked = false;
             }
 
-            bool shown =
-                selected.Count > 0
-                && (_quickPropertiesAsked || (_quickPropertiesMode > 0 && Session?.IsRunning != true));
+            string kind = QuickPropertyKind();
+            bool modeAllows =
+                _quickPropertiesMode == 1 || (_quickPropertiesMode == 2 && QuickPropertyLists.HasOwnList(kind));
+            bool shown = selected.Count > 0 && (_quickPropertiesAsked || (modeAllows && Session?.IsRunning != true));
             QuickPropertyRows = shown
-                ? PropertyGroups.SelectMany(g => g.Rows).Where(r => QuickLabels.Contains(r.Label)).ToList()
+                ? QuickPropertyLists.SelectRows(kind, PropertyGroups)
                 : (IReadOnlyList<PropertyRowViewModel>)Array.Empty<PropertyRowViewModel>();
             IsQuickPropertiesShown = shown && QuickPropertyRows.Count > 0;
+        }
+
+        /// <summary>
+        /// Resolves the Quick Properties list key for the current <see cref="SelectedKind"/>, distinguishing 3-point
+        /// angular dimensions (<see cref="DxfPoint3AngularDimension"/>, whose CUIX list includes Color and Layer) from
+        /// 2-line angular dimensions even though Properties labels both "Angular Dimension".
+        /// </summary>
+        private string QuickPropertyKind()
+        {
+            string kind = QuickPropertyLists.KindFromLabel(SelectedKind);
+
+            if (
+                string.Equals(kind, "Angular Dimension", StringComparison.OrdinalIgnoreCase)
+                && _current != null
+                && IsAllPoint3Angular()
+            )
+            {
+                return QuickPropertyLists.Point3AngularDimension;
+            }
+
+            return kind;
+        }
+
+        private bool IsAllPoint3Angular()
+        {
+            CadSelectionKind active = _kindRows.FirstOrDefault(k =>
+                string.Equals(k.Label, SelectedKind, StringComparison.Ordinal)
+            );
+            IReadOnlyCollection<string> handles = active?.Handles ?? _current.Document.Selection.Handles;
+
+            if (handles == null || handles.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (string handle in handles)
+            {
+                if (!(_current.Document.FindEntity(handle) is DxfPoint3AngularDimension))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>The requests of batch 4: VPORTS, FILTER, QUICKCALC, CAL and QUICKPROPERTIES.</summary>

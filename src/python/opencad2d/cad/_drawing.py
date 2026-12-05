@@ -1679,10 +1679,7 @@ class Drawing:
         finite("The rotation of a text", rotation)
         at2 = point2(at)
         finite("The point of a text", at2.X, at2.Y)
-        net = self._drafted(lambda: self.add_text(text, at, height, rotation, style))
-        if justify is not None:
-            net.Justify = _justification(justify, True)
-            net.AlignmentPoint = point3(at)
+        net = self._drafted(lambda: self.add_text(text, at, height, rotation, style, justify=justify))
         return self._measured(self._backend.measure(net))
 
     def measure_mtext(
@@ -1708,11 +1705,7 @@ class Drawing:
         finite("The width and rotation of a text", width, rotation)
         at2 = point2(at)
         finite("The point of a text", at2.X, at2.Y)
-        net = self._drafted(lambda: self.add_mtext(text, at, height, width, style))
-        if rotation:
-            net.Rotation = float(rotation)
-        if justify is not None:
-            net.Attachment = _justification(justify, False)
+        net = self._drafted(lambda: self.add_mtext(text, at, height, width, style, rotation=rotation, justify=justify))
         return self._measured(self._backend.measure(net))
 
     def measure_dimension(
@@ -1945,43 +1938,67 @@ class Drawing:
         height: float,
         rotation: float = 0.0,
         text_style: str | None = None,
+        *,
+        justify: str | None = None,
         **props: Any,
     ) -> Entity[DxfDBText]:
         """Queue a single-line text at ``insert``, ``height`` high, turned ``rotation`` radians, in the text style
         ``text_style`` (a style of the drawing, or one added with ``text_styles.add`` in the same commit; None is Standard):
-        ``drawing.add_text("Plate", (0, 100), 5.0)``.
+        ``drawing.add_text("Plate", (0, 100), 5.0)``. With ``justify``, ``insert`` is the point the text stands about:
+        ``"left"``, ``"center"``, ``"right"``, ``"middle"`` or an AutoCAD code, ``"TL"``, ``"TC"``, ``"TR"``, ``"ML"``,
+        ``"MC"``, ``"MR"``, ``"BL"``, ``"BC"`` or ``"BR"`` (any case), the same list and meaning as ``measure_text``.
 
         Example:
             drawing.add_text("Plate", (0, 100), 5.0)      # a TEXT 5 high at (0, 100), in Standard
-            drawing.add_text("Plate", (0, 100), 5.0, text_style="NOTE")   # in NOTE, which the drawing has or a commit adds
+            drawing.add_text("Plate", (0, 100), 5.0, text_style="NOTE", justify="MC")   # centred about (0, 100)
         """
+        at = point3(insert)
         made = _dxf.DxfDBText()
         made.TextString = str(text)
-        made.Position = point3(insert)
+        made.Position = at
         made.Height = float(height)
         made.Rotation = float(rotation)
         if text_style is not None:
             made.TextStyleName = str(text_style)
+        if justify is not None:
+            made.Justify = _justification(justify, True)
+            made.AlignmentPoint = at
         return self.add(self._made(made, props))
 
     def add_mtext(
-        self, text: str, insert: Any, height: float, width: float = 0.0, text_style: str | None = None, **props: Any
+        self,
+        text: str,
+        insert: Any,
+        height: float,
+        width: float = 0.0,
+        text_style: str | None = None,
+        *,
+        rotation: float = 0.0,
+        justify: str | None = None,
+        **props: Any,
     ) -> Entity[DxfMText]:
         """Queue a multi-line text at ``insert``, ``height`` high, wrapped at ``width`` (0 for no wrapping), in the text style
-        ``text_style`` as ``add_text`` takes it: ``drawing.add_mtext("Plate PL10", (10, 20), 5.0)``.
+        ``text_style`` as ``add_text`` takes it: ``drawing.add_mtext("Plate PL10", (10, 20), 5.0)``. ``rotation`` is in
+        radians and ``justify`` is the attachment, ``"TL"`` (the default), ``"TC"``, ``"TR"``, ``"ML"``, ``"MC"``, ``"MR"``,
+        ``"BL"``, ``"BC"`` or ``"BR"`` (any case), as ``measure_mtext`` takes them.
 
         Example:
             drawing.add_mtext("Plate PL10", (10, 20), 5.0, width=60)   # an MTEXT 5 high, wrapped at 60
-            drawing.add_mtext("Plate PL10", (10, 20), 5.0, text_style="NOTE")   # in the text style NOTE
+            drawing.add_mtext("Plate PL10", (10, 20), 5.0, text_style="NOTE", rotation=0.5, justify="MC")
         """
+        finite("The rotation of a text", rotation)
         made = _dxf.DxfMText()
         made.Contents = str(text)
         made.Location = point3(insert)
         made.TextHeight = float(height)
         if width:
             made.Width = float(width)
+        if rotation:
+            made.Rotation = float(rotation)
         if text_style is not None:
             made.TextStyleName = str(text_style)
+        if justify is not None:
+            made.Attachment = _justification(justify, False)
         return self.add(self._made(made, props))
 
     # ---- dimensions, hatches, inserts -----------------------------------------------------------------------------

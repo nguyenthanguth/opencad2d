@@ -131,26 +131,57 @@ namespace OpenCAD2D.Wpf
             set => Set(ref _commandLineShown, value);
         }
 
+        private bool IsPointerInputOn => DynamicMode() > 0 && (DynamicMode() & 1) != 0;
+
+        private bool IsDimensionInputOn => DynamicMode() > 0 && (DynamicMode() & 2) != 0;
+
+        private bool IsDynamicPromptOn => _settings.DynamicPrompt;
+
+        private bool IsDynamicActive => DynamicInput.IsOn && _current != null;
+
+        private bool IsCommandPromptActive =>
+            IsDynamicActive && IsCommandRunning && Prompt.Length > 0 && Session.Prompt?.InPlace == null;
+
+        private bool IsPointPromptFields =>
+            IsCommandPromptActive
+            && Session?.Prompt?.Kind == CadPromptKind.Point
+            && (!Session.Prompt.AcceptsText || Session.Current?.Name == "CIRCLE");
+
+        private bool IsPolarPromptFields =>
+            IsPointPromptFields
+            && Session.Prompt.BasePoint.HasValue
+            && !Session.Prompt.Tracks
+            && (
+                Session.IsGripEditing
+                || (
+                    Array.IndexOf(DimensionalCommands, Session.Current?.Name) >= 0
+                    && !CornerOrLocation(Session.Prompt.Message)
+                )
+            );
+
         /// <summary>
-        /// Gets whether the box of dynamic input is shown at the cursor: DYN on and a command running, not while it edits a text
-        /// in place, or DYN on at the Command prompt once something is typed ("REC"); with nothing typed and no command, nothing
-        /// is shown.
+        /// Gets whether the box of dynamic input is shown at the cursor: DYN on and a command running (with prompting,
+        /// pointer input or dimensional input active, not while editing text in place), or DYN and DYNPROMPT on at the
+        /// Command prompt once something is typed ("REC"); with nothing typed and no command, nothing is shown.
         /// </summary>
         public bool IsDynamicInputShown =>
-            DynamicInput.IsOn
-            && _current != null
-            && (IsCommandRunning ? Prompt.Length > 0 && Session.Prompt?.InPlace == null : CommandText.Length > 0);
+            IsDynamicActive
+            && (
+                IsCommandRunning
+                    ? IsCommandPromptActive && (IsDynamicPromptOn || IsDynamicInputFields || IsDynamicInputDimensional)
+                    : CommandText.Length > 0 && IsDynamicPromptOn
+            );
 
         /// <summary>
         /// Gets the prompt the box of dynamic input shows, as AutoCAD's tooltip words it: the message, "Specify first point:", or
         /// for a prompt with options the message and its "or", "Specify next point or", the options left to the ↓ menu; empty at
-        /// the Command prompt and while the box is hidden.
+        /// the Command prompt, while DYNPROMPT is 0, and while the box is hidden.
         /// </summary>
         public string DynamicInputPrompt
         {
             get
             {
-                if (!IsDynamicInputShown || !IsCommandRunning)
+                if (!IsDynamicPromptOn || !IsDynamicInputShown || !IsCommandRunning)
                 {
                     return string.Empty;
                 }
@@ -168,7 +199,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets whether the prompt in the box has options, drawn as the ↓ that opens their menu (<see cref="OpenDynamicInputMenu"/>).</summary>
         public bool HasDynamicInputOptions =>
-            IsDynamicInputShown && IsCommandRunning && Session.Prompt != null && Session.Prompt.Keywords.Count > 0;
+            IsDynamicPromptOn
+            && IsDynamicInputShown
+            && IsCommandRunning
+            && Session.Prompt != null
+            && Session.Prompt.Keywords.Count > 0;
 
         /// <summary>Gets whether the options menu of dynamic input is open under the box: the keywords of the prompt, one per row.</summary>
         public bool IsDynamicInputMenuOpen => _dynamicOptions.Count > 0;
@@ -178,9 +213,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets whether the AutoComplete list shows under the box of dynamic input at the cursor rather than above the command
-        /// line: DYN on and no command running. The command line keeps its own list closed meanwhile.
+        /// line: DYN and DYNPROMPT on and no command running. The command line keeps its own list closed meanwhile.
         /// </summary>
-        public bool IsSuggestionListAtCursor => IsSuggestionListOpen && DynamicInput.IsOn && !IsCommandRunning;
+        public bool IsSuggestionListAtCursor =>
+            IsSuggestionListOpen && DynamicInput.IsOn && IsDynamicPromptOn && !IsCommandRunning;
 
         /// <summary>Gets whether the AutoComplete list shows above the command line: open, with DYN off.</summary>
         public bool IsSuggestionListAtCommandLine => IsSuggestionListOpen && !IsSuggestionListAtCursor;
@@ -202,7 +238,12 @@ namespace OpenCAD2D.Wpf
 
                 if (CommandText.Length > 0)
                 {
-                    return CommandText;
+                    return IsDynamicPromptOn ? CommandText : string.Empty;
+                }
+
+                if (!IsPointerInputOn)
+                {
+                    return string.Empty;
                 }
 
                 CadPrompt prompt = Session.Prompt;
@@ -254,10 +295,7 @@ namespace OpenCAD2D.Wpf
         /// A point prompt that also takes text, as ZOOM's takes a scale 2X, keeps the one box: a number typed there is not an X.
         /// CIRCLE's 3P points are fields all the same, the text they take being _tan alone, never a number.
         /// </remarks>
-        public bool IsDynamicInputFields =>
-            IsDynamicInputShown
-            && Session?.Prompt?.Kind == CadPromptKind.Point
-            && (!Session.Prompt.AcceptsText || Session.Current?.Name == "CIRCLE");
+        public bool IsDynamicInputFields => IsDynamicInputPolar || (IsPointerInputOn && IsPointPromptFields);
 
         /// <summary>
         /// Gets whether the two fields are dimensional input, the length and the angle from the base point rather than X and Y:
@@ -268,17 +306,7 @@ namespace OpenCAD2D.Wpf
         /// rubber band and the angle in one near the base point, with no dimension line or arc drawn. RECTANG's other corner
         /// keeps X and Y, its two sizes, as do the other corners of a box and a dimension line's location.
         /// </summary>
-        public bool IsDynamicInputPolar =>
-            IsDynamicInputFields
-            && Session.Prompt.BasePoint.HasValue
-            && !Session.Prompt.Tracks
-            && (
-                Session.IsGripEditing
-                || (
-                    Array.IndexOf(DimensionalCommands, Session.Current?.Name) >= 0
-                    && !CornerOrLocation(Session.Prompt.Message)
-                )
-            );
+        public bool IsDynamicInputPolar => IsDimensionInputOn && IsPolarPromptFields;
 
         /// <summary>
         /// Gets whether the canvas shows the length in a field beside the middle of the rubber band: with the angle
@@ -286,14 +314,15 @@ namespace OpenCAD2D.Wpf
         /// from its centre, POLYGON's radius and ELLIPSE's other axis. A number typed goes into the field, and Enter takes it
         /// as the command line does. A scale factor has no field, as in AutoCAD: it is no length of the drawing.
         /// </summary>
-        public bool IsDynamicInputLength => IsDynamicInputPolar || Alone(CadPromptKind.Distance);
+        public bool IsDynamicInputLength =>
+            IsDimensionInputOn && (IsPolarPromptFields || Alone(CadPromptKind.Distance));
 
         /// <summary>
         /// Gets whether the canvas shows the angle in a field near the base point: with the length
         /// (<see cref="IsDynamicInputPolar"/>), or alone while an angle is asked from a base point, as ROTATE's 30° about its
         /// base point.
         /// </summary>
-        public bool IsDynamicInputAngle => IsDynamicInputPolar || Alone(CadPromptKind.Angle);
+        public bool IsDynamicInputAngle => IsDimensionInputOn && (IsPolarPromptFields || Alone(CadPromptKind.Angle));
 
         /// <summary>Gets whether the canvas shows dimensional input, the length (<see cref="IsDynamicInputLength"/>), the angle (<see cref="IsDynamicInputAngle"/>) or both, and the box at the cursor no value of its own.</summary>
         public bool IsDynamicInputDimensional => IsDynamicInputLength || IsDynamicInputAngle;
@@ -995,7 +1024,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Whether the prompt asks a distance or an angle from a base point, shown in the one field of its kind on the canvas; a scale factor is not.</summary>
         private bool Alone(CadPromptKind kind)
         {
-            CadPrompt prompt = IsDynamicInputShown && IsCommandRunning ? Session.Prompt : null;
+            CadPrompt prompt = IsCommandPromptActive ? Session.Prompt : null;
             return prompt != null
                 && prompt.Kind == kind
                 && prompt.BasePoint.HasValue

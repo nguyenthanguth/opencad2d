@@ -59,6 +59,15 @@ namespace OpenCAD2D
         /// <summary>The separators of thousands: a space, none, a comma, a point.</summary>
         public static readonly IReadOnlyList<string> ThousandsSeparators = new[] { "Space", "None", "Comma", "Point" };
 
+        /// <summary>The cursor-relative quadrants of Quick Properties and Selection Cycling: Top-Right, Top-Left, Bottom-Right, Bottom-Left.</summary>
+        public static readonly IReadOnlyList<string> CursorQuadrants = new[]
+        {
+            "Top-Right",
+            "Top-Left",
+            "Bottom-Right",
+            "Bottom-Left",
+        };
+
         private const int Format = 1;
 
         // The file Load could not open, where it could not: Save leaves that file alone while it is there.
@@ -109,6 +118,7 @@ namespace OpenCAD2D
         private int _pickboxPixels = 5;
         private int _gripSize = 5;
         private int _gripMultifunctional = 3;
+        private int _selectionPreview = 3;
         private int _defaultLineweight = 25;
         private double _lineweightDisplayScale = 1.0;
         private int _aperturePixels = 10;
@@ -170,6 +180,11 @@ namespace OpenCAD2D
         private string _autosaveFolder = string.Empty;
         private string _exportLayout = "LayoutAndViewports";
         private string _mtextUnsavedChanges = "Ask";
+        private int _quickPropertiesMinRows = 3;
+        private string _quickPropertiesQuadrant = "Top-Right";
+        private int _quickPropertiesDistance = 50;
+        private string _selectionCyclingQuadrant = "Top-Right";
+        private int _selectionCyclingDistance = 25;
         private SortedDictionary<string, string> _aliases = Copy(CadShortcuts.Default.Aliases);
         private SortedDictionary<string, string> _keys = Copy(CadShortcuts.Default.Keys);
 
@@ -567,10 +582,106 @@ namespace OpenCAD2D
         public bool SelectByDragging { get; set; }
 
         /// <summary>
+        /// Gets or sets when selection preview highlights objects under the cursor or inside a selection box, 0 to 3, as
+        /// AutoCAD 2021's SELECTIONPREVIEW (registry variable): bit 1 when no command is active, bit 2 when a command prompts
+        /// for object selection, 3 (default) for both, 0 for off.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
+        public int SelectionPreview
+        {
+            get => _selectionPreview;
+            set => _selectionPreview = (int)Range(value, 0, 3, nameof(SelectionPreview));
+        }
+
+        /// <summary>
         /// Gets or sets whether dynamic input is on (DYN, F12), as AutoCAD's DYNMODE: the prompt of the command running and the
         /// cursor's coordinates, or its distance and angle from the base point, shown beside the cursor. On by default, as in AutoCAD.
         /// </summary>
         public bool DynamicInput { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets whether command prompting and command input are shown near the crosshairs while dynamic input is on,
+        /// as AutoCAD's DYNPROMPT (0 or 1): true (1) by default. Saved as <c>canvas.dynamicPrompt</c>.
+        /// </summary>
+        public bool DynamicPrompt { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the cursor-relative quadrant where the Quick Properties panel opens when QPLOCATION is 0
+        /// (<see cref="CursorQuadrants"/>): <c>Top-Right</c> by default. Saved as <c>panels.quickPropertiesQuadrant</c>.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown when the value is not one of <see cref="CursorQuadrants"/>.</exception>
+        public string QuickPropertiesQuadrant
+        {
+            get => _quickPropertiesQuadrant;
+            set => _quickPropertiesQuadrant = OneOf(value, CursorQuadrants, nameof(QuickPropertiesQuadrant));
+        }
+
+        /// <summary>
+        /// Gets or sets how far from the cursor the Quick Properties panel opens when QPLOCATION is 0, in pixels, 0 to 400:
+        /// 50 by default. Saved as <c>panels.quickPropertiesDistance</c>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not from 0 to 400.</exception>
+        public int QuickPropertiesDistance
+        {
+            get => _quickPropertiesDistance;
+            set => _quickPropertiesDistance = (int)Range(value, 0, 400, nameof(QuickPropertiesDistance));
+        }
+
+        /// <summary>
+        /// Gets or sets whether the Quick Properties panel opens collapsed to the first
+        /// <see cref="QuickPropertiesMinRows"/> rows with a grip at its bottom and unrolls when the mouse enters it, as
+        /// AutoCAD's Drafting Settings › Quick Properties Collapse palette automatically option: true by default. Saved as
+        /// <c>panels.quickPropertiesCollapse</c>.
+        /// </summary>
+        public bool QuickPropertiesCollapse { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets how many rows the Quick Properties panel shows while collapsed (<see cref="QuickPropertiesCollapse"/>),
+        /// 1 to 30: 3 by default, as AutoCAD's Drafting Settings › Quick Properties Minimum number of rows. Saved as
+        /// <c>panels.quickPropertiesMinRows</c>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not from 1 to 30.</exception>
+        public int QuickPropertiesMinRows
+        {
+            get => _quickPropertiesMinRows;
+            set => _quickPropertiesMinRows = (int)Range(value, 1, 30, nameof(QuickPropertiesMinRows));
+        }
+
+        /// <summary>
+        /// Gets or sets the cursor-relative quadrant where the Selection Cycling list box opens when
+        /// <see cref="SelectionCyclingStatic"/> is false (<see cref="CursorQuadrants"/>): <c>Top-Right</c> by default.
+        /// Saved as <c>panels.selectionCyclingQuadrant</c>.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown when the value is not one of <see cref="CursorQuadrants"/>.</exception>
+        public string SelectionCyclingQuadrant
+        {
+            get => _selectionCyclingQuadrant;
+            set => _selectionCyclingQuadrant = OneOf(value, CursorQuadrants, nameof(SelectionCyclingQuadrant));
+        }
+
+        /// <summary>
+        /// Gets or sets how far from the cursor the Selection Cycling list box opens when
+        /// <see cref="SelectionCyclingStatic"/> is false, in pixels, 0 to 400: 25 by default. Saved as
+        /// <c>panels.selectionCyclingDistance</c>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not from 0 to 400.</exception>
+        public int SelectionCyclingDistance
+        {
+            get => _selectionCyclingDistance;
+            set => _selectionCyclingDistance = (int)Range(value, 0, 400, nameof(SelectionCyclingDistance));
+        }
+
+        /// <summary>
+        /// Gets or sets whether the Selection Cycling list box opens at a static position rather than relative to the cursor:
+        /// false (cursor-dependent) by default. Saved as <c>panels.selectionCyclingStatic</c>.
+        /// </summary>
+        public bool SelectionCyclingStatic { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the Selection Cycling list box shows its "Selection" title bar: true by default. Saved as
+        /// <c>panels.selectionCyclingTitleBar</c>.
+        /// </summary>
+        public bool SelectionCyclingTitleBar { get; set; } = true;
 
         // ---- Drawing defaults (model drawings)
 
@@ -1520,7 +1631,9 @@ namespace OpenCAD2D
             w.Value("snapGridLegacy", SnapGridLegacy);
             w.Value("f3TogglesSnaps", F3TogglesSnaps);
             w.Value("selectByDragging", SelectByDragging);
+            w.Value("selectionPreview", _selectionPreview);
             w.Value("dynamicInput", DynamicInput);
+            w.Value("dynamicPrompt", DynamicPrompt);
             w.Close();
             w.Open("drawingDefaults");
             w.Value("preset", _preset);
@@ -1703,6 +1816,14 @@ namespace OpenCAD2D
             }
 
             w.CloseList();
+            w.Value("quickPropertiesCollapse", QuickPropertiesCollapse);
+            w.Value("quickPropertiesMinRows", _quickPropertiesMinRows);
+            w.Value("quickPropertiesQuadrant", _quickPropertiesQuadrant);
+            w.Value("quickPropertiesDistance", _quickPropertiesDistance);
+            w.Value("selectionCyclingQuadrant", _selectionCyclingQuadrant);
+            w.Value("selectionCyclingDistance", _selectionCyclingDistance);
+            w.Value("selectionCyclingStatic", SelectionCyclingStatic);
+            w.Value("selectionCyclingTitleBar", SelectionCyclingTitleBar);
             w.Close();
             WriteMainWindow(w);
             WriteInputAndRecords(w);
@@ -1841,7 +1962,9 @@ namespace OpenCAD2D
                 Flag("canvas", "snapGridLegacy", v => _s.SnapGridLegacy = v);
                 Flag("canvas", "f3TogglesSnaps", v => _s.F3TogglesSnaps = v);
                 Flag("canvas", "selectByDragging", v => _s.SelectByDragging = v);
+                Number("canvas", "selectionPreview", v => _s.SelectionPreview = Whole(v));
                 Flag("canvas", "dynamicInput", v => _s.DynamicInput = v);
+                Flag("canvas", "dynamicPrompt", v => _s.DynamicPrompt = v);
                 Text("drawingDefaults", "preset", v => _s.DefaultPreset = v);
                 Text("drawingDefaults", "sheetSize", v => _s.DefaultSheetSize = v);
                 Text("drawingDefaults", "orientation", v => _s.DefaultOrientation = v);
@@ -1914,6 +2037,14 @@ namespace OpenCAD2D
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
                 Take("panels", "statusBarItems", e => _s.StatusBarItems = e.Elements().Select(f => f.Value).ToList());
+                Flag("panels", "quickPropertiesCollapse", v => _s.QuickPropertiesCollapse = v);
+                Number("panels", "quickPropertiesMinRows", v => _s.QuickPropertiesMinRows = Whole(v));
+                Text("panels", "quickPropertiesQuadrant", v => _s.QuickPropertiesQuadrant = v);
+                Number("panels", "quickPropertiesDistance", v => _s.QuickPropertiesDistance = Whole(v));
+                Text("panels", "selectionCyclingQuadrant", v => _s.SelectionCyclingQuadrant = v);
+                Number("panels", "selectionCyclingDistance", v => _s.SelectionCyclingDistance = Whole(v));
+                Flag("panels", "selectionCyclingStatic", v => _s.SelectionCyclingStatic = v);
+                Flag("panels", "selectionCyclingTitleBar", v => _s.SelectionCyclingTitleBar = v);
                 ReadMainWindow();
                 ReadSystemVariablesWindow();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);

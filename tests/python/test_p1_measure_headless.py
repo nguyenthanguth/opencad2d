@@ -107,6 +107,58 @@ def test_an_mtext_wrapped_in_lines_has_a_frame_for_each_line() -> None:
 
 
 @pytest.mark.parametrize(
+    "justify",
+    ["left", "center", "right", "middle", "TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR", "mc"],
+)
+def test_add_text_with_justify_matches_measure_text_bounds(justify: str) -> None:
+    drawing = _drawing()
+    measured = drawing.measure_text("Plate A-12", (100, 100), 5.0, style="NOTE", rotation=0.2, justify=justify)
+
+    added = drawing.add_text("Plate A-12", (100, 100), 5.0, 0.2, "NOTE", justify=justify)
+    drawing.commit()
+
+    _equal(measured, added)
+    assert (added.net.AlignmentPoint.X, added.net.AlignmentPoint.Y) == pytest.approx((100.0, 100.0), abs=1e-6)
+
+
+@pytest.mark.parametrize("justify", ["TL", "TC", "TR", "ML", "MC", "MR", "BL", "BC", "BR", "mc"])
+def test_add_mtext_with_justify_and_rotation_matches_measure_mtext_bounds(justify: str) -> None:
+    drawing = _drawing()
+    words = "Plate PL10 of grade S355 and the next plate PL12 beside it"
+    measured = drawing.measure_mtext(words, (10, 80), 4.0, width=50.0, style="NOTE", rotation=0.3, justify=justify)
+
+    added = drawing.add_mtext(words, (10, 80), 4.0, 50.0, "NOTE", rotation=0.3, justify=justify)
+    drawing.commit()
+
+    _equal(measured, added)
+    assert added.net.Rotation == pytest.approx(0.3, abs=1e-6)
+
+
+def test_add_text_and_add_mtext_justify_and_rotation_are_keyword_only_and_reject_invalid_values() -> None:
+    drawing = _drawing()
+    drawing.layers.add("Steel", color=1)
+    drawing.commit()
+
+    with pytest.raises(TypeError):
+        drawing.add_text("x", (0, 0), 5.0, 0.0, "NOTE", "MC")  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        drawing.add_mtext("x", (0, 0), 5.0, 0.0, "NOTE", 0.3)  # type: ignore[misc]
+    with pytest.raises(ValueError, match="justification"):
+        drawing.add_text("x", (0, 0), 5.0, justify="sideways")
+    with pytest.raises(ValueError, match="justification"):
+        drawing.add_mtext("x", (0, 0), 5.0, justify="left")
+    with pytest.raises(ValueError, match="finite"):
+        drawing.add_mtext("x", (0, 0), 5.0, rotation=float("nan"))
+
+    t = drawing.add_text("Plate", (10, 20), 5.0, justify="MC", layer="Steel", color=1)
+    m = drawing.add_mtext("Line 1\\PLine 2", (30, 40), 4.0, rotation=0.5, justify="BR", layer="Steel", color=1)
+    drawing.commit()
+    assert t.layer == "Steel" and t.color == 1
+    assert m.layer == "Steel" and m.color == 1
+    assert m.net.Rotation == pytest.approx(0.5, abs=1e-6)
+
+
+@pytest.mark.parametrize(
     ("kind", "points", "extra"),
     [
         ("linear", [(0, 0), (100, 0), (50, 20)], {}),

@@ -15,6 +15,8 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly TimeSpan Keep = TimeSpan.FromSeconds(1);
 
+        private static readonly Func<DateTime> DefaultClock = () => DateTime.UtcNow;
+
         /// <summary>The attached property that makes a font box find a font by any of its names as letters are typed.</summary>
         public static readonly DependencyProperty IsEnabledProperty = DependencyProperty.RegisterAttached(
             "IsEnabled",
@@ -37,6 +39,13 @@ namespace OpenCAD2D.Wpf
             new PropertyMetadata(DateTime.MinValue)
         );
 
+        private static readonly DependencyProperty ClockProperty = DependencyProperty.RegisterAttached(
+            "Clock",
+            typeof(Func<DateTime>),
+            typeof(FontSearch),
+            new PropertyMetadata(null)
+        );
+
         /// <summary>Gets whether the box finds a font by any of its names.</summary>
         /// <param name="element">The box.</param>
         /// <returns>Whether the search is on.</returns>
@@ -47,6 +56,10 @@ namespace OpenCAD2D.Wpf
         /// <param name="value">Whether the search is on.</param>
         public static void SetIsEnabled(DependencyObject element, bool value) =>
             element.SetValue(IsEnabledProperty, value);
+
+        /// <summary>Sets the clock used to time keystrokes on <paramref name="element"/> (for tests).</summary>
+        internal static void SetClock(DependencyObject element, Func<DateTime> clock) =>
+            element.SetValue(ClockProperty, clock);
 
         private static void OnEnabledChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
         {
@@ -72,7 +85,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            DateTime now = DateTime.UtcNow;
+            DateTime now = ((Func<DateTime>)box.GetValue(ClockProperty) ?? DefaultClock)();
             string before =
                 now - (DateTime)box.GetValue(TypedAtProperty) <= Keep
                     ? (string)box.GetValue(TypedProperty)

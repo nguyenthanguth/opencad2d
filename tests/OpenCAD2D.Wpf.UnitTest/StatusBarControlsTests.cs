@@ -140,7 +140,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.True(sc.IsOn);
                     sc.IsOn = false;
-                    Assert.Equal(0, model.Document.SelectionCycling);
+                    Assert.Equal(-2, model.Document.SelectionCycling);
                     model.Execute("(setvar \"SELECTIONCYCLING\" 2)");
                     Assert.True(sc.IsOn);
 

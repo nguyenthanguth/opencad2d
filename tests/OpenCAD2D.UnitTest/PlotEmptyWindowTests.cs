@@ -39,6 +39,36 @@ namespace OpenCAD2D.UnitTest
                 new DisplayBox(10, 20, 10, 20),
                 new DisplayBox(0, 0, 0, 100),
                 new DisplayBox(0, 0, 100, 0),
+                new DisplayBox(0, 0, 0.000000999999, 40),
+                new DisplayBox(20, 20, 20.000000999999, 60),
+                new DisplayBox(20, 20, 60, 20.0000001),
+                // Off-origin IEEE-754 subtractions that fall just under 1e-6 (measured in AutoCAD 2021 -PLOT:
+                // 10.000001 - 10 = 9.9999999925e-7 and 100.000001 - 100 = 9.9999999748e-7 are both refused).
+                new DisplayBox(10, 0, 10.000001, 100),
+                new DisplayBox(0, 10, 100, 10.000001),
+                new DisplayBox(100, 0, 100.000001, 100),
+                new DisplayBox(0, 100, 100, 100.000001),
+                // Large UTM coordinates (measured in AutoCAD 2021 -PLOT): zero width/height and
+                // 1200000000.000001 - 1200000000 (~9.54e-7 in double) are refused as Invalid Window.
+                new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.0),
+                new DisplayBox(1_200_000_000.0, 0, 1_200_000_000.0, 100),
+                new DisplayBox(0, -1_200_000_000.0, 100, -1_200_000_000.0),
+                new DisplayBox(0, 10_000_000_000.0, 100, 10_000_000_000.0),
+                new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.000001),
+                new DisplayBox(1_200_000_000.0, 0, 1_200_000_000.000001, 100),
+            };
+            DisplayBox[] valid =
+            {
+                new DisplayBox(0, 0, 0.000001, 40),
+                new DisplayBox(20, 20, 20.000001, 60),
+                new DisplayBox(20, 20, 60, 20.000001),
+                new DisplayBox(20, 20, 20.0005, 60),
+                // Measured in AutoCAD 2021 -PLOT at y = 1.2e9, x = 1.2e9, and y = 1e10:
+                // 1.192e-6 (1200000000.0000012 - 1.2e9) and 0.0005 all plot.
+                new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.0000012),
+                new DisplayBox(0, 1_200_000_000.0, 100, 1_200_000_000.0005),
+                new DisplayBox(1_200_000_000.0, 0, 1_200_000_000.0005, 100),
+                new DisplayBox(0, 10_000_000_000.0, 100, 10_000_000_000.0005),
             };
 
             foreach (CadSpace space in new[] { model, layout })
@@ -56,6 +86,19 @@ namespace OpenCAD2D.UnitTest
                         CadPlotPage page = CadPlotPage.Compute(document, space, settings, DisplayBox.Empty);
                         Assert.True(page.IsEmpty);
                         Assert.True(page.Area.IsEmpty);
+                    }
+
+                    foreach (DisplayBox window in valid)
+                    {
+                        var settings = new CadPlotSettings
+                        {
+                            Area = CadPlotArea.Window,
+                            Window = window,
+                            FitToPaper = fit,
+                        };
+                        CadPlotPage page = CadPlotPage.Compute(document, space, settings, DisplayBox.Empty);
+                        Assert.False(page.IsEmpty);
+                        Assert.Equal(window, page.Area);
                     }
                 }
             }
@@ -193,6 +236,141 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(session.IsRunning);
                 Assert.Equal("ISO A3", CadPlotSettings.Read(document, space).Paper.Name);
             }
+        }
+
+        [Fact]
+        public void DashPlot_ModelAndLayout_FollowsAutoCads1e6WindowLimit()
+        {
+            // AutoCAD 2021 (accoreconsole): -PLOT refuses window width 0.999999e-6 with "Invalid Window" and
+            // plots window width 1e-6 (including at (20,20)-(20.000001,60)) on both Model and Layout1.
+            CadDocument document = DrawingWithLines();
+            CadCommandSession session = Session(document);
+            int plotRequests = 0;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "-PLOT")
+                {
+                    plotRequests++;
+                    e.Handled = true;
+                }
+            };
+            string outPdf = Path.Combine(TestRun.Folder("plot"), "limit.pdf");
+
+            // Model below 1e-6 -> Invalid Window
+            Run(
+                session,
+                "-PLOT",
+                "Y",
+                "Model",
+                Enter,
+                "ISO A3",
+                Enter,
+                "L",
+                "N",
+                "W",
+                "0,0",
+                "0.000000999999,40",
+                "Fit",
+                "Center",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                Enter,
+                outPdf,
+                "N",
+                "Y"
+            );
+            Assert.False(session.IsRunning);
+            Assert.Equal("Invalid Window", session.History.Last());
+            Assert.Equal(0, plotRequests);
+
+            // Model at 1e-6 from (20,20) -> plots
+            Run(
+                session,
+                "-PLOT",
+                "Y",
+                "Model",
+                Enter,
+                "ISO A3",
+                Enter,
+                "L",
+                "N",
+                "W",
+                "20,20",
+                "20.000001,60",
+                "Fit",
+                "Center",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                Enter,
+                outPdf,
+                "N",
+                "Y"
+            );
+            Assert.False(session.IsRunning);
+            Assert.Equal(1, plotRequests);
+
+            // Layout1 below 1e-6 -> Invalid Window
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+            document.CurrentSpace = layout;
+            Run(
+                session,
+                "-PLOT",
+                "Y",
+                layout.Name,
+                Enter,
+                "ISO A3",
+                Enter,
+                "L",
+                "N",
+                "W",
+                "0,0",
+                "0.000000999999,40",
+                "Fit",
+                "Center",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "N",
+                "N",
+                "N",
+                outPdf,
+                "N",
+                "Y"
+            );
+            Assert.False(session.IsRunning);
+            Assert.Equal("Invalid Window", session.History.Last());
+            Assert.Equal(1, plotRequests);
+
+            // Layout1 at 1e-6 -> plots
+            Run(
+                session,
+                "-PLOT",
+                "Y",
+                layout.Name,
+                Enter,
+                "ISO A3",
+                Enter,
+                "L",
+                "N",
+                "W",
+                "0,0",
+                "0.000001,40",
+                "Fit",
+                "Center",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "N",
+                "N",
+                "N",
+                outPdf,
+                "N",
+                "Y"
+            );
+            Assert.False(session.IsRunning);
+            Assert.Equal(2, plotRequests);
         }
     }
 }

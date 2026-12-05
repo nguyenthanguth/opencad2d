@@ -1450,13 +1450,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Switches selection cycling (<see cref="CadDocument.SelectionCycling"/>) off, or on again as 2, writing
-        /// "&lt;Selection Cycling off&gt;" or "&lt;Selection Cycling on&gt;" as AutoCAD does.
+        /// Switches selection cycling (<see cref="CadDocument.SelectionCycling"/>) off by negating its value (1 ↔ -1,
+        /// 2 ↔ -2, and 0 → 2), preserving the list-box choice as AutoCAD 2021's Ctrl+W does, and writes
+        /// "&lt;Selection Cycling off&gt;" or "&lt;Selection Cycling on&gt;".
         /// </summary>
         public void ToggleSelectionCycling()
         {
-            bool on = Document.SelectionCycling == 0;
-            Document.SelectionCycling = on ? 2 : 0;
+            int current = Document.SelectionCycling;
+            bool on = current <= 0;
+            Document.SelectionCycling = current == 0 ? 2 : -current;
             Write(on ? "<Selection Cycling on>" : "<Selection Cycling off>");
             Changed();
         }

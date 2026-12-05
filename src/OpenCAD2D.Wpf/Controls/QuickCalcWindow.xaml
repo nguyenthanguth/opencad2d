@@ -137,7 +137,7 @@
                 HorizontalScrollBarVisibility="Disabled"
                 Focusable="False"
             >
-                <Grid local:CadDialogFit.MinBodyHeight="460">
+                <Grid local:CadDialogFit.MinBodyHeight="510">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" MinHeight="92" />
                         <RowDefinition Height="Auto" />

@@ -212,7 +212,7 @@ namespace OpenCAD2D.Wpf
                 p => StartButtonCommand(p as string),
                 p => HasDocument || CanRunWithoutDocument(p as string)
             );
-            UndoCommand = new DelegateCommand(_ => Undo());
+            UndoCommand = new DelegateCommand(_ => Undo(), _ => _current?.Document.HasStepsToUndo == true);
             RedoCommand = new DelegateCommand(_ => Redo(), _ => _current?.Document.HasStepsToRedo == true);
             SaveCommand = new DelegateCommand(_ => Save());
             LayerManagerCommand = new DelegateCommand(_ => StartCommand("LAYER"));
@@ -2537,6 +2537,7 @@ namespace OpenCAD2D.Wpf
             document.Fonts = _settings.ToFonts(SkiaCanvasRenderer.HasFamily);
             document.SupportFolders = _settings.SupportSearchFolders;
             document.PlotStyleFolder = PlotStyleFolder;
+            document.SelectionCycling = _current?.Document?.SelectionCycling ?? _selectionCycling;
             document.FontMissing += (s, e) => Say(e.Message);
             document.Changed += OnDocumentChanged;
             document.ConstraintBars.Changed += OnConstraintBarsChanged;
@@ -2663,6 +2664,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(Prompt));
             Raise(nameof(IsCommandRunning));
             Raise(nameof(PromptTakesSpaces));
+            RaiseUndoRedoCommands();
 
             // ZOOM and PAN move the view; a view the user moved is no longer refitted to a new canvas size.
             if (
@@ -3083,7 +3085,7 @@ namespace OpenCAD2D.Wpf
             SyncBlockEditor();
             SyncSpaceTabs();
             SyncActiveSpaceTab();
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
+            RaiseUndoRedoCommands();
 
             if (e.TablesChanged || e.Kind == CadChangeKind.Undo || e.Kind == CadChangeKind.Redo)
             {
@@ -3401,7 +3403,7 @@ namespace OpenCAD2D.Wpf
             Layers = SortedLayers(file.Document);
             RebuildRows();
             Raise(nameof(HasDocument));
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
+            RaiseUndoRedoCommands();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));
@@ -3423,6 +3425,8 @@ namespace OpenCAD2D.Wpf
             SyncTableCell();
             SyncBlockEditor();
         }
+
+        private void RaiseUndoRedoCommands() => DelegateCommand.RaiseCanExecuteChanged(UndoCommand, RedoCommand);
 
         private void RaiseDocumentCommands() =>
             DelegateCommand.RaiseCanExecuteChanged(
@@ -3690,6 +3694,8 @@ namespace OpenCAD2D.Wpf
                 case "Dim line color":
                 case "Ext line color":
                 case "Text color":
+                case "Leader color":
+                case "Block color":
                     return ColorOptions;
                 case "Fill color":
                     return FillColorOptions;
@@ -3713,6 +3719,7 @@ namespace OpenCAD2D.Wpf
                 case "Lineweight":
                 case "Dim line lineweight":
                 case "Ext line lineweight":
+                case "Leader lineweight":
                     return WeightOptions;
                 case "Standard scale":
                     return CadViewports.StandardScales;

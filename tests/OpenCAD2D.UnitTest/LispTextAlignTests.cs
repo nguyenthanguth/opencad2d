@@ -1,6 +1,8 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Reflection;
 using GeometryHelper;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -9,12 +11,31 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
+    /// Marks a test that needs AutoCAD 2021's real <c>txt.shx</c> font (not shipped with this repository): it runs where
+    /// <c>OC_FONTS</c> or AutoCAD 2021's Fonts folder holds <c>txt.shx</c>, and skips honestly with a reason where it does not.
+    /// </summary>
+    internal sealed class RealTxtShxFactAttribute : FactAttribute
+    {
+        public RealTxtShxFactAttribute()
+            : this(LispTextAlignTests.RealFontPlaces()) { }
+
+        internal RealTxtShxFactAttribute(string[] places)
+        {
+            if (LispTextAlignTests.RealFonts(places) == null)
+            {
+                Skip =
+                    "Requires AutoCAD 2021's txt.shx font (not shipped with this repository); set OC_FONTS to a folder containing txt.shx or install AutoCAD 2021.";
+            }
+        }
+    }
+
+    /// <summary>
     /// The first point (group 10) of a TEXT whose alignment <c>entmod</c>, <c>entmake</c> and the object functions change, as
     /// the routines JL, JR and JC of the maintainer's file set it: the words move back by half their width for the centre and by
     /// all of it for the right, and down by half the height for the middle. AutoCAD 2021 gave, for "short", "a longer text" and
     /// "mid" 2.5 high in txt.shx, held at x 50 by JC, 44.1667, 34.7917 and 47.5, and by JR 38.3333, 19.5833 and 45.0 (probe
     /// l8/probe/fonts-jc and fonts-jr). The tests with the real txt.shx run where the machine has one (OC_FONTS, or AutoCAD 2021's
-    /// own Fonts folder) and end at once where it has none: AutoCAD's font files are not in this repository.
+    /// own Fonts folder) and skip honestly where it has none: AutoCAD's font files are not in this repository.
     /// </summary>
     public sealed class LispTextAlignTests : IDisposable
     {
@@ -28,17 +49,19 @@ namespace OpenCAD2D.UnitTest
             WaitingRoutines.EndAll();
         }
 
-        /// <summary>The Fonts folder of AutoCAD 2021 where this machine has txt.shx in it; null where it has not.</summary>
-        private static string RealFonts()
-        {
-            string[] places =
+        /// <summary>The candidate folders searched for AutoCAD 2021's real <c>txt.shx</c>.</summary>
+        internal static string[] RealFontPlaces() =>
+            new[]
             {
                 Environment.GetEnvironmentVariable("OC_FONTS"),
                 "D:/Autodesk/AutoCAD/AutoCAD 2021/Fonts",
                 "C:/Program Files/Autodesk/AutoCAD 2021/Fonts",
             };
 
-            foreach (string place in places)
+        /// <summary>The Fonts folder of AutoCAD 2021 where one of <paramref name="places"/> has txt.shx in it; null where none does.</summary>
+        internal static string RealFonts(string[] places = null)
+        {
+            foreach (string place in places ?? RealFontPlaces())
             {
                 if (!string.IsNullOrEmpty(place) && File.Exists(Path.Combine(place, "txt.shx")))
                 {
@@ -105,15 +128,11 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
-        [Fact]
+        [RealTxtShxFact]
         public void ThreeTextsCentredByTheirMiddleAtX50_StartHalfTheirWidthBack_InTheRealTxtShx()
         {
             string fonts = RealFonts();
-
-            if (fonts == null)
-            {
-                return;
-            }
+            Assert.NotNull(fonts);
 
             CadCommandSession session = Texts(fonts);
             Justify(session, 1, 50.0);
@@ -124,15 +143,11 @@ namespace OpenCAD2D.UnitTest
             AssertAt(session, 2, 47.5, 18.75);
         }
 
-        [Fact]
+        [RealTxtShxFact]
         public void ThreeTextsRightAlignedAtX50_StartAllOfTheirWidthBack_InTheRealTxtShx()
         {
             string fonts = RealFonts();
-
-            if (fonts == null)
-            {
-                return;
-            }
+            Assert.NotNull(fonts);
 
             CadCommandSession session = Texts(fonts);
             Justify(session, 2, 50.0);
@@ -143,15 +158,11 @@ namespace OpenCAD2D.UnitTest
             AssertAt(session, 2, 45.0, 18.75);
         }
 
-        [Fact]
+        [RealTxtShxFact]
         public void ATextMadeByEntmakeCentredOnTheRealTxtShx_StartsWhereEntmodWouldPutIt()
         {
             string fonts = RealFonts();
-
-            if (fonts == null)
-            {
-                return;
-            }
+            Assert.NotNull(fonts);
 
             CadCommandSession session = Session(Blank());
             session.Document.Fonts = new CadFonts(new[] { fonts }, null, null);
@@ -184,6 +195,30 @@ namespace OpenCAD2D.UnitTest
 
             AssertAt(session, 0, 50.0, -1.25);
             AssertAt(session, 1, 50.0, 8.75);
+        }
+
+        [Fact]
+        public void RealFontTests_UseACustomSkippingFactAttribute_InsteadOfSilentReturn()
+        {
+            MethodInfo[] realTxtTests = typeof(LispTextAlignTests)
+                .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Where(m => m.Name.Contains("TheRealTxtShx"))
+                .ToArray();
+
+            Assert.Equal(3, realTxtTests.Length);
+            Assert.All(realTxtTests, method =>
+            {
+                FactAttribute attr = method.GetCustomAttribute<FactAttribute>(inherit: true);
+                Assert.IsType<RealTxtShxFactAttribute>(attr);
+            });
+
+            var missing = new RealTxtShxFactAttribute(new[] { _folder.FullPath });
+            Assert.NotNull(missing.Skip);
+            Assert.Contains("txt.shx", missing.Skip, StringComparison.OrdinalIgnoreCase);
+
+            _folder.Write("txt.shx", ShxFiles.Unifont());
+            var present = new RealTxtShxFactAttribute(new[] { _folder.FullPath });
+            Assert.Null(present.Skip);
         }
     }
 }

@@ -351,7 +351,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ModelWindow_WithZeroWidthOrWithinTolerance_PrintsInvalidWindowArea()
+        public void ModelWindow_WithZeroWidthOrBelowAutoCadLimit_PrintsInvalidWindowArea_AndPlotsAtOrAbove1e6()
         {
             var window = new Window();
             CadCommandSession session = Stubbed(
@@ -365,11 +365,21 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(window.Written);
             Assert.Equal("Invalid Window Area", session.History.Last());
 
-            session.Tolerance = new Tolerance(1e-3, 1e-3);
-            Run(session, "EXPORTPDF", "20,20", "20.0005,60");
+            Run(session, "EXPORTPDF", "20,20", "20.0000001,60");
             Assert.False(session.IsRunning);
             Assert.Empty(window.Written);
             Assert.Equal("Invalid Window Area", session.History.Last());
+
+            Run(session, "EXPORTPDF", "20,20", "20.0005,60");
+            Assert.False(session.IsRunning);
+            CadPlotJob halfThou = Assert.IsType<CadPlotJob>(Assert.Single(window.Written));
+            Assert.Equal(0.0005, halfThou.Settings.Window.Width, 9);
+
+            window.Written.Clear();
+            Run(session, "EXPORTPDF", "20,20", "20.000001,60");
+            Assert.False(session.IsRunning);
+            CadPlotJob atLimit = Assert.IsType<CadPlotJob>(Assert.Single(window.Written));
+            Assert.Equal(1e-6, atLimit.Settings.Window.Width, 12);
         }
     }
 }

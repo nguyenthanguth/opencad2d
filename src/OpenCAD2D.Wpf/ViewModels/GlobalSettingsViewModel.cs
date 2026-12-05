@@ -1606,6 +1606,16 @@ namespace OpenCAD2D.Wpf
                         Info("Crossing, right to left", "On"),
                         Info("Select first, then command", "On"),
                         Toggle("Select by dragging", () => s.SelectByDragging, v => s.SelectByDragging = v),
+                        Toggle(
+                            "Selection preview: when a command is active",
+                            () => (s.SelectionPreview & 2) != 0,
+                            v => s.SelectionPreview = v ? s.SelectionPreview | 2 : s.SelectionPreview & ~2
+                        ),
+                        Toggle(
+                            "Selection preview: when no command is active",
+                            () => (s.SelectionPreview & 1) != 0,
+                            v => s.SelectionPreview = v ? s.SelectionPreview | 1 : s.SelectionPreview & ~1
+                        ),
                     }
                 ),
                 new GlobalSettingSection(

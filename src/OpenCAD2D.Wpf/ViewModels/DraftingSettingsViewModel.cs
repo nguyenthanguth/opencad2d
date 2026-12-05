@@ -89,11 +89,9 @@ namespace OpenCAD2D.Wpf
     }
 
     /// <summary>
-    /// AutoCAD's Drafting Settings (DSETTINGS, DS, OS) on what the presenter has: Snap and Grid (snap on, its spacing,
-    /// PolarSnap, the isometric snap, the grid with its spacing, style and behavior), Polar Tracking (on, the increment
-    /// angle) and Object Snap (Object Snap On, Object Snap Tracking On, the fourteen snaps with their markers, Select All and
-    /// Clear All). Apply gives them to the window at once, OK applies and closes, Cancel drops them; the snaps ticked are
-    /// kept in the settings file by the window.
+    /// AutoCAD's Drafting Settings (DSETTINGS, DS, OS): Snap and Grid, Polar Tracking, Object Snap, Dynamic Input, Quick
+    /// Properties, and Selection Cycling. Apply gives them to the window at once, OK applies and closes, Cancel drops them;
+    /// Options… opens Global settings on Canvas and cursor while Drafting Settings stays open under it.
     /// </summary>
     public sealed partial class DraftingSettingsViewModel : ObservableObject
     {
@@ -105,6 +103,15 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The tab of the object snaps.</summary>
         public const string ObjectSnapTab = "Object Snap";
+
+        /// <summary>The tab of dynamic input.</summary>
+        public const string DynamicInputTab = "Dynamic Input";
+
+        /// <summary>The tab of quick properties.</summary>
+        public const string QuickPropertiesTab = "Quick Properties";
+
+        /// <summary>The tab of selection cycling.</summary>
+        public const string SelectionCyclingTab = "Selection Cycling";
 
         private static readonly string[] Increments = { "90", "45", "30", "22.5", "18", "15", "10", "5" };
 
@@ -125,9 +132,7 @@ namespace OpenCAD2D.Wpf
         internal DraftingSettingsViewModel(MainViewModel model, string tab)
         {
             _model = model;
-            _tab = new[] { SnapAndGridTab, PolarTrackingTab, ObjectSnapTab }.FirstOrDefault(t =>
-                string.Equals(t, tab, StringComparison.OrdinalIgnoreCase)
-            ) ?? ObjectSnapTab;
+            _tab = Tabs.FirstOrDefault(t => string.Equals(t, tab, StringComparison.OrdinalIgnoreCase)) ?? ObjectSnapTab;
             model.LastDraftingTab = _tab;
             Modes = MainViewModel
                 .SnapModeTable.Select(i => new SnapModeRowViewModel(i.Kind, i.Mode, (model.SnapModes & i.Mode) != 0))
@@ -148,18 +153,37 @@ namespace OpenCAD2D.Wpf
             _increment = _shownIncrement = Text(_shownDegrees);
             SelectAllCommand = new DelegateCommand(_ => SetAll(true));
             ClearAllCommand = new DelegateCommand(_ => SetAll(false));
+            OptionsCommand = new DelegateCommand(_ => OpenOptions());
             ApplyCommand = new DelegateCommand(_ => Apply());
             OkCommand = new DelegateCommand(_ => Ok());
             CancelCommand = new DelegateCommand(_ => CloseRequested?.Invoke(this, false));
             LoadPolar();
             LoadSnap();
+            LoadDynamic();
+            LoadQuickProperties();
+            LoadCycling();
         }
 
         /// <summary>Raised when the dialog is to close: true after OK, false after Cancel.</summary>
         public event EventHandler<bool> CloseRequested;
 
+        /// <summary>Raised when Options… is pressed; the dialog window opens Global settings over itself while staying open.</summary>
+        public event EventHandler OptionsRequested;
+
         /// <summary>Gets the names of the tabs, in AutoCAD's order.</summary>
-        public IReadOnlyList<string> Tabs { get; } = new[] { SnapAndGridTab, PolarTrackingTab, ObjectSnapTab };
+        public IReadOnlyList<string> Tabs { get; } =
+            new[]
+            {
+                SnapAndGridTab,
+                PolarTrackingTab,
+                ObjectSnapTab,
+                DynamicInputTab,
+                QuickPropertiesTab,
+                SelectionCyclingTab,
+            };
+
+        /// <summary>Gets the cursor-relative quadrants offered by the Quick Properties and Selection Cycling tabs.</summary>
+        public IReadOnlyList<string> CursorQuadrants => GlobalSettings.CursorQuadrants;
 
         /// <summary>Gets or sets the tab shown.</summary>
         public string Tab
@@ -173,6 +197,9 @@ namespace OpenCAD2D.Wpf
                     Raise(nameof(IsSnapAndGridTab));
                     Raise(nameof(IsPolarTrackingTab));
                     Raise(nameof(IsObjectSnapTab));
+                    Raise(nameof(IsDynamicInputTab));
+                    Raise(nameof(IsQuickPropertiesTab));
+                    Raise(nameof(IsSelectionCyclingTab));
                 }
             }
         }
@@ -196,6 +223,27 @@ namespace OpenCAD2D.Wpf
         {
             get => _tab == ObjectSnapTab;
             set => Tab = value ? ObjectSnapTab : _tab;
+        }
+
+        /// <summary>Gets or sets whether Dynamic Input is shown; set true, it is.</summary>
+        public bool IsDynamicInputTab
+        {
+            get => _tab == DynamicInputTab;
+            set => Tab = value ? DynamicInputTab : _tab;
+        }
+
+        /// <summary>Gets or sets whether Quick Properties is shown; set true, it is.</summary>
+        public bool IsQuickPropertiesTab
+        {
+            get => _tab == QuickPropertiesTab;
+            set => Tab = value ? QuickPropertiesTab : _tab;
+        }
+
+        /// <summary>Gets or sets whether Selection Cycling is shown; set true, it is.</summary>
+        public bool IsSelectionCyclingTab
+        {
+            get => _tab == SelectionCyclingTab;
+            set => Tab = value ? SelectionCyclingTab : _tab;
         }
 
         /// <summary>Gets the fourteen object snaps, in the order of AutoCAD's tab: Endpoint to Extension, then Insertion to Parallel.</summary>
@@ -304,6 +352,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of Clear All: every snap off.</summary>
         public ICommand ClearAllCommand { get; }
 
+        /// <summary>Gets the command of Options…: opens Global settings on Canvas and cursor while Drafting Settings stays open.</summary>
+        public ICommand OptionsCommand { get; }
+
         /// <summary>Gets the command of Apply.</summary>
         public ICommand ApplyCommand { get; }
 
@@ -341,6 +392,17 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (!CheckQuickProperties(out QuickPropertiesValues quickProperties))
+            {
+                return false;
+            }
+
+            if (!CheckCycling(out CyclingValues cycling))
+            {
+                return false;
+            }
+
+            FaultyBox = string.Empty;
             CadSnapModes modes = Modes.Where(r => r.IsChecked).Aggregate(CadSnapModes.None, (all, r) => all | r.Mode);
 
             // The snap and grid it changes are one undo step, DSETTINGS, as one command's are.
@@ -358,9 +420,27 @@ namespace OpenCAD2D.Wpf
                 ApplySnap(snap);
                 _model.SetPolarAngle(degrees);
                 ApplyPolar();
+                ApplyDynamic();
+                ApplyQuickProperties(quickProperties);
+                ApplyCycling(cycling);
             });
             Notice = string.Empty;
             return true;
+        }
+
+        /// <summary>Creates a Global settings view model opened on Canvas and cursor, used by Options… in the dialog window.</summary>
+        internal GlobalSettingsViewModel CreateOptions() => _model.CreateGlobalSettings("Canvas and cursor");
+
+        private void OpenOptions()
+        {
+            if (OptionsRequested != null)
+            {
+                OptionsRequested(this, EventArgs.Empty);
+            }
+            else
+            {
+                _model.RequestSettings("Canvas and cursor");
+            }
         }
 
         /// <summary>Applies the settings and closes.</summary>
@@ -393,6 +473,11 @@ namespace OpenCAD2D.Wpf
             double.TryParse((text ?? string.Empty).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
             && value > 0.0
             && !double.IsInfinity(value);
+
+        private static bool WholeInRange(string text, int min, int max, out int value) =>
+            int.TryParse((text ?? string.Empty).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value)
+            && value >= min
+            && value <= max;
 
         private static string Text(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
     }

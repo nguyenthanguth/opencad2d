@@ -12,7 +12,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// <summary>
     /// The swatch before the value of a Color row of Properties and Quick Properties (A2P P1), as AutoCAD 2021 draws it: the
     /// colour of the row's text, the colour of the layer for ByLayer, white for ByBlock, White (7) split black and white, none
-    /// for *Varies*; the presenter's own Color row and the rows of kind Color that plugins and extensions give alike. The drawing
+    /// for *VARIES*; the presenter's own Color row and the rows of kind Color that plugins and extensions give alike. The drawing
     /// of the square is the design board's check; here are the numbers it is drawn from. The drawing is two circles on COLUMNS
     /// (red) and a wall on WALLS (white).
     /// </summary>
@@ -71,7 +71,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("ByBlock", ColorRow(model).Value);
             Assert.Equal(0xFFFFFF, ColorRow(model).SwatchRgb);
 
-            // Two objects of two colours: *Varies*, no swatch.
+            // Two objects of two colours: *VARIES*, no swatch.
             model.Document.Selection.Set(new[] { first, wall });
             Assert.Equal(CadPropertyRow.VariesText, ColorRow(model).Value);
             Assert.Null(ColorRow(model).SwatchRgb);
