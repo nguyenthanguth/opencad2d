@@ -163,7 +163,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string[] textLabels = RowLabels(model);
                 Assert.DoesNotContain("Paper text height", textLabels);
                 Assert.DoesNotContain("Annotative scale", textLabels);
-                Assert.Equal(new[] { "Layer", "Contents", "Style", "Annotative", "Height", "Rotation" }, textLabels);
+                Assert.Equal(
+                    new[] { "Layer", "Contents", "Style", "Annotative", "Justify", "Height", "Rotation" },
+                    textLabels
+                );
 
                 model.Document.Selection.Set(new[] { mtextHandle });
                 string[] mtextLabels = RowLabels(model);
@@ -531,7 +534,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Document.Selection.Set(new[] { handle });
 
                 Assert.Equal(
-                    new[] { "Layer", "Display locked", "Standard scale", "Custom scale", "Visual style" },
+                    new[]
+                    {
+                        "Layer",
+                        "Display locked",
+                        "Annotation scale",
+                        "Standard scale",
+                        "Custom scale",
+                        "Visual style",
+                        "Shade plot",
+                    },
                     RowLabels(model)
                 );
 
@@ -550,7 +562,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                     ),
                 };
                 Assert.Equal(
-                    new[] { "Layer", "Display locked", "Standard scale", "Custom scale", "Visual style", "Shade plot" },
+                    new[]
+                    {
+                        "Layer",
+                        "Display locked",
+                        "Annotation scale",
+                        "Standard scale",
+                        "Custom scale",
+                        "Visual style",
+                        "Shade plot",
+                    },
                     QuickPropertyLists.SelectRows("Viewport", withShadePlot).Select(r => r.Label).ToArray()
                 );
             }
@@ -581,10 +602,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string textHandle = model.Document.ModelSpace.Block.OfType<DxfDBText>().Single().Handle;
                 string mtextHandle = model.Document.ModelSpace.Block.OfType<DxfMText>().Single().Handle;
 
-                // Neither row exists in Properties today, so neither appears on live Text / MText selections.
+                // Properties has a Text Justify row but no "Match orientation to layout" row, so only Justify appears.
                 model.Document.Selection.Set(new[] { textHandle });
                 Assert.DoesNotContain("Match orientation to layout", RowLabels(model));
-                Assert.DoesNotContain("Justify", RowLabels(model));
+                Assert.Contains("Justify", RowLabels(model));
 
                 var textWithExtras = new List<PropertyGroupViewModel>(model.PropertyGroups)
                 {
