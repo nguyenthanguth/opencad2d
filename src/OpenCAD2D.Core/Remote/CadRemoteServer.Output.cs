@@ -485,27 +485,49 @@ namespace OpenCAD2D
                 throw new Refusal("The file is " + extension + ", not " + Path.GetExtension(full) + ": " + full + ".");
             }
 
-            if (document.HasFile && CadPaths.SameFile(document.FileName, full))
+            if (document.HasFile)
             {
-                throw new Refusal(
-                    "That is the open drawing's own file, "
-                        + full
-                        + ": no request but save writes it. Give another path."
-                );
+                CadFileComparison ownMatch = CadPaths.CompareFiles(document.FileName, full);
+
+                if (ownMatch == CadFileComparison.Same)
+                {
+                    throw new Refusal(
+                        "That is the open drawing's own file, "
+                            + full
+                            + ": no request but save writes it. Give another path."
+                    );
+                }
+
+                if (ownMatch == CadFileComparison.Unknown)
+                {
+                    throw new Refusal("Cannot tell whether " + full + " is an open drawing's file: give another path.");
+                }
             }
 
             // The file of another drawing open in the app is no more to be overwritten than this one's: the app would hold a drawing its file no longer is.
             foreach (CadDocument other in _host.Documents)
             {
-                if (!ReferenceEquals(other, document) && other.HasFile && CadPaths.SameFile(other.FileName, full))
+                if (!ReferenceEquals(other, document) && other.HasFile)
                 {
-                    throw new Refusal(
-                        "That is the file of the drawing "
-                            + other.Title
-                            + ", open in the app, "
-                            + full
-                            + ": give another path."
-                    );
+                    CadFileComparison otherMatch = CadPaths.CompareFiles(other.FileName, full);
+
+                    if (otherMatch == CadFileComparison.Same)
+                    {
+                        throw new Refusal(
+                            "That is the file of the drawing "
+                                + other.Title
+                                + ", open in the app, "
+                                + full
+                                + ": give another path."
+                        );
+                    }
+
+                    if (otherMatch == CadFileComparison.Unknown)
+                    {
+                        throw new Refusal(
+                            "Cannot tell whether " + full + " is an open drawing's file: give another path."
+                        );
+                    }
                 }
             }
 

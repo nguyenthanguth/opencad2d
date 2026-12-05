@@ -88,13 +88,25 @@ namespace OpenCAD2D.Mcp
 
             string full = FullPath(given);
 
-            if (own != null && CadPaths.SameFile(Path.GetFullPath(own), full))
+            if (own != null)
             {
-                throw new ArgumentException(
-                    "That is the open drawing's own file, "
-                        + full
-                        + ": no tool but save writes it, whatever overwrite says. Give another path."
-                );
+                CadFileComparison match = CadPaths.CompareFiles(Path.GetFullPath(own), full);
+
+                if (match == CadFileComparison.Same)
+                {
+                    throw new ArgumentException(
+                        "That is the open drawing's own file, "
+                            + full
+                            + ": no tool but save writes it, whatever overwrite says. Give another path."
+                    );
+                }
+
+                if (match == CadFileComparison.Unknown)
+                {
+                    throw new ArgumentException(
+                        "Cannot tell whether " + full + " is the open drawing's file: give another path."
+                    );
+                }
             }
 
             if (File.Exists(full) && !overwrite)
@@ -149,9 +161,21 @@ namespace OpenCAD2D.Mcp
 
             string full = FullPath(given);
 
-            if (own != null && CadPaths.SameFile(Path.GetFullPath(own), full))
+            if (own != null)
             {
-                return null;
+                CadFileComparison match = CadPaths.CompareFiles(Path.GetFullPath(own), full);
+
+                if (match == CadFileComparison.Same)
+                {
+                    return null;
+                }
+
+                if (match == CadFileComparison.Unknown)
+                {
+                    throw new ArgumentException(
+                        "Cannot tell whether " + full + " is the open drawing's file: give another path."
+                    );
+                }
             }
 
             if (File.Exists(full) && !overwrite)

@@ -5,12 +5,26 @@ using Microsoft.Win32.SafeHandles;
 
 namespace OpenCAD2D
 {
+    /// <summary>The three-way answer when two paths are compared as files.</summary>
+    internal enum CadFileComparison
+    {
+        /// <summary>Both paths name the same file (by spelled path or by Windows file identity).</summary>
+        Same,
+
+        /// <summary>The two paths do not name the same file.</summary>
+        Different,
+
+        /// <summary>The file identity could not be read, so sameness could not be verified.</summary>
+        Unknown,
+    }
+
     /// <summary>The questions the core asks of two full paths.</summary>
     internal static class CadPaths
     {
         private const uint FileShareAll = 7;
         private const uint OpenExisting = 3;
         private const uint FileAttributeDirectory = 0x10;
+        private const uint FileAttributeReparsePoint = 0x400;
         private const int ErrorFileNotFound = 2;
         private const int ErrorPathNotFound = 3;
         private const int ErrorBadNetPath = 53;
@@ -42,68 +56,85 @@ namespace OpenCAD2D
             );
 
         /// <summary>
-        /// Whether two paths are one file: the same path in either case (plain or with a <c>\\?\</c> / <c>\\?\UNC\</c> prefix),
-        /// or two names of an existing file (a short 8.3 name, a hard link, a directory junction, a symbolic link, a subst drive,
-        /// an administrative share, a path over 260 characters, or a <c>\\?\</c> / <c>\\.\</c> spelling), found by the file's
-        /// Windows volume serial number and file index. Fails closed (returns true) when the target exists on disk but either
-        /// file's identity cannot be read.
+        /// Compares an existing file path (such as an open drawing's file) against a target path three ways:
+        /// <see cref="CadFileComparison.Same"/> when they match by spelled path or Windows file identity (volume serial number
+        /// and file index through the <c>\\?\</c> / <c>\\?\UNC\</c> form, covering >260-character paths, junctions, links,
+        /// 8.3 short names and administrative shares); <see cref="CadFileComparison.Different"/> when both identities differ,
+        /// when the target does not exist on disk, or when <paramref name="existing"/> is unreadable while the readable
+        /// <paramref name="target"/> cannot alias it; and <see cref="CadFileComparison.Unknown"/> when the target cannot be
+        /// verified (for example a self-referencing junction or deny ACL) or when an unreadable <paramref name="existing"/>
+        /// could alias the readable target.
         /// </summary>
-        /// <param name="a">The existing file's full path (for example, the open drawing's file).</param>
-        /// <param name="b">The target full path being checked.</param>
-        /// <returns>True where both refer to the same file, or where the target exists and identity cannot be verified.</returns>
-        internal static bool SameFile(string a, string b)
+        /// <param name="existing">The open drawing's file path.</param>
+        /// <param name="target">The candidate output path.</param>
+        /// <returns><see cref="CadFileComparison.Same"/>, <see cref="CadFileComparison.Different"/> or <see cref="CadFileComparison.Unknown"/>.</returns>
+        internal static CadFileComparison CompareFiles(string existing, string target)
         {
-            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
+            if (string.IsNullOrEmpty(existing) || string.IsNullOrEmpty(target))
             {
-                return false;
+                return CadFileComparison.Different;
             }
 
-            if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(existing, target, StringComparison.OrdinalIgnoreCase))
             {
-                return true;
+                return CadFileComparison.Same;
             }
 
-            string plainA = CadLoadSecurity.StripExtendedPrefix(a);
-            string plainB = CadLoadSecurity.StripExtendedPrefix(b);
+            string plainA = CadLoadSecurity.StripExtendedPrefix(existing);
+            string plainB = CadLoadSecurity.StripExtendedPrefix(target);
 
             if (string.Equals(plainA, plainB, StringComparison.OrdinalIgnoreCase))
             {
-                return true;
+                return CadFileComparison.Same;
             }
 
-            string extA = ToExtendedPath(a);
-            string extB = ToExtendedPath(b);
+            string extA = ToExtendedPath(existing);
+            string extB = ToExtendedPath(target);
+
+            if (string.Equals(extA, extB, StringComparison.OrdinalIgnoreCase))
+            {
+                return CadFileComparison.Same;
+            }
 
             try
             {
-                IdentityLookup resA = LookupIdentity(extA, out FileIdentity idA);
-                IdentityLookup resB = LookupIdentity(extB, out FileIdentity idB);
+                IdentityLookup resA = LookupIdentity(extA, out FileIdentity idA, out _);
+                IdentityLookup resB = LookupIdentity(extB, out FileIdentity idB, out ByHandleInformation infoB);
 
                 if (resA == IdentityLookup.Ok && resB == IdentityLookup.Ok)
                 {
-                    return idA.Equals(idB);
+                    return idA.Equals(idB) ? CadFileComparison.Same : CadFileComparison.Different;
                 }
 
                 if (resB == IdentityLookup.Missing)
                 {
                     if (resA != IdentityLookup.Missing)
                     {
-                        return false;
+                        return CadFileComparison.Different;
                     }
 
                     // Neither path exists on disk yet: expand any 8.3 names in existing parent folders.
-                    string longA = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(a));
-                    string longB = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(b));
-                    return string.Equals(longA, longB, StringComparison.OrdinalIgnoreCase);
+                    string longA = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(existing));
+                    string longB = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(target));
+                    return string.Equals(longA, longB, StringComparison.OrdinalIgnoreCase)
+                        ? CadFileComparison.Same
+                        : CadFileComparison.Different;
                 }
 
                 if (resA == IdentityLookup.Missing && resB == IdentityLookup.Ok)
                 {
-                    return false;
+                    return CadFileComparison.Different;
                 }
 
-                // Target exists (or could not be proved missing) and identity could not be read: fail closed.
-                return true;
+                if (resA == IdentityLookup.Unreadable && resB == IdentityLookup.Ok)
+                {
+                    return CouldTargetAliasUnreadableExisting(existing, target, infoB)
+                        ? CadFileComparison.Unknown
+                        : CadFileComparison.Different;
+                }
+
+                // Target itself is unreadable (for example a self-referencing junction or deny ACL): never guess.
+                return CadFileComparison.Unknown;
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -112,8 +143,34 @@ namespace OpenCAD2D
                     || exception is EntryPointNotFoundException
                 )
             {
-                return File.Exists(extB);
+                return CadFileComparison.Unknown;
             }
+        }
+
+        private static bool CouldTargetAliasUnreadableExisting(
+            string existing,
+            string target,
+            ByHandleInformation targetInfo
+        )
+        {
+            // A target with hard links or a file-level reparse point can alias a file of a different name.
+            if (targetInfo.NumberOfLinks > 1 || (targetInfo.FileAttributes & FileAttributeReparsePoint) != 0)
+            {
+                return true;
+            }
+
+            string existingName = Path.GetFileName(existing);
+            string targetName = Path.GetFileName(target);
+
+            if (string.IsNullOrEmpty(existingName) || string.IsNullOrEmpty(targetName))
+            {
+                return true;
+            }
+
+            // Directory junctions, subst drives and shares preserve the final file name (modulo case or 8.3 '~' short form).
+            return string.Equals(existingName, targetName, StringComparison.OrdinalIgnoreCase)
+                || existingName.IndexOf('~') >= 0
+                || targetName.IndexOf('~') >= 0;
         }
 
         /// <summary>
@@ -205,9 +262,14 @@ namespace OpenCAD2D
             || error == ErrorBadPathname
             || error == ErrorDirectory;
 
-        private static IdentityLookup LookupIdentity(string extendedPath, out FileIdentity identity)
+        private static IdentityLookup LookupIdentity(
+            string extendedPath,
+            out FileIdentity identity,
+            out ByHandleInformation info
+        )
         {
             identity = default;
+            info = default;
 
             // Open with zero desired access so metadata can be read even for files locked exclusively by another process,
             // using the \\?\ extended form so paths over 260 characters work on hosts without a longPathAware manifest.
@@ -230,7 +292,7 @@ namespace OpenCAD2D
                         : IdentityLookup.Unreadable;
                 }
 
-                if (!GetFileInformationByHandle(handle, out ByHandleInformation info))
+                if (!GetFileInformationByHandle(handle, out info))
                 {
                     return IdentityLookup.Unreadable;
                 }

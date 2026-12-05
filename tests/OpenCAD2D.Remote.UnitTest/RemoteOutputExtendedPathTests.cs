@@ -595,6 +595,125 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
+        private static void RunIcacls(string arguments)
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = "icacls.exe",
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            using (Process process = Process.Start(start))
+            {
+                process.WaitForExit(15000);
+                Assert.Equal(0, process.ExitCode);
+            }
+        }
+
+        [Fact]
+        public void UnreadableTarget_IsRefusedAsUnknown_NotAsOwnFile_AndUnreadableOtherDrawingDoesNotBlockUnrelatedOverwrite()
+        {
+            var harness = new Harness();
+            string self = Path.Combine(harness.Folder, "self");
+            string deniedTarget = Path.Combine(harness.Folder, "denied.dxf");
+            string unreadableOther = Path.Combine(harness.Folder, "unreadable-other.dxf");
+            string user = Environment.UserName;
+            bool deniedAclSet = false;
+            bool otherAclSet = false;
+
+            using (harness)
+            {
+                try
+                {
+                    string own = Path.Combine(harness.Folder, "own.dxf");
+                    string unrelated = Path.Combine(harness.Folder, "unrelated.dxf");
+                    string sameNameSub = Path.Combine(harness.Folder, "sub");
+                    Directory.CreateDirectory(sameNameSub);
+                    string sameNameTarget = Path.Combine(sameNameSub, "unreadable-other.dxf");
+
+                    CadDocument.From(SampleDatabase()).SaveAs(own);
+                    CadDocument.From(SampleDatabase()).SaveAs(unreadableOther);
+                    File.WriteAllText(deniedTarget, "denied");
+                    File.WriteAllText(unrelated, "old-unrelated");
+                    File.WriteAllText(sameNameTarget, "keep-same-name");
+
+                    CadDocument ownDoc = CadDocument.Open(own);
+                    CadDocument otherDoc = CadDocument.Open(unreadableOther);
+
+                    CreateJunction(self, self);
+                    RunIcacls("\"" + deniedTarget + "\" /deny \"" + user + ":(F)\"");
+                    deniedAclSet = true;
+                    RunIcacls("\"" + unreadableOther + "\" /deny \"" + user + ":(F)\"");
+                    otherAclSet = true;
+
+                    var host = new TestHost();
+                    host.Add(otherDoc);
+                    host.Add(ownDoc);
+                    harness.Serve(host);
+                    CadRemoteDocument remote = harness.Connect().Documents.Single(d => d.IsActive);
+
+                    // 1. Self-referencing junction target: refused as Unknown, NOT falsely as "own file".
+                    CadRemoteException selfErr = Assert.Throws<CadRemoteException>(() =>
+                        remote.SaveCopy(Path.Combine(self, "x.dxf"), "dxf", null, true)
+                    );
+                    Assert.DoesNotContain("could not do the request", selfErr.Message);
+                    Assert.DoesNotContain("own file", selfErr.Message);
+                    Assert.Contains("Cannot tell whether", selfErr.Message);
+
+                    // 2. Deny-ACL target: refused as Unknown, NOT falsely as "own file".
+                    CadRemoteException deniedErr = Assert.Throws<CadRemoteException>(() =>
+                        remote.SaveCopy(deniedTarget, "dxf", null, true)
+                    );
+                    Assert.DoesNotContain("could not do the request", deniedErr.Message);
+                    Assert.DoesNotContain("own file", deniedErr.Message);
+                    Assert.Contains("Cannot tell whether", deniedErr.Message);
+
+                    // 3. Unreadable other open drawing MUST NOT block overwriting an unrelated existing file.
+                    CadRemoteSavedCopy ok = remote.SaveCopy(unrelated, "dxf", null, true);
+                    Assert.True(ok.Bytes > 0);
+                    Assert.NotEqual("old-unrelated", File.ReadAllText(unrelated));
+
+                    // 4. Unreadable other open drawing DOES refuse an existing file with the same file name as Unknown.
+                    CadRemoteException sameNameErr = Assert.Throws<CadRemoteException>(() =>
+                        remote.SaveCopy(sameNameTarget, "dxf", null, true)
+                    );
+                    Assert.DoesNotContain("could not do the request", sameNameErr.Message);
+                    Assert.DoesNotContain("That is the file of the drawing", sameNameErr.Message);
+                    Assert.Contains("Cannot tell whether", sameNameErr.Message);
+                    Assert.Equal("keep-same-name", File.ReadAllText(sameNameTarget));
+                }
+                finally
+                {
+                    if (Directory.Exists(self))
+                    {
+                        Directory.Delete(self);
+                    }
+
+                    if (deniedAclSet)
+                    {
+                        try
+                        {
+                            RunIcacls("\"" + deniedTarget + "\" /remove:d \"" + user + "\"");
+                        }
+                        catch (Exception) { }
+                    }
+
+                    if (otherAclSet)
+                    {
+                        try
+                        {
+                            RunIcacls("\"" + unreadableOther + "\" /remove:d \"" + user + "\"");
+                        }
+                        catch (Exception) { }
+                    }
+                }
+            }
+        }
+
         [Fact]
         public void ValidExtendedAndDevicePathsToOtherFiles_StillWrite_IncludingLongPaths_AndRespectOverwrite()
         {

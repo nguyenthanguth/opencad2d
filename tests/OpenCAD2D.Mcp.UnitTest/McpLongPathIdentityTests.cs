@@ -197,5 +197,112 @@ namespace OpenCAD2D.Mcp.UnitTest
                 DeleteTreeQuietly(root);
             }
         }
+
+        private static void RunIcacls(string arguments)
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = "icacls.exe",
+                Arguments = arguments,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            using Process process = Process.Start(start);
+            process.WaitForExit(15000);
+            Assert.Equal(0, process.ExitCode);
+        }
+
+        [Fact]
+        public async Task Save_ToSelfReferencingJunction_FailsAndLeavesOwnFileUnchanged()
+        {
+            string root = TestFolder.Make("save-selfjunc");
+            string self = Path.Combine(root, "self");
+
+            try
+            {
+                string own = WriteSampleDxf(Path.Combine(root, "own.dxf"));
+                CreateJunction(self, self);
+                string badTarget = Path.Combine(self, "copy.dxf");
+                byte[] before = File.ReadAllBytes(own);
+
+                ArgumentException targetErr = Assert.Throws<ArgumentException>(() =>
+                    McpKit.SaveTarget(badTarget, false, own)
+                );
+                Assert.Contains("Cannot tell whether", targetErr.Message);
+
+                await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = own });
+                await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 55.0, 55.0 }));
+
+                string failed = await harness.FailAsync("save", ("path", badTarget), ("overwrite", false));
+                Assert.Contains("Cannot tell whether", failed);
+                Assert.Equal(before, File.ReadAllBytes(own));
+            }
+            finally
+            {
+                if (Directory.Exists(self))
+                {
+                    Directory.Delete(self);
+                }
+
+                DeleteTreeQuietly(root);
+            }
+        }
+
+        [Fact]
+        public async Task Save_ToDenyAclTarget_FailsAndLeavesOwnFileUnchanged()
+        {
+            string root = TestFolder.Make("save-denyacl");
+            string denied = Path.Combine(root, "denied.dxf");
+            string user = Environment.UserName;
+            bool aclSet = false;
+
+            try
+            {
+                string own = WriteSampleDxf(Path.Combine(root, "own.dxf"));
+                File.WriteAllText(denied, "keep-denied");
+                RunIcacls("\"" + denied + "\" /deny \"" + user + ":(F)\"");
+                aclSet = true;
+
+                byte[] before = File.ReadAllBytes(own);
+
+                ArgumentException saveTargetErr = Assert.Throws<ArgumentException>(() =>
+                    McpKit.SaveTarget(denied, false, own)
+                );
+                Assert.Contains("Cannot tell whether", saveTargetErr.Message);
+
+                ArgumentException saveTargetOverwriteErr = Assert.Throws<ArgumentException>(() =>
+                    McpKit.SaveTarget(denied, true, own)
+                );
+                Assert.Contains("Cannot tell whether", saveTargetOverwriteErr.Message);
+
+                ArgumentException targetErr = Assert.Throws<ArgumentException>(() =>
+                    McpKit.Target(denied, ".dxf", true, own, createFolder: false)
+                );
+                Assert.Contains("Cannot tell whether", targetErr.Message);
+
+                await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = own });
+                await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 44.0, 44.0 }));
+
+                string failed = await harness.FailAsync("save", ("path", denied), ("overwrite", false));
+                Assert.Contains("Cannot tell whether", failed);
+                Assert.Equal(before, File.ReadAllBytes(own));
+            }
+            finally
+            {
+                if (aclSet)
+                {
+                    try
+                    {
+                        RunIcacls("\"" + denied + "\" /remove:d \"" + user + "\"");
+                    }
+                    catch (Exception) { }
+                }
+
+                DeleteTreeQuietly(root);
+            }
+        }
     }
 }
