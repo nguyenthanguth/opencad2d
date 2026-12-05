@@ -7,6 +7,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading;
 using System.Windows;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using GeometryHelper.UnitTest;
@@ -667,6 +668,90 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheHostsCanvasPictureForRemoteIsTheOneBandPictureOfABusyFrame()
+        {
+            // What Remote and MCP are sent is the host's CanvasPicture: where the live frame was drawn in bands, the picture of one.
+            OnCanvas(Mixed(6000), (canvas, view) =>
+            {
+                byte[] single = Drawn(canvas, 1);
+                byte[] banded = Drawn(canvas, 4);
+                Compare(single, banded, out int differ, out _);
+                Assert.True(differ > 0, "the frame is cut by seams, or the test shows nothing");
+
+                var host = new CadAppRemoteHost(
+                    new MainViewModel(),
+                    () => "OpenCAD2D",
+                    Dispatcher.CurrentDispatcher,
+                    () => canvas,
+                    "bands.log"
+                );
+                CadRemotePicture picture = host.CanvasPicture(0);
+
+                Assert.True(single.SequenceEqual(picture.Png), "the host sent the picture drawn in bands");
+            });
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void BandsAreNotSlowerThanOneBandForManySmallTextsAtACloseZoom()
+        {
+            if (Environment.ProcessorCount < 4)
+            {
+                return;
+            }
+
+            // 200 000 labels 4 high on a grid of 10: at six times the extents' zoom about 4 600 of them are in view, the frame is
+            // drawn in bands, and a band must find the few texts that reach its rows without looking at all those of the drawing.
+            var db = new DxfDatabase("AC1027");
+
+            for (int i = 0; i < 200000; i++)
+            {
+                db.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "P" + i,
+                        Position = new GeoPoint3(i % 500 * 10.0, i / 500 * 10.0, 0),
+                        Height = 4.0,
+                    }
+                );
+            }
+
+            CadDocument document = CadDocument.From(db, "labels.dxf");
+            document.GetPickIndex(document.ModelSpace);
+            double single = double.MaxValue;
+            double banded = double.MaxValue;
+            var attempts = new List<string>();
+
+            OnCanvas(document, (canvas, view) =>
+            {
+                for (int round = 0; round < 3; round++)
+                {
+                    double s = Pan(canvas, view, 1, 6.0);
+                    double b = Pan(canvas, view, 0, 6.0);
+                    attempts.Add(
+                        s.ToString("0.0", CultureInfo.InvariantCulture)
+                            + " / "
+                            + b.ToString("0.0", CultureInfo.InvariantCulture)
+                            + " ms"
+                    );
+                    single = Math.Min(single, s);
+                    banded = Math.Min(banded, b);
+                }
+            });
+
+            Assert.True(
+                banded <= 1.2 * single + 1.0,
+                "A frame took "
+                    + banded.ToString("0.0", CultureInfo.InvariantCulture)
+                    + " ms in bands and "
+                    + single.ToString("0.0", CultureInfo.InvariantCulture)
+                    + " ms in one (rounds, one band / bands: "
+                    + string.Join("; ", attempts)
+                    + ")."
+            );
+        }
+
+        [Fact]
         [Trait("Category", "Timing")]
         public void BandsMakeAPanOfAMediumDrawingFasterWhereThereAreFourProcessorsOrMore()
         {
@@ -711,11 +796,16 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
         }
 
-        /// <summary>The median time of a frame, in milliseconds, over pans of the whole drawing in view, in the number of bands.</summary>
-        private static double Pan(CadCanvas canvas, CadView view, int bands)
+        /// <summary>The median time of a frame, in milliseconds, over pans of the whole drawing in view (zoomed in on its middle by <paramref name="zoomIn"/> where that is more than 1), in the number of bands.</summary>
+        private static double Pan(CadCanvas canvas, CadView view, int bands, double zoomIn = 1.0)
         {
             canvas.SceneBands = bands;
             view.ZoomTo(canvas.Document.GetDisplay(canvas.Space).Bounds);
+
+            if (zoomIn > 1.0)
+            {
+                view.ZoomAt(Width / 2.0, Height / 2.0, zoomIn);
+            }
             var times = new List<double>();
 
             for (int i = -2; i < 8; i++)

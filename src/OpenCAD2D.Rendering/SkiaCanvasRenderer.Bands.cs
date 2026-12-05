@@ -104,7 +104,7 @@ namespace OpenCAD2D.Wpf
         /// canvas clipped to its rows, so that each pixel is drawn by one thread and by the same strokes, in the order of the
         /// drawing, as it would be alone. The picture is the one a single thread draws but for the items a band's edge cuts, which
         /// Skia clips and may shade or round in another way: they come out a shade or a pixel different, 0.0 to 0.8 per cent of the
-        /// pixels of a busy frame (none by more than half the range of a colour, 101 of 255 at the most measured), the same on every run for the
+        /// pixels of a busy frame in the cases measured (none by more than half the range of a colour, 101 of 255 at the most measured), the same on every run for the
         /// frame and the band count, and not the same for another band count, the seams lying elsewhere. A band looks at the
         /// items whose boxes, grown by the reach of a stroke, can touch its rows, and at each text whose letters may (a text's
         /// letters are not held by its box: they reach below the baseline and lean over with the slant). What the bands share is
@@ -299,12 +299,18 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The box of the drawing that holds whatever can touch the rows of a clip, taken back through <paramref name="m"/> and
-        /// grown by the reach of a stroke of the widest lineweight, and within <paramref name="visible"/>;
-        /// <paramref name="visible"/> itself where the view cannot be turned back. The texts are not found by it (see
-        /// <see cref="WithTexts"/>): the letters of a text reach as far from its box as its height and slant say, which no
-        /// margin of a stroke's holds.
+        /// grown by the reach of a stroke of the widest lineweight, and then by <paramref name="letters"/>, and within
+        /// <paramref name="visible"/>; <paramref name="visible"/> itself where the view cannot be turned back. The pick index
+        /// finds an item by its box, so this box holds the box of every item that can touch the rows: the letters of a text
+        /// reach past its box (<see cref="ReachOf"/>), by at most <paramref name="letters"/> where the text is one of the many.
         /// </summary>
-        private static DisplayBox NarrowToRows(DisplayBox visible, SKRectI rows, Affine2 m, CanvasOptions options)
+        private static DisplayBox NarrowToRows(
+            DisplayBox visible,
+            SKRectI rows,
+            Affine2 m,
+            CanvasOptions options,
+            double letters
+        )
         {
             double det = m.Determinant;
 
@@ -316,12 +322,13 @@ namespace OpenCAD2D.Wpf
             // 2.11 millimetres is the widest lineweight; 16 pixels more for a dash that starts before its item's box.
             double margin = StrokeReach(2.11, options, options.MinimumLineWidth) + 16.0;
             DisplayBox box = DrawingBoxOf(
-                m,
-                rows.Left - margin,
-                rows.Top - margin,
-                rows.Right + margin,
-                rows.Bottom + margin
-            );
+                    m,
+                    rows.Left - margin,
+                    rows.Top - margin,
+                    rows.Right + margin,
+                    rows.Bottom + margin
+                )
+                .Inflate(letters);
 
             return new DisplayBox(
                 Math.Max(visible.MinX, box.MinX),
@@ -331,55 +338,103 @@ namespace OpenCAD2D.Wpf
             );
         }
 
-        /// <summary>
-        /// The texts of a display list and what each can draw: the places of the texts in order and, for each, the box in the
-        /// drawing that holds its letters (<see cref="InkOf"/>), four numbers, minimum X, minimum Y, maximum X and maximum Y,
-        /// the minimum X not a number for a text whose letters cannot be bounded. Made once for a list, on first use, so that a
-        /// band finds the texts that may reach its rows by four numbers each and not by laying each text out again.
-        /// </summary>
+        /// <summary>The texts the pick index cannot be trusted to find for a band, and how far the others reach.</summary>
         private sealed class TextInks
         {
-            /// <summary>The places of the texts in the list's items, ascending.</summary>
-            public int[] Places;
+            /// <summary>
+            /// The farthest, in drawing units, the letters of any text but the few lie past the box of the text (<see cref="ReachOf"/>):
+            /// the pick index query of a band is grown by it, so that it finds every such text that reaches the band's rows.
+            /// </summary>
+            public double MaxReach;
 
-            /// <summary>Four numbers for each text: the box of its letters.</summary>
-            public double[] Boxes;
+            /// <summary>
+            /// The places, ascending, of the few texts a band looks at itself instead: those whose letters cannot be bounded and the
+            /// <see cref="MostFew"/> that reach farthest, a title among the labels of a drawing, whose reach would otherwise make
+            /// every band's query look at all that the view shows.
+            /// </summary>
+            public int[] Few;
         }
 
-        /// <summary>The texts of a list and the boxes of their letters.</summary>
+        /// <summary>The most texts kept as the few: the others are found by the pick index, whatever the drawing holds.</summary>
+        private const int MostFew = 32;
+
+        /// <summary>
+        /// The texts of a list sorted into those the pick index finds for a band and the few it does not: one walk over the items
+        /// with no allocation for a text but its reach (<see cref="ReachOf"/>, arithmetic on its height, words and slant), made
+        /// by the window's thread for the first frame drawn in bands after a drawing's display list is made, which an edit does
+        /// (the list is made again, its items mostly the same): 11 ms for 400 000 texts among 400 500 items on .NET Framework
+        /// 4.8 and 5 ms on .NET 8, measured. A list with no text costs the walk alone.
+        /// </summary>
         private static TextInks MakeTexts(DisplayList2 list)
         {
             IReadOnlyList<DisplayItem2> items = list.Items;
-            var places = new List<int>();
-            var boxes = new List<double>();
+            var few = new List<int>();
+            var topReach = new double[MostFew];
+            var topPlace = new int[MostFew];
+            int kept = 0;
+            double rest = 0.0;
 
             for (int i = 0; i < items.Count; i++)
             {
-                if (items[i] is DisplayText2 text)
+                if (!(items[i] is DisplayText2 text))
                 {
-                    DisplayBox ink = DisplayBox.Empty;
-                    bool bounded = InkOf(text, ref ink);
-                    places.Add(i);
-                    boxes.Add(bounded ? ink.MinX : double.NaN);
-                    boxes.Add(ink.MinY);
-                    boxes.Add(ink.MaxX);
-                    boxes.Add(ink.MaxY);
+                    continue;
+                }
+
+                double reach = ReachOf(text);
+
+                if (double.IsInfinity(reach) || double.IsNaN(reach))
+                {
+                    few.Add(i);
+                }
+                else if (kept < MostFew || reach > topReach[0])
+                {
+                    // Kept in a short list ascending by reach, the first of equals first: the farthest-reaching are the few, and
+                    // the one that drops out of them (or the one that never gets in) is what the others' reach is measured by.
+                    if (kept == MostFew)
+                    {
+                        rest = Math.Max(rest, topReach[0]);
+                        kept--;
+                        Array.Copy(topReach, 1, topReach, 0, kept);
+                        Array.Copy(topPlace, 1, topPlace, 0, kept);
+                    }
+
+                    int at = kept;
+
+                    while (at > 0 && topReach[at - 1] > reach)
+                    {
+                        at--;
+                    }
+
+                    Array.Copy(topReach, at, topReach, at + 1, kept - at);
+                    Array.Copy(topPlace, at, topPlace, at + 1, kept - at);
+                    topReach[at] = reach;
+                    topPlace[at] = i;
+                    kept++;
+                }
+                else
+                {
+                    rest = Math.Max(rest, reach);
                 }
             }
 
-            return new TextInks { Places = places.ToArray(), Boxes = boxes.ToArray() };
+            for (int k = 0; k < kept; k++)
+            {
+                few.Add(topPlace[k]);
+            }
+
+            few.Sort();
+            return new TextInks { MaxReach = rest, Few = few.ToArray() };
         }
 
         /// <summary>
-        /// The places a band draws: those the pick index gave for its rows and, in order and each once, those of the texts of
-        /// the list whose letters may touch the rows and that the whole view shows, as a single thread draws them: a text whose
-        /// box lies outside the rows' may draw its letters in them (<see cref="InkOf"/>), and the index finds it by its box
-        /// alone. A text is taken as reaching a stroke of the widest lineweight beyond its letters; the band tests it again by its
-        /// own (<see cref="ReachesRows"/>).
+        /// The places a band draws: those the pick index gave for its rows and, in order and each once, those of the few texts of
+        /// the list whose letters may touch the rows (<see cref="ReachesRows"/>) and that the whole view shows, as a single thread
+        /// draws them.
         /// </summary>
-        private static IReadOnlyList<int> WithTexts(
+        private static IReadOnlyList<int> WithFewTexts(
             IReadOnlyList<int> shown,
-            DisplayList2 list,
+            TextInks texts,
             IReadOnlyList<DisplayItem2> items,
             DisplayBox visible,
             Affine2 m,
@@ -387,41 +442,23 @@ namespace OpenCAD2D.Wpf
             SKRectI rows
         )
         {
-            TextInks texts = TextsOf.GetValue(list, MakeTexts);
-            double reach = StrokeReach(2.11, options, options.MinimumLineWidth);
             List<int> more = null;
 
-            for (int k = 0; k < texts.Places.Length; k++)
+            foreach (int place in texts.Few)
             {
-                double x0 = texts.Boxes[4 * k];
+                DisplayItem2 text = items[place];
 
-                if (!double.IsNaN(x0))
-                {
-                    DisplayBox box = m.Transform(
-                        new DisplayBox(x0, texts.Boxes[4 * k + 1], texts.Boxes[4 * k + 2], texts.Boxes[4 * k + 3])
-                    );
-
-                    if (
-                        box.MaxY + reach < rows.Top
-                        || box.MinY - reach > rows.Bottom
-                        || box.MaxX + reach < rows.Left
-                        || box.MinX - reach > rows.Right
-                    )
-                    {
-                        continue;
-                    }
-                }
-
-                DisplayItem2 text = items[texts.Places[k]];
-
-                if ((text.BlockClip == null ? text.Bounds : text.VisibleBounds).Intersects(visible))
+                if (
+                    ReachesRows(text, m, options, rows)
+                    && (text.BlockClip == null ? text.Bounds : text.VisibleBounds).Intersects(visible)
+                )
                 {
                     if (more == null)
                     {
                         more = new List<int>();
                     }
 
-                    more.Add(texts.Places[k]);
+                    more.Add(place);
                 }
             }
 
@@ -489,14 +526,87 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// How wide, in the text's own height, the widest line of a text can be whatever the font: a letter below U+2000 is
+        /// at the most 1.7 heights wide (1.22 of the em the canvas sets a font at, a height over 0.72), and any from U+2000 up
+        /// (punctuation, symbols, CJK, the forms of Arabic) at the most 5 (3.6 ems: the three-em dash, U+2E3B, is 3), the
+        /// width factor on top. A glyph a font draws wider than that is cut at a seam.
+        /// </summary>
+        private static double WidthBound(DisplayText2 text)
+        {
+            double longest = 0.0;
+            double line = 0.0;
+
+            foreach (char c in text.Text)
+            {
+                if (c == '\n')
+                {
+                    longest = Math.Max(longest, line);
+                    line = 0.0;
+                }
+                else
+                {
+                    line += c >= '\u2000' ? 5.0 : 1.7;
+                }
+            }
+
+            return Math.Max(longest, line) * text.Height * text.WidthFactor;
+        }
+
+        /// <summary>
+        /// How far, in drawing units, what a text draws can lie past its box in any direction, by arithmetic on its height,
+        /// words and slant alone (the box of the letters is <see cref="InkOf"/>): its letters' frame outgrows the box by the
+        /// width <see cref="WidthBound"/> allows and a slant's lean of twice the height along the baseline and by 1.5 heights
+        /// across it, whatever its turn. An SHX text and a quick text draw within their box; an MTEXT reaches as far as its
+        /// farthest part. Infinity where the letters cannot be bounded (see <see cref="InkOf"/>).
+        /// </summary>
+        private static double ReachOf(DisplayText2 text)
+        {
+            if (text.IsQuick || (text.Parts == null && text.Strokes != null))
+            {
+                return 0.0;
+            }
+
+            if (text.Parts != null)
+            {
+                double most = 0.0;
+
+                foreach (DisplayItem2 part in text.Parts)
+                {
+                    if (part is DisplayText2 run)
+                    {
+                        most = Math.Max(most, ReachOf(run));
+                    }
+                    else if (part is DisplayRay2)
+                    {
+                        return double.PositiveInfinity;
+                    }
+                }
+
+                return most;
+            }
+
+            double height = text.Height;
+
+            if (!(height > 0.0) || double.IsInfinity(height) || !(Math.Abs(text.Oblique) <= MostOblique))
+            {
+                return double.PositiveInfinity;
+            }
+
+            double lean = Math.Abs(text.Oblique) < 1e-9 ? 0.0 : Math.Abs(Math.Tan(text.Oblique)) * 2.0 * height;
+            double along = Math.Max(text.EstimatedWidth * 1.25, WidthBound(text)) + lean;
+            double across = 1.5 * height;
+            return Math.Sqrt(along * along + across * across);
+        }
+
+        /// <summary>
         /// Grows a box of the drawing to hold everything a text can draw, which its own box does not: the letters of a font
         /// reach below the baseline (a g, j, p, q or y by about 0.3 of the height, a letter of another font more), above the
-        /// capitals, past the width the display list estimates (a letter is up to 1.7 of the height wide, and the box counts 0.6
-        /// of it) and, slanted, lean over by the tangent of the slant times their height. So that no letter is left out the text
-        /// is taken to fill a frame of the estimated width and up to 1.7 times it (its alignment as drawn), 1.5 heights above
-        /// and below its lines, and a slant's lean of twice the height each side, turned and placed as the text is. The strokes
-        /// of an SHX font and the box a quick text shows lie within the text's box, and an MTEXT's parts, each with its own
-        /// height and slant, are taken one by one.
+        /// capitals, past the width the display list estimates (<see cref="WidthBound"/>: a letter is up to 1.7 heights wide,
+        /// 5 from U+2000 up, where the box counts 0.6) and, slanted, lean over by the tangent of the slant times their height.
+        /// So that no letter is left out the text is taken to fill a frame of the estimated width and up to that wide (its
+        /// alignment as drawn), 1.5 heights above and below its lines, and a slant's lean of twice the height each side,
+        /// turned and placed as the text is. The strokes of an SHX font and the box a quick text shows lie within the text's
+        /// box, and an MTEXT's parts, each with its own height and slant, are taken one by one.
         /// </summary>
         /// <returns>False where the letters cannot be bounded: a slant of more than 1.5 radians, or a height that is no
         /// number above nought, which every band must draw.</returns>
@@ -542,25 +652,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            // The letters of the longest line, each at the most 1.7 heights wide whatever the font.
-            int longest = 0;
-            int length = 0;
-
-            foreach (char c in text.Text)
-            {
-                if (c == '\n')
-                {
-                    longest = Math.Max(longest, length);
-                    length = 0;
-                }
-                else
-                {
-                    length++;
-                }
-            }
-
-            longest = Math.Max(longest, length);
-            double wide = Math.Max(text.EstimatedWidth * 1.25, longest * 1.7 * height * text.WidthFactor);
+            double wide = Math.Max(text.EstimatedWidth * 1.25, WidthBound(text));
             double x0 =
                 text.Horizontal == 0 ? 0.0
                 : text.Horizontal == 1 ? -wide / 2.0

@@ -197,6 +197,21 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AGlyphWiderThanMostIsNotCutOffAtASeam()
+        {
+            // The three-em dash (U+2E3B) is 3 ems, 4.2 heights, wide where most letters are under one height: a bound of
+            // 1.7 heights a letter left its far end out of a band that a seam cuts it from. Turned 90 degrees it runs up the
+            // picture across the seams.
+            AssertWholeInBands(
+                Drawing(Text("\u2E3B", 200, 140, 40, Math.PI / 2.0)),
+                "a three-em dash over the seams",
+                2,
+                5,
+                7
+            );
+        }
+
+        [Fact]
         public void AnMTextOfSeveralLooksWithDescendersIsDrawnWholeAcrossSeams()
         {
             // A run of twice the height of the text makes its parts taller than the MTEXT's own height, which its box follows.

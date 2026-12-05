@@ -136,16 +136,16 @@ its neighbours and the threads gain nothing.
 The picture of the drawing itself is drawn in the same way when a frame shows 2 500 items or more: the canvas is cut
 into up to 8 horizontal bands (one for every 600 items shown, none under 48 rows tall, and never more than there are
 processors), and a thread draws each band onto the one picture with the canvas clipped to its rows, looking only at the
-items that can reach them, and at every text whose letters can (the descenders and the slant of letters lie outside a
+items that can reach them (found by the pick index) and at the texts whose letters can (the descenders, the slant and wide glyphs lie outside a
 text's box), and drawing them in the order of the drawing. At 1920 by 1080 a drawing of 450 000 items seen whole is
 redrawn in 329 ms rather than 611 on .NET Framework 4.8 (158 rather than 568 on .NET 8), and the gain in the cases
-measured is 1.7 to 3.6 times; a frame of fewer than 2 500 items is drawn by one thread as before, and a few small frames
+measured is 1.7 to 3.6 times for a busy frame and 1.0 to 1.4 times for a close view that shows few items (a drawing of 400 000 point labels takes 79 ms rather than 175 seen whole, and 2.3 rather than 3.3 close); a frame of fewer than 2 500 items is drawn by one thread as before, and a few small frames
 come out no faster or a little slower. The band count depends on the frame and the processors only, so the picture is the
 same on every run of a machine; it differs from the one a single thread draws only along the items a band's edge cuts
-(0.0 to 0.8 per cent of the pixels, none by more than half the range of a colour), and a machine
+(0.0 to 0.8 per cent of the pixels in the cases measured, none by more than half the range of a colour), and a machine
 with another number of processors cuts the picture elsewhere. A band that fails leaves the frame drawn again by one
-thread. The picture a screenshot (`--screenshot`, `--canvas`) writes, the one Remote and MCP send of the canvas, a plot, a
-PDF and `CadRender` are drawn by one thread, so they are as they were, byte for byte.
+thread. The picture a screenshot (`--screenshot`, `--canvas`) writes, a plot, a
+PDF and `CadRender` are drawn by one thread, so they are as they were, byte for byte; so is the one Remote and MCP send of the canvas once the view has settled (asked while a pan or a zoom is still being redrawn, it is the picture last drawn, in bands).
 
 ## See also
 
