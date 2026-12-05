@@ -193,7 +193,7 @@ namespace OpenCAD2D.Wpf
                 p => StartButtonCommand(p as string),
                 p => HasDocument || CanRunWithoutDocument(p as string)
             );
-            UndoCommand = new DelegateCommand(_ => Undo());
+            UndoCommand = new DelegateCommand(_ => Undo(), _ => _current?.Document.HasStepsToUndo == true);
             RedoCommand = new DelegateCommand(_ => Redo(), _ => _current?.Document.HasStepsToRedo == true);
             SaveCommand = new DelegateCommand(_ => Save());
             LayerManagerCommand = new DelegateCommand(_ => StartCommand("LAYER"));
@@ -2643,6 +2643,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(Prompt));
             Raise(nameof(IsCommandRunning));
             Raise(nameof(PromptTakesSpaces));
+            RaiseUndoRedoCommands();
 
             // ZOOM and PAN move the view; a view the user moved is no longer refitted to a new canvas size.
             if (
@@ -3063,7 +3064,7 @@ namespace OpenCAD2D.Wpf
             SyncBlockEditor();
             SyncSpaceTabs();
             SyncActiveSpaceTab();
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
+            RaiseUndoRedoCommands();
 
             if (e.TablesChanged || e.Kind == CadChangeKind.Undo || e.Kind == CadChangeKind.Redo)
             {
@@ -3374,7 +3375,7 @@ namespace OpenCAD2D.Wpf
             Layers = SortedLayers(file.Document);
             RebuildRows();
             Raise(nameof(HasDocument));
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
+            RaiseUndoRedoCommands();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));
@@ -3395,6 +3396,8 @@ namespace OpenCAD2D.Wpf
             SyncTableCell();
             SyncBlockEditor();
         }
+
+        private void RaiseUndoRedoCommands() => DelegateCommand.RaiseCanExecuteChanged(UndoCommand, RedoCommand);
 
         private void RaiseDocumentCommands() =>
             DelegateCommand.RaiseCanExecuteChanged(

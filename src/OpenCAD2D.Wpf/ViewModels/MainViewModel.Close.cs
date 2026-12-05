@@ -469,7 +469,7 @@ namespace OpenCAD2D.Wpf
             RebuildRows();
             UpdateProperties();
             Raise(nameof(HasDocument));
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
+            RaiseUndoRedoCommands();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));
