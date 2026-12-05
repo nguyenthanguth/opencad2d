@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using GeometryHelper;
 
 namespace OpenCAD2D
@@ -46,7 +45,9 @@ namespace OpenCAD2D
         private static readonly char[] PathSeparators = { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar };
         internal static readonly char[] InvalidPathChars = { '*', '?', '"', '<', '>', '|' };
 
-        private static readonly string Program = FolderOf(AppDomain.CurrentDomain.BaseDirectory);
+        private static readonly string Program = FolderOf(
+            CadSupportFolders.Default.ProgramFolder ?? AppDomain.CurrentDomain.BaseDirectory
+        );
         private static readonly string ProgramLong = FolderOf(CadRemoteServer.LongPath(Program));
 
         private readonly object _lock = new object();
@@ -181,7 +182,7 @@ namespace OpenCAD2D
                 {
                     int bar = entry == null ? -1 : entry.IndexOf('|');
 
-                    if (bar != 64 || bar == entry.Length - 1 || !IsHex(entry, bar))
+                    if (bar != 64 || bar == entry.Length - 1 || !CadSettingsFile.IsHex(entry, bar))
                     {
                         continue;
                     }
@@ -483,31 +484,12 @@ namespace OpenCAD2D
         {
             try
             {
-                using (SHA256 sha = SHA256.Create())
-                using (FileStream stream = File.OpenRead(path))
-                {
-                    return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
-                }
+                return CadSettingsFile.Sha256OfFile(path);
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
                 return null;
             }
-        }
-
-        private static bool IsHex(string text, int count)
-        {
-            for (int i = 0; i < count; i++)
-            {
-                char c = text[i];
-
-                if (!(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') && !(c >= 'A' && c <= 'F'))
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         private static string Full(string path)
@@ -552,10 +534,11 @@ namespace OpenCAD2D
         }
 
         // True only for a fully qualified Windows drive path (X:\...) or UNC share path (\\server\share...) with no
-        // wildcards, quotes or control characters; rejects drive-relative (\foo, C:foo) and incomplete UNC (\\, \\server\).
-        private static bool IsFullRoot(string path)
+        // wildcards, quotes or control characters; rejects drive-relative (\foo, C:foo), incomplete or blank UNC (\\, \\server\, \\ \ )
+        // and device prefixes (\\.\, \\?\).
+        internal static bool IsFullRoot(string path)
         {
-            if (string.IsNullOrEmpty(path))
+            if (string.IsNullOrWhiteSpace(path))
             {
                 return false;
             }
@@ -589,16 +572,16 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                string server = path.Substring(2, sep - 2);
+                string server = path.Substring(2, sep - 2).Trim();
 
-                if (server == "." || server == "?")
+                if (server.Length == 0 || server == "." || server == "?")
                 {
                     return false;
                 }
 
                 int shareEnd = path.IndexOfAny(PathSeparators, sep + 1);
-                int shareLen = (shareEnd < 0 ? path.Length : shareEnd) - (sep + 1);
-                return shareLen > 0;
+                string share = shareEnd < 0 ? path.Substring(sep + 1) : path.Substring(sep + 1, shareEnd - (sep + 1));
+                return share.Trim().Length > 0;
             }
 
             return false;

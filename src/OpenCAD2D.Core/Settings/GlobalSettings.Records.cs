@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Xml.Linq;
 using GeometryHelper;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D
 {
@@ -708,127 +708,162 @@ namespace OpenCAD2D
         }
 
         /// <summary>Reads the command uses, the misspellings, the recent files and the recent commands; an entry that does not read is left out with a Warn.</summary>
-        private void ReadRecords(XElement root, string path)
+        private void ReadRecords(JsonObject root, string path)
         {
-            foreach (XElement use in root.Element("commandUses")?.Elements() ?? Enumerable.Empty<XElement>())
+            if (root.ContainsKey("commandUses"))
             {
-                string name = (string)use.Attribute("item") ?? use.Name.LocalName;
-
-                if (
-                    int.TryParse(use.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int count)
-                    && count > 0
-                    && name.Trim().Length > 0
-                )
+                if (root.Get("commandUses") is JsonObject uses)
                 {
-                    _uses[name.Trim().ToUpperInvariant()] = count;
+                    foreach (KeyValuePair<string, object> use in uses.Members)
+                    {
+                        string name = use.Key;
+
+                        if (TryReadPositiveInt(use.Value, out int count) && name.Trim().Length > 0)
+                        {
+                            _uses[name.Trim().ToUpperInvariant()] = count;
+                        }
+                        else
+                        {
+                            GeometryHelperLog.Warn(
+                                "GlobalSettings: the use count of "
+                                    + name
+                                    + " in "
+                                    + path
+                                    + " is not valid; it is left out."
+                            );
+                        }
+                    }
                 }
                 else
                 {
-                    GeometryHelperLog.Warn(
-                        "GlobalSettings: the use count of " + name + " in " + path + " is not valid; it is left out."
-                    );
+                    GeometryHelperLog.Warn("GlobalSettings: commandUses in " + path + " is not valid; it is left out.");
                 }
             }
 
-            foreach (XElement item in root.Element("autoCorrections")?.Elements() ?? Enumerable.Empty<XElement>())
+            if (root.Get("autoCorrections") is JsonArray corrections)
             {
-                try
+                foreach (object entry in corrections)
                 {
-                    var correction = new GlobalAutoCorrection(
-                        item.Element("typed")?.Value,
-                        item.Element("command")?.Value,
-                        int.Parse(
-                            item.Element("count")?.Value ?? "0",
-                            NumberStyles.Integer,
-                            CultureInfo.InvariantCulture
-                        )
-                    );
-
-                    if (string.Equals(correction.Typed, correction.Command, StringComparison.OrdinalIgnoreCase))
+                    try
                     {
-                        continue;
+                        if (!(entry is JsonObject item))
+                        {
+                            throw new ArgumentException("A correction must be an object.");
+                        }
+
+                        if (!TryReadInt(item.Get("count"), out int count))
+                        {
+                            throw new FormatException("A whole count is needed.");
+                        }
+
+                        var correction = new GlobalAutoCorrection(
+                            item.Get("typed") as string,
+                            item.Get("command") as string,
+                            count
+                        );
+
+                        if (string.Equals(correction.Typed, correction.Command, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        int existing = _corrections.FindIndex(c =>
+                            c.Typed == correction.Typed && c.Command == correction.Command
+                        );
+
+                        if (existing >= 0)
+                        {
+                            long total = (long)_corrections[existing].Count + correction.Count;
+                            _corrections[existing] = new GlobalAutoCorrection(
+                                correction.Typed,
+                                correction.Command,
+                                (int)Math.Min(int.MaxValue, total)
+                            );
+                        }
+                        else
+                        {
+                            _corrections.Add(correction);
+                        }
                     }
-
-                    int existing = _corrections.FindIndex(c =>
-                        c.Typed == correction.Typed && c.Command == correction.Command
-                    );
-
-                    if (existing >= 0)
+                    catch (Exception exception)
+                        when (exception is ArgumentException
+                            || exception is FormatException
+                            || exception is OverflowException
+                        )
                     {
-                        long total = (long)_corrections[existing].Count + correction.Count;
-                        _corrections[existing] = new GlobalAutoCorrection(
-                            correction.Typed,
-                            correction.Command,
-                            (int)Math.Min(int.MaxValue, total)
+                        GeometryHelperLog.Warn(
+                            "GlobalSettings: a correction of "
+                                + path
+                                + " is not valid ("
+                                + exception.Message.Split('\n')[0].Trim()
+                                + "); it is left out."
                         );
                     }
-                    else
-                    {
-                        _corrections.Add(correction);
-                    }
-                }
-                catch (Exception exception)
-                    when (exception is ArgumentException
-                        || exception is FormatException
-                        || exception is OverflowException
-                    )
-                {
-                    GeometryHelperLog.Warn(
-                        "GlobalSettings: a correction of "
-                            + path
-                            + " is not valid ("
-                            + exception.Message.Split('\n')[0].Trim()
-                            + "); it is left out."
-                    );
                 }
             }
 
-            foreach (XElement item in root.Element("recentFiles")?.Elements() ?? Enumerable.Empty<XElement>())
+            if (root.Get("recentFiles") is JsonArray recentFiles)
             {
-                try
+                foreach (object entry in recentFiles)
                 {
-                    var file = new GlobalRecentFile(
-                        item.Element("path")?.Value,
-                        DateTime.Parse(
-                            item.Element("opened")?.Value ?? string.Empty,
-                            CultureInfo.InvariantCulture,
-                            DateTimeStyles.RoundtripKind
-                        ),
-                        string.Equals(item.Element("pinned")?.Value, "true", StringComparison.OrdinalIgnoreCase)
-                    );
-
-                    if (IndexOfRecent(file.Path) < 0)
+                    try
                     {
-                        _recent.Add(file);
+                        if (!(entry is JsonObject item))
+                        {
+                            throw new ArgumentException("A recent file must be an object.");
+                        }
+
+                        var file = new GlobalRecentFile(
+                            item.Get("path") as string,
+                            DateTime.Parse(
+                                item.Get("opened") as string ?? string.Empty,
+                                CultureInfo.InvariantCulture,
+                                DateTimeStyles.RoundtripKind
+                            ),
+                            item.Get("pinned") is bool pinned && pinned
+                        );
+
+                        if (IndexOfRecent(file.Path) < 0)
+                        {
+                            _recent.Add(file);
+                        }
                     }
-                }
-                catch (Exception exception) when (exception is ArgumentException || exception is FormatException)
-                {
-                    GeometryHelperLog.Warn(
-                        "GlobalSettings: a recent file of "
-                            + path
-                            + " is not valid ("
-                            + exception.Message.Split('\n')[0].Trim()
-                            + "); it is left out."
-                    );
+                    catch (Exception exception) when (exception is ArgumentException || exception is FormatException)
+                    {
+                        GeometryHelperLog.Warn(
+                            "GlobalSettings: a recent file of "
+                                + path
+                                + " is not valid ("
+                                + exception.Message.Split('\n')[0].Trim()
+                                + "); it is left out."
+                        );
+                    }
                 }
             }
 
             OrderRecent();
 
             // The content types of Input Search Options: the list read whole, or left at its default with a Warn.
-            XElement contentTypes = root.Element("contentTypes");
-
-            if (contentTypes != null)
+            if (root.ContainsKey("contentTypes"))
             {
                 try
                 {
+                    if (!(root.Get("contentTypes") is JsonArray contentTypes))
+                    {
+                        throw new ArgumentException("contentTypes must be a list.");
+                    }
+
                     ContentTypes = contentTypes
-                        .Elements()
-                        .Select(item => new GlobalContentType(
-                            item.Element("name")?.Value,
-                            !string.Equals(item.Element("search")?.Value, "false", StringComparison.OrdinalIgnoreCase)
-                        ))
+                        .Select(entry =>
+                        {
+                            if (!(entry is JsonObject item))
+                            {
+                                throw new ArgumentException("A content type must be an object.");
+                            }
+
+                            bool isSearched = !(item.Get("search") is bool s) || s;
+                            return new GlobalContentType(item.Get("name") as string, isSearched);
+                        })
                         .ToList();
                 }
                 catch (ArgumentException exception)
@@ -843,72 +878,105 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (XElement item in root.Element("recentCommands")?.Elements() ?? Enumerable.Empty<XElement>())
+            if (root.Get("recentCommands") is JsonArray recentCommands)
             {
-                string command = item.Value.Trim().ToUpperInvariant();
-
-                if (
-                    command.Length > 0
-                    && !_recentCommands.Contains(command)
-                    && _recentCommands.Count < RecentCommandsKept
-                )
+                foreach (string raw in recentCommands.OfType<string>())
                 {
-                    _recentCommands.Add(command);
-                }
-            }
-
-            foreach (XElement item in root.Element("recentSheetSets")?.Elements() ?? Enumerable.Empty<XElement>())
-            {
-                string entry = item.Value.Trim();
-
-                if (
-                    entry.Length > 0
-                    && !_recentSheetSets.Exists(p => string.Equals(p, entry, StringComparison.OrdinalIgnoreCase))
-                    && _recentSheetSets.Count < RecentSheetSetsKept
-                )
-                {
-                    _recentSheetSets.Add(entry);
-                }
-            }
-
-            foreach (XElement item in root.Element("customPixelSizes")?.Elements() ?? Enumerable.Empty<XElement>())
-            {
-                string[] sides = item.Value.Split('x');
-
-                if (
-                    sides.Length == 2
-                    && int.TryParse(sides[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int width)
-                    && int.TryParse(sides[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int height)
-                    && width >= CadPaper.MinPixels
-                    && width <= CadPaper.MaxPixels
-                    && height >= CadPaper.MinPixels
-                    && height <= CadPaper.MaxPixels
-                )
-                {
-                    CadPaper size = CadPaper.Pixels(width, height);
+                    string command = raw.Trim().ToUpperInvariant();
 
                     if (
-                        CadPaper.PixelSizes.Contains(size)
-                        || _pixelSizes.Any(p => p.IsSameAs(size))
-                        || _pixelSizes.Count >= CustomPixelSizesKept
+                        command.Length > 0
+                        && !_recentCommands.Contains(command)
+                        && _recentCommands.Count < RecentCommandsKept
                     )
                     {
-                        continue;
+                        _recentCommands.Add(command);
                     }
-
-                    _pixelSizes.Add(size);
                 }
-                else
+            }
+
+            if (root.Get("recentSheetSets") is JsonArray recentSheetSets)
+            {
+                foreach (string raw in recentSheetSets.OfType<string>())
                 {
-                    GeometryHelperLog.Warn(
-                        "GlobalSettings: the image size "
-                            + item.Value
-                            + " of "
-                            + path
-                            + " is not valid; it is left out."
-                    );
+                    string entry = raw.Trim();
+
+                    if (
+                        entry.Length > 0
+                        && !_recentSheetSets.Exists(p => string.Equals(p, entry, StringComparison.OrdinalIgnoreCase))
+                        && _recentSheetSets.Count < RecentSheetSetsKept
+                    )
+                    {
+                        _recentSheetSets.Add(entry);
+                    }
+                }
+            }
+
+            if (root.Get("customPixelSizes") is JsonArray customPixelSizes)
+            {
+                foreach (object entry in customPixelSizes)
+                {
+                    string raw = entry as string;
+                    string[] sides = raw?.Split('x');
+
+                    if (
+                        sides != null
+                        && sides.Length == 2
+                        && int.TryParse(sides[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int width)
+                        && int.TryParse(sides[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int height)
+                        && width >= CadPaper.MinPixels
+                        && width <= CadPaper.MaxPixels
+                        && height >= CadPaper.MinPixels
+                        && height <= CadPaper.MaxPixels
+                    )
+                    {
+                        CadPaper size = CadPaper.Pixels(width, height);
+
+                        if (
+                            CadPaper.PixelSizes.Contains(size)
+                            || _pixelSizes.Any(p => p.IsSameAs(size))
+                            || _pixelSizes.Count >= CustomPixelSizesKept
+                        )
+                        {
+                            continue;
+                        }
+
+                        _pixelSizes.Add(size);
+                    }
+                    else
+                    {
+                        GeometryHelperLog.Warn(
+                            "GlobalSettings: the image size "
+                                + (raw ?? "null")
+                                + " of "
+                                + path
+                                + " is not valid; it is left out."
+                        );
+                    }
                 }
             }
         }
+
+        private static bool TryReadInt(object value, out int result)
+        {
+            switch (value)
+            {
+                case long l when l >= int.MinValue && l <= int.MaxValue:
+                    result = (int)l;
+                    return true;
+                case int i:
+                    result = i;
+                    return true;
+                case double d when d == Math.Floor(d) && d >= int.MinValue && d <= int.MaxValue:
+                    result = (int)d;
+                    return true;
+                default:
+                    result = 0;
+                    return false;
+            }
+        }
+
+        private static bool TryReadPositiveInt(object value, out int result) =>
+            TryReadInt(value, out result) && result > 0;
     }
 }

@@ -224,23 +224,7 @@ namespace OpenCAD2D.Share
         }
 
         /// <summary>Gets whether a text is a SHA-256: 64 hex digits.</summary>
-        internal static bool IsSha256(string text)
-        {
-            if (text == null || text.Length != 64)
-            {
-                return false;
-            }
-
-            foreach (char c in text)
-            {
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+        internal static bool IsSha256(string text) => CadSettingsFile.IsSha256(text);
 
         // An address the API gave, if it is absolute and on the same scheme, host and port as the site with no user info; else null.
         private static Uri AddressOn(Uri site, string text) =>

@@ -100,8 +100,13 @@ namespace OpenCAD2D.Share
                 }
 
                 var installed = new List<KeyValuePair<string, string>>();
-                string fullFolder = System.IO.Path.GetFullPath(folder).TrimEnd(System.IO.Path.DirectorySeparatorChar);
-                string prefix = fullFolder + System.IO.Path.DirectorySeparatorChar;
+                string fullFolder = ShareInstaller.NormalizeFolder(folder);
+                string prefix = fullFolder.EndsWith(
+                    System.IO.Path.DirectorySeparatorChar.ToString(),
+                    StringComparison.Ordinal
+                )
+                    ? fullFolder
+                    : fullFolder + System.IO.Path.DirectorySeparatorChar;
 
                 foreach (JsonObject written in root.GetArray("paths").OfType<JsonObject>())
                 {

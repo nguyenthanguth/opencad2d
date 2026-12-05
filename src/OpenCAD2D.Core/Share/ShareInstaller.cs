@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -66,8 +67,14 @@ namespace OpenCAD2D.Share
         /// <summary>The name of the hidden staging folder; a zip entry may not have a part that starts with <c>.share-</c>.</summary>
         internal const string StageFolder = ".share-tmp";
 
-        /// <summary>The most a zip may unpack to, in bytes: a tool of source is far smaller.</summary>
+        /// <summary>The most a tool's files may unpack to in total, in bytes: a tool of source is far smaller.</summary>
         private const long MostUnpacked = 64L * 1024 * 1024;
+
+        /// <summary>The most entries a tool's zips and files may hold in total.</summary>
+        private const int MostEntries = 2000;
+
+        /// <summary>How long an install waits for another install targeting the same tool folder to finish its swap.</summary>
+        private const int FolderLockWaitMilliseconds = 15000;
 
         // What Share takes is source: AutoLISP and its dialogs, Python, C# and its project, and the text beside them.
         private static readonly string[] SourceExtensions =
@@ -235,7 +242,17 @@ namespace OpenCAD2D.Share
                 }
             }
 
-            string folder = Path.GetFullPath(toolFolder).TrimEnd(Path.DirectorySeparatorChar);
+            string folder = NormalizeFolder(toolFolder);
+
+            if (string.IsNullOrEmpty(Path.GetDirectoryName(folder)))
+            {
+                throw new ShareException(
+                    "The tool cannot be installed directly into the root folder \""
+                        + folder
+                        + "\", so it was not installed."
+                );
+            }
+
             string root = StageOn(folder, stagingRoot);
             string work = Path.Combine(root, Guid.NewGuid().ToString("N"));
             FileStream activeLock = null;
@@ -261,14 +278,10 @@ namespace OpenCAD2D.Share
                 Directory.CreateDirectory(downloads);
                 Directory.CreateDirectory(ready);
                 File.WriteAllText(Path.Combine(work, "target.txt"), folder);
-                ShareManifest before = ShareManifest.TryRead(folder);
-
-                if (before != null && !string.Equals(before.Slug, tool.Slug, StringComparison.OrdinalIgnoreCase))
-                {
-                    before = null;
-                }
 
                 var paths = new List<string>();
+                long totalUnpacked = 0;
+                int totalEntries = 0;
 
                 foreach (ShareFile file in tool.Files)
                 {
@@ -290,10 +303,30 @@ namespace OpenCAD2D.Share
 
                     if (string.Equals(Path.GetExtension(file.Name), ".zip", StringComparison.OrdinalIgnoreCase))
                     {
-                        Unpack(got, ready, paths);
+                        Unpack(got, ready, paths, ref totalUnpacked, ref totalEntries);
                     }
                     else
                     {
+                        totalEntries++;
+
+                        if (totalEntries > MostEntries)
+                        {
+                            throw new ShareException(
+                                "The tool holds more than "
+                                    + MostEntries
+                                    + " files, which is no tool of source, so it was not installed."
+                            );
+                        }
+
+                        totalUnpacked += new FileInfo(got).Length;
+
+                        if (totalUnpacked > MostUnpacked)
+                        {
+                            throw new ShareException(
+                                "The tool unpacks to more than 64 MB, which is no tool of source, so it was not installed."
+                            );
+                        }
+
                         Add(paths, file.Name);
                         File.Move(got, Path.Combine(ready, file.Name));
                     }
@@ -309,22 +342,34 @@ namespace OpenCAD2D.Share
                     .Select(p => new KeyValuePair<string, string>(p, ShareClient.Sha256OfFile(Under(ready, p))))
                     .ToList();
                 var backedUp = new List<string>();
+                ShareManifest before;
 
-                if (Directory.Exists(folder))
+                // Serialize manifest read, CarryOver and Swap per canonical toolFolder across threads and processes.
+                using (AcquireFolderLock(folder, cancel))
                 {
-                    CarryOver(folder, ready, before, paths, backedUp);
+                    before = ShareManifest.TryRead(folder);
+
+                    if (before != null && !string.Equals(before.Slug, tool.Slug, StringComparison.OrdinalIgnoreCase))
+                    {
+                        before = null;
+                    }
+
+                    if (Directory.Exists(folder))
+                    {
+                        CarryOver(folder, ready, before, paths, backedUp);
+                    }
+
+                    new ShareManifest(
+                        tool.Slug,
+                        tool.Version,
+                        tool.Files.Select(f => new KeyValuePair<string, string>(f.Name, f.Sha256)).ToList(),
+                        written
+                    ).Write(ready);
+
+                    // The last point a cancel stops the install: from here the swap runs to its end.
+                    cancel.ThrowIfCancellationRequested();
+                    Swap(folder, ready, Path.Combine(work, "old"));
                 }
-
-                new ShareManifest(
-                    tool.Slug,
-                    tool.Version,
-                    tool.Files.Select(f => new KeyValuePair<string, string>(f.Name, f.Sha256)).ToList(),
-                    written
-                ).Write(ready);
-
-                // The last point a cancel stops the install: from here the swap runs to its end.
-                cancel.ThrowIfCancellationRequested();
-                Swap(folder, ready, Path.Combine(work, "old"));
 
                 return new ShareInstalled(
                     folder,
@@ -416,12 +461,57 @@ namespace OpenCAD2D.Share
         private static string Under(string folder, string path) =>
             Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar));
 
+        /// <summary>Normalizes a folder path without turning a drive root (<c>C:\</c>) into a drive-relative path (<c>C:</c>).</summary>
+        internal static string NormalizeFolder(string path)
+        {
+            string full = Path.GetFullPath(path);
+            string trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            return trimmed.Length == 2 && trimmed[1] == ':' ? trimmed + Path.DirectorySeparatorChar : trimmed;
+        }
+
+        private static FileStream AcquireFolderLock(string folder, CancellationToken cancel)
+        {
+            string canonical = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.ResolveLink(folder));
+            string key = CadSettingsFile.Sha256Hex(Encoding.UTF8.GetBytes(canonical.ToUpperInvariant()));
+            string lockPath = Path.Combine(Path.GetTempPath(), "OpenCAD2D.Share." + key + ".lock");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int pause = 10;
+
+            while (true)
+            {
+                cancel.ThrowIfCancellationRequested();
+
+                try
+                {
+                    return new FileStream(
+                        lockPath,
+                        FileMode.OpenOrCreate,
+                        FileAccess.ReadWrite,
+                        FileShare.None,
+                        1,
+                        FileOptions.DeleteOnClose
+                    );
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    if (watch.ElapsedMilliseconds >= FolderLockWaitMilliseconds)
+                    {
+                        throw;
+                    }
+
+                    Thread.Sleep(pause);
+                    pause = Math.Min(pause * 2, 50);
+                }
+            }
+        }
+
         /// <summary>
         /// Builds the user's side of the new folder: every file of the old folder that the old install did not write as it stands
         /// is kept. A file of the user's own is carried over where it is; one the install wrote and the user changed, where the
         /// new version has a file of the name or has none, is kept as <c>name.local-yyyy-MM-dd</c>. A file that is as the old
         /// install wrote it is let go: it is replaced, or its version had it and this one has not. A file that cannot be read
-        /// stops the install, with the old folder as it was.
+        /// stops the install, with the old folder as it was. Directory junctions and symbolic links are skipped so nothing
+        /// outside the tool folder is traversed or copied.
         /// </summary>
         private static void CarryOver(
             string folder,
@@ -433,12 +523,15 @@ namespace OpenCAD2D.Share
         {
             string day = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var written = new HashSet<string>(newPaths, StringComparer.OrdinalIgnoreCase);
-            string[] files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories);
-            Array.Sort(files, StringComparer.Ordinal);
+            List<string> files = CollectFilesWithoutReparsePoints(folder);
+            files.Sort(StringComparer.Ordinal);
+            int prefixLen = folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                ? folder.Length
+                : folder.Length + 1;
 
             // Every name the old folder has is taken, so that a copy kept never lands on a file of the user's.
             var taken = new HashSet<string>(
-                files.Select(f => f.Substring(folder.Length + 1).Replace('\\', '/')),
+                files.Select(f => f.Substring(prefixLen).Replace('\\', '/')),
                 StringComparer.OrdinalIgnoreCase
             );
             taken.UnionWith(written);
@@ -446,7 +539,7 @@ namespace OpenCAD2D.Share
 
             foreach (string file in files)
             {
-                string relative = file.Substring(folder.Length + 1).Replace('\\', '/');
+                string relative = file.Substring(prefixLen).Replace('\\', '/');
 
                 if (string.Equals(relative, ShareManifest.FileName, StringComparison.OrdinalIgnoreCase))
                 {
@@ -492,13 +585,49 @@ namespace OpenCAD2D.Share
             }
         }
 
+        private static List<string> CollectFilesWithoutReparsePoints(string root)
+        {
+            var result = new List<string>();
+            var stack = new Stack<string>();
+            stack.Push(root);
+
+            while (stack.Count > 0)
+            {
+                string current = stack.Pop();
+
+                foreach (string file in Directory.GetFiles(current))
+                {
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0)
+                    {
+                        result.Add(file);
+                    }
+                }
+
+                foreach (string sub in Directory.GetDirectories(current))
+                {
+                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) == 0)
+                    {
+                        stack.Push(sub);
+                    }
+                }
+            }
+
+            return result;
+        }
+
         /// <summary>
         /// Puts the new folder in place of the old one: the old one is renamed to <paramref name="aside"/>, the new one renamed to
         /// its name, and the old one is left to be deleted with the staging. Where the second rename fails the first is undone.
         /// </summary>
         private static void Swap(string folder, string ready, string aside)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(folder));
+            string parent = Path.GetDirectoryName(folder);
+
+            if (!string.IsNullOrEmpty(parent))
+            {
+                Directory.CreateDirectory(parent);
+            }
+
             bool hadOld = Directory.Exists(folder);
 
             if (hadOld)
@@ -512,9 +641,13 @@ namespace OpenCAD2D.Share
             }
             catch
             {
-                if (hadOld)
+                if (hadOld && !Directory.Exists(folder) && Directory.Exists(aside))
                 {
-                    Directory.Move(aside, folder);
+                    try
+                    {
+                        Directory.Move(aside, folder);
+                    }
+                    catch { }
                 }
 
                 throw;
@@ -555,25 +688,52 @@ namespace OpenCAD2D.Share
 
                         if (!Directory.Exists(target))
                         {
-                            Directory.CreateDirectory(Path.GetDirectoryName(target));
+                            string parent = Path.GetDirectoryName(target);
+
+                            if (!string.IsNullOrEmpty(parent))
+                            {
+                                Directory.CreateDirectory(parent);
+                            }
+
                             Directory.Move(old, target);
                         }
                     }
 
-                    ClearReadOnly(work);
-
                     if (Directory.Exists(work))
                     {
-                        Directory.Delete(work, true);
+                        DeleteTreeWithoutReparsePoints(work);
                     }
                 }
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
         }
 
-        private static void ClearReadOnly(string folder)
+        // Deletes a directory tree, clearing read-only attributes and removing directory junctions/symlinks without recursing into their targets.
+        private static void DeleteTreeWithoutReparsePoints(string folder)
         {
-            foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+            if (!Directory.Exists(folder))
+            {
+                return;
+            }
+
+            FileAttributes dirAttr = File.GetAttributes(folder);
+
+            if ((dirAttr & FileAttributes.ReadOnly) != 0)
+            {
+                try
+                {
+                    File.SetAttributes(folder, dirAttr & ~FileAttributes.ReadOnly);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            }
+
+            if ((dirAttr & FileAttributes.ReparsePoint) != 0)
+            {
+                Directory.Delete(folder, false);
+                return;
+            }
+
+            foreach (string file in Directory.GetFiles(folder))
             {
                 try
                 {
@@ -585,21 +745,16 @@ namespace OpenCAD2D.Share
                     }
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+
+                File.Delete(file);
             }
 
-            foreach (string sub in Directory.GetDirectories(folder, "*", SearchOption.AllDirectories))
+            foreach (string sub in Directory.GetDirectories(folder))
             {
-                try
-                {
-                    FileAttributes attr = File.GetAttributes(sub);
-
-                    if ((attr & FileAttributes.ReadOnly) != 0)
-                    {
-                        File.SetAttributes(sub, attr & ~FileAttributes.ReadOnly);
-                    }
-                }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+                DeleteTreeWithoutReparsePoints(sub);
             }
+
+            Directory.Delete(folder, false);
         }
 
         // The first eight hex digits of a SHA-256 and an ellipsis: enough to tell two apart in a sentence.
@@ -685,10 +840,17 @@ namespace OpenCAD2D.Share
         }
 
         /// <summary>
-        /// Unpacks a zip into a folder, entry by entry: every entry's path is checked first, so that one that leaves the folder
-        /// or is not source stops the whole install before a byte is written; then the bytes are written, the total capped.
+        /// Unpacks a zip into a folder, entry by entry: every entry's path and total entry count are checked first, so that one
+        /// that leaves the folder, exceeds the entry limit or is not source stops the whole install before a byte is written;
+        /// then the bytes are written, the cumulative unpacked total across the whole tool capped at <see cref="MostUnpacked"/>.
         /// </summary>
-        private static void Unpack(string zipPath, string ready, List<string> paths)
+        private static void Unpack(
+            string zipPath,
+            string ready,
+            List<string> paths,
+            ref long totalUnpacked,
+            ref int totalEntries
+        )
         {
             try
             {
@@ -698,6 +860,17 @@ namespace OpenCAD2D.Share
 
                     foreach (ZipArchiveEntry entry in zip.Entries)
                     {
+                        totalEntries++;
+
+                        if (totalEntries > MostEntries)
+                        {
+                            throw new ShareException(
+                                "The zip holds more than "
+                                    + MostEntries
+                                    + " entries, which is no tool of source, so it was not installed."
+                            );
+                        }
+
                         if (
                             entry.FullName.EndsWith("/", StringComparison.Ordinal)
                             || entry.FullName.EndsWith("\\", StringComparison.Ordinal)
@@ -736,8 +909,6 @@ namespace OpenCAD2D.Share
                         entries.Add(new KeyValuePair<string, ZipArchiveEntry>(relative, entry));
                     }
 
-                    long total = 0;
-
                     foreach (KeyValuePair<string, ZipArchiveEntry> entry in entries)
                     {
                         string target = Path.Combine(ready, entry.Key.Replace('/', Path.DirectorySeparatorChar));
@@ -751,9 +922,9 @@ namespace OpenCAD2D.Share
 
                             while ((read = from.Read(buffer, 0, buffer.Length)) > 0)
                             {
-                                total += read;
+                                totalUnpacked += read;
 
-                                if (total > MostUnpacked)
+                                if (totalUnpacked > MostUnpacked)
                                 {
                                     throw new ShareException(
                                         "The zip unpacks to more than 64 MB, which is no tool of source, so it was not installed."

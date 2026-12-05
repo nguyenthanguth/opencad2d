@@ -3,10 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Runtime.Serialization.Json;
 using System.Text;
-using System.Xml;
-using System.Xml.Linq;
 using GeometryHelper;
 using OpenCAD2D.Remote;
 
@@ -846,12 +843,7 @@ namespace OpenCAD2D
         public IReadOnlyList<string> FontSearchFolders
         {
             get => _fontFolders.AsReadOnly();
-            set =>
-                _fontFolders = (value ?? throw new ArgumentNullException(nameof(value)))
-                    .Where(f => !string.IsNullOrWhiteSpace(f))
-                    .Select(f => f.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+            set => _fontFolders = NormalizePaths(value ?? throw new ArgumentNullException(nameof(value)));
         }
 
         /// <summary>
@@ -898,12 +890,7 @@ namespace OpenCAD2D
         public IReadOnlyList<string> SupportSearchFolders
         {
             get => _supportFolders.AsReadOnly();
-            set =>
-                _supportFolders = (value ?? throw new ArgumentNullException(nameof(value)))
-                    .Where(f => !string.IsNullOrWhiteSpace(f))
-                    .Select(f => f.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+            set => _supportFolders = NormalizePaths(value ?? throw new ArgumentNullException(nameof(value)));
         }
 
         /// <summary>
@@ -914,12 +901,7 @@ namespace OpenCAD2D
         public IReadOnlyList<string> LispStartupSuite
         {
             get => _lispStartupSuite.AsReadOnly();
-            set =>
-                _lispStartupSuite = (value ?? Array.Empty<string>())
-                    .Where(f => !string.IsNullOrWhiteSpace(f))
-                    .Select(f => f.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+            set => _lispStartupSuite = NormalizePaths(value ?? Array.Empty<string>());
         }
 
         /// <summary>
@@ -930,12 +912,7 @@ namespace OpenCAD2D
         public IReadOnlyList<string> PythonStartupSuite
         {
             get => _pythonStartupSuite.AsReadOnly();
-            set =>
-                _pythonStartupSuite = (value ?? Array.Empty<string>())
-                    .Where(f => !string.IsNullOrWhiteSpace(f))
-                    .Select(f => f.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+            set => _pythonStartupSuite = NormalizePaths(value ?? Array.Empty<string>());
         }
 
         /// <summary>
@@ -1098,13 +1075,15 @@ namespace OpenCAD2D
         public IReadOnlyList<string> AlwaysLoadedFiles
         {
             get => _alwaysLoaded.AsReadOnly();
-            set =>
-                _alwaysLoaded = (value ?? Array.Empty<string>())
-                    .Where(f => !string.IsNullOrWhiteSpace(f))
-                    .Select(f => f.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+            set => _alwaysLoaded = NormalizePaths(value ?? Array.Empty<string>());
         }
+
+        private static List<string> NormalizePaths(IEnumerable<string> values) =>
+            values
+                .Where(f => !string.IsNullOrWhiteSpace(f))
+                .Select(f => f.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         /// <summary>Gets the fonts drawn in others, as AutoCAD's font mapping file gives them: each name to the name it is drawn in (romans.shx to isocp.shx); none by default.</summary>
         public IReadOnlyDictionary<string, string> FontSubstitutions => _fontSubstitutions;
@@ -1490,38 +1469,25 @@ namespace OpenCAD2D
         public static GlobalSettings Load(string path)
         {
             var settings = new GlobalSettings();
+            string target = string.IsNullOrEmpty(path) ? null : CadSettingsFile.LongIfNeeded(path);
 
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            if (target == null || !File.Exists(target))
             {
                 settings._savedJson = settings.ToJson();
                 return settings;
             }
 
-            XElement root;
+            JsonObject root;
 
             try
             {
-                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(path));
-
-                if (!CadSettingsFile.IsWhole(bytes))
-                {
-                    throw new XmlException("The file ends before its objects and arrays close.");
-                }
-
-                using (
-                    XmlDictionaryReader reader = JsonReaderWriterFactory.CreateJsonReader(
-                        bytes,
-                        XmlDictionaryReaderQuotas.Max
-                    )
-                )
-                {
-                    root = XElement.Load(reader);
-                }
+                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(target));
+                root = ParseJsonObject(bytes);
             }
             catch (Exception exception)
                 when (exception is IOException
                     || exception is UnauthorizedAccessException
-                    || exception is XmlException
+                    || exception is FormatException
                     || exception is ArgumentException
                     || exception is InvalidOperationException
                 )
@@ -1552,21 +1518,27 @@ namespace OpenCAD2D
         internal static GlobalSettings FromJson(string json, string path = "")
         {
             var settings = new GlobalSettings();
-            byte[] bytes = new UTF8Encoding(false).GetBytes(json);
-
-            using (
-                XmlDictionaryReader reader = JsonReaderWriterFactory.CreateJsonReader(
-                    bytes,
-                    XmlDictionaryReaderQuotas.Max
-                )
-            )
-            {
-                XElement root = XElement.Load(reader);
-                new Reader(root, path ?? string.Empty, settings).ReadAll();
-            }
-
+            JsonObject root = ParseJsonObject(new UTF8Encoding(false).GetBytes(json ?? string.Empty));
+            new Reader(root, path ?? string.Empty, settings).ReadAll();
             settings._savedJson = settings.ToJson();
             return settings;
+        }
+
+        internal static JsonObject ParseJsonObject(byte[] bytes)
+        {
+            if (!CadSettingsFile.IsWhole(bytes))
+            {
+                throw new FormatException("The file ends before its objects and arrays close.");
+            }
+
+            string text = CadSettingsFile.DecodeText(bytes);
+
+            if (!(RemoteJson.Parse(text) is JsonObject root))
+            {
+                throw new FormatException("The settings file root must be a JSON object.");
+            }
+
+            return root;
         }
 
         /// <summary>
@@ -1578,36 +1550,12 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
-        public void Save(string path)
-        {
-            if (path == null)
-            {
-                throw new ArgumentNullException(nameof(path));
-            }
-
-            if (CadSettingsFile.IsLeftAlone(_notRead, path))
-            {
-                LastSaveSkipped = true;
-                SaveSkipped?.Invoke(this, path);
-                return;
-            }
-
-            LastSaveSkipped = false;
-            string folder = Path.GetDirectoryName(Path.GetFullPath(path));
-
-            if (!string.IsNullOrEmpty(folder))
-            {
-                Directory.CreateDirectory(folder);
-            }
-            CadSettingsFile.WithLock(path, () =>
+        public void Save(string path) => SaveCore(path, "saved to", () =>
             {
                 string json = ToJson();
                 CadSettingsFile.Write(path, json, new UTF8Encoding(false));
                 _savedJson = json;
             });
-            _notRead = null;
-            GeometryHelperLog.Info("GlobalSettings: saved to " + path + ".");
-        }
 
         /// <summary>
         /// Saves only the keys that changed since this instance was last loaded or saved: acquires the settings file lock, reads
@@ -1618,33 +1566,12 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
-        internal void SaveChanged(string path)
-        {
-            if (path == null)
-            {
-                throw new ArgumentNullException(nameof(path));
-            }
-
-            if (CadSettingsFile.IsLeftAlone(_notRead, path))
-            {
-                LastSaveSkipped = true;
-                SaveSkipped?.Invoke(this, path);
-                return;
-            }
-
-            LastSaveSkipped = false;
-            string folder = Path.GetDirectoryName(Path.GetFullPath(path));
-
-            if (!string.IsNullOrEmpty(folder))
-            {
-                Directory.CreateDirectory(folder);
-            }
-            CadSettingsFile.WithLock(path, () =>
+        internal void SaveChanged(string path) => SaveCore(path, "saved changes to", () =>
             {
                 string currentJson = ToJson();
                 string outputJson = currentJson;
 
-                if (_savedJson != null && File.Exists(path))
+                if (_savedJson != null && File.Exists(CadSettingsFile.LongIfNeeded(path)))
                 {
                     GlobalSettings onDisk = Load(path);
 
@@ -1656,7 +1583,7 @@ namespace OpenCAD2D
 
                         if (baseline != null && current != null && disk != null)
                         {
-                            MergeChanged(baseline, current, disk, additiveCounters: false);
+                            MergeChanged(baseline, current, disk, additiveCounters: false, ignoreCase: false);
                             outputJson = FromJson(RemoteJson.Write(disk), path).ToJson();
                         }
                     }
@@ -1665,8 +1592,26 @@ namespace OpenCAD2D
                 CadSettingsFile.Write(path, outputJson, new UTF8Encoding(false));
                 _savedJson = currentJson;
             });
+
+        private void SaveCore(string path, string logVerb, Action writeUnderLock)
+        {
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
+            if (CadSettingsFile.IsLeftAlone(_notRead, path))
+            {
+                LastSaveSkipped = true;
+                SaveSkipped?.Invoke(this, path);
+                return;
+            }
+
+            LastSaveSkipped = false;
+            CadSettingsFile.EnsureDirectory(Path.GetDirectoryName(CadSettingsFile.FullPath(path)));
+            CadSettingsFile.WithLock(path, writeUnderLock);
             _notRead = null;
-            GeometryHelperLog.Info("GlobalSettings: saved changes to " + path + ".");
+            GeometryHelperLog.Info("GlobalSettings: " + logVerb + " " + path + ".");
         }
 
         /// <summary>
@@ -1699,7 +1644,7 @@ namespace OpenCAD2D
                 return Clone();
             }
 
-            MergeChanged(baseline, current, live, additiveCounters: false);
+            MergeChanged(baseline, current, live, additiveCounters: false, ignoreCase: false);
             GlobalSettings merged = FromJson(RemoteJson.Write(live));
             merged.KeepUnreadFrom(target);
             merged.KeepUnreadFrom(this);
@@ -1707,31 +1652,64 @@ namespace OpenCAD2D
             return merged;
         }
 
+        private static readonly HashSet<string> CaseInsensitiveSections = new HashSet<string>(
+            new[] { "commandUses", "lispEnvironment", "aliases", "keys", "substitutions", "knownApplications" },
+            StringComparer.Ordinal
+        );
+
+        private static string FindKey(JsonObject obj, string key, bool ignoreCase)
+        {
+            if (!ignoreCase)
+            {
+                return obj.ContainsKey(key) ? key : null;
+            }
+
+            foreach (KeyValuePair<string, object> member in obj.Members)
+            {
+                if (string.Equals(member.Key, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    return member.Key;
+                }
+            }
+
+            return null;
+        }
+
         private static void MergeChanged(
             JsonObject baseline,
             JsonObject current,
             JsonObject disk,
-            bool additiveCounters
+            bool additiveCounters,
+            bool ignoreCase
         )
         {
             foreach (KeyValuePair<string, object> member in current.Members)
             {
                 string key = member.Key;
                 object curVal = member.Value;
-                bool hadBase = baseline.ContainsKey(key);
-                object baseVal = hadBase ? baseline.Get(key) : null;
+                string baseKey = FindKey(baseline, key, ignoreCase);
+                bool hadBase = baseKey != null;
+                object baseVal = hadBase ? baseline.Get(baseKey) : null;
+                bool childIgnoreCase = CaseInsensitiveSections.Contains(key);
 
-                if (hadBase && JsonEquals(baseVal, curVal))
+                if (hadBase && JsonEquals(baseVal, curVal, childIgnoreCase))
                 {
                     continue;
                 }
+
+                string diskKey = FindKey(disk, key, ignoreCase);
 
                 if (additiveCounters && curVal is long curCount)
                 {
                     long baseCount = baseVal is long b ? b : 0L;
                     long delta = curCount - baseCount;
-                    long diskCount = disk.Get(key) is long existing ? existing : 0L;
+                    long diskCount = diskKey != null && disk.Get(diskKey) is long existing ? existing : 0L;
                     long merged = Math.Min(int.MaxValue, Math.Max(0L, diskCount + delta));
+
+                    if (diskKey != null && !string.Equals(diskKey, key, StringComparison.Ordinal))
+                    {
+                        disk.Remove(diskKey);
+                    }
 
                     if (merged > 0L)
                     {
@@ -1745,31 +1723,42 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (curVal is JsonObject curObj && disk.Get(key) is JsonObject diskObj)
+                if (curVal is JsonObject curObj && diskKey != null && disk.Get(diskKey) is JsonObject diskObj)
                 {
                     MergeChanged(
                         baseVal as JsonObject ?? new JsonObject(),
                         curObj,
                         diskObj,
-                        string.Equals(key, "commandUses", StringComparison.Ordinal)
+                        string.Equals(key, "commandUses", StringComparison.Ordinal),
+                        childIgnoreCase
                     );
                 }
                 else
                 {
+                    if (diskKey != null && !string.Equals(diskKey, key, StringComparison.Ordinal))
+                    {
+                        disk.Remove(diskKey);
+                    }
+
                     disk.Set(key, curVal);
                 }
             }
 
             foreach (KeyValuePair<string, object> member in baseline.Members)
             {
-                if (!current.ContainsKey(member.Key))
+                if (FindKey(current, member.Key, ignoreCase) == null)
                 {
-                    disk.Remove(member.Key);
+                    string diskKey = FindKey(disk, member.Key, ignoreCase);
+
+                    if (diskKey != null)
+                    {
+                        disk.Remove(diskKey);
+                    }
                 }
             }
         }
 
-        private static bool JsonEquals(object left, object right)
+        private static bool JsonEquals(object left, object right, bool ignoreCase = false)
         {
             if (ReferenceEquals(left, right))
             {
@@ -1790,7 +1779,16 @@ namespace OpenCAD2D
 
                 foreach (KeyValuePair<string, object> member in leftObj.Members)
                 {
-                    if (!rightObj.ContainsKey(member.Key) || !JsonEquals(member.Value, rightObj.Get(member.Key)))
+                    string rightKey = FindKey(rightObj, member.Key, ignoreCase);
+
+                    if (
+                        rightKey == null
+                        || !JsonEquals(
+                            member.Value,
+                            rightObj.Get(rightKey),
+                            CaseInsensitiveSections.Contains(member.Key)
+                        )
+                    )
                     {
                         return false;
                     }
@@ -2098,9 +2096,16 @@ namespace OpenCAD2D
         /// <returns>Whether it read.</returns>
         public static bool TryParseHex(string text, out int rgb)
         {
-            string hex = (text ?? string.Empty).Trim().TrimStart('#');
+            string hex = (text ?? string.Empty).Trim();
+
+            if (hex.StartsWith("#", StringComparison.Ordinal))
+            {
+                hex = hex.Substring(1);
+            }
+
             rgb = 0;
-            return hex.Length == 6 && int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out rgb);
+            return hex.Length == 6
+                && int.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out rgb);
         }
 
         /// <summary>The names of the snaps on, in the order they came to the presenter.</summary>
@@ -2168,11 +2173,11 @@ namespace OpenCAD2D
         /// <summary>Reads the values of the JSON file, each on its own: a value that is not valid falls back to its default with a Warn.</summary>
         private sealed class Reader
         {
-            private readonly XElement _root;
+            private readonly JsonObject _root;
             private readonly string _path;
             private readonly GlobalSettings _s;
 
-            public Reader(XElement root, string path, GlobalSettings settings)
+            public Reader(JsonObject root, string path, GlobalSettings settings)
             {
                 _root = root;
                 _path = path;
@@ -2208,8 +2213,8 @@ namespace OpenCAD2D
                 Number("canvas", "shortcutMenu", v => _s.ShortcutMenu = Whole(v));
                 Number("canvas", "inputHistoryMode", v => _s.InputHistoryMode = Whole(v));
                 Text("canvas", "snaps", v => _s.Snaps = Snaps(v));
-                Take("canvas", "pluginSnaps", e => _s.PluginSnaps = e.Elements().Select(f => f.Value).ToList());
-                Take("canvas", "pluginSettings", e => _s.PluginSettings = e.Elements().Select(f => f.Value).ToList());
+                Strings("canvas", "pluginSnaps", v => _s.PluginSnaps = v);
+                Strings("canvas", "pluginSettings", v => _s.PluginSettings = v);
                 Number("canvas", "aperturePixels", v => _s.AperturePixels = Whole(v));
                 Number("canvas", "polarAngle", v => _s.PolarAngle = v);
                 Number("canvas", "polarMode", v => _s.PolarMode = Whole(v));
@@ -2241,24 +2246,17 @@ namespace OpenCAD2D
                 Text("fonts", "replacement", v => _s.ReplacementFont = Replacement(v));
                 Text("fonts", "fontMap", v => _s.FontMapFile = v);
                 Flag("fonts", "showMissingShxDialog", v => _s.ShowMissingShxDialog = v);
-                Take("fonts", "searchFolders", e => _s.FontSearchFolders = e.Elements().Select(f => f.Value).ToList());
-                Take("fonts", "substitutions", e => _s.SetFontSubstitutions(Pairs(e)));
-                Take("support", "searchFolders", e =>
-                    _s.SupportSearchFolders = e.Elements().Select(f => f.Value).ToList()
-                );
-                Take("support", "lispStartupSuite", e =>
-                    _s.LispStartupSuite = e.Elements().Select(f => f.Value).ToList()
-                );
-                Take("support", "pythonStartupSuite", e =>
-                    _s.PythonStartupSuite = e.Elements().Select(f => f.Value).ToList()
-                );
-                Take("support", "knownApplications", e => _s.SetKnownApplications(Pairs(e)));
-                Text("support", "appLoadFolder", v => _s.AppLoadFolder = v);
+                Strings("fonts", "searchFolders", v => _s.FontSearchFolders = v);
+                Map("fonts", "substitutions", v => _s.SetFontSubstitutions(v));
+                Strings("support", "searchFolders", v => _s.SupportSearchFolders = v);
+                Strings("support", "lispStartupSuite", v => _s.LispStartupSuite = v);
+                Strings("support", "pythonStartupSuite", v => _s.PythonStartupSuite = v);
+                Map("support", "knownApplications", v => _s.SetKnownApplications(v));
                 Text("support", "appLoadFolder", v => _s.AppLoadFolder = v);
                 Number("support", "revcloudMinArcLength", v => _s.RevcloudMinimumArcLength = v);
                 Number("support", "revcloudMaxArcLength", v => _s.RevcloudMaximumArcLength = v);
                 Number("support", "arrayAssociativity", v => _s.ArrayAssociativity = Whole(v));
-                Take("support", "lispEnvironment", e => _s.SetLispEnvironment(Pairs(e)));
+                Map("support", "lispEnvironment", v => _s.SetLispEnvironment(v));
                 Text("support", "pythonPath", v => _s.PythonPath = v);
                 Text("support", "plotStyleFolder", v => _s.PlotStyleFolder = v);
                 Flag("dataSources", "checkForModelChanges", v => _s.CheckForModelChanges = v);
@@ -2285,16 +2283,14 @@ namespace OpenCAD2D
                 Number("security", "secureLoad", v => _s.SecureLoad = Whole(v));
                 Text("security", "trustedPaths", v => _s.TrustedPaths = v);
                 Flag("security", "legacyCodeSearch", v => _s.LegacyCodeSearch = v);
-                Take("security", "alwaysLoaded", e =>
-                    _s.AlwaysLoadedFiles = e.Elements().Select(f => f.Value).ToList()
-                );
+                Strings("security", "alwaysLoaded", v => _s.AlwaysLoadedFiles = v);
                 Number("panels", "fileListWidth", v => _s.FileListWidth = v);
                 Number("panels", "propertiesWidth", v => _s.PropertiesWidth = v);
                 Number("panels", "sidePanelWidth", v => _s.SidePanelWidth = v);
                 Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
-                Take("panels", "statusBarItems", e => _s.StatusBarItems = e.Elements().Select(f => f.Value).ToList());
+                Strings("panels", "statusBarItems", v => _s.StatusBarItems = v);
                 Flag("panels", "quickPropertiesCollapse", v => _s.QuickPropertiesCollapse = v);
                 Number("panels", "quickPropertiesMinRows", v => _s.QuickPropertiesMinRows = Whole(v));
                 Text("panels", "quickPropertiesQuadrant", v => _s.QuickPropertiesQuadrant = v);
@@ -2363,20 +2359,28 @@ namespace OpenCAD2D
                 return modes;
             }
 
-            private XElement Find(string group, string name) => _root.Element(group)?.Element(name);
-
-            private void Take(string group, string name, Action<XElement> set)
+            private bool TryFind(string group, string name, out object value)
             {
-                XElement element = Find(group, name);
+                if (_root.Get(group) is JsonObject section && section.ContainsKey(name))
+                {
+                    value = section.Get(name);
+                    return true;
+                }
 
-                if (element == null)
+                value = null;
+                return false;
+            }
+
+            private void Take(string group, string name, Action<object> set)
+            {
+                if (!TryFind(group, name, out object value))
                 {
                     return;
                 }
 
                 try
                 {
-                    set(element);
+                    set(value);
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException
@@ -2390,7 +2394,7 @@ namespace OpenCAD2D
                             + "."
                             + name
                             + " = \""
-                            + element.Value
+                            + FormatValue(value)
                             + "\" of "
                             + _path
                             + " is not valid ("
@@ -2400,22 +2404,71 @@ namespace OpenCAD2D
                 }
             }
 
+            private static string FormatValue(object value) =>
+                value == null ? "null"
+                : value is string s ? s
+                : value is bool b ? (b ? "true" : "false")
+                : value is IFormattable f ? f.ToString(null, CultureInfo.InvariantCulture)
+                : value.GetType().Name;
+
+            private static double AsDouble(object value)
+            {
+                switch (value)
+                {
+                    case long l:
+                        return l;
+                    case double d:
+                        return d;
+                    case int i:
+                        return i;
+                    default:
+                        throw new FormatException("A number is needed.");
+                }
+            }
+
+            private static bool AsBool(object value) =>
+                value is bool b ? b : throw new FormatException("A boolean is needed.");
+
+            private static string AsString(object value) =>
+                value is string s ? s : throw new FormatException("A text value is needed.");
+
             private void Colour(string group, string name, Action<int> set) =>
-                Take(group, name, e =>
+                Take(group, name, v =>
                     set(
-                        TryParseHex(e.Value, out int rgb)
+                        v is string s && TryParseHex(s, out int rgb)
                             ? rgb
                             : throw new FormatException("A colour is written #RRGGBB.")
                     )
                 );
 
             private void Number(string group, string name, Action<double> set) =>
-                Take(group, name, e => set(double.Parse(e.Value, NumberStyles.Float, CultureInfo.InvariantCulture)));
+                Take(group, name, v => set(AsDouble(v)));
 
-            private void Flag(string group, string name, Action<bool> set) =>
-                Take(group, name, e => set(bool.Parse(e.Value)));
+            private void Flag(string group, string name, Action<bool> set) => Take(group, name, v => set(AsBool(v)));
 
-            private void Text(string group, string name, Action<string> set) => Take(group, name, e => set(e.Value));
+            private void Text(string group, string name, Action<string> set) =>
+                Take(group, name, v => set(AsString(v)));
+
+            private void Strings(string group, string name, Action<List<string>> set) => Take(group, name, v =>
+                {
+                    if (!(v is JsonArray array))
+                    {
+                        throw new FormatException("A list is needed.");
+                    }
+
+                    set(array.Select(AsString).ToList());
+                });
+
+            private void Map(string group, string name, Action<IEnumerable<KeyValuePair<string, string>>> set) =>
+                Take(group, name, v =>
+                {
+                    if (!(v is JsonObject obj))
+                    {
+                        throw new FormatException("An object is needed.");
+                    }
+
+                    set(Pairs(obj));
+                });
 
             // The group of the main window is read whole: a file with a value of it missing or not valid keeps no placement.
             internal void ReadMainWindow() => _s.MainWindow = ReadPlacement("mainWindow") ?? _s.MainWindow;
@@ -2430,27 +2483,30 @@ namespace OpenCAD2D
 
             private CadWindowPlacement ReadPlacement(string name)
             {
-                XElement group = _root.Element(name);
-
-                if (group == null)
+                if (!_root.ContainsKey(name))
                 {
                     return null;
                 }
 
                 try
                 {
-                    string Field(string field) =>
-                        group.Element(field)?.Value ?? throw new ArgumentException(name + "." + field + " is missing.");
-                    double FieldNumber(string field) =>
-                        double.Parse(Field(field), NumberStyles.Float, CultureInfo.InvariantCulture);
+                    if (!(_root.Get(name) is JsonObject group))
+                    {
+                        throw new ArgumentException(name + " is not an object.");
+                    }
+
+                    object Field(string field) =>
+                        group.ContainsKey(field)
+                            ? group.Get(field)
+                            : throw new ArgumentException(name + "." + field + " is missing.");
 
                     return new CadWindowPlacement(
-                        Whole(FieldNumber("left")),
-                        Whole(FieldNumber("top")),
-                        Whole(FieldNumber("width")),
-                        Whole(FieldNumber("height")),
-                        bool.Parse(Field("maximized")),
-                        FieldNumber("dpiScale")
+                        Whole(AsDouble(Field("left"))),
+                        Whole(AsDouble(Field("top"))),
+                        Whole(AsDouble(Field("width"))),
+                        Whole(AsDouble(Field("height"))),
+                        AsBool(Field("maximized")),
+                        AsDouble(Field("dpiScale"))
                     );
                 }
                 catch (Exception exception)
@@ -2474,23 +2530,26 @@ namespace OpenCAD2D
 
             private void ReadShortcuts()
             {
-                XElement shortcuts = _root.Element("shortcuts");
-
-                if (shortcuts == null)
+                if (!_root.ContainsKey("shortcuts"))
                 {
                     return;
                 }
 
                 try
                 {
+                    if (!(_root.Get("shortcuts") is JsonObject shortcuts))
+                    {
+                        throw new ArgumentException("shortcuts is not an object.");
+                    }
+
                     _s.SetShortcuts(
-                        Pairs(shortcuts.Element("aliases")) ?? _s.Aliases,
-                        Pairs(shortcuts.Element("keys")) ?? _s.Keys
+                        PairsOrNull(shortcuts, "aliases") ?? _s.Aliases,
+                        PairsOrNull(shortcuts, "keys") ?? _s.Keys
                     );
-                    MergeNewDefaultKeys(shortcuts.Element("knownDefaultKeys"));
-                    MergeNewDefaultAliases(shortcuts.Element("knownDefaultAliases"));
+                    MergeNewDefaultKeys(shortcuts.Get("knownDefaultKeys") as JsonArray);
+                    MergeNewDefaultAliases(shortcuts.Get("knownDefaultAliases") as JsonArray);
                 }
-                catch (ArgumentException exception)
+                catch (Exception exception) when (exception is ArgumentException || exception is FormatException)
                 {
                     GeometryHelperLog.Warn(
                         "GlobalSettings: the shortcuts of "
@@ -2509,12 +2568,12 @@ namespace OpenCAD2D
             /// DRAWINGS, and Ctrl+3, RIBBON, which get them once: a file saved with Ctrl+1 and F3 alone also has Ctrl+2 and Ctrl+3
             /// after it is read.
             /// </summary>
-            private void MergeNewDefaultKeys(XElement known)
+            private void MergeNewDefaultKeys(JsonArray known)
             {
                 IReadOnlyDictionary<string, string> defaults = CadShortcuts.Default.Keys;
                 var seen = new HashSet<string>(
                     known != null
-                        ? known.Elements().Select(e => e.Value)
+                        ? known.OfType<string>()
                         : defaults.Keys.Where(k =>
                             !string.Equals(k, "Ctrl+2", StringComparison.OrdinalIgnoreCase)
                             && !string.Equals(k, "Ctrl+3", StringComparison.OrdinalIgnoreCase)
@@ -2550,13 +2609,11 @@ namespace OpenCAD2D
             /// overwritten. A file with no list has seen the defaults but 1 LAYISO, 2 LAYERP, 22 LAYON and 3 LAYOFF, which get
             /// them once: a file saved with the one alias M also has those four after it is read.
             /// </summary>
-            private void MergeNewDefaultAliases(XElement known)
+            private void MergeNewDefaultAliases(JsonArray known)
             {
                 IReadOnlyDictionary<string, string> defaults = CadShortcuts.Default.Aliases;
                 var seen = new HashSet<string>(
-                    known != null
-                        ? known.Elements().Select(e => e.Value)
-                        : defaults.Keys.Where(a => !NewInLayerp.Contains(a)),
+                    known != null ? known.OfType<string>() : defaults.Keys.Where(a => !NewInLayerp.Contains(a)),
                     StringComparer.OrdinalIgnoreCase
                 );
                 var aliases = _s.Aliases.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
@@ -2583,15 +2640,24 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
 
-            /// <summary>The members of an object of the JSON, the name of each held in the item attribute where it is no XML name.</summary>
-            private static IEnumerable<KeyValuePair<string, string>> Pairs(XElement element) =>
-                element
-                    ?.Elements()
-                    .Select(e => new KeyValuePair<string, string>(
-                        (string)e.Attribute("item") ?? e.Name.LocalName,
-                        e.Value
-                    ))
-                    .ToList();
+            private static IEnumerable<KeyValuePair<string, string>> PairsOrNull(JsonObject parent, string key)
+            {
+                if (!parent.ContainsKey(key))
+                {
+                    return null;
+                }
+
+                if (!(parent.Get(key) is JsonObject obj))
+                {
+                    throw new FormatException(key + " is not an object.");
+                }
+
+                return Pairs(obj);
+            }
+
+            /// <summary>The members of a JSON object whose values are text.</summary>
+            private static IEnumerable<KeyValuePair<string, string>> Pairs(JsonObject obj) =>
+                obj.Members.Select(m => new KeyValuePair<string, string>(m.Key, AsString(m.Value))).ToList();
         }
 
         /// <summary>Writes JSON by hand, its members in the order written, two spaces of indent and LF line ends.</summary>

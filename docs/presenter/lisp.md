@@ -405,7 +405,10 @@ What Share takes, and the app installs, is source: `.lsp`, `.dcl`, `.py`, `.cs`,
 (a file's or a zip entry's) is refused when it has a path out of the folder (`..\evil.cs`, `/etc/x`, `C:\x`), a stream
 (`a.lsp:hidden`), a part Windows keeps for a device (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, with any
 extension: `con.lsp`), a part that starts with `.share-` (the staging's), or is not source (a `.dll`, a `.fas`, a zip inside a zip),
-and when two names differ only in case (`Stairs.lsp` and `stairs.LSP`); a zip that unpacks to more than 64 MB is refused too.
+and when two names differ only in case (`Stairs.lsp` and `stairs.LSP`); a tool whose files and zips unpack to more than
+64 MB or more than 2,000 entries in total is refused too, as is installing directly into a drive or share root. Concurrent
+installs into the same tool folder wait their turn, and directory junctions or symbolic links in an existing folder are
+skipped during carryover and cleanup so nothing outside the tool folder is copied or deleted.
 Nothing is written then.
 
 Loading goes through the loaders of Load/Unload Applications, so the tool shows there as any other does and a failure is
