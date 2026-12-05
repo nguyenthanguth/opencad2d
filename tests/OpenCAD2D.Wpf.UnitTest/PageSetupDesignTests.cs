@@ -243,7 +243,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             manager.ShowPageSetup = dialog =>
             {
                 shown = dialog;
-                dialog.Paper = dialog.Papers.Single(p => p.Name == "ISO A4");
+                dialog.Paper = dialog.Papers.Single(p => p.IsSameAs(CadPaper.Standard[4]));
                 return true;
             };
 
