@@ -453,12 +453,14 @@ namespace OpenCAD2D
                 case LispAskKind.Corner:
                     return CadPrompt.ForPoint(text, basePoint, keywords, null, anyText).AsRaw();
                 case LispAskKind.Distance:
-                    CadPrompt distance = CadPrompt.ForDistance(text, basePoint, keywords).AsRaw();
-                    distance = (ask.Flags & 6) == 6 ? distance.PositiveOnly() : distance;
+                    CadPrompt distance = CadPrompt
+                        .ForDistance(text, basePoint, keywords)
+                        .AsRaw()
+                        .RefusingNumbers(ask.Flags);
                     return anyText ? distance.AcceptingText() : distance;
                 case LispAskKind.Angle:
                 case LispAskKind.Orient:
-                    CadPrompt angle = CadPrompt.ForAngle(text, basePoint, keywords).AsRaw();
+                    CadPrompt angle = CadPrompt.ForAngle(text, basePoint, keywords).AsRaw().RefusingNumbers(ask.Flags);
                     angle = ask.Kind == LispAskKind.Orient ? angle.Plain() : angle;
                     return anyText ? angle.AcceptingText() : angle;
                 case LispAskKind.Integer:
@@ -536,7 +538,8 @@ namespace OpenCAD2D
                 case LispAskKind.Orient:
                     if (input.Kind == CadInputKind.Number)
                     {
-                        double value = ask.Kind == LispAskKind.Angle ? CountAngle(input.Number) : input.Number;
+                        double value =
+                            ask.Kind == LispAskKind.Distance ? input.Number : MeasuredAngle(prompt, input.Number);
                         answer = value;
                         return !NumberRefused(flags, value);
                     }
@@ -673,23 +676,7 @@ namespace OpenCAD2D
         /// <summary>Whether the bits of <c>initget</c> refuse a number: 2 a zero, 4 a negative, both either; writes the words.</summary>
         private bool NumberRefused(int flags, double value)
         {
-            // A zero typed is exactly zero; the bits ask for nothing finer.
-            bool zero = (flags & 2) != 0 && Math.Abs(value) < 1E-12;
-            bool negative = (flags & 4) != 0 && value < 0.0;
-            string message = null;
-
-            if ((flags & 6) == 6)
-            {
-                message = zero || negative ? "Value must be positive and nonzero." : null;
-            }
-            else if (zero)
-            {
-                message = "Value must be nonzero.";
-            }
-            else if (negative)
-            {
-                message = "Value must be positive.";
-            }
+            string message = CadPrompt.NumberRefusal(flags, value);
 
             if (message == null)
             {

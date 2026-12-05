@@ -69,14 +69,23 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Compares symbol names in an ordinal order that does not depend on the culture or the .NET runtime, reproducing
-        /// AutoCAD 2021's listed order (measured in accoreconsole: <c>A B, a!, A#B, A-B, A.B, A_B, A0, AB</c> for -LAYER ?
-        /// and <c>A-B, A_B, A0, AB, Ab_x, abc, ABD</c> for -PURGE Regapps): character by character after
-        /// <see cref="char.ToUpperInvariant"/>, non-alphanumeric characters before digits before letters, by ordinal code
-        /// within each class, shorter prefix first, and <see cref="string.CompareOrdinal(string, string)"/> as the final
-        /// tie-break.
+        /// Compares layer names in a culture-independent order matching AutoCAD 2021's <c>-LAYER ?</c> listing
+        /// (<c>A B, a!, A#B, A-B, A.B, A_B, A0, AB</c>): non-alphanumeric characters by ASCII code, then digits, then
+        /// letters (case-insensitive via <see cref="char.ToUpperInvariant"/>), shorter prefix first, and
+        /// <see cref="string.CompareOrdinal(string, string)"/> as the final tie-break.
         /// </summary>
-        private static int CompareListedNames(string a, string b)
+        private static int CompareListedNames(string a, string b) => CompareSymbolNames(a, b, ListedCharClass);
+
+        /// <summary>
+        /// Compares registered application names in a culture-independent order matching AutoCAD 2021's
+        /// <c>-PURGE Regapps</c> listing (Windows en-US <c>SORT_STRINGSORT</c> character weights: apostrophe, hyphen,
+        /// spaces and other ASCII punctuation in ASCII order, <c>+&lt;=&gt;</c>, digits, then letters, e.g.
+        /// <c>A'B, A-B, A B, A.B, A_B, A+B, A0, AB</c>), shorter prefix first, and
+        /// <see cref="string.CompareOrdinal(string, string)"/> as the final tie-break.
+        /// </summary>
+        private static int CompareRegAppNames(string a, string b) => CompareSymbolNames(a, b, RegAppCharRank);
+
+        private static int CompareSymbolNames(string a, string b, Func<char, int> charRank)
         {
             int length = Math.Min(a.Length, b.Length);
 
@@ -84,11 +93,11 @@ namespace OpenCAD2D
             {
                 char ca = char.ToUpperInvariant(a[i]);
                 char cb = char.ToUpperInvariant(b[i]);
-                int byClass = ListedCharClass(ca).CompareTo(ListedCharClass(cb));
+                int byRank = charRank(ca).CompareTo(charRank(cb));
 
-                if (byClass != 0)
+                if (byRank != 0)
                 {
-                    return byClass;
+                    return byRank;
                 }
 
                 if (ca != cb)
@@ -104,6 +113,41 @@ namespace OpenCAD2D
             char.IsLetter(c) ? 2
             : char.IsDigit(c) ? 1
             : 0;
+
+        private static int RegAppCharRank(char c)
+        {
+            if (char.IsLetter(c))
+            {
+                return 7;
+            }
+
+            if (char.IsDigit(c))
+            {
+                return 6;
+            }
+
+            if (c == '\'')
+            {
+                return 1;
+            }
+
+            if (c == '-')
+            {
+                return 2;
+            }
+
+            if (c == '+' || c == '<' || c == '=' || c == '>')
+            {
+                return 4;
+            }
+
+            if (c < ' ')
+            {
+                return 0;
+            }
+
+            return c <= '~' ? 3 : 5;
+        }
 
         /// <summary>
         /// Asks "Enter layer name(s) to list &lt;*&gt;:" and returns the matching layer names in AutoCAD 2021's listed

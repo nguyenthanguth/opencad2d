@@ -1545,6 +1545,139 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void UcsIcon_ZeroOnTablesLessDxf_SavesAndReopensAsZeroInDxfAndDwg()
+        {
+            const string MinimalDxf =
+                "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0.0\n20\n0.0\n11\n10.0\n21\n0.0\n0\nENDSEC\n0\nEOF\n";
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string sourcePath = Path.Combine(folder, "minimal.dxf");
+                File.WriteAllText(sourcePath, MinimalDxf);
+
+                CadDocument document = CadDocument.Open(sourcePath);
+                CadCommandSession session = Session(document);
+                Run(session, "(getvar \"UCSICON\")");
+                Assert.Equal("3", session.History.Last());
+
+                Run(session, "(setvar \"UCSICON\" 0)");
+                Assert.True(document.IsModified);
+                Run(session, "(getvar \"UCSICON\")");
+                Assert.Equal("0", session.History.Last());
+
+                string dxfPath = Path.Combine(folder, "saved.dxf");
+                document.SaveAs(dxfPath);
+                CadDocument reopenedDxf = CadDocument.Open(dxfPath);
+                Assert.Single(reopenedDxf.Database.ModelSpace.OfType<DxfLine>());
+                CadCommandSession dxfSession = Session(reopenedDxf);
+                Run(dxfSession, "(getvar \"UCSICON\")");
+                Assert.Equal("0", dxfSession.History.Last());
+
+                string dwgPath = Path.Combine(folder, "saved.dwg");
+                document.SaveAs(dwgPath);
+                CadDocument reopenedDwg = CadDocument.Open(dwgPath);
+                Assert.Single(reopenedDwg.Database.ModelSpace.OfType<DxfLine>());
+                CadCommandSession dwgSession = Session(reopenedDwg);
+                Run(dwgSession, "(getvar \"UCSICON\")");
+                Assert.Equal("0", dwgSession.History.Last());
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void UcsIcon_OffOnTablesLessDxf_SavesAndReopensAsTwoInDxfAndDwg()
+        {
+            const string MinimalDxf =
+                "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0.0\n20\n0.0\n11\n10.0\n21\n0.0\n0\nENDSEC\n0\nEOF\n";
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string sourcePath = Path.Combine(folder, "minimal.dxf");
+                File.WriteAllText(sourcePath, MinimalDxf);
+
+                CadDocument document = CadDocument.Open(sourcePath);
+                CadCommandSession session = Session(document);
+                Run(session, "UCSICON", "OFF");
+                Run(session, "(getvar \"UCSICON\")");
+                Assert.Equal("2", session.History.Last());
+
+                string dxfPath = Path.Combine(folder, "saved-off.dxf");
+                document.SaveAs(dxfPath);
+                CadDocument reopenedDxf = CadDocument.Open(dxfPath);
+                Assert.Single(reopenedDxf.Database.ModelSpace.OfType<DxfLine>());
+                CadCommandSession dxfSession = Session(reopenedDxf);
+                Run(dxfSession, "(getvar \"UCSICON\")");
+                Assert.Equal("2", dxfSession.History.Last());
+
+                string dwgPath = Path.Combine(folder, "saved-off.dwg");
+                document.SaveAs(dwgPath);
+                CadDocument reopenedDwg = CadDocument.Open(dwgPath);
+                Assert.Single(reopenedDwg.Database.ModelSpace.OfType<DxfLine>());
+                CadCommandSession dwgSession = Session(reopenedDwg);
+                Run(dwgSession, "(getvar \"UCSICON\")");
+                Assert.Equal("2", dwgSession.History.Last());
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void TablesLessDxf_Unmodified_SavesAsDwgAndReopensAtThree()
+        {
+            const string MinimalDxf =
+                "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\n0\n10\n0.0\n20\n0.0\n11\n10.0\n21\n0.0\n0\nENDSEC\n0\nEOF\n";
+            string folder = Path.Combine(
+                Path.GetTempPath(),
+                "gk",
+                "drawing",
+                "ucs-tests",
+                Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string sourcePath = Path.Combine(folder, "minimal.dxf");
+                File.WriteAllText(sourcePath, MinimalDxf);
+
+                CadDocument document = CadDocument.Open(sourcePath);
+                string dwgPath = Path.Combine(folder, "unmodified.dwg");
+                document.SaveAs(dwgPath);
+
+                CadDocument reopenedDwg = CadDocument.Open(dwgPath);
+                Assert.Single(reopenedDwg.Database.ModelSpace.OfType<DxfLine>());
+                CadCommandSession dwgSession = Session(reopenedDwg);
+                Run(dwgSession, "(getvar \"UCSICON\")");
+                Assert.Equal("3", dwgSession.History.Last());
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
         public void UcsIcon_IsModified_TracksDefaultLayoutSheetWhenItReusesUndoneFloatingViewportHandle()
         {
             CadDocument document = Blank();

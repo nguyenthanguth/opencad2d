@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 
@@ -68,6 +69,7 @@ namespace OpenCAD2D.Wpf
             if (MaximiseButton != null)
             {
                 MaximiseButton.ToolTip = maximised ? "Restore Down" : "Maximise";
+                AutomationProperties.SetName(MaximiseButton, maximised ? "Restore" : "Maximize");
             }
 
             if (MaximiseIcon != null)

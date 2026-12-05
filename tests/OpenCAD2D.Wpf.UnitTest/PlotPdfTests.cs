@@ -213,6 +213,41 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
         }
 
+        [Fact]
+        public void SolidHatchAtFillmodeZero_PlotsNothingWhileKeepingExtents_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole -PLOT): a SOLID hatch + reference line plots the line and two filled
+            // triangles (f*) at FILLMODE 1, and only the reference line (no fill and no outline) at FILLMODE 0 while
+            // keeping the same Extents area.
+            var database = new DxfDatabase("AC1027");
+            database.Fillmode = true;
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            hatch.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[] { new GeoPoint2(0, 20), new GeoPoint2(100, 20), new GeoPoint2(100, 100), new GeoPoint2(0, 100) },
+                null
+            );
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database, "solid-fill0.dxf");
+            var settings = new CadPlotSettings { Area = CadPlotArea.Extents, FitToPaper = true };
+
+            byte[] fill1 = Written(document, settings);
+            string content1 = string.Join("\n", Pdf.Streams(fill1));
+            Assert.Matches(@"\bf\*?\b", content1);
+            Assert.Single(Regex.Matches(content1, @"\bS\b").Cast<Match>());
+
+            database.Fillmode = false;
+            document.Regen();
+            Assert.Equal(100.0, document.GetDisplay(document.ModelSpace).Bounds.MaxY, 6);
+
+            byte[] fill0 = Written(document, settings);
+            string content0 = string.Join("\n", Pdf.Streams(fill0));
+            Assert.DoesNotMatch(@"\bf\*?\b", content0);
+            Assert.Single(Regex.Matches(content0, @"\bS\b").Cast<Match>());
+        }
+
         private static string Latin(byte[] bytes) => Encoding.GetEncoding(28591).GetString(bytes);
     }
 
