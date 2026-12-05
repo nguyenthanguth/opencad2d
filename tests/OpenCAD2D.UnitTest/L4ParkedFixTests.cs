@@ -546,15 +546,18 @@ namespace OpenCAD2D.UnitTest
             session.PickAperture = 6.0;
             session.Feed("(command \"_.DIMLINEAR\" \"100,80\" \"130,80\" \"115,95\")");
 
-            // AutoCAD 2021 (feed e1, full AutoCAD): a DIMLINEAR from (100, 80) to (130, 80) with its line through (115, 95), picked by
-            // nentselp at (115 95 0), (115 95.3 0), (115 96 0) and, on an extension line, (100 87 0) gave a list of four,
-            // (ename-of-a-LINE pt matrix (dimension-ename))
+            // AutoCAD 2021 (feed e1 + accoreconsole probe-r5.txt R29-dim-line / R29-dim-ext / R29-insert): a DIMLINEAR picked by
+            // nentselp gives a list of four, (ename-of-a-LINE pt 4x4-matrix (dimension-ename)), with the 4x4 identity matrix
+            // ((1.0 0.0 0.0 0.0) (0.0 1.0 0.0 0.0) (0.0 0.0 1.0 0.0) (0.0 0.0 0.0 1.0)).
             string form =
                 "(progn (setq r (nentselp '"
                 + point
                 + ")) (list (length r) (cdr (assoc 0 (entget (car r)))) (mapcar '(lambda (e) (cdr (assoc 0 (entget e)))) (cadddr r))))";
             Assert.Equal(expected, Value(session, form));
-            Assert.Equal("((1.0 0.0 0.0) (0.0 1.0 0.0) (0.0 0.0 1.0) (0.0 0.0 0.0))", Value(session, "(caddr r)"));
+            Assert.Equal(
+                "((1.0 0.0 0.0 0.0) (0.0 1.0 0.0 0.0) (0.0 0.0 1.0 0.0) (0.0 0.0 0.0 1.0))",
+                Value(session, "(caddr r)")
+            );
             Assert.Equal("T", Value(session, "(equal (cadr r) (mapcar (quote float) (quote " + point + ")))"));
         }
 

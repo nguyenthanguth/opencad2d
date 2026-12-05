@@ -59,7 +59,11 @@ namespace OpenCAD2D.Lisp
                 bool writable = a.Length > 2 && a[2] != null;
                 return lisp.OnOwner(() =>
                 {
-                    ax.EnsureLive(target);
+                    if (target.IsReleased)
+                    {
+                        throw LispActiveX.Released();
+                    }
+
                     return lisp.Bool(ax.HasProperty(target, name, writable));
                 });
             });
@@ -69,13 +73,23 @@ namespace OpenCAD2D.Lisp
                 string name = LispActiveX.NameOfMember(a[1]);
                 return lisp.OnOwner(() =>
                 {
-                    ax.EnsureLive(target);
+                    if (target.IsReleased)
+                    {
+                        throw LispActiveX.Released();
+                    }
+
                     return lisp.Bool(ax.HasMethod(target, name));
                 });
             });
             lisp.Define("VLAX-TYPEINFO-AVAILABLE-P", 1, 1, a =>
             {
-                LispActiveX.ObjectOf(a[0]);
+                LispVlaObject target = LispActiveX.ObjectOf(a[0]);
+
+                if (target.IsReleased)
+                {
+                    throw LispActiveX.Released();
+                }
+
                 return lisp.Bool(true);
             });
 
@@ -115,7 +129,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>The object an argument has to be where AutoCAD asks for its ObjectID: <c>unable to get ObjectID: nil</c> for anything else, and for a released value (AutoCAD 2021, a2 and GUI g2).</summary>
         private static LispVlaObject ObjectWithId(object value)
         {
-            if (value is LispVlaObject target && !target.IsReleased)
+            if (value is LispVlaObject target && !target.IsReleased && HasHandle(target))
             {
                 return target;
             }

@@ -50,6 +50,13 @@ namespace OpenCAD2D.Lisp
             object list
         )
         {
+            bool parsed = given != null;
+
+            if (!parsed && !TryReadRawRecordPairs(list, out given))
+            {
+                return null;
+            }
+
             int typePair = given.FindIndex(p => p.Key == 0);
 
             if (
@@ -63,16 +70,31 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            string[] kind = Array.Find(RecordMarkers, m => m[0] == item.Type);
+            if (parsed)
+            {
+                string[] kind = Array.Find(RecordMarkers, m => m[0] == item.Type);
 
-            // A record is taken from the list entget gives, with both subclass markers; a short list is nil (AutoCAD 2021, e1).
-            if (kind != null && !(HasMarker(given, "AcDbSymbolTableRecord") && HasMarker(given, kind[1])))
+                // A record is taken from the list entget gives, with both subclass markers; a short list is nil (AutoCAD 2021, e1).
+                if (kind != null && !(HasMarker(given, "AcDbSymbolTableRecord") && HasMarker(given, kind[1])))
+                {
+                    return null;
+                }
+            }
+
+            CadDocument document = session.Document;
+            RejectInvalidNegativeGroups(given);
+
+            if (!TryXdata(lisp, document, given, out XdataChange xdata))
             {
                 return null;
             }
 
-            CadDocument document = session.Document;
-            List<KeyValuePair<int, object>> changes = ChangesOf(given);
+            if (xdata != null && XdataExceedsLimit(MergedXdata(item.File, item, xdata)))
+            {
+                return null;
+            }
+
+            List<KeyValuePair<int, object>> changes = parsed ? ChangesOf(given) : null;
             Action<CadEditScope> make;
 
             switch (item.Type)
@@ -96,6 +118,15 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            Action<CadEditScope> action =
+                xdata == null
+                    ? make
+                    : s =>
+                    {
+                        make(s);
+                        WriteXdata(item.File, item, xdata);
+                    };
+
             session.OpenLispStep();
             session.HoldLispStep();
             var planned = new[]
@@ -108,7 +139,30 @@ namespace OpenCAD2D.Lisp
                     NameOfRecord(item)
                 ),
             };
-            return session.Apply("ENTMOD", planned, make).Succeeded ? list : null;
+            return session.Apply("ENTMOD", planned, action).Succeeded ? list : null;
+        }
+
+        /// <summary>
+        /// Reads raw <c>(code . value)</c> pairs from a proper association list without DXF value-type validation so early-dispatched
+        /// records (XRECORD) can reuse the shared group 0 type check, <see cref="RejectInvalidNegativeGroups"/>, and <see cref="TryXdata"/>.
+        /// </summary>
+        private static bool TryReadRawRecordPairs(object list, out List<KeyValuePair<int, object>> pairs)
+        {
+            pairs = new List<KeyValuePair<int, object>>();
+            object cell = list;
+
+            while (cell is LispCons cons)
+            {
+                if (!(cons.Car is LispCons group) || !(group.Car is int code))
+                {
+                    return false;
+                }
+
+                pairs.Add(new KeyValuePair<int, object>(code, group.Cdr));
+                cell = cons.Cdr;
+            }
+
+            return cell == null;
         }
 
         private static object LastOf(List<KeyValuePair<int, object>> changes, int code) =>
@@ -206,12 +260,15 @@ namespace OpenCAD2D.Lisp
             int plotted = hasPlot ? (int)LastOf(changes, 290) : 0;
             string linetype = Has(changes, 6) ? (string)LastOf(changes, 6) : null;
 
-            // A value that is no lineweight is left out, the rest taken (AutoCAD 2021: 370 of 55 gives the list and changes nothing).
-            bool hasWeight = Has(changes, 370) && Enum.IsDefined(typeof(DxfLineWeight), (int)LastOf(changes, 370));
+            // A value that is no layer lineweight (including ByLayer -1 and ByBlock -2) is left out, the rest taken.
+            bool hasWeight = Has(changes, 370) && IsLayerLineWeight((int)LastOf(changes, 370));
             int weight = hasWeight ? (int)LastOf(changes, 370) : 0;
 
             // A colour of 0 is accepted by AutoCAD and kept as 0: a layer here has the colours 1 to 255 (parked).
-            if (hasColour && (Math.Abs(colour) < 1 || Math.Abs(colour) > 255))
+            int colourIndex = 0;
+            bool isOff = false;
+
+            if (hasColour && !TryLayerColour(colour, out colourIndex, out isOff))
             {
                 return null;
             }
@@ -251,8 +308,8 @@ namespace OpenCAD2D.Lisp
 
                 if (hasColour)
                 {
-                    layer.ColorIndex = Math.Abs(colour);
-                    layer.IsOff = colour < 0;
+                    layer.ColorIndex = colourIndex;
+                    layer.IsOff = isOff;
                 }
 
                 if (hasFlags)
@@ -314,10 +371,8 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            // AutoCAD 2021 (e2): a 70 with the shape-file bit is nil; a slant is kept as the angle it wraps to (15 radians is 2.43363).
-            // A width of nought or less, a slant past 85 degrees and a height below nought, which AutoCAD takes, a style here cannot
-            // hold: they are nil (parked).
-            slant = hasSlant ? slant % (2.0 * Math.PI) : 0.0;
+            // AutoCAD 2021 (e2): a 70 with the shape-file bit is nil; a slant is kept as the signed angle it wraps to in (-pi, pi].
+            slant = hasSlant ? WrapObliqueAngle(slant) : 0.0;
 
             if (
                 (hasFlags && ((int)LastOf(changes, 70) & 1) != 0)
@@ -526,7 +581,7 @@ namespace OpenCAD2D.Lisp
 
                     marked = true;
                 }
-                else if (marked)
+                else if (marked && code != -3)
                 {
                     body.Add(group);
                 }

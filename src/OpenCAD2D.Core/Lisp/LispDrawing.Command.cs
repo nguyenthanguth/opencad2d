@@ -62,6 +62,20 @@ namespace OpenCAD2D.Lisp
                 return vl ? lisp.Bool(true) : null;
             }
 
+            if (vl)
+            {
+                // vl-cmdf checks every argument's type before starting or feeding the command (AutoCAD 2021).
+                foreach (object argument in a)
+                {
+                    if (!CadCommandSession.IsLispCommandArgument(argument))
+                    {
+                        throw new LispException(
+                            "bad argument value: AutoCAD command: " + LispInterpreter.Print(argument, true)
+                        );
+                    }
+                }
+            }
+
             bool refused = false;
 
             for (int i = 0; i < a.Length; i++)

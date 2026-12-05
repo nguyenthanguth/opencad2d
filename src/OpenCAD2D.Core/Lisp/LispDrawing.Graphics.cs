@@ -93,7 +93,9 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                vectors.Add(new CadTemporaryVector(pending.Value, point, colour, false));
+                bool highlight = colour < 0;
+                int drawnColour = colour < 0 ? (colour == int.MinValue ? 7 : -colour) : colour;
+                vectors.Add(new CadTemporaryVector(pending.Value, point, drawnColour, highlight));
                 pending = null;
             }
 
@@ -113,7 +115,7 @@ namespace OpenCAD2D.Lisp
                             UcsToWorld(session, vector.From),
                             UcsToWorld(session, vector.To),
                             vector.Colour,
-                            false
+                            vector.Highlight
                         )
                     );
                 }
@@ -179,12 +181,22 @@ namespace OpenCAD2D.Lisp
             return cell == null && found.Count == 4;
         }
 
-        /// <summary>A point moved by a 4 by 4 matrix: each coordinate is its row's dot product with the point, plus the row's last number.</summary>
-        private static GeoPoint3 Moved(double[][] m, GeoPoint3 p) =>
-            new GeoPoint3(
-                m[0][0] * p.X + m[0][1] * p.Y + m[0][2] * p.Z + m[0][3],
-                m[1][0] * p.X + m[1][1] * p.Y + m[1][2] * p.Z + m[1][3],
-                m[2][0] * p.X + m[2][1] * p.Y + m[2][2] * p.Z + m[2][3]
-            );
+        /// <summary>A point moved by a 4 by 4 matrix: each coordinate is its row's dot product with the point, divided by the homogeneous weight <c>w</c> from row 4 when non-zero.</summary>
+        private static GeoPoint3 Moved(double[][] m, GeoPoint3 p)
+        {
+            double x = m[0][0] * p.X + m[0][1] * p.Y + m[0][2] * p.Z + m[0][3];
+            double y = m[1][0] * p.X + m[1][1] * p.Y + m[1][2] * p.Z + m[1][3];
+            double z = m[2][0] * p.X + m[2][1] * p.Y + m[2][2] * p.Z + m[2][3];
+            double w = m[3][0] * p.X + m[3][1] * p.Y + m[3][2] * p.Z + m[3][3];
+
+            if (Math.Abs(w) > 1E-12 && Math.Abs(w - 1.0) > 1E-12)
+            {
+                x /= w;
+                y /= w;
+                z /= w;
+            }
+
+            return new GeoPoint3(x, y, z);
+        }
     }
 }

@@ -115,7 +115,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(7, session.TemporaryVectors[2].Colour);
             Assert.Equal("nil", Value(session, "(grvecs '(1))"));
             Assert.Equal("nil", Value(session, "(grvecs '(-1 (0 0) (10 10)))"));
-            Assert.Equal(-1, session.TemporaryVectors[3].Colour);
+            Assert.Equal(1, session.TemporaryVectors[3].Colour);
+            Assert.True(session.TemporaryVectors[3].Highlight);
             Assert.Equal(4, session.TemporaryVectors.Count);
         }
 

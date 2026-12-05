@@ -32,7 +32,7 @@ namespace OpenCAD2D.Lisp
                 Curve1(lisp, session, state, "VLAX-CURVE-GETENDPARAM", c => RealOrNil(EndParam(c)));
                 Curve1(lisp, session, state, "VLAX-CURVE-GETSTARTPOINT", c => PointOrNil(StartPoint(c)));
                 Curve1(lisp, session, state, "VLAX-CURVE-GETENDPOINT", c => PointOrNil(EndPoint(c)));
-                Curve1(lisp, session, state, "VLAX-CURVE-GETAREA", c => RealOf(AreaOf(c)));
+                Curve1(lisp, session, state, "VLAX-CURVE-GETAREA", c => RealOrNil(AreaOf(c)));
                 Curve1(lisp, session, state, "VLAX-CURVE-ISCLOSED", c => lisp.Bool(c.Closed));
                 Curve1(lisp, session, state, "VLAX-CURVE-ISPERIODIC", c => lisp.Bool(c.IsPeriodic));
                 Curve1(lisp, session, state, "VLAX-CURVE-ISPLANAR", c => lisp.Bool(IsPlanarCurve(c)));
@@ -119,7 +119,6 @@ namespace OpenCAD2D.Lisp
                 && !found.IsRemoved
                 && (found.Wrapper == null || found.Wrapper is DxfEntity)
                 && DxfEntity.Of(found) is DxfCurve curve
-                && !(curve is DxfLeader)
             )
             {
                 return curve;
@@ -204,13 +203,15 @@ namespace OpenCAD2D.Lisp
         #region The ends of a curve
 
         /// <summary>An xline has no start, and neither has its parameter (probe a4): nil.</summary>
-        private static double? StartParam(DxfCurve curve) => curve is DxfXline ? (double?)null : curve.StartParam;
+        private static double? StartParam(DxfCurve curve) =>
+            curve is DxfXline ? (double?)null : Read(() => curve.StartParam);
 
         /// <summary>An xline and a ray have no end, and neither has their parameter (probe a4): nil.</summary>
         private static double? EndParam(DxfCurve curve) =>
-            curve is DxfXline || curve is DxfRay ? (double?)null : curve.EndParam;
+            curve is DxfXline || curve is DxfRay ? (double?)null : Read(() => curve.EndParam);
 
-        private static GeoPoint3? StartPoint(DxfCurve curve) => curve is DxfXline ? (GeoPoint3?)null : curve.StartPoint;
+        private static GeoPoint3? StartPoint(DxfCurve curve) =>
+            curve is DxfXline ? (GeoPoint3?)null : Read(() => curve.StartPoint);
 
         /// <summary>
         /// The end point: that of an xline and a ray is nil. A circle and a whole ellipse end where they began, to the last digit
@@ -223,58 +224,78 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            return curve is DxfCircle || (curve is DxfEllipse && curve.Closed) ? curve.StartPoint : curve.EndPoint;
+            return Read(() =>
+                curve is DxfCircle || (curve is DxfEllipse && curve.Closed) ? curve.StartPoint : curve.EndPoint
+            );
         }
 
         /// <summary>
         /// The area the curve closes, as the entity class gives it, but for a 3D polyline and a spline, which the classes give none
         /// for: that of the polygon of the vertices of the polyline, or of 4096 points along the spline, closed by the chord if it is
         /// open, in its own plane (probe a4: 55.9017 for three vertices in a tilted plane; the spline's is ours, as AutoCAD was not
-        /// asked, and good to a millionth of the area).
+        /// asked, and good to a millionth of the area). Returns null for rays, xlines, non-planar 3D curves, or degenerate curves.
         /// </summary>
-        private static double AreaOf(DxfCurve curve)
+        private static double? AreaOf(DxfCurve curve)
         {
-            var vertices = new List<GeoPoint3>();
-
-            if (curve is DxfPolyline3d polyline)
+            if (curve is DxfRay || curve is DxfXline)
             {
-                foreach (DxfPolylineVertex3d vertex in polyline)
+                return null;
+            }
+
+            if ((curve is DxfPolyline3d || curve is DxfSpline) && !IsPlanarCurve(curve))
+            {
+                return null;
+            }
+
+            return Read(() =>
+            {
+                var vertices = new List<GeoPoint3>();
+
+                if (curve is DxfPolyline3d polyline)
                 {
-                    vertices.Add(vertex.Position);
+                    foreach (DxfPolylineVertex3d vertex in polyline)
+                    {
+                        vertices.Add(vertex.Position);
+                    }
                 }
-            }
-            else if (curve is DxfSpline spline)
-            {
-                const int Samples = 4096;
-                double start = spline.StartParam;
-                double span = spline.EndParam - start;
-
-                for (int i = 0; i < Samples; i++)
+                else if (curve is DxfSpline spline)
                 {
-                    vertices.Add(spline.GetPointAtParameter(Math.Min(spline.EndParam, start + span * i / Samples)));
+                    const int Samples = 4096;
+                    double start = spline.StartParam;
+                    double span = spline.EndParam - start;
+
+                    for (int i = 0; i < Samples; i++)
+                    {
+                        vertices.Add(spline.GetPointAtParameter(Math.Min(spline.EndParam, start + span * i / Samples)));
+                    }
+
+                    vertices.Add(spline.GetPointAtParameter(spline.EndParam));
+                }
+                else
+                {
+                    return curve.Area;
                 }
 
-                vertices.Add(spline.GetPointAtParameter(spline.EndParam));
-            }
-            else
-            {
-                return curve.Area;
-            }
+                if (vertices.Count < 3)
+                {
+                    return 0.0;
+                }
 
-            double x = 0.0;
-            double y = 0.0;
-            double z = 0.0;
+                double x = 0.0;
+                double y = 0.0;
+                double z = 0.0;
 
-            for (int i = 0; i < vertices.Count; i++)
-            {
-                GeoPoint3 a = vertices[i];
-                GeoPoint3 b = vertices[(i + 1) % vertices.Count];
-                x += a.Y * b.Z - a.Z * b.Y;
-                y += a.Z * b.X - a.X * b.Z;
-                z += a.X * b.Y - a.Y * b.X;
-            }
+                for (int i = 0; i < vertices.Count; i++)
+                {
+                    GeoPoint3 a = vertices[i];
+                    GeoPoint3 b = vertices[(i + 1) % vertices.Count];
+                    x += a.Y * b.Z - a.Z * b.Y;
+                    y += a.Z * b.X - a.X * b.Z;
+                    z += a.X * b.Y - a.Y * b.X;
+                }
 
-            return 0.5 * Math.Sqrt(x * x + y * y + z * z);
+                return 0.5 * Math.Sqrt(x * x + y * y + z * z);
+            });
         }
 
         /// <summary>
@@ -327,7 +348,7 @@ namespace OpenCAD2D.Lisp
         {
             double slack = Slack(high - low);
 
-            if (double.IsNaN(value) || value < low - slack || value > high + slack)
+            if (!Guard.IsFinite(value) || value < low - slack || value > high + slack)
             {
                 return false;
             }
@@ -389,7 +410,7 @@ namespace OpenCAD2D.Lisp
                 double start = curve.StartParam;
                 double span = curve.EndParam - start;
 
-                if (value < start - Slack(span) || double.IsNaN(value))
+                if (span <= 0.0 || !Guard.IsFinite(value) || value < start - Slack(span))
                 {
                     return null;
                 }
@@ -411,7 +432,7 @@ namespace OpenCAD2D.Lisp
 
             if (curve.IsPeriodic && length > 0.0)
             {
-                return value < -Slack(length) || double.IsNaN(value)
+                return !Guard.IsFinite(value) || value < -Slack(length)
                     ? (double?)null
                     : Read(() => curve.GetParameterAtDistance(AroundLength(value, length)));
             }
@@ -425,7 +446,7 @@ namespace OpenCAD2D.Lisp
 
             if (curve.IsPeriodic && length > 0.0)
             {
-                return value < -Slack(length) || double.IsNaN(value)
+                return !Guard.IsFinite(value) || value < -Slack(length)
                     ? (GeoPoint3?)null
                     : Read(() => curve.GetPointAtDist(AroundLength(value, length)));
             }
@@ -444,7 +465,7 @@ namespace OpenCAD2D.Lisp
             double start = curve.StartParam;
             double span = curve.EndParam - start;
 
-            if (double.IsNaN(value) || value < start - Slack(span))
+            if (span <= 0.0 || !Guard.IsFinite(value) || value < start - Slack(span))
             {
                 return false;
             }
@@ -459,7 +480,7 @@ namespace OpenCAD2D.Lisp
                 result = read(curve, inside);
                 return true;
             }
-            catch (ArgumentException)
+            catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
             {
                 return false;
             }
@@ -482,12 +503,9 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            double coordMagnitude = Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z)));
             double size = LengthOf(curve);
-
-            if (double.IsInfinity(size))
-            {
-                size = Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z)));
-            }
+            size = double.IsInfinity(size) ? coordMagnitude : Math.Max(size, coordMagnitude);
 
             return (point - nearest.Value).Length <= Slack(size) ? nearest : null;
         }
@@ -551,7 +569,7 @@ namespace OpenCAD2D.Lisp
             return Read(() =>
             {
                 int samples =
-                    curve is DxfPolyline || curve is DxfPolyline2d || curve is DxfSpline
+                    curve is DxfPolyline || curve is DxfPolyline2d || curve is DxfPolyline3d || curve is DxfSpline
                         ? (int)Math.Max(256.0, Math.Min(65536.0, 64.0 * Math.Ceiling(high - low)))
                         : 256;
                 double step = (high - low) / samples;
@@ -601,12 +619,19 @@ namespace OpenCAD2D.Lisp
         private static GeoPoint3 ClosestOnStraight(DxfCurve curve, GeoPoint3 point, GeoVector3 unit, bool extend)
         {
             GeoPoint3 from = curve.GetPointAtParameter(0.0);
+
+            if (curve is DxfLine zeroLine && zeroLine.Length <= Tolerance.Default.EqualPoint)
+            {
+                return from;
+            }
+
             GeoVector3 along = curve.GetPointAtParameter(1.0) - from;
             GeoVector3 flatAlong = along - unit * along.DotProduct(unit);
             GeoVector3 toPoint = point - from;
             GeoVector3 flatTo = toPoint - unit * toPoint.DotProduct(unit);
             double square = flatAlong.LengthSquared;
-            double t = square > 0.0 ? flatTo.DotProduct(flatAlong) / square : 0.0;
+            double minSquare = Tolerance.DefaultEqualVector * Tolerance.DefaultEqualVector * along.LengthSquared;
+            double t = square > minSquare ? flatTo.DotProduct(flatAlong) / square : 0.0;
 
             if (curve is DxfLine line)
             {
@@ -634,7 +659,19 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static GeoVector3? FirstDeriv(DxfCurve curve, double value)
         {
-            GeoVector3? derivative = Read(() => curve.GetFirstDerivative(value));
+            if (!Guard.IsFinite(value))
+            {
+                return null;
+            }
+
+            GeoVector3? derivative =
+                curve is DxfSpline && curve.IsPeriodic
+                    ? (
+                        Wrapped(curve, value, (c, p) => c.GetFirstDerivative(p), out GeoVector3 wrapped)
+                            ? wrapped
+                            : (GeoVector3?)null
+                    )
+                    : Read(() => curve.GetFirstDerivative(value));
 
             if (!derivative.HasValue)
             {
@@ -653,7 +690,19 @@ namespace OpenCAD2D.Lisp
         /// <summary>The second derivative as AutoCAD gives it: on a bulge the radius per square radian, as <see cref="FirstDeriv"/> gives per radian.</summary>
         private static GeoVector3? SecondDeriv(DxfCurve curve, double value)
         {
-            GeoVector3? derivative = Read(() => curve.GetSecondDerivative(value));
+            if (!Guard.IsFinite(value))
+            {
+                return null;
+            }
+
+            GeoVector3? derivative =
+                curve is DxfSpline && curve.IsPeriodic
+                    ? (
+                        Wrapped(curve, value, (c, p) => c.GetSecondDerivative(p), out GeoVector3 wrapped)
+                            ? wrapped
+                            : (GeoVector3?)null
+                    )
+                    : Read(() => curve.GetSecondDerivative(value));
 
             if (!derivative.HasValue)
             {

@@ -244,7 +244,7 @@ namespace OpenCAD2D.Lisp
 
             string dictionaryHandle = item.Handle;
             string targetHandle = entries[at].Handle;
-            ApplyToObjects(session, "DICTREMOVE", key, s =>
+            CadEditResult result = ApplyToObjects(session, "DICTREMOVE", key, s =>
             {
                 DxfFile f = s.Database.File;
                 DxfItem from = f.ObjectItem(dictionaryHandle);
@@ -254,7 +254,7 @@ namespace OpenCAD2D.Lisp
                     TakeEntryOut(f, from, key);
                 }
             });
-            return new LispEntityName(targetHandle);
+            return result.Succeeded ? new LispEntityName(targetHandle) : null;
         }
 
         /// <summary>
@@ -381,9 +381,15 @@ namespace OpenCAD2D.Lisp
 
             if (first < 0)
             {
-                // No entry yet: they go after the flags that open the dictionary, before anything else it holds.
+                // No entry yet: they go after the flags that open the dictionary, before any default/subclass/XDATA groups.
                 first = tail.FindLastIndex(g => g.TypeCode == 280 || g.TypeCode == 281) + 1;
-                first = first == 0 ? tail.Count : first;
+
+                if (first == 0)
+                {
+                    int limit = tail.FindIndex(g => g.TypeCode == 100 || g.TypeCode == 340 || g.TypeCode >= 1000);
+                    first = limit < 0 ? tail.Count : limit;
+                }
+
                 after = first;
             }
 

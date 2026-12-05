@@ -1191,26 +1191,9 @@ namespace OpenCAD2D.Lisp
 
         #region Document
 
-        /// <summary>The block of the current layout; the last layout's while model space is current (D219).</summary>
-        private DxfBlockTableRecord PaperSpaceBlock()
-        {
-            CadSpace current = Document.CurrentSpace;
-
-            if (current != null && !current.IsModel)
-            {
-                return current.Block;
-            }
-
-            for (int i = Document.Spaces.Count - 1; i >= 0; i--)
-            {
-                if (!Document.Spaces[i].IsModel)
-                {
-                    return Document.Spaces[i].Block;
-                }
-            }
-
-            return Document.Database.PaperSpace;
-        }
+        /// <summary>The block of the current layout; the last shown layout's while model space is current (D219).</summary>
+        private DxfBlockTableRecord PaperSpaceBlock() =>
+            Document.ActivePaperSpace()?.Block ?? Document.Database.PaperSpace;
 
         private void SetActiveLayer(LispVlaObject layer)
         {

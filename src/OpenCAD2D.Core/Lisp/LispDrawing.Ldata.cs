@@ -120,11 +120,16 @@ namespace OpenCAD2D.Lisp
 
             ApplyToObjects(session, "VLAX-LDATA-PUT", key, s =>
             {
+                // A key AutoCAD cannot name an entry by is not kept (avoid creating an empty dictionary first), and the data is still the answer (probe l1).
+                if (!IsDictionaryName(key))
+                {
+                    return;
+                }
+
                 DxfFile file = s.Database.File;
                 DxfItem dictionary = DataDictionary(s.Document, state, owner, true, out _);
 
-                // A key AutoCAD cannot name an entry by is not kept, and the data is still the answer (probe l1).
-                if (dictionary == null || !IsDictionaryName(key))
+                if (dictionary == null)
                 {
                     return;
                 }
@@ -205,7 +210,13 @@ namespace OpenCAD2D.Lisp
         )
         {
             DxfFile file = session.Document.Database.File;
-            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out _);
+            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out string refused);
+
+            if (refused != null)
+            {
+                throw new LispException(refused);
+            }
+
             DictEntry entry =
                 dictionary == null
                     ? null
@@ -213,14 +224,20 @@ namespace OpenCAD2D.Lisp
                         .Find(e => string.Equals(e.Name, key, StringComparison.OrdinalIgnoreCase));
             DxfItem datum = entry == null ? null : file.ObjectItem(entry.Handle);
 
-            if (datum == null)
+            if (datum == null || !IsLdataRecord(file, datum))
             {
                 return otherwise;
             }
 
-            return sets.TryGetValue(dictionary.Handle + "/" + key.ToLowerInvariant(), out object kept)
-                ? kept
-                : Deserialize(lisp, file, datum);
+            if (
+                IsSelectionSetPlaceholder(file, datum)
+                && sets.TryGetValue(dictionary.Handle + "/" + key.ToLowerInvariant(), out object kept)
+            )
+            {
+                return kept;
+            }
+
+            return Deserialize(lisp, file, datum);
         }
 
         /// <summary>
@@ -237,7 +254,13 @@ namespace OpenCAD2D.Lisp
         )
         {
             DxfFile file = session.Document.Database.File;
-            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out _);
+            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out string refused);
+
+            if (refused != null)
+            {
+                throw new LispException(refused);
+            }
+
             DictEntry entry =
                 dictionary == null
                     ? null
@@ -276,7 +299,13 @@ namespace OpenCAD2D.Lisp
         )
         {
             DxfFile file = session.Document.Database.File;
-            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out _);
+            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out string refused);
+
+            if (refused != null)
+            {
+                throw new LispException(refused);
+            }
+
             var pairs = new List<object>();
 
             if (dictionary != null)
@@ -287,15 +316,14 @@ namespace OpenCAD2D.Lisp
                 {
                     DxfItem datum = file.ObjectItem(entries[i].Handle);
 
-                    if (datum != null)
+                    if (datum != null && IsLdataRecord(file, datum))
                     {
                         string kept = dictionary.Handle + "/" + entries[i].Name.ToLowerInvariant();
-                        pairs.Add(
-                            new LispCons(
-                                entries[i].Name,
-                                sets.TryGetValue(kept, out object set) ? set : Deserialize(lisp, file, datum)
-                            )
-                        );
+                        object value =
+                            IsSelectionSetPlaceholder(file, datum) && sets.TryGetValue(kept, out object set)
+                                ? set
+                                : Deserialize(lisp, file, datum);
+                        pairs.Add(new LispCons(entries[i].Name, value));
                     }
                 }
             }
@@ -337,7 +365,7 @@ namespace OpenCAD2D.Lisp
                     .Find(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
                 DxfItem found = entry == null ? null : file.ObjectItem(entry.Handle);
 
-                if (found != null && found.Type == "DICTIONARY")
+                if (found != null && (found.Type == "DICTIONARY" || found.Type == "ACDBDICTIONARYWDFLT"))
                 {
                     return found;
                 }
@@ -363,12 +391,32 @@ namespace OpenCAD2D.Lisp
                 return made;
             }
 
+            if (owner is LispVlaObject vlaObject)
+            {
+                if (vlaObject.IsReleased)
+                {
+                    throw LispActiveX.Released();
+                }
+
+                if (!HasHandle(vlaObject))
+                {
+                    refused =
+                        "bad argument type: must be VLA-OBJECT/lentity or dictionary name: "
+                        + LispInterpreter.Print(owner, true);
+                    return null;
+                }
+            }
+
             string handle = owner is LispEntityName ename ? ename.Handle : ((LispVlaObject)owner).Key;
-            DxfItem item = string.IsNullOrEmpty(handle) ? null : FindItem(document, state.Resolve(handle));
+            DxfItem item = string.IsNullOrEmpty(handle) ? null : FindItem(document, state.Resolve(handle, document));
 
             if (item == null)
             {
-                refused = "bad argument type: must be VLA-OBJECT/lentity or dictionary name: nil";
+                if (create)
+                {
+                    refused = "bad argument type: must be VLA-OBJECT/lentity or dictionary name: nil";
+                }
+
                 return null;
             }
 
@@ -496,6 +544,43 @@ namespace OpenCAD2D.Lisp
             }
         }
 
+        /// <summary>Whether an object in a dictionary is an LDATA XRECORD (carries the Visual LISP marker <c>(90 . -64512)</c>).</summary>
+        private static bool IsLdataRecord(DxfFile file, DxfItem datum)
+        {
+            if (datum == null || datum.Type != "XRECORD")
+            {
+                return false;
+            }
+
+            foreach (DxfTypedValue group in file.TailOf(datum, 0))
+            {
+                if (
+                    group.TypeCode == 90
+                    && int.TryParse(group.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int marker)
+                    && marker == -64512
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether an LDATA record has no serialized text (group 300), matching the placeholder written for a session selection set.</summary>
+        private static bool IsSelectionSetPlaceholder(DxfFile file, DxfItem datum)
+        {
+            foreach (DxfTypedValue group in file.TailOf(datum, 0))
+            {
+                if (group.TypeCode == 300)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>The value a datum holds, read from its text with its reals and names put back in; nil for a datum of no text.</summary>
         private static object Deserialize(LispInterpreter lisp, DxfFile file, DxfItem datum)
         {
@@ -509,9 +594,12 @@ namespace OpenCAD2D.Lisp
                 {
                     text = group.Value;
                 }
-                else if (group.TypeCode == 40)
+                else if (
+                    group.TypeCode == 40
+                    && double.TryParse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
+                )
                 {
-                    reals.Add(double.Parse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture));
+                    reals.Add(parsed);
                 }
                 else if (group.TypeCode == 340)
                 {
@@ -531,25 +619,113 @@ namespace OpenCAD2D.Lisp
         /// <summary>A form read from the text of a datum with each <c>(&amp;VLO-R . n)</c> and <c>(&amp;VLO-E . n)</c> replaced by the n-th real or name.</summary>
         private static object Restore(object form, List<double> reals, List<string> names)
         {
-            if (!(form is LispCons cons))
+            if (!(form is LispCons root))
             {
                 return form;
             }
 
+            if (TryRestoreMarker(root, reals, names, out object direct))
+            {
+                return direct;
+            }
+
+            var stack = new Stack<RestoreFrame>();
+            stack.Push(BuildRestoreFrame(root, reals, names));
+
+            while (stack.Count > 0)
+            {
+                RestoreFrame frame = stack.Peek();
+
+                if (frame.Index < frame.Items.Count)
+                {
+                    object item = frame.Items[frame.Index];
+
+                    if (item is LispCons child)
+                    {
+                        if (TryRestoreMarker(child, reals, names, out object replaced))
+                        {
+                            frame.Items[frame.Index++] = replaced;
+                        }
+                        else
+                        {
+                            stack.Push(BuildRestoreFrame(child, reals, names));
+                        }
+                    }
+                    else
+                    {
+                        frame.Index++;
+                    }
+                }
+                else
+                {
+                    object rebuilt = frame.Tail;
+
+                    for (int i = frame.Items.Count - 1; i >= 0; i--)
+                    {
+                        rebuilt = new LispCons(frame.Items[i], rebuilt);
+                    }
+
+                    stack.Pop();
+
+                    if (stack.Count == 0)
+                    {
+                        return rebuilt;
+                    }
+
+                    RestoreFrame parent = stack.Peek();
+                    parent.Items[parent.Index++] = rebuilt;
+                }
+            }
+
+            return null;
+        }
+
+        private sealed class RestoreFrame
+        {
+            internal List<object> Items;
+            internal object Tail;
+            internal int Index;
+        }
+
+        private static RestoreFrame BuildRestoreFrame(LispCons head, List<double> reals, List<string> names)
+        {
+            var items = new List<object>();
+            object current = head;
+
+            while (current is LispCons cons)
+            {
+                if (TryRestoreMarker(cons, reals, names, out object markerValue))
+                {
+                    current = markerValue;
+                    break;
+                }
+
+                items.Add(cons.Car);
+                current = cons.Cdr;
+            }
+
+            return new RestoreFrame { Items = items, Tail = current };
+        }
+
+        private static bool TryRestoreMarker(LispCons cons, List<double> reals, List<string> names, out object value)
+        {
             if (cons.Car is LispSymbol marker && cons.Cdr is int at)
             {
                 if (marker.Name == RealMarker && at >= 0 && at < reals.Count)
                 {
-                    return reals[at];
+                    value = reals[at];
+                    return true;
                 }
 
                 if (marker.Name == NameMarker && at >= 0 && at < names.Count)
                 {
-                    return new LispEntityName(names[at]);
+                    value = new LispEntityName(names[at]);
+                    return true;
                 }
             }
 
-            return new LispCons(Restore(cons.Car, reals, names), Restore(cons.Cdr, reals, names));
+            value = null;
+            return false;
         }
 
         #endregion

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -14,20 +15,51 @@ namespace OpenCAD2D.Lisp
     {
         static partial void RegisterInput(LispInterpreter lisp, CadCommandSession session)
         {
-            lisp.Define("INITGET", 1, 2, a => Initget(lisp, a));
-            lisp.Define("GETPOINT", 0, 2, a => lisp.Ask(WithPoint(lisp, LispAskKind.Point, a, baseRequired: false)));
-            lisp.Define("GETCORNER", 1, 2, a => lisp.Ask(WithPoint(lisp, LispAskKind.Corner, a, baseRequired: true)));
-            lisp.Define("GETDIST", 0, 2, a => lisp.Ask(WithPoint(lisp, LispAskKind.Distance, a, baseRequired: false)));
-            lisp.Define("GETANGLE", 0, 2, a => lisp.Ask(WithPoint(lisp, LispAskKind.Angle, a, baseRequired: false)));
-            lisp.Define("GETORIENT", 0, 2, a => lisp.Ask(WithPoint(lisp, LispAskKind.Orient, a, baseRequired: false)));
-            lisp.Define("GETINT", 0, 1, a => lisp.Ask(WithMessage(lisp, LispAskKind.Integer, a)));
-            lisp.Define("GETREAL", 0, 1, a => lisp.Ask(WithMessage(lisp, LispAskKind.Real, a)));
-            lisp.Define("GETKWORD", 0, 1, a => lisp.Ask(WithMessage(lisp, LispAskKind.Keyword, a)));
-            lisp.Define("ENTSEL", 0, 1, a => lisp.Ask(WithMessage(lisp, LispAskKind.Entity, a)));
-            lisp.Define("NENTSEL", 0, 1, a =>
-                NestedAnswer(lisp, session, lisp.Ask(WithMessage(lisp, LispAskKind.NestedEntity, a)), fourByFour: false)
+            DrawingState state = StateOf(lisp);
+
+            lisp.Define("INITGET", 0, 2, a => Initget(lisp, state, a));
+            lisp.Define("GETPOINT", 0, 2, a =>
+                Ask(lisp, state, WithPoint(lisp, LispAskKind.Point, a, baseRequired: false))
             );
-            lisp.Define("GETSTRING", 0, 2, a => lisp.Ask(WithText(lisp, a)));
+            lisp.Define("GETCORNER", 1, 2, a =>
+                Ask(lisp, state, WithPoint(lisp, LispAskKind.Corner, a, baseRequired: true))
+            );
+            lisp.Define("GETDIST", 0, 2, a =>
+                Ask(lisp, state, WithPoint(lisp, LispAskKind.Distance, a, baseRequired: false))
+            );
+            lisp.Define("GETANGLE", 0, 2, a =>
+                Ask(lisp, state, WithPoint(lisp, LispAskKind.Angle, a, baseRequired: false))
+            );
+            lisp.Define("GETORIENT", 0, 2, a =>
+                Ask(lisp, state, WithPoint(lisp, LispAskKind.Orient, a, baseRequired: false))
+            );
+            lisp.Define("GETINT", 0, 1, a => Ask(lisp, state, WithMessage(lisp, LispAskKind.Integer, a)));
+            lisp.Define("GETREAL", 0, 1, a => Ask(lisp, state, WithMessage(lisp, LispAskKind.Real, a)));
+            lisp.Define("GETKWORD", 0, 1, a => Ask(lisp, state, WithMessage(lisp, LispAskKind.Keyword, a)));
+            lisp.Define("ENTSEL", 0, 1, a => Ask(lisp, state, WithMessage(lisp, LispAskKind.Entity, a)));
+            lisp.Define("NENTSEL", 0, 1, a =>
+                NestedAnswer(
+                    lisp,
+                    session,
+                    Ask(lisp, state, WithMessage(lisp, LispAskKind.NestedEntity, a)),
+                    fourByFour: false
+                )
+            );
+            lisp.Define("GETSTRING", 0, 2, a => Ask(lisp, state, WithText(lisp, a)));
+        }
+
+        private static object Ask(LispInterpreter lisp, DrawingState state, LispAsk ask)
+        {
+            Dictionary<string, string> keywordMap = state.KeywordMap;
+            state.KeywordMap = null;
+            object answer = lisp.Ask(ask);
+
+            if (keywordMap != null && answer is string text && keywordMap.TryGetValue(text, out string global))
+            {
+                return global;
+            }
+
+            return answer;
         }
 
         /// <summary>
@@ -70,7 +102,7 @@ namespace OpenCAD2D.Lisp
 
             if (picked is DxfDimension dimension)
             {
-                return NestedInDimension(session, dimension, items[1], at.Value, answer);
+                return NestedInDimension(session, dimension, items[1], at.Value, answer, fourByFour);
             }
 
             if (!(picked is DxfBlockReference top))
@@ -183,7 +215,8 @@ namespace OpenCAD2D.Lisp
             DxfDimension dimension,
             object point,
             GeoPoint3 at,
-            object answer
+            object answer,
+            bool fourByFour
         )
         {
             DxfBlockTableRecord block = dimension.DimBlock;
@@ -203,8 +236,8 @@ namespace OpenCAD2D.Lisp
 
             foreach (DxfEntity candidate in block)
             {
-                // The points of the dimension (its defpoints) are not picked.
-                if (candidate is DxfDBPoint)
+                // Erased entities and the defpoints of the dimension are not picked.
+                if (candidate.IsErased || candidate is DxfDBPoint)
                 {
                     continue;
                 }
@@ -245,10 +278,18 @@ namespace OpenCAD2D.Lisp
                 // first in the block where they are as near.
                 bool isText = candidate is DxfMText || candidate is DxfDBText;
 
+                double areaTol = Tolerance.Default.EqualPoint * (1.0 + Math.Max(area, leastArea));
+
                 if (
                     best == null
                     || (bestIsText && !isText)
-                    || (bestIsText == isText && (area < leastArea || (area == leastArea && distance < leastDistance)))
+                    || (
+                        bestIsText == isText
+                        && (
+                            area < leastArea - areaTol
+                            || (Math.Abs(area - leastArea) <= areaTol && distance < leastDistance)
+                        )
+                    )
                 )
                 {
                     leastArea = area;
@@ -263,7 +304,7 @@ namespace OpenCAD2D.Lisp
                 return answer;
             }
 
-            List<object> matrix = TransformMatrix(placing, false);
+            List<object> matrix = TransformMatrix(placing, fourByFour);
             return LispInterpreter.ListOf(
                 new object[]
                 {
@@ -387,49 +428,106 @@ namespace OpenCAD2D.Lisp
         /// a keyword gives its abbreviation, as AutoCAD reads it: <c>"LTYPE,LT"</c> is the keyword LTYPE, typed as LT, LTY, LTYP or
         /// LTYPE, and a get function gives <c>"LTYPE"</c>.
         /// </summary>
-        private static object Initget(LispInterpreter lisp, object[] a)
+        private static object Initget(LispInterpreter lisp, DrawingState state, object[] a)
         {
             int bits = 0;
             string keywords = null;
 
-            if (a[0] is string first)
+            if (a.Length > 0)
             {
-                keywords = first;
-
-                if (a.Length > 1)
+                if (a[0] is string first)
                 {
-                    bits = LispInterpreter.Int(a[1]);
+                    keywords = first;
+
+                    if (a.Length > 1)
+                    {
+                        bits = LispInterpreter.Int(a[1]);
+                    }
+                }
+                else
+                {
+                    bits = LispInterpreter.Int(a[0]);
+
+                    if (a.Length > 1 && a[1] != null)
+                    {
+                        keywords = LispInterpreter.Str(a[1]);
+                    }
                 }
             }
-            else
-            {
-                bits = LispInterpreter.Int(a[0]);
 
-                if (a.Length > 1 && a[1] != null)
-                {
-                    keywords = LispInterpreter.Str(a[1]);
-                }
-            }
-
-            var names = new List<string>();
-            var abbreviations = new List<string>();
+            var localNames = new List<string>();
+            var localAbbreviations = new List<string>();
+            var globalNames = new List<string>();
+            var globalAbbreviations = new List<string>();
+            bool inGlobal = false;
 
             foreach (
-                string word in keywords == null
+                string raw in keywords == null
                     ? Array.Empty<string>()
                     : keywords.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
             )
             {
+                string word = raw;
+
+                if (!inGlobal && word == "_")
+                {
+                    inGlobal = true;
+                    continue;
+                }
+
+                if (!inGlobal && word.StartsWith("_", StringComparison.Ordinal))
+                {
+                    inGlobal = true;
+                    word = word.Substring(1);
+                }
+
                 int comma = word.IndexOf(',');
                 string name = comma < 0 ? word : word.Substring(0, comma);
 
                 if (name.Length > 0)
                 {
-                    names.Add(name);
-                    abbreviations.Add(comma < 0 ? null : word.Substring(comma + 1));
+                    string abbrev = comma < 0 ? null : word.Substring(comma + 1);
+
+                    if (inGlobal)
+                    {
+                        globalNames.Add(name);
+                        globalAbbreviations.Add(abbrev);
+                    }
+                    else
+                    {
+                        localNames.Add(name);
+                        localAbbreviations.Add(abbrev);
+                    }
                 }
             }
 
+            var names = new List<string>(localNames.Count + globalNames.Count);
+            var abbreviations = new List<string>(localAbbreviations.Count + globalAbbreviations.Count);
+            names.AddRange(localNames);
+            abbreviations.AddRange(localAbbreviations);
+
+            Dictionary<string, string> map = null;
+
+            if (inGlobal && globalNames.Count > 0)
+            {
+                map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; i < localNames.Count && i < globalNames.Count; i++)
+                {
+                    map[localNames[i]] = globalNames[i];
+                }
+
+                for (int i = 0; i < globalNames.Count; i++)
+                {
+                    if (!names.Exists(n => string.Equals(n, globalNames[i], StringComparison.OrdinalIgnoreCase)))
+                    {
+                        names.Add(globalNames[i]);
+                        abbreviations.Add(globalAbbreviations[i]);
+                    }
+                }
+            }
+
+            state.KeywordMap = map;
             lisp.SetInitget(bits, names, abbreviations);
             return null;
         }
@@ -516,6 +614,11 @@ namespace OpenCAD2D.Lisp
                 }
                 else if (item.Car is double real)
                 {
+                    if (!Guard.IsFinite(real))
+                    {
+                        return null;
+                    }
+
                     coordinates.Add(real);
                 }
                 else

@@ -533,8 +533,51 @@ namespace OpenCAD2D
         /// <summary>Gets model space.</summary>
         public CadSpace ModelSpace { get; }
 
+        private CadSpace _currentSpace;
+        private CadSpace _lastPaperSpace;
+
         /// <summary>Gets or sets the space the canvas shows; see <see cref="WorkingSpace"/> for the one edits go into.</summary>
-        public CadSpace CurrentSpace { get; set; }
+        public CadSpace CurrentSpace
+        {
+            get => _currentSpace;
+            set
+            {
+                _currentSpace = value;
+
+                if (value != null && !value.IsModel && !value.IsBlockEditor)
+                {
+                    _lastPaperSpace = value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets the active paper space layout: the layout currently shown, or the last paper layout shown while model space
+        /// is current (falling back to the last layout in <see cref="Spaces"/> before any layout has been shown, or null when
+        /// the drawing has no layouts). Shared by ActiveX <c>PaperSpace</c> and LISP <c>entnext</c>/<c>entlast</c>.
+        /// </summary>
+        internal CadSpace ActivePaperSpace()
+        {
+            if (_currentSpace != null && !_currentSpace.IsModel && !_currentSpace.IsBlockEditor)
+            {
+                return _currentSpace;
+            }
+
+            if (_lastPaperSpace != null && _spaces.Contains(_lastPaperSpace))
+            {
+                return _lastPaperSpace;
+            }
+
+            for (int i = _spaces.Count - 1; i >= 0; i--)
+            {
+                if (!_spaces[i].IsModel)
+                {
+                    return _spaces[i];
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>Gets the selection.</summary>
         public CadSelection Selection { get; }
