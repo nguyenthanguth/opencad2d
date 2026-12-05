@@ -210,10 +210,11 @@ namespace OpenCAD2D
         private CadView _consoleView;
 
         /// <summary>
-        /// The view ZOOM, PAN and -VIEW work on: <see cref="View"/> where the window gave one, else a view of this session's own,
-        /// 942 by 534 pixels showing 10 units of height about the origin, as AutoCAD 2021's console starts a drawing, so that a
-        /// session with no window zooms, pans and saves views as the console does. <see cref="View"/> stays null, and what a
-        /// drawing with no view does by that (a size in pixels it has none of) is as it was.
+        /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else a
+        /// view of this session's own, 942 by 534 pixels starting from the drawing's saved <c>*Active</c> VPORT centre and
+        /// height (falling back to 10 units of height about the origin when the drawing has none), as AutoCAD 2021's console
+        /// starts a drawing. <see cref="View"/> stays null, and what a drawing with no view does by that (a size in pixels it
+        /// has none of) is as it was.
         /// </summary>
         internal CadView CommandView
         {
@@ -227,7 +228,25 @@ namespace OpenCAD2D
                 if (_consoleView == null)
                 {
                     _consoleView = new CadView(942.0, 534.0);
-                    _consoleView.ZoomToHeight(0.0, 0.0, 10.0);
+                    CadTiledViewport saved = Document?.TiledViewports.Current;
+
+                    if (
+                        saved != null
+                        && saved.Height > 0.0
+                        && !double.IsInfinity(saved.Height)
+                        && !double.IsNaN(saved.Height)
+                        && !double.IsInfinity(saved.Center.X)
+                        && !double.IsNaN(saved.Center.X)
+                        && !double.IsInfinity(saved.Center.Y)
+                        && !double.IsNaN(saved.Center.Y)
+                    )
+                    {
+                        _consoleView.ZoomToHeight(saved.Center.X, saved.Center.Y, saved.Height);
+                    }
+                    else
+                    {
+                        _consoleView.ZoomToHeight(0.0, 0.0, 10.0);
+                    }
                 }
 
                 return _consoleView;

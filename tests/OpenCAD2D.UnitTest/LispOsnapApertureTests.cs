@@ -1,4 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -120,7 +125,7 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(setvar \"APERTURE\" 10)");
 
             // Both lines lie within 10 units of (20, 0) and (0, -50); intersections lie 30 and 5000 units away
-            // (and the second line is ~3 and 4 units away, beyond PickAperture = 1.0, proving CAL int uses APERTURE).
+            // (and the second line is ~3 and 4 units away, beyond PickAperture = 3.0, proving CAL int uses APERTURE).
             Run(session, "CAL", "int", P(20, 0));
             Assert.Equal("50,0,0", session.History.Last());
 
@@ -134,6 +139,58 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, P(40, 0));
             Assert.Equal("50,0,0", session.History.Last());
+        }
+
+        [Fact]
+        public void LispOsnap_StartsHeadlessViewFromSavedActiveVport_MatchingAutoCad2021()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gk", "vport-osnap-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                var database = new DxfDatabase("AC1027");
+                database.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(5000, 5000, 0), new GeoPoint3(5100, 5000, 0))
+                );
+                string dxf = database.ToText();
+                int activeAt = dxf.IndexOf("*Active", StringComparison.Ordinal);
+                Assert.True(activeAt >= 0);
+                int endTab = dxf.IndexOf("ENDTAB", activeAt, StringComparison.Ordinal);
+                Assert.True(endTab > activeAt);
+                string vport = dxf.Substring(activeAt, endTab - activeAt);
+                vport = vport.Replace(" 12\n0\n 22\n0\n", " 12\n5000\n 22\n5000\n").Replace(" 40\n10\n", " 40\n1000\n");
+                string savedDxf = dxf.Substring(0, activeAt) + vport + dxf.Substring(endTab);
+                Assert.NotEqual(dxf, savedDxf);
+
+                string path = Path.Combine(folder, "saved_view.dxf");
+                File.WriteAllText(path, savedDxf);
+
+                CadDocument opened = CadDocument.Open(path);
+                CadCommandSession session = Session(opened);
+
+                // Without any ZOOM, the headless view restores *Active VPORT (5000,5000 height 1000):
+                // APERTURE 10 in 942x534 gives ~18.73 units, matching AutoCAD 2021's accoreconsole.
+                Assert.Equal(1000.0, session.CommandView.VisibleBox.Height, 6);
+                Assert.Equal("(5000.0 5000.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+                Assert.Equal("(5000.0 5000.0 0.0)", Value(session, "(osnap '(5050 5005) \"_end\")"));
+                Assert.Equal("nil", Value(session, "(osnap '(5050 5030) \"_end\")"));
+
+                // Fallback: a drawing with no *Active VPORT still starts at 10 units high about the origin.
+                DxfDatabase noVport = TestDrawings.Drawing(string.Empty, string.Empty, TestDrawings.Line(0, 0, 10, 0));
+                Assert.False(noVport.ViewportTable.Has("*Active"));
+                CadCommandSession fallback = Session(CadDocument.From(noVport, "no_vport.dxf"));
+                Assert.Equal(10.0, fallback.CommandView.VisibleBox.Height, 6);
+                Assert.Equal("(0.0 0.0 0.0)", Value(fallback, "(getvar \"VIEWCTR\")"));
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(folder, true);
+                }
+                catch (IOException) { }
+            }
         }
     }
 }

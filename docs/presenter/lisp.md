@@ -1283,12 +1283,15 @@ Command: (trans '(1 2 0) 1 0 T)
 `(osnap pt modes)` gives the nearest snap of the modes, comma separated and with or without the `_` (`end`, `mid`, `cen`, `nod`,
 `qua`, `int`, `ins`, `per`, `tan`, `nea`, `app`, `non`), from any object whose visible geometry enters a square box of
 `APERTURE` pixels around `pt` at the current view's scale (`APERTURE / PixelsPerUnit`, returning the snap point however far
-from `pt` it lies), or `nil`. A session with no window registers `APERTURE` (2 to 50, 10 by default) so routines can read
-and set it alongside `ZOOM`. For a LINE from `0,0` to `100,0` at `ZOOM Extents`, `(osnap '(50 5) "_end")` is `nil` with
-`APERTURE 10` and `(0.0 0.0 0.0)` with `APERTURE 50`, hits with `APERTURE 10` after `ZOOM 0.01x`, and misses with
-`APERTURE 50` after `ZOOM 100x`; for a LINE from `0,0` to `10,0` at the default view, `(osnap '(1 0.1) "end")` is
-`(0.0 0.0 0.0)` and `(osnap '(4 0.1) "mid")` is `(5.0 0.0 0.0)`. A point whose aperture box meets no geometry, or a mode
-that is no mode, gives `nil`.
+from `pt` it lies), or `nil`. A session with no window registers `APERTURE` (2 to 50, 10 by default) and starts its 942 by
+534 console view from the drawing's saved `*Active` VPORT centre and height (falling back to 10 units high about the origin
+when none is saved), as AutoCAD 2021's console does, so `(osnap)` on an opened drawing uses the saved view scale without
+zooming first (for example, with `*Active` VPORT at `(5000, 5000)` and height `1000`, `(osnap '(5050 5005) "_end")` returns
+`(5000.0 5000.0 0.0)` and `(osnap '(5050 5030) "_end")` returns `nil`). For a LINE from `0,0` to `100,0` at `ZOOM Extents`,
+`(osnap '(50 5) "_end")` is `nil` with `APERTURE 10` and `(0.0 0.0 0.0)` with `APERTURE 50`, hits with `APERTURE 10` after
+`ZOOM 0.01x`, and misses with `APERTURE 50` after `ZOOM 100x`; for a LINE from `0,0` to `10,0` at the default view,
+`(osnap '(1 0.1) "end")` is `(0.0 0.0 0.0)` and `(osnap '(4 0.1) "mid")` is `(5.0 0.0 0.0)`. A point whose aperture box
+meets no geometry, or a mode that is no mode, gives `nil`.
 
 `(alert text)` shows the text and gives `nil`: the window shows a message box with OK, titled OpenCAD2D and owned by the
 window, and a session with no window writes the lines of the text on the command line. `(grtext [box text [hl]])` gives the

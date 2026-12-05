@@ -263,5 +263,93 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("(150.0 50.0 0.0)", Value(session, "(osnap '(98 50) \"_end\")"));
             Assert.Equal("(103.0 230.0 0.0)", Value(session, "(osnap '(103 230) \"_int\")"));
         }
+
+        [Fact]
+        public void NestedClippedBlock_StillIntersectsOuterBlocksOwnLines()
+        {
+            var database = new DxfDatabase("AC1027");
+            var inner = new DxfBlockTableRecord { Name = "INNER", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(inner);
+            inner.AppendEntity(new DxfLine(new GeoPoint3(20, 10, 0), new GeoPoint3(20, 90, 0)));
+
+            var outer = new DxfBlockTableRecord { Name = "OUTER", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(outer);
+            outer.AppendEntity(new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0)));
+            var innerInsert = new DxfBlockReference(new GeoPoint3(0, 0, 0), inner);
+            outer.AppendEntity(innerInsert);
+            innerInsert.ClipTo(new[] { new GeoPoint2(0, 0), new GeoPoint2(80, 100) }, GeoTransform3.Identity);
+
+            database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), outer));
+            CadDocument document = CadDocument.From(database, "nested-xclip-int.dxf");
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            Snapped(Snaps(CadSnapModes.Intersection).Snap(index, P(21, 51), 5.0), CadSnapKind.Intersection, 20, 50);
+        }
+
+        [Fact]
+        public void ClippedPdfUnderlayInsideBlock_IntersectsBlocksOwnLines_WithoutFakeFrameCrossing()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            string hostPath = Path.Combine(_folder, "block_pdf.dxf");
+            database.Save(hostPath);
+            CadDocument document = CadDocument.Open(hostPath);
+            string pdf = WriteProbePdf();
+            CadCommandSession session = Session(document);
+            Run(session, "-PDFATTACH", pdf, Enter, "0,0", "72", Enter);
+            DxfPdfUnderlay underlay = Assert.Single(All<DxfPdfUnderlay>(document.ModelSpace));
+            Run(session, "PDFCLIP", new[] { underlay.Handle }, "New", "Rectangular", "0,0", "100,288");
+            Run(session, "LINE", "50,30", "50,70", Enter);
+            Run(session, "LINE", "80,140", "120,140", Enter);
+
+            string[] handles = All<DxfEntity>(document.ModelSpace).Select(e => e.Handle).ToArray();
+            Run(session, "-BLOCK", "WITH_PDF", "0,0", handles, Enter);
+            Run(session, "-INSERT", "WITH_PDF", "0,0", "1", "1", "0");
+            Run(session, "PDFFRAME", "1");
+            Run(session, "PDFOSNAP", "1");
+
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+            Snapped(
+                Snaps(CadSnapModes.Intersection).Snap(index, P(50, 50), Aperture),
+                CadSnapKind.Intersection,
+                50,
+                50
+            );
+            Snapped(
+                Snaps(CadSnapModes.Intersection).Snap(index, P(100, 140), Aperture),
+                CadSnapKind.Intersection,
+                100,
+                140
+            );
+            Assert.Equal(CadSnapKind.None, Snaps(CadSnapModes.Intersection).Snap(index, P(100, 50), Aperture).Kind);
+        }
+
+        [Fact]
+        public void ClippedPdfAndArc_UseSquareApertureBoxForLispOsnap()
+        {
+            ClippedPdf(out CadCommandSession session);
+            Run(session, "PDFOSNAP", "1");
+            Run(session, "PDFFRAME", "0");
+
+            // Line A is (10,50)-(150,50), visible up to (100,50). Probe (108,58) is 11.31 Euclidean (> 10)
+            // from (100,50), but Chebyshev distance is max(8, 8) = 8 <= 10 (inside the square aperture box).
+            Assert.Equal("(150.0 50.0 0.0)", Value(session, "(osnap '(108 58) \"_end\")"));
+            Assert.Equal("nil", Value(session, "(osnap '(112 58) \"_end\")"));
+
+            // Clipped circle at (50, 50) r=20 clipped to x in [0, 50]: topmost visible point is (50, 70).
+            var arcDb = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "CLIPARC", Origin = new GeoPoint3(0, 0, 0) };
+            arcDb.BlockTable.Add(block);
+            block.AppendEntity(new DxfCircle(new GeoPoint3(50, 50, 0), GeoVector3.ZAxis, 20));
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            arcDb.ModelSpace.AppendEntity(insert);
+            insert.ClipTo(new[] { new GeoPoint2(0, 0), new GeoPoint2(50, 100) }, GeoTransform3.Identity);
+            CadCommandSession arcSession = Session(CadDocument.From(arcDb, "clip-arc.dxf"));
+            Run(arcSession, "ZOOM", "C", "50,50", "534");
+            Value(arcSession, "(setvar \"APERTURE\" 10)");
+
+            // (58, 78) is 11.31 Euclidean (> 10) from (50, 70), but Chebyshev 8 <= 10 -> hits center (50, 50).
+            Assert.Equal("(50.0 50.0 0.0)", Value(arcSession, "(osnap '(58 78) \"_cen\")"));
+            Assert.Equal("nil", Value(arcSession, "(osnap '(62 78) \"_cen\")"));
+        }
     }
 }

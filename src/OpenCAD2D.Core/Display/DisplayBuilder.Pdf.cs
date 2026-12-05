@@ -128,7 +128,14 @@ namespace OpenCAD2D
 
             if (ring.Length >= 6)
             {
-                list.Add(new DisplayPolyline2(ring, true, style, handle, layerName));
+                var frameItem = new DisplayPolyline2(ring, true, style, handle, layerName);
+
+                if (root != null)
+                {
+                    frameItem.PdfClipFrame = root;
+                }
+
+                list.Add(frameItem);
             }
 
             // PDFFRAME 2 shows the frame and leaves it out of a plot; a frame that stands for an underlay not drawn is left off a plot too.

@@ -127,6 +127,7 @@ namespace OpenCAD2D
         public bool IsOwned { get; private set; }
 
         public DisplayClipRegion BlockClip;
+        public DisplayClipRegion PdfClipFrame;
         public bool IsFrameInside;
         public bool IsClipFrame;
         public bool IsNotPlotted;
@@ -189,6 +190,7 @@ namespace OpenCAD2D
                     found = new DisplayLook(Style, Layer)
                     {
                         BlockClip = BlockClip,
+                        PdfClipFrame = PdfClipFrame,
                         IsFrameInside = IsFrameInside,
                         IsClipFrame = IsClipFrame,
                         IsNotPlotted = IsNotPlotted,
@@ -212,6 +214,7 @@ namespace OpenCAD2D
             {
                 IsOwned = true,
                 BlockClip = BlockClip,
+                PdfClipFrame = PdfClipFrame,
                 IsFrameInside = IsFrameInside,
                 IsClipFrame = IsClipFrame,
                 IsNotPlotted = IsNotPlotted,
@@ -277,6 +280,7 @@ namespace OpenCAD2D
                     && !_look.IsOwned
                     && _look.Style != null
                     && _look.BlockClip == null
+                    && _look.PdfClipFrame == null
                     && !_look.IsFrameInside
                     && !_look.IsClipFrame
                     && !_look.IsNotPlotted
@@ -343,6 +347,23 @@ namespace OpenCAD2D
                 if (value || _look.IsOwned)
                 {
                     Owned().IsClipFrame = value;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the PDF underlay clip region whose own boundary frame this item draws, so object snaps suppress a
+        /// fake intersection between a clipped PDF stroke and its own clip frame without affecting nested XCLIP blocks or
+        /// other lines sharing a block handle.
+        /// </summary>
+        internal DisplayClipRegion PdfClipFrame
+        {
+            get => _look.PdfClipFrame;
+            set
+            {
+                if (value != null || _look.IsOwned || _look.PdfClipFrame != null)
+                {
+                    Owned().PdfClipFrame = value;
                 }
             }
         }
