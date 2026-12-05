@@ -292,63 +292,77 @@ namespace OpenCAD2D.Wpf.UnitTest
                 _ = PackUriHelper.UriSchemePack;
                 MainViewModel model = Opened(out CadDocument document);
                 MLeaderStyleManagerViewModel styles = model.CreateMLeaderStyleManager();
-                var manager = new MLeaderStyleManagerWindow(styles);
-                var modify = new MLeaderStyleEditWindow(styles.CreateModify());
-                var settings = new MatchPropSettingsWindow(new MatchPropSettingsViewModel(CadMatchProperties.All));
+                var opened = new List<Window>();
 
-                foreach (
-                    (Window window, FrameworkElement body) in new (Window, FrameworkElement)[]
-                    {
-                        (manager, manager.Body),
-                        (modify, modify.Body),
-                        (settings, settings.Body),
-                    }
-                )
+                try
                 {
-                    Assert.Equal(
-                        window is MLeaderStyleEditWindow ? 960
-                            : window is MatchPropSettingsWindow ? 600
-                            : 780,
-                        window.Width
-                    );
-                    Assert.Equal(
-                        window is MLeaderStyleEditWindow ? 660
-                            : window is MatchPropSettingsWindow ? 480
-                            : 540,
-                        window.Height
-                    );
-                    object context = window.DataContext;
-                    window.Content = null;
-                    body.DataContext = context;
-                    Layout(body, window.Width, window.Height);
-                    window.Close();
-                }
+                    var manager = new MLeaderStyleManagerWindow(styles);
+                    opened.Add(manager);
+                    var modify = new MLeaderStyleEditWindow(styles.CreateModify());
+                    opened.Add(modify);
+                    var settings = new MatchPropSettingsWindow(new MatchPropSettingsViewModel(CadMatchProperties.All));
+                    opened.Add(settings);
 
-                List<Button> buttons = Descendants(manager.Body).OfType<Button>().ToList();
-                Assert.Equal(
-                    new[] { "Set Current", "New…", "Modify…", "Delete" },
-                    buttons.Select(b => b.Content as string).Where(c => c != null && c != "Close" && c != "Fit")
-                );
-                Assert.Same(
-                    manager.FindResource("StylePrimaryButton"),
-                    buttons.Single(b => "Modify…".Equals(b.Content)).Style
-                );
-                Assert.False(buttons.Single(b => "Delete".Equals(b.Content)).IsEnabled);
-                Assert.Contains(Descendants(manager.Body).OfType<TextBlock>(), t =>
-                    t.Text == "Standard, the current style and a style in use cannot be deleted."
-                );
-                Assert.Contains(Descendants(modify.Body).OfType<RadioButton>(), r =>
-                    "Leader Format".Equals(r.Content) && r.IsChecked == true
-                );
-                Assert.Contains(Descendants(modify.Body).OfType<TextBlock>(), t =>
-                    t.Text == "The values are kept in the MLEADERSTYLE object of the drawing."
-                );
-                Assert.Contains(Descendants(settings.Body).OfType<TextBlock>(), t =>
-                    t.Text == "Select destination object(s) or [Settings]: S"
-                );
-                Assert.Contains(Descendants(settings.Body).OfType<GroupBox>(), g =>
-                    "Basic Properties".Equals(g.Header)
-                );
+                    foreach (
+                        (Window window, FrameworkElement body) in new (Window, FrameworkElement)[]
+                        {
+                            (manager, manager.Body),
+                            (modify, modify.Body),
+                            (settings, settings.Body),
+                        }
+                    )
+                    {
+                        Assert.Equal(
+                            window is MLeaderStyleEditWindow ? 960
+                                : window is MatchPropSettingsWindow ? 600
+                                : 780,
+                            window.Width
+                        );
+                        Assert.Equal(
+                            window is MLeaderStyleEditWindow ? 660
+                                : window is MatchPropSettingsWindow ? 480
+                                : 540,
+                            window.Height
+                        );
+                        object context = window.DataContext;
+                        window.Content = null;
+                        body.DataContext = context;
+                        Layout(body, window.Width, window.Height);
+                    }
+
+                    List<Button> buttons = Descendants(manager.Body).OfType<Button>().ToList();
+                    Assert.Equal(
+                        new[] { "Set Current", "New…", "Modify…", "Delete" },
+                        buttons.Select(b => b.Content as string).Where(c => c != null && c != "Close" && c != "Fit")
+                    );
+                    Assert.Same(
+                        manager.FindResource("StylePrimaryButton"),
+                        buttons.Single(b => "Modify…".Equals(b.Content)).Style
+                    );
+                    Assert.False(buttons.Single(b => "Delete".Equals(b.Content)).IsEnabled);
+                    Assert.Contains(Descendants(manager.Body).OfType<TextBlock>(), t =>
+                        t.Text == "Standard, the current style and a style in use cannot be deleted."
+                    );
+                    Assert.Contains(Descendants(modify.Body).OfType<RadioButton>(), r =>
+                        "Leader Format".Equals(r.Content) && r.IsChecked == true
+                    );
+                    Assert.Contains(Descendants(modify.Body).OfType<TextBlock>(), t =>
+                        t.Text == "The values are kept in the MLEADERSTYLE object of the drawing."
+                    );
+                    Assert.Contains(Descendants(settings.Body).OfType<TextBlock>(), t =>
+                        t.Text == "Select destination object(s) or [Settings]: S"
+                    );
+                    Assert.Contains(Descendants(settings.Body).OfType<GroupBox>(), g =>
+                        "Basic Properties".Equals(g.Header)
+                    );
+                }
+                finally
+                {
+                    foreach (Window window in opened)
+                    {
+                        window.Close();
+                    }
+                }
             });
         }
 

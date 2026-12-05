@@ -245,32 +245,48 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "Table Cell".Equals(t.Content) && t.Visibility == Visibility.Visible
                 );
 
-                var manager = new TableStyleWindow(model.CreateTableStyleManager());
-                var insert = new InsertTableWindow(new InsertTableViewModel(new CadInsertTableRequest(document)));
-                var modify = new TableStyleModifyWindow(new TableStyleModifyViewModel(document, "Standard", false));
+                var opened = new List<Window>();
 
-                foreach (
-                    (Window window, FrameworkElement body) in new (Window, FrameworkElement)[]
-                    {
-                        (manager, manager.Body),
-                        (insert, insert.Body),
-                        (modify, modify.Body),
-                    }
-                )
+                try
                 {
-                    object context = window.DataContext;
-                    window.Content = null;
-                    body.DataContext = context;
-                    Layout(body, window.Width, window.Height);
-                    Assert.Single(Descendants(body).OfType<TableStylePreview>().Where(p => p.Settings != null).Take(1));
-                    window.Close();
-                }
+                    var manager = new TableStyleWindow(model.CreateTableStyleManager());
+                    opened.Add(manager);
+                    var insert = new InsertTableWindow(new InsertTableViewModel(new CadInsertTableRequest(document)));
+                    opened.Add(insert);
+                    var modify = new TableStyleModifyWindow(new TableStyleModifyViewModel(document, "Standard", false));
+                    opened.Add(modify);
 
-                Button close = Descendants(manager.Body).OfType<Button>().Single(b => "Close".Equals(b.Content));
-                Assert.Same(manager.FindResource("GhCloseButton"), close.Style);
-                Assert.Contains(Descendants(insert.Body).OfType<RadioButton>(), r =>
-                    "From a data link".Equals(r.Content) && !r.IsEnabled
-                );
+                    foreach (
+                        (Window window, FrameworkElement body) in new (Window, FrameworkElement)[]
+                        {
+                            (manager, manager.Body),
+                            (insert, insert.Body),
+                            (modify, modify.Body),
+                        }
+                    )
+                    {
+                        object context = window.DataContext;
+                        window.Content = null;
+                        body.DataContext = context;
+                        Layout(body, window.Width, window.Height);
+                        Assert.Single(
+                            Descendants(body).OfType<TableStylePreview>().Where(p => p.Settings != null).Take(1)
+                        );
+                    }
+
+                    Button close = Descendants(manager.Body).OfType<Button>().Single(b => "Close".Equals(b.Content));
+                    Assert.Same(manager.FindResource("GhCloseButton"), close.Style);
+                    Assert.Contains(Descendants(insert.Body).OfType<RadioButton>(), r =>
+                        "From a data link".Equals(r.Content) && !r.IsEnabled
+                    );
+                }
+                finally
+                {
+                    foreach (Window window in opened)
+                    {
+                        window.Close();
+                    }
+                }
             });
         }
 

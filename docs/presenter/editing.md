@@ -1271,8 +1271,10 @@ viewport, framed in the accent, and draws the others beside it with their own vi
 keeps its own view whichever is current (a click from tile to tile moves no view: the canvas takes the height of the tile it
 comes to over the tile's own shape, not the zoom of the tile it left), and model space (tiled or untiled) is labelled
 `[-][Top][2D Wireframe]`, matching AutoCAD 2021. What is selected is drawn selected in every viewport, in the selection colour, with its grips (the
-first 100 objects, as on the canvas; a polyline segment's middle a bar, every other grip a square, the special grips of a table,
-an MTEXT or a dynamic block squares too); while a command runs the grips are gone from every viewport, as from the canvas. A drawing saved with
+first 100 objects, drawn through the same shapes and colours as on the canvas: plain squares, polyline segment-middle
+bars, table stretch and grey table-breaking triangles, MTEXT width/height/corner and clip-flip triangles, and dynamic
+block custom grips in `GRIPDYNCOLOR`; the hot grips of a running GRIP edit or Shift-clicked selection show hot in every
+viewport while hover stays per tile); while any other command runs the grips are gone from every viewport, as from the canvas. A drawing saved with
 tiles opens with them: the canvas takes the view of the current viewport (its centre and height, 12, 22 and 40, the height kept
 as AutoCAD keeps it, the width following the shape of the canvas), and the others are drawn with theirs; a drawing with one viewport
 still opens fitted to its extents. The other viewports are drawn again only when what they show changes (an edit, a selection,

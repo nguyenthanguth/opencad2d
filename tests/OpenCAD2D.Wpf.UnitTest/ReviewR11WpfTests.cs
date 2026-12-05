@@ -542,26 +542,36 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var model = new MainViewModel();
-                var windows = new Window[]
-                {
-                    new BlocksPaletteWindow(
-                        new BlocksPaletteViewModel(
-                            new CadInsertRequest(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf")),
-                            null
-                        )
-                    ),
-                    new AppLoadWindow(new AppLoadViewModel(model)),
-                    new GdtSymbolWindow('j'),
-                    new GdtMaterialWindow(CadMaterialCondition.Least),
-                };
+                var windows = new List<Window>();
 
-                foreach (Window window in windows)
+                try
                 {
-                    Assert.True(
-                        ButtonsOf(window).Count(b => b.IsCancel) == 1,
-                        window.GetType().Name + " has no one cancel button"
+                    windows.Add(
+                        new BlocksPaletteWindow(
+                            new BlocksPaletteViewModel(
+                                new CadInsertRequest(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf")),
+                                null
+                            )
+                        )
                     );
-                    window.Close();
+                    windows.Add(new AppLoadWindow(new AppLoadViewModel(model)));
+                    windows.Add(new GdtSymbolWindow('j'));
+                    windows.Add(new GdtMaterialWindow(CadMaterialCondition.Least));
+
+                    foreach (Window window in windows)
+                    {
+                        Assert.True(
+                            ButtonsOf(window).Count(b => b.IsCancel) == 1,
+                            window.GetType().Name + " has no one cancel button"
+                        );
+                    }
+                }
+                finally
+                {
+                    foreach (Window window in windows)
+                    {
+                        window.Close();
+                    }
                 }
             });
         }
@@ -575,9 +585,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                     new[] { CadDocument.From(new DxfDatabase("AC1027"), "notes.dxf") }
                 );
 
-                Button yes = ButtonsOf(question).Single(b => b.Name == "YesButton");
-                Assert.True(yes.IsDefault);
-                Assert.True(ButtonsOf(question).Single(b => b.Name == "ThirdButton").IsCancel);
+                try
+                {
+                    Button yes = ButtonsOf(question).Single(b => b.Name == "YesButton");
+                    Assert.True(yes.IsDefault);
+                    Assert.True(ButtonsOf(question).Single(b => b.Name == "ThirdButton").IsCancel);
+                }
+                finally
+                {
+                    question.Close();
+                }
             });
         }
 
@@ -632,12 +649,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var workspace = new CadWorkspace { DataContext = new MainViewModel() };
                 var window = new Window { Content = workspace };
 
-                workspace.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                workspace.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                try
+                {
+                    workspace.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    workspace.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
 
-                Assert.Equal(1, DeactivatedHandlersOf(window, workspace));
-                workspace.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
-                window.Close();
+                    Assert.Equal(1, DeactivatedHandlersOf(window, workspace));
+                    workspace.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -652,20 +675,33 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var first = new DrawingRecoveryViewModel(new BackupFileRow[0], _ => { });
                 var second = new DrawingRecoveryViewModel(new BackupFileRow[0], _ => { });
 
-                DrawingRecoveryWindow one = DrawingRecoveryWindow.Open(null, first, shown.Add);
-                DrawingRecoveryWindow two = DrawingRecoveryWindow.Open(null, second, shown.Add);
+                var opened = new List<Window>();
 
-                Assert.Same(one, two);
-                Assert.Single(shown);
-                Assert.Same(second, one.Model);
-                Assert.Same(second, one.DataContext);
-                one.Close();
+                try
+                {
+                    DrawingRecoveryWindow one = DrawingRecoveryWindow.Open(null, first, shown.Add);
+                    opened.Add(one);
+                    DrawingRecoveryWindow two = DrawingRecoveryWindow.Open(null, second, shown.Add);
 
-                // Closed, the next one is a new palette.
-                DrawingRecoveryWindow three = DrawingRecoveryWindow.Open(null, first, shown.Add);
-                Assert.NotSame(one, three);
-                Assert.Equal(2, shown.Count);
-                three.Close();
+                    Assert.Same(one, two);
+                    Assert.Single(shown);
+                    Assert.Same(second, one.Model);
+                    Assert.Same(second, one.DataContext);
+                    one.Close();
+
+                    // Closed, the next one is a new palette.
+                    DrawingRecoveryWindow three = DrawingRecoveryWindow.Open(null, first, shown.Add);
+                    opened.Add(three);
+                    Assert.NotSame(one, three);
+                    Assert.Equal(2, shown.Count);
+                }
+                finally
+                {
+                    foreach (Window window in opened)
+                    {
+                        window.Close();
+                    }
+                }
             });
         }
     }

@@ -302,17 +302,6 @@ namespace OpenCAD2D.Wpf
                 DashCap = PenLineCap.Flat,
             }
         );
-        private static readonly Brush DefaultGripBrush = Solid(0x3D9BFF);
-        private static readonly Brush HotGripBrush = Solid(0xF85149);
-
-        // A plain grip under the cursor, AutoCAD's GRIPHOVER (colour 11), and the dark contour a plain grip is edged in
-        // (GRIPCONTOUR, colour 251).
-        private static readonly Brush HoverGripBrush = Solid(0xFF7F7F);
-        internal static readonly Pen GripContour = Frozen(new Pen(Solid(0x5A5A5A), 1.0));
-
-        // A dynamic block's custom grips, in AutoCAD's dynamic grip colour (GRIPDYNCOLOR, CanvasOptions.CustomGripColor) and
-        // edged dark, as the design draws them.
-        private static readonly Pen CustomGripEdge = Frozen(new Pen(Solid(0x0B1220), 0.8));
         private static readonly Brush GripTipFill = Solid(0x262B33);
         private static readonly Pen GripTipEdge = Frozen(new Pen(Solid(0x3A414C), 1.0));
         private static readonly Brush GripTipInk = Solid(0xC9D1DB);
@@ -398,7 +387,7 @@ namespace OpenCAD2D.Wpf
         private Point? _mouse;
         private double _crosshairPercent;
         private int _gripRgb = 0x3D9BFF;
-        private Brush _gripBrush = DefaultGripBrush;
+        private Brush _gripBrush = GripShapes.DefaultBrush;
         private int _customGripRgb = -1;
         private Brush _customGripBrush;
         private CadSnapResult _snapped;
@@ -433,6 +422,9 @@ namespace OpenCAD2D.Wpf
         // The hot grips, each the handle of its object and its index there, the one a grip edit starts from first; a grip
         // Shift+clicked turns hot, and a grip edit runs while _gripEditing.
         private readonly List<KeyValuePair<string, int>> _hot = new List<KeyValuePair<string, int>>();
+
+        /// <summary>Gets the hot grips of the canvas, shared with the other tiles of model space.</summary>
+        internal IReadOnlyList<KeyValuePair<string, int>> HotGrips => _hot;
         private bool _gripEditing;
         private Point? _gripPress;
 
@@ -950,34 +942,11 @@ namespace OpenCAD2D.Wpf
         private Cursor IdleCursor => _crosshairPercent > 0.0 ? Cursors.None : Cursors.Cross;
 
         /// <summary>The brush of the grips, in the colour of <see cref="CanvasOptions.GripColor"/>.</summary>
-        private Brush GripBrush
-        {
-            get
-            {
-                if (_gripRgb != Options.GripColor)
-                {
-                    _gripRgb = Options.GripColor;
-                    _gripBrush = _gripRgb == 0x3D9BFF ? DefaultGripBrush : Solid(_gripRgb);
-                }
-
-                return _gripBrush;
-            }
-        }
+        private Brush GripBrush => GripShapes.BrushOf(Options.GripColor, ref _gripRgb, ref _gripBrush);
 
         /// <summary>The brush of a dynamic block's custom grips, in the colour of <see cref="CanvasOptions.CustomGripColor"/>.</summary>
-        private Brush CustomGripBrush
-        {
-            get
-            {
-                if (_customGripRgb != Options.CustomGripColor)
-                {
-                    _customGripRgb = Options.CustomGripColor;
-                    _customGripBrush = Solid(_customGripRgb);
-                }
-
-                return _customGripBrush;
-            }
-        }
+        private Brush CustomGripBrush =>
+            GripShapes.BrushOf(Options.CustomGripColor, ref _customGripRgb, ref _customGripBrush);
 
         /// <summary>
         /// Gets the spacing the grid is drawn at: the spacing asked, times 5, 10, 50, 100 and on, the first whose lines lie at
@@ -1675,9 +1644,16 @@ namespace OpenCAD2D.Wpf
                 ClearPreview();
             }
 
+            bool clearedHot = !_gripEditing && _hot.Count > 0;
+
             if (!_gripEditing)
             {
                 _hot.Clear();
+            }
+
+            if (clearedHot)
+            {
+                HighlightChanged?.Invoke(this, EventArgs.Empty);
             }
 
             if (any)
@@ -2049,6 +2025,7 @@ namespace OpenCAD2D.Wpf
                         }
 
                         _swallowUp = true;
+                        HighlightChanged?.Invoke(this, EventArgs.Empty);
                     }
                     else
                     {
@@ -6817,59 +6794,27 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        private static StreamGeometry Polygon(Point[] points)
-        {
-            var geometry = new StreamGeometry();
-
-            using (StreamGeometryContext context = geometry.Open())
-            {
-                context.BeginFigure(points[0], true, true);
-                context.PolyLineTo(points.Skip(1).ToList(), true, false);
-            }
-
-            geometry.Freeze();
-            return geometry;
-        }
-
         private void DrawGrips(DrawingContext dc, CadView view, double scale)
         {
+            IReadOnlyList<KeyValuePair<string, int>> sessionHot = Session?.HotGrips;
+
             for (int i = 0; i < _grips.Count; i++)
             {
-                Point at = ToScreen(view, _grips[i].Grip.Point, scale);
-                bool clicked = _hot.Contains(new KeyValuePair<string, int>(_grips[i].Handle, _grips[i].Grip.Index));
-                bool hot = i == _hotGrip || clicked;
-
-                // Under the cursor a grip is AutoCAD's pink, clicked the hot red, whatever its shape.
-                if (_grips[i].Grip.Custom != null)
-                {
-                    DrawCustomGrip(
-                        dc,
-                        view,
-                        scale,
-                        _grips[i].Grip,
-                        at,
-                        clicked ? HotGripBrush
-                            : i == _hotGrip ? HoverGripBrush
-                            : CustomGripBrush
-                    );
-                    continue;
-                }
-
-                Brush fill =
-                    clicked ? HotGripBrush
-                    : i == _hotGrip ? HoverGripBrush
-                    : GripBrush;
-
-                if (
-                    DrawTableGrip(dc, view, scale, _grips[i].Grip, at, fill)
-                    || DrawMTextGrip(dc, view, scale, _grips[i].Grip, at, fill)
-                )
-                {
-                    continue;
-                }
-
-                // A plain grip: the grip colour edged dark; under the cursor or clicked, its colour and no edge.
-                DrawPlainGrip(dc, view, scale, _grips[i].Grip, at, fill, !hot);
+                bool clicked =
+                    GripShapes.Contains(_hot, _grips[i].Handle, _grips[i].Grip.Index)
+                    || GripShapes.Contains(sessionHot, _grips[i].Handle, _grips[i].Grip.Index);
+                GripShapes.DrawGrip(
+                    dc,
+                    view,
+                    scale,
+                    default,
+                    _gripSize,
+                    _grips[i].Grip,
+                    GripBrush,
+                    CustomGripBrush,
+                    clicked,
+                    i == _hotGrip
+                );
             }
 
             DrawGripMenu(dc);
@@ -7009,112 +6954,6 @@ namespace OpenCAD2D.Wpf
                 default:
                     return Convert.ToString(value, CultureInfo.InvariantCulture);
             }
-        }
-
-        /// <summary>
-        /// A custom grip of a dynamic block, of AutoCAD's shapes: a square for a point, a polar or an XY parameter, an arrow
-        /// along a linear parameter, a circle for a rotation, a bent arrow across a flip's line, a triangle pointing down for a
-        /// visibility or a lookup parameter; each a little larger than a plain grip, as the design draws them on a grid of 12.
-        /// </summary>
-        private void DrawCustomGrip(DrawingContext dc, CadView view, double scale, CadGrip grip, Point at, Brush fill)
-        {
-            double k = GripSquare / 12.0 * 1.25;
-
-            // The way the arrow points on the screen: the grip's direction carried by the view, the screen's y down.
-            Point ahead = ToScreen(
-                view,
-                new GeoPoint2(grip.Point.X + grip.Direction.X, grip.Point.Y + grip.Direction.Y),
-                scale
-            );
-            double angle = Math.Atan2(ahead.Y - at.Y, ahead.X - at.X);
-
-            switch (grip.Kind)
-            {
-                case CadGripKind.CustomLinear:
-                    dc.DrawGeometry(fill, CustomGripEdge, Polygon(Shape(at, angle, k, -6, -7, 8, 0, -6, 7)));
-                    break;
-                case CadGripKind.CustomFlip:
-                    dc.DrawGeometry(
-                        fill,
-                        CustomGripEdge,
-                        Polygon(Shape(at, angle, k, -9, -3, 0, -3, 0, -8, 9, 0, 0, 8, 0, 3, -9, 3))
-                    );
-                    break;
-                case CadGripKind.CustomList:
-                    dc.DrawGeometry(fill, CustomGripEdge, Polygon(Shape(at, 0.0, k, -8, -5, 8, -5, 0, 6)));
-                    break;
-                case CadGripKind.CustomRotation:
-                    dc.DrawEllipse(fill, CustomGripEdge, at, 6.0 * k, 6.0 * k);
-                    break;
-                default:
-                    dc.DrawRectangle(
-                        fill,
-                        CustomGripEdge,
-                        new Rect(at.X - 6.0 * k, at.Y - 6.0 * k, 12.0 * k, 12.0 * k)
-                    );
-                    break;
-            }
-        }
-
-        /// <summary>
-        /// A triangle grip of an MTEXT, as the design MTextGrips draws it: a width, a gutter or a height a triangle pointing the
-        /// way the grip does, from 4 tenths of its size behind its point to 6 tenths ahead; a size, or a corner of the box
-        /// pointing both ways, a right triangle pointing into the corner; each as large as a plain grip's square (15 across at
-        /// the default grip size of 5, 25 at 10), filled as the squares are with a dark edge, as the table's stretch grips.
-        /// True where the grip is one of these; the location and a corner of no way are squares.
-        /// </summary>
-        private bool DrawMTextGrip(DrawingContext dc, CadView view, double scale, CadGrip grip, Point at, Brush fill)
-        {
-            bool triangle =
-                grip.Kind == CadGripKind.MTextColumnWidth
-                || grip.Kind == CadGripKind.MTextGutter
-                || grip.Kind == CadGripKind.MTextHeight
-                || grip.Kind == CadGripKind.MTextColumnHeight
-                || grip.Kind == CadGripKind.ClipFlip;
-            bool corner = grip.Kind == CadGripKind.MTextSize;
-
-            // A corner of an MTEXT's box of no columns: its way along, down or both, the two at once as long as a diagonal.
-            if (grip.Kind == CadGripKind.Corner && grip.Direction.Length > 0.0)
-            {
-                corner = grip.Direction.Length > 1.2;
-                triangle = !corner;
-            }
-
-            if (!triangle && !corner)
-            {
-                return false;
-            }
-
-            Point ahead = ToScreen(
-                view,
-                new GeoPoint2(grip.Point.X + grip.Direction.X, grip.Point.Y + grip.Direction.Y),
-                scale
-            );
-            double angle = Math.Atan2(ahead.Y - at.Y, ahead.X - at.X);
-            // The triangle is 10 across on its grid and the corner's legs 12, so each one's scale makes its box the square's side.
-            double d = 6.0 * Math.Sqrt(2.0);
-            Point[] shape = triangle
-                ? Shape(at, angle, GripSquare / 10.0, -4, -5, 6, 0, -4, 5)
-                : Shape(at, angle, GripSquare / 12.0, d, 0, 0, d, 0, -d);
-            dc.DrawGeometry(fill, CustomGripEdge, Polygon(shape));
-            return true;
-        }
-
-        /// <summary>The corners of a shape given as x, y pairs on the design's grid, scaled, turned by an angle on the screen and put at a point.</summary>
-        private static Point[] Shape(Point at, double angle, double k, params double[] xy)
-        {
-            double cos = Math.Cos(angle),
-                sin = Math.Sin(angle);
-            var points = new Point[xy.Length / 2];
-
-            for (int i = 0; i < points.Length; i++)
-            {
-                double x = xy[2 * i] * k,
-                    y = xy[2 * i + 1] * k;
-                points[i] = new Point(at.X + x * cos - y * sin, at.Y + x * sin + y * cos);
-            }
-
-            return points;
         }
 
         private void DrawTags(DrawingContext dc, CadView view, double scale)
