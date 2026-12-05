@@ -177,6 +177,44 @@
                     </TextBlock>
                 </Button>
             </DataTemplate>
+            <!-- Icon toggle button of the status bar (20 x 18, 16 px path, lit #1F4E79; U7 M4, D-D10). -->
+            <Style x:Key="GhStatusIconToggle" TargetType="ToggleButton" BasedOn="{StaticResource GhFlatButton}">
+                <Setter Property="Width" Value="20" />
+                <Setter Property="Height" Value="18" />
+                <Setter Property="Margin" Value="1,0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                            <Border
+                                x:Name="Chrome"
+                                Background="Transparent"
+                                CornerRadius="2"
+                                Padding="{TemplateBinding Padding}"
+                            >
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter
+                                        TargetName="Chrome"
+                                        Property="Background"
+                                        Value="{StaticResource GhHover}"
+                                    />
+                                    <Setter Property="Foreground" Value="{StaticResource GhText}" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Chrome" Property="Background" Value="#1F4E79" />
+                                    <Setter Property="Foreground" Value="{StaticResource GhText}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <local:FontLocalNamesConverter x:Key="FontLocalNames" />
 
             <!--
@@ -10724,7 +10762,7 @@ widths are those of the content: no panel has a floor of its own.
             TextElement.FontWeight="Medium"
             TextElement.Foreground="{StaticResource GhTextMuted}"
         >
-            <Grid x:Name="StatusBarGrid">
+            <Grid x:Name="StatusBarGrid" SizeChanged="OnStatusBarSizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" MinWidth="0" />
                     <ColumnDefinition Width="Auto" />
@@ -11077,15 +11115,16 @@ widths are those of the content: no panel has a floor of its own.
                 </StackPanel>
                 <StackPanel x:Name="StatusControls" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock
+                        x:Name="CoordinatesText"
                         Text="{Binding CursorText}"
                         Width="170"
                         TextAlignment="Right"
                         FontFamily="{StaticResource GhMonoFont}"
                         FontSize="12"
                         FontWeight="Normal"
-                        Margin="0,0,12,0"
+                        Margin="0,0,8,0"
                         VerticalAlignment="Center"
-                        Visibility="{Binding HasDocument, Converter={StaticResource Shown}}"
+                        Visibility="{Binding IsCoordinatesStatusShown, Converter={StaticResource Shown}}"
                     />
                     <!-- MODEL/PAPER: on the Model tab a label; in a layout a button, as AutoCAD's, raised on the paper (a click runs
                          MSPACE) and pressed through a viewport (a click runs PSPACE). -->
@@ -11093,9 +11132,9 @@ widths are those of the content: no panel has a floor of its own.
                         x:Name="SpaceButton"
                         Content="{Binding SpaceLabel}"
                         Command="{Binding ToggleSpaceCommand}"
-                        Margin="0,0,12,0"
+                        Margin="0,0,8,0"
                         VerticalAlignment="Center"
-                        Visibility="{Binding HasDocument, Converter={StaticResource Shown}}"
+                        Visibility="{Binding IsSpaceButtonStatusShown, Converter={StaticResource Shown}}"
                         Focusable="False"
                     >
                         <Button.Template>
@@ -11170,11 +11209,16 @@ widths are those of the content: no panel has a floor of its own.
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <!-- SNAP, POLAR, ISODRAFT and OSNAP carry a 12-wide split ▾ menu button; right-click opens each toggle's menu (U7 M3, D-D7). -->
+                            <!-- SNAP, POLAR, ISODRAFT and OSNAP carry a 12-wide split ▾ menu button; right-click opens each toggle's menu (U7 M3/M4, D-D7/D-D10). -->
                             <DataTemplate DataType="{x:Type local:StatusToggleViewModel}">
-                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                                <StackPanel
+                                    Orientation="Horizontal"
+                                    Margin="0,0,4,0"
+                                    Visibility="{Binding IsShown, Converter={StaticResource Shown}}"
+                                >
                                     <ToggleButton
                                         Style="{StaticResource GhStatusToggle}"
+                                        Padding="4,2"
                                         Content="{Binding Name}"
                                         IsChecked="{Binding IsOn, Mode=TwoWay}"
                                         FontSize="11"
@@ -11205,16 +11249,55 @@ widths are those of the content: no panel has a floor of its own.
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <ToggleButton
-                        Style="{StaticResource GhStatusToggle}"
-                        Content="{Binding DynamicInput.Name}"
-                        IsChecked="{Binding DynamicInput.IsOn, Mode=TwoWay}"
-                        Margin="0,0,12,0"
-                        FontSize="11"
-                        Visibility="{Binding HasDocument, Converter={StaticResource Shown}}"
-                        ToolTip="{Binding DynamicInput.ToolTip}"
-                        MouseRightButtonUp="OnDynamicInputRightUp"
+                    <Border
+                        x:Name="AnnotationDivider"
+                        Width="1"
+                        Height="14"
+                        Margin="4,0"
+                        Background="{StaticResource GhBorder}"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding IsAnnotationDividerShown, Converter={StaticResource Shown}}"
                     />
+                    <ToggleButton
+                        x:Name="AnnotationVisibilityButton"
+                        Style="{StaticResource GhStatusIconToggle}"
+                        IsChecked="{Binding IsAnnotationVisibilityOn, Mode=TwoWay}"
+                        Visibility="{Binding IsAnnotationVisibilityStatusShown, Converter={StaticResource Shown}}"
+                        ToolTip="Show annotation objects (ANNOALLVISIBLE)"
+                        AutomationProperties.Name="Annotation Visibility"
+                    >
+                        <Path
+                            Width="16"
+                            Height="16"
+                            Data="M2 13 L7.5 3 L10.5 13 Z M12 4.5 A1.8 1.8 0 1 1 11.99 4.5 Z"
+                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                            StrokeThickness="1.3"
+                            StrokeLineJoin="Round"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                        />
+                    </ToggleButton>
+                    <ToggleButton
+                        x:Name="AutoScaleButton"
+                        Style="{StaticResource GhStatusIconToggle}"
+                        IsChecked="{Binding IsAutoScaleOn, Mode=TwoWay}"
+                        Visibility="{Binding IsAutoScaleStatusShown, Converter={StaticResource Shown}}"
+                        ToolTip="Automatically add scales to annotative objects (ANNOAUTOSCALE)"
+                        AutomationProperties.Name="AutoScale"
+                    >
+                        <Path
+                            Width="16"
+                            Height="16"
+                            Data="M2 13 L7 3.5 L9.5 13 Z M12.5 2 L10 7.5 L12.5 7.5 L10.5 13.5"
+                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                            StrokeThickness="1.3"
+                            StrokeStartLineCap="Round"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                        />
+                    </ToggleButton>
                     <!-- The scale: on the Model tab the annotation scale (CANNOSCALE), in a layout that of the viewport worked through
                          or selected, grey while its display is locked; a click opens the scale list. -->
                     <Button
@@ -11223,7 +11306,7 @@ widths are those of the content: no panel has a floor of its own.
                         Padding="6,2"
                         VerticalAlignment="Center"
                         Focusable="False"
-                        Visibility="{Binding HasStatusScale, Converter={StaticResource Shown}}"
+                        Visibility="{Binding IsScaleStatusShown, Converter={StaticResource Shown}}"
                     >
                         <StackPanel Orientation="Horizontal">
                             <TextBlock
@@ -11277,18 +11360,75 @@ widths are those of the content: no panel has a floor of its own.
                             </Style>
                         </Button.Style>
                     </Button>
+                    <Border
+                        x:Name="RightStatusDivider"
+                        Width="1"
+                        Height="14"
+                        Margin="4,0"
+                        Background="{StaticResource GhBorder}"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding IsRightDividerShown, Converter={StaticResource Shown}}"
+                    />
+                    <Button
+                        x:Name="IsolateButton"
+                        Width="20"
+                        Height="18"
+                        Margin="1,0"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Focusable="False"
+                        Click="OnIsolateClick"
+                        MouseRightButtonUp="OnIsolateRightUp"
+                        Visibility="{Binding IsIsolateStatusShown, Converter={StaticResource Shown}}"
+                        ToolTip="Isolate objects (ISOLATEOBJECTS, HIDEOBJECTS, UNISOLATEOBJECTS)"
+                        AutomationProperties.Name="Isolate Objects"
+                    >
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Chrome" Background="Transparent" CornerRadius="2">
+                                    <Path
+                                        x:Name="Bulb"
+                                        Width="16"
+                                        Height="16"
+                                        Data="M5.5 9.5 C4.2 8.5 4 6.8 4.8 5.2 C5.6 3.7 7.1 3 8 3 C8.9 3 10.4 3.7 11.2 5.2 C12 6.8 11.8 8.5 10.5 9.5 L10 11.5 L6 11.5 Z M6.5 13.5 H9.5"
+                                        Stroke="{StaticResource GhTextMuted}"
+                                        StrokeThickness="1.3"
+                                        StrokeStartLineCap="Round"
+                                        StrokeEndLineCap="Round"
+                                        StrokeLineJoin="Round"
+                                        VerticalAlignment="Center"
+                                        HorizontalAlignment="Center"
+                                    />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter
+                                            TargetName="Chrome"
+                                            Property="Background"
+                                            Value="{StaticResource GhHover}"
+                                        />
+                                        <Setter TargetName="Bulb" Property="Stroke" Value="{StaticResource GhText}" />
+                                    </Trigger>
+                                    <DataTrigger Binding="{Binding IsObjectsIsolated}" Value="True">
+                                        <Setter TargetName="Chrome" Property="Background" Value="#3A1E1C" />
+                                        <Setter TargetName="Bulb" Property="Stroke" Value="#F2584B" />
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
                     <!-- The padlock: the Display locked of the viewport worked through or selected, as AutoCAD's. -->
                     <Button
                         x:Name="LockButton"
                         Style="{StaticResource GhFlatButton}"
                         Command="{Binding ToggleViewportLockCommand}"
-                        Width="22"
-                        Height="20"
+                        Width="20"
+                        Height="18"
                         Padding="0"
-                        Margin="2,0,0,0"
+                        Margin="1,0"
                         VerticalAlignment="Center"
                         Focusable="False"
-                        Visibility="{Binding HasViewportScale, Converter={StaticResource Shown}}"
+                        Visibility="{Binding IsLockStatusShown, Converter={StaticResource Shown}}"
                     >
                         <Viewbox Width="13" Height="13">
                             <Path
@@ -11334,6 +11474,54 @@ widths are those of the content: no panel has a floor of its own.
                                 </TextBlock.Style>
                             </TextBlock>
                         </Button.ToolTip>
+                    </Button>
+                    <ToggleButton
+                        x:Name="CleanScreenButton"
+                        Style="{StaticResource GhStatusIconToggle}"
+                        Command="{Binding ToggleCleanScreenCommand}"
+                        IsChecked="{Binding IsCleanScreen, Mode=OneWay}"
+                        Visibility="{Binding IsCleanScreenStatusShown, Converter={StaticResource Shown}}"
+                        ToolTip="Clean screen (CLEANSCREENON, CLEANSCREENOFF · Ctrl+0)"
+                        AutomationProperties.Name="Clean Screen"
+                    >
+                        <Path
+                            Width="16"
+                            Height="16"
+                            Data="M2.5 6 V3 H5.5 M10.5 3 H13.5 V6 M13.5 10 V13 H10.5 M5.5 13 H2.5 V10 M5 5 H11 V11 H5 Z"
+                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                            StrokeThickness="1.3"
+                            StrokeStartLineCap="Round"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                        />
+                    </ToggleButton>
+                    <Button
+                        x:Name="CustomizationButton"
+                        Style="{StaticResource GhFlatButton}"
+                        Width="20"
+                        Height="18"
+                        Margin="4,0,0,0"
+                        Padding="0"
+                        VerticalAlignment="Center"
+                        Focusable="False"
+                        Click="OnCustomizationClick"
+                        Visibility="{Binding HasDocument, Converter={StaticResource Shown}}"
+                        ToolTip="Customization: choose status bar controls"
+                        AutomationProperties.Name="Customization"
+                    >
+                        <Path
+                            Width="16"
+                            Height="16"
+                            Data="M3 4.5 H13 M3 8 H13 M3 11.5 H13"
+                            Stroke="{StaticResource GhTextMuted}"
+                            StrokeThickness="1.4"
+                            StrokeStartLineCap="Round"
+                            StrokeEndLineCap="Round"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Center"
+                        />
                     </Button>
                 </StackPanel>
             </Grid>

@@ -1256,21 +1256,223 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void OnDynamicInputRightUp(object sender, MouseButtonEventArgs e)
-        {
-            if (_model != null)
-            {
-                ShowMenu(_model.DynMenu(), (UIElement)sender);
-                e.Handled = true;
-            }
-        }
-
         private void OnStatusToggleArrow(object sender, RoutedEventArgs e)
         {
             if (_model != null && ((FrameworkElement)sender).DataContext is StatusToggleViewModel toggle)
             {
                 ShowMenu(_model.StatusToggleMenu(toggle.Name), (UIElement)sender);
             }
+        }
+
+        /// <summary>Builds the Isolate Objects menu opened upwards from the status bar's lightbulb button.</summary>
+        internal ContextMenu BuildIsolateMenu()
+        {
+            if (_model == null)
+            {
+                return null;
+            }
+
+            ContextMenu menu = CadMenus.Make(_model.IsolateObjectsMenu());
+            menu.PlacementTarget = IsolateButton;
+            menu.Placement = PlacementMode.Top;
+            return menu;
+        }
+
+        private void OnIsolateClick(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = BuildIsolateMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
+            }
+        }
+
+        private void OnIsolateRightUp(object sender, MouseButtonEventArgs e)
+        {
+            ContextMenu menu = BuildIsolateMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
+                e.Handled = true;
+            }
+        }
+
+        /// <summary>Builds the Customization (≡) menu opened upwards from the status bar, keeping it open across clicks (D-D11).</summary>
+        internal ContextMenu BuildStatusCustomizationMenu()
+        {
+            if (_model == null)
+            {
+                return null;
+            }
+
+            ContextMenu menu = CadMenus.Make(_model.StatusBarCustomizationMenu());
+            menu.PlacementTarget = CustomizationButton;
+            menu.Placement = PlacementMode.Top;
+            return menu;
+        }
+
+        private void OnCustomizationClick(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = BuildStatusCustomizationMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
+            }
+        }
+
+        private readonly System.Collections.Generic.Dictionary<string, double> _statusHideWidths =
+            new System.Collections.Generic.Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Re-evaluates D-D13 narrow-bar hiding when the status bar changes width.</summary>
+        private void OnStatusBarSizeChanged(object sender, SizeChangedEventArgs e) => UpdateStatusBarOverflowFit();
+
+        /// <summary>
+        /// When the status bar is too narrow for UI-04's least tab set plus status controls, hides Clean Screen, AutoScale,
+        /// Annotation Visibility, Isolate Objects and LineWeight in that order (D-D13), marking them "no room" in Customization.
+        /// Never hides drafting toggles.
+        /// </summary>
+        internal void UpdateStatusBarOverflowFit()
+        {
+            if (_model == null || !_model.HasDocument || StatusBarGrid == null || StatusBarGrid.ActualWidth <= 0.0)
+            {
+                return;
+            }
+
+            CaptureStatusHideWidths();
+
+            double barWidth = StatusBarGrid.ActualWidth;
+            double leastTabs = LeastStatusTabsWidth();
+            double col1Width = _model.IsProgressShown
+                ? ProgressMeter.DesiredSize.Width
+                : StatusMessages.DesiredSize.Width;
+            double available = barWidth - leastTabs - col1Width;
+
+            // Compute width needed if none of the D-D13 items were auto-hidden.
+            double needed = StatusControls.DesiredSize.Width;
+
+            foreach (string name in MainViewModel.StatusBarAutoHideOrder)
+            {
+                if (IsHideableStatusItemApplicable(name) && _model.IsStatusBarItemAutoHidden(name))
+                {
+                    needed += HideableStatusItemWidth(name);
+                }
+            }
+
+            var nextHidden = new System.Collections.Generic.List<string>();
+
+            foreach (string name in MainViewModel.StatusBarAutoHideOrder)
+            {
+                if (needed <= available + 0.5)
+                {
+                    break;
+                }
+
+                if (!IsHideableStatusItemApplicable(name))
+                {
+                    continue;
+                }
+
+                nextHidden.Add(name);
+                needed -= HideableStatusItemWidth(name);
+            }
+
+            if (_model.SetAutoHiddenStatusItems(nextHidden))
+            {
+                StatusBarGrid.InvalidateMeasure();
+            }
+        }
+
+        private void CaptureStatusHideWidths()
+        {
+            CaptureWidth("Clean Screen", CleanScreenButton);
+            CaptureWidth("AutoScale", AutoScaleButton);
+            CaptureWidth("Annotation Visibility", AnnotationVisibilityButton);
+            CaptureWidth("Isolate Objects", IsolateButton);
+        }
+
+        private void CaptureWidth(string name, FrameworkElement element)
+        {
+            if (element != null && element.Visibility == Visibility.Visible && element.DesiredSize.Width > 0.0)
+            {
+                _statusHideWidths[name] = element.DesiredSize.Width;
+            }
+        }
+
+        private double HideableStatusItemWidth(string name)
+        {
+            if (_statusHideWidths.TryGetValue(name, out double w) && w > 0.0)
+            {
+                return w;
+            }
+
+            return string.Equals(name, "LineWeight", StringComparison.OrdinalIgnoreCase) ? 38.0 : 22.0;
+        }
+
+        private bool IsHideableStatusItemApplicable(string name)
+        {
+            if (!_model.IsStatusBarItemUserShown(name))
+            {
+                return false;
+            }
+
+            if (
+                string.Equals(name, "AutoScale", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "Annotation Visibility", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return _model.HasStatusScale;
+            }
+
+            return _model.HasDocument;
+        }
+
+        private double LeastStatusTabsWidth()
+        {
+            if (!_model.AreSpaceTabsShown || _model.SpaceTabs.Count == 0)
+            {
+                return _model.CanAddLayout ? 32.0 : 0.0;
+            }
+
+            double width = 8.0; // SpaceTabsHost right margin.
+
+            if (_spaceTabsPanel != null && _spaceTabsPanel.Children.Count > 0)
+            {
+                width += _spaceTabsPanel.Children[0].DesiredSize.Width;
+                int active = -1;
+
+                for (int i = 1; i < _spaceTabsPanel.Children.Count; i++)
+                {
+                    if (SpaceTabsPanel.GetIsActiveTab(_spaceTabsPanel.Children[i]))
+                    {
+                        active = i;
+                        break;
+                    }
+                }
+
+                if (active > 0)
+                {
+                    width += _spaceTabsPanel.Children[active].DesiredSize.Width;
+                }
+
+                if (_spaceTabsPanel.Children.Count > 2)
+                {
+                    width += 26.0; // SpaceOverflowButton (24 + 2 margin).
+                }
+            }
+            else
+            {
+                width += 60.0;
+            }
+
+            if (_model.CanAddLayout)
+            {
+                width += 24.0;
+            }
+
+            return width;
         }
 
         /// <summary>The scale of the status bar clicked: the scale list opened over it, as AutoCAD's.</summary>
@@ -1857,6 +2059,12 @@ namespace OpenCAD2D.Wpf
                     return;
                 case nameof(MainViewModel.PromptRuns):
                     UpdatePromptExtraLines();
+                    return;
+                case nameof(MainViewModel.HasDocument):
+                case nameof(MainViewModel.HasStatusScale):
+                case nameof(MainViewModel.IsProgressShown):
+                case nameof(MainViewModel.Settings):
+                    UpdateStatusBarOverflowFit();
                     return;
                 case nameof(MainViewModel.ShowLineWeights):
                     // The drawing shown draws its own LWDISPLAY.

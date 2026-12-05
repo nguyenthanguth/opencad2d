@@ -126,6 +126,7 @@ namespace OpenCAD2D.Wpf
     public sealed class StatusToggleViewModel : ObservableObject
     {
         private bool _isOn;
+        private bool _isShown = true;
 
         /// <summary>Makes a toggle.</summary>
         /// <param name="name">The name shown, as GRID.</param>
@@ -145,6 +146,13 @@ namespace OpenCAD2D.Wpf
         {
             get => _isOn;
             set => Set(ref _isOn, value);
+        }
+
+        /// <summary>Gets or sets whether the toggle is currently shown on the status bar (Customization and narrow-bar hiding).</summary>
+        public bool IsShown
+        {
+            get => _isShown;
+            set => Set(ref _isShown, value);
         }
 
         /// <summary>Gets whether the toggle has a split ▾ menu arrow on the status bar (SNAP, POLAR, ISODRAFT, OSNAP).</summary>

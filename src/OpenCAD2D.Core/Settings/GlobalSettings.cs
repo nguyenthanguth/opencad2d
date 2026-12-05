@@ -157,6 +157,7 @@ namespace OpenCAD2D
         private int _secureLoad = 1;
         private string _trustedPaths = string.Empty;
         private List<string> _alwaysLoaded = new List<string>();
+        private List<string> _statusBarItems = new List<string> { "Quick Properties", "Selection Cycling" };
         private SortedDictionary<string, string> _fontSubstitutions = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -1278,6 +1279,45 @@ namespace OpenCAD2D
                 .ToList();
         }
 
+        /// <summary>
+        /// Gets or sets the names of status bar items hidden via the Customization menu (sorted): Quick Properties and Selection
+        /// Cycling start hidden by default, while LineWeight and the rest start shown.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">Thrown when the value is null.</exception>
+        public IReadOnlyList<string> StatusBarItems
+        {
+            get => _statusBarItems;
+            set
+            {
+                if (value == null)
+                {
+                    throw new ArgumentNullException(nameof(value));
+                }
+
+                var unique = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (string name in value)
+                {
+                    string trimmed = (name ?? string.Empty).Trim();
+
+                    if (trimmed.Length > 0 && !unique.ContainsKey(trimmed))
+                    {
+                        unique[trimmed] = trimmed;
+                    }
+                }
+
+                List<string> sorted = unique.Values.ToList();
+                sorted.Sort(
+                    (a, b) =>
+                    {
+                        int c = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                        return c != 0 ? c : StringComparer.Ordinal.Compare(a, b);
+                    }
+                );
+                _statusBarItems = sorted;
+            }
+        }
+
         /// <summary>Makes a copy that shares nothing with these settings.</summary>
         /// <returns>The copy.</returns>
         public GlobalSettings Clone()
@@ -1291,6 +1331,7 @@ namespace OpenCAD2D
             copy._pythonStartupSuite = new List<string>(_pythonStartupSuite);
             copy._knownApplications = Copy(_knownApplications);
             copy._alwaysLoaded = new List<string>(_alwaysLoaded);
+            copy._statusBarItems = new List<string>(_statusBarItems);
             copy._pluginSnaps = new List<string>(_pluginSnaps);
             copy._pluginSettings = new List<string>(_pluginSettings);
             copy._fontSubstitutions = Copy(_fontSubstitutions);
@@ -1654,6 +1695,14 @@ namespace OpenCAD2D
             w.Value("fileListOnRight", FileListOnRight);
             w.Value("propertiesOnLeft", PropertiesOnLeft);
             w.Value("drawingsShowOpenOnly", DrawingsShowOpenOnly);
+            w.OpenList("statusBarItems");
+
+            foreach (string item in _statusBarItems)
+            {
+                w.Value(null, item);
+            }
+
+            w.CloseList();
             w.Close();
             WriteMainWindow(w);
             WriteInputAndRecords(w);
@@ -1864,6 +1913,7 @@ namespace OpenCAD2D
                 Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
+                Take("panels", "statusBarItems", e => _s.StatusBarItems = e.Elements().Select(f => f.Value).ToList());
                 ReadMainWindow();
                 ReadSystemVariablesWindow();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
