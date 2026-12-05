@@ -141,12 +141,14 @@ namespace OpenCAD2D
                 "What the snaps show, as a sum of bits: 1 the marker, 2 the tooltip, 4 the magnet, 8 polar, 16 object tracking, 32 the tracking tooltips.",
             ["DYNMODE"] =
                 "Dynamic input: 1 at the pointer, 2 dimensions, 3 both, 0 off. A negative value is off, and F12 brings it back.",
+            ["DYNPROMPT"] =
+                "1 shows command prompting and command input near the crosshairs while dynamic input is on, 0 hides them.",
             ["OSMODE"] =
                 "The running object snaps, as a sum of bits: 1 end, 2 mid, 4 centre, 8 node, 16 quadrant, 32 intersection, 64 insertion, 128 perpendicular, 256 tangent, 512 nearest. 16384 keeps them ticked but off.",
             ["OSNAPZ"] =
                 "Whether object snaps work at the elevation of the drawing (1) or at the height of the object (0). OpenCAD2D keeps the value but does not act on it.",
             ["QPMODE"] =
-                "Quick Properties: above 0 shows the panel for the objects you pick with no command running; 0 and below do not.",
+                "Quick Properties: 1 shows the panel for any objects selected, 2 only for kinds with their own quick-property list; 0 and below keep it off.",
             ["QPLOCATION"] = "Where the Quick Properties panel goes: 0 by the cursor, 1 where it was left.",
             ["ZOOMFACTOR"] =
                 "How far one step of the mouse wheel zooms, 3 to 100. 60 is a step of one and a half times.",
@@ -168,7 +170,7 @@ namespace OpenCAD2D
                 "How a multi-functional grip shows its options, as a sum: 2 a menu when the cursor rests on it, 1 Ctrl to cycle. 3 is both.",
             ["GRIPDYNCOLOR"] = "The colour index of a dynamic block's custom grips, 1 to 255.",
             ["SELECTIONCYCLING"] =
-                "0 off, 1 cycles through the objects under the cursor with a repeated pick, 2 also lists them.",
+                "0 and negative off (negative keeps the list-box choice), 1 cycles through overlapping objects with Shift+Space, 2 also shows the selection list box.",
             ["SELECTSIMILARMODE"] =
                 "The properties an object must share to be selected by SELECTSIMILAR, as a sum of bits.",
             ["SETBYLAYERMODE"] =

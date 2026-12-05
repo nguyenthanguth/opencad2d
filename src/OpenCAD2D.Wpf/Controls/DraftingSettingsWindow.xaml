@@ -4,8 +4,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     Title="Drafting Settings"
-    Width="560"
-    Height="540"
+    Width="680"
+    Height="600"
     WindowStyle="None"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -17,6 +17,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Dark.xaml" />
                 <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Icons.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <local:BoolToVisibilityConverter x:Key="Shown" />
             <local:SnapMarkerConverter x:Key="Marker" />
@@ -28,10 +29,34 @@
                 <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
             </Style>
 
+            <!-- Words beside a box or a check box, muted while greyed. -->
+            <Style x:Key="Words" TargetType="TextBlock">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Style.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <Style x:Key="Row" TargetType="StackPanel">
+                <Setter Property="Orientation" Value="Horizontal" />
+                <Setter Property="Margin" Value="0,0,0,8" />
+            </Style>
+
             <Style x:Key="Label" TargetType="TextBlock">
                 <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="Margin" Value="0,0,8,0" />
+            </Style>
+
+            <!-- The edge of a box: none, red while the box is the one refused. -->
+            <Style x:Key="Edge" TargetType="Border">
+                <Setter Property="Width" Value="100" />
+                <Setter Property="Height" Value="24" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="2" />
+                <Setter Property="BorderBrush" Value="Transparent" />
             </Style>
 
             <Style x:Key="NumberBox" TargetType="TextBox" BasedOn="{StaticResource GhTextBox}">
@@ -40,6 +65,17 @@
                 <Setter Property="Background" Value="{StaticResource GhInput}" />
                 <Setter Property="FontFamily" Value="{StaticResource GhMonoFont}" />
                 <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <Style x:Key="SnapNumber" TargetType="TextBox" BasedOn="{StaticResource NumberBox}">
+                <Setter Property="Width" Value="NaN" />
+                <Setter Property="Padding" Value="7,3" />
+                <Style.Triggers>
+                    <Trigger Property="IsEnabled" Value="False">
+                        <Setter Property="Background" Value="#22262D" />
+                        <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+                    </Trigger>
+                </Style.Triggers>
             </Style>
 
             <!-- A snap of the Object Snap tab: its box, its marker, its name; a snap not built greyed with "Not built yet.". -->
@@ -141,9 +177,19 @@
                 </DockPanel>
             </Border>
 
-            <!-- Footer: why a value was refused, then OK, Cancel and Apply. -->
+            <!-- Footer: Options… on the left, why a value was refused, then OK, Cancel and Apply. -->
             <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
                 <DockPanel>
+                    <Button
+                        DockPanel.Dock="Left"
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Options…"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Margin="0,0,12,0"
+                        Command="{Binding OptionsCommand}"
+                        ToolTip="Open Global settings on Canvas and cursor"
+                    />
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
                             Style="{StaticResource GhDialogButton}"
@@ -176,6 +222,7 @@
                         Foreground="{StaticResource GhWarn}"
                         VerticalAlignment="Center"
                         TextWrapping="Wrap"
+                        Margin="0,0,8,0"
                     />
                 </DockPanel>
             </Border>
@@ -199,6 +246,24 @@
                         Style="{StaticResource GhChip}"
                         Content="Object Snap"
                         IsChecked="{Binding IsObjectSnapTab, Mode=TwoWay}"
+                        Margin="0,0,6,0"
+                    />
+                    <RadioButton
+                        Style="{StaticResource GhChip}"
+                        Content="Dynamic Input"
+                        IsChecked="{Binding IsDynamicInputTab, Mode=TwoWay}"
+                        Margin="0,0,6,0"
+                    />
+                    <RadioButton
+                        Style="{StaticResource GhChip}"
+                        Content="Quick Properties"
+                        IsChecked="{Binding IsQuickPropertiesTab, Mode=TwoWay}"
+                        Margin="0,0,6,0"
+                    />
+                    <RadioButton
+                        Style="{StaticResource GhChip}"
+                        Content="Selection Cycling"
+                        IsChecked="{Binding IsSelectionCyclingTab, Mode=TwoWay}"
                     />
                 </StackPanel>
             </Border>
@@ -208,50 +273,8 @@
                      on the left; the grid on, its dotted style, spacing and behavior on the right. A box refused is edged in
                      red. -->
                 <Grid Visibility="{Binding IsSnapAndGridTab, Converter={StaticResource Shown}}">
-                    <Grid.Resources>
-                        <ResourceDictionary>
-                            <ResourceDictionary.MergedDictionaries>
-                                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
-                            </ResourceDictionary.MergedDictionaries>
-
-                            <!-- Words beside a box or a check box, muted while greyed. -->
-                            <Style x:Key="Words" TargetType="TextBlock">
-                                <Setter Property="VerticalAlignment" Value="Center" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsEnabled" Value="False">
-                                        <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-
-                            <Style x:Key="Row" TargetType="StackPanel">
-                                <Setter Property="Orientation" Value="Horizontal" />
-                                <Setter Property="Margin" Value="0,0,0,8" />
-                            </Style>
-
-                            <!-- The edge of a box: none, red while the box is the one refused. -->
-                            <Style x:Key="Edge" TargetType="Border">
-                                <Setter Property="Width" Value="100" />
-                                <Setter Property="Height" Value="24" />
-                                <Setter Property="BorderThickness" Value="1" />
-                                <Setter Property="CornerRadius" Value="2" />
-                                <Setter Property="BorderBrush" Value="Transparent" />
-                            </Style>
-
-                            <Style x:Key="SnapNumber" TargetType="TextBox" BasedOn="{StaticResource NumberBox}">
-                                <Setter Property="Width" Value="NaN" />
-                                <Setter Property="Padding" Value="7,3" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsEnabled" Value="False">
-                                        <Setter Property="Background" Value="#22262D" />
-                                        <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ResourceDictionary>
-                    </Grid.Resources>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="262" />
+                        <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
@@ -580,9 +603,6 @@
                 <!-- Polar Tracking: on; the increment, the additional angles with New and Delete; how tracking runs and how
                      angles are measured (POLARANG, POLARADDANG, POLARMODE). -->
                 <StackPanel Visibility="{Binding IsPolarTrackingTab, Converter={StaticResource Shown}}">
-                    <StackPanel.Resources>
-                        <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
-                    </StackPanel.Resources>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <CheckBox Style="{StaticResource Check}" IsChecked="{Binding IsPolarOn, Mode=TwoWay}" />
                         <TextBlock Text="Polar Tracking On (F10)" VerticalAlignment="Center" />
@@ -733,9 +753,6 @@
                      fourteen snaps in two columns of rows evenly spaced (nine, then five) with Select All and Clear All stacked
                      at its top right; the hint under the group. -->
                 <StackPanel Visibility="{Binding IsObjectSnapTab, Converter={StaticResource Shown}}">
-                    <StackPanel.Resources>
-                        <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/BlockDialogs.xaml" />
-                    </StackPanel.Resources>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                         <CheckBox Style="{StaticResource Check}" IsChecked="{Binding IsSnapOn, Mode=TwoWay}" />
                         <TextBlock Text="Object Snap On (F3)" VerticalAlignment="Center" Margin="0,0,24,0" />
@@ -803,6 +820,540 @@
                         TextWrapping="Wrap"
                         Margin="2,10,0,0"
                     />
+                </StackPanel>
+
+                <!-- Dynamic Input (DYNMODE bits 1 & 2, DYNPROMPT): Pointer Input and Dimension Input with static preview
+                     drawings and greyed Settings… buttons, Dynamic Prompts, and greyed Drafting Tooltip Appearance…. -->
+                <StackPanel Visibility="{Binding IsDynamicInputTab, Converter={StaticResource Shown}}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0">
+                            <StackPanel Style="{StaticResource Row}" Margin="0,0,0,6">
+                                <CheckBox
+                                    Style="{StaticResource Check}"
+                                    IsChecked="{Binding IsPointerInputEnabled, Mode=TwoWay}"
+                                    AutomationProperties.Name="Enable Pointer Input"
+                                />
+                                <TextBlock Style="{StaticResource Words}" Text="Enable Pointer Input" />
+                            </StackPanel>
+                            <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Pointer Input">
+                                <StackPanel>
+                                    <!-- Static preview of pointer input tooltip near the crosshairs. -->
+                                    <Border
+                                        Height="104"
+                                        Background="#14181E"
+                                        BorderBrush="{StaticResource GhBorder}"
+                                        BorderThickness="1"
+                                        CornerRadius="2"
+                                        Margin="0,0,0,10"
+                                        ClipToBounds="True"
+                                    >
+                                        <Canvas Width="260" Height="102">
+                                            <Path
+                                                Data="M42,18 L42,84 M10,51 L74,51"
+                                                Stroke="#6B7685"
+                                                StrokeThickness="1"
+                                            />
+                                            <Rectangle
+                                                Canvas.Left="39"
+                                                Canvas.Top="48"
+                                                Width="6"
+                                                Height="6"
+                                                Stroke="#9AA4B1"
+                                                StrokeThickness="1"
+                                            />
+                                            <Border
+                                                Canvas.Left="68"
+                                                Canvas.Top="56"
+                                                Background="{StaticResource GhHeader}"
+                                                BorderBrush="{StaticResource GhBorder}"
+                                                BorderThickness="1"
+                                                CornerRadius="2"
+                                                Padding="5,3"
+                                            >
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Border
+                                                        Background="{StaticResource GhInput}"
+                                                        BorderBrush="{StaticResource GhAccent}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="2"
+                                                        Padding="5,1"
+                                                    >
+                                                        <TextBlock
+                                                            Text="125.00"
+                                                            FontFamily="{StaticResource GhMonoFont}"
+                                                            FontSize="10"
+                                                            Foreground="{StaticResource GhText}"
+                                                        />
+                                                    </Border>
+                                                    <TextBlock
+                                                        Text=","
+                                                        Margin="4,0"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{StaticResource GhTextMuted}"
+                                                        FontFamily="{StaticResource GhMonoFont}"
+                                                        FontSize="10"
+                                                    />
+                                                    <Border
+                                                        Background="{StaticResource GhInput}"
+                                                        BorderBrush="{StaticResource GhBorder}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="2"
+                                                        Padding="5,1"
+                                                    >
+                                                        <TextBlock
+                                                            Text="40.00"
+                                                            FontFamily="{StaticResource GhMonoFont}"
+                                                            FontSize="10"
+                                                            Foreground="{StaticResource GhText}"
+                                                        />
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </Canvas>
+                                    </Border>
+                                    <TextBlock
+                                        Text="When a command is active, specify points in a tooltip near the cursor."
+                                        FontSize="{StaticResource GhSmallFontSize}"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        TextWrapping="Wrap"
+                                        Margin="0,0,0,10"
+                                    />
+                                    <Button
+                                        x:Name="PointerInputSettingsButton"
+                                        Style="{StaticResource GhDialogButton}"
+                                        Content="Settings…"
+                                        MinWidth="86"
+                                        HorizontalAlignment="Left"
+                                        IsEnabled="False"
+                                        ToolTip="Not built yet"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        AutomationProperties.Name="Pointer Input Settings"
+                                    />
+                                </StackPanel>
+                            </HeaderedContentControl>
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2">
+                            <StackPanel Style="{StaticResource Row}" Margin="0,0,0,6">
+                                <CheckBox
+                                    Style="{StaticResource Check}"
+                                    IsChecked="{Binding IsDimensionInputEnabled, Mode=TwoWay}"
+                                    AutomationProperties.Name="Enable Dimension Input where possible"
+                                />
+                                <TextBlock
+                                    Style="{StaticResource Words}"
+                                    Text="Enable Dimension Input where possible"
+                                />
+                            </StackPanel>
+                            <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Dimension Input">
+                                <StackPanel>
+                                    <!-- Static preview of dimensional length and angle fields. -->
+                                    <Border
+                                        Height="104"
+                                        Background="#14181E"
+                                        BorderBrush="{StaticResource GhBorder}"
+                                        BorderThickness="1"
+                                        CornerRadius="2"
+                                        Margin="0,0,0,10"
+                                        ClipToBounds="True"
+                                    >
+                                        <Canvas Width="260" Height="102">
+                                            <Path Data="M34,78 L216,28" Stroke="#C9D1DB" StrokeThickness="1.4" />
+                                            <Path
+                                                Data="M34,78 L216,78"
+                                                Stroke="#5B6573"
+                                                StrokeThickness="1"
+                                                StrokeDashArray="3,3"
+                                            />
+                                            <Path
+                                                Data="M114,78 A80,80 0 0 0 110,57"
+                                                Stroke="#3D9BFF"
+                                                StrokeThickness="1"
+                                                StrokeDashArray="2,2"
+                                            />
+                                            <Border
+                                                Canvas.Left="96"
+                                                Canvas.Top="24"
+                                                Background="{StaticResource GhInput}"
+                                                BorderBrush="{StaticResource GhAccent}"
+                                                BorderThickness="1"
+                                                CornerRadius="2"
+                                                Padding="5,1"
+                                            >
+                                                <TextBlock
+                                                    Text="100.00"
+                                                    FontFamily="{StaticResource GhMonoFont}"
+                                                    FontSize="10"
+                                                    Foreground="{StaticResource GhText}"
+                                                />
+                                            </Border>
+                                            <Border
+                                                Canvas.Left="124"
+                                                Canvas.Top="56"
+                                                Background="{StaticResource GhInput}"
+                                                BorderBrush="{StaticResource GhBorder}"
+                                                BorderThickness="1"
+                                                CornerRadius="2"
+                                                Padding="5,1"
+                                            >
+                                                <TextBlock
+                                                    Text="15.0°"
+                                                    FontFamily="{StaticResource GhMonoFont}"
+                                                    FontSize="10"
+                                                    Foreground="{StaticResource GhText}"
+                                                />
+                                            </Border>
+                                        </Canvas>
+                                    </Border>
+                                    <TextBlock
+                                        Text="When a command asks for a second point, show distance and angle fields."
+                                        FontSize="{StaticResource GhSmallFontSize}"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        TextWrapping="Wrap"
+                                        Margin="0,0,0,10"
+                                    />
+                                    <Button
+                                        x:Name="DimensionInputSettingsButton"
+                                        Style="{StaticResource GhDialogButton}"
+                                        Content="Settings…"
+                                        MinWidth="86"
+                                        HorizontalAlignment="Left"
+                                        IsEnabled="False"
+                                        ToolTip="Not built yet"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        AutomationProperties.Name="Dimension Input Settings"
+                                    />
+                                </StackPanel>
+                            </HeaderedContentControl>
+                        </StackPanel>
+                    </Grid>
+
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="Dynamic Prompts"
+                        Margin="0,12,0,12"
+                    >
+                        <StackPanel>
+                            <StackPanel Style="{StaticResource Row}" Margin="0,0,0,8">
+                                <CheckBox
+                                    Style="{StaticResource Check}"
+                                    IsChecked="{Binding IsDynamicPromptEnabled, Mode=TwoWay}"
+                                    AutomationProperties.Name="Show command prompting and command input near the crosshairs"
+                                />
+                                <TextBlock
+                                    Style="{StaticResource Words}"
+                                    Text="Show command prompting and command input near the crosshairs"
+                                />
+                            </StackPanel>
+                            <StackPanel
+                                Style="{StaticResource Row}"
+                                Margin="0"
+                                IsEnabled="False"
+                                ToolTip="Not built yet"
+                                ToolTipService.ShowOnDisabled="True"
+                            >
+                                <CheckBox
+                                    Style="{StaticResource Check}"
+                                    IsChecked="False"
+                                    IsEnabled="False"
+                                    ToolTip="Not built yet"
+                                />
+                                <TextBlock
+                                    Style="{StaticResource Words}"
+                                    Text="Show additional tips with command prompting"
+                                />
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
+
+                    <Button
+                        x:Name="TooltipAppearanceButton"
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Drafting Tooltip Appearance…"
+                        Padding="14,5"
+                        HorizontalAlignment="Left"
+                        IsEnabled="False"
+                        ToolTip="Not built yet"
+                        ToolTipService.ShowOnDisabled="True"
+                    />
+                </StackPanel>
+
+                <!-- Quick Properties (QPMODE, QPLOCATION, quadrant/distance, collapse/min rows). -->
+                <StackPanel Visibility="{Binding IsQuickPropertiesTab, Converter={StaticResource Shown}}">
+                    <StackPanel Style="{StaticResource Row}" Margin="0,0,0,10">
+                        <CheckBox
+                            Style="{StaticResource Check}"
+                            IsChecked="{Binding IsQuickPropertiesOn, Mode=TwoWay}"
+                            AutomationProperties.Name="Display the Quick Properties palette on selection"
+                        />
+                        <TextBlock
+                            Style="{StaticResource Words}"
+                            Text="Display the Quick Properties palette on selection"
+                        />
+                    </StackPanel>
+
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="Palette Display"
+                        Margin="0,0,0,10"
+                    >
+                        <StackPanel>
+                            <RadioButton
+                                Style="{StaticResource BlockRadio}"
+                                Content="All objects"
+                                GroupName="QpDisplay"
+                                IsChecked="{Binding IsQuickPropertiesAllObjects, Mode=TwoWay}"
+                                Margin="0,0,0,6"
+                            />
+                            <RadioButton
+                                Style="{StaticResource BlockRadio}"
+                                Content="Only objects with defined Quick Properties"
+                                GroupName="QpDisplay"
+                                IsChecked="{Binding IsQuickPropertiesDefinedOnly, Mode=TwoWay}"
+                                Margin="0"
+                            />
+                        </StackPanel>
+                    </HeaderedContentControl>
+
+                    <HeaderedContentControl
+                        Style="{StaticResource BlockGroup}"
+                        Header="Palette Location"
+                        Margin="0,0,0,10"
+                    >
+                        <StackPanel>
+                            <RadioButton
+                                Style="{StaticResource BlockRadio}"
+                                Content="Cursor-dependent"
+                                GroupName="QpLocation"
+                                IsChecked="{Binding IsQuickPropertiesCursorDependent, Mode=TwoWay}"
+                                Margin="0,0,0,6"
+                            />
+                            <StackPanel Margin="22,2,0,8" IsEnabled="{Binding IsQuickPropertiesCursorDependent}">
+                                <StackPanel Style="{StaticResource Row}">
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="Quadrant:"
+                                        Width="148"
+                                        Margin="0,0,8,0"
+                                    />
+                                    <ComboBox
+                                        Style="{StaticResource GhComboBox}"
+                                        Width="140"
+                                        ItemsSource="{Binding CursorQuadrants}"
+                                        SelectedItem="{Binding QuickPropertiesQuadrant, Mode=TwoWay}"
+                                        AutomationProperties.Name="Quick Properties quadrant"
+                                    />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Row}" Margin="0">
+                                    <TextBlock
+                                        Style="{StaticResource Words}"
+                                        Text="Distance in pixels:"
+                                        Width="148"
+                                        Margin="0,0,8,0"
+                                    />
+                                    <Border>
+                                        <Border.Style>
+                                            <Style TargetType="Border" BasedOn="{StaticResource Edge}">
+                                                <Style.Triggers>
+                                                    <DataTrigger
+                                                        Binding="{Binding FaultyBox}"
+                                                        Value="QuickPropertiesDistance"
+                                                    >
+                                                        <Setter
+                                                            Property="BorderBrush"
+                                                            Value="{StaticResource GhProblem}"
+                                                        />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <TextBox
+                                            x:Name="QuickPropertiesDistanceInput"
+                                            Style="{StaticResource SnapNumber}"
+                                            Text="{Binding QuickPropertiesDistance}"
+                                            KeyDown="OnBoxKeyDown"
+                                            AutomationProperties.Name="Quick Properties distance"
+                                        />
+                                    </Border>
+                                    <TextBlock
+                                        Text="0–400"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        VerticalAlignment="Center"
+                                        Margin="8,0,0,0"
+                                    />
+                                </StackPanel>
+                            </StackPanel>
+                            <RadioButton
+                                Style="{StaticResource BlockRadio}"
+                                Content="Static"
+                                GroupName="QpLocation"
+                                IsChecked="{Binding IsQuickPropertiesStatic, Mode=TwoWay}"
+                                Margin="0"
+                            />
+                        </StackPanel>
+                    </HeaderedContentControl>
+
+                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Palette Behavior">
+                        <StackPanel>
+                            <StackPanel Style="{StaticResource Row}" Margin="0,0,0,8">
+                                <CheckBox
+                                    Style="{StaticResource Check}"
+                                    IsChecked="{Binding IsQuickPropertiesCollapse, Mode=TwoWay}"
+                                    AutomationProperties.Name="Collapse palette automatically"
+                                />
+                                <TextBlock Style="{StaticResource Words}" Text="Collapse palette automatically" />
+                            </StackPanel>
+                            <StackPanel
+                                Style="{StaticResource Row}"
+                                Margin="22,0,0,0"
+                                IsEnabled="{Binding IsQuickPropertiesCollapse}"
+                            >
+                                <TextBlock
+                                    Style="{StaticResource Words}"
+                                    Text="Minimum number of rows:"
+                                    Width="148"
+                                    Margin="0,0,8,0"
+                                />
+                                <Border>
+                                    <Border.Style>
+                                        <Style TargetType="Border" BasedOn="{StaticResource Edge}">
+                                            <Style.Triggers>
+                                                <DataTrigger
+                                                    Binding="{Binding FaultyBox}"
+                                                    Value="QuickPropertiesMinRows"
+                                                >
+                                                    <Setter Property="BorderBrush" Value="{StaticResource GhProblem}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBox
+                                        x:Name="QuickPropertiesMinRowsInput"
+                                        Style="{StaticResource SnapNumber}"
+                                        Text="{Binding QuickPropertiesMinRows}"
+                                        KeyDown="OnBoxKeyDown"
+                                        AutomationProperties.Name="Minimum number of rows"
+                                    />
+                                </Border>
+                                <TextBlock
+                                    Text="1–30"
+                                    Foreground="{StaticResource GhTextMuted}"
+                                    VerticalAlignment="Center"
+                                    Margin="8,0,0,0"
+                                />
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
+                </StackPanel>
+
+                <!-- Selection Cycling (SELECTIONCYCLING sign and 2/1, cursor-dependent/static, quadrant, distance, title bar). -->
+                <StackPanel Visibility="{Binding IsSelectionCyclingTab, Converter={StaticResource Shown}}">
+                    <StackPanel Style="{StaticResource Row}" Margin="0,0,0,10">
+                        <CheckBox
+                            Style="{StaticResource Check}"
+                            IsChecked="{Binding IsSelectionCyclingOn, Mode=TwoWay}"
+                            AutomationProperties.Name="Allow selection cycling"
+                        />
+                        <TextBlock Style="{StaticResource Words}" Text="Allow selection cycling" />
+                    </StackPanel>
+
+                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Display Settings">
+                        <StackPanel>
+                            <StackPanel Style="{StaticResource Row}" Margin="0,0,0,10">
+                                <CheckBox
+                                    Style="{StaticResource Check}"
+                                    IsChecked="{Binding IsSelectionCyclingListBox, Mode=TwoWay}"
+                                    AutomationProperties.Name="Display selection cycling list box"
+                                />
+                                <TextBlock Style="{StaticResource Words}" Text="Display selection cycling list box" />
+                            </StackPanel>
+                            <StackPanel Margin="22,0,0,0" IsEnabled="{Binding IsSelectionCyclingListBox}">
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    Content="Cursor-dependent"
+                                    GroupName="ScLocation"
+                                    IsChecked="{Binding IsSelectionCyclingCursorDependent, Mode=TwoWay}"
+                                    Margin="0,0,0,6"
+                                />
+                                <StackPanel Margin="22,2,0,8" IsEnabled="{Binding IsSelectionCyclingCursorDependent}">
+                                    <StackPanel Style="{StaticResource Row}">
+                                        <TextBlock
+                                            Style="{StaticResource Words}"
+                                            Text="Quadrant:"
+                                            Width="148"
+                                            Margin="0,0,8,0"
+                                        />
+                                        <ComboBox
+                                            Style="{StaticResource GhComboBox}"
+                                            Width="140"
+                                            ItemsSource="{Binding CursorQuadrants}"
+                                            SelectedItem="{Binding SelectionCyclingQuadrant, Mode=TwoWay}"
+                                            AutomationProperties.Name="Selection Cycling quadrant"
+                                        />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource Row}" Margin="0">
+                                        <TextBlock
+                                            Style="{StaticResource Words}"
+                                            Text="Distance in pixels:"
+                                            Width="148"
+                                            Margin="0,0,8,0"
+                                        />
+                                        <Border>
+                                            <Border.Style>
+                                                <Style TargetType="Border" BasedOn="{StaticResource Edge}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger
+                                                            Binding="{Binding FaultyBox}"
+                                                            Value="SelectionCyclingDistance"
+                                                        >
+                                                            <Setter
+                                                                Property="BorderBrush"
+                                                                Value="{StaticResource GhProblem}"
+                                                            />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBox
+                                                x:Name="SelectionCyclingDistanceInput"
+                                                Style="{StaticResource SnapNumber}"
+                                                Text="{Binding SelectionCyclingDistance}"
+                                                KeyDown="OnBoxKeyDown"
+                                                AutomationProperties.Name="Selection Cycling distance"
+                                            />
+                                        </Border>
+                                        <TextBlock
+                                            Text="0–400"
+                                            Foreground="{StaticResource GhTextMuted}"
+                                            VerticalAlignment="Center"
+                                            Margin="8,0,0,0"
+                                        />
+                                    </StackPanel>
+                                </StackPanel>
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    Content="Static"
+                                    GroupName="ScLocation"
+                                    IsChecked="{Binding IsSelectionCyclingStatic, Mode=TwoWay}"
+                                    Margin="0,0,0,10"
+                                />
+                                <StackPanel Style="{StaticResource Row}" Margin="0">
+                                    <CheckBox
+                                        Style="{StaticResource Check}"
+                                        IsChecked="{Binding IsSelectionCyclingTitleBar, Mode=TwoWay}"
+                                        AutomationProperties.Name="Show title bar"
+                                    />
+                                    <TextBlock Style="{StaticResource Words}" Text="Show title bar" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </HeaderedContentControl>
                 </StackPanel>
             </Grid>
         </DockPanel>

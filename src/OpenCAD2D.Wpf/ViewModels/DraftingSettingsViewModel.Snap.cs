@@ -337,16 +337,7 @@ namespace OpenCAD2D.Wpf
                 return Refuse(GridYBox, "The grid spacing must be a number, nought or above.");
             }
 
-            if (
-                !int.TryParse(
-                    (_majorLineEvery ?? string.Empty).Trim(),
-                    NumberStyles.Integer,
-                    CultureInfo.InvariantCulture,
-                    out values.GridMajor
-                )
-                || values.GridMajor < 1
-                || values.GridMajor > 100
-            )
+            if (!WholeInRange(_majorLineEvery, 1, 100, out values.GridMajor))
             {
                 return Refuse(MajorLineEveryBox, "Requires an integer between 1 and 100.");
             }

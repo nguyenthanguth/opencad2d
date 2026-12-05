@@ -336,8 +336,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     foreach (DraftingSettingsViewModel dialog in new[] { isometric, refused })
                     {
                         var window = new DraftingSettingsWindow(dialog);
-                        Assert.Equal(560.0, window.Width);
-                        Assert.Equal(540.0, window.Height);
+                        Assert.Equal(680.0, window.Width);
+                        Assert.Equal(600.0, window.Height);
                         var body = (FrameworkElement)window.Content;
                         window.Content = null;
                         body.DataContext = window.DataContext;

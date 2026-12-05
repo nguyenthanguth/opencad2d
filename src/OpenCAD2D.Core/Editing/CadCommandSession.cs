@@ -1450,13 +1450,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Switches selection cycling (<see cref="CadDocument.SelectionCycling"/>) off, or on again as 2, writing
-        /// "&lt;Selection Cycling off&gt;" or "&lt;Selection Cycling on&gt;" as AutoCAD does.
+        /// Switches selection cycling (<see cref="CadDocument.SelectionCycling"/>) off, or on again (restoring a negative
+        /// list-box choice, or 2 from 0), writing "&lt;Selection Cycling off&gt;" or "&lt;Selection Cycling on&gt;" as AutoCAD does.
         /// </summary>
         public void ToggleSelectionCycling()
         {
-            bool on = Document.SelectionCycling == 0;
-            Document.SelectionCycling = on ? 2 : 0;
+            bool on = Document.SelectionCycling <= 0;
+            Document.SelectionCycling = on ? (Document.SelectionCycling < 0 ? -Document.SelectionCycling : 2) : 0;
             Write(on ? "<Selection Cycling on>" : "<Selection Cycling off>");
             Changed();
         }

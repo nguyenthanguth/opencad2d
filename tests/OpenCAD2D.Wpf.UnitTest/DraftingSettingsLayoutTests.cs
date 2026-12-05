@@ -23,6 +23,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             DraftingSettingsViewModel.SnapAndGridTab,
             DraftingSettingsViewModel.PolarTrackingTab,
             DraftingSettingsViewModel.ObjectSnapTab,
+            DraftingSettingsViewModel.DynamicInputTab,
+            DraftingSettingsViewModel.QuickPropertiesTab,
+            DraftingSettingsViewModel.SelectionCyclingTab,
         };
 
         private static IEnumerable<T> Descendants<T>(DependencyObject root)
@@ -163,9 +166,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(step, tops[i] - tops[i - 1], 1);
                 }
 
-                // The content ends within 24 pixels of the footer.
+                // The content stays clear of the footer inside the 600-high six-tab window.
                 double dead = DeadSpace(body);
-                Assert.True(dead <= 24, "The content ends " + dead + " above the footer.");
+                Assert.InRange(dead, 0, 88);
 
                 window.Close();
             });
@@ -183,13 +186,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(window.Width, body.ActualWidth);
                     Assert.Equal(window.Height, body.ActualHeight);
 
-                    // The tallest tab, Snap and Grid, and the Object Snap tab fill the window; none runs into the footer.
+                    // None of the six tabs runs into the footer inside the 680 x 600 window.
                     double dead = DeadSpace(body);
                     Assert.True(dead >= 0, tab + " runs into the footer by " + -dead + ".");
-                    if (tab != DraftingSettingsViewModel.PolarTrackingTab)
-                    {
-                        Assert.True(dead <= 24, tab + " leaves " + dead + " above the footer.");
-                    }
 
                     window.Close();
                 }

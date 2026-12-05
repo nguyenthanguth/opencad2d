@@ -14,6 +14,8 @@ namespace OpenCAD2D.Wpf
     public partial class CadWorkspace
     {
         private QuickPropertiesWindow _quickProperties;
+        private Point? _quickPropertiesStaticPosition;
+        private bool _placingQuickProperties;
 
         /// <summary>Gives the view model the windows of batch 4, and follows its tiles and its Quick Properties panel.</summary>
         private void AttachViewUtility()
@@ -100,7 +102,7 @@ namespace OpenCAD2D.Wpf
             TilesView.Refresh();
         }
 
-        /// <summary>The Quick Properties panel shown up and right of the cursor, as AutoCAD's QPLOCATION 0 places it, or hidden.</summary>
+        /// <summary>The Quick Properties panel shown by cursor quadrant and distance (QPLOCATION 0) or at its static location (QPLOCATION 1), clamped to the monitor work area, or hidden.</summary>
         private void ShowQuickProperties(bool shown)
         {
             Window owner = Window.GetWindow(this);
@@ -114,6 +116,13 @@ namespace OpenCAD2D.Wpf
             if (_quickProperties == null)
             {
                 _quickProperties = new QuickPropertiesWindow(_model) { Owner = owner };
+                _quickProperties.LocationChanged += (s, e) =>
+                {
+                    if (!_placingQuickProperties && _quickProperties.IsVisible)
+                    {
+                        _quickPropertiesStaticPosition = new Point(_quickProperties.Left, _quickProperties.Top);
+                    }
+                };
             }
 
             _quickProperties.ResetCollapse();
@@ -128,10 +137,28 @@ namespace OpenCAD2D.Wpf
                 _quickProperties.Body.DesiredSize.Height > 0
                     ? _quickProperties.Body.DesiredSize.Height
                     : _quickProperties.ActualHeight;
-            Point placed = PlaceQuickProperties(at, new Size(width, height), workArea);
-            _quickProperties.Left = placed.X;
-            _quickProperties.Top = placed.Y;
-            _quickProperties.Show();
+            GlobalSettings settings = _model.Settings;
+            Point placed = PlacePopup(
+                at,
+                new Size(width, height),
+                workArea,
+                settings.QuickPropertiesQuadrant,
+                settings.QuickPropertiesDistance,
+                _model.QuickPropertiesLocation != 0,
+                _quickPropertiesStaticPosition
+            );
+            _quickPropertiesStaticPosition = placed;
+            _placingQuickProperties = true;
+            try
+            {
+                _quickProperties.Left = placed.X;
+                _quickProperties.Top = placed.Y;
+                _quickProperties.Show();
+            }
+            finally
+            {
+                _placingQuickProperties = false;
+            }
         }
 
         /// <summary>
@@ -140,6 +167,48 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal static Point PlaceQuickProperties(Point cursor, Size panel, Rect workArea) =>
             ClampToWorkArea(new Point(cursor.X + 30, cursor.Y - 90), panel, workArea);
+
+        /// <summary>
+        /// Places a cursor-relative or static floating popup (Quick Properties or Selection Cycling list) in the chosen
+        /// quadrant at <paramref name="distance"/> DIPs from <paramref name="cursor"/>, or at
+        /// <paramref name="staticPosition"/> when static, and clamps it inside <paramref name="workArea"/>.
+        /// </summary>
+        internal static Point PlacePopup(
+            Point cursor,
+            Size panel,
+            Rect workArea,
+            string quadrant,
+            int distance,
+            bool isStatic,
+            Point? staticPosition
+        )
+        {
+            if (isStatic && staticPosition.HasValue)
+            {
+                return ClampToWorkArea(staticPosition.Value, panel, workArea);
+            }
+
+            Point topLeft;
+
+            if (string.Equals(quadrant, "Top-Left", StringComparison.OrdinalIgnoreCase))
+            {
+                topLeft = new Point(cursor.X - distance - panel.Width, cursor.Y - distance - panel.Height);
+            }
+            else if (string.Equals(quadrant, "Bottom-Right", StringComparison.OrdinalIgnoreCase))
+            {
+                topLeft = new Point(cursor.X + distance, cursor.Y + distance);
+            }
+            else if (string.Equals(quadrant, "Bottom-Left", StringComparison.OrdinalIgnoreCase))
+            {
+                topLeft = new Point(cursor.X - distance - panel.Width, cursor.Y + distance);
+            }
+            else
+            {
+                topLeft = new Point(cursor.X + distance, cursor.Y - distance - panel.Height);
+            }
+
+            return ClampToWorkArea(topLeft, panel, workArea);
+        }
 
         /// <summary>Clamps a panel's top-left corner inside <paramref name="workArea"/> without flipping when smaller than the panel.</summary>
         internal static Point ClampToWorkArea(Point topLeft, Size panel, Rect workArea)

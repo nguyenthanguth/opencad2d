@@ -131,8 +131,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets or sets QPLOCATION: 0, where AutoCAD 2021 starts, puts the Quick Properties panel by the cursor; 1 would keep it where it
-        /// was left. The value is kept and answered by SETVAR and CAL's getvar as AutoCAD's is; the panel is always placed by the cursor.
+        /// Gets or sets QPLOCATION: 0, where AutoCAD 2021 starts, puts the Quick Properties panel by the cursor (using
+        /// <see cref="GlobalSettings.QuickPropertiesQuadrant"/> and <see cref="GlobalSettings.QuickPropertiesDistance"/>);
+        /// 1 keeps it at its last static location.
         /// </summary>
         public int QuickPropertiesLocation
         {
@@ -164,11 +165,12 @@ namespace OpenCAD2D.Wpf
                 _quickPropertiesAsked = false;
             }
 
-            bool shown =
-                selected.Count > 0
-                && (_quickPropertiesAsked || (_quickPropertiesMode > 0 && Session?.IsRunning != true));
+            string kind = QuickPropertyLists.KindFromLabel(SelectedKind);
+            bool modeAllows =
+                _quickPropertiesMode == 1 || (_quickPropertiesMode == 2 && QuickPropertyLists.HasOwnList(kind));
+            bool shown = selected.Count > 0 && (_quickPropertiesAsked || (modeAllows && Session?.IsRunning != true));
             QuickPropertyRows = shown
-                ? QuickPropertyLists.SelectRows(QuickPropertyLists.KindFromLabel(SelectedKind), PropertyGroups)
+                ? QuickPropertyLists.SelectRows(kind, PropertyGroups)
                 : (IReadOnlyList<PropertyRowViewModel>)Array.Empty<PropertyRowViewModel>();
             IsQuickPropertiesShown = shown && QuickPropertyRows.Count > 0;
         }

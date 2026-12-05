@@ -1378,6 +1378,10 @@ namespace OpenCAD2D.Wpf
             CanvasView.ShortcutMenu = settings.ShortcutMenu;
             CanvasView.TableIndicatorColor = settings.TableIndicatorColor;
             CanvasView.CrosshairPercent = settings.CrosshairPercent;
+            CanvasView.SelectionCyclingQuadrant = settings.SelectionCyclingQuadrant;
+            CanvasView.SelectionCyclingDistance = settings.SelectionCyclingDistance;
+            CanvasView.SelectionCyclingStatic = settings.SelectionCyclingStatic;
+            CanvasView.SelectionCyclingTitleBar = settings.SelectionCyclingTitleBar;
 
             if (CanvasView.PixelWidth > 0 && CanvasView.PixelHeight > 0)
             {
