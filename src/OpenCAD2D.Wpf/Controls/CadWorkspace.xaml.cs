@@ -1239,21 +1239,39 @@ namespace OpenCAD2D.Wpf
             e.Handled = true;
         }
 
-        /// <summary>A right click on OSNAP of the status bar: the menu of the object snaps, as its arrow gives.</summary>
+        /// <summary>A right click on a status bar toggle opens its menu when it has one (ORTHO has none).</summary>
         private void OnStatusToggleRightUp(object sender, MouseButtonEventArgs e)
         {
-            if (
-                _model != null
-                && ((FrameworkElement)sender).DataContext is StatusToggleViewModel toggle
-                && toggle.Name == "OSNAP"
-            )
+            if (_model != null && ((FrameworkElement)sender).DataContext is StatusToggleViewModel toggle)
             {
-                ShowMenu(_model.OsnapMenu(), (UIElement)sender);
+                System.Collections.Generic.IReadOnlyList<CadMenuItemViewModel> items = _model.StatusToggleMenu(
+                    toggle.Name
+                );
+
+                if (items != null && items.Count > 0)
+                {
+                    ShowMenu(items, (UIElement)sender);
+                    e.Handled = true;
+                }
+            }
+        }
+
+        private void OnDynamicInputRightUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_model != null)
+            {
+                ShowMenu(_model.DynMenu(), (UIElement)sender);
                 e.Handled = true;
             }
         }
 
-        private void OnOsnapArrow(object sender, RoutedEventArgs e) => ShowMenu(_model?.OsnapMenu(), (UIElement)sender);
+        private void OnStatusToggleArrow(object sender, RoutedEventArgs e)
+        {
+            if (_model != null && ((FrameworkElement)sender).DataContext is StatusToggleViewModel toggle)
+            {
+                ShowMenu(_model.StatusToggleMenu(toggle.Name), (UIElement)sender);
+            }
+        }
 
         /// <summary>The scale of the status bar clicked: the scale list opened over it, as AutoCAD's.</summary>
         private void OnScaleMenu(object sender, RoutedEventArgs e) => ShowMenu(_model?.ScaleMenu(), (UIElement)sender);

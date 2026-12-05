@@ -147,9 +147,12 @@ namespace OpenCAD2D.Wpf
             set => Set(ref _isOn, value);
         }
 
+        /// <summary>Gets whether the toggle has a split ▾ menu arrow on the status bar (SNAP, POLAR, ISODRAFT, OSNAP).</summary>
+        public bool HasArrow => Name == "SNAP" || Name == "POLAR" || Name == "ISODRAFT" || Name == "OSNAP";
+
         /// <summary>
         /// Gets the tooltip of the toggle, as AutoCAD 2021's button names the setting, with the variable behind it and its key:
-        /// "Display grid (GRIDMODE, F7)" for GRID; null for a toggle that has none (DYN's is its own).
+        /// "Display grid (GRIDMODE, F7)" for GRID.
         /// </summary>
         public string ToolTip
         {
@@ -165,10 +168,20 @@ namespace OpenCAD2D.Wpf
                         return "Ortho mode (ORTHOMODE, F8)";
                     case "POLAR":
                         return "Polar tracking (AUTOSNAP, F10)";
+                    case "ISODRAFT":
+                        return "Isometric drafting (SNAPSTYL, F5)";
                     case "OTRACK":
                         return "Object snap tracking (AUTOSNAP, F11)";
                     case "OSNAP":
                         return "Object snap (OSMODE, F3)";
+                    case "DYN":
+                        return "Dynamic input (DYNMODE, F12)";
+                    case "LWT":
+                        return "Show/hide lineweight (LWDISPLAY)";
+                    case "QP":
+                        return "Quick properties (QPMODE, Ctrl+Shift+P)";
+                    case "SC":
+                        return "Selection cycling (SELECTIONCYCLING, Ctrl+W)";
                     default:
                         return null;
                 }

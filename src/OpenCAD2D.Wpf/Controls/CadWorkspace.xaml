@@ -11170,7 +11170,7 @@ widths are those of the content: no panel has a floor of its own.
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <!-- OSNAP has AutoCAD's small arrow, and a right click, for the menu of the object snaps and Object Snap Settings (C6). -->
+                            <!-- SNAP, POLAR, ISODRAFT and OSNAP carry a 12-wide split ▾ menu button; right-click opens each toggle's menu (U7 M3, D-D7). -->
                             <DataTemplate DataType="{x:Type local:StatusToggleViewModel}">
                                 <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
                                     <ToggleButton
@@ -11182,14 +11182,16 @@ widths are those of the content: no panel has a floor of its own.
                                         MouseRightButtonUp="OnStatusToggleRightUp"
                                     />
                                     <Button
-                                        x:Name="OsnapArrow"
+                                        x:Name="ToggleArrow"
                                         Style="{StaticResource GhFlatButton}"
-                                        Width="14"
+                                        Width="12"
                                         Height="18"
-                                        Margin="1,0,0,0"
-                                        Visibility="Collapsed"
-                                        Click="OnOsnapArrow"
-                                        ToolTip="Object snaps on, and Object Snap Settings..."
+                                        BorderBrush="{StaticResource GhBorder}"
+                                        BorderThickness="1,0,0,0"
+                                        Focusable="False"
+                                        Visibility="{Binding HasArrow, Converter={StaticResource Shown}}"
+                                        Click="OnStatusToggleArrow"
+                                        ToolTip="{Binding ToolTip}"
                                     >
                                         <Path
                                             Data="M1 1 4 4 7 1"
@@ -11200,11 +11202,6 @@ widths are those of the content: no panel has a floor of its own.
                                         />
                                     </Button>
                                 </StackPanel>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding Name}" Value="OSNAP">
-                                        <Setter TargetName="OsnapArrow" Property="Visibility" Value="Visible" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
@@ -11215,7 +11212,8 @@ widths are those of the content: no panel has a floor of its own.
                         Margin="0,0,12,0"
                         FontSize="11"
                         Visibility="{Binding HasDocument, Converter={StaticResource Shown}}"
-                        ToolTip="Dynamic input (DYN, F12): the prompt, the coordinates and what you type, beside the cursor. Ctrl+9 shows or hides the command line."
+                        ToolTip="{Binding DynamicInput.ToolTip}"
+                        MouseRightButtonUp="OnDynamicInputRightUp"
                     />
                     <!-- The scale: on the Model tab the annotation scale (CANNOSCALE), in a layout that of the viewport worked through
                          or selected, grey while its display is locked; a click opens the scale list. -->
