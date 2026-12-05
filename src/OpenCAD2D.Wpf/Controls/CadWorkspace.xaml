@@ -4167,7 +4167,15 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     CommandParameter="ADCENTER"
                                     ToolTip="Design Center (ADCENTER, ADCCLOSE): lit while DesignCenter is shown"
                                 />
-                                <Border Width="24" Height="22" Margin="0,0,0,2" />
+                                <ToggleButton
+                                    Style="{StaticResource TileToggle}"
+                                    Tag="{StaticResource GhIconSheetSet.Color}"
+                                    Content="Sheet Set Manager"
+                                    IsChecked="{Binding Model.IsSheetSetShown, Mode=OneWay}"
+                                    Command="{Binding Model.StartCommandCommand}"
+                                    CommandParameter="SHEETSET"
+                                    ToolTip="Sheet Set Manager (SHEETSET, SHEETSETHIDE): lit while it is shown"
+                                />
                                 <ToggleButton
                                     Style="{StaticResource TileToggle}"
                                     Tag="{StaticResource GhIconQuickCalc.Color}"

@@ -1580,10 +1580,16 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                // Commands that work with no drawing open (MCPCONFIG, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET)
-                // go through the command line as NEW does.
+                // Commands that work with no drawing open (MCPCONFIG, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET,
+                // SHEETSET, SHEETSETHIDE) go through the command line as NEW does; the Sheet Set Manager tile toggles.
                 if (_current == null && CanRunWithoutDocument(trimmed))
                 {
+                    if (string.Equals(trimmed, "SHEETSET", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ToggleSheetSetManager();
+                        return;
+                    }
+
                     Execute(trimmed);
                     return;
                 }
@@ -1640,6 +1646,11 @@ namespace OpenCAD2D.Wpf
                 return nameof(IsDesignCenterShown);
             }
 
+            if (string.Equals(name, "SHEETSET", StringComparison.OrdinalIgnoreCase))
+            {
+                return nameof(IsSheetSetShown);
+            }
+
             return null;
         }
 
@@ -1659,6 +1670,11 @@ namespace OpenCAD2D.Wpf
             if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
             {
                 return _isDesignCenterShown;
+            }
+
+            if (string.Equals(name, "SHEETSET", StringComparison.OrdinalIgnoreCase))
+            {
+                return _isSheetSetShown;
             }
 
             return false;
@@ -1702,6 +1718,11 @@ namespace OpenCAD2D.Wpf
             if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
             {
                 return ToggleDesignCenter();
+            }
+
+            if (string.Equals(name, "SHEETSET", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleSheetSetManager();
             }
 
             if (string.Equals(name, "EXTERNALREFERENCES", StringComparison.OrdinalIgnoreCase))

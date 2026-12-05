@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** View › Palettes now includes a **Sheet Set Manager** tile (`SHEETSET` / `SHEETSETHIDE`, reusing `MainViewModel.IsSheetSetShown` for its lit toggle state and adding the `GhIconSheetSet.Color` ribbon icon), enabled even with no drawing open and toggling the palette without cancelling a running command.
+
 - **FIXED.** `DIMARC` placed directly on the arc's centre (such as via `CEN` osnap) now takes the complement sector for arcs under 180° (for example, both a `0°–90°` and a `45°–135°` arc of radius `10` measure `47.1239`, a `0°–179°` arc measures `31.5905`, and a `0°–45°` `Partial` measures `54.9779`) and keeps the arc's own sweep for arcs of 180° or more (`0°–180°`, `0°–270°`, `45°–315°`), matching AutoCAD 2021 (both in `Enter dimension text <...>:` and in the created dimension).
 
 - **FIXED.** `-PURGE` `Regapps` (and the `PURGE` dialog's **Registered Applications** list) now sorts registered application names in AutoCAD 2021's deterministic string-sort order (`'` and `-` before spaces and other ASCII punctuation, `+` after `~`, then digits and case-insensitive letters, with length and ordinal tie-breaks and no culture lookups — e.g. `A'B`, `A-B`, `A B`, `A.B`, `A_B`, `A+B`, `A0`, `AB` and `co'op`, `co-op`, `co op`, `co.op`, `co_op`, `co+op`, `coop`) instead of sharing `-LAYER ?`'s ASCII-code punctuation order (which stays unchanged for `-LAYER ?`).
