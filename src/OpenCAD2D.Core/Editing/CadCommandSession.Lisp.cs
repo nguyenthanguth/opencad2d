@@ -129,6 +129,8 @@ namespace OpenCAD2D
                     return Document.Database.Angdir ? 1 : 0;
                 case "DIMZIN":
                     return Document.Database.Dimzin;
+                case "UNITMODE":
+                    return Document.Database.Unitmode;
                 default:
                     return null;
             }

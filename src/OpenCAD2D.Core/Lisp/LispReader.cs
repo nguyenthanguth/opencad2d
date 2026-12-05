@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace OpenCAD2D.Lisp
@@ -95,18 +94,6 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        private static void CheckStack()
-        {
-            try
-            {
-                RuntimeHelpers.EnsureSufficientExecutionStack();
-            }
-            catch (InsufficientExecutionStackException)
-            {
-                throw new LispException("internal stack limit reached (simulated)", isHard: true);
-            }
-        }
-
         private object ReadForm()
         {
             // Nesting past the limit is the hard error long before the stack runs out: two million open parentheses read to
@@ -130,7 +117,7 @@ namespace OpenCAD2D.Lisp
 
         private object ReadNested()
         {
-            CheckStack();
+            LispPrinter.CheckStack();
             char c = _text[_position];
 
             switch (c)

@@ -15,8 +15,10 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     internal sealed class LispEnvironment
     {
-        // The prefix that marks getcfg entries when serialized into the Global settings file.
+        // The prefix that marks getcfg entries when serialized into the Global settings file;
+        // environment keys starting with either prefix are escaped with EnvPrefix so they round-trip cleanly.
         private const string ConfigPrefix = "cfg:";
+        private const string EnvPrefix = "env:";
 
         private readonly object _lock = new object();
         private readonly SortedDictionary<string, string> _environment = new SortedDictionary<string, string>(
@@ -43,7 +45,17 @@ namespace OpenCAD2D.Lisp
 
                     foreach (KeyValuePair<string, string> entry in _environment)
                     {
-                        all.Add(entry);
+                        string key = entry.Key;
+
+                        if (
+                            key.StartsWith(ConfigPrefix, StringComparison.OrdinalIgnoreCase)
+                            || key.StartsWith(EnvPrefix, StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            key = EnvPrefix + key;
+                        }
+
+                        all.Add(new KeyValuePair<string, string>(key, entry.Value));
                     }
 
                     foreach (KeyValuePair<string, string> entry in _config)
@@ -79,7 +91,16 @@ namespace OpenCAD2D.Lisp
                         continue;
                     }
 
-                    if (entry.Key.StartsWith(ConfigPrefix, StringComparison.OrdinalIgnoreCase))
+                    if (entry.Key.StartsWith(EnvPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string name = entry.Key.Substring(EnvPrefix.Length);
+
+                        if (name.Length > 0)
+                        {
+                            _environment[name] = entry.Value;
+                        }
+                    }
+                    else if (entry.Key.StartsWith(ConfigPrefix, StringComparison.OrdinalIgnoreCase))
                     {
                         string path = entry.Key.Substring(ConfigPrefix.Length);
 
