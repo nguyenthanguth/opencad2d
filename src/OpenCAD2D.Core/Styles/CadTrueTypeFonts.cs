@@ -142,6 +142,9 @@ namespace OpenCAD2D
 
         internal static SortedDictionary<string, string> Scan() => ScanCatalog().Files;
 
+        /// <summary>The other names of each family from a fresh scan of the font folders, uncached (for tests).</summary>
+        internal static Dictionary<string, string[]> ScanOthers() => ScanCatalog().Others;
+
         private static FontCatalog ScanCatalog()
         {
             // For each family the file of its regular face, else of the shortest name, ties by the name's letters.

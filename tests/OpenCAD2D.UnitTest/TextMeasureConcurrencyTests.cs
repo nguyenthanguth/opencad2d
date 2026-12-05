@@ -227,28 +227,33 @@ namespace OpenCAD2D.UnitTest
                 Task[] workers = Enumerable
                     .Range(0, threads)
                     .Select(t =>
-                        Task.Run(() =>
-                        {
-                            for (int r = 0; r < rounds; r++)
+                        Task.Factory.StartNew(
+                            () =>
                             {
-                                barrier.SignalAndWait();
-
-                                if (t == 0 && r % 5 == 0)
+                                for (int r = 0; r < rounds; r++)
                                 {
-                                    _ = CadTrueTypeFonts.Scan();
-                                }
+                                    barrier.SignalAndWait();
 
-                                Snapshot actual = MeasureOnce(arialPath);
-
-                                if (!actual.Equals(baseline))
-                                {
-                                    lock (gate)
+                                    if (t == 0 && r % 5 == 0)
                                     {
-                                        mismatches.Add($"thread={t} round={r}: expected {baseline}, got {actual}");
+                                        _ = CadTrueTypeFonts.Scan();
+                                    }
+
+                                    Snapshot actual = MeasureOnce(arialPath);
+
+                                    if (!actual.Equals(baseline))
+                                    {
+                                        lock (gate)
+                                        {
+                                            mismatches.Add($"thread={t} round={r}: expected {baseline}, got {actual}");
+                                        }
                                     }
                                 }
-                            }
-                        })
+                            },
+                            CancellationToken.None,
+                            TaskCreationOptions.LongRunning,
+                            TaskScheduler.Default
+                        )
                     )
                     .ToArray();
 

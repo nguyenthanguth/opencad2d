@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Headless hosts (the MCP server, local Python) no longer keep text measurements made before the first `CadRender.Prepare`: a width kept under one measure is not reused once another is set, and measuring text from several threads at once gives the same widths as one thread.
+
 - **FIXED.** Properties and Quick Properties of annotative `TEXT`, `MTEXT` and `ATTDEF` objects now show AutoCAD 2021's `Paper text height` and `Model text height` rows in place of `Height` / `Text height`, with `Annotative` and `Annotative scale` after `Style` and before `Justify`. `Paper text height` is the height on paper (2.5000 at 1:1, 1:2 and 1:50); `Model text height` is the height at the current annotation scale (2.5000 at 1:1, 5.0000 at 1:2, 125.0000 at 1:50, 2.0000 for paper 4.0 at 2:1, the 1:1 height in paper space, and the object's default scale when `CANNOSCALE` is not in its scale list). Editing `Paper text height`, or `Model text height` on `TEXT` and `ATTDEF` (`MTEXT`'s is read-only, as measured in AutoCAD 2021), changes every scale representation in one undo step; several objects of different heights show `*VARIES*`.
 
 - **FIXED.** `TEXT` and `-TEXT` now store their remembered justification in the drawing's `TEXTJUSTIFY` system variable (`AcDbVariableDictionary` `DICTIONARYVAR`, initial value `"."`, read-only in `SETVAR`, direct command typing and `SYSVDLG`, writable as a string via AutoLISP `setvar` and rejecting non-strings), surviving DXF and DWG save/reopen and participating in undo (`TEXT J MC` followed by `Esc` or a text marks the drawing modified and `U` reverts `TEXTJUSTIFY`, matching AutoCAD 2021).
