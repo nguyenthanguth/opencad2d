@@ -318,6 +318,95 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void PickingConstraintModeFromTheRibbon_IsOneUndoStep_WithSameIsModifiedAsTyped()
+        {
+            bool typedModified = false;
+            OnTab(
+                m => m.ParametricTab,
+                Wide,
+                (model, workspace, strip) =>
+                {
+                    Assert.False(model.Document.IsModified);
+                    model.Execute("SETVAR");
+                    model.Execute("CCONSTRAINTFORM");
+                    model.Execute("1");
+                    typedModified = model.Document.IsModified;
+                    model.Execute("U");
+                    Assert.False(model.Document.CanUndo);
+                }
+            );
+
+            OnTab(
+                m => m.ParametricTab,
+                Wide,
+                (model, workspace, strip) =>
+                {
+                    RibbonPanel dimensional = Panel(strip, "Dimensional");
+                    OpenSlideOut(dimensional);
+                    List<List<FrameworkElement>> rows = Rows(SlideOutControls(dimensional), dimensional.SlideOut);
+                    var dynamic = Assert.IsAssignableFrom<ToggleButton>(rows[0][0]);
+                    var annotational = Assert.IsAssignableFrom<ToggleButton>(rows[1][0]);
+
+                    Assert.Equal(0, model.Session.Constraints.Form);
+                    Assert.False(model.Document.CanUndo);
+                    Assert.False(model.Document.IsModified);
+
+                    // Clicking Annotational Constraint Mode records one undo step with the same IsModified as typed SETVAR.
+                    Click(annotational);
+                    Assert.Equal(1, model.Session.Constraints.Form);
+                    Assert.True(annotational.IsChecked);
+                    Assert.False(dynamic.IsChecked);
+                    Assert.True(model.Document.CanUndo);
+                    Assert.True(model.UndoCommand.CanExecute(null));
+                    Assert.Equal(typedModified, model.Document.IsModified);
+
+                    // U restores CCONSTRAINTFORM 0 and updates the pressed toggle.
+                    model.Execute("U");
+                    Pump(dimensional);
+                    Assert.Equal(0, model.Session.Constraints.Form);
+                    Assert.True(dynamic.IsChecked);
+                    Assert.False(annotational.IsChecked);
+                    Assert.False(model.Document.CanUndo);
+                    Assert.Equal(typedModified, model.Document.IsModified);
+
+                    // REDO restores CCONSTRAINTFORM 1 and updates the pressed toggle.
+                    model.Execute("REDO");
+                    Pump(dimensional);
+                    Assert.Equal(1, model.Session.Constraints.Form);
+                    Assert.True(annotational.IsChecked);
+                    Assert.False(dynamic.IsChecked);
+                    Assert.Equal(typedModified, model.Document.IsModified);
+
+                    // Switching back to Dynamic is one undo step too.
+                    Click(dynamic);
+                    Assert.Equal(0, model.Session.Constraints.Form);
+                    model.Execute("U");
+                    Pump(dimensional);
+                    Assert.Equal(1, model.Session.Constraints.Form);
+                    Assert.True(annotational.IsChecked);
+                    model.Execute("U");
+                    Pump(dimensional);
+                    Assert.Equal(0, model.Session.Constraints.Form);
+                    Assert.False(model.Document.CanUndo);
+
+                    // Switching constraint mode mid-LINE joins LINE's undo step, as 'SETVAR does in AutoCAD 2021.
+                    model.Execute("LINE");
+                    model.Session.Feed(new GeometryHelper.Geometry.GeoPoint2(0, 0));
+                    Click(annotational);
+                    model.Session.Feed(new GeometryHelper.Geometry.GeoPoint2(10, 0));
+                    model.Session.Enter();
+                    Assert.False(model.Session.IsRunning);
+                    Assert.Equal(1, model.Session.Constraints.Form);
+                    model.Execute("U");
+                    Pump(dimensional);
+                    Assert.Equal(0, model.Session.Constraints.Form);
+                    Assert.True(dynamic.IsChecked);
+                    Assert.False(model.Document.CanUndo);
+                }
+            );
+        }
+
+        [Fact]
         public void TheLaunchersOfGeometricAndDimensionalOpenConstraintSettingsOnTheirTabs()
         {
             OnTab(

@@ -183,8 +183,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the layer new text goes on, the session's TEXTLAYER, as the Text Layer box shows it: a layer of the
-        /// drawing, or <see cref="UseCurrentLayer"/> where TEXT and MTEXT use the current layer. It is a setting of the
-        /// session, so setting it is no undo step.
+        /// drawing, or <see cref="UseCurrentLayer"/> where TEXT and MTEXT use the current layer. Setting it records one undo
+        /// step through SETVAR (or joins a running command's step), matching typing TEXTLAYER.
         /// </summary>
         public string CurrentTextLayer
         {
@@ -196,14 +196,15 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                _current.Session.TextLayer = ChosenLayer(value);
+                SetRibbonVariable("TEXTLAYER", ChosenLayer(value) ?? ".");
                 RaiseRibbonSettings();
             }
         }
 
         /// <summary>
         /// Gets or sets the layer new dimensions go on, the session's DIMLAYER, as the Dim Layer box shows it: a layer of the
-        /// drawing, or <see cref="UseCurrentLayer"/> where dimensions use the current layer.
+        /// drawing, or <see cref="UseCurrentLayer"/> where dimensions use the current layer. Setting it records one undo step
+        /// through SETVAR (or joins a running command's step), matching typing DIMLAYER.
         /// </summary>
         public string CurrentDimLayer
         {
@@ -215,9 +216,24 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                _current.Session.DimLayer = ChosenLayer(value);
+                SetRibbonVariable("DIMLAYER", ChosenLayer(value) ?? ".");
                 RaiseRibbonSettings();
             }
+        }
+
+        /// <summary>
+        /// Sets a system variable from a ribbon control through <see cref="CadEditor.SetVariable"/> so it records the same
+        /// undo step as SETVAR / <c>'SETVAR</c> (joining a running command's step when one runs) and updates Undo/Redo command state.
+        /// </summary>
+        internal void SetRibbonVariable(string name, object value)
+        {
+            if (_current == null)
+            {
+                return;
+            }
+
+            _current.Session.Editor.SetVariable(name, value);
+            RaiseUndoRedoCommands();
         }
 
         /// <summary>Gets or sets the words typed in the Find Text box of Annotate › Text; they stay there after Enter.</summary>
