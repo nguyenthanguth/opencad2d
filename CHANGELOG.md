@@ -60,6 +60,45 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Dimension text layout now measures TrueType text styles using their Bold and Italic faces rather than always measuring the Regular face (for `"100.0000"` at height `2.5` in `Arial`: Regular `14.0194`, Bold `14.1183` and Italic `14.0825`, matching AutoCAD 2021).
 
 - **FIXED.** A TrueType font file replaced on disk is now read again without restarting the session, a font file locked for a moment by another program is found on a later lookup instead of staying missing for the rest of the session, and a big-font SHX whose lead byte is an ASCII character draws and measures the right two-byte letters.
+- **FIXED.** Setting dimension arrowhead size (`DIMASZ`) to `0` with a named leader arrowhead (such as `Dot`) no longer crashes the Symbols and Arrows preview in the Dimension Style Manager.
+
+- **FIXED.** Negative dimension arrowhead sizes (`DIMASZ`, such as `-2.5` with `Origin` or `Dot blank` arrowheads) no longer throw an error when redrawing dimensions.
+
+- **FIXED.** Obliquing an aligned dimension so its extension lines lie horizontal (for example, `DIMALIGNED` from `(0, 0)` to `(10, -10)` followed by `DIMEDIT Oblique 0`) now draws horizontal extension lines at `0°` instead of falling back to perpendicular `45°` lines, matching AutoCAD 2021.
+
+- **FIXED.** The Dimension Style Manager preview now uses the drawing's customized `Standard` text style (for example, `Arial` with width factor `0.75` and `10°` oblique) instead of falling back to the default `txt` style.
+
+- **FIXED.** Applying unchanged dimension style settings no longer records an empty `DIMSTYLE` undo step or redraws dimensions needlessly.
+
+- **FIXED.** Overriding or modifying a dimension style on imported dimensions that share an anonymous `*D` block now gives each dimension its own picture block instead of overwriting the sibling dimension.
+
+- **FIXED.** Deleting a dimension style is now refused while any `LEADER`, geometric tolerance (`TOLERANCE`), or owner-locked dimension still uses that style.
+
+- **FIXED.** `-STYLE ?` now filters listed text styles by the wildcard pattern typed (for example, `A*` lists only matching styles such as `Alpha`, and `NoSuch*` prints `  No matching text styles found.`), matching AutoCAD 2021.
+
+- **FIXED.** `-STYLE` now checks width factor, obliquing angle and shape-file styles before adding or editing a style, so a rejected value (such as width factor `-1` or obliquing angle `90`) leaves no orphan style in the drawing.
+
+- **FIXED.** Creating or renaming a text, multileader or table style now refuses illegal symbol-name characters such as commas (`a,b`) and control characters (`\n`, `\t`), and renaming a text style to its own exact name no longer creates an empty undo step.
+
+- **FIXED.** Deleting a text style is now refused cleanly when it is still used by block attributes (`ATTRIB`), another style (dimension, table or multileader style), a table cell, or the `DIMTXSTY` header variable, naming what still holds the style.
+
+- **FIXED.** Modifying an unrelated property of a multileader style (such as changing arrow size to `6`) now keeps per-object scale overrides (for example, a multileader drawn at `MLEADERSCALE = 5` under a `1.0`-scale style keeps its `5.0` scale and scaled text height) along with arrowhead, landing and dogleg overrides.
+
+- **FIXED.** Block-content multileaders with Insertion point attachment now place the block's base point at the dogleg end (for example, landing `(20, 10)` with a `0.36` dogleg places the block at `(20.36, 10)` instead of offsetting by the block's extents), and disabling the dogleg places the block directly at the landing (`(20, 10)`), matching AutoCAD 2021.
+
+- **FIXED.** Multileader style editing now rejects layout blocks (such as `*Model_Space`) and unknown arrowhead names, clears the source block when the block name is left blank while saving the remaining block settings, and keeps arrowheads labelled properly in the style preview when no block is selected.
+
+- **FIXED.** Adding a multileader or table style to an AutoCAD R12 DXF drawing, or applying a TrueColor value to a table style, now returns a clean refusal instead of an internal error.
+
+- **FIXED.** Setting `Standard` as the current multileader or table style now repairs `CMLEADERSTYLE` or `CTABLESTYLE` when the variable still names a deleted style.
+
+- **FIXED.** Adding an annotation scale to or redrawing a radial or diametric dimension whose anonymous picture block is missing, or whose text sits at overflowing coordinates (such as `(1E308, 1E308)`), no longer crashes.
+
+- **FIXED.** Adding or updating an annotation scale whose ratio underflows so its inverse dimension scale overflows to infinity (for example, `1E-300` paper units to `1E30` drawing units) no longer fails with a dimension-scale overflow error.
+
+- **FIXED.** Multileader style previews and dimension callouts now guard against non-finite (`+Infinity`) style scales and text-style width factors instead of producing infinite preview coordinates.
+
+- **CHANGED.** Public style-editor null handling: `CadDimStyleEditor.Override(document, handles, null)`, `CadDimStyleEditor.Samples(source, null)`, `CadDimStyleEditor.CountUses(null, name)`, `CadTableStyleEditor.Current(null)` and `CadTextStyleEditor.Current(null)` now throw `ArgumentNullException` (where they previously returned a failed result or threw `NullReferenceException`), and `CadTableStyleEditor.CountUses(database, null)` now returns `0` instead of counting tables with a `null` style name.
 
 - **FIXED.** Annotative `TEXT`, `MTEXT`, `ATTDEF`, `ATTRIB` and `INSERT` objects viewed at an annotation scale (`CANNOSCALE`) they do not support with `ANNOALLVISIBLE` on now draw at their default scale representation rather than their `1:1` size, matching AutoCAD 2021 and the `Model text height` row in Properties: for example, an annotative `TEXT` or `MTEXT` with scales `1:50` (default) and `1:1` and paper height `2.5` now draws `125` high at `CANNOSCALE` `1:2` (and hides when `ANNOALLVISIBLE` is `0`) instead of `2.5` high, and an annotative `INSERT` with scales `1:50` (default) and `1:1` draws at its `1:50` scale at both `1:50` and unsupported `1:2` instead of `1:1`.
 

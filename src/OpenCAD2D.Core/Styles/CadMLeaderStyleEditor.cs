@@ -274,6 +274,12 @@ namespace OpenCAD2D
                 );
             }
 
+            SortStyleNames(names);
+            return names;
+        }
+
+        /// <summary>Sorts style names case-insensitively with an ordinal tie-break.</summary>
+        internal static void SortStyleNames(List<string> names) =>
             names.Sort(
                 (a, b) =>
                 {
@@ -281,38 +287,43 @@ namespace OpenCAD2D
                     return byCase != 0 ? byCase : string.CompareOrdinal(a, b);
                 }
             );
-            return names;
-        }
+
+        /// <summary>Finds a typed entry in a style dictionary by trimmed name.</summary>
+        internal static T FindInDictionary<T>(DxfDBDictionary styles, string name)
+            where T : class =>
+            styles != null && name != null && styles.Contains(name.Trim()) ? styles[name.Trim()] as T : null;
 
         /// <summary>Gets the style of a name; null where the drawing has none.</summary>
         /// <param name="database">The drawing.</param>
         /// <param name="name">The name, letters of either case the same.</param>
         /// <returns>The style, or null.</returns>
-        public static DxfMLeaderStyle Find(DxfDatabase database, string name)
+        public static DxfMLeaderStyle Find(DxfDatabase database, string name) =>
+            FindInDictionary<DxfMLeaderStyle>(database?.MLeaderStyleDictionary, name);
+
+        private static string RawCurrent(DxfDatabase database)
         {
-            DxfDBDictionary styles = database?.MLeaderStyleDictionary;
-            return styles != null && name != null && styles.Contains(name.Trim())
-                ? styles[name.Trim()] as DxfMLeaderStyle
-                : null;
+            try
+            {
+                return database.MLeaderstyle;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                return null;
+            }
         }
 
         /// <summary>Gets the name of the current multileader style (CMLEADERSTYLE), as the dictionary spells it; Standard where the drawing names none it has.</summary>
         /// <param name="database">The drawing.</param>
         /// <returns>The name.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
         public static string Current(DxfDatabase database)
         {
-            string name;
-
-            try
+            if (database == null)
             {
-                name = database.MLeaderstyle;
-            }
-            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
-            {
-                name = null;
+                throw new ArgumentNullException(nameof(database));
             }
 
-            DxfMLeaderStyle style = Find(database, name);
+            DxfMLeaderStyle style = Find(database, RawCurrent(database));
             return style != null ? style.Name : "Standard";
         }
 
@@ -381,12 +392,13 @@ namespace OpenCAD2D
             }
 
             string set = style.Name;
+            string raw = RawCurrent(document.Database);
             string old = Current(document.Database);
             double scale = ScaleOf(style);
             double oldScale = document.Database.MLeaderscale;
             var planned = new List<CadEditRecord>();
 
-            if (!string.Equals(old, set, StringComparison.Ordinal))
+            if (!string.Equals(raw, set, StringComparison.Ordinal))
             {
                 planned.Add(new CadEditRecord(CadEditRecordKind.SettingChanged, null, "CMLEADERSTYLE", old, set));
             }
@@ -411,7 +423,7 @@ namespace OpenCAD2D
 
             CadEditResult result = document.ApplyEdit("MLEADERSTYLE", planned, s =>
             {
-                if (!string.Equals(s.Database.MLeaderstyle, set, StringComparison.Ordinal))
+                if (!string.Equals(RawCurrent(s.Database), set, StringComparison.Ordinal))
                 {
                     s.Database.MLeaderstyle = set;
                 }
@@ -423,26 +435,35 @@ namespace OpenCAD2D
                 : CadEditResult.Refuse("\"" + set + "\" cannot be made current: " + result.Message);
         }
 
-        /// <summary>Why a name cannot be given to a new style, in the words Add refuses it in: empty, with a letter AutoCAD does not take, or taken; null where it can.</summary>
-        /// <param name="database">The drawing.</param>
-        /// <param name="name">The name.</param>
-        /// <returns>The reason, or null.</returns>
-        internal static string WhyNotNew(DxfDatabase database, string name)
+        /// <summary>Why a name cannot be given to a new dictionary style, in the words Add refuses it in; null where it can.</summary>
+        internal static string WhyNotNewStyleName(string name, string kindLower, string kindTitle, bool exists)
         {
             string trimmed = (name ?? string.Empty).Trim();
 
             if (trimmed.Length == 0)
             {
-                return "A multileader style needs a name.";
+                return "A " + kindLower + " style needs a name.";
             }
 
-            if (trimmed.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`' }) >= 0)
+            if (!CadLayerEditor.IsLayerName(trimmed))
             {
                 return "The name \"" + trimmed + "\" has a letter AutoCAD does not take in a name.";
             }
 
-            return Find(database, trimmed) != null ? "Multileader style \"" + trimmed + "\" already exists." : null;
+            return exists ? kindTitle + " style \"" + trimmed + "\" already exists." : null;
         }
+
+        /// <summary>Why a name cannot be given to a new style, in the words Add refuses it in: empty, with a letter AutoCAD does not take, or taken; null where it can.</summary>
+        /// <param name="database">The drawing.</param>
+        /// <param name="name">The name.</param>
+        /// <returns>The reason, or null.</returns>
+        internal static string WhyNotNew(DxfDatabase database, string name) =>
+            WhyNotNewStyleName(
+                name,
+                "multileader",
+                "Multileader",
+                Find(database, (name ?? string.Empty).Trim()) != null
+            );
 
         /// <summary>
         /// Adds a style, as New of the Multileader Style Manager: a copy of the settings of another (Start with), under a name
@@ -474,6 +495,12 @@ namespace OpenCAD2D
             CadMLeaderStyleSettings settings =
                 source == null ? new CadMLeaderStyleSettings() : CadMLeaderStyleSettings.Of(source);
             document.EnsureNamedObjectsDictionary();
+
+            if (document.Database.NamedObjectsDictionary == null)
+            {
+                return CadEditResult.Refuse("This drawing format does not support multileader styles.");
+            }
+
             return document.ApplyEdit(
                 "MLEADERSTYLE",
                 new[]
@@ -723,6 +750,12 @@ namespace OpenCAD2D
             }
 
             document.EnsureNamedObjectsDictionary();
+
+            if (document.Database.NamedObjectsDictionary == null)
+            {
+                return CadEditResult.Refuse("This drawing format does not support multileader styles.");
+            }
+
             return document.ApplyEdit(
                 "MLEADERSTYLE",
                 new[]
@@ -762,6 +795,11 @@ namespace OpenCAD2D
         /// </summary>
         internal static void MakeStandard(DxfDatabase database)
         {
+            if (database.NamedObjectsDictionary == null)
+            {
+                return;
+            }
+
             var style = new DxfMLeaderStyle();
             Dictionary(database).SetAt("Standard", style);
             Write(database, style, StandardSettings(database));
@@ -968,7 +1006,15 @@ namespace OpenCAD2D
             mleader.BlockContent = block;
             double side = landing.X >= arrow.X ? 1.0 : -1.0;
             double scale = mleader.BlockScale.X * mleader.Scale;
-            double dogleg = mleader.DoglegLength * mleader.Scale;
+            double dogleg = mleader.EnableDogleg ? mleader.DoglegLength * mleader.Scale : 0.0;
+
+            if (mleader.BlockConnectionType == DxfBlockConnectionType.ConnectBase)
+            {
+                mleader.BlockPosition = new GeoPoint3(landing.X + side * dogleg, landing.Y, landing.Z);
+                mleader.AddLeaderLine(arrow);
+                return;
+            }
+
             double minX = 0.0;
             double maxX = 0.0;
             double minY = 0.0;
@@ -1013,7 +1059,7 @@ namespace OpenCAD2D
         /// <summary>Adds the presenter's metric Standard where the drawing has no multileader style of that name; within an edit.</summary>
         internal static void EnsureStandard(DxfDatabase database)
         {
-            if (Find(database, "Standard") != null)
+            if (Find(database, "Standard") != null || database.NamedObjectsDictionary == null)
             {
                 return;
             }
@@ -1051,7 +1097,7 @@ namespace OpenCAD2D
                     DxfTextStyleTableRecord standard = database.TextStyleTable["Standard"];
                     standard.FileName = from.FileName ?? string.Empty;
                     standard.BigFontFileName = from.BigFontFileName ?? string.Empty;
-                    standard.XScale = from.XScale > 0.0 ? from.XScale : 1.0;
+                    standard.XScale = from.XScale > 0.0 && !double.IsInfinity(from.XScale) ? from.XScale : 1.0;
                     standard.Font = from.Font;
                 }
 
@@ -1089,7 +1135,7 @@ namespace OpenCAD2D
                 string words = settings.ContentType == DxfContentType.MTextContent ? "Default Text" : null;
                 DxfMLeader mleader = Make(
                     style,
-                    style.Scale > 0.0 ? style.Scale : 1.0,
+                    style.Scale > 0.0 && !double.IsInfinity(style.Scale) ? style.Scale : 1.0,
                     new GeoPoint3(0, 0, 0),
                     new GeoPoint3(6.0 * size, 4.0 * size, 0),
                     words
@@ -1105,6 +1151,12 @@ namespace OpenCAD2D
 
                 mleader.SetFromStyle();
 
+                // A style that leaves the landing out draws none, as AutoCAD's MLEADER does: the leader line runs on to the words or block.
+                if (!settings.IncludeLanding)
+                {
+                    mleader.EnableDogleg = false;
+                }
+
                 if (words != null)
                 {
                     LandWords(mleader, new GeoPoint3(0, 0, 0), new GeoPoint3(6.0 * size, 4.0 * size, 0), database);
@@ -1113,12 +1165,6 @@ namespace OpenCAD2D
                 if (shownBlock != null)
                 {
                     PlaceBlock(mleader, shownBlock, new GeoPoint3(0, 0, 0), new GeoPoint3(6.0 * size, 4.0 * size, 0));
-                }
-
-                // A style that leaves the landing out draws none, as AutoCAD's MLEADER does: the leader line runs on to the words.
-                if (!settings.IncludeLanding)
-                {
-                    mleader.EnableDogleg = false;
                 }
             }
             catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
@@ -1167,11 +1213,29 @@ namespace OpenCAD2D
                 return "The drawing has no linetype \"" + settings.LeaderLinetype + "\".";
             }
 
+            if (
+                !string.IsNullOrEmpty(settings.Arrowhead)
+                && !string.Equals(settings.Arrowhead, CadArrowheads.ClosedFilled, StringComparison.OrdinalIgnoreCase)
+                && CadArrowheads.BlockOf(settings.Arrowhead) == null
+                && (!database.BlockTable.Has(settings.Arrowhead) || database.BlockTable[settings.Arrowhead].IsLayout)
+            )
+            {
+                return "The drawing has no arrowhead \"" + settings.Arrowhead + "\".";
+            }
+
             if (settings.ContentType == DxfContentType.BlockContent)
             {
-                if (!string.IsNullOrEmpty(settings.BlockName) && !database.BlockTable.Has(settings.BlockName))
+                if (!string.IsNullOrEmpty(settings.BlockName))
                 {
-                    return "The drawing has no block \"" + settings.BlockName + "\".";
+                    if (!database.BlockTable.Has(settings.BlockName))
+                    {
+                        return "The drawing has no block \"" + settings.BlockName + "\".";
+                    }
+
+                    if (database.BlockTable[settings.BlockName].IsLayout)
+                    {
+                        return "A layout block cannot be used as multileader content.";
+                    }
                 }
 
                 if (!(settings.BlockScale > 0.0) || double.IsInfinity(settings.BlockScale))
@@ -1183,16 +1247,35 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>The dictionary of multileader styles, made where the drawing has none.</summary>
-        private static DxfDBDictionary Dictionary(DxfDatabase database)
+        /// <summary>Gets or creates a named style dictionary under the named objects dictionary.</summary>
+        internal static DxfDBDictionary EnsureStyleDictionary(
+            DxfDatabase database,
+            string key,
+            Func<DxfDatabase, DxfDBDictionary> read,
+            string kind
+        )
         {
-            if (database.MLeaderStyleDictionary == null)
+            DxfDBDictionary existing = read(database);
+
+            if (existing != null)
             {
-                database.NamedObjectsDictionary.SetAt("ACAD_MLEADERSTYLE", new DxfDBDictionary());
+                return existing;
             }
 
-            return database.MLeaderStyleDictionary;
+            if (database.NamedObjectsDictionary == null)
+            {
+                throw new InvalidOperationException(
+                    "The drawing has no named objects dictionary for " + kind + " styles."
+                );
+            }
+
+            database.NamedObjectsDictionary.SetAt(key, new DxfDBDictionary());
+            return read(database);
         }
+
+        /// <summary>The dictionary of multileader styles, made where the drawing has none.</summary>
+        private static DxfDBDictionary Dictionary(DxfDatabase database) =>
+            EnsureStyleDictionary(database, "ACAD_MLEADERSTYLE", db => db.MLeaderStyleDictionary, "multileader");
 
         /// <summary>The name of the style a multileader names (its 340); null where it names none of its drawing's.</summary>
         private static string StyleName(DxfMLeader mleader)
@@ -1213,10 +1296,14 @@ namespace OpenCAD2D
         /// </summary>
         private static void Restyle(DxfMLeader mleader, CadMLeaderStyleSettings old)
         {
+            double scale = mleader.Scale;
             double arrow = mleader.ArrowSize;
             double dogleg = mleader.DoglegLength;
             double gap = mleader.LandingGap;
             double height = mleader.TextHeight;
+            DxfBlockTableRecord arrowSymbol = mleader.ArrowSymbol;
+            bool enableLanding = mleader.EnableLanding;
+            bool enableDogleg = mleader.EnableDogleg;
             DxfColor leaderColor = mleader.LeaderLineColor;
             DxfColor textColor = mleader.TextColor;
             DxfLeaderType type = mleader.LeaderLineType;
@@ -1226,6 +1313,11 @@ namespace OpenCAD2D
             if (!mleader.SetFromStyle())
             {
                 return;
+            }
+
+            if (old.Scale > 0.0 && !scale.Equals(old.Scale) && scale > 0.0 && !double.IsInfinity(scale))
+            {
+                mleader.Scale = scale;
             }
 
             if (!arrow.Equals(old.ArrowSize))
@@ -1246,6 +1338,21 @@ namespace OpenCAD2D
             if (!height.Equals(old.TextHeight))
             {
                 mleader.TextHeight = height;
+            }
+
+            if (!string.Equals(CadArrowheads.NameOf(arrowSymbol), old.Arrowhead, StringComparison.OrdinalIgnoreCase))
+            {
+                mleader.ArrowSymbol = arrowSymbol;
+            }
+
+            if (enableLanding != old.IncludeLanding)
+            {
+                mleader.EnableLanding = enableLanding;
+            }
+
+            if (enableDogleg != old.SetLandingDistance)
+            {
+                mleader.EnableDogleg = enableDogleg;
             }
 
             if (!CadMLeaderStyleSettings.SameColor(leaderColor, old.LeaderColor))
@@ -1299,14 +1406,20 @@ namespace OpenCAD2D
             style.Scale = settings.Scale;
             style.ContentType = settings.ContentType;
 
-            // The block's values written for a style of block content alone, as the dialog shows them for it alone; a style of
-            // block content naming no block, as one read, keeps what it has.
-            if (settings.ContentType == DxfContentType.BlockContent && !string.IsNullOrEmpty(settings.BlockName))
+            // The block's values written for a style of block content alone, as the dialog shows them for it alone.
+            if (settings.ContentType == DxfContentType.BlockContent)
             {
-                style.Block = database.BlockTable[settings.BlockName];
+                style.Block =
+                    !string.IsNullOrEmpty(settings.BlockName) && database.BlockTable.Has(settings.BlockName)
+                        ? database.BlockTable[settings.BlockName]
+                        : null;
                 style.BlockConnectionType = settings.BlockConnection;
                 style.BlockColor = settings.BlockColor ?? DxfColor.ByBlock;
-                style.BlockScale = new GeoVector3(settings.BlockScale, settings.BlockScale, settings.BlockScale);
+
+                if (settings.BlockScale > 0.0 && !double.IsInfinity(settings.BlockScale))
+                {
+                    style.BlockScale = new GeoVector3(settings.BlockScale, settings.BlockScale, settings.BlockScale);
+                }
             }
             style.DefaultMText = string.IsNullOrEmpty(settings.DefaultText)
                 ? null

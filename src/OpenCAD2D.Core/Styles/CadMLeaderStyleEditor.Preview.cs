@@ -99,9 +99,11 @@ namespace OpenCAD2D
 
             if (mleader != null)
             {
+                bool hasBlockContent =
+                    mleader.ContentType == DxfContentType.BlockContent && mleader.BlockContent != null;
                 List<DxfEntity> pieces = mleader.ExplodeBroken().ToList();
                 mleader.Erase();
-                bool contentTaken = settings.ContentType != DxfContentType.BlockContent;
+                bool contentTaken = !hasBlockContent;
 
                 foreach (DxfEntity piece in pieces)
                 {
@@ -227,7 +229,7 @@ namespace OpenCAD2D
                 return none;
             }
 
-            double scale = settings.Scale > 0.0 ? settings.Scale : 1.0;
+            double scale = settings.Scale > 0.0 && !double.IsInfinity(settings.Scale) ? settings.Scale : 1.0;
             bool landed = (shape.LandEnd - shape.LandStart).Length > 1E-12;
             GeoVector2 landing = landed
                 ? (shape.LandEnd - shape.LandStart) / (shape.LandEnd - shape.LandStart).Length

@@ -2521,8 +2521,10 @@ in the same undo step. A style of no content draws the leader alone, asking no t
 the arrow, as AutoCAD 2021 draws it. A style of block content (Type Block on the Content tab: Source block, one of the
 drawing's own blocks, Attachment Center extents or Insertion point, Color and Scale) asks "Enter attribute values" and
 each attribute's prompt with its default, "Enter tag number <TAGNUMBER>:", and places the block past the end of the
-dogleg, its box met on the side towards the arrow: the circle of radius 5 of TAG, landed at (20, 10) with a dogleg of 0.36,
-stands at (25.36, 10), as AutoCAD 2021 placed it. AutoCAD's own blocks of the list (Detail callout, Slot, Circle, Box,
+dogleg (or directly at the landing when the dogleg is disabled): Center extents meets the block's box on the side towards
+the arrow (the circle of radius 5 of TAG, landed at (20, 10) with a dogleg of 0.36, stands at (25.36, 10)), while
+Insertion point places the block's base point at the dogleg end ((20.36, 10), or (20, 10) with no dogleg), as AutoCAD 2021
+places it. AutoCAD's own blocks of the list (Detail callout, Slot, Circle, Box,
 Hexagon, Triangle) are not offered. Scale multileaders to layout and Specify scale are greyed while Annotative is ticked.
 
 MLEADERSCALE is the scale of the multileaders drawn next, as in AutoCAD 2021: making a style current, by Set Current or
@@ -4359,7 +4361,9 @@ available.` and creates no style). Typing a TrueType file name (such as `arialbd
 family (`Arial`) and bold/italic flags as AutoCAD 2021 does; invalid path characters (such as `bad|name`) write `Font not
 available.` and end the command without creating a style. Annotative at the height asks `Create annotative text style [Yes/No]
 <Yes>:`, for Yes `Match text orientation to layout? [Yes/No] <No>:` (asked, not kept), and then the height again; the style
-has the extended data AcadAnnotative, and No adds nothing.
+has the extended data AcadAnnotative, and No adds nothing. `-STYLE ?` filters the styles listed by the wildcard pattern typed
+(writing `  No matching text styles found.` when none match, as AutoCAD 2021 does), and invalid style names, shape-file styles,
+width factors or obliquing angles are refused before adding or changing the style.
 
 A dimension drawn by an annotative dimension style (the Annotative box of the Fit tab in the Dimension Style Manager, which is the
 style's extended data AcadAnnotative, written by Modify and New and copied by Start With) is annotative at the annotation scale of
