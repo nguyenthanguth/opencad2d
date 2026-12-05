@@ -139,7 +139,7 @@ processors), and a thread draws each band onto the one picture with the canvas c
 items that can reach them (found by the pick index) and at the texts whose letters can (the descenders, the slant and wide glyphs lie outside a
 text's box), and drawing them in the order of the drawing. At 1920 by 1080 a drawing of 450 000 items seen whole is
 redrawn in 329 ms rather than 611 on .NET Framework 4.8 (158 rather than 568 on .NET 8), and the gain in the cases
-measured is 1.7 to 3.6 times for a busy frame and 1.0 to 1.4 times for a close view that shows few items (a drawing of 400 000 point labels takes 79 ms rather than 175 seen whole, and 2.3 rather than 3.3 close); a frame of fewer than 2 500 items is drawn by one thread as before, and a few small frames
+measured is 1.7 to 3.75 times for a busy frame and 1.0 to 1.7 times for a close view that shows few items (a drawing of 400 000 point labels takes 79 ms rather than 175 seen whole, and 2.3 rather than 3.3 close); a frame of fewer than 2 500 items is drawn by one thread as before, and a few small frames
 come out no faster or a little slower. The band count depends on the frame and the processors only, so the picture is the
 same on every run of a machine; it differs from the one a single thread draws only along the items a band's edge cuts
 (0.0 to 0.8 per cent of the pixels in the cases measured, none by more than half the range of a colour), and a machine

@@ -47,7 +47,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private const double MostOblique = 1.5;
 
-        /// <summary>The texts of a display list and the boxes of their letters: the items a band must look at whatever the pick index says of their boxes.</summary>
+        /// <summary>The texts of a display list sorted out for the bands (<see cref="TextInks"/>): how far their letters reach past their boxes, and the few a band looks at itself.</summary>
         private static readonly ConditionalWeakTable<DisplayList2, TextInks> TextsOf =
             new ConditionalWeakTable<DisplayList2, TextInks>();
 

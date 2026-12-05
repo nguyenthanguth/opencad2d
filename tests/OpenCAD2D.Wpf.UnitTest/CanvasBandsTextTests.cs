@@ -211,6 +211,60 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
         }
 
+        /// <summary>
+        /// The drawing with 32 texts far off the view, 10 000 high and in their order the first of the list: they are the 32
+        /// farthest-reaching texts, which a band looks at itself (the few), so that any text after them is one the pick index
+        /// finds for a band by its box grown by how far the letters reach (<c>MaxReach</c>).
+        /// </summary>
+        private static CadDocument DrawingWithTheFewTaken(params DxfEntity[] entities)
+        {
+            var all = new List<DxfEntity>();
+
+            for (int i = 0; i < 32; i++)
+            {
+                all.Add(Text("WWWWWWWWWW", 1e7 + i * 1e6, 0, 1e4));
+            }
+
+            all.AddRange(entities);
+            return Drawing(all.ToArray());
+        }
+
+        [Fact]
+        public void ADescenderLeftOfASeamIsNotCutOffWhenThePickIndexFindsTheText()
+        {
+            AssertWholeInBands(
+                DrawingWithTheFewTaken(Text("gjpqy gjpqy", 20, 230, 150)),
+                "descenders over the seam of 2, the text found by the index",
+                2,
+                3,
+                4
+            );
+        }
+
+        [Fact]
+        public void ASlantedTextTurnedUpwardIsNotCutOffWhenThePickIndexFindsTheText()
+        {
+            AssertWholeInBands(
+                DrawingWithTheFewTaken(Text("HHHH", 200, 10, 50, Math.PI / 2.0, Math.PI / 3.0)),
+                "a slanted text over the seam of 2, found by the index",
+                2,
+                3,
+                4
+            );
+        }
+
+        [Fact]
+        public void AGlyphWiderThanMostIsNotCutOffWhenThePickIndexFindsTheText()
+        {
+            AssertWholeInBands(
+                DrawingWithTheFewTaken(Text("\u2E3B", 200, 140, 40, Math.PI / 2.0)),
+                "a three-em dash over the seams, found by the index",
+                2,
+                5,
+                7
+            );
+        }
+
         [Fact]
         public void AnMTextOfSeveralLooksWithDescendersIsDrawnWholeAcrossSeams()
         {

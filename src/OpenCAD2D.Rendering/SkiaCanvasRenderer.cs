@@ -1272,11 +1272,15 @@ namespace OpenCAD2D.Wpf
             // meet the rows grown by a stroke's reach, and each text that may (its letters are not held by its box).
             bool banded = _banded;
             SKRectI rows = banded ? canvas.DeviceClipBounds : default;
-            TextInks texts = banded ? TextsOf.GetValue(list, MakeTexts) : null;
-            IReadOnlyList<int> shown = IndexOf(document, list, model)
-                ?.IndicesIn(banded ? NarrowToRows(visible, rows, m, options, texts.MaxReach) : visible);
+            PickIndex index = IndexOf(document, list, model);
 
-            if (banded && shown != null)
+            // The texts are sorted out only for a list a band has an index of: it draws any other through the reach filter alone.
+            TextInks texts = banded && index != null ? TextsOf.GetValue(list, MakeTexts) : null;
+            IReadOnlyList<int> shown = index?.IndicesIn(
+                texts != null ? NarrowToRows(visible, rows, m, options, texts.MaxReach) : visible
+            );
+
+            if (texts != null)
             {
                 shown = WithFewTexts(shown, texts, items, visible, m, options, rows);
             }
