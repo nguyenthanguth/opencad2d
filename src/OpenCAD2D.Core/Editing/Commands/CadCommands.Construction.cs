@@ -52,7 +52,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    yield return CadPrompt.ForAngle("Enter angle of xline", null, null, Counted(c, 0.0));
+                    yield return CadPrompt.ForAngle("Enter angle of xline", null, null, Counted(c, 0.0)).Turning();
                     double start = Math.Atan2(reference.Way.Value.Way.Y, reference.Way.Value.Way.X);
                     double turn = 0.0;
 
@@ -122,13 +122,21 @@ namespace OpenCAD2D
                         .ForPoint("Specify angle end point", vertex2)
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
-                                Current(c, Aimed(new DxfXline(), vertex, Bisecting(input.Point)))
+                                (input.Point - vertex2).Length > c.Session.Tolerance.EqualPoint
+                                    ? Current(c, Aimed(new DxfXline(), vertex, Bisecting(input.Point)))
+                                    : null
                             )
                         );
 
                     if (!c.Input.IsPoint)
                     {
                         yield break;
+                    }
+
+                    if ((c.Input.Point - vertex2).Length <= c.Session.Tolerance.EqualPoint)
+                    {
+                        c.Write("*Invalid*");
+                        continue;
                     }
 
                     AddEndless(c, new DxfXline(), vertex, Bisecting(c.Input.Point));
@@ -523,11 +531,6 @@ namespace OpenCAD2D
                 c.Apply(null, s => s.Append(c.Space, OfPlineType(c, Make(at, elevation))));
             }
         }
-
-        /// <summary>Whether a number was typed, rather than a point picked or typed, as a radius typed lays a polygon level.</summary>
-        private static bool Typed(CadInput input) =>
-            input.Text != null
-            && double.TryParse(input.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _);
 
         /// <summary>Whether a length was typed, in the drawing's units (1'6" in architectural ones), rather than a point picked or typed.</summary>
         private static bool TypedLength(CadInput input, int lunits) =>
