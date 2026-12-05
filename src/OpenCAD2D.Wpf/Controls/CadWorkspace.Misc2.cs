@@ -14,11 +14,14 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="address">The address or the full path.</param>
         /// <returns>Whether the system took it.</returns>
-        private static bool OpenWithSystem(string address)
+        private static bool OpenWithSystem(string address) =>
+            OpenWithSystem(address, "CadWorkspace: the hyperlink " + address + " was not opened.");
+
+        private static bool OpenWithSystem(string target, string failureMessage)
         {
             try
             {
-                Process.Start(new ProcessStartInfo(address) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
                 return true;
             }
             catch (Exception exception)
@@ -27,7 +30,7 @@ namespace OpenCAD2D.Wpf
                     || exception is FileNotFoundException
                 )
             {
-                GeometryHelperLog.Warn("CadWorkspace: the hyperlink " + address + " was not opened.", exception);
+                GeometryHelperLog.Warn(failureMessage, exception);
                 return false;
             }
         }
