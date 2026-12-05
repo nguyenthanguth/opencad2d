@@ -473,6 +473,16 @@ namespace OpenCAD2D.UnitTest
         [InlineData("$(+,1234567890123456,0)", "1234567890123456")]
         [InlineData("$(+,9007199254740992,0)", "9007199254740992")]
         [InlineData("$(+,9999999999999994,0)", "9999999999999994")]
+        // AutoCAD 2021: 16th-digit rounding around 1e15..1e16 and both signs.
+        [InlineData("$(+,1e15,0.5)", "1000000000000000")]
+        [InlineData("$(+,1e15,0.625)", "1000000000000000")]
+        [InlineData("$(+,1e15,0.75)", "1000000000000001")]
+        [InlineData("$(+,1e15,1.5)", "1000000000000001")]
+        [InlineData("$(+,1e15,2.5)", "1000000000000002")]
+        [InlineData("$(-,-1e15,0.5)", "-1000000000000000")]
+        [InlineData("$(+,999999999999999.0,0)", "999999999999999.1")]
+        [InlineData("$(+,9999999999999996,0)", "9999999999999998")]
+        [InlineData("$(+,-9999999999999996,0)", "-9999999999999998")]
         public void ADieselResultAtTheExtremes_MatchesAutoCAD2021(string expression, string expected) =>
             Assert.Equal(expected, Diesel(expression));
 
@@ -504,6 +514,10 @@ namespace OpenCAD2D.UnitTest
         [InlineData("$(rtos,12.5,2,.5)", " $(RTOS,??) ")]
         [InlineData("$(rtos,9999999999999998,2,2)", "1.00E+16")]
         [InlineData("$(rtos,1e99,2,2)", "1.00E+99")]
+        [InlineData("$(rtos,0.3,5,40)", "77/256")]
+        [InlineData("$(rtos,1e15,4,8)", "1.00000000E+15")]
+        [InlineData("$(rtos,1e15,5,8)", "1.00000000E+15")]
+        [InlineData("$(rtos,-2147483648,5,2)", "--2147483648 -1/0")]
         public void ADieselRtosCall_MatchesAutoCAD2021AcrossModesAndPrecisions(string expression, string expected) =>
             Assert.Equal(expected, Diesel(expression));
 

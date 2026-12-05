@@ -109,12 +109,17 @@ to six significant digits, and a whole value keeps a `.0`: `(/ 1 3.0)` writes `0
 `123456789.0` writes `1.23457e+08`.
 
 `rtos` writes a distance in the drawing's units: `(rtos 12.5 4 2)` is `1'-0 1/2"`, architectural units to a half inch, and
-`(rtos 1.005 2 2)` is `"1.01"`, rounded half away from zero. DIMZIN decides which zeros are dropped, as it does in AutoCAD:
-at 8 `(rtos 1.0 2 2)` is `"1"`. Scientific exponents are clamped to two digits (`E+99` / `E-99`: `(rtos (* 1e99 1e99) 2 2)` is
-`"1.00E+99"` and `(rtos 1e-100 1 2)` is `"1.00E-99"`), an infinity writes `0.00E+99` (to the given places), and `9999999999999998`
-(`1E+16 - 2`, the largest double below `1E+16`) switches to scientific `"1.00E+16"` while smaller 16-digit values stay fixed
-(`"1234567890123456"`). A mode outside 1 to 5 (such as `6`, `7` or `-1`) raises `bad argument value: rtos mode: <n>`, and a
-negative precision raises `bad argument value: rtos prec: <n>`.
+`(rtos 1.005 2 2)` is `"1.01"`, rounded half away from zero on the binary-normalized mantissa (matching AutoCAD 2021's
+16th-digit rounding, so `(rtos (+ 1e15 0.5) 2 8)` is `"1000000000000000"`, `(rtos 9999999999999996.0 2 8)` is
+`"9999999999999998"`, and `9999999999999998` switches to `"1.00E+16"`). DIMZIN decides which zeros are dropped, as it does
+in AutoCAD: at 8 `(rtos 1.0 2 2)` is `"1"`. Scientific exponents are clamped to two digits (`E+99` / `E-99`:
+`(rtos (* 1e99 1e99) 2 2)` is `"1.00E+99"` and `(rtos 1e-100 1 2)` is `"1.00E-99"`), and an infinity writes `0.00E+99` (to
+the given places). In modes 3, 4 and 5, lengths above `119999000000` (such as `1e15`) or texts longer than 24 characters
+fall back to scientific form (`(rtos 1e15 4 8)` and `(rtos 1e15 5 8)` are `"1.00000000E+15"`), fractional denominators wrap
+with a 32-bit shift at precision 31 and above (`(rtos 0.3 5 31)` is `"-644245093/-2147483648"` and `(rtos 0.3 5 40)` is
+`"77/256"`), and whole parts truncate to 32-bit integers (`(rtos 2147483648.0 5 2)` is `"-2147483648 -1/0"` and
+`(rtos -2147483648 5 2)` is `"--2147483648 -1/0"`). A mode outside 1 to 5 (such as `6`, `7` or `-1`) raises `bad argument
+value: rtos mode: <n>`, and a negative precision raises `bad argument value: rtos prec: <n>`.
 
 `angtos` in surveyor's units (mode 4) writes a bearing: `(angtos 0.5 4 0)` is `"N 61d E"`. From precision 1 a letter stands for the
 quarter where the bearing, rounded to the places the precision shows, is the quarter: `(angtos 0.0 4 2)` is `"E"`, `(angtos 0.0087 4 2)`
@@ -3145,8 +3150,10 @@ A DIESEL call that cannot be worked out gives AutoCAD's words, with a space each
 variable that does not exist `$(getvar,nosuch)` is `" $(GETVAR,??) "`, a division by nought `$(/,6,0)` is `" $(/,??) "`; `$(upper)` and `$(substr)` with no
 argument are empty. A number is the longest one at the start of the text (`1abc` is 1) and an exponent has two digits (`1e400` is 1e40, so
 `$(+,1e400,1)` is `"1.00000000E+40"`); `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2). Arithmetic results format through
-the shared `rtos` formatter (decimal, 8 places, trailing zeros dropped): 16-digit values up to `9999999999999994` stay fixed
-(`"1234567890123456"`), from `9999999999999998` (`1E+16 - 2`) up they use scientific form with eight places (`$(+,9999999999999998,0)`
+the shared `rtos` formatter (decimal, 8 places, trailing zeros dropped): 16-digit values up to `9999999999999996` stay fixed
+with AutoCAD 2021's 16th-digit binary-normalized rounding (`$(+,1e15,0.5)` is `"1000000000000000"`, `$(+,9999999999999996,0)`
+is `"9999999999999998"`, `$(+,1234567890123456,0)` is `"1234567890123456"`), from `9999999999999998` (`1E+16 - 2`) up they
+use scientific form with eight places (`$(+,9999999999999998,0)`
 is `"1.00000000E+16"`, `$(*,1e9,1e9)` is `"1.00000000E+18"`), exponents clamp at `E+99` (`$(*,1e99,1e99)` is `"1.00000000E+99"`),
 and an overflow beyond a double (`$(*,1e99,1e99,1e99,1e99)`) writes `"0.00000000E+99"` (`NaN` writes `"0"`, division by zero stays
 `" $(/,??) "`). DIESEL `$(rtos,val[,mode[,prec]])` uses the same formatter and defaults omitted arguments from `LUNITS`, `LUPREC`
