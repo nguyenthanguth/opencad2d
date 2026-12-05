@@ -131,6 +131,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_open != null)
             {
+                model?.Detach();
                 _open.Activate();
                 return;
             }

@@ -3077,7 +3077,7 @@ compares the drawings and the transcripts.
 - `slide_image` draws nothing and gives `nil`, writing `slide_image: slides are not supported by OpenCAD2D yet`
   once for the dialog; the presenter has no slide reader. A dialog with an icon still works.
 - The colour tiles and dialogs of `acad.dcl` (its own file, read where it is found), `audit_level`, the file `acad.dce`,
-  `password_char` beyond the look of a password box, `fixed_width_font` beyond a monospace font, the DIASTAT variable, and
+  `fixed_width_font` beyond a monospace font, the DIASTAT variable, and
   dialogs larger than the screen.
 - Measured with real mouse clicks in the full AutoCAD 2021 on a probe dialog of our own (L9): a `multiple_select` list is an
   extended list (a plain click replaces the choice, Ctrl toggles an item, Shift takes a range, the value always lists the
