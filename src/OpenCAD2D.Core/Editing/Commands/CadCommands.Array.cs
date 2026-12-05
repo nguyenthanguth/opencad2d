@@ -507,6 +507,7 @@ namespace OpenCAD2D
             double elevation = 0.0;
             var count = new Ref<int?>();
             var distance = new Ref<double?>();
+            var fillExpression = new Ref<double?>();
 
             while (true)
             {
@@ -572,6 +573,7 @@ namespace OpenCAD2D
 
                     items = count.Value ?? items;
                     step = StepOf(items, fill);
+                    fillExpression.Value = null;
                     continue;
                 }
 
@@ -590,7 +592,12 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
-                    step = distance.Value ?? step;
+                    if (distance.Value.HasValue)
+                    {
+                        step = distance.Value.Value;
+                        fillExpression.Value = null;
+                    }
+
                     continue;
                 }
 
@@ -601,7 +608,9 @@ namespace OpenCAD2D
                             c,
                             "Specify the angle to fill " + FillWays(c),
                             Fill(items, step),
-                            distance
+                            distance,
+                            expressionDefaultDeg: fillExpression.Value,
+                            expressionOut: fillExpression
                         )
                     )
                     {
@@ -1053,13 +1062,13 @@ namespace OpenCAD2D
             }
 
             c.Write("Request rejected.");
+            c.Write("This would create approximately " + copies.ToString(CultureInfo.InvariantCulture) + " objects,");
             c.Write(
-                "This would create approximately "
-                    + copies.ToString(CultureInfo.InvariantCulture)
-                    + " objects, exceeding the limit of "
+                "exceeding the limit of "
                     + CadAssocArray.MostItems.ToString(CultureInfo.InvariantCulture)
-                    + " objects imposed by the MaxArray setting."
+                    + " objects imposed"
             );
+            c.Write("by the MaxArray setting.");
             return true;
         }
 
@@ -1756,12 +1765,14 @@ namespace OpenCAD2D
             string message,
             double nowRad,
             Ref<double?> result,
-            bool positiveOnly = false
+            bool positiveOnly = false,
+            double? expressionDefaultDeg = null,
+            Ref<double?> expressionOut = null
         )
         {
             result.Value = null;
-            double shownRad = positiveOnly ? Math.Abs(nowRad) : (c.Database.Angdir ? -nowRad : nowRad);
-            string offered = Number(shownRad * 180.0 / Math.PI);
+            double shownDeg = expressionDefaultDeg ?? (Math.Abs(nowRad) * 180.0 / Math.PI);
+            string offered = Number(shownDeg);
             double angleTolRad = AngleEpsilon;
             double angleTolDeg = angleTolRad * 180.0 / Math.PI;
 
@@ -1798,7 +1809,25 @@ namespace OpenCAD2D
 
                     if (evaluated.Value.HasValue)
                     {
-                        double radians = evaluated.Value.Value * Math.PI / 180.0;
+                        double deg = evaluated.Value.Value;
+
+                        if (expressionOut != null)
+                        {
+                            expressionOut.Value = deg;
+                        }
+
+                        // AutoCAD 2021 normalizes a negative Fill angle expression modulo 360 into (0, 360] (e.g. -90 -> 270 CCW, Between = 90 for 4 items).
+                        if (!positiveOnly && deg < 0.0)
+                        {
+                            deg = ((deg % 360.0) + 360.0) % 360.0;
+
+                            if (deg <= angleTolDeg)
+                            {
+                                deg = 360.0;
+                            }
+                        }
+
+                        double radians = deg * Math.PI / 180.0;
                         result.Value = c.Database.Angdir ? -radians : radians;
                     }
 
@@ -1819,6 +1848,11 @@ namespace OpenCAD2D
                     {
                         c.Write("The parameter cannot be set to 0.  Enter a non-zero number or expression.");
                         continue;
+                    }
+
+                    if (expressionOut != null)
+                    {
+                        expressionOut.Value = null;
                     }
 
                     result.Value = c.Input.Number;

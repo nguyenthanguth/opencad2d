@@ -98,7 +98,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "-ARRAY", new[] { line }, Enter, "R", "400", "400");
 
             Assert.False(session.IsRunning);
-            Assert.Contains(session.History, h => h.IndexOf("MaxArray", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.Contains("Request rejected.", session.History);
+            Assert.Contains("This would create approximately 159999 objects,", session.History);
+            Assert.Contains("exceeding the limit of 100000 objects imposed", session.History);
+            Assert.Contains("by the MaxArray setting.", session.History);
             Assert.Single(All<DxfLine>(document.ModelSpace));
         }
 
@@ -237,32 +240,38 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5.0, after.Y, 4);
         }
 
-        // Row 26: ARRAYEDIT Angle between & Fill angle support EXpression and signed Fill default
+        // Row 26: ARRAYEDIT Angle between & Fill angle support EXpression and match AutoCAD 2021 defaults and negative Fill EX normalization
         [Fact]
-        public void Row26_ArrayEdit_PolarAngleBetweenAndFillAngle_SupportExpressionAndSignedFillDefault()
+        public void Row26_ArrayEdit_PolarAngleBetweenAndFillAngle_SupportExpressionAndAutoCadDefaults()
         {
             CadDocument document = Blank();
             string line = AddLine(document, 0, 0, 10, 0);
             Start(document, "ARRAYPOLAR", new[] { line }, Enter, P(50, 0), "AS", "Y", "I", "4", "F", "-180", "X");
             string arrayHandle = Assert.Single(All<DxfBlockReference>(document.ModelSpace)).Handle;
 
+            // AutoCAD 2021 (probe_array2:389, probe_r2_polar:103): Fill default after ARRAYPOLAR I 4 F -180 is unsigned <180>.
             CadCommandSession session = Start(document, "ARRAYEDIT", new[] { arrayHandle }, "F");
-            Assert.Equal("Specify the angle to fill (+=ccw, -=cw) or [EXpression] <-180>:", session.PromptText);
+            Assert.Equal("Specify the angle to fill (+=ccw, -=cw) or [EXpression] <180>:", session.PromptText);
 
             Run(session, "EX");
-            Assert.Equal("Enter expression<-180>:", session.PromptText);
+            Assert.Equal("Enter expression<180>:", session.PromptText);
 
-            Run(session, "-90", "A");
-            Assert.Equal("Specify angle between items or [EXpression] <30>:", session.PromptText);
+            // AutoCAD 2021 (probe_round3:184-192, probe_r2_polar:295-305): F EX -90 normalizes to 270 CCW -> Angle between <90>, Fill <-90>.
+            Run(session, "-90", "F");
+            Assert.Equal("Specify the angle to fill (+=ccw, -=cw) or [EXpression] <-90>:", session.PromptText);
+
+            Run(session, Enter, "A");
+            Assert.Equal("Specify angle between items or [EXpression] <90>:", session.PromptText);
 
             Run(session, "EX");
-            Assert.Equal("Enter expression<30>:", session.PromptText);
+            Assert.Equal("Enter expression<90>:", session.PromptText);
 
             Run(session, "45", "X");
             Assert.False(session.IsRunning);
 
             CadAssocArray edited = ReadArray(document);
             Assert.Equal(45.0, edited.Between * 180.0 / Math.PI, 4);
+            Assert.False(edited.Clockwise);
         }
 
         // Row 27: ARRAYEDIT REPlace supports Key Point keyword
@@ -542,13 +551,14 @@ namespace OpenCAD2D.UnitTest
             document.EditGate = gate;
             string line = AddLine(document, 0, 0, 50, 0);
 
-            // HIDEOBJECTS refused by EditGate must not add handle to IsolationHidden.
+            // HIDEOBJECTS refused by EditGate must not add handle to IsolationHidden and prints the refusal once.
             gate.Refuse = true;
-            Start(document, "HIDEOBJECTS", new[] { line }, Enter);
+            CadCommandSession hideRefused = Start(document, "HIDEOBJECTS", new[] { line }, Enter);
             Assert.Empty(document.IsolationHidden);
             Assert.True(document.FindEntity(line).Visible);
+            Assert.Single(hideRefused.History, l => l == "Blocked by test gate.");
 
-            // Hide normally, then refuse UNISOLATEOBJECTS: IsolationHidden must stay intact and line stays hidden.
+            // Hide normally, then refuse UNISOLATEOBJECTS: IsolationHidden stays intact, line stays hidden, refusal printed once.
             gate.Refuse = false;
             Start(document, "HIDEOBJECTS", new[] { line }, Enter);
             Assert.Contains(line, document.IsolationHidden);
@@ -557,6 +567,7 @@ namespace OpenCAD2D.UnitTest
             gate.Refuse = true;
             CadCommandSession refused = Start(document, "UNISOLATEOBJECTS");
             Assert.DoesNotContain("1 object(s) unisolated.", refused.History);
+            Assert.Single(refused.History, l => l == "Blocked by test gate.");
             Assert.Contains(line, document.IsolationHidden);
             Assert.False(document.FindEntity(line).Visible);
         }
@@ -595,6 +606,29 @@ namespace OpenCAD2D.UnitTest
 
             // When SamePattern matches within tolerance, annotative contexts are kept without teardown/recreation.
             Assert.Equal(entryHandlesBefore, entryHandlesAfter);
+
+            // Turning the hatch by less than 1 degree (29 -> 29.5 and 29 -> 29.99) must still rebuild its scale contexts.
+            foreach (double changedAngle in new[] { 29.5, 29.99 })
+            {
+                DxfHatch current = (DxfHatch)document.FindEntity(hatch.Handle);
+                DxfDBDictionary mgrBefore = (DxfDBDictionary)
+                    current.ExtensionDictionary.GetAt("AcDbContextDataManager");
+                List<string> handlesBefore = ((DxfDBDictionary)mgrBefore.GetAt("ACDB_ANNOTATIONSCALES"))
+                    .Select(e => e.Value.Handle)
+                    .ToList();
+
+                CadHatchSettings turned = CadCommands.HatchSettingsOf(current, document);
+                turned.Angle = changedAngle;
+                document.ApplyEdit("turn", null, s => CadCommands.ApplyEditedSettings(s, hatch.Handle, turned));
+
+                DxfHatch rebuilt = (DxfHatch)document.FindEntity(hatch.Handle);
+                DxfDBDictionary mgrAfter = (DxfDBDictionary)rebuilt.ExtensionDictionary.GetAt("AcDbContextDataManager");
+                List<string> handlesAfter = ((DxfDBDictionary)mgrAfter.GetAt("ACDB_ANNOTATIONSCALES"))
+                    .Select(e => e.Value.Handle)
+                    .ToList();
+
+                Assert.NotEqual(handlesBefore, handlesAfter);
+            }
         }
 
         // Row 116: -HATCH draW boundary closes a 2-arc boundary returned to start point

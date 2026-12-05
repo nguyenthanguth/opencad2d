@@ -3220,12 +3220,13 @@ Yes` (or `No`) line follows `ARRAYASSOCIATIVITY` (1 at the start, so arrays are 
 or later, and `ASsociative` updates `ARRAYASSOCIATIVITY` when answered; see below). SCALE asks `Specify scale factor or [Copy/Reference]:` with no
 default shown, and Enter takes the factor used last (1 at first).
 
-DIVIDE and MEASURE put points, or a block with Block (turned along the curve unless `Align block with object? [Yes/No]
+DIVIDE and MEASURE put points, or a block with Block (refusing layout and anonymous block names such as `*Model_Space`
+with `Invalid block name.` and asking again; turned along the curve unless `Align block with object? [Yes/No]
 <Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does:
 DIVIDE asks for 2 to 32767 segments and puts one between each, and on a closed curve one at its start too, so a circle
 of 50 about (400, 0) divided in 4 has points at (450, 0), (400, 50), (350, 0) and (400, -50); MEASURE steps the length
-given from the end nearest the pick, a closed curve from its start, and says `Object isn't that long.` for a length past
-the curve: a line from (0, 0) to (100, 0) measured by 30 from its far end has points at 70, 40 and 10. DIMCENTER draws
+given from the end nearest the pick, a closed curve from its start, says `Object isn't that long.` for a length past
+the curve and `Object is too long.` when the curve would require more than 32 767 segments: a line from (0, 0) to (100, 0) measured by 30 from its far end has points at 70, 40 and 10. DIMCENTER draws
 the centre mark of DIMCEN on a circle or an arc as lines of the current layer, colour, linetype and lineweight (AutoCAD
 2021 gave its lines those of the drawing, and none of DIMCLRD, DIMLTYPE or DIMLWD): a cross DIMCEN long each way, and below
 nought centre lines from twice DIMCEN out to DIMCEN past the rim, only where the radius is over twice DIMCEN (a circle of
@@ -3525,7 +3526,11 @@ array, as AutoCAD 2021 stores it; at 0 they write `Associative = No`, offer `<No
 and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows, or
 100 columns by 1 001 rows in ARRAYEDIT) are
 refused at the count prompt by asking the prompt again with no message, for both associative and non-associative arrays, as
-AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects. The
+AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects;
+it rejects rectangular or polar requests that would create more than `100 000` copies with AutoCAD's four-line `MaxArray`
+message (`Request rejected.` / `This would create approximately N objects,` / `exceeding the limit of 100000 objects imposed` /
+`by the MaxArray setting.`), asks `Angle between items (+=ccw, -=cw):` when a polar array has an item count and a fill angle
+of `0`, and stops with `One-element array, nothing to do.` when a polar angle step implies more than `32 767` items. The
 objects selected are taken into it: model space holds one INSERT of an anonymous block (`*U2`) that holds an INSERT of the source
 block (`*U1`) for each item, and the source block holds the objects as they lie from the base point. A rectangular array of a
 circle of radius 5 at (10, 10), 3 columns 20 apart and 4 rows 30 apart, is one INSERT at (10, 10) over 12 item INSERTs, the second

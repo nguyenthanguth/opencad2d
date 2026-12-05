@@ -164,6 +164,7 @@ namespace OpenCAD2D
             double turnBefore = array.SourceTurn();
             var count = new Ref<int?>();
             var distance = new Ref<double?>();
+            var fillExpression = new Ref<double?>();
             string[] options =
                 array.Kind == CadArrayKind.Rectangular ? ArrayEditRectangular
                 : array.Kind == CadArrayKind.Polar ? ArrayEditPolar
@@ -412,6 +413,7 @@ namespace OpenCAD2D
 
                     array.Items = count.Value ?? array.Items;
                     array.Between = Math.Abs(StepOf(array.Items, fill));
+                    fillExpression.Value = null;
                     Commit();
                     continue;
                 }
@@ -435,6 +437,7 @@ namespace OpenCAD2D
                     {
                         array.Between = Math.Abs(distance.Value.Value);
                         array.Clockwise = distance.Value.Value < 0.0;
+                        fillExpression.Value = null;
                         Commit();
                     }
 
@@ -443,14 +446,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Fill angle"))
                 {
-                    double signedFill = Fill(array.Items, array.Clockwise ? -array.Between : array.Between);
+                    double fill = Fill(array.Items, array.Between);
 
                     foreach (
                         CadPrompt prompt in AskArrayAngle(
                             c,
                             "Specify the angle to fill " + FillWays(c),
-                            signedFill,
-                            distance
+                            fill,
+                            distance,
+                            expressionDefaultDeg: fillExpression.Value,
+                            expressionOut: fillExpression
                         )
                     )
                     {

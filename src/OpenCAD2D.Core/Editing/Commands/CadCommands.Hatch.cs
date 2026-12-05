@@ -740,7 +740,7 @@ namespace OpenCAD2D
         {
             var edited = (DxfHatch)s.Document.FindEntity(handle);
             bool annotative = edited.Annotative == DxfAnnotativeStates.True;
-            bool patternChanged = !SamePattern(CadHatchSettings.Of(edited), settings, new Tolerance(1E-9, 1E-9));
+            bool patternChanged = !SamePattern(CadHatchSettings.Of(edited), settings, new Tolerance(1E-9, 1E-9, 1E-9));
 
             List<DxfAnnotationScale> held =
                 annotative && patternChanged && settings.Annotative

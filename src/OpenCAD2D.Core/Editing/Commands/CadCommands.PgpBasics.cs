@@ -810,11 +810,6 @@ namespace OpenCAD2D
                 also?.Invoke(s);
             });
 
-            if (!result.Succeeded && result.Message != null)
-            {
-                c.Write(result.Message);
-            }
-
             return result.Succeeded;
         }
     }
