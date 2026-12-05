@@ -31,6 +31,72 @@ namespace OpenCAD2D.Lisp
         /// <summary>Whether the filter looks at the type of an object alone, so that its groups need not be read.</summary>
         internal bool OnlyType { get; }
 
+        /// <summary>
+        /// Reads a filter list for <c>ssget</c>: throws AutoCAD's filter errors when the list is not a proper list of valid
+        /// DXF group pairs (<c>bad point argument</c>, <c>bad SSGET list</c>, <c>bad SSGET list value</c> or
+        /// <c>bad argument type: consp</c>); returns false (yielding nil) only when <c>-4</c> logical grouping is invalid.
+        /// </summary>
+        internal static bool TryParseForSsget(object list, Tolerance tolerance, out LispSelectionFilter filter)
+        {
+            filter = null;
+
+            if (list == null)
+            {
+                filter = new LispSelectionFilter(new List<KeyValuePair<int, object>>(), tolerance);
+                return true;
+            }
+
+            if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> items))
+            {
+                ThrowFilterError(list);
+            }
+
+            if (!IsValid(items))
+            {
+                return false;
+            }
+
+            filter = new LispSelectionFilter(items, tolerance);
+            return true;
+        }
+
+        private static void ThrowFilterError(object list)
+        {
+            if (!(list is LispCons))
+            {
+                throw new LispException("bad point argument");
+            }
+
+            object cell = list;
+
+            while (cell is LispCons item)
+            {
+                if (item.Car == null)
+                {
+                    throw new LispException("bad SSGET list");
+                }
+
+                if (!(item.Car is LispCons group))
+                {
+                    throw new LispException("bad point argument");
+                }
+
+                if (!(group.Car is int))
+                {
+                    throw new LispException("bad SSGET list");
+                }
+
+                cell = item.Cdr;
+            }
+
+            if (cell != null)
+            {
+                throw LispInterpreter.TypeError("consp", cell);
+            }
+
+            throw new LispException("bad SSGET list value");
+        }
+
         /// <summary>Reads a filter list; false for a list that is no list of groups. Nil is a filter that takes every object.</summary>
         internal static bool TryParse(object list, Tolerance tolerance, out LispSelectionFilter filter)
         {
@@ -252,8 +318,6 @@ namespace OpenCAD2D.Lisp
 
             string type = groups.Count > 0 && groups[0].Key == 0 ? groups[0].Value as string : null;
 
-            bool different = op == "/=" || op == "!=" || op == "<>";
-            string relation = different ? "=" : op;
             bool any = false;
             bool seen = false;
 
@@ -262,7 +326,7 @@ namespace OpenCAD2D.Lisp
                 if (group.Key == code)
                 {
                     seen = true;
-                    any |= Holds(group.Value, wanted.Value, relation, code, type);
+                    any |= Holds(group.Value, wanted.Value, op, code, type);
                 }
             }
 
@@ -275,10 +339,10 @@ namespace OpenCAD2D.Lisp
                     return false;
                 }
 
-                any = Holds(fallback, wanted.Value, relation, code, type);
+                any = Holds(fallback, wanted.Value, op, code, type);
             }
 
-            return different ? !any : any;
+            return any;
         }
 
         private static object Default(int code)
@@ -415,9 +479,13 @@ namespace OpenCAD2D.Lisp
 
                     return true;
                 case LispEntityName name:
-                    return op == "="
-                        && have is LispEntityName other
-                        && string.Equals(other.Handle, name.Handle, StringComparison.OrdinalIgnoreCase);
+                    if (!(have is LispEntityName other))
+                    {
+                        return false;
+                    }
+
+                    bool same = string.Equals(other.Handle, name.Handle, StringComparison.OrdinalIgnoreCase);
+                    return op == "=" ? same : (op == "/=" || op == "!=" || op == "<>") && !same;
                 default:
                     return false;
             }
@@ -429,6 +497,10 @@ namespace OpenCAD2D.Lisp
             {
                 case "=":
                     return order == 0;
+                case "/=":
+                case "!=":
+                case "<>":
+                    return order != 0;
                 case "<":
                     return order < 0;
                 case "<=":

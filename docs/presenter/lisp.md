@@ -795,8 +795,8 @@ Next: @2,0
 | `(getdist [pt] [msg])` | a real: a number, or two points (`0,0` then ` Specify second point: 3,4` gives `5.0`; with `(initget 2)` or `(initget 6)`, coinciding points or `0` at ` Specify second point:` write `Value must be nonzero.` / `Value must be positive and nonzero.` and re-ask ` Specify second point:` clearing the first point, so `1,0`, `1,0`, `4,0`, `4,4` gives `4.0`, while `(initget 4)` alone accepts `0.0` and bit `128` returns arbitrary text at both the first and restarted second-point prompts); with a base point one point is enough (`6,8` from `(0 0)` gives `10.0`) | `Requires numeric distance or two points.` |
 | `(getangle [pt] [msg])` | radians, counted from ANGBASE in the sense of ANGDIR: `45` is `0.785398` (with `(initget 2)` or `(initget 6)`, two points whose angle measures `0` re-ask ` Specify second point:` clearing the first point; bit `128` returns arbitrary text at both second-point prompts; negative angles such as `-45` normalize into `[0, 2π)` as `5.49779`) | `Requires valid numeric angle or two points.` |
 | `(getorient [pt] [msg])` | radians from east, counter-clockwise in `[0, 2π)`, whatever ANGBASE and ANGDIR are (same `(initget)` second-point behaviour as `getangle`) | as `getangle` |
-| `(getint [msg])` | an integer from -32768 to 32767 (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword, so `(initget "10 20")` with `10` gives the integer `10`) | `Requires an integer value.` and `Requires an integer between -32768 and 32767.` |
-| `(getreal [msg])` | a real (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword) | `Requires numeric value.` |
+| `(getint [msg])` | an integer from -32768 to 32767 (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword or its abbreviation, so `(initget "10,1 20,2")` with `1` gives `1`; with `(initget 128)`, out-of-range integers return as text) | `Requires an integer value.` and `Requires an integer between -32768 and 32767.` (including integers past 32 bits) |
+| `(getreal [msg])` | a real (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword or its abbreviation) | `Requires numeric value.` |
 | `(getstring [cr] [msg])` | the text; `""` for Enter | none |
 | `(getkword [msg])` | the keyword, as written in `initget` | `Invalid option keyword.` |
 
@@ -825,7 +825,10 @@ lines too. `(initget [bits] [string])`, the two in either order, gives `nil`. Th
 The string is the keywords, separated by spaces, with capitals marking the shortest form: `"Yes No"` takes `y`, `ye` and `yes`
 for `Yes`; `"Def"` takes `d`, `de` and `def`. A keyword is typed in any case, and the function gives it as written in the
 string. A lone `_` (or leading `_` on a word, as `"Oui Non _ Yes No"` or `"Oui Non _Yes No"`) separates localized keywords from
-their global counterparts so typing either `"Oui"` or `"_Yes"` returns `"Yes"`. Calling `(initget)` with no arguments clears any
+their global counterparts so typing local `"Oui"` or explicit global `"_Yes"` returns `"Yes"` (while plain `"Yes"` is rejected
+when it is not a local keyword, and swapped names like `"No Yes _ Yes No"` map plain `"Yes"` to `"No"` and `"_Yes"` to `"Yes"`).
+`getstring` consumes any pending `initget` without translating its text, while interactive `nentselp` and `ssget` honour and clear
+it just as `getkword` and `entsel` do. Calling `(initget)` with no arguments clears any
 pending bits and keywords and returns `nil`.
 A comma in a keyword gives its abbreviation: `"LTYPE,LT"` is the one keyword `LTYPE`, which `lt`, `lty`, `ltyp` and `ltype` all
 name, and the function gives `"LTYPE"`. The part after the comma is no keyword of its own, and where it is no start of the keyword
@@ -898,8 +901,11 @@ so `(ssget ":L" '((0 . "LINE")))` says `2 found` for the two lines of the three;
 and `1 was on a locked layer.` and keeps nothing; and a pick after it says `1 found, 1 total`, the locked pick counting as
 the first. `Previous` is left the same way. When nothing is left the answer is `nil`. With `":S"` no `found` line is written
 and the pick or `ALL` ends the selection at once: only the locked message comes, and a pick of a locked object alone gives `nil`.
-`(ssget "X:L")` is `; error: bad ssget mode string`, as the mode is for the prompt, and `(ssget ":L" "x")` is `; error: bad point
-argument`. A selection with no `:L` keeps the locked objects, as before.
+`(ssget "X:L")`, `(ssget ":SL")`, `(ssget "::S")` and `(ssget ":S:")` are `; error: bad ssget mode string`, invalid point lists such
+as `(ssget '(1))` and `(ssget '(1 2 3 4))` are `; error: bad point argument` (while non-finite points return `nil`), and malformed
+filter lists raise `; error: bad point argument`, `; error: bad SSGET list`, `; error: bad SSGET list value` or
+`; error: bad argument type: consp` matching AutoCAD 2021 (while invalid `-4` logical groupings return `nil`). A selection with no
+`:L` keeps the locked objects, as before.
 
 A filter list keeps only the objects that match, and with an interactive `ssget` counts only those: `(ssget '((0 . "CIRCLE")))`
 at `Select objects: ALL` says `1 found` in a drawing that has one circle among five objects. The groups of a filter are:
@@ -911,7 +917,9 @@ at `Select objects: ALL` says `1 found` in a drawing that has one circle among f
 | `62` | the colour, with 256 for BYLAYER |
 | `-4` | an operator for what follows: `"<AND"` ... `"AND>"`, `"<OR"` ... `"OR>"`, `"<XOR"` ... `"XOR>"`, `"<NOT"` ... `"NOT>"`, or a comparison for the next group: `"="`, `"!="`, `"/="`, `"<>"`, `"<"`, `"<="`, `">"`, `">="`, `"*"`, `"&"`, `"&="`, where a point takes `">,>,*"` |
 
-The comparisons are for numbers and points. Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
+The comparisons are for numbers and points, and on repeated group codes (such as polyline vertex bulges `42`), `"/="`, `"!="` and
+`"<>"` match an object when at least one occurrence differs from the value (for example, `'((0 . "LWPOLYLINE") (-4 . "/=") (42 . 0.0))`
+selects polylines with any curved segment). Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
 `"*"`, no object is taken, as in AutoCAD 2021's console: `'((0 . "TEXT") (-4 . "/=") (1 . "xyz"))` selects nothing, where
 `'((0 . "TEXT") (-4 . "/=") (62 . 1))` takes the texts that are not red. Names (groups `0`, `2`, `6`, `7`, `8`, `410`, and `3` of a
 DIMENSION, LEADER or TOLERANCE) ignore the case; the prompt `3` of an ATTDEF and the text `1` and `3` of an MTEXT keep it.

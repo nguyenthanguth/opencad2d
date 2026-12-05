@@ -406,7 +406,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("CMDNAMES", CadVariableKind.Text, s =>
-                    "\"" + (s.Current?.Name ?? string.Empty) + "\""
+                    "\"" + (s.ActiveCommand?.Name ?? string.Empty) + "\""
                 )
             );
             registry.AddVariable(KeptWhole("BLIPMODE", 0, 1, "blipmode", 0));
@@ -446,7 +446,7 @@ namespace OpenCAD2D
         /// (4) and of AutoLISP (32) wait for the session to say when one runs.
         /// </summary>
         private static int CommandsActive(CadCommandSession session) =>
-            (session.IsRunning ? 1 : 0) | (session.IsRunning && session.IsTransparent ? 2 : 0);
+            (session.ActiveCommand != null ? 1 : 0) | (session.HasTransparentCommand ? 2 : 0);
 
         /// <summary>The view VIEWCTR and VIEWSIZE read from: the canvas's work view, or the session's headless console view.</summary>
         private static CadView ActiveView(CadCommandSession session) => session.WorkView ?? session.CommandView;
