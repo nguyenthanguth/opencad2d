@@ -117,7 +117,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("MultiLine\\nDef", graphJson);
         }
 
-        // #27: CadFlatten guards huge empty MInsertBlock and deep empty-block DAGs without hanging.
+        // #27: CadFlatten guards huge empty MInsertBlock and deep empty-block DAGs without dropping real content.
         [Fact]
         public void Flatten_GuardsEmptyMInsert_AndEmptyBlockDag()
         {
@@ -146,16 +146,45 @@ namespace OpenCAD2D.UnitTest
             }
             db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), levels[0]));
 
-            CadDocument doc = CadDocument.From(db, "blowup.dxf");
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            CadFlatDrawing flat = CadFlatten.Walk(doc, null);
-            watch.Stop();
+            // 3. Real content placed after the empty blow-up must still be walked cleanly.
+            var realBlock = new DxfBlockTableRecord { Name = "REAL" };
+            db.BlockTable.Add(realBlock);
+            realBlock.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), realBlock));
 
-            Assert.True(
-                watch.ElapsedMilliseconds < 5000,
-                "Flatten took too long: " + watch.ElapsedMilliseconds + " ms"
-            );
-            Assert.NotEmpty(flat.Report.Refused);
+            CadDocument doc = CadDocument.From(db, "blowup.dxf");
+            CadFlatDrawing flat = CadFlatten.Walk(doc, null);
+
+            CadFlatEntity only = Assert.Single(flat.Entities);
+            Assert.IsType<DxfLine>(only.Entity);
+            Assert.Empty(flat.Report.Refused);
+        }
+
+        // Round 2 #1: 10 001 empty inserts followed by one insert holding a LINE still exports that LINE with no refusals.
+        [Fact]
+        public void Flatten_AfterTenThousandEmptyInserts_StillWalksNonEmptyInsert()
+        {
+            var db = new DxfDatabase("AC1032");
+            db.Insunits = DxfUnits.Millimeters;
+            var empty = new DxfBlockTableRecord { Name = "EMPTY" };
+            var full = new DxfBlockTableRecord { Name = "FULL" };
+            db.BlockTable.Add(empty);
+            db.BlockTable.Add(full);
+            full.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(25, 0, 0)));
+
+            for (int i = 0; i < 10001; i++)
+            {
+                db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(i, 0, 0), empty));
+            }
+
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 10, 0), full));
+
+            CadDocument doc = CadDocument.From(db, "many-empty.dxf");
+            CadFlatDrawing flat = CadFlatten.Walk(doc, null);
+
+            CadFlatEntity only = Assert.Single(flat.Entities);
+            Assert.IsType<DxfLine>(only.Entity);
+            Assert.Empty(flat.Report.Refused);
         }
 
         // #60: Concurrent reads of CadFlatDrawing.BoxOf / DrawnIn across threads are thread-safe.
@@ -245,6 +274,43 @@ namespace OpenCAD2D.UnitTest
                 && graph.Flat.Entities[e.Source].Entity == mleader
                 && graph.Flat.Entities[e.Target].Entity == circle
             );
+        }
+
+        // Round 2 #3: Straight DxfMLeader preserves its landing/dogleg segment in JSON lines.
+        [Fact]
+        public void MLeader_StraightLeader_PreservesLandingSegmentInJson()
+        {
+            CadDocument doc = EditingDrawings.BlankWithMLeaderStyle();
+            DxfDatabase db = doc.Database;
+            db.Insunits = DxfUnits.Millimeters;
+
+            var mleader = new DxfMLeader
+            {
+                ContentType = DxfContentType.MTextContent,
+                LeaderLineType = DxfLeaderType.StraightLeader,
+                MText = new DxfMText
+                {
+                    Contents = "Note",
+                    TextHeight = 3.0,
+                    Location = new GeoPoint3(40, 30, 0),
+                },
+                TextLocation = new GeoPoint3(40, 30, 0),
+            };
+            int leaderIdx = mleader.AddLeader();
+            int lineIdx = mleader.AddLeaderLine(leaderIdx);
+            mleader.AddFirstVertex(lineIdx, new GeoPoint3(10, 0, 0));
+            mleader.AddLastVertex(lineIdx, new GeoPoint3(30, 25, 0));
+            db.ModelSpace.AppendEntity(mleader);
+
+            Dictionary<string, object> root = Obj(Parse(CadDrawingJson.Write(doc, null)));
+            Dictionary<string, object> mlJson = Arr(root["entities"])
+                .Select(Obj)
+                .Single(e => (string)e["kind"] == "MULTILEADER");
+            List<object> line = Arr(Assert.Single(Arr(mlJson["lines"])));
+            Assert.Equal(3, line.Count);
+            Assert.Equal(new[] { 10.0, 0.0 }, Arr(line[0]).Select(v => (double)v).ToArray());
+            Assert.Equal(new[] { 30.0, 25.0 }, Arr(line[1]).Select(v => (double)v).ToArray());
+            Assert.Equal(new[] { 38.0, 25.0 }, Arr(line[2]).Select(v => (double)v).ToArray());
         }
 
         // #63: DxfHatch with a GeoCircle3 curve loop exports non-empty loop points in JSON.

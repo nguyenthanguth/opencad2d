@@ -211,11 +211,11 @@ namespace OpenCAD2D
             width = turned ? paper.Height : paper.Width;
             height = turned ? paper.Width : paper.Height;
 
-            // A sheet turned a quarter clockwise (plot rotated 90 degrees CCW) moves bottom->left, right->bottom, top->right, left->top.
+            // A sheet turned a quarter trades its side margins for its top and bottom, as the layout paper is drawn.
             double left = turned ? paper.MarginBottom : paper.MarginLeft;
-            double bottom = turned ? paper.MarginRight : paper.MarginBottom;
+            double bottom = turned ? paper.MarginLeft : paper.MarginBottom;
             double right = turned ? paper.MarginTop : paper.MarginRight;
-            double top = turned ? paper.MarginLeft : paper.MarginTop;
+            double top = turned ? paper.MarginRight : paper.MarginTop;
             return new DisplayBox(left, bottom, width - right, height - top);
         }
 

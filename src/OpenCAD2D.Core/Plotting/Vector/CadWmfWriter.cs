@@ -192,7 +192,7 @@ namespace OpenCAD2D
                 : rawHeight > short.MaxValue ? short.MaxValue
                 : (int)rawHeight;
             double degrees = text.Rotation * 1800.0 / Math.PI;
-            int tenths = Guard.IsFinite(degrees) ? (int)(((long)Math.Round(degrees % 3600.0) % 3600 + 3600) % 3600) : 0;
+            int tenths = Guard.IsFinite(degrees) ? (int)Math.Round(degrees % 3600.0) : 0;
             records.UseFont(text.Face, height, tenths, text.Bold, text.Italic);
             records.SetTextColor(text.Rgb);
             records.SetTextAlign(

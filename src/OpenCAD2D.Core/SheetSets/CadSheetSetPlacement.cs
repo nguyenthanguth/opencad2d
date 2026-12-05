@@ -450,7 +450,7 @@ namespace OpenCAD2D.SheetSets
             string name = request.Name;
             bool attached = false;
 
-            // Reuse any existing xref of the same drawing first, whatever block name it was attached under.
+            // Reuse any existing xref of the same drawing first, preferring the requested name when present.
             DxfBlockTableRecord reused = database
                 .BlockTable.Cast<DxfBlockTableRecord>()
                 .Where(b =>
@@ -462,7 +462,8 @@ namespace OpenCAD2D.SheetSets
                         StringComparison.OrdinalIgnoreCase
                     )
                 )
-                .OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(b => string.Equals(b.Name, request.Name, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(b => b.Name, StringComparer.Ordinal)
                 .FirstOrDefault();
 

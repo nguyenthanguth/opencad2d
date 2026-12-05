@@ -297,9 +297,6 @@ namespace OpenCAD2D
         /// <summary>The bound the library holds the entities exploding makes to, the reader's <c>MaxPlacedEntities</c>.</summary>
         private const long MostEntities = 2000000L;
 
-        /// <summary>The most empty block references walked before further references are refused, so a DAG of empty blocks cannot run exponentially.</summary>
-        private const long MostEmptyInserts = 10000L;
-
         /// <summary>
         /// Walks the spaces of a drawing. The entities come in the order of their handles, hexadecimal numbers taken as numbers
         /// (handle 9 before 1A), the pieces of one block reference after each other in the order of <see cref="CadFlatEntity.IndexPath"/>;
@@ -433,9 +430,10 @@ namespace OpenCAD2D
             );
             private readonly HashSet<string> _unitsSaid = new HashSet<string>(StringComparer.Ordinal);
             private readonly HashSet<string> _active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, int> _emptyBlocks = new Dictionary<string, int>(
+                StringComparer.OrdinalIgnoreCase
+            );
             private readonly DxfUnits _insunits;
-            private long _visits;
-            private long _emptyInserts;
 
             public Walker(
                 DxfDatabase database,
@@ -591,14 +589,12 @@ namespace OpenCAD2D
                     return;
                 }
 
-                if (_found.Count >= _most || _visits >= _most || _emptyInserts >= MostEmptyInserts)
+                if (_found.Count >= _most)
                 {
                     _report.Refuse(name, TooMany());
                     Leaf(insert, handle, path, index, look);
                     return;
                 }
-
-                _visits++;
 
                 bool clipped = false;
 
@@ -635,6 +631,41 @@ namespace OpenCAD2D
                     );
                 }
 
+                if (
+                    !(insert is DxfMInsertBlock)
+                    && !string.IsNullOrEmpty(block.Name)
+                    && _emptyBlocks.TryGetValue(block.Name, out int attrIndex)
+                )
+                {
+                    _report.Inserts++;
+
+                    if (insert.AttributeCollection.Count > 0)
+                    {
+                        path.Add(name);
+
+                        foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                        {
+                            index.Add(attrIndex++);
+                            Add(
+                                attribute,
+                                insert.BlockTransform,
+                                handle,
+                                path,
+                                index,
+                                look.Of(attribute),
+                                clipped,
+                                dynamic,
+                                false
+                            );
+                            index.RemoveAt(index.Count - 1);
+                        }
+
+                        path.RemoveAt(path.Count - 1);
+                    }
+
+                    return;
+                }
+
                 List<KeyValuePair<DxfEntity, GeoTransform3>> parts;
 
                 try
@@ -662,7 +693,8 @@ namespace OpenCAD2D
                 _report.Inserts++;
                 _active.Add(block.Name);
                 path.Add(name);
-                int before = _found.Count;
+                int beforeParts = _found.Count;
+                bool blockProducedNothing = false;
                 int at = 0;
 
                 try
@@ -673,6 +705,8 @@ namespace OpenCAD2D
                         Part(pair.Key, pair.Value, handle, path, index, look, clipped, dynamic, depth);
                         index.RemoveAt(index.Count - 1);
                     }
+
+                    blockProducedNothing = _found.Count == beforeParts;
 
                     foreach (DxfAttributeReference attribute in insert.AttributeCollection)
                     {
@@ -697,9 +731,9 @@ namespace OpenCAD2D
                     _active.Remove(block.Name);
                 }
 
-                if (_found.Count == before)
+                if (blockProducedNothing && !(insert is DxfMInsertBlock) && !string.IsNullOrEmpty(block.Name))
                 {
-                    _emptyInserts++;
+                    _emptyBlocks[block.Name] = parts.Count;
                 }
             }
 

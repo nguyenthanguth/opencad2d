@@ -494,6 +494,25 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("FloorPlan", placed.XrefName);
             Assert.False(sheetDoc.Database.BlockTable.Has("Plan"));
+
+            // When both an alphabetically earlier alias ("Alpha") and the requested name ("Plan") point to the same file,
+            // reuse the requested name ("Plan") rather than the alphabetically earlier alias.
+            string sheetDwg2 = SheetSetTestDrawings.Write(dir, "Sheet2.dwg", "Sheet1");
+            CadDocument sheetDoc2 = CadDocument.Open(sheetDwg2);
+            DxfBlockTableRecord alphaXref = sheetDoc2.Database.AttachXref(resDwg, "Alpha");
+            DxfBlockTableRecord planXref = sheetDoc2.Database.AttachXref(resDwg, "Plan");
+            sheetDoc2.ModelSpace.Block.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), alphaXref));
+            sheetDoc2.ModelSpace.Block.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), planXref));
+
+            CadSpace layout2 = sheetDoc2.Spaces.Single(s => s.Name == "Sheet1");
+            CadPlaceOnSheetResult placed2 = CadSheetSetPlacement.Place(
+                sheetDoc2,
+                layout2,
+                plan,
+                new GeoPoint2(100, 100),
+                "1:10"
+            );
+            Assert.Equal("Plan", placed2.XrefName);
         }
 
         // #58: CadTransmittalScan deduplicates repeated references and Apply does not chain-overwrite repointed paths.

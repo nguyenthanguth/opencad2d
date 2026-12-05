@@ -62,25 +62,48 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0xFFFFFF, resolver.PenFor(0xFF0000, null, null).Rgb);
         }
 
-        // #15: Turned paper with asymmetric margins rotates 90 degrees (B, R, T, L), not diagonal reflection (B, L, T, R).
-        [Fact]
-        public void TurnedPaper_WithAsymmetricMargins_RotatesMargins90Degrees()
+        // Round 2 #2 (reverts #15): PrintableOf and CadSpace.PaperBounds agree across rotations 0/90/180/270 with unequal margins.
+        [Theory]
+        [InlineData(DxfPlotRotation.Degrees000)]
+        [InlineData(DxfPlotRotation.Degrees090)]
+        [InlineData(DxfPlotRotation.Degrees180)]
+        [InlineData(DxfPlotRotation.Degrees270)]
+        public void TurnedLayout_PlotOrigin_MatchesPaperBoundsAcrossAllRotations(DxfPlotRotation rotation)
         {
-            CadDocument doc = PlotTests.Plan();
-            var paper = new CadPaper("Asym", 420.0, 297.0, 10.0, 20.0, 30.0, 40.0);
-            var settings = new CadPlotSettings
+            DxfDatabase db = CadTemplate.CreateMetric();
+            DxfLayout layout = db
+                .LayoutDictionary.Cast<DxfDBDictionaryEntry>()
+                .Select(e => e.Value)
+                .OfType<DxfLayout>()
+                .First(l => !l.ModelType);
+            layout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
+            layout.CanonicalMediaName = "ISO_A4_(210.00_x_297.00_MM)";
+            layout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(5.0, 10.0), new GeoPoint2(20.0, 30.0));
+            layout.PlotOrigin = new GeoPoint2(0.0, 0.0);
+            layout.PlotRotation = rotation;
+            layout.PlotType = DxfPlotType.Layout;
+            layout.UseStandardScale = false;
+            layout.CustomPrintScale = new DxfCustomScale(1.0, 1.0);
+            layout.PlotCentered = false;
+
+            CadDocument doc = CadDocument.From(db, "margins.dxf");
+            CadSpace layoutSpace = doc.Spaces.First(s => !s.IsModel);
+            Assert.Equal(rotation, layoutSpace.Layout.PlotRotation);
+
+            DisplayBox paperBounds = layoutSpace.PaperBounds;
+            CadPlotSettings settings = CadPlotSettings.Read(doc, layoutSpace);
+            CadPlotPage page = CadPlotPage.Compute(doc, layoutSpace, settings, DisplayBox.Empty);
+
+            Assert.Equal(-paperBounds.MinX, page.Printable.MinX, 6);
+            Assert.Equal(-paperBounds.MinY, page.Printable.MinY, 6);
+            Assert.Equal(paperBounds.Width, page.SheetWidth, 6);
+            Assert.Equal(paperBounds.Height, page.SheetHeight, 6);
+
+            if (!settings.UpsideDown)
             {
-                Paper = paper,
-                Landscape = false,
-                Area = CadPlotArea.Extents,
-            };
-
-            CadPlotPage page = CadPlotPage.Compute(doc, doc.ModelSpace, settings, DisplayBox.Empty);
-
-            Assert.Equal(297.0, page.SheetWidth, 9);
-            Assert.Equal(420.0, page.SheetHeight, 9);
-            // 90 deg rotation: left=Bottom(20), bottom=Right(30), right=Top(40), top=Left(10).
-            Assert.Equal(new DisplayBox(20.0, 30.0, 257.0, 410.0), page.Printable);
+                Assert.Equal(-paperBounds.MinX, page.DrawingToSheet.X(0.0, 0.0), 6);
+                Assert.Equal(-paperBounds.MinY, page.DrawingToSheet.Y(0.0, 0.0), 6);
+            }
         }
 
         // #16: PSOUT with Latin-1 characters re-encodes the font to ISOLatin1Encoding.
@@ -322,6 +345,27 @@ namespace OpenCAD2D.UnitTest
             Assert.True(lfHeight < 0, "Expected negative lfHeight, got " + lfHeight);
             // META_TEXTOUT (0x0521) StringLength must match its payload byte length.
             AssertValidTextOutLength(wmfText);
+
+            // Negative text rotation (-30 deg -> -300 tenths) keeps signed -300 matching base bytes.
+            DxfDatabase negDb = CadTemplate.CreateMetric();
+            negDb.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "NegRot",
+                    Height = 2.0,
+                    Rotation = -Math.PI / 6.0,
+                    Position = new GeoPoint3(0, 0, 0),
+                }
+            );
+            CadDocument negDoc = CadDocument.From(negDb, "negrot.dxf");
+            CadVectorPicture negPic = CadVectorPicture.Of(
+                negDoc,
+                negDoc.ModelSpace,
+                null,
+                new DisplayBox(0, 0, 20, 20)
+            );
+            byte[] wmfNeg = CadWmfWriter.Write(negPic);
+            Assert.Equal((short)-300, FindFontEscapement(wmfNeg));
         }
 
         // #48 & #49: CadPublishList handles invalid path characters, root folder C:\, empty folder, and relative OUT/DWF.
@@ -487,7 +531,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(file.Length, at);
         }
 
-        private static short FindFontHeight(byte[] file)
+        private static short FindFontHeight(byte[] file) => FindFontWord(file, 6);
+
+        private static short FindFontEscapement(byte[] file) => FindFontWord(file, 10);
+
+        private static short FindFontWord(byte[] file, int offset)
         {
             int at = 22 + 18;
             while (at < file.Length)
@@ -496,7 +544,7 @@ namespace OpenCAD2D.UnitTest
                 int func = file[at + 4] | (file[at + 5] << 8);
                 if (func == 0x02FB)
                 {
-                    return (short)(file[at + 6] | (file[at + 7] << 8));
+                    return (short)(file[at + offset] | (file[at + offset + 1] << 8));
                 }
                 at += words * 2;
             }

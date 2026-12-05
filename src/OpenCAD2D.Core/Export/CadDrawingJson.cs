@@ -869,6 +869,18 @@ namespace OpenCAD2D
 
             foreach (int leaderIndex in mleader.GetLeaderIndexes())
             {
+                bool hasDogleg =
+                    mleader.EnableLanding
+                    && mleader.EnableDogleg
+                    && mleader.LeaderLineType != DxfLeaderType.SplineLeader;
+                double doglegLength = hasDogleg ? mleader.GetDoglegLength(leaderIndex) * mleader.Scale : 0.0;
+                GeoVector3 doglegWay =
+                    doglegLength > Tolerance.Default.EqualPoint ? mleader.GetDogleg(leaderIndex) : default;
+                GeoVector3 doglegStep =
+                    doglegLength > Tolerance.Default.EqualPoint && doglegWay.Length > 0.0
+                        ? doglegWay.Normalize().Multiply(doglegLength)
+                        : default;
+
                 foreach (int lineIndex in mleader.GetLeaderLineIndexes(leaderIndex))
                 {
                     int count = mleader.VerticesCount(lineIndex);
@@ -879,10 +891,17 @@ namespace OpenCAD2D
                     }
 
                     json.BeginArray();
+                    GeoPoint3 last = default;
 
                     for (int v = 0; v < count; v++)
                     {
-                        json.Point(mleader.GetVertex(lineIndex, v), s);
+                        last = mleader.GetVertex(lineIndex, v);
+                        json.Point(last, s);
+                    }
+
+                    if (doglegStep.Length > 0.0)
+                    {
+                        json.Point(last.Add(doglegStep), s);
                     }
 
                     json.EndArray();
