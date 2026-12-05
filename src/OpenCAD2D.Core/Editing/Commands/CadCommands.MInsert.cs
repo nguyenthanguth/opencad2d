@@ -46,6 +46,11 @@ namespace OpenCAD2D
                 break;
             }
 
+            if (RejectQuotedBlockName(c, name))
+            {
+                yield break;
+            }
+
             if (!c.Database.BlockTable.Has(name))
             {
                 c.Write("Block \"" + name + "\" not found.");

@@ -137,6 +137,7 @@ namespace OpenCAD2D
         private int _cycleAt;
         private bool _grouped;
         private List<string> _script;
+        private bool _feedingTypedLine;
 
         // MULTIPLE: the command it repeats until Esc, and whether the run of it now going has asked anything (a command that
         // ends without one is not started again).
@@ -943,14 +944,15 @@ namespace OpenCAD2D
             }
 
             // AutoLISP: a line that starts with ( or !, or goes on one that waited for its closing parenthesis, except at a
-            // prompt for text or a typed name prompt that keeps spaces (matching AutoCAD 2021 where -INSERT takes
-            // "(strcat \"A\" \"B\")" and "!blk" as literal text). An argument of command is text to the prompt, never AutoLISP.
+            // prompt for text or at a typed name prompt that keeps spaces (matching AutoCAD 2021 where typed -INSERT takes
+            // "(strcat \"A\" \"B\")" and "!blk" literally while .scr scripts still evaluate them). An argument of command is
+            // text to the prompt, never AutoLISP.
             if (
                 !_refeeding
                 && !_lispFeeding
                 && IsLispInput(text)
                 && Prompt?.Kind != CadPromptKind.String
-                && !(Prompt?.KeepsSpacesWhenTyped ?? false)
+                && !(_feedingTypedLine && Prompt != null && Prompt.KeepsSpacesWhenTyped)
             )
             {
                 return FeedLisp(text);
@@ -2405,37 +2407,47 @@ namespace OpenCAD2D
 
         private bool FeedScriptLine(string line, bool asTyped)
         {
-            int at = 0;
-            bool taken = true;
+            bool wasTyped = _feedingTypedLine;
+            _feedingTypedLine = asTyped;
 
-            while (true)
+            try
             {
-                string rest = line.Substring(at);
-                int length = ScriptWordLength(rest, asTyped);
+                int at = 0;
+                bool taken = true;
 
-                // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
-                if (!(asTyped && length == 0) && !FeedTyped(rest.Substring(0, length)))
+                while (true)
                 {
-                    if (!asTyped)
+                    string rest = line.Substring(at);
+                    int length = ScriptWordLength(rest, asTyped);
+
+                    // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
+                    if (!(asTyped && length == 0) && !FeedTyped(rest.Substring(0, length)))
                     {
-                        return false;
+                        if (!asTyped)
+                        {
+                            return false;
+                        }
+
+                        taken = false;
                     }
 
-                    taken = false;
-                }
+                    at += length;
 
-                at += length;
+                    if (at >= line.Length || _scriptNext != null)
+                    {
+                        return taken;
+                    }
 
-                if (at >= line.Length || _scriptNext != null)
-                {
-                    return taken;
+                    // The space or tab that ended the word is its Enter; a form of AutoLISP may be followed by a word with none.
+                    if (line[at] == ' ' || line[at] == '\t')
+                    {
+                        at++;
+                    }
                 }
-
-                // The space or tab that ended the word is its Enter; a form of AutoLISP may be followed by a word with none.
-                if (line[at] == ' ' || line[at] == '\t')
-                {
-                    at++;
-                }
+            }
+            finally
+            {
+                _feedingTypedLine = wasTyped;
             }
         }
 

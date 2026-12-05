@@ -438,6 +438,22 @@ namespace OpenCAD2D
             return blocks;
         }
 
+        /// <summary>
+        /// Writes AutoCAD 2021's <c>Invalid block name.</c> and returns true when <paramref name="name"/> contains a double
+        /// quote (for example typed <c>-INSERT "My Block" 5,5</c> or <c>MINSERT (strcat "A" "B")</c>), avoiding a doubled-quote
+        /// <c>Block "..." not found.</c> line across <c>-INSERT</c>, <c>MINSERT</c> and <c>LEADER</c>'s Block option.
+        /// </summary>
+        private static bool RejectQuotedBlockName(CadCommandContext c, string name)
+        {
+            if (name.IndexOf('"') < 0)
+            {
+                return false;
+            }
+
+            c.Write("Invalid block name.");
+            return true;
+        }
+
         /// <summary>Whether AutoCAD takes a name for a block: 1 to 255 letters, none of &lt;&gt;/\":;?*|,=` and not starting with a space.</summary>
         internal static bool IsBlockName(string name) =>
             !string.IsNullOrEmpty(name)
@@ -1097,7 +1113,13 @@ namespace OpenCAD2D
                     .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
                     .KeepingSpacesWhenTyped();
 
-                if (c.Input.Is("?"))
+                if (
+                    c.Input.Is("?")
+                    || (
+                        c.Input.Kind == CadInputKind.Text
+                        && c.Input.Text.TrimStart().StartsWith("?", StringComparison.Ordinal)
+                    )
+                )
                 {
                     foreach (CadPrompt prompt in AskBlockList(c, false))
                     {
@@ -1171,9 +1193,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (name.IndexOf('"') >= 0)
+            if (RejectQuotedBlockName(c, name))
             {
-                c.Write("Invalid block name.");
                 yield break;
             }
 

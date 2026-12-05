@@ -536,5 +536,87 @@ namespace OpenCAD2D.UnitTest
                 r.Name == "B1" && Math.Abs(r.Position.X - 5.0) < 1e-6 && Math.Abs(r.Position.Y - 5.0) < 1e-6
             );
         }
+
+        [Fact]
+        public void Script_StillEvaluatesAutoLispAtBlockNamePrompts_AsAutoCad2021Does()
+        {
+            // AutoCAD 2021 (accoreconsole SCRIPT r3_scr.out):
+            // .scr with (setq blk "AB"), -INSERT (strcat "A" "B") 5,5 1 1 0, -INSERT !blk 7,7 1 1 0, and
+            // -BLOCK (strcat "X" "Y") 0,0 L  evaluates AutoLISP at the block-name prompt (AB_ins=2, XY=Y).
+            CadDocument scripted = RunScript(
+                "LINE 0,0 5,0 \n-BLOCK AB 0,0 L \n(setq blk \"AB\")\n-INSERT (strcat \"A\" \"B\") 5,5 1 1 0\n-INSERT !blk 7,7 1 1 0\nLINE 0,0 6,0 \n-BLOCK (strcat \"X\" \"Y\") 0,0 L \n",
+                out CadCommandSession scriptSession
+            );
+            Assert.DoesNotContain(scriptSession.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.True(scripted.Database.BlockTable.Has("XY"));
+            DxfBlockReference[] inserts = All<DxfBlockReference>(scripted.ModelSpace)
+                .Where(r => r.Name == "AB")
+                .ToArray();
+            Assert.Equal(2, inserts.Length);
+            Assert.Contains(inserts, r => Math.Abs(r.Position.X - 5.0) < 1e-6 && Math.Abs(r.Position.Y - 5.0) < 1e-6);
+            Assert.Contains(inserts, r => Math.Abs(r.Position.X - 7.0) < 1e-6 && Math.Abs(r.Position.Y - 7.0) < 1e-6);
+        }
+
+        [Fact]
+        public void TypedMInsertAndLeaderBlock_RejectQuotedNamesWithInvalidBlockName_AndInsertQuestionWithTailListsBlocks()
+        {
+            // AutoCAD 2021 (accoreconsole stdin r3_typed.out, r3_typed2.out, r3_q.out):
+            // - MINSERT "My Block" 5,5 and MINSERT (strcat "A" "B") write "Invalid block name." and end.
+            // - LEADER -> Block -> "My Block" 5,5 writes "Invalid block name." and re-asks "Enter block name or [?]:".
+            // - Typed "-INSERT ? *" enters "Enter block(s) to list <*>:" (waiting for the next line, where "*" lists blocks),
+            //   while typed "-BLOCK ? *" writes "Invalid block name." and re-asks.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            session.FeedLine("LINE 0,0 5,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK My Block");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+
+            session.FeedLine("MINSERT \"My Block\" 5,5");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Invalid block name.", session.History.Last());
+            Assert.DoesNotContain(session.History, h => h.Contains("\"\"My Block\""));
+
+            session.FeedLine("MINSERT (strcat \"A\" \"B\")");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Invalid block name.", session.History.Last());
+
+            session.FeedLine("-INSERT ? *");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("*");
+            Assert.Contains(session.History, h => h.Contains("\"My Block\""));
+            session.Escape();
+
+            session.FeedLine("-BLOCK ? *");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Invalid block name.", session.History);
+            Assert.Contains("Enter block name or", session.Prompt.Text, StringComparison.Ordinal);
+            session.Escape();
+
+            session.FeedLine("LEADER");
+            session.FeedLine("0,0");
+            session.FeedLine("10,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine(string.Empty);
+            session.FeedLine("B");
+            session.FeedLine("\"My Block\" 5,5");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Invalid block name.", session.History);
+            Assert.DoesNotContain(session.History, h => h.Contains("\"\"My Block\""));
+            Assert.Contains("Enter block name or", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("My Block");
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine("10,0");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            session.FeedLine("0");
+            Assert.False(session.IsRunning);
+            Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+        }
     }
 }

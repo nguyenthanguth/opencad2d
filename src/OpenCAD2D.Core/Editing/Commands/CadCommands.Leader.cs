@@ -669,6 +669,11 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                if (RejectQuotedBlockName(c, name))
+                {
+                    continue;
+                }
+
                 if (c.Database.BlockTable.Has(name) && !c.Database.BlockTable[name].IsLayout)
                 {
                     break;
