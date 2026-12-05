@@ -328,8 +328,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// DIM's aliGn and Distribute: a base dimension, then the dimensions to put on its line (aliGn), or to space evenly out to
-        /// the farthest of them (Equal) or an offset apart (Offset), as DIMSPACE spaces them.
+        /// DIM's aliGn and Distribute: puts dimensions on one line (aliGn), spaces all picked dimensions evenly between
+        /// the two outermost (Equal), or places them an offset apart (Offset), as DIMSPACE spaces them.
         /// </summary>
         private static IEnumerable<CadPrompt> DimAlign(
             CadCommandContext c,

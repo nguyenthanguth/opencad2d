@@ -2456,7 +2456,7 @@ said as `The cell A3 is locked: its content is not changed.`; the locks of a fil
 reach a DXF and a DWG of R2007 or later. Data Format opens the Table Cell Format dialog (Custom Table Cell Format…) on the kind,
 unit and format of the first cell, or a kind chosen in its menu gives its usual format at once: Angle (`%au`), Currency
 (`%lu2%pr2%ps[$,]%th44`), Date (`%x`, `%X`, `%c`), Decimal Number, General, Percentage (`%lu2%pr0%ps[,%]%ct8[100]`, 0.5 shown
-50%), Point, Text and Whole Number, with a sample of 1234.5678 written so; leading and trailing zero suppression write `%zs4`, `%zs8` and `%zs12` matching AutoCAD 2021; a cell of a number shows its format as the library
+50%), Point, Text and Whole Number, with a sample of 1234.5678 written so; leading and trailing zero suppression write `%zs4`, `%zs8` and `%zs12` matching AutoCAD 2021, while the zero-feet and zero-inches bits of the format are kept through the dialog; a cell of a number shows its format as the library
 writes it, the prefix and suffix (`%ps`) and the factor (`%ct8`) included. Cell Borders… opens the Cell Border Properties
 dialog: the lines chosen (All, Outside, Inside, Bottom, Left, Top, Right, or No Border to hide them all) are given the
 lineweight and colour chosen; the linetype, double line and its spacing are greyed, as the DXF of R2000 to R2018 holds no group for them.

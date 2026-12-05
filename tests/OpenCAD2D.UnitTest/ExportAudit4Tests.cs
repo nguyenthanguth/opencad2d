@@ -276,9 +276,11 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
-        // Round 2 #3: Straight DxfMLeader preserves its landing/dogleg segment in JSON lines.
-        [Fact]
-        public void MLeader_StraightLeader_PreservesLandingSegmentInJson()
+        // Round 2 #3: Straight DxfMLeader preserves its landing/dogleg segment in JSON lines (including when EnableLanding is off).
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void MLeader_StraightLeader_PreservesLandingSegmentInJson(bool enableLanding)
         {
             CadDocument doc = EditingDrawings.BlankWithMLeaderStyle();
             DxfDatabase db = doc.Database;
@@ -288,6 +290,7 @@ namespace OpenCAD2D.UnitTest
             {
                 ContentType = DxfContentType.MTextContent,
                 LeaderLineType = DxfLeaderType.StraightLeader,
+                EnableLanding = enableLanding,
                 MText = new DxfMText
                 {
                     Contents = "Note",

@@ -869,10 +869,7 @@ namespace OpenCAD2D
 
             foreach (int leaderIndex in mleader.GetLeaderIndexes())
             {
-                bool hasDogleg =
-                    mleader.EnableLanding
-                    && mleader.EnableDogleg
-                    && mleader.LeaderLineType != DxfLeaderType.SplineLeader;
+                bool hasDogleg = mleader.EnableDogleg && mleader.LeaderLineType != DxfLeaderType.SplineLeader;
                 double doglegLength = hasDogleg ? mleader.GetDoglegLength(leaderIndex) * mleader.Scale : 0.0;
                 GeoVector3 doglegWay =
                     doglegLength > Tolerance.Default.EqualPoint ? mleader.GetDogleg(leaderIndex) : default;
