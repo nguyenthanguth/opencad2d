@@ -853,8 +853,16 @@ opens the palette menu. A palette lists **tools**, each a block, a hatch or a co
 **separators** that part them. A click runs a tool (a click with Ctrl or Shift only selects it; Enter runs the one selected; with no drawing open it says "Open a drawing first."):
 
 - A **command tool** runs a command line: a command's name or alias, then the answers to its first prompts, parted by
-  spaces or semicolons (`CIRCLE 0,0 50` draws the circle at once; a leading `^C^C` and an underscore, as a menu macro of
-  AutoCAD writes them, are left off). It is the command typed, so its prompts are the command's own.
+  spaces or semicolons (`CIRCLE 0,0 50` draws the circle at once; leading `_` and `.` prefixes are taken off). A macro
+  that starts with `^C^C` (even before an apostrophe, as AutoCAD's `^C^C'_Layer`) or carries no prefix ends any running
+  command first before starting (where AutoCAD would type a bare macro into the running prompt, OpenCAD2D intentionally
+  treats a macro with no `^C^C` as cancelling). A macro with no leading `^C` that begins with an apostrophe (before or
+  after optional `_`/`.` prefixes, such as `'_zoom _w` or `_'zoom _w`) runs transparently inside the running command
+  with `>>` prompts when the command is transparent, writes `** That command may not be invoked transparently **` and
+  leaves the running command untouched when it is not, and simply runs normally when no command is running. Both kinds
+  look alike on the palette (no badge); hovering a command tool shows whether it `"Ends the running command first"` or
+  `"Runs inside the running command"`, followed by its macro in monospace grey. It is the command typed, so its prompts
+  are the command's own.
 - A **hatch tool** starts HATCH with the tool's type (pattern, lines of the user's, solid or gradient), pattern, angle, scale,
   spacing and association. HATCH asks the point inside the area as it always does, and the drawing's own hatch settings are put
   back when the command ends.

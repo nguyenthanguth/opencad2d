@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **CHANGED.** Tool Palette command tools now distinguish transparent macros (`'…` with no leading `^C`, such as `'_zoom _w` or `_'zoom _w`) from cancelling macros (`^C^C…`, `^C^C'_…`, or bare macros with no `^C^C`, which intentionally end the running command first): a transparent macro runs inside a running command with `>>` prompts when the command is transparent (or writes `** That command may not be invoked transparently **` and leaves the running command untouched when it is not, and runs normally when idle), and command tool tooltips now show `"Ends the running command first"` or `"Runs inside the running command"` above the macro in monospace grey.
+
 - **NEW.** View › Palettes now includes a **Sheet Set Manager** tile (`SHEETSET` / `SHEETSETHIDE`, reusing `MainViewModel.IsSheetSetShown` for its lit toggle state and adding the `GhIconSheetSet.Color` ribbon icon), enabled even with no drawing open and toggling the palette without cancelling a running command.
 
 - **FIXED.** `DIMARC` placed directly on the arc's centre (such as via `CEN` osnap) now takes the complement sector for arcs under 180° (for example, both a `0°–90°` and a `45°–135°` arc of radius `10` measure `47.1239`, a `0°–179°` arc measures `31.5905`, and a `0°–45°` `Partial` measures `54.9779`) and keeps the arc's own sweep for arcs of 180° or more (`0°–180°`, `0°–270°`, `45°–315°`), matching AutoCAD 2021 (both in `Enter dimension text <...>:` and in the created dimension).

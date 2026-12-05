@@ -31,6 +31,37 @@
                 <Setter Property="FontSize" Value="13" />
             </Style>
 
+            <!-- The tooltip of a command tool: name, optional description, run rule, and macro in mono grey. -->
+            <ToolTip x:Key="TpCommandToolTip" x:Shared="False" Padding="0" BorderThickness="0" Background="Transparent">
+                <Border
+                    Padding="8,6"
+                    Background="{StaticResource GhInput}"
+                    BorderBrush="{StaticResource GhBorder}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                    TextElement.FontFamily="{StaticResource GhFont}"
+                    TextElement.FontSize="12"
+                    TextElement.Foreground="{StaticResource GhText}"
+                >
+                    <StackPanel>
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                        <TextBlock
+                            Text="{Binding Description}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,2,0,0"
+                            Visibility="{Binding HasDescription, Converter={StaticResource Shown}}"
+                        />
+                        <TextBlock Text="{Binding RunRule}" Margin="0,2,0,0" />
+                        <TextBlock
+                            Text="{Binding Macro}"
+                            FontFamily="{StaticResource GhMonoFont}"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,2,0,0"
+                        />
+                    </StackPanel>
+                </Border>
+            </ToolTip>
+
             <!-- A tool, a line of text or a separator of the palette: the chosen ones are on the selected colour. -->
             <Style x:Key="TpItem" TargetType="ListBoxItem">
                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -73,6 +104,14 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCommand}" Value="True">
+                        <Setter Property="ToolTip" Value="{StaticResource TpCommandToolTip}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsSeparator}" Value="True">
+                        <Setter Property="ToolTip" Value="{x:Null}" />
+                    </DataTrigger>
+                </Style.Triggers>
             </Style>
 
             <!-- The tab of a palette, along the right edge: its name turned a quarter, the one shown on the header's colour. -->

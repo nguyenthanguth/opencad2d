@@ -702,6 +702,70 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ATransparentTool_RunsInsideARunningCommand_CancelPrefixEndsIt_AndNonTransparentApostropheRefuses()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Session(document);
+            session.View = new CadView(1000, 500);
+            Run(session, "LINE", P(0, 0));
+            Assert.Equal("LINE", session.Current.Name);
+
+            // '_zoom _w runs transparently inside LINE, asks >> prompts, and resumes LINE when finished.
+            Assert.True(session.StartTool(CadTool.ForCommand("Zoom Window", "'_zoom _w")));
+            Assert.Equal("ZOOM", session.Current.Name);
+            Assert.True(session.IsTransparent);
+            Assert.StartsWith(">>", session.PromptText, StringComparison.Ordinal);
+            Assert.Contains(session.History, l => l.StartsWith(">>", StringComparison.Ordinal));
+            Run(session, P(0, 0), P(10, 10));
+            Assert.True(session.IsRunning);
+            Assert.Equal("LINE", session.Current.Name);
+            Assert.False(session.IsTransparent);
+
+            // _'zoom _w (underscore before apostrophe) also runs transparently inside LINE.
+            Assert.True(session.StartTool(CadTool.ForCommand("Zoom Window 2", "_'zoom _w")));
+            Assert.Equal("ZOOM", session.Current.Name);
+            Assert.True(session.IsTransparent);
+            Run(session, P(0, 0), P(20, 20));
+            Assert.Equal("LINE", session.Current.Name);
+
+            // ^C^C_circle cancels LINE and starts CIRCLE.
+            Assert.True(session.StartTool(CadTool.ForCommand("Circle", "^C^C_circle")));
+            Assert.True(session.IsRunning);
+            Assert.Equal("CIRCLE", session.Current.Name);
+            Assert.False(session.IsTransparent);
+
+            // '_line while CIRCLE runs is refused with AutoCAD's message and leaves CIRCLE running.
+            Assert.False(session.StartTool(CadTool.ForCommand("Bad Line", "'_line")));
+            Assert.Contains("** That command may not be invoked transparently **", session.History);
+            Assert.True(session.IsRunning);
+            Assert.Equal("CIRCLE", session.Current.Name);
+
+            // ^C^C'_Layer has ^C^C first, so it ends CIRCLE and starts LAYER normally (not transparently).
+            session.UiRequested += (_, e) =>
+            {
+                if (e.Name == "LAYER")
+                {
+                    e.Handled = true;
+                }
+            };
+            Assert.True(session.StartTool(CadTool.ForCommand("Layer", "^C^C'_Layer")));
+            Assert.False(session.IsRunning);
+            Assert.Contains("Command: Layer", session.History);
+
+            // With no command running, '_line and '_zoom _w just run normally.
+            Assert.True(session.StartTool(CadTool.ForCommand("Line Transparent", "'_line")));
+            Assert.True(session.IsRunning);
+            Assert.Equal("LINE", session.Current.Name);
+            Assert.False(session.IsTransparent);
+            Run(session, Esc);
+            Assert.True(session.StartTool(CadTool.ForCommand("Zoom Window", "'_zoom _w")));
+            Assert.Equal("ZOOM", session.Current.Name);
+            Assert.False(session.IsTransparent);
+            Assert.False(session.PromptText.StartsWith(">>", StringComparison.Ordinal));
+            Run(session, Esc);
+        }
+
+        [Fact]
         public void ATextAndASeparatorAreNeverRunAndCarryNoOverrides()
         {
             Assert.False(CadTool.ForText("x").HasOverrides);

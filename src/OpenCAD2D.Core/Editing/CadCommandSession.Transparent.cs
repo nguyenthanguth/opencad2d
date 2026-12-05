@@ -109,7 +109,7 @@ namespace OpenCAD2D
         /// than 4 deep", the text again going to the prompt.
         /// </summary>
         /// <returns>Whether the text was taken here.</returns>
-        private bool TryTransparent(string text)
+        private bool TryTransparent(string text, CadTool tool = null)
         {
             string typed = text.Trim();
 
@@ -170,13 +170,14 @@ namespace OpenCAD2D
             Write(echo);
             _suspended.Push(new Suspended(this, saveGathering: true));
             Clear();
-            Current = command;
-            _context = new CadCommandContext(this, command, Array.Empty<string>());
-            RaiseCommandStarts(command);
+            CadCommand running = tool == null ? command : CadToolRun.Wrap(command, tool);
+            Current = running;
+            _context = new CadCommandContext(this, running, Array.Empty<string>());
+            RaiseCommandStarts(running);
 
             try
             {
-                _body = command.Body(_context).GetEnumerator();
+                _body = running.Body(_context).GetEnumerator();
             }
             catch (Exception exception)
             {
