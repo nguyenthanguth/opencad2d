@@ -250,86 +250,118 @@ namespace OpenCAD2D
                     + " line(s)"
             );
             int columns = (int)c.Remembered("table.columns", 5);
-            yield return CadPrompt.ForInteger(
-                "Enter number of columns",
-                new[] { "data Link" },
-                columns.ToString(CultureInfo.InvariantCulture)
-            );
 
-            if (c.Input.Is("data Link"))
+            while (true)
             {
-                if (CadDataLinks.List(c.Document).Count == 0)
+                yield return CadPrompt.ForInteger(
+                    "Enter number of columns",
+                    new[] { "data Link" },
+                    columns.ToString(CultureInfo.InvariantCulture)
+                );
+
+                if (c.Input.Is("data Link"))
                 {
-                    c.Write("No data links exist in the current drawing.");
-                    c.Write("To create a data link use the DATALINK command.");
-                    yield break;
-                }
-
-                while (true)
-                {
-                    yield return CadPrompt.ForKeywordOrText("Enter the name of a data link or", new[] { "?" }, null);
-
-                    if (c.Input.Is("?"))
+                    if (CadDataLinks.List(c.Document).Count == 0)
                     {
-                        c.Write("Data Link Name");
-                        c.Write("---------------");
-
-                        foreach (CadDataLinkInfo info in CadDataLinks.List(c.Document))
-                        {
-                            c.Write(info.Name);
-                        }
-
-                        continue;
-                    }
-
-                    string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-
-                    if (typed.Length == 0)
-                    {
+                        c.Write("No data links exist in the current drawing.");
+                        c.Write("To create a data link use the DATALINK command.");
                         yield break;
                     }
 
-                    if (CadDataLinks.Find(c.Document, typed) == null)
+                    while (true)
                     {
-                        c.Write("Data link not found.");
+                        yield return CadPrompt.ForKeywordOrText(
+                            "Enter the name of a data link or",
+                            new[] { "?" },
+                            null
+                        );
+
+                        if (c.Input.Is("?"))
+                        {
+                            c.Write("Data Link Name");
+                            c.Write("---------------");
+
+                            foreach (CadDataLinkInfo info in CadDataLinks.List(c.Document))
+                            {
+                                c.Write(info.Name);
+                            }
+
+                            continue;
+                        }
+
+                        string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
+
+                        if (typed.Length == 0)
+                        {
+                            yield break;
+                        }
+
+                        if (CadDataLinks.Find(c.Document, typed) == null)
+                        {
+                            c.Write("Data link not found.");
+                            continue;
+                        }
+
+                        foreach (CadPrompt prompt in TableFromDataLink(c, style, typed))
+                        {
+                            yield return prompt;
+                        }
+
+                        yield break;
+                    }
+                }
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    int picked = (int)c.Input.Number;
+
+                    if (picked < 1 || picked > MaxTableCount)
+                    {
+                        c.Write("Requires an integer between 1 and 32767, or option keyword.");
                         continue;
                     }
 
-                    foreach (CadPrompt prompt in TableFromDataLink(c, style, typed))
-                    {
-                        yield return prompt;
-                    }
-
-                    yield break;
+                    columns = picked;
+                    break;
                 }
-            }
 
-            if (c.Input.Kind == CadInputKind.Number)
-            {
-                columns = (int)c.Input.Number;
-            }
+                if (c.Input.IsNone)
+                {
+                    break;
+                }
 
-            int rows = (int)c.Remembered("table.rows", 1);
-            yield return CadPrompt.ForInteger(
-                "Enter number of rows",
-                null,
-                rows.ToString(CultureInfo.InvariantCulture)
-            );
-
-            if (c.Input.Kind == CadInputKind.Number)
-            {
-                rows = (int)c.Input.Number;
-            }
-
-            if (columns < 1 || rows < 1)
-            {
-                c.Write("Value must be a positive whole number.");
                 yield break;
             }
 
-            if (columns > MaxTableCount || rows > MaxTableCount)
+            int rows = (int)c.Remembered("table.rows", 1);
+
+            while (true)
             {
-                c.Write("Requires an integer between 1 and 32767, or option keyword.");
+                yield return CadPrompt.ForInteger(
+                    "Enter number of rows",
+                    null,
+                    rows.ToString(CultureInfo.InvariantCulture)
+                );
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    int picked = (int)c.Input.Number;
+
+                    if (picked < 1 || picked > MaxTableCount)
+                    {
+                        c.Write("Requires an integer between 1 and 32767, or option keyword.");
+                        continue;
+                    }
+
+                    rows = picked;
+                    break;
+                }
+
+                if (c.Input.IsNone)
+                {
+                    break;
+                }
+
                 yield break;
             }
 
@@ -442,6 +474,12 @@ namespace OpenCAD2D
             if (!CadTableEditor.TryCellAt(c.Space, c.Input.Point, out string handle, out int row, out int column))
             {
                 c.Write("No table cell was picked.");
+                yield break;
+            }
+
+            // AutoCAD 2021 returns silently to Command: when TABLEDIT picks a table on a locked layer.
+            if (c.Document.FindEntity(handle) is DxfTable picked && CadLayerEditor.IsLocked(c.Database, picked.Layer))
+            {
                 yield break;
             }
 
@@ -665,16 +703,13 @@ namespace OpenCAD2D
                 );
                 handle = table.Handle;
 
-                if (
-                    !string.Equals(
-                        CadTableStyleEditor.Current(s.Database),
-                        styleName,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
+                string previousStyle = CadTableStyleEditor.Current(s.Database);
+
+                if (!string.Equals(previousStyle, styleName, StringComparison.OrdinalIgnoreCase))
                 {
-                    // Make the chosen style current inside the same undo step where the drawing can hold CTABLESTYLE;
-                    // a drawing with no DICTIONARYVAR keeps its own style without rolling back the new table.
+                    // Make the chosen style current inside the same undo step where the drawing can hold CTABLESTYLE,
+                    // recording the setting change so listeners see it; a drawing with no DICTIONARYVAR keeps its own
+                    // style without rolling back the new table.
                     DxfTableStyle chosen = CadTableStyleEditor.Find(s.Database, styleName);
 
                     if (chosen != null)
@@ -682,6 +717,15 @@ namespace OpenCAD2D
                         try
                         {
                             s.Database.Tablestyle = chosen.Name;
+                            s.Record(
+                                new CadEditRecord(
+                                    CadEditRecordKind.SettingChanged,
+                                    null,
+                                    "CTABLESTYLE",
+                                    previousStyle,
+                                    chosen.Name
+                                )
+                            );
                         }
                         catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
                         {
@@ -716,12 +760,6 @@ namespace OpenCAD2D
                     || column >= table.NumColumns
                 )
                 {
-                    yield break;
-                }
-
-                if (CadLayerEditor.IsLocked(c.Database, table.Layer))
-                {
-                    c.Write("The table is on a locked layer.");
                     yield break;
                 }
 

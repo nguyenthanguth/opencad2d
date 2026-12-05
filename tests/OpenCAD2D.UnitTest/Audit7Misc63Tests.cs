@@ -78,20 +78,45 @@ namespace OpenCAD2D.UnitTest
             });
         }
 
-        // Row 16: TABLE / -TABLE integer overflow on dataRows + 2 or counts above AutoCAD's 32767 limit.
+        // Row 16: -TABLE rejects counts outside 1..32767 immediately with AutoCAD's message and re-prompts; TABLE dialog refuses too.
         [Fact]
         public void Row16_TableTypedAndDialog_WithRowsOverflowingOrAboveLimit_RefuseWithoutThrowing()
         {
+            const string expected = "Requires an integer between 1 and 32767, or option keyword.";
             CadDocument document = Metric();
-            CadCommandSession session = Run(Session(document), "-TABLE", "2", "2147483647", P(0, 0));
-            Assert.Empty(All<DxfTable>(document.ModelSpace));
-            Assert.False(session.IsRunning);
+
+            // Bad column count (overflow / 0) prints AutoCAD's message right away and re-asks columns.
+            CadCommandSession session = Run(Session(document), "-TABLE", "2147483647");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter number of columns", session.PromptText);
+            Assert.Contains(expected, session.History);
+
+            Run(session, "0");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter number of columns", session.PromptText);
+
+            // Valid columns advances to rows; bad row count prints the message right away and re-asks rows.
+            Run(session, "2", "2147483647");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter number of rows", session.PromptText);
             Assert.DoesNotContain(session.History, line =>
                 line.IndexOf("overflow", StringComparison.OrdinalIgnoreCase) >= 0
             );
-            Assert.Contains(session.History, line => line.Contains("32767"));
 
-            CadCommandSession dialog = Session(document);
+            Run(session, "0");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter number of rows", session.PromptText);
+
+            // Valid row count and insertion point finish the table.
+            Run(session, "1", P(0, 0));
+            Assert.False(session.IsRunning);
+            DxfTable made = Assert.Single(All<DxfTable>(document.ModelSpace));
+            Assert.Equal(2, made.NumColumns);
+            Assert.Equal(3, made.NumRows);
+
+            // TABLE dialog also refuses out-of-range counts cleanly.
+            CadDocument doc2 = Metric();
+            CadCommandSession dialog = Session(doc2);
             dialog.UiRequested += (sender, e) =>
             {
                 if (e.Name == "TABLE")
@@ -104,7 +129,7 @@ namespace OpenCAD2D.UnitTest
                 }
             };
             Run(dialog, "TABLE", P(0, 0));
-            Assert.Empty(All<DxfTable>(document.ModelSpace));
+            Assert.Empty(All<DxfTable>(doc2.ModelSpace));
             Assert.False(dialog.IsRunning);
             Assert.DoesNotContain(dialog.History, line =>
                 line.IndexOf("overflow", StringComparison.OrdinalIgnoreCase) >= 0
@@ -193,14 +218,14 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // Row 20: MIRRTEXT = 0 mirroring aligned DxfDBText across a horizontal line uses baseline, not raw Position.
+        // Row 20: MIRRTEXT = 0 mirroring aligned DxfDBText across a horizontal line uses baseline, matching AutoCAD 2021 (probe1).
         [Fact]
         public void Row20_MirrtextZero_MirrorAlignedDbTextAcrossHorizontalLine_MirrorsTrueInkBox()
         {
             var db = new DxfDatabase("AC1027");
             db.Mirrtext = false;
 
-            // TopLeft at (10, 50), Height 10 -> text sits in Y = [40, 50]; mirrored across Y=0 -> Y = [-50, -40], AlignmentPoint.Y = -40.
+            // TopLeft at (10, 50), Height 10 -> AutoCAD 2021: AlignmentPoint.Y = -40.0
             var topLeft = new DxfDBText
             {
                 TextString = "HELLO",
@@ -212,7 +237,43 @@ namespace OpenCAD2D.UnitTest
             };
             db.ModelSpace.AppendEntity(topLeft);
 
-            // DXF BaseRight with group 10 Position = (0, 0) and group 11 AlignmentPoint = (20, 40) -> ink Y = [40, 50], mirrored -> AlignmentPoint.Y = -50.
+            // MiddleCenter at (10, 50), Height 10 -> AutoCAD 2021: AlignmentPoint.Y = -50.0
+            var midCenter = new DxfDBText
+            {
+                TextString = "HELLO",
+                Height = 10,
+                Position = new GeoPoint3(10, 50, 0),
+                HorizontalMode = DxfTextHorizontalMode.TextCenter,
+                VerticalMode = DxfTextVerticalMode.TextVerticalMid,
+                AlignmentPoint = new GeoPoint3(10, 50, 0),
+            };
+            db.ModelSpace.AppendEntity(midCenter);
+
+            // Middle (72=4, 73=0) at (10, 50), Height 10 -> AutoCAD 2021: AlignmentPoint.Y = -50.0
+            var middle = new DxfDBText
+            {
+                TextString = "HELLO",
+                Height = 10,
+                Position = new GeoPoint3(10, 50, 0),
+                HorizontalMode = DxfTextHorizontalMode.TextMid,
+                VerticalMode = DxfTextVerticalMode.TextBase,
+                AlignmentPoint = new GeoPoint3(10, 50, 0),
+            };
+            db.ModelSpace.AppendEntity(middle);
+
+            // BottomLeft at (10, 50), Height 10 -> AutoCAD 2021: AlignmentPoint.Y = -66.6667
+            var bottomLeft = new DxfDBText
+            {
+                TextString = "HELLO",
+                Height = 10,
+                Position = new GeoPoint3(10, 50, 0),
+                HorizontalMode = DxfTextHorizontalMode.TextLeft,
+                VerticalMode = DxfTextVerticalMode.TextBottom,
+                AlignmentPoint = new GeoPoint3(10, 50, 0),
+            };
+            db.ModelSpace.AppendEntity(bottomLeft);
+
+            // DXF BaseRight with group 10 Position = (0, 0) and group 11 AlignmentPoint = (20, 40) -> AutoCAD 2021: AlignmentPoint.Y = -50.0
             var baseRight = new DxfDBText
             {
                 TextString = "HELLO",
@@ -225,19 +286,31 @@ namespace OpenCAD2D.UnitTest
             db.ModelSpace.AppendEntity(baseRight);
 
             CadDocument document = CadDocument.From(db, "mirrtext-aligned.dxf");
-            string h1 = topLeft.Handle;
-            string h2 = baseRight.Handle;
+            string[] originals =
+            {
+                topLeft.Handle,
+                midCenter.Handle,
+                middle.Handle,
+                bottomLeft.Handle,
+                baseRight.Handle,
+            };
 
-            Run(Session(document), "MIRROR", new[] { h1, h2 }, Enter, P(0, 0), P(100, 0), Enter);
+            Run(Session(document), "MIRROR", originals, Enter, P(0, 0), P(100, 0), Enter);
 
             List<DxfDBText> copies = All<DxfDBText>(document.ModelSpace)
-                .Where(t => t.Handle != h1 && t.Handle != h2)
+                .Where(t => !originals.Contains(t.Handle))
                 .ToList();
-            Assert.Equal(2, copies.Count);
+            Assert.Equal(5, copies.Count);
             DxfDBText tlCopy = copies.Single(t => t.VerticalMode == DxfTextVerticalMode.TextTop);
+            DxfDBText mcCopy = copies.Single(t => t.VerticalMode == DxfTextVerticalMode.TextVerticalMid);
+            DxfDBText mCopy = copies.Single(t => t.HorizontalMode == DxfTextHorizontalMode.TextMid);
+            DxfDBText blCopy = copies.Single(t => t.VerticalMode == DxfTextVerticalMode.TextBottom);
             DxfDBText brCopy = copies.Single(t => t.HorizontalMode == DxfTextHorizontalMode.TextRight);
 
             Assert.Equal(-40.0, tlCopy.AlignmentPoint.Y, 3);
+            Assert.Equal(-50.0, mcCopy.AlignmentPoint.Y, 3);
+            Assert.Equal(-50.0, mCopy.AlignmentPoint.Y, 3);
+            Assert.Equal(-200.0 / 3.0, blCopy.AlignmentPoint.Y, 3);
             Assert.Equal(-50.0, brCopy.AlignmentPoint.Y, 3);
         }
 
@@ -295,15 +368,28 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(File.Exists(outFile));
             }
 
-            // AutoCAD 2021 accepts N150100 (Decimals <= Width) and never writes "F142" garbage.
+            // AutoCAD 2021 accepts N150016 and N150100 (Decimals <= Width) and caps at 16 significant digits (out_num.txt / out_small.txt).
+            var ins2 = new DxfBlockReference(new GeoPoint3(10, 0, 0), block);
+            document.ApplyEdit("add2", null, s =>
+            {
+                s.Append(document.ModelSpace, ins2);
+                ins2.AttributeCollection.AppendAttribute(
+                    new DxfAttributeReference(new GeoPoint3(10, 0, 0), "0.0", "PRICE", null)
+                );
+            });
             string wideTpl = At("wide100.txt");
             File.WriteAllText(wideTpl, "PRICE N150100\r\n");
             string wideOut = At("out_wide100.txt");
             CadCommandSession ok = Run(Session(document), "ATTEXT", "C", wideTpl, wideOut);
-            Assert.Contains("1 records in extract file.", ok.History);
-            string written = File.ReadAllText(wideOut).Trim();
-            Assert.DoesNotContain("F", written);
-            Assert.StartsWith("42.5", written);
+            Assert.Contains("2 records in extract file.", ok.History);
+            Assert.Equal(new[] { " 42.50000000000000", " 0.000000000000000" }, File.ReadAllLines(wideOut));
+
+            string wide16Tpl = At("wide16.txt");
+            File.WriteAllText(wide16Tpl, "PRICE N150016\r\n");
+            string wide16Out = At("out_wide16.txt");
+            CadCommandSession ok16 = Run(Session(document), "ATTEXT", "C", wide16Tpl, wide16Out);
+            Assert.Contains("2 records in extract file.", ok16.History);
+            Assert.Equal(new[] { " 42.50000000000000", " 0.000000000000000" }, File.ReadAllLines(wide16Out));
         }
 
         // Row 25 (MLeaderBreaks part): DIMBREAK refuses multileader on locked layer in both single and Multiple modes.
@@ -323,12 +409,11 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession single = Run(Session(document), "DIMBREAK", new[] { mlHandle }, "Auto");
             Assert.Empty(Entity<DxfMLeader>(document, mlHandle).GetBreaks(0));
-            Assert.Contains(single.History, line =>
-                line.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0
-            );
+            Assert.Contains("1 was on a locked layer.", single.History);
 
             CadCommandSession many = Run(Session(document), "DIMBREAK", "Multiple", new[] { mlHandle }, Enter, "Auto");
             Assert.Empty(Entity<DxfMLeader>(document, mlHandle).GetBreaks(0));
+            Assert.Contains("1 was on a locked layer.", many.History);
             Assert.DoesNotContain("1 object modified", many.History);
         }
 
@@ -354,14 +439,20 @@ namespace OpenCAD2D.UnitTest
             Run(tabSession, "A3_NEW");
             Assert.False(tabSession.IsRunning);
 
-            // Put table on locked layer and verify TABLEDIT, MATCHCELL, EDITTABLECELL refuse it.
+            // Put table on locked layer and verify TABLEDIT, MATCHCELL (dest) and EDITTABLECELL refuse silently as in AutoCAD 2021.
+            Assert.True(
+                CadTableEditor
+                    .SetAlignment(document, handle, new DxfCellRange(2, 0, 2, 0), DxfCellAlignment.BottomRight)
+                    .Succeeded
+            );
             LockLayer(document, "LOCKED");
             document.ApplyEdit("move-layer", null, s => s.Document.FindEntity(handle).Layer = "LOCKED");
             table = Entity<DxfTable>(document, handle);
+            DxfCellAlignment? beforeDestAlign = table.Alignment(3, 0);
 
             CadCommandSession td = Run(Session(document), "TABLEDIT", CellMiddle(table, 2, 0));
             Assert.False(td.IsRunning);
-            Assert.Contains(td.History, l => l.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.DoesNotContain(td.History, l => l.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0);
 
             CadCommandSession mc = Run(
                 Session(document),
@@ -370,11 +461,32 @@ namespace OpenCAD2D.UnitTest
                 CellMiddle(table, 3, 0),
                 Enter
             );
-            Assert.Contains(mc.History, l => l.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.Equal(beforeDestAlign, Entity<DxfTable>(document, handle).Alignment(3, 0));
+            Assert.DoesNotContain(mc.History, l => l.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0);
 
             CadCommandSession etc = Run(Session(document), "EDITTABLECELL", CellMiddle(table, 3, 0));
             Assert.False(etc.IsRunning);
-            Assert.Contains(etc.History, l => l.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.DoesNotContain(etc.History, l => l.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0);
+
+            // TABLE on a locked current layer still opens the title cell A1 for typing (as in AutoCAD 2021).
+            CadDocument lockedCurrent = Metric();
+            LockLayer(lockedCurrent, "LOCKED");
+            Assert.True(CadLayerEditor.SetCurrent(lockedCurrent, "LOCKED").Succeeded);
+            CadCommandSession tblSession = Session(lockedCurrent);
+            tblSession.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "TABLE")
+                {
+                    ((CadInsertTableRequest)e.Payload).Action = CadDialogAction.Ok;
+                    e.Handled = true;
+                }
+            };
+            Run(tblSession, "TABLE", P(0, 0));
+            Assert.True(tblSession.IsRunning);
+            Assert.NotNull(tblSession.Prompt.InPlace);
+            Assert.Equal(0, tblSession.Prompt.InPlace.TableRow);
+            Assert.Equal(0, tblSession.Prompt.InPlace.TableColumn);
+            Run(tblSession, Esc);
         }
 
         // Row 53: EDITTABLECELL prompt must not duplicate [Sum/Average/Count/Cell/Equation].
@@ -504,6 +616,13 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Single(All<DxfTable>(document.ModelSpace));
             Assert.Equal("OC_SCHEDULE", CadTableStyleEditor.Current(document.Database));
+            Assert.NotNull(document.NextUndo);
+            Assert.Contains(document.NextUndo.Records, r =>
+                r.Kind == CadEditRecordKind.SettingChanged
+                && r.Property == "CTABLESTYLE"
+                && r.OldValue == "Standard"
+                && r.NewValue == "OC_SCHEDULE"
+            );
 
             Assert.True(document.Undo());
             Assert.Empty(All<DxfTable>(document.ModelSpace));
@@ -623,18 +742,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { " 0.00", " 0.00" }, lines);
         }
 
-        // Row 61: ATTEXT handles invalid path characters without crashing out of the command (re-prompts instead).
+        // Row 61: ATTEXT handles invalid path characters with AutoCAD 2021's exact message and re-prompts instead of aborting.
         [Fact]
         public void Row61_Attext_InvalidPathCharacters_DoNotThrow()
         {
             CadDocument document = Blank();
             CadCommandSession s1 = Run(Session(document), "ATTEXT", "C", "bad|name");
             Assert.True(s1.IsRunning);
+            Assert.Contains("\"bad|name\": Invalid file name.", s1.History);
             Assert.Contains("Enter template file name", s1.PromptText);
             Run(s1, Esc);
 
             CadCommandSession s2 = Run(Session(document), "ATTEXT", "D", "bad|name");
             Assert.True(s2.IsRunning);
+            Assert.Contains("\"bad|name\":  Invalid file name.", s2.History);
             Assert.Contains("Enter extract file name", s2.PromptText);
             Run(s2, Esc);
         }

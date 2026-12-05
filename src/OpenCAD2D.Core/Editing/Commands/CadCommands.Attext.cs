@@ -128,7 +128,7 @@ namespace OpenCAD2D
 
                     if (!TryExtractPath(c.Document, typed, ".txt", out string path))
                     {
-                        c.Write("Invalid file name.");
+                        c.Write("\"" + typed + "\": Invalid file name.");
                         continue;
                     }
 
@@ -179,7 +179,7 @@ namespace OpenCAD2D
 
                 if (!TryExtractPath(c.Document, typed, dxf ? ".dxx" : ".txt", out string path))
                 {
-                    c.Write("Invalid file name.");
+                    c.Write("\"" + typed + "\":  Invalid file name.");
                     continue;
                 }
 
@@ -221,7 +221,7 @@ namespace OpenCAD2D
 
             if (dxf)
             {
-                written = WriteDxfExtract(lines, blocks);
+                written = WriteDxfExtract(lines, blocks, c.Session.Tolerance);
             }
             else
             {
@@ -502,15 +502,8 @@ namespace OpenCAD2D
                         numeric = parsed;
                     }
 
-                    // .NET standard "Fn" format accepts precision 0..99; higher precision would be read as a custom format string.
-                    cell =
-                        field.Decimals <= 99
-                            ? numeric.Value.ToString(
-                                "F" + field.Decimals.ToString(CultureInfo.InvariantCulture),
-                                CultureInfo.InvariantCulture
-                            )
-                            : numeric.Value.ToString("F99", CultureInfo.InvariantCulture)
-                                + new string('0', field.Decimals - 99);
+                    // AutoCAD 2021 caps formatted numeric values at 16 significant digits (e.g. 42.5 -> 42.50000000000000 for N150016/N150100).
+                    cell = FormatAttextNumber(numeric.Value, field.Decimals);
 
                     // A number keeps its sign's place in a comma-delimited file, as it fills its width in a fixed one.
                     if (fixedWidth)
@@ -554,6 +547,20 @@ namespace OpenCAD2D
             }
 
             return line.ToString();
+        }
+
+        /// <summary>
+        /// Formats a numeric ATTEXT value with at most <paramref name="decimals"/> decimal places, capped at AutoCAD 2021's
+        /// 16 significant digits (for example, 42.5 at 16 or 100 decimals becomes <c>42.50000000000000</c>, 0 becomes
+        /// <c>0.000000000000000</c>).
+        /// </summary>
+        private static string FormatAttextNumber(double value, int decimals)
+        {
+            int exp = value == 0.0 ? 0 : (int)Math.Floor(Math.Log10(Math.Abs(value)));
+            int places = Math.Min(decimals, Math.Max(0, 15 - exp));
+            return places <= 99
+                ? value.ToString("F" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
+                : value.ToString("F99", CultureInfo.InvariantCulture) + new string('0', places - 99);
         }
 
         /// <summary>
@@ -642,7 +649,11 @@ namespace OpenCAD2D
         /// layer, name and insertion point (and its scales, turn and normal where they are not 1, 0 and Z), its ATTRIBs with their
         /// value, tag and flags, and its SEQEND, then EOF. How many records were written.
         /// </summary>
-        private static int WriteDxfExtract(StringBuilder text, IReadOnlyList<DxfBlockReference> blocks)
+        private static int WriteDxfExtract(
+            StringBuilder text,
+            IReadOnlyList<DxfBlockReference> blocks,
+            Tolerance tolerance
+        )
         {
             int objects = 0;
 
@@ -660,7 +671,7 @@ namespace OpenCAD2D
                 Group(text, 30, Real(insert.Position.Z));
 
                 GeoVector3 scale = insert.ScaleFactors;
-                double tol = Tolerance.Default.EqualPoint;
+                double tol = tolerance.EqualVector;
 
                 if (Math.Abs(scale.X - 1.0) > tol)
                 {

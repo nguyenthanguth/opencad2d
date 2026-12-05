@@ -129,6 +129,8 @@ namespace OpenCAD2D
                 DxfTextStyleTableRecord target = scratch.TextStyleTable.Has(style.Name)
                     ? scratch.TextStyleTable[style.Name]
                     : new DxfTextStyleTableRecord { Name = style.Name };
+                // Copy only the fields DisplayBuilder.Style reads (font files, typeface, oblique angle and width factor);
+                // height, rotation and text generation flags live on each exploded DxfDBText piece itself.
                 target.FileName = style.FileName;
                 target.BigFontFileName = style.BigFontFileName;
                 target.Font = style.Font;

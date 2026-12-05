@@ -99,7 +99,14 @@ namespace OpenCAD2D
             Tolerance tolerance
         ) =>
             Flat(dimension.Normal, tolerance)
-                ? new ReadableMirror(mirror, null, null, true, keepHorizontal: dimension.HorizontalRotation)
+                ? new ReadableMirror(
+                    mirror,
+                    null,
+                    null,
+                    true,
+                    keepHorizontal: dimension.HorizontalRotation,
+                    tolerance: tolerance
+                )
                 : null;
 
         /// <summary>
@@ -350,7 +357,7 @@ namespace OpenCAD2D
                     return anchor.Add(up.Multiply(-text.Height / 2.0));
                 case DxfTextVerticalMode.TextBottom:
                     TextFrame frame = FrameOf(document, text);
-                    double descent = frame != null ? frame.Descent : text.Height / 3.0;
+                    double descent = frame != null && frame.Descent > 0.0 ? frame.Descent : text.Height / 3.0;
                     return anchor.Add(up.Multiply(descent));
                 default:
                     return horizontal == DxfTextHorizontalMode.TextMid
@@ -468,6 +475,7 @@ namespace OpenCAD2D
             private readonly List<GeoTransform3> _attributes;
             private readonly bool _upright;
             private readonly double? _keepHorizontal;
+            private readonly Tolerance _tolerance;
             private readonly Action<DxfEntity> _then;
 
             public ReadableMirror(
@@ -477,7 +485,8 @@ namespace OpenCAD2D
                 bool upright = false,
                 Action<DxfEntity> then = null,
                 bool mirrorsPattern = false,
-                double? keepHorizontal = null
+                double? keepHorizontal = null,
+                Tolerance? tolerance = null
             )
             {
                 Transform = transform;
@@ -485,6 +494,7 @@ namespace OpenCAD2D
                 _attributes = attributes;
                 _upright = upright;
                 _keepHorizontal = keepHorizontal;
+                _tolerance = tolerance ?? Tolerance.Default;
                 _then = then;
                 MirrorsPattern = mirrorsPattern;
             }
@@ -507,7 +517,7 @@ namespace OpenCAD2D
 
                     if (_keepHorizontal.HasValue)
                     {
-                        if (Math.Abs(_keepHorizontal.Value) <= Tolerance.Default.EqualPoint)
+                        if (Math.Abs(_keepHorizontal.Value) <= _tolerance.EqualAngleRad)
                         {
                             dimension.ClearHorizontalRotation();
                         }

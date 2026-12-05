@@ -480,7 +480,7 @@ namespace OpenCAD2D
         {
             if (CadLayerEditor.IsLocked(c.Database, mleader.Layer))
             {
-                c.Write("The multileader is on a locked layer.");
+                c.Write(CadCommandContext.LockedLine(1));
                 yield break;
             }
 
@@ -616,6 +616,7 @@ namespace OpenCAD2D
 
             List<DxfDimension> dimensions = Changeable(c, handles, "Dimension break", d => true);
             var leaders = new List<DxfMLeader>();
+            int lockedLeaders = 0;
 
             foreach (string handle in handles)
             {
@@ -623,7 +624,7 @@ namespace OpenCAD2D
                 {
                     if (CadLayerEditor.IsLocked(c.Database, leader.Layer))
                     {
-                        c.Write("The multileader is on a locked layer.");
+                        lockedLeaders++;
                         continue;
                     }
 
@@ -642,6 +643,11 @@ namespace OpenCAD2D
                         c.Write(reason ?? "The multileader " + leader.Handle + " may not be changed.");
                     }
                 }
+            }
+
+            if (lockedLeaders > 0)
+            {
+                c.Write(CadCommandContext.LockedLine(lockedLeaders));
             }
 
             if (dimensions.Count + leaders.Count == 0)

@@ -58,9 +58,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // AutoCAD 2021 silently skips a destination cell on a locked layer and prompts again.
                 if (c.Document.FindEntity(handle) is DxfTable dest && CadLayerEditor.IsLocked(c.Database, dest.Layer))
                 {
-                    c.Write("The table is on a locked layer.");
                     continue;
                 }
 
@@ -98,9 +98,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // AutoCAD 2021 refuses edits on a locked-layer table silently.
             if (c.Document.FindEntity(handle) is DxfTable target && CadLayerEditor.IsLocked(c.Database, target.Layer))
             {
-                c.Write("The table is on a locked layer.");
                 yield break;
             }
 
