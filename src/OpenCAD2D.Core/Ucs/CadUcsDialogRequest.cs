@@ -35,9 +35,6 @@ namespace OpenCAD2D
     /// </remarks>
     public sealed class CadUcsDialogRequest
     {
-        /// <summary>The characters AutoCAD 2021's UCS dialog does not take in a name.</summary>
-        internal const string UnsupportedCharacters = "\\<>/?\":;*|,=`";
-
         private const int LongestName = 255;
 
         private readonly CadUcsManager _manager;
@@ -47,6 +44,7 @@ namespace OpenCAD2D
         private readonly CadUcsDialogRow _world;
         private readonly CadUcsDialogRow _previous;
         private readonly bool _hasPrevious;
+        private CadUcsDialogRow _previousNamedRow;
         private CadUcsDialogRow _unnamed;
         private CadUcsDialogRow _current;
         private bool _previousChosen;
@@ -74,6 +72,16 @@ namespace OpenCAD2D
                 if (string.Equals(ucs.Name, current.Name, StringComparison.OrdinalIgnoreCase))
                 {
                     _current = row;
+                }
+
+                if (
+                    back != null
+                    && back.Name != null
+                    && string.Equals(ucs.Name, back.Name, StringComparison.OrdinalIgnoreCase)
+                    && ucs.IsSameAs(back, Tolerance.Default)
+                )
+                {
+                    _previousNamedRow = row;
                 }
             }
 
@@ -274,21 +282,21 @@ namespace OpenCAD2D
                 );
             }
 
-            if (trimmed.IndexOfAny(UnsupportedCharacters.ToCharArray()) >= 0)
-            {
-                return new CadUcsDialogError(
-                    "UCS - Unsupported Characters",
-                    "The name contains unsupported characters.",
-                    "The following characters are not supported: \\ < > / ? \" : ; * | , = `"
-                );
-            }
-
             if (trimmed.Length > LongestName)
             {
                 return new CadUcsDialogError(
                     "UCS - Text Length",
                     "The name must be at most 255 characters long.",
                     string.Empty
+                );
+            }
+
+            if (!CadLayerEditor.IsLayerName(trimmed))
+            {
+                return new CadUcsDialogError(
+                    "UCS - Unsupported Characters",
+                    "The name contains unsupported characters.",
+                    "The following characters are not supported: \\ < > / ? \" : ; * | , = `"
                 );
             }
 
@@ -315,6 +323,12 @@ namespace OpenCAD2D
 
             row.Name = trimmed;
             row.System = row.System.WithName(trimmed);
+
+            if (ReferenceEquals(row, _previousNamedRow))
+            {
+                _previous.System = row.System;
+            }
+
             Rebuild();
             return null;
         }
@@ -339,6 +353,12 @@ namespace OpenCAD2D
             }
 
             _named.Remove(row);
+
+            if (ReferenceEquals(row, _previousNamedRow))
+            {
+                _previousNamedRow = null;
+                _previous.System = _previous.System.WithName(null);
+            }
 
             if (ReferenceEquals(row, _current))
             {
@@ -452,12 +472,30 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="world">The point, in world coordinates.</param>
         /// <exception cref="InvalidOperationException">Thrown when no row is being picked for.</exception>
+        /// <exception cref="ArgumentException">Thrown when the point does not have finite coordinates.</exception>
         public void TakeDepthPoint(GeoPoint3 world)
         {
             CadUcsOrthoRow row = PickRow ?? throw new InvalidOperationException("No orthographic row is being picked.");
+
+            if (!world.IsValid)
+            {
+                throw new ArgumentException("A point has to have finite coordinates.", nameof(world));
+            }
+
+            double previous = row.Depth;
             row.Depth = 0.0;
-            CadUcs flat = Orthographic(row);
-            row.Depth = (world - flat.Origin).DotProduct(flat.ZAxis);
+
+            try
+            {
+                CadUcs flat = Orthographic(row);
+                SetDepth(row, (world - flat.Origin).DotProduct(flat.ZAxis));
+            }
+            catch
+            {
+                row.Depth = previous;
+                throw;
+            }
+
             PickRow = null;
         }
 
@@ -494,7 +532,14 @@ namespace OpenCAD2D
                 )
             )
             {
-                _manager.SetCurrent(target);
+                if (_previousChosen && target.IsSameAs(now, Tolerance.Default))
+                {
+                    _manager.AdoptCurrentName(target.Name);
+                }
+                else
+                {
+                    _manager.SetCurrent(target);
+                }
             }
 
             if (ApplyToAllViewports)
@@ -545,9 +590,13 @@ namespace OpenCAD2D
             {
                 foreach (CadUcsDialogRow row in _named)
                 {
-                    if (string.Equals(row.Name, system.Name, StringComparison.OrdinalIgnoreCase))
+                    if (
+                        string.Equals(row.Name, system.Name, StringComparison.OrdinalIgnoreCase)
+                        && row.System.IsSameAs(system, Tolerance.Default)
+                    )
                     {
                         target = row;
+                        break;
                     }
                 }
             }

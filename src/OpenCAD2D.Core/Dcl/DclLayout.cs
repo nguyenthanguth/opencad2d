@@ -31,6 +31,14 @@ namespace OpenCAD2D.Dcl
     /// <summary>Lays a dialog's tiles out as DCL does: rows and columns, minimum sizes, room to spare shared, alignment.</summary>
     internal static class DclLayout
     {
+        // Upper pixel bound preventing finite DCL attributes (e.g. width = 1e308 or tiny aspect_ratio) from overflowing to Infinity/NaN.
+        private const double MaxPixels = 1_000_000.0;
+
+        private static double ClampDimension(double value) =>
+            double.IsNaN(value) || value <= 0 ? 0
+            : value > MaxPixels ? MaxPixels
+            : value;
+
         /// <summary>
         /// Places every tile of a dialog, the dialog itself at its natural size (D310-D312). Each tile has a natural size:
         /// the content's, at least the <c>width</c> and <c>height</c> the tile names in character units. A row gives its
@@ -146,8 +154,8 @@ namespace OpenCAD2D.Dcl
                     return known;
                 }
 
-                double minWidth = Math.Max(0, (tile.GetReal("width") ?? 0) * _metrics.CharWidth);
-                double minHeight = Math.Max(0, (tile.GetReal("height") ?? 0) * _metrics.CharHeight);
+                double minWidth = ClampDimension((tile.GetReal("width") ?? 0) * _metrics.CharWidth);
+                double minHeight = ClampDimension((tile.GetReal("height") ?? 0) * _metrics.CharHeight);
                 Size size;
 
                 switch (tile.Kind)
@@ -167,19 +175,21 @@ namespace OpenCAD2D.Dcl
                         }
 
                         size = new Size(
-                            Math.Max(_metrics.TextWidth(StripAccess(shown)), minWidth),
-                            Math.Max(_metrics.CharHeight, minHeight)
+                            ClampDimension(Math.Max(_metrics.TextWidth(StripAccess(shown)), minWidth)),
+                            ClampDimension(Math.Max(_metrics.CharHeight, minHeight))
                         );
                         break;
                     }
                     case "button":
                         // At least width x 6 + 1 where a width is given (a button of width 8 is 49).
                         size = new Size(
-                            Math.Max(
-                                _metrics.TextWidth(StripAccess(tile.Get("label"))) + _metrics.ButtonPaddingX,
-                                tile.GetReal("width").HasValue ? minWidth + 1 : 0
+                            ClampDimension(
+                                Math.Max(
+                                    _metrics.TextWidth(StripAccess(tile.Get("label"))) + _metrics.ButtonPaddingX,
+                                    tile.GetReal("width").HasValue ? minWidth + 1 : 0
+                                )
                             ),
-                            Math.Max(_metrics.ButtonHeight, minHeight)
+                            ClampDimension(Math.Max(_metrics.ButtonHeight, minHeight))
                         );
                         break;
                     case "edit_box":
@@ -188,39 +198,53 @@ namespace OpenCAD2D.Dcl
                         // The box is edit_width characters and its frame, or at least ten characters where the tile says none (or
                         // 0); it follows its label with no gap.
                         double editWidth = tile.GetReal("edit_width") ?? 0;
-                        double box = (editWidth > 0 ? editWidth : 10) * _metrics.CharWidth + _metrics.EditBoxPadding;
+                        double box = ClampDimension(
+                            (editWidth > 0 ? editWidth : 10) * _metrics.CharWidth + _metrics.EditBoxPadding
+                        );
                         size = new Size(
-                            Math.Max(LabelWidth(tile, _metrics) + box, minWidth),
-                            Math.Max(tile.Kind == "edit_box" ? _metrics.EditHeight : _metrics.PopupHeight, minHeight)
+                            ClampDimension(Math.Max(LabelWidth(tile, _metrics) + box, minWidth)),
+                            ClampDimension(
+                                Math.Max(
+                                    tile.Kind == "edit_box" ? _metrics.EditHeight : _metrics.PopupHeight,
+                                    minHeight
+                                )
+                            )
                         );
                         break;
                     }
                     case "list_box":
                         // Its label is inside its height: a list of height 6 with a label is a tile of 68, as without one.
                         size = new Size(
-                            Math.Max(0, (tile.GetReal("width") ?? 10) * _metrics.CharWidth),
-                            Math.Max(0, (tile.GetReal("height") ?? 10) * _metrics.ListLineHeight - _metrics.ListTrim)
+                            ClampDimension((tile.GetReal("width") ?? 10) * _metrics.CharWidth),
+                            ClampDimension((tile.GetReal("height") ?? 10) * _metrics.ListLineHeight - _metrics.ListTrim)
                         );
                         break;
                     case "toggle":
                     case "radio_button":
                         size = new Size(
-                            Math.Max(
-                                _metrics.CheckBoxWidth + _metrics.TextWidth(StripAccess(tile.Get("label"))),
-                                minWidth
+                            ClampDimension(
+                                Math.Max(
+                                    _metrics.CheckBoxWidth + _metrics.TextWidth(StripAccess(tile.Get("label"))),
+                                    minWidth
+                                )
                             ),
-                            Math.Max(tile.Kind == "toggle" ? _metrics.ToggleHeight : _metrics.RadioHeight, minHeight)
+                            ClampDimension(
+                                Math.Max(
+                                    tile.Kind == "toggle" ? _metrics.ToggleHeight : _metrics.RadioHeight,
+                                    minHeight
+                                )
+                            )
                         );
                         break;
                     case "slider":
                         size = string.Equals(tile.Get("layout"), "vertical", StringComparison.Ordinal)
                             ? new Size(
-                                Math.Max(_metrics.SliderThickness, minWidth),
-                                Math.Max(0, (tile.GetReal("height") ?? 10) * _metrics.CharHeight)
+                                ClampDimension(Math.Max(_metrics.SliderThickness, minWidth)),
+                                ClampDimension((tile.GetReal("height") ?? 10) * _metrics.CharHeight)
                             )
                             : new Size(
-                                Math.Max(0, (tile.GetReal("width") ?? 10) * _metrics.CharWidth),
-                                Math.Max(_metrics.SliderThickness, minHeight)
+                                ClampDimension((tile.GetReal("width") ?? 10) * _metrics.CharWidth),
+                                ClampDimension(Math.Max(_metrics.SliderThickness, minHeight))
                             );
                         break;
                     case "image":
@@ -231,17 +255,17 @@ namespace OpenCAD2D.Dcl
                         // A character wide where no width is given; a line (SpacerLineHeight) high for each unit of height, a bare
                         // spacer SpacerHeight.
                         size = new Size(
-                            Math.Max(0, (tile.GetReal("width") ?? 1) * _metrics.CharWidth),
+                            ClampDimension((tile.GetReal("width") ?? 1) * _metrics.CharWidth),
                             tile.GetReal("height") is double lines
-                                ? Math.Max(0, lines * _metrics.SpacerLineHeight)
-                                : _metrics.SpacerHeight
+                                ? ClampDimension(lines * _metrics.SpacerLineHeight)
+                                : ClampDimension(_metrics.SpacerHeight)
                         );
                         break;
                     default:
                         // A tile of a kind a hand-built dialog made up: its width and height, 1 by 1 where absent.
                         size = new Size(
-                            Math.Max(0, (tile.GetReal("width") ?? 1) * _metrics.CharWidth),
-                            Math.Max(0, (tile.GetReal("height") ?? 1) * _metrics.CharHeight)
+                            ClampDimension((tile.GetReal("width") ?? 1) * _metrics.CharWidth),
+                            ClampDimension((tile.GetReal("height") ?? 1) * _metrics.CharHeight)
                         );
                         break;
                 }
@@ -333,23 +357,22 @@ namespace OpenCAD2D.Dcl
                 foreach (DclTile child in tile.Children)
                 {
                     Size slot = SlotOf(child);
-                    along += vertical ? slot.Height : slot.Width;
-                    across = Math.Max(across, vertical ? slot.Width : slot.Height);
+                    along = ClampDimension(along + (vertical ? slot.Height : slot.Width));
+                    across = ClampDimension(Math.Max(across, vertical ? slot.Width : slot.Height));
                 }
 
-                double width = (vertical ? across : along) + inset.Left + inset.Right;
-                double height = (vertical ? along : across) + inset.Top + inset.Bottom;
+                double width = ClampDimension((vertical ? across : along) + inset.Left + inset.Right);
+                double height = ClampDimension((vertical ? along : across) + inset.Top + inset.Bottom);
 
                 if (IsBoxed(tile))
                 {
                     // The frame has to be wide enough for its label.
-                    width = Math.Max(
-                        width,
-                        _metrics.TextWidth(StripAccess(tile.Get("label"))) + 2 * _metrics.BoxBorder
+                    width = ClampDimension(
+                        Math.Max(width, _metrics.TextWidth(StripAccess(tile.Get("label"))) + 2 * _metrics.BoxBorder)
                     );
                 }
 
-                return new Size(Math.Max(width, minWidth), Math.Max(height, minHeight));
+                return new Size(ClampDimension(Math.Max(width, minWidth)), ClampDimension(Math.Max(height, minHeight)));
             }
 
             private Size ImageSize(DclTile tile)
@@ -376,15 +399,15 @@ namespace OpenCAD2D.Dcl
                         : _metrics.CharHeight;
                 }
 
-                return new Size(Math.Max(0, widthPixels), Math.Max(0, heightPixels));
+                return new Size(ClampDimension(widthPixels), ClampDimension(heightPixels));
             }
 
             private Size SlotOf(DclTile tile)
             {
                 Size natural = Natural(tile);
                 return new Size(
-                    natural.Width + 2 * MarginX(tile),
-                    natural.Height + MarginTop(tile) + MarginBottom(tile)
+                    ClampDimension(natural.Width + 2 * MarginX(tile)),
+                    ClampDimension(natural.Height + MarginTop(tile) + MarginBottom(tile))
                 );
             }
 

@@ -86,25 +86,39 @@ namespace OpenCAD2D.Dcl
                 return null;
             }
 
+            string withExtension;
+
             try
             {
-                string withExtension = Path.HasExtension(name) ? name : name + ".dcl";
+                withExtension = Path.HasExtension(name) ? name : name + ".dcl";
 
                 if (CadSettingsFile.IsFullyQualifiedPath(withExtension))
                 {
                     return File.Exists(withExtension) ? Path.GetFullPath(withExtension) : null;
                 }
 
-                var folders = new List<string> { first };
-                folders.AddRange(_folders());
-
-                foreach (string folder in folders)
+                if (Path.IsPathRooted(withExtension))
                 {
-                    if (string.IsNullOrEmpty(folder))
-                    {
-                        continue;
-                    }
+                    return null;
+                }
+            }
+            catch (Exception exception) when (IoFailure(exception))
+            {
+                return null;
+            }
 
+            var folders = new List<string> { first };
+            folders.AddRange(_folders());
+
+            foreach (string folder in folders)
+            {
+                if (string.IsNullOrEmpty(folder))
+                {
+                    continue;
+                }
+
+                try
+                {
                     string candidate = Path.Combine(folder, withExtension);
 
                     if (File.Exists(candidate))
@@ -112,8 +126,8 @@ namespace OpenCAD2D.Dcl
                         return Path.GetFullPath(candidate);
                     }
                 }
+                catch (Exception exception) when (IoFailure(exception)) { }
             }
-            catch (Exception exception) when (IoFailure(exception)) { }
 
             return null;
         }

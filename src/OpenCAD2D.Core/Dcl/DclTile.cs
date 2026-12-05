@@ -72,6 +72,9 @@ namespace OpenCAD2D.Dcl
         /// <summary>Gets the line of the file the tile starts on, from 1.</summary>
         internal int Line { get; }
 
+        /// <summary>Gets or sets the prototype inheritance chain depth used when resolving this tile.</summary>
+        internal int InheritanceDepth { get; set; }
+
         /// <summary>Gets or sets the value a dialog holds for the tile, as <c>get_tile</c> gives it; null until <c>new_dialog</c> sets it.</summary>
         internal string Value { get; set; }
 

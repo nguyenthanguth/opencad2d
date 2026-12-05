@@ -63,7 +63,7 @@ namespace OpenCAD2D
                 origin.IsEqualTo(GeoPoint3.Origin, tolerance)
                 && XAxis.IsEqualTo(GeoVector3.XAxis, tolerance)
                 && YAxis.IsEqualTo(GeoVector3.YAxis, tolerance);
-            IsPlanar = ZAxis.Z >= 1.0 - tolerance.EqualVector;
+            IsPlanar = ZAxis.IsEqualTo(GeoVector3.ZAxis, tolerance);
             Angle = Math.Atan2(XAxis.Y, XAxis.X);
             _cos = IsWorld ? 1.0 : Math.Cos(Angle);
             _sin = IsWorld ? 0.0 : Math.Sin(Angle);
