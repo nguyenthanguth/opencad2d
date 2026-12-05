@@ -258,13 +258,73 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(drawnUnder.Parts, p => p is DisplayPolyline2);
         }
 
-        // Row 28: MINSERT loop had no cancellation check and no cap on rows * columns.
+        // Row 27 (round 2): Verify TrueType underline endpoints against InkOf for left- and centre-justified text and -0.2*H baseline offset.
         [Fact]
-        public void Row28_MInsertWithHugeGrid_RespectsCancellationAndCapsTotalCells()
+        public void Row27_TrueTypeUnderline_MatchesMeasuredLeftRightAndBaselineOffset()
         {
             DxfDatabase db = CadTemplate.CreateMetric();
-            var style = new DxfTextStyleTableRecord { Name = "MISS28", FileName = "nosuch_row28.shx" };
+            var style = new DxfTextStyleTableRecord { Name = "T_ARIAL", FileName = "arial.ttf" };
             db.TextStyleTable.Add(style);
+
+            const double height = 10.0;
+            const double baseY = 20.0;
+            var leftText = new DxfDBText
+            {
+                TextStyleName = "T_ARIAL",
+                Position = new GeoPoint3(10.0, baseY, 0.0),
+                Height = height,
+                TextString = "%%uHELLO%%u",
+            };
+            var centerText = new DxfDBText
+            {
+                TextStyleName = "T_ARIAL",
+                Position = new GeoPoint3(100.0, baseY, 0.0),
+                AlignmentPoint = new GeoPoint3(100.0, baseY, 0.0),
+                HorizontalMode = DxfTextHorizontalMode.TextCenter,
+                Height = height,
+                TextString = "%%uHELLO%%u",
+            };
+            db.ModelSpace.AppendEntity(leftText);
+            db.ModelSpace.AppendEntity(centerText);
+
+            CadDocument document = CadDocument.From(db, "row27pos.dxf");
+            var builder = new DisplayBuilder(db, document);
+            DisplayList2 list = builder.Build(db.ModelSpace, true);
+
+            Assert.True(builder.InkOf(leftText, out _, out double leftInkL, out double leftInkR));
+            DisplayText2 drawnLeft = list.Items.OfType<DisplayText2>().Single(t => t.Handle == leftText.Handle);
+            DisplayPolyline2 leftStroke = Assert.IsType<DisplayPolyline2>(
+                Assert.Single(drawnLeft.Parts, p => p is DisplayPolyline2)
+            );
+            IReadOnlyList<double> leftXy = leftStroke.Xy;
+            Assert.Equal(4, leftXy.Count);
+            Assert.Equal(baseY - 0.2 * height, leftXy[1], 6);
+            Assert.Equal(baseY - 0.2 * height, leftXy[3], 6);
+            Assert.Equal(10.0, leftXy[0], 6);
+            Assert.InRange(leftXy[0], 10.0 + leftInkL - 0.2 * height, 10.0 + leftInkL + 0.05 * height);
+            Assert.InRange(leftXy[2], 10.0 + leftInkR - 0.05 * height, 10.0 + leftInkR + 0.2 * height);
+
+            Assert.True(builder.InkOf(centerText, out _, out double centerInkL, out double centerInkR));
+            DisplayText2 drawnCenter = list.Items.OfType<DisplayText2>().Single(t => t.Handle == centerText.Handle);
+            DisplayPolyline2 centerStroke = Assert.IsType<DisplayPolyline2>(
+                Assert.Single(drawnCenter.Parts, p => p is DisplayPolyline2)
+            );
+            IReadOnlyList<double> centerXy = centerStroke.Xy;
+            Assert.Equal(4, centerXy.Count);
+            Assert.Equal(baseY - 0.2 * height, centerXy[1], 6);
+            Assert.Equal(baseY - 0.2 * height, centerXy[3], 6);
+            Assert.Equal(100.0, (centerXy[0] + centerXy[2]) / 2.0, 6);
+            Assert.InRange(centerXy[0], 100.0 + centerInkL - 0.2 * height, 100.0 + centerInkL + 0.05 * height);
+            Assert.InRange(centerXy[2], 100.0 + centerInkR - 0.05 * height, 100.0 + centerInkR + 0.2 * height);
+        }
+
+        // Row 28: MINSERT loop must honour cancellation mid-build rather than finishing every cell.
+        [Fact]
+        public void Row28_MInsertWithHugeGrid_CancelsMidBuildInsideLoop()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            db.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "MISS28A", FileName = "nosuch_row28a.shx" });
+
             var block = new DxfBlockTableRecord { Name = "TINY" };
             db.BlockTable.Add(block);
             block.AppendEntity(
@@ -272,37 +332,50 @@ namespace OpenCAD2D.UnitTest
                 {
                     Position = new GeoPoint3(0, 0, 0),
                     Height = 1.0,
-                    TextStyleName = "MISS28",
+                    TextStyleName = "MISS28A",
                     TextString = "A",
                 }
             );
 
-            var huge = new DxfMInsertBlock(new GeoPoint3(0, 0, 0), block, 100, 100, 2.0, 2.0);
-            db.ModelSpace.AppendEntity(huge);
+            // 20 x 20 = 400 cells (> 256 periodic check interval), followed by an entity with an inline missing SHX font
+            // (not in TextStyleTable, so it fires FontMissing only if the MINSERT loop runs to completion).
+            db.ModelSpace.AppendEntity(new DxfMInsertBlock(new GeoPoint3(0, 0, 0), block, 20, 20, 2.0, 2.0));
+            db.ModelSpace.AppendEntity(
+                new DxfMText
+                {
+                    Location = new GeoPoint3(100, 0, 0),
+                    TextHeight = 1.0,
+                    Contents = "{\\Fnosuch_row28b.shx;AFTER}",
+                }
+            );
 
             CadDocument document = CadDocument.From(db, "row28.dxf");
             document.Fonts = new CadFonts(new[] { Path.GetTempPath() }, null, null);
-            bool missingReported = false;
-            document.FontMissing += (_, __) => missingReported = true;
+            bool firstMissingReported = false;
+            bool secondMissingReported = false;
 
             using (var cts = new CancellationTokenSource())
             {
-                cts.Cancel();
+                document.FontMissing += (_, e) =>
+                {
+                    if (e.Message.IndexOf("nosuch_row28a", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        firstMissingReported = true;
+                        cts.Cancel();
+                    }
+                    else if (e.Message.IndexOf("nosuch_row28b", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        secondMissingReported = true;
+                    }
+                };
+
                 var builder = new DisplayBuilder(db, document) { Cancellation = cts.Token };
                 Assert.Throws<OperationCanceledException>(() => builder.Build(db.ModelSpace, true));
             }
 
-            // Cancellation must fire inside the MINSERT loop before drawing cell 0 (not at the end of Patch).
-            Assert.False(missingReported);
-
-            // Also verify total cells are capped rather than unbounded (501 x 501 = 251,001 > cap).
-            DxfDatabase db2 = CadTemplate.CreateMetric();
-            var lineBlock = new DxfBlockTableRecord { Name = "LINECELL" };
-            db2.BlockTable.Add(lineBlock);
-            lineBlock.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 0, 0)));
-            db2.ModelSpace.AppendEntity(new DxfMInsertBlock(new GeoPoint3(0, 0, 0), lineBlock, 501, 501, 2.0, 2.0));
-            DisplayList2 capped = new DisplayBuilder(db2).Build(db2.ModelSpace, true);
-            Assert.True(capped.Count <= 250000, $"Expected MINSERT cells to be capped, got {capped.Count}");
+            // Cancel fired during cell 0 and stopped the MINSERT loop before reaching the entity after it.
+            Assert.True(firstMissingReported);
+            Assert.False(secondMissingReported);
         }
 
         // Row 29: DrawViewport skipped !viewport.On (hiding border) and didn't guard negative Width or NaN.
@@ -346,6 +419,41 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.0, offDrawn.DistanceTo(10.0, 35.0), 6);
 
             Assert.DoesNotContain(list.Items, i => i.Handle == zeroWidth.Handle);
+        }
+
+        // Row 29 (round 2 / Finding 1): Viewports turned off by VPMAX must be omitted from the layout display until VPMIN.
+        [Fact]
+        public void Row29_VpmaxOmitsTurnedOffViewportsUntilVpmin()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "REC", P(0, 0), P(2000, 1000));
+            CadSpace layout = document.Spaces[1];
+            document.CurrentSpace = layout;
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Run(session, "MV", P(270, 30), P(330, 90));
+            List<DxfViewport> vps = All<DxfViewport>(layout);
+            string first = vps[vps.Count - 2].Handle;
+            string second = vps[vps.Count - 1].Handle;
+            var view = new CadView(1000, 600);
+            view.ZoomTo(new DisplayBox(0, 0, 400, 240), 0.0);
+            session.View = view;
+
+            // Warm the layout display list before VPMAX so Patch is exercised as well.
+            Assert.Contains(document.GetDisplay(layout).Items, i => i.Handle == second);
+
+            Run(session, "VPMAX", (object)new[] { first });
+            DisplayList2 maximized = document.GetDisplay(layout);
+            Assert.Contains(maximized.Items, i => i.Handle == first);
+            Assert.DoesNotContain(maximized.Items, i => i.Handle == second);
+            Assert.Empty(document.GetPickIndex(layout).Pick(270.0, 60.0, 5.0));
+
+            Run(session, "VPMIN");
+            DisplayList2 restored = document.GetDisplay(layout);
+            DisplayViewport2 secondAfter = Assert.Single(restored.Items.OfType<DisplayViewport2>(), v =>
+                v.Handle == second
+            );
+            Assert.NotEmpty(secondAfter.Model.Items);
         }
 
         // Row 30: DrawXref discarded section and skipped SectionLevels for tilted XCLIP.
@@ -541,6 +649,49 @@ namespace OpenCAD2D.UnitTest
 
             DisplayList2 list = new DisplayBuilder(db).Build(db.ModelSpace, true);
             Assert.Contains(list.Items, i => i is DisplayText2);
+        }
+
+        // Row 37 (round 2): MTEXT whose only \p code is alignment (\pxqc;) must still be culled before DrawMText runs.
+        [Fact]
+        public void Row37_MTextWithAlignmentOnlyParagraphCodeInClippedBlock_IsStillCulled()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var block = new DxfBlockTableRecord { Name = "B37Q" };
+            db.BlockTable.Add(block);
+            // Inline \F font is only resolved inside DrawMText/LayoutOf (never by ComputeMTextLocalBox's style lookup).
+            block.AppendEntity(
+                new DxfMText
+                {
+                    Location = new GeoPoint3(0, 0, 0),
+                    TextHeight = 1.0,
+                    Contents = "{\\Fnosuch_row37.shx;\\pxqc;HELLO}",
+                }
+            );
+
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            db.ModelSpace.AppendEntity(insert);
+            insert.ClipTo(new[] { new GeoPoint2(480, -10), new GeoPoint2(520, 10) }, GeoTransform3.Identity);
+
+            CadDocument document = CadDocument.From(db, "row37.dxf");
+            document.Fonts = new CadFonts(new[] { Path.GetTempPath() }, null, null);
+            bool drawMTextRan = false;
+            document.FontMissing += (_, __) => drawMTextRan = true;
+
+            DisplayList2 list = new DisplayBuilder(db, document).Build(db.ModelSpace, true);
+            Assert.DoesNotContain(list.Items, i => i is DisplayText2);
+            Assert.False(drawMTextRan);
+
+            // Sanity-check the probe: when an indent code (\pi500;) unbounds the MTEXT, DrawMText runs and fires FontMissing.
+            block.AppendEntity(
+                new DxfMText
+                {
+                    Location = new GeoPoint3(0, 0, 0),
+                    TextHeight = 1.0,
+                    Contents = "{\\Fnosuch_row37b.shx;\\pi500;HELLO}",
+                }
+            );
+            new DisplayBuilder(db, document).Build(db.ModelSpace, true);
+            Assert.True(drawMTextRan);
         }
 
         // Row 39: DrawOle checked frame.BlockName instead of containing space for OLEHIDE.

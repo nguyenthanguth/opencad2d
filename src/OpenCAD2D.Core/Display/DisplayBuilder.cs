@@ -17,7 +17,6 @@ namespace OpenCAD2D
     {
         private const int MaxDepth = 12;
         private const int MaxHatchLines = 250000;
-        private const int MaxMInsertCells = 250000;
         private const double SplineSegments = 128.0;
 
         /// <summary>The fonts of a builder made with no document: off, every style drawn as the canvas draws it.</summary>
@@ -123,6 +122,9 @@ namespace OpenCAD2D
 
         /// <summary>The handles of the objects of blocks no INSERT draws while a reference is edited in place, the ones the copies in the drawing stand for; null for none.</summary>
         private HashSet<string> _refHidden;
+
+        /// <summary>The handles of the layout's other viewports that VPMAX turned off while a viewport is maximized; null when no viewport of the space is maximized.</summary>
+        private HashSet<string> _maximizedOff;
 
         /// <summary>One less than how many entities of a space are drawn between two reports of <see cref="Progress"/>, a power of two.</summary>
         private const int ReportEvery = 4095;
@@ -652,7 +654,9 @@ namespace OpenCAD2D
             };
             var root = new Frame(_rootMatrix, _defaultWeight);
             string previousSpace = _spaceName;
+            HashSet<string> previousMaximizedOff = _maximizedOff;
             _spaceName = space?.Name;
+            _maximizedOff = MaximizedTurnedOff(space);
 
             // The per-build caches are kept for this build only: an edit between two builds may have changed a hatch or a block.
             ClearBuildCaches();
@@ -858,6 +862,7 @@ namespace OpenCAD2D
             finally
             {
                 _spaceName = previousSpace;
+                _maximizedOff = previousMaximizedOff;
                 _building = null;
                 _refHidden = null;
                 ClearBuildCaches();
@@ -2686,9 +2691,9 @@ namespace OpenCAD2D
             bool leaning = (columns > 1 || rows > 1) && TryTiltedSteps(reference, out column, out row);
             int cellsDrawn = 0;
 
-            for (int r = 0; r < rows && cellsDrawn < MaxMInsertCells; r++)
+            for (int r = 0; r < rows; r++)
             {
-                for (int c = 0; c < columns && cellsDrawn < MaxMInsertCells; c++, cellsDrawn++)
+                for (int c = 0; c < columns; c++, cellsDrawn++)
                 {
                     if ((cellsDrawn & 255) == 0)
                     {
@@ -3560,6 +3565,66 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The handles of the other viewports of <paramref name="space"/> that VPMAX turned off while a viewport of that
+        /// layout is maximized; null when no viewport of the space is currently maximized.
+        /// </summary>
+        private HashSet<string> MaximizedTurnedOff(DxfBlockTableRecord space)
+        {
+            if (_document == null || space == null)
+            {
+                return null;
+            }
+
+            CadSpace found = null;
+
+            foreach (CadSpace candidate in _document.Spaces)
+            {
+                if (ReferenceEquals(candidate.Block, space))
+                {
+                    found = candidate;
+                    break;
+                }
+            }
+
+            CadMaximizedViewport state = found?.Maximized;
+
+            if (state == null || state.TurnedOff.Count == 0)
+            {
+                return null;
+            }
+
+            if (ReferenceEquals(found, _document.CurrentSpace))
+            {
+                if (!string.Equals(_document.MaximizedViewportHandle, state.Handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                if (!(_document.FindEntity(state.Handle) is DxfViewport target) || target.IsErased)
+                {
+                    return null;
+                }
+
+                double eps = GeometryHelper.Tolerance.Default.EqualPoint;
+                GeoPoint3 centre = target.CenterPoint;
+
+                if (
+                    Math.Abs(centre.X - state.MaximizedCenter.X) > eps
+                    || Math.Abs(centre.Y - state.MaximizedCenter.Y) > eps
+                    || Math.Abs(target.Width - state.MaximizedWidth) > eps
+                    || Math.Abs(target.Height - state.MaximizedHeight) > eps
+                )
+                {
+                    return null;
+                }
+            }
+
+            return new HashSet<string>(state.TurnedOff, StringComparer.OrdinalIgnoreCase);
+        }
+
         private void DrawViewport(
             DxfViewport viewport,
             Frame frame,
@@ -3571,6 +3636,12 @@ namespace OpenCAD2D
         {
             if (
                 (viewport.Number <= 1 && viewport.Id <= 1)
+                || (
+                    !viewport.On
+                    && _maximizedOff != null
+                    && !string.IsNullOrEmpty(viewport.Handle)
+                    && _maximizedOff.Contains(viewport.Handle)
+                )
                 || _modelCache == null
                 || !(viewport.Width > 0.0)
                 || double.IsInfinity(viewport.Width)

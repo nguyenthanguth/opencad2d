@@ -4,17 +4,29 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Entities with `ByBlock` linetype inside blocks, external references, tables and block attributes now inherit the resolved linetype of their inserting `INSERT` (including `ByLayer` on a dashed layer and nested `ByBlock` blocks) instead of always drawing `Continuous`, and top-level entities with `ByBlock` lineweight now use the drawing's `LWDEFAULT` width (for example `0.50 mm` when `LWDEFAULT` is `50`) instead of a fixed `0.25 mm`.
+- **FIXED.** Objects with `ByBlock` linetype inside blocks, external references, tables and block attributes now inherit the resolved linetype of their inserting `INSERT` (including `ByLayer` on a dashed layer and nested `ByBlock` blocks) instead of always drawing `Continuous`, and top-level objects with `ByBlock` lineweight now use the drawing's `LWDEFAULT` width (for example `0.50 mm` when `LWDEFAULT` is `50`) instead of a fixed `0.25 mm`.
 
-- **FIXED.** `MINSERT` arrays now lay out their grid steps along the array's own `Rotation` rather than the block transform's `own.Rotation`, so a mirrored array (`ScaleFactors = (-1, 1, 1)`, `Rotation = 0`, `3` columns × `2` rows at `10` spacing) places its cells along `+X`/`+Y` (`EXTMIN = (-1, 0)`, `EXTMAX = (20, 10)`, matching AutoCAD 2021) instead of flipping 180° to `-X`/`-Y`, and huge `MINSERT` grids now honour build cancellation and cap drawn cells at `250 000`.
+- **FIXED.** A mirrored `MINSERT` array now lays its rows and columns out along the array's own rotation angle just as AutoCAD 2021 does — for example, a 3 × 2 array with X scale `-1`, rotation `0°` and spacing `10` places its cells along `+X`/`+Y` from `(-1, 0)` to `(20, 10)` instead of flipping 180° to `-X`/`-Y`.
 
-- **FIXED.** Annotative `INSERT` attributes with non-`BaseLeft` justifications (such as `MiddleCenter`) now scale `AlignmentPoint` alongside `Position` at `CANNOSCALE` (matching AutoCAD 2021, where a `MiddleCenter` attribute at `(300, 1003)` on an `INSERT` at `(300, 1000)` moves to `(300, 1150)` at `1:50` and `(300, 1006)` on a 2× scale change).
+- **FIXED.** Opening or regenerating a large drawing with huge `MINSERT` arrays, external references, or projected/scaled layout viewports now stops promptly when cancelled.
 
-- **FIXED.** TrueType `TEXT` with `%%u`, `%%o` or `%%k` control codes now strips the codes when measuring width and ink (`WidthOf`, `InkOf`, `InkHeightOf`, matching AutoCAD 2021's `textbox` and `MIRROR` with `MIRRTEXT = 0` so `"%%uHELLO%%u"` matches `"HELLO"`) and draws underline, overline and strikethrough strokes on screen.
+- **FIXED.** Centered, right-aligned and other justified attributes on annotative blocks now move with the annotation scale (`CANNOSCALE`) just as AutoCAD 2021 does — for example, a middle-centered attribute at `(300, 1003)` on a block at `(300, 1000)` moves to `(300, 1150)` at `1:50` and `(300, 1006)` on a 2× scale change.
 
-- **FIXED.** Layout viewports turned off (`MVIEW OFF` / `On = No`) now keep their border visible and selectable with an empty model view instead of disappearing from the layout (matching AutoCAD 2021), viewports with zero/invalid width or non-finite dimensions are skipped, and scaled/rotated viewport previews (`BuildLoose`) now transform the frame size and clip through `CadViewportPreview.After`.
+- **FIXED.** TrueType single-line `TEXT` containing `%%u`, `%%o` or `%%k` codes now draws underline, overline and strikethrough strokes on screen and ignores those codes when measuring text width and mirror bounds (matching AutoCAD 2021, where `"%%uHELLO%%u"` mirrors with `MIRRTEXT = 0` identically to `"HELLO"`).
 
-- **FIXED.** Display building now forwards Block Editor visibility-state `shown` overrides to exploded `DxfMLeader`, `REGION`, `DxfTolerance`, `DxfLeader` and `MLINE` parts, applies tilted `XCLIP` section levels to external references, propagates `Cancellation` into XREF and viewport child builders, rotates `TEXT`/`MTEXT` in non-uniformly scaled blocks by the transformed baseline (`atan2(1, 2) = 26.57°` for a `45°` text under `(2, 1, 1)` scale, matching AutoCAD 2021), avoids clip-culling `MTEXT` with paragraph formatting (`\p` codes such as `\pi500;`), applies `OLEHIDE` by the space being drawn even when an OLE frame sits inside a block, prevents `NaN`/`Infinity` linetype dash scales and `CadToleranceFrame` non-finite dimensions, clamps `DisplayList2.Reserve` pre-allocation safely below CLR array/dictionary limits, and isolates `DisplayList2.OwnInsertions` from mutating an older display list's insertion points.
+- **FIXED.** Layout viewports turned off (`MVIEW OFF`) now keep their border visible and selectable with an empty model view (matching AutoCAD 2021) while viewports hidden by `VPMAX` stay hidden until `VPMIN`; viewports with zero or invalid dimensions are skipped; and scaled or rotated previews of a viewport (such as when pasting, scaling or rotating) now show its transformed frame size.
+
+- **FIXED.** In the Block Editor, switching visibility states now shows previously hidden multileaders, leaders, geometric tolerances, regions and multilines that belong to the active visibility state.
+
+- **FIXED.** External references clipped by a tilted `XCLIP` boundary now clip objects at different elevations at each elevation's own section plane, matching regular blocks.
+
+- **FIXED.** `TEXT` and `MTEXT` inside a non-uniformly scaled block now rotate along the transformed baseline angle (matching AutoCAD 2021: a 45° text under `(2, 1, 1)` scale draws at `26.57°` instead of `45°`).
+
+- **FIXED.** `MTEXT` with paragraph indents, tabs or custom spacing inside a clipped block or external reference is no longer mistakenly hidden when its indented words reach into the clip boundary, while alignment-only paragraph formatting (such as centered paragraphs) still culls outside the clip.
+
+- **FIXED.** `OLEHIDE` now hides or shows OLE objects inside blocks according to whether model space or paper space is being displayed, instead of treating every block-nested OLE object as being in model space.
+
+- **FIXED.** Extreme linetype or block scales no longer produce missing or corrupted dash patterns on dotted linetypes, and geometric tolerance frames with empty text or invalid text height no longer produce invalid dimensions.
 
 - **FIXED.** Annotative `TEXT`, `MTEXT`, `ATTDEF`, `ATTRIB` and `INSERT` objects viewed at an annotation scale (`CANNOSCALE`) they do not support with `ANNOALLVISIBLE` on now draw at their default scale representation rather than their `1:1` size, matching AutoCAD 2021 and the `Model text height` row in Properties: for example, an annotative `TEXT` or `MTEXT` with scales `1:50` (default) and `1:1` and paper height `2.5` now draws `125` high at `CANNOSCALE` `1:2` (and hides when `ANNOALLVISIBLE` is `0`) instead of `2.5` high, and an annotative `INSERT` with scales `1:50` (default) and `1:1` draws at its `1:50` scale at both `1:50` and unsupported `1:2` instead of `1:1`.
 
