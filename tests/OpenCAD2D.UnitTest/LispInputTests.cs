@@ -673,6 +673,211 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void InitgetBit128AndCombinedBits_ArbitraryTextAtFirstAndRestartedSecondPoint_ReturnsStringAsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): bit 128 returns arbitrary text as a string at both the first
+            // " Specify second point:" prompt and the restarted one for getdist, getangle and getorient.
+            foreach (
+                string call in new[]
+                {
+                    "(progn (initget 128) (getdist \"D128: \"))",
+                    "(progn (initget 130) (getdist \"D130: \"))",
+                    "(progn (initget 132) (getdist \"D132: \"))",
+                    "(progn (initget 134) (getdist \"D134: \"))",
+                    "(progn (initget 128) (getangle \"A128: \"))",
+                    "(progn (initget 134) (getangle \"A134: \"))",
+                    "(progn (initget 128) (getorient \"O128: \"))",
+                }
+            )
+            {
+                CadCommandSession firstSecond = Typed(call, "1,0", "hello");
+                Assert.False(firstSecond.IsRunning);
+                Assert.Equal("\"hello\"", Lines(firstSecond).Last());
+            }
+
+            // Restarted " Specify second point:" after coinciding picks under 130 (bit 2+128) and 134 (bit 6+128).
+            foreach (
+                (string call, string refusal) in new[]
+                {
+                    ("(progn (initget 130) (getdist \"D130: \"))", "Value must be nonzero."),
+                    ("(progn (initget 134) (getdist \"D134: \"))", "Value must be positive and nonzero."),
+                    ("(progn (initget 130) (getangle \"A130: \"))", "Value must be nonzero."),
+                    ("(progn (initget 134) (getangle \"A134: \"))", "Value must be positive and nonzero."),
+                    ("(progn (initget 134) (getorient \"O134: \"))", "Value must be positive and nonzero."),
+                }
+            )
+            {
+                CadCommandSession restarted = Typed(call, "1,0", "1,0");
+                Assert.True(restarted.IsRunning);
+                Assert.Equal(" Specify second point:", restarted.PromptText);
+                Assert.Null(restarted.Prompt.BasePoint);
+                Assert.Equal(refusal, Lines(restarted).Last());
+
+                Run(restarted, "hello");
+                Assert.False(restarted.IsRunning);
+                Assert.Equal("\"hello\"", Lines(restarted).Last());
+            }
+        }
+
+        [Fact]
+        public void InitgetBits2And4OnGetdist_CoincidingAndSecondPointNumbers_MatchAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): (initget 2) refuses coinciding points with "Value must be nonzero." and
+            // restarts " Specify second point:" with the first point cleared; 0 is refused again there while -5 is taken.
+            CadCommandSession bit2 = Typed("(progn (initget 2) (getdist \"D2: \"))", "1,0", "1,0");
+            Assert.True(bit2.IsRunning);
+            Assert.Equal(" Specify second point:", bit2.PromptText);
+            Assert.Null(bit2.Prompt.BasePoint);
+            Assert.Equal("Value must be nonzero.", Lines(bit2).Last());
+
+            Run(bit2, "4,0", "4,4");
+            Assert.False(bit2.IsRunning);
+            Assert.Equal("4.0", Lines(bit2).Last());
+
+            CadCommandSession bit2Nums = Typed("(progn (initget 2) (getdist \"D2: \"))", "1,0", "1,0", "0");
+            Assert.True(bit2Nums.IsRunning);
+            Assert.Equal(" Specify second point:", bit2Nums.PromptText);
+            Assert.Equal("Value must be nonzero.", Lines(bit2Nums).Last());
+            Run(bit2Nums, "-5");
+            Assert.False(bit2Nums.IsRunning);
+            Assert.Equal("-5.0", Lines(bit2Nums).Last());
+
+            // Typing 0 at the first " Specify second point:" restarts the pair under bit 2; typing -5 moves 5 units
+            // back along the rubber band, so distance is 5.0 under bits 2, 4 and 6.
+            CadCommandSession bit2Zero = Typed("(progn (initget 2) (getdist \"D2z: \"))", "1,0", "0");
+            Assert.True(bit2Zero.IsRunning);
+            Assert.Equal(" Specify second point:", bit2Zero.PromptText);
+            Assert.Null(bit2Zero.Prompt.BasePoint);
+            Assert.Equal("Value must be nonzero.", Lines(bit2Zero).Last());
+            Run(bit2Zero, "5");
+            Assert.False(bit2Zero.IsRunning);
+            Assert.Equal("5.0", Lines(bit2Zero).Last());
+
+            foreach (int bits in new[] { 2, 4, 6 })
+            {
+                CadCommandSession negAtSecond = Typed("(progn (initget " + bits + ") (getdist \"Dn: \"))", "1,0", "-5");
+                Assert.False(negAtSecond.IsRunning);
+                Assert.Equal("5.0", Lines(negAtSecond).Last());
+            }
+
+            // (initget 4) alone allows 0 (coinciding picks or typed 0 at second point) and refuses -5 at the outer prompt.
+            CadCommandSession bit4Coinc = Typed("(progn (initget 4) (getdist \"D4: \"))", "1,0", "1,0");
+            Assert.False(bit4Coinc.IsRunning);
+            Assert.Equal("0.0", Lines(bit4Coinc).Last());
+
+            CadCommandSession bit4OuterNeg = Typed("(progn (initget 4) (getdist \"D4: \"))", "-5");
+            Assert.True(bit4OuterNeg.IsRunning);
+            Assert.Equal("D4: ", bit4OuterNeg.PromptText);
+            Assert.Equal("Value must be positive.", Lines(bit4OuterNeg).Last());
+            Run(bit4OuterNeg, "5");
+            Assert.False(bit4OuterNeg.IsRunning);
+            Assert.Equal("5.0", Lines(bit4OuterNeg).Last());
+        }
+
+        [Fact]
+        public void InitgetBits2And4And6OnGetangleAndGetorient_CoincidingAndZeroAngles_MatchAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): (initget 2) and (initget 6) on getangle/getorient refuse any pair whose
+            // measured angle is 0 (coinciding picks, or east-pointing at ANGBASE=0) and restart " Specify second point:"
+            // as an angle prompt with the first point cleared.
+            CadCommandSession a2 = Typed("(progn (initget 2) (getangle \"A2: \"))", "1,0", "1,0");
+            Assert.True(a2.IsRunning);
+            Assert.Equal(" Specify second point:", a2.PromptText);
+            Assert.Null(a2.Prompt.BasePoint);
+            Assert.Equal("Value must be nonzero.", Lines(a2).Last());
+            Run(a2, "4,0", "4,4");
+            Assert.False(a2.IsRunning);
+            Assert.Equal("1.5708", Lines(a2).Last());
+
+            CadCommandSession a2East = Typed("(progn (initget 2) (getangle \"A2e: \"))", "1,0", "5,0");
+            Assert.True(a2East.IsRunning);
+            Assert.Equal(" Specify second point:", a2East.PromptText);
+            Assert.Null(a2East.Prompt.BasePoint);
+            Assert.Equal("Value must be nonzero.", Lines(a2East).Last());
+            Run(a2East, "4,0", "4,4");
+            Assert.False(a2East.IsRunning);
+            Assert.Equal("1.5708", Lines(a2East).Last());
+
+            // (initget 4) allows 0 and normalizes -45 to 315 deg (5.49779 rad) on both getangle and getorient.
+            CadCommandSession a4Coinc = Typed("(progn (initget 4) (getangle \"A4: \"))", "1,0", "1,0");
+            Assert.False(a4Coinc.IsRunning);
+            Assert.Equal("0.0", Lines(a4Coinc).Last());
+
+            foreach (
+                string call in new[]
+                {
+                    "(progn (initget 4) (getangle \"A4: \"))",
+                    "(progn (initget 6) (getangle \"A6: \"))",
+                    "(progn (initget 4) (getorient \"O4: \"))",
+                    "(progn (initget 6) (getorient \"O6: \"))",
+                }
+            )
+            {
+                CadCommandSession neg = Typed(call, "-45");
+                Assert.False(neg.IsRunning);
+                Assert.Equal("5.49779", Lines(neg).Last());
+            }
+
+            // (initget 6) on getangle/getorient restarts " Specify second point:" on 0; 0 is refused again there while
+            // -45 normalizes to 5.49779 rad and 4,0 -> 4,4 gives 1.5708.
+            CadCommandSession a6 = Typed("(progn (initget 6) (getangle \"A6: \"))", "1,0", "1,0", "0");
+            Assert.True(a6.IsRunning);
+            Assert.Equal(" Specify second point:", a6.PromptText);
+            Assert.Null(a6.Prompt.BasePoint);
+            Assert.Equal("Value must be positive and nonzero.", Lines(a6).Last());
+            Run(a6, "-45");
+            Assert.False(a6.IsRunning);
+            Assert.Equal("5.49779", Lines(a6).Last());
+
+            CadCommandSession o6 = Typed("(progn (initget 6) (getorient \"O6: \"))", "1,0", "1,0");
+            Assert.True(o6.IsRunning);
+            Assert.Equal(" Specify second point:", o6.PromptText);
+            Assert.Null(o6.Prompt.BasePoint);
+            Assert.Equal("Value must be positive and nonzero.", Lines(o6).Last());
+            Run(o6, "-45");
+            Assert.False(o6.IsRunning);
+            Assert.Equal("5.49779", Lines(o6).Last());
+
+            // With ANGBASE=90, getangle's north vector (1,0)->(1,5) measures 0 and restarts under (initget 2),
+            // whereas coinciding (1,0)->(1,0) measures 270 deg (4.71239 rad) and is accepted (AutoCAD 2021).
+            CadDocument document = Blank();
+            document.Database.Angbase = Math.PI / 2.0;
+            CadCommandSession angbase = Session(document);
+            Run(angbase, "(progn (initget 2) (getangle \"A2n: \"))", "1,0", "1,5");
+            Assert.True(angbase.IsRunning);
+            Assert.Equal(" Specify second point:", angbase.PromptText);
+            Assert.Null(angbase.Prompt.BasePoint);
+            Assert.Equal("Value must be nonzero.", Lines(angbase).Last());
+            Run(angbase, "1,0", "5,0");
+            Assert.False(angbase.IsRunning);
+            Assert.Equal("4.71239", Lines(angbase).Last());
+
+            Run(angbase, "(progn (initget 2) (getangle \"A2c: \"))", "1,0", "1,0");
+            Assert.False(angbase.IsRunning);
+            Assert.Equal("4.71239", Lines(angbase).Last());
+        }
+
+        [Fact]
+        public void InitgetBitsOnGetcorner_AcceptCoincidingCornerAndBit128TextAsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): getcorner accepts the base point itself under initget 2, 4, 6 and 134,
+            // and returns arbitrary text under initget 128 and 134.
+            foreach (int bits in new[] { 2, 4, 6, 134 })
+            {
+                CadCommandSession coinc = Typed("(progn (initget " + bits + ") (getcorner '(1 0) \"C: \"))", "1,0");
+                Assert.False(coinc.IsRunning);
+                Assert.Equal("(1.0 0.0 0.0)", Lines(coinc).Last());
+            }
+
+            foreach (int bits in new[] { 128, 134 })
+            {
+                CadCommandSession text = Typed("(progn (initget " + bits + ") (getcorner '(1 0) \"C: \"))", "hello");
+                Assert.False(text.IsRunning);
+                Assert.Equal("\"hello\"", Lines(text).Last());
+            }
+        }
+
+        [Fact]
         public void InitgetBit128_GivesWhateverWasTypedAsAString()
         {
             // AutoCAD 2021 (q3, q4): (initget 128) then (getpoint "Arb: ") with hello gives "hello"; (getreal "R: ") with abc "abc"

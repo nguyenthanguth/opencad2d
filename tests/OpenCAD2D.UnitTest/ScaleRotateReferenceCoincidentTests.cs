@@ -31,6 +31,21 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ScaleReference_NegativeNumberAtTheFirstSecondPoint_IsADistanceAlongTheBandAsAutoCad()
+        {
+            CadDocument document = Blank();
+            string line = AddLine(document, 0, 0, 10, 0);
+
+            // AutoCAD 2021 (misc24 probe1d): R 1,0 -5 10 makes the reference 5, so the line ends at (20, 0).
+            CadCommandSession session = Start(document, "SCALE", new[] { line }, Enter, P(0, 0), "R", "1,0", "-5");
+            Assert.Equal("Specify new length or [Points] <1.0000>:", session.PromptText);
+
+            Run(session, "10");
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(20, 0, 0), Entity<DxfLine>(document, line).EndPoint, 1E-6);
+        }
+
+        [Fact]
         public void ScaleReference_CoincidingTwoPoints_WritesPositiveNonzeroAndRestartsPairAsAutoCad()
         {
             CadDocument document = Blank();
