@@ -24,8 +24,8 @@ line: Entity[DxfLine] = drawing.add_line((0, 0), (100, 0), layer="Steel")
 circle: Entity[DxfCircle] = drawing.add_circle((50, 50), 25)
 arc: Entity[DxfArc] = drawing.add_arc((0, 0), 10, 0.0, 1.5)
 polyline: Entity[DxfPolyline] = drawing.add_polyline([(0, 0), (100, 0), (100, 50)], closed=True)
-text: Entity[DxfDBText] = drawing.add_text("Plate", (0, 100), 5.0)
-mtext: Entity[DxfMText] = drawing.add_mtext("Plate PL10", (10, 20), 5.0)
+text: Entity[DxfDBText] = drawing.add_text("Plate", (0, 100), 5.0, justify="MC")
+mtext: Entity[DxfMText] = drawing.add_mtext("Plate PL10", (10, 20), 5.0, rotation=0.5, justify="MC")
 added: Entity[DxfCircle] = drawing.add(DxfCircle())
 area: float = polyline.net.Area
 height: float = text.net.Height

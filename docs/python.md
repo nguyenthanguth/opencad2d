@@ -499,8 +499,9 @@ is a `ValueError` naming the call that adds it (`The text style "Nowhere" is not
 first.`). `current_text_style` and `current_dim_style` read and set the style new text and new dimensions take; they act at once, not
 at `commit()`, so a style is current after the commit that made it.
 
-Text and lines take the style and the linetype by name; `add_text` and `add_mtext` take `text_style`, and any object takes
-`linetype=` in its props:
+Text and lines take the style and the linetype by name; `add_text` and `add_mtext` take `text_style` and keyword-only `justify`
+(the same list as `measure_text` and `measure_mtext`), `add_mtext` also takes keyword-only `rotation` in radians, and any object
+takes `linetype=` in its props:
 
 ```python
 drawing.add_text("Plate PL10", (0, -20), 5.0, text_style="NOTE")
@@ -837,7 +838,9 @@ command lays them (in the current multileader style, or Standard as MLEADER make
 words). A `Frame` is a rectangle that may be turned: `x`, `y` its first corner, `width` along the line of words, `height` across
 it and `rotation` in radians, with `corners` and `box`. A word turned a quarter turn has a frame turned a quarter turn, which is
 what `fits` and `overlaps` look at. `justify` is `"left"`, `"center"`, `"right"` or `"middle"` for a TEXT, and for either an
-AutoCAD code, `"TL"`, `"TC"`, `"TR"`, `"ML"`, `"MC"`, `"MR"`, `"BL"`, `"BC"` or `"BR"`; a style of the multileader of a block,
+AutoCAD code, `"TL"`, `"TC"`, `"TR"`, `"ML"`, `"MC"`, `"MR"`, `"BL"`, `"BC"` or `"BR"` (`add_text` takes the same keyword-only
+`justify`, and `add_mtext` takes keyword-only `rotation` in radians and `justify`, so the box measured is the box of the text
+added); a style of the multileader of a block,
 of no content or annotative is refused.
 
 ```python
