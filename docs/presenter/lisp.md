@@ -1663,9 +1663,9 @@ variable: `(boundp 'cutoff)` stays `nil` after the `vl-bb-set`. Values stored on
 from the source drawing so closed drawings are never kept in memory: symbols are interned again by name, lists are copied
 deeply, and safearrays, variants, selection sets, files and reactors are refused with `; error: Visual LISP: Illegal
 inter-doc import/export object ...` (leaving any previous blackboard value unchanged), as in AutoCAD 2021. Known
-difference (D118): unlike AutoCAD 2021, which refuses functions on the blackboard (`Illegal inter-doc import/export object
-#<SUBR ...>`), the presenter stores them — a function written in AutoLISP is rebuilt from its parameters and body, and a
-built-in is the other drawing's own of that name.
+difference (D118): unlike AutoCAD 2021, which refuses functions and entity names on the blackboard (`Illegal inter-doc
+import/export object #<SUBR ...>`), the presenter stores them — a function written in AutoLISP is rebuilt from its
+parameters and body, a built-in is the other drawing's own of that name, and an entity name is kept as it is.
 
 **Other drawings.** Each drawing has its own variables (see [below](#each-drawing-its-own-variables)); two functions reach
 across. `(vl-propagate 'ghd)` sets `ghd` in every other open drawing to the value it has here, and in every drawing opened
@@ -2417,12 +2417,14 @@ Command: (vla-put-Name bo "NoSuch")
 
 #### Text boxes
 
-`(textbox elist)` is the box of the words of a TEXT or MTEXT as though it stood unturned at its insertion point: the lower
+`(textbox elist)` is the box of the words of a TEXT, ATTRIB, ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021) or MTEXT (including entities in block definitions, and with
+overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` applied — or group `2` for an ATTDEF, where group `1` is ignored) as though it stood unturned at its insertion point: the lower
 left and upper right corners, relative to that point. AutoCAD 2021 gives `((0.0 0.0 0.0) (6.66667 2.5 0.0))` for `abc` 2.5
 high in the font `txt`. The presenter measures the words in the fonts of the drawing, its support folders and Windows'
 Fonts folder, so the same text in Arial 2.5 high gives `((0.0 -0.0409277 0.0) (5.63097 2.5 0.0))`; it gives `nil` for words
-whose font it cannot find, and for something that is no text. `vla-GetBoundingBox` of a TEXT or MTEXT is that box moved to
-the insertion point, and where no font is found it is the insertion point alone. The fonts include the Fonts folder shipped beside the program, so a style in the built-in
+whose font it cannot find and for something that is no text, and `bad DXF group` for a list with invalid group entries.
+`vla-GetBoundingBox` of a TEXT, MTEXT, ATTRIB, ATTDEF or block reference borrows the same fonts so its box matches the words,
+falling back to the insertion point where no font is found. The fonts include the Fonts folder shipped beside the program, so a style in the built-in
 `opencad2d.shx` is measured as AutoCAD 2021 measures it: the box takes the points the arcs of its letters reach, as well
 as their strokes, so `ABC123` 10 high gives `((1.0 -0.629921 0.0) (42.2488 10.7063 0.0))` and 100 high
 `((10.0 -6.29921 0.0) (422.488 107.063 0.0))`, the arcs of the C, 2 and 3 running 0.63 below the baseline and 0.71 above

@@ -110,18 +110,7 @@ namespace OpenCAD2D.SheetSets
 
                 byte[] bytes = File.ReadAllBytes(file);
                 Encoding encoding = LispTextEncoding.Detect(bytes, out int skip);
-
-                string text;
-
-                try
-                {
-                    text = encoding.GetString(bytes, skip, bytes.Length - skip);
-                }
-                catch (DecoderFallbackException)
-                {
-                    // A byte mark with a bad byte after it: the bad byte is replaced, as for a file with no mark.
-                    text = Encoding.UTF8.GetString(bytes, skip, bytes.Length - skip);
-                }
+                string text = encoding.GetString(bytes, skip, bytes.Length - skip);
 
                 foreach (string line in text.Split('\r', '\n'))
                 {

@@ -173,6 +173,7 @@ namespace OpenCAD2D.Lisp
             switch (target.Kind)
             {
                 case LispVlaKind.Entity:
+                case LispVlaKind.Object:
                     ItemOf(target);
                     break;
                 case LispVlaKind.Block:
@@ -195,6 +196,7 @@ namespace OpenCAD2D.Lisp
             switch (target.Kind)
             {
                 case LispVlaKind.Entity:
+                case LispVlaKind.Object:
                     return FindItemOf(target) == null;
                 case LispVlaKind.Block:
                 case LispVlaKind.Record:
@@ -647,11 +649,16 @@ namespace OpenCAD2D.Lisp
 
             if (held is LispSafeArray array)
             {
+                if (array.Rank != 1)
+                {
+                    throw Mismatch();
+                }
+
                 objects.AddRange(array.Items);
             }
             else if (held is LispCons)
             {
-                objects.AddRange(LispInterpreter.ItemsOf(held));
+                objects.AddRange(ProperListOrMismatch(held));
             }
             else if (held is LispVlaObject)
             {
@@ -681,7 +688,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// <c>Select</c> (D222): mode 0 window, 1 crossing, 3 previous, 4 last, 5 all (of the current space), the corners in the
+        /// <c>Select</c> (D222): mode 0 window, 1 crossing, 3 previous, 4 last, 5 all (of every space), the corners in the
         /// WCS, with an ssget-style filter from two arrays; the objects found are added to the set.
         /// </summary>
         private void Select(LispAxSet set, object[] a)
@@ -718,11 +725,14 @@ namespace OpenCAD2D.Lisp
                 case 5:
                     found = new List<string>();
 
-                    foreach (DxfItem item in LispDrawing.Items(Document.WorkingSpace.Block))
+                    foreach (CadSpace space in Document.Spaces)
                     {
-                        if (filter == null || LispDrawing.Accepted(Session, filter, item.Handle))
+                        foreach (DxfItem item in LispDrawing.Items(space.Block))
                         {
-                            found.Add(item.Handle);
+                            if (filter == null || LispDrawing.Accepted(Session, filter, item.Handle))
+                            {
+                                found.Add(item.Handle);
+                            }
                         }
                     }
 
@@ -735,22 +745,20 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>The filter of two arrays, the codes and the values, given as the arguments from <paramref name="at"/>; null for none.</summary>
-        private LispSelectionFilter FilterOf(object[] a, int at, Tolerance tolerance)
+        private static LispSelectionFilter FilterOf(object[] a, int at, Tolerance tolerance)
         {
-            if (a.Length <= at || a[at] == null)
+            List<object> codeItems = a.Length > at ? (List<object>)a[at] : null;
+            List<object> valueItems = a.Length > at + 1 ? (List<object>)a[at + 1] : null;
+
+            if (codeItems == null && valueItems == null)
             {
                 return null;
             }
 
-            if (a.Length < at + 2 || !(a[at] is LispVariant || a[at] is LispSafeArray))
+            if (codeItems == null || valueItems == null)
             {
                 throw Mismatch();
             }
-
-            object codes = PlainValue(a[at]);
-            object values = PlainValue(a[at + 1]);
-            List<object> codeItems = LispInterpreter.ItemsOf(codes);
-            List<object> valueItems = LispInterpreter.ItemsOf(values);
 
             if (codeItems.Count != valueItems.Count)
             {
@@ -819,6 +827,7 @@ namespace OpenCAD2D.Lisp
                 LispVlaKind.Block,
                 LispVlaKind.Record,
                 LispVlaKind.Entity,
+                LispVlaKind.Object,
                 LispVlaKind.SelectionSet
             );
 
@@ -842,7 +851,7 @@ namespace OpenCAD2D.Lisp
             Property("DimStyles", doc, o => Collection("DimStyles"));
             Property("SelectionSets", doc, o => Collection("SelectionSets"));
             Property("ActiveSelectionSet", doc, o => NamedSet("CURRENT", LivePrevious()));
-            Property("PickfirstSelectionSet", doc, o => NamedSet("PICKFIRST", PickfirstHandles()));
+            Property("PickfirstSelectionSet", doc, o => NamedSet("PICKFIRST", LispDrawing.PickFirstHandles(Session)));
             Property("Name", doc, o =>
                 Path.GetFileName(Document.FileName ?? "") is string n && n.Length > 0 ? n : "Drawing1.dwg"
             );
@@ -1002,6 +1011,9 @@ namespace OpenCAD2D.Lisp
                 LispAxSet state = SetOf(o);
                 state.Deleted = true;
                 state.Handles.Clear();
+                state.Live = null;
+                state.LiveDatabase = null;
+                _sets.Remove(state);
                 return null;
             });
             Method("AddItems", set, 1, new[] { LispAxType.Any }, (o, a) =>
@@ -1031,8 +1043,8 @@ namespace OpenCAD2D.Lisp
                     LispAxType.Int,
                     LispAxType.OptionalPoint,
                     LispAxType.OptionalPoint,
-                    LispAxType.Any,
-                    LispAxType.Any,
+                    LispAxType.OptionalArray,
+                    LispAxType.OptionalArray,
                 },
                 (o, a) =>
                 {
@@ -1040,11 +1052,17 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
             );
-            Method("SelectAtPoint", set, 1, new[] { LispAxType.Point, LispAxType.Any, LispAxType.Any }, (o, a) =>
-            {
-                SelectAtPoint(SetOf(o), a);
-                return null;
-            });
+            Method(
+                "SelectAtPoint",
+                set,
+                1,
+                new[] { LispAxType.Point, LispAxType.OptionalArray, LispAxType.OptionalArray },
+                (o, a) =>
+                {
+                    SelectAtPoint(SetOf(o), a);
+                    return null;
+                }
+            );
             Method("Highlight", set, 1, new[] { LispAxType.Bool }, (o, a) => null);
         }
 
@@ -1158,7 +1176,12 @@ namespace OpenCAD2D.Lisp
                 case 0xC2:
                     return DxfColor.FromRgb((byte)(low >> 16), (byte)(low >> 8), (byte)low);
                 case 0xC3:
-                    return ColorOfIndex(low & 0xFF);
+                    if (low > 255)
+                    {
+                        throw Automation("Invalid argument");
+                    }
+
+                    return ColorOfIndex(low);
                 default:
                     throw Automation("Invalid argument");
             }
@@ -1191,6 +1214,8 @@ namespace OpenCAD2D.Lisp
 
         private void SetActiveLayer(LispVlaObject layer)
         {
+            EnsureLive(layer);
+
             if (layer.Kind != LispVlaKind.Record || layer.InterfaceName != "IAcadLayer")
             {
                 throw Mismatch();
@@ -1226,40 +1251,6 @@ namespace OpenCAD2D.Lisp
             }
 
             return live;
-        }
-
-        /// <summary>The handles of the pick-first selection, in the order of their numbers, as <c>ssgetfirst</c> gives them.</summary>
-        private List<string> PickfirstHandles()
-        {
-            var numbered = new List<KeyValuePair<ulong, string>>();
-
-            foreach (string handle in Document.Selection.Handles)
-            {
-                if (Document.FindEntity(handle) == null)
-                {
-                    continue;
-                }
-
-                ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value);
-                numbered.Add(new KeyValuePair<ulong, string>(value, handle));
-            }
-
-            numbered.Sort(
-                (x, y) =>
-                {
-                    int order = x.Key.CompareTo(y.Key);
-                    return order != 0 ? order : string.CompareOrdinal(x.Value, y.Value);
-                }
-            );
-
-            var handles = new List<string>(numbered.Count);
-
-            foreach (KeyValuePair<ulong, string> pair in numbered)
-            {
-                handles.Add(pair.Value);
-            }
-
-            return handles;
         }
 
         #endregion

@@ -210,7 +210,8 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        private static void AppendList(StringBuilder builder, LispCons list, bool quoted, bool display)
+        /// <summary>Stops deep recursion with the hard stack-limit error before the CLR aborts the process.</summary>
+        internal static void CheckStack()
         {
             try
             {
@@ -220,6 +221,11 @@ namespace OpenCAD2D.Lisp
             {
                 throw new LispException("internal stack limit reached (simulated)", isHard: true);
             }
+        }
+
+        private static void AppendList(StringBuilder builder, LispCons list, bool quoted, bool display)
+        {
+            CheckStack();
 
             builder.Append('(');
             object cell = list;

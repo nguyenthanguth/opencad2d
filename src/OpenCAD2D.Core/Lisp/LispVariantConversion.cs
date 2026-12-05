@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 
 namespace OpenCAD2D.Lisp
 {
@@ -42,10 +44,11 @@ namespace OpenCAD2D.Lisp
                 case Long:
                     return new LispVariant(type, value, ((int)value).ToString(CultureInfo.InvariantCulture));
                 case Single:
+                    float single = (float)(double)value;
                     return new LispVariant(
                         type,
                         value,
-                        ((float)(double)value).ToString("G7", CultureInfo.InvariantCulture)
+                        single == 0.0f ? "0" : single.ToString("G7", CultureInfo.InvariantCulture)
                     );
                 case Double:
                     return new LispVariant(type, value, NumberText((double)value));
@@ -80,7 +83,18 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
-            if (variant.Value is LispSafeArray || variant.Value is LispVlaObject || variant.Type >= 8192)
+            if (type == Empty || type == Null)
+            {
+                result = Scalar(type, null);
+                return true;
+            }
+
+            if (
+                variant.Type == Null
+                || variant.Value is LispSafeArray
+                || variant.Value is LispVlaObject
+                || variant.Type >= 8192
+            )
             {
                 return false;
             }
@@ -225,15 +239,19 @@ namespace OpenCAD2D.Lisp
         /// <param name="y">The other.</param>
         /// <param name="fuzz">How far apart two numbers may be.</param>
         /// <returns>True when they are equal.</returns>
-        internal static bool Equal(LispVariant x, LispVariant y, double fuzz) =>
-            x.Type == y.Type && ItemsEqual(x.Value, y.Value, fuzz);
+        internal static bool Equal(LispVariant x, LispVariant y, double fuzz) => Equal(x, y, fuzz, null);
+
+        private static bool Equal(LispVariant x, LispVariant y, double fuzz, HashSet<ArrayPair> seen) =>
+            x.Type == y.Type && ItemsEqual(x.Value, y.Value, fuzz, seen);
 
         /// <summary><c>equal</c> of two safearrays: the same element type, bounds and elements.</summary>
         /// <param name="x">One array.</param>
         /// <param name="y">The other.</param>
         /// <param name="fuzz">How far apart two numbers may be.</param>
         /// <returns>True when they are equal.</returns>
-        internal static bool Equal(LispSafeArray x, LispSafeArray y, double fuzz)
+        internal static bool Equal(LispSafeArray x, LispSafeArray y, double fuzz) => Equal(x, y, fuzz, null);
+
+        private static bool Equal(LispSafeArray x, LispSafeArray y, double fuzz, HashSet<ArrayPair> seen)
         {
             if (ReferenceEquals(x, y))
             {
@@ -253,9 +271,21 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            LispPrinter.CheckStack();
+
+            if (seen == null && x.ElementType == 12)
+            {
+                seen = new HashSet<ArrayPair>();
+            }
+
+            if (seen != null && !seen.Add(new ArrayPair(x, y)))
+            {
+                return true;
+            }
+
             for (int i = 0; i < x.Items.Length; i++)
             {
-                if (!ItemsEqual(x.Items[i], y.Items[i], fuzz))
+                if (!ItemsEqual(x.Items[i], y.Items[i], fuzz, seen))
                 {
                     return false;
                 }
@@ -264,7 +294,7 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
-        private static bool ItemsEqual(object x, object y, double fuzz)
+        private static bool ItemsEqual(object x, object y, double fuzz, HashSet<ArrayPair> seen)
         {
             if (x == null || y == null)
             {
@@ -276,7 +306,38 @@ namespace OpenCAD2D.Lisp
                 return y is bool q && p == q;
             }
 
+            if (x is LispVariant vx && y is LispVariant vy)
+            {
+                LispPrinter.CheckStack();
+                return Equal(vx, vy, fuzz, seen);
+            }
+
+            if (x is LispSafeArray sx && y is LispSafeArray sy)
+            {
+                return Equal(sx, sy, fuzz, seen);
+            }
+
             return LispInterpreter.Equal(x, y, fuzz);
+        }
+
+        private readonly struct ArrayPair : IEquatable<ArrayPair>
+        {
+            private readonly LispSafeArray _left;
+            private readonly LispSafeArray _right;
+
+            internal ArrayPair(LispSafeArray left, LispSafeArray right)
+            {
+                _left = left;
+                _right = right;
+            }
+
+            public bool Equals(ArrayPair other) =>
+                ReferenceEquals(_left, other._left) && ReferenceEquals(_right, other._right);
+
+            public override bool Equals(object obj) => obj is ArrayPair other && Equals(other);
+
+            public override int GetHashCode() =>
+                unchecked(RuntimeHelpers.GetHashCode(_left) * 397 ^ RuntimeHelpers.GetHashCode(_right));
         }
     }
 }

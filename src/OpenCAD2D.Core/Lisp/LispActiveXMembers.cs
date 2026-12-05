@@ -28,6 +28,12 @@ namespace OpenCAD2D.Lisp
         /// <summary>A point a call may leave out: nil, or an empty variant, gives null; otherwise as <see cref="Point"/>.</summary>
         OptionalPoint,
 
+        /// <summary>A polyline's coordinates: a variant or safearray of 2n doubles (a list for the old <c>vlax-put</c>).</summary>
+        Coordinates,
+
+        /// <summary>An optional 1D array argument (safearray or variant wrapping one; a proper list for <c>vlax-invoke</c>); nil or empty variant gives null.</summary>
+        OptionalArray,
+
         /// <summary>An object: a VLA-OBJECT.</summary>
         Object,
 
@@ -232,6 +238,11 @@ namespace OpenCAD2D.Lisp
         /// <returns>The value.</returns>
         internal object GetProperty(LispVlaObject target, string name, bool legacy, string spelled)
         {
+            if (target.IsReleased)
+            {
+                throw Released();
+            }
+
             LispAxMember member = Find(target, name, m => m.Get != null) ?? throw UnknownName(spelled);
             EnsureLive(target);
             return ToLisp(member.Get(target), legacy);
@@ -245,6 +256,11 @@ namespace OpenCAD2D.Lisp
         /// <param name="spelled">The name as the caller gave it, for the error.</param>
         internal void PutProperty(LispVlaObject target, string name, object value, bool legacy, string spelled)
         {
+            if (target.IsReleased)
+            {
+                throw Released();
+            }
+
             LispAxMember member = Find(target, name, m => m.Get != null) ?? throw UnknownName(spelled);
 
             if (member.Put == null)
@@ -272,6 +288,11 @@ namespace OpenCAD2D.Lisp
         /// <returns>What the method gives, as a LISP value.</returns>
         internal object Invoke(LispVlaObject target, string name, object[] arguments, bool legacy, string spelled)
         {
+            if (target.IsReleased)
+            {
+                throw Released();
+            }
+
             LispAxMember member = Find(target, name, m => m.Call != null) ?? throw UnknownName(spelled);
 
             if (arguments.Length < member.MinArguments)
@@ -378,6 +399,10 @@ namespace OpenCAD2D.Lisp
                     return BoolOf(held);
                 case LispAxType.Object:
                     return held as LispVlaObject ?? throw Mismatch();
+                case LispAxType.Coordinates:
+                    return CoordinatesOf(value, legacy);
+                case LispAxType.OptionalArray:
+                    return OptionalArrayFrom(value, held, legacy);
                 default:
                     if (
                         type == LispAxType.OptionalPoint
@@ -399,26 +424,52 @@ namespace OpenCAD2D.Lisp
                 return whole;
             }
 
-            double number;
-
-            if (held is double real)
-            {
-                number = real;
-            }
-            else if (
-                !(held is string text)
-                || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
-            )
+            if (!(held is double || held is string) || !LispVariantConversion.TryConvert(held, 3, out object converted))
             {
                 throw Mismatch();
             }
 
-            if (double.IsNaN(number) || Math.Abs(number) > int.MaxValue)
+            return (int)converted;
+        }
+
+        private List<object> OptionalArrayFrom(object value, object held, bool legacy)
+        {
+            if (value == null || (value is LispVariant empty && empty.Type <= 1))
+            {
+                return null;
+            }
+
+            if (held is LispSafeArray array && array.Rank == 1)
+            {
+                var items = new List<object>(array.Items.Length);
+
+                foreach (object item in array.Items)
+                {
+                    items.Add(ToLisp(item, true));
+                }
+
+                return items;
+            }
+
+            if (legacy && held is LispCons)
+            {
+                return ProperListOrMismatch(held);
+            }
+
+            throw Mismatch();
+        }
+
+        /// <summary>Reads a proper LISP list, throwing Type mismatch on any dotted tail.</summary>
+        internal static List<object> ProperListOrMismatch(object list)
+        {
+            try
+            {
+                return LispInterpreter.ItemsOf(list);
+            }
+            catch (LispException)
             {
                 throw Mismatch();
             }
-
-            return (int)Math.Round(number, MidpointRounding.ToEven);
         }
 
         private bool BoolOf(object held)
@@ -426,6 +477,11 @@ namespace OpenCAD2D.Lisp
             if (held == null)
             {
                 throw new LispException("ActiveX Server returned an error: Parameter not optional");
+            }
+
+            if (held is bool flagValue)
+            {
+                return flagValue;
             }
 
             if (held is LispSymbol symbol)
