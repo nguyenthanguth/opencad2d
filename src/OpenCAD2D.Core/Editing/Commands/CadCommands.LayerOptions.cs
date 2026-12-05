@@ -108,13 +108,14 @@ namespace OpenCAD2D
         /// <summary>
         /// Compares registered application names in a deterministic, culture-independent order matching AutoCAD 2021's
         /// <c>-PURGE Regapps</c> listing (Windows en-US <c>SORT_STRINGSORT</c> primary and diacritic weights): inputs
-        /// are canonically composed (<see cref="NormalizationForm.FormC"/>) so decomposed Latin accents (such as
-        /// <c>E</c> + U+0301) match their precomposed forms, pass 1 compares primary weights (<c>' &lt; - &lt;
+        /// are canonically composed (<see cref="NormalizationForm.FormC"/>) so decomposed Latin and Greek accents (such as
+        /// <c>E</c> + U+0301 or <c>Α</c> + U+0301) match their precomposed forms, pass 1 compares primary weights (<c>' &lt; - &lt;
         /// space/ASCII punctuation &lt; +&lt;=&gt; &lt; non-ASCII symbols &lt; digits and fullwidth digits &lt; Latin
         /// letters A..Z with diacritics, Romanian Ș/Ț and fullwidth Latin folded and Æ/Œ/ß/Þ/Ĳ expanded &lt; non-Latin
-        /// letters such as Greek Ω, Cyrillic and CJK</c>, skipping uncomposed combining marks), pass 2 breaks primary
-        /// ties by fixed Latin diacritic and combining-mark order left to right (e.g. <c>ETUDE &lt; ÉTUDE &lt;
-        /// ETUDF</c>, <c>EA &lt; EÁ &lt; ÉA &lt; ÉÁ</c>, <c>D &lt; Ď &lt; Đ &lt; Ð</c>, <c>S &lt; Ş &lt; Ș</c>), and
+        /// letters such as Greek Α..Ω with tonos/dialytika folded, Cyrillic and CJK</c>, skipping uncomposed combining
+        /// marks), pass 2 breaks primary ties by fixed Latin diacritic and combining-mark order left to right (e.g.
+        /// <c>ETUDE &lt; ÉTUDE &lt; ETUDF</c>, <c>EA &lt; EÁ &lt; ÉA &lt; ÉÁ</c>, <c>D &lt; Ď &lt; Đ &lt; Ð</c>,
+        /// <c>S &lt; Ş &lt; Ș</c>, <c>ΑA &lt; ΆA &lt; ΑB &lt; ΈA</c>, <c>Ι &lt; Ί &lt; Ϊ &lt; ΐ</c>), and
         /// the final tie-break compares original length then <see cref="string.CompareOrdinal(string, string)"/>.
         /// </summary>
         private static int CompareRegAppNames(string a, string b)
@@ -197,9 +198,10 @@ namespace OpenCAD2D
                 }
             }
 
-            // Characters composed into Latin Extended Additional (such as X + U+0307 -> Ẋ or X + U+0308 -> Ẍ) are not
-            // in RegAppLatinTable; decompose those back to base ASCII Latin + combining marks so they fold to their
-            // base letter with the measured combining-mark weights while non-Latin scripts stay untouched.
+            // Characters composed into Latin Extended Additional (such as X + U+0307 -> Ẋ or X + U+0308 -> Ẍ) or Greek
+            // tonos/dialytika/polytonic forms (such as Ά -> Α + U+0301, ΐ -> ι + U+0308 + U+0301) are not in
+            // RegAppLatinTable; decompose those back to their base letter + combining marks so they fold to their base
+            // letter with the measured combining-mark weights while other non-Latin scripts stay untouched.
             StringBuilder expanded = null;
 
             for (int i = 0; i < composed.Length; i++)
@@ -225,6 +227,7 @@ namespace OpenCAD2D
                             if (
                                 (baseUpper >= 'A' && baseUpper <= 'Z')
                                 || TryLatinRegAppWeight(baseUpper, out _, out _, out _)
+                                || (baseUpper >= '\u0391' && baseUpper <= '\u03A9')
                             )
                             {
                                 if (expanded == null)
@@ -393,7 +396,10 @@ namespace OpenCAD2D
         {
             primary2 = 0;
             diacritic = 0;
-            char c = raw == 'ſ' ? raw : char.ToUpperInvariant(raw);
+            char c =
+                raw == 'ſ' ? raw
+                : raw == '\u03C2' ? '\u03A3'
+                : char.ToUpperInvariant(raw);
 
             if (c >= '\uFF21' && c <= '\uFF3A')
             {
