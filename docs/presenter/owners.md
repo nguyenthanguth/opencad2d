@@ -53,7 +53,7 @@ file and registers its owner.
 
 The rule also decides which contextual tab an entity opens: a hatch, image, PDF underlay or array of a `MoveOnly` or `ReadOnly`
 owner opens no Hatch Editor, Image, PDF Underlay or Array tab, as the tab would offer edits the owner refuses (see
-[what an extension adds](app.md#what-an-extension-adds-to-the-menu-properties-and-the-drawings-header)).
+[the contextual tabs and the owner contract](app.md#the-contextual-tabs-and-the-owner-contract)).
 
 ## What an edit is
 

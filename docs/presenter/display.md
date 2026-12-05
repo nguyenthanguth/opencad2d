@@ -455,6 +455,7 @@ from two threads at once, so nothing else may use it until it returns.
 | [`DisplayArc2`](xref:OpenCAD2D.DisplayArc2) | an arc or a whole circle, kept as an arc and flattened by the canvas to the tolerance of the screen |
 | [`DisplayFill2`](xref:OpenCAD2D.DisplayFill2) | a filled outline with its holes: a solid hatch, a SOLID, and a WIPEOUT, which masks what is under it |
 | [`DisplayText2`](xref:OpenCAD2D.DisplayText2) | a text with its place, height, turn, width factor, justification and font name; the canvas sets the letters, a TEXT's spaces before and after its words kept, as AutoCAD justifies by them: "ABC " on the right of its baseline a space further left than "ABC" |
+| [`DisplayImage2`](xref:OpenCAD2D.DisplayImage2) | a raster image with its origin, u/v vectors, file path, optional clip polygon, brightness, contrast, fade, transparency and bitonal colour |
 | [`DisplayViewport2`](xref:OpenCAD2D.DisplayViewport2) | a viewport of a layout: its frame, and the model-space items it shows |
 
 The six entities of the file give six items: four `DisplayPolyline2`, one `DisplayArc2` and one `DisplayText2`, in a box
@@ -466,17 +467,17 @@ How each entity is drawn:
 |---|---|
 | LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE | lines and arcs; a bulge stays an arc |
 | ELLIPSE, SPLINE | sampled: a spline into 128 segments |
-| POINT | a polyline of one point |
+| POINT | a polyline of one point when `PDMODE` is 0; otherwise the marker shape for `PDMODE` and `PDSIZE` |
 | 3DFACE | its edges |
 | SOLID, WIPEOUT | a fill; a wipeout is a mask |
 | HATCH | a solid fill, a gradient filled with the colour half way along it, or the lines of its pattern cut by its loops; when FILLMODE is 0 any hatch (solid, gradient or patterned) draws nothing, as in AutoCAD 2021, and still counts in ZOOM Extents and ZOOM Object (AutoCAD 2021 is not consistent there); a pattern the drawing holds no lines of, with zero spacing or dash period, or whose lines miss every loop likewise draws nothing (a spacing within 1e-12 of the offset length counts as zero and draws nothing, where AutoCAD 2021 fills a DXF hatch of such a tiny or rounded spacing solid), and one that would draw more than OpenCAD2D's 250 000-line limit is filled solid when FILLMODE is 1 and draws nothing when FILLMODE is 0, as in AutoCAD 2021 |
-| TEXT | a text item; the library has no fonts, so the box of a text is estimated from its height and its characters. In an SHX font, `%%U`, `%%K` and `%%O` draw a line under, through or over the letters after them, as AutoCAD 2021 draws it: 0.2 of the height below the baseline, half the height or 1.2 heights above it, along the letters' pens but 0.15 of the height left of them, slanted as the letters, and a justified text is boxed with its lines ("%%uAB" of simplex 10 high is lined from -1.5 to 18.98); in a TrueType font the codes are likewise stripped from the displayed text and from width/ink measurements, and underline, strikethrough and overline strokes are drawn at the same -0.2, 0.5 and 1.2 height levels |
+| TEXT | a text item; SHX styles are stroked and boxed from the font's glyphs (using the bundled `opencad2d.shx` or any loaded SHX file), TrueType CJK text is measured via `CadTextInk.Of`, and other TrueType text falls back to a height-based estimate (`0.6 × height`) when no canvas measurer is attached. In an SHX font, `%%U`, `%%K` and `%%O` draw a line under, through or over the letters after them, as AutoCAD 2021 draws it: 0.2 of the height below the baseline, half the height or 1.2 heights above it, along the letters' pens but 0.15 of the height left of them, slanted as the letters, and a justified text is boxed with its lines ("%%uAB" of simplex 10 high is lined from -1.5 to 18.98); in a TrueType font the codes are likewise stripped from the displayed text and from width/ink measurements, and underline, strikethrough and overline strokes are drawn at the same -0.2, 0.5 and 1.2 height levels |
 | MTEXT | a text item whose `Parts` are its picture, laid out as AutoCAD 2021 lays it out: the mask and the frame, then a text for each run of each line and a polyline for each line under, over or through a run and for the bar of a stack; see below |
 | INSERT, MINSERT | the block's entities under the INSERT's matrix, to a depth of 12 blocks; every item is picked as the INSERT; the values of its ATTRIBs are drawn where the file puts them, an invisible one left out |
 | DIMENSION, TABLE | the block AutoCAD drew it with |
 | LEADER, MLEADER | exploded, as AutoCAD breaks them: the arrowhead, then the line or spline |
 | VIEWPORT | a `DisplayViewport2` |
-| IMAGE | the outline of its frame; no pixel is read |
+| IMAGE | a `DisplayImage2` (drawing the raster pixels with clipping, transparency, bitonal tint, brightness, contrast and fade), plus its frame when `IMAGEFRAME` is non-zero; falls back to the frame outline alone when unloaded, missing (with its file name in the corner) or `ShowImage` is off, and hides the frame when `IMAGEFRAME` is 0 |
 | RAY, XLINE | a `DisplayRay2`, across every view it crosses; its box reaches without end the ways it runs, so a pick anywhere along it finds it, while the box of the list holds its base point alone, as AutoCAD's ZOOM Extents does: a line 100 by 50 from the origin and an XLINE through (200, 300) zoom to the box from (0, 0) to (200, 300). A crossing box or lasso it runs through takes it; a window never does |
 
 An entity that is not visible, or lies on a layer that is off or frozen, is left out. ByLayer and ByBlock colour, line weight

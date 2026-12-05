@@ -189,7 +189,7 @@ PYRUN runs a lone `.py` once. It asks for the file as SCRIPT does: the open dial
 dialogs, else `Enter Python file name:` on the command line (FILEDIA 0). A name with no extension gets `.py`, and a name that
 is not a full path is taken from the folder of the drawing where the drawing has a file.
 
-The file runs in a new `python.exe` of the default venv (`envs\_default`, no packages of its own, made at the first PYRUN), as `python file.py`
+The file runs in a new `python.exe` of the default venv (`envs\_default-<8 hex>`, no packages of its own, made at the first PYRUN from `%LocalAppData%\OpenCAD2D\python\_default`), as `python file.py`
 runs it: fresh globals with `__name__` equal to `"__main__"` and `__file__` the full path, `sys.argv` equal to `[path]`, and the
 file's folder first on `sys.path`, so a file beside it can be imported. The process ends with the file, about 0.3 s more than a
 command of a tool that is running. The run is a command named `PYRUN`: one undo step, Esc takes everything back, and
@@ -217,7 +217,7 @@ traceback in the log and the unload goes on; what it prints goes to the log, and
 command is running; when the app closes it waits for the unloaders for 5 seconds at most, and a tool in the middle of a command, or still ending one that Esc cancelled, is
 ended at once and its unloader does not run; keep an unloader to the tool's own state and its settings, for what needs the app's window, `documents` or `connect()`, may wait until that time is up). A prompt asked at module level (`get_point` and the others) raises
 `RuntimeError: get_point works only while a command of the tool runs.` and the tool is not loaded: its first command writes
-`STAIRSPY: the tool Stairs could not be loaded: RuntimeError: get_point works only while a command of the tool runs.` AutoLISP
+`STAIRSPY: the tool could not be loaded: RuntimeError: get_point works only while a command of the tool runs.` AutoLISP
 answers such a prompt from the command line, since a routine loads in the session itself; a tool's process has no run to ask in
 until a command begins one, and loading a tool in APPLOAD starts no Python at all.
 
@@ -294,7 +294,8 @@ does: it joins the run's step and writes no "Resuming" line. The first answer is
 `cmd("_LINE", (0, 100), (100, 100), "")` draws a line of 100 and ends; `cmd("CIRCLE", PAUSE, 50)` lets the user pick the centre
 and gives the radius 50. After the last answer the command must have ended; one that still asks is cancelled and raises
 `RuntimeError`: `CIRCLE still asked 'Specify radius of circle or [Diameter]:' after the last answer.` A name that is not a
-command, an answer the prompt refuses and an answer given after the command ended raise `ValueError`, the command cancelled
+command, an answer the prompt refuses and an answer given after the command ended also raise `RuntimeError` (with the app's
+refusal text), the command cancelled
 first. A tool's own command is not run with `cmd`. A command that opens a window of its own shows it, modal, as typed by hand;
 use the `-` form of such a command (`-LAYER`) in a tool.
 
@@ -322,14 +323,15 @@ handles = drawing.commit()          # the handles of the circle and the line, in
 | `add(dxf_entity, layout)` | queue a copy of any `GeometryHelper.Dxf` entity; gives an `Entity` of its class |
 | `add_line`, `add_circle`, `add_arc`, `add_polyline`, `add_text`, `add_mtext` | queue the common objects; angles are **radians**; `**props` takes `layer`, `color`, `linetype`; `add_text` takes `text_style` and keyword-only `justify` (`"left"`, `"center"`, `"right"`, `"middle"` or `"TL"`..`"BR"`), and `add_mtext` takes `text_style` and keyword-only `rotation` (radians) and `justify` (`"TL"`..`"BR"`); each gives an `Entity` of its class (`Entity[DxfLine]`...) |
 | `add_linear_dim`, `add_aligned_dim`, `add_radial_dim`, `add_diameter_dim`, `add_angular_dim` | queue a dimension as the DIM commands make it, in `dim_style` or the current one; the app draws its picture when `commit()` adds it |
-| `add_hatch(boundary, pattern, scale, angle)`, `add_insert(name, insert, scale, rotation)` | queue a hatch of a pattern of the built-in set (`"SOLID"` too) over points, a closed polyline or a circle, and an INSERT of a block the drawing has or `blocks.add` makes in the same commit |
+| `add_hatch(boundary, pattern, scale, angle)`, `add_insert(name, insert, scale, rotation, layout, attributes)` | queue a hatch of a pattern of the built-in set (`"SOLID"` too) over points, a closed polyline or a circle, and an INSERT of a block the drawing has or `blocks.add` makes in the same commit (in model space or `layout`, with optional block `attributes` by tag) |
 | `modify(entity)`, `erase(entity_or_handle)` | queue a change made to `entity.net`, or an erase |
 | `move`, `copy`, `rotate`, `scale`, `mirror`, `offset` | the commands of the same names as calls, on `Entity` objects; they flush what is queued and edit in one undo step ([below](#edits-move-copy-rotate-scale-mirror-offset)) |
 | `commit()` | apply everything queued as one undo step; the handles of the objects added |
 | `layers`, `current_layer`, `layouts`, `current_layout` | the layers, with `layers.add`, and the layouts |
 | `text_styles`, `dimension_styles`, `linetypes`, `blocks` | the tables, read as copies (`blocks` lists `grid|TAG` for each block of a loaded external reference's drawing, as AutoCAD does) and made with `text_styles.add(name, font, x_scale, height)`, `dimension_styles.add(name, text_style, scale, text_height, arrow_size, **variables)`, `linetypes.load(name, file)` and `blocks.add(name, entities, base_point)`, all queued with the objects that use them and written first in the commit |
 | `current_text_style`, `current_dim_style` | the style new text and new dimensions take; set at once, not at `commit()` |
-| `zoom_extents`, `zoom_window`, `zoom_objects`, `zoom_center`, `zoom_scaled`, `zoom_previous`, `pan`, `regen`, `view`, `has_window` | move and read the view, as ZOOM, -PAN and REGEN do ([below](#the-view-selection-and-variables)); `RuntimeError` on a file |
+| `zoom_extents`, `zoom_window`, `zoom_objects`, `zoom_center`, `zoom_scaled`, `zoom_previous`, `pan`, `view` | move and read the view, as ZOOM and -PAN do ([below](#the-view-selection-and-variables)); `RuntimeError` on a file |
+| `regen`, `has_window` | run REGEN and report whether the drawing is shown in a window (`False` on a file; both work on a file) |
 | `named_views`, `save_view`, `restore_view`, `delete_view` | the named views, as -VIEW does |
 | `select_all`, `select_window`, `select_crossing` | objects by an area as `Entity` copies; the selection of `select` stays |
 | `get_variable`, `set_variable` | system variables, as `getvar` and `setvar` |
@@ -479,8 +481,9 @@ cancelled is taken back whole, and what is still queued is dropped, so the drawi
 left open that would make the next `SaveAs` throw.
 
 A tool that draws a circle with `cmd("CIRCLE", (0, 0), 25)` and then divides by zero fails the run: the drawing has 0 objects,
-not 1, and no undo step. A run that only asks and writes makes no step and does not mark the drawing modified. An
-`undo_group` of the tool, from `opencad2d`, nests in the run's step. While the tool works the drawing is busy with the
+not 1, and no undo step. A run that only asks and writes makes no step and does not mark the drawing modified. (`opencad2d.undo_group`
+is for a local `CadDocument` opened as a file, not a tool's `CadRemoteDocument`: a tool run is already wrapped in a single undo
+step by the app.) While the tool works the drawing is busy with the
 command: `STAIRSPY is working... (Esc to stop)`, and no other command runs in it.
 
 ## Snaps
@@ -576,8 +579,9 @@ move never shows a dialog, runs pip or asks on the command line.
 
 The finder runs on a thread of the tool's own (`opencad2d.tool snaps`), never on the main thread, which runs commands, nor on the
 thread that listens for Esc. It may run while a command runs, and it must only read what it is given: `get_point`, `write`,
-`active_drawing` and the other functions that need a run raise `RuntimeError` in it, as they do outside any run, and what it
-prints goes to the tool's own output, not to the command line. A finder that never returns leaves its snap silent (and a typed
+`active_drawing` and the other functions that need a run raise `RuntimeError` in it, as they do outside any run. What it
+prints goes to the tool's log before any command has run (or after unload), and to the command line of the tool's last run once
+a command of the tool has run ([`print` and the process](#print-and-the-process)). A finder that never returns leaves its snap silent (and a typed
 point "not found" after 1 second) until the tool is loaded again.
 
 A finder that raises makes an error of that entity: the app keeps it and the snap is off for the session with the line a C#
@@ -710,10 +714,12 @@ standard error goes to the log. A line it writes on its standard output outside 
 command line of its last run. `input(prompt)` is not a prompt of the app: ask with `get_string`.
 
 The process is
-`python -I -X utf8 -u -m opencad2d.tool <folder> <control in> <control out>`, with `OPENCAD2D_RUNTIME=auto` (.NET 8 or
+`python -I -X utf8 -u -m opencad2d.tool <folder> <control in> <control out>`, with `PYTHONUTF8=1`, `PYTHONUNBUFFERED=1`,
+`OPENCAD2D_RUNTIME=auto` (.NET 8 or
 later where it is installed, else the .NET Framework 4.8 of Windows, so a machine needs no .NET installed),
 `OPENCAD2D_LIB` (the folder the app's own `OpenCAD2D.Core.dll`, `OpenCAD2D.Remote.dll` and `GeometryHelper.dll` are in, with
-`Fonts`, `Hatches` and `Linetypes`), and the pipe and token of the private channel of the tools
+`Fonts`, `Hatches` and `Linetypes`), `OPENCAD2D_PYTHONS` (when set, the `Pythons` folder), and `OPENCAD2D_TOOL_PIPE` and
+`OPENCAD2D_TOOL_TOKEN` (the pipe and token of the private channel of the tools,
 ([Driving the app from another program](remote.md#the-channel-of-the-tools-and-runs)). It stays until the tool is unloaded or
 the app closes.
 
@@ -794,7 +800,7 @@ Measured on Python 3.14 (net48 test host, local wheels): the base 1.7 s once and
 ## See also
 
 - [Python](../python.md): the library and the presenter from outside the app, the stubs, numpy in blocks and undo groups.
-- [Python examples](../python-examples.md): four tools for the app, with what each prints, and ten more scripts for outside it.
+- [Python examples](../python-examples.md): four tools for the app, with what each prints, and fifteen more scripts for outside it.
 - [AutoLISP](lisp.md): the other language of the command line; its prompts and Esc as Python does them.
 - [Command plugins](plugins.md): a command written in a .NET assembly.
 - [Driving the app from another program](remote.md): the same `Drawing` from outside the app.
