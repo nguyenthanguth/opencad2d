@@ -48,7 +48,7 @@ namespace OpenCAD2D.Wpf
 
             ViewState state = _current.ViewOf(space, _canvasWidth, _canvasHeight);
 
-            if (CadZoom.ApplyPendingView(space, state.View))
+            if (CadZoom.ApplyPendingView(_current.Document, space, state.View))
             {
                 state.FitPending = false;
             }

@@ -243,18 +243,24 @@ namespace OpenCAD2D
             }
             else
             {
-                // The switch joins the command's step, as AutoCAD 2021's console undoes -VIEW Restore from the Model tab in one
-                // U that goes back to the tab, the layout shown by it.
+                // Set PendingView before ShowSpace so a window listening to Document.Changed applies and records it
+                // inside the open undo group; a headless session (View == null) applies it here in the same step, as
+                // AutoCAD 2021 undoes cross-space -VIEW Restore in one U and records ZOOM Previous on the space landed in.
                 c.OpenUndoStep();
+                wanted.PendingView = box;
                 CadEditResult shown = c.Document.ShowSpace(wanted, c.Command.Name);
 
                 if (!shown.Succeeded)
                 {
+                    wanted.PendingView = null;
                     c.Write(shown.Message);
                     return;
                 }
 
-                wanted.PendingView = box;
+                if (wanted.PendingView.HasValue && c.Session.View == null)
+                {
+                    CadZoom.ApplyPendingView(c.Document, wanted, c.Session.ConsoleViewOf(wanted), c.Command.Name);
+                }
             }
 
             RestoreLayers(c, view);

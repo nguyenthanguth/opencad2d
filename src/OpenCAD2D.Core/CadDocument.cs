@@ -49,20 +49,28 @@ namespace OpenCAD2D
         private readonly CadDocument _document;
         private DisplayBox? _paper;
 
-        internal CadSpace(CadDocument document, string name, bool isModel, DxfBlockTableRecord block, DxfLayout layout)
+        internal CadSpace(
+            CadDocument document,
+            string name,
+            bool isModel,
+            DxfBlockTableRecord block,
+            DxfLayout layout,
+            bool? hadSavedSheetView = null
+        )
         {
             _document = document;
             Name = name;
             IsModel = isModel;
             Block = block;
             Layout = layout;
-            HadSavedSheetView = !isModel && CadCommands.TrySavedLayoutView(this, out _, out _, out _);
+            HadSavedSheetView = hadSavedSheetView
+                ?? (!isModel && CadCommands.TrySavedLayoutView(this, out _, out _, out _));
         }
 
         /// <summary>
         /// Gets whether this layout already carried a valid paper-space viewport 1 when the space was opened or created, so
         /// a viewport 1 synthesized later in the session (for example by MVIEW or UCSICON) does not change the layout's
-        /// first-read headless view.
+        /// initial view.
         /// </summary>
         internal bool HadSavedSheetView { get; }
 
