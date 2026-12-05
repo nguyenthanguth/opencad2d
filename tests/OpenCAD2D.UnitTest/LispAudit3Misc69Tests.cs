@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -139,17 +140,47 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row19_HasAngles_ConvertsDegreesAndRadiansForPointVertexViewVportViewportShapeAndMText()
+        public void Row19_HasAngles_ConvertsDegreesAndRadiansForMeasuredPointVertexViewportAndMText()
         {
             CadCommandSession session = Session(Blank());
+
+            // POINT: AutoCAD 2021 (probe1-entity, r19dump.dxf): DXF 50 = 90.0 deg, entget = pi/2 rad.
             Value(session, "(entmake '((0 . \"POINT\") (10 0 0 0) (50 . 1.5707963267948966)))");
             DxfEntity point = session.Document.ModelSpace.Block.Last();
-
-            // DXF stores degrees (90), entget returns radians (pi/2) as AutoCAD 2021 (probe1-entity).
             Assert.Equal(Math.PI / 2.0, ((DxfDBPoint)point).EcsRotation, 4);
             Assert.Equal("T", Value(session, "(< (abs (- (cdr (assoc 50 (entget (entlast)))) (/ pi 2))) 1E-4)"));
 
-            // MTEXT rotated via ActiveX writes degrees to DXF group 50; entget must return radians.
+            // VERTEX: AutoCAD 2021 (probe1-entity, r19dump.dxf): DXF 50 = 90.0 deg, entget = pi/2 rad.
+            CadCommandSession vertexSession = Session(
+                CadDocument.From(
+                    TestDrawings.Drawing(
+                        null,
+                        null,
+                        "0\nPOLYLINE\n5\nA1\n100\nAcDbEntity\n8\n0\n100\nAcDb2dPolyline\n66\n1\n10\n0\n20\n0\n30\n0\n70\n2\n"
+                            + "0\nVERTEX\n5\nA2\n100\nAcDbEntity\n8\n0\n100\nAcDbVertex\n100\nAcDb2dVertex\n10\n0\n20\n0\n30\n0\n70\n2\n50\n90\n"
+                            + "0\nVERTEX\n5\nA3\n100\nAcDbEntity\n8\n0\n100\nAcDbVertex\n100\nAcDb2dVertex\n10\n10\n20\n0\n30\n0\n70\n2\n50\n0\n"
+                            + "0\nSEQEND\n5\nA4\n100\nAcDbEntity\n8\n0\n"
+                    ),
+                    "vertex.dxf"
+                )
+            );
+            Value(vertexSession, "(setq v1 (entnext (entlast)))");
+            Assert.Equal("T", Value(vertexSession, "(< (abs (- (cdr (assoc 50 (entget v1))) (/ pi 2))) 1E-4)"));
+            Value(vertexSession, "(entmod (entget v1))");
+            Assert.Equal("T", Value(vertexSession, "(< (abs (- (cdr (assoc 50 (entget v1))) (/ pi 2))) 1E-4)"));
+
+            // VIEWPORT: AutoCAD 2021 (probe8-r19-r112.out, r19dump.dxf): DXF 50 = 90.0 deg, entget = pi/2 rad.
+            List<KeyValuePair<int, object>> vpPairs = LispEntityData.Read(
+                new[] { new DxfTypedValue(50, "90"), new DxfTypedValue(51, "45") },
+                "VIEWPORT"
+            );
+            Assert.Equal(Math.PI / 2.0, (double)vpPairs.Single(p => p.Key == 50).Value, 4);
+            Assert.Equal(Math.PI / 4.0, (double)vpPairs.Single(p => p.Key == 51).Value, 4);
+            List<KeyValuePair<int, string>> vpBack = LispEntityData.ToGroups("VIEWPORT", vpPairs);
+            Assert.Equal(90.0, double.Parse(vpBack.Single(g => g.Key == 50).Value, CultureInfo.InvariantCulture), 3);
+            Assert.Equal(45.0, double.Parse(vpBack.Single(g => g.Key == 51).Value, CultureInfo.InvariantCulture), 3);
+
+            // MTEXT: DxfMText stores DXF group 50 in degrees; entget returns radians.
             Value(session, "(vl-load-com)");
             Value(
                 session,
@@ -158,11 +189,10 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(vla-put-Rotation (vlax-ename->vla-object (entlast)) (/ pi 2))");
             Assert.Equal("T", Value(session, "(< (abs (- (cdr (assoc 50 (entget (entlast)))) (/ pi 2))) 1E-4)"));
 
-            Assert.True(LispEntityData.HasAngles("VERTEX"));
-            Assert.True(LispEntityData.HasAngles("VIEW"));
-            Assert.True(LispEntityData.HasAngles("VPORT"));
-            Assert.True(LispEntityData.HasAngles("VIEWPORT"));
-            Assert.True(LispEntityData.HasAngles("SHAPE"));
+            // Unmeasured types (VIEW, VPORT, SHAPE) stay at base behaviour (not converted).
+            Assert.False(LispEntityData.HasAngles("VIEW"));
+            Assert.False(LispEntityData.HasAngles("VPORT"));
+            Assert.False(LispEntityData.HasAngles("SHAPE"));
         }
 
         [Fact]
@@ -182,31 +212,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("\"short\"", Value(session, "(cdr (assoc 1 (entget em)))"));
             Assert.Equal("nil", Value(session, "(assoc 3 (entget em))"));
 
-            // LTYPE: growing from 1 dash (49) to 2 dashes keeps both dashes; shrinking trims the extra 49.
-            var ltRecord = new List<KeyValuePair<int, object>>
-            {
-                LispEntityData.Pair(73, 1),
-                LispEntityData.Pair(49, 1.0),
-            };
-            var ltGrow = new List<KeyValuePair<int, object>>
-            {
-                LispEntityData.Pair(73, 2),
-                LispEntityData.Pair(49, 2.0),
-                LispEntityData.Pair(49, -0.5),
-            };
-            LispEntityData.Apply("LTYPE", ltRecord, ltGrow);
-            Assert.Equal(2, ltRecord.Count(p => p.Key == 49));
-            Assert.Equal(2.0, (double)ltRecord.First(p => p.Key == 49).Value);
-
-            var ltShrink = new List<KeyValuePair<int, object>>
-            {
-                LispEntityData.Pair(73, 1),
-                LispEntityData.Pair(49, 3.0),
-            };
-            LispEntityData.Apply("LTYPE", ltRecord, ltShrink);
-            Assert.Equal(1, ltRecord.Count(p => p.Key == 49));
-            Assert.Equal(3.0, (double)ltRecord.Single(p => p.Key == 49).Value);
-
             // ATTRIB: two 280 groups (version and lock) stay distinct even when record starts with one 280.
             var attRecord = new List<KeyValuePair<int, object>>
             {
@@ -225,6 +230,58 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row20_PartialEntmod_OnSplineAndHatch_KeepsUntouchedControlPointsEdgesAndCounts()
+        {
+            // SPLINE with 4 control points and 8 knots: partial entmod with one 10 group must update only the first control point.
+            CadCommandSession splineSession = Session(Blank());
+            Value(
+                splineSession,
+                "(entmake '((0 . \"SPLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbSpline\") "
+                    + "(70 . 8) (71 . 3) (72 . 8) (73 . 4) (74 . 0) "
+                    + "(40 . 0.0) (40 . 0.0) (40 . 0.0) (40 . 0.0) (40 . 1.0) (40 . 1.0) (40 . 1.0) (40 . 1.0) "
+                    + "(10 0.0 0.0 0.0) (10 1.0 2.0 0.0) (10 3.0 2.0 0.0) (10 4.0 0.0 0.0)))"
+            );
+            Value(splineSession, "(setq sp (entlast))");
+            Value(splineSession, "(entmod (list (cons -1 sp) '(10 0.0 0.0 5.0)))");
+            Assert.Equal("4", Value(splineSession, "(cdr (assoc 73 (entget sp)))"));
+            Assert.Equal("8", Value(splineSession, "(cdr (assoc 72 (entget sp)))"));
+            Assert.Equal(
+                "4",
+                Value(splineSession, "(length (vl-remove-if-not '(lambda (g) (= (car g) 10)) (entget sp)))")
+            );
+            Assert.Equal(
+                "8",
+                Value(splineSession, "(length (vl-remove-if-not '(lambda (g) (= (car g) 40)) (entget sp)))")
+            );
+            Assert.Equal("(0.0 0.0 5.0)", Value(splineSession, "(cdr (assoc 10 (entget sp)))"));
+
+            // HATCH with an arc edge whose centre is (5 5): partial entmod of elevation 10 must keep the edge centre.
+            CadCommandSession hatchSession = Session(
+                CadDocument.From(
+                    TestDrawings.Drawing(
+                        null,
+                        null,
+                        "0\nHATCH\n5\n3A\n100\nAcDbEntity\n8\n0\n100\nAcDbHatch\n10\n0\n20\n0\n30\n0\n210\n0\n220\n0\n230\n1\n"
+                            + "2\nANSI31\n70\n0\n71\n0\n91\n1\n92\n1\n93\n1\n72\n2\n10\n5\n20\n5\n40\n3\n50\n270\n51\n450\n73\n1\n97\n0\n"
+                            + "75\n1\n76\n1\n52\n0\n41\n1\n77\n0\n78\n1\n53\n45\n43\n0\n44\n0\n45\n-1.4142135623730951\n"
+                            + "46\n1.4142135623730951\n79\n0\n98\n0\n"
+                    ),
+                    "hatch.dxf"
+                )
+            );
+            Value(hatchSession, "(setq h (entlast))");
+            Value(hatchSession, "(entmod (list (cons -1 h) '(10 0.0 0.0 5.0)))");
+            Assert.Equal(
+                "2",
+                Value(hatchSession, "(length (vl-remove-if-not '(lambda (g) (= (car g) 10)) (entget h)))")
+            );
+            Assert.Equal(
+                "((10 0.0 0.0 5.0) (10 5.0 5.0 0.0))",
+                Value(hatchSession, "(vl-remove-if-not '(lambda (g) (= (car g) 10)) (entget h))")
+            );
+        }
+
+        [Fact]
         public void Row33_ActiveXBoolProperty_AcceptsBooleanVariant()
         {
             CadCommandSession session = Loaded();
@@ -235,17 +292,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(":vlax-false", Value(session, "(vla-get-Visible line)"));
             Assert.Equal("nil", Value(session, "(vla-put-Visible line (vlax-make-variant :vlax-true))"));
             Assert.Equal(":vlax-true", Value(session, "(vla-get-Visible line)"));
-        }
-
-        [Fact]
-        public void Row34_AcCmColorRgb_ReturnsAciRgbForIndexColors()
-        {
-            CadCommandSession session = Loaded();
-            Value(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 10 0 0)))");
-            Value(session, "(setq tc (vla-get-TrueColor (vlax-ename->vla-object (entlast))))");
-            Value(session, "(vla-put-ColorIndex tc 1)");
-
-            Assert.Equal("(255 0 0)", Value(session, "(list (vla-get-Red tc) (vla-get-Green tc) (vla-get-Blue tc))"));
         }
 
         [Fact]
@@ -329,6 +375,55 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Automation Error.", circErr);
             Assert.Equal("0", Value(session, "!hits"));
             Assert.Same(undoBefore, session.Document.NextUndo);
+        }
+
+        [Fact]
+        public void Row38_CaughtFailedPutInProgn_DoesNotRollbackEarlierOrRefuseLaterPuts()
+        {
+            CadCommandSession session = Loaded();
+            Value(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 10 0 0)))");
+            Value(session, "(setq l1 (vlax-ename->vla-object (entlast)))");
+            Value(session, "(entmake '((0 . \"LINE\") (10 0 5 0) (11 10 5 0)))");
+            Value(session, "(setq l3 (vlax-ename->vla-object (entlast)))");
+            Value(session, "(entmake '((0 . \"TEXT\") (10 0 0 0) (40 . 2.5) (1 . \"hi\")))");
+            Value(session, "(setq t1 (vlax-ename->vla-object (entlast)))");
+            Value(session, "(setq nan (- (exp 1000) (exp 1000)))");
+
+            // Failing Height -1.0 caught by vl-catch-all-apply must preserve both surrounding puts.
+            Assert.Equal(
+                "(1 2 T)",
+                Value(
+                    session,
+                    "(progn (vla-put-Color l1 1) "
+                        + "(setq r (vl-catch-all-apply (function (lambda () (vla-put-Height t1 -1.0))))) "
+                        + "(vla-put-Color l3 2) "
+                        + "(list (vla-get-Color l1) (vla-get-Color l3) (vl-catch-all-error-p r)))"
+                )
+            );
+
+            // Failing NaN Rotation caught by vl-catch-all-apply must preserve both surrounding puts.
+            Assert.Equal(
+                "(3 4 T)",
+                Value(
+                    session,
+                    "(progn (vla-put-Color l1 3) "
+                        + "(setq r (vl-catch-all-apply (function (lambda () (vla-put-Rotation t1 nan))))) "
+                        + "(vla-put-Color l3 4) "
+                        + "(list (vla-get-Color l1) (vla-get-Color l3) (vl-catch-all-error-p r)))"
+                )
+            );
+
+            // Failing ScaleFactor 0.0 caught by vl-catch-all-apply must preserve both surrounding puts.
+            Assert.Equal(
+                "(5 6 T)",
+                Value(
+                    session,
+                    "(progn (vla-put-Color l1 5) "
+                        + "(setq r (vl-catch-all-apply (function (lambda () (vla-put-ScaleFactor t1 0.0))))) "
+                        + "(vla-put-Color l3 6) "
+                        + "(list (vla-get-Color l1) (vla-get-Color l3) (vl-catch-all-error-p r)))"
+                )
+            );
         }
 
         #endregion
@@ -660,7 +755,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row108_CircleAndArcZeroRadiusOrArea_AreRefused()
+        public void Row108_CircleAndArcZeroRadius_AreRefused()
         {
             CadCommandSession session = Loaded();
             Value(session, "(entmake '((0 . \"CIRCLE\") (10 0 0 0) (40 . 5.0)))");
@@ -671,7 +766,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Automation Error.", Error(session, "(vla-put-Radius c 0.0)"));
             Assert.Contains("Automation Error.", Error(session, "(vla-put-Diameter c 0.0)"));
             Assert.Contains("Automation Error.", Error(session, "(vla-put-Circumference c 0.0)"));
-            Assert.Contains("Automation Error.", Error(session, "(vla-put-Area c 0.0)"));
             Assert.Contains("Automation Error.", Error(session, "(vla-put-Radius a 0.0)"));
         }
 
@@ -771,14 +865,31 @@ namespace OpenCAD2D.UnitTest
                 Value(session, "(entmake '((0 . \"TEXT\") (10 0 0 0) (40 . 4.0) (1 . \"IOI\")))");
                 Value(
                     session,
-                    "(entmake '((0 . \"ATTDEF\") (10 0 0 0) (40 . 4.0) (1 . \"IOI\") (2 . \"TAG1\") (3 . \"P1\") (70 . 0)))"
+                    "(entmake '((0 . \"ATTDEF\") (10 0 0 0) (40 . 4.0) (1 . \"IOIOIOIOIOI\") (2 . \"I\") (3 . \"P1\") (70 . 0)))"
+                );
+                Value(
+                    session,
+                    "(entmake '((0 . \"ATTDEF\") (10 0 0 0) (40 . 4.0) (1 . \"I\") (2 . \"IOIOIOIOIOI\") (3 . \"P2\") (70 . 0)))"
                 );
                 Value(session, "(entmake '((0 . \"ENDBLK\")))");
                 Value(session, "(setq tb_first (cdr (assoc -2 (tblsearch \"BLOCK\" \"TB_BLK\"))))");
+                Value(session, "(setq tb_att1 (entnext tb_first))");
+                Value(session, "(setq tb_att2 (entnext tb_att1))");
                 Assert.NotEqual("nil", Value(session, "(textbox (entget tb_first))"));
-                Assert.NotEqual("nil", Value(session, "(textbox (entget (entnext tb_first)))"));
 
-                // subst override on group 1 changes measured width
+                // AutoCAD 2021 (probe8-r19-r112.out): textbox on ATTDEF measures its tag (group 2), not its default value (group 1).
+                Value(session, "(setq aw_short (car (cadr (textbox (entget tb_att1)))))");
+                Value(session, "(setq aw_long (car (cadr (textbox (entget tb_att2)))))");
+                Assert.Equal("T", Value(session, "(> aw_long (* aw_short 4.0))"));
+
+                // subst on group 2 changes ATTDEF measured width; subst on group 1 does not.
+                Value(session, "(setq ae1 (entget tb_att1))");
+                Value(session, "(setq aw_s2 (car (cadr (textbox (subst '(2 . \"IOIOIOIOIOI\") (assoc 2 ae1) ae1)))))");
+                Value(session, "(setq aw_s1 (car (cadr (textbox (subst '(1 . \"I\") (assoc 1 ae1) ae1)))))");
+                Assert.Equal("T", Value(session, "(< (abs (- aw_s2 aw_long)) 1E-6)"));
+                Assert.Equal("T", Value(session, "(< (abs (- aw_s1 aw_short)) 1E-6)"));
+
+                // subst override on group 1 changes TEXT measured width
                 Value(session, "(entmake '((0 . \"TEXT\") (10 0 0 0) (40 . 4.0) (1 . \"I\")))");
                 Value(session, "(setq el (entget (entlast)))");
                 Value(session, "(setq w1 (car (cadr (textbox el))))");

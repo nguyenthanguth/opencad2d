@@ -18,10 +18,11 @@ namespace OpenCAD2D.Lisp
         private void RegisterTextBox() => Lisp.Define("TEXTBOX", 1, 1, a => Lisp.OnOwner(() => TextBox(a[0])));
 
         /// <summary>
-        /// <c>(textbox elist)</c> of a TEXT, ATTRIB, ATTDEF or MTEXT (AutoCAD 2021, GUI g2 and probe3-details): the lower left
-        /// and upper right corners of its words as though it stood unturned at its insertion point, relative to that point.
-        /// Respects group overrides in <paramref name="list"/> and finds entities inside block definitions as well as model and
-        /// paper space. Non-lists throw <c>bad argument type: consp</c>; lists with invalid DXF groups throw <c>bad DXF group</c>.
+        /// <c>(textbox elist)</c> of a TEXT, ATTRIB, ATTDEF or MTEXT (AutoCAD 2021, GUI g2, probe3-details and probe8-r19-r112):
+        /// the lower left and upper right corners of its words (an ATTDEF's tag, group 2) as though it stood unturned at its
+        /// insertion point, relative to that point. Respects group overrides in <paramref name="list"/> and finds entities inside
+        /// block definitions as well as model and paper space. Non-lists throw <c>bad argument type: consp</c>; lists with
+        /// invalid DXF groups throw <c>bad DXF group</c>.
         /// </summary>
         private object TextBox(object list)
         {
@@ -130,12 +131,19 @@ namespace OpenCAD2D.Lisp
 
         private void ApplyTextOverrides(DxfDBText text, List<KeyValuePair<int, object>> groups)
         {
+            // AutoCAD 2021 (probe8-r19-r112): textbox on an ATTDEF measures its tag (group 2), not its default value (group 1).
+            bool isAttDef = text is DxfAttributeDefinition;
+            string tag = text is DxfAttributeDefinition attdef ? attdef.Tag : null;
+
             foreach (KeyValuePair<int, object> group in groups)
             {
                 switch (group.Key)
                 {
-                    case 1 when group.Value is string words:
+                    case 1 when !isAttDef && group.Value is string words:
                         text.TextString = words;
+                        break;
+                    case 2 when isAttDef && group.Value is string tagWords:
+                        tag = tagWords;
                         break;
                     case 40 when TryFiniteDouble(group.Value, out double height) && height > 0.0:
                         text.Height = height;
@@ -150,6 +158,11 @@ namespace OpenCAD2D.Lisp
                         text.TextStyleName = Document.Database.TextStyleTable[style].Name;
                         break;
                 }
+            }
+
+            if (isAttDef)
+            {
+                text.TextString = tag ?? string.Empty;
             }
         }
 

@@ -462,21 +462,14 @@ namespace OpenCAD2D.Lisp
         /// <summary>Reads a proper LISP list, throwing Type mismatch on any dotted tail.</summary>
         internal static List<object> ProperListOrMismatch(object list)
         {
-            var items = new List<object>();
-            object cell = list;
-
-            while (cell is LispCons cons)
+            try
             {
-                items.Add(cons.Car);
-                cell = cons.Cdr;
+                return LispInterpreter.ItemsOf(list);
             }
-
-            if (cell != null)
+            catch (LispException)
             {
                 throw Mismatch();
             }
-
-            return items;
         }
 
         private bool BoolOf(object held)

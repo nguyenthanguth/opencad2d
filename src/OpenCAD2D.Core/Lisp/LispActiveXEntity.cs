@@ -320,14 +320,18 @@ namespace OpenCAD2D.Lisp
                         )
                     {
                         failure = exception.Message;
-                        throw;
                     }
                 }
             );
 
+            if (failure != null)
+            {
+                throw Automation(failure);
+            }
+
             if (!result.Succeeded)
             {
-                throw Automation(failure ?? result.Message);
+                throw Automation(result.Message);
             }
         }
 

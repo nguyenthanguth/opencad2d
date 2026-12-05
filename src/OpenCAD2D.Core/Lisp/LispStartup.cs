@@ -130,7 +130,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>Loads a file of this name from the first folder of the search path that has one; does nothing where none does.</summary>
         private static void LoadFound(CadCommandSession session, string name)
         {
-            foreach (string folder in SearchFolders(session))
+            foreach (string folder in session.DclSearchFolders())
             {
                 if (string.IsNullOrWhiteSpace(folder))
                 {
@@ -153,24 +153,6 @@ namespace OpenCAD2D.Lisp
                     session.RunHosted(() => session.Lisp.Load(path));
                     return;
                 }
-            }
-        }
-
-        private static IEnumerable<string> SearchFolders(CadCommandSession session)
-        {
-            if (session.Lisp.LegacyCodeSearch != null && session.Lisp.LegacyCodeSearch())
-            {
-                yield return session.Lisp.CurrentFolder?.Invoke();
-
-                if (!string.IsNullOrEmpty(session.Document.FileName))
-                {
-                    yield return Path.GetDirectoryName(session.Document.FileName);
-                }
-            }
-
-            foreach (string folder in session.Lisp.SupportFolders)
-            {
-                yield return folder;
             }
         }
     }

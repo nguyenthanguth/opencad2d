@@ -149,7 +149,13 @@ namespace OpenCAD2D.Lisp
                 LispAxType.Double,
                 (o, v) =>
                 {
-                    double area = Positive(v);
+                    double area = (double)v;
+
+                    if (!(area >= 0.0) || double.IsInfinity(area))
+                    {
+                        throw Automation("Invalid argument");
+                    }
+
                     Set<DxfCircle>(o, "Area", e => e.Radius = Math.Sqrt(area / Math.PI));
                 }
             );

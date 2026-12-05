@@ -688,7 +688,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// <c>Select</c> (D222): mode 0 window, 1 crossing, 3 previous, 4 last, 5 all (of the current space), the corners in the
+        /// <c>Select</c> (D222): mode 0 window, 1 crossing, 3 previous, 4 last, 5 all (of every space), the corners in the
         /// WCS, with an ssget-style filter from two arrays; the objects found are added to the set.
         /// </summary>
         private void Select(LispAxSet set, object[] a)
@@ -1085,9 +1085,9 @@ namespace OpenCAD2D.Lisp
                 LispAxType.Int,
                 (o, v) => Held(o).Color = ColorOfMethod(Held(o).Color, (int)v)
             );
-            Property("Red", color, o => (int)Held(o).Color.Red);
-            Property("Green", color, o => (int)Held(o).Color.Green);
-            Property("Blue", color, o => (int)Held(o).Color.Blue);
+            Property("Red", color, o => Held(o).Color.IsByColor ? (int)Held(o).Color.Red : 0);
+            Property("Green", color, o => Held(o).Color.IsByColor ? (int)Held(o).Color.Green : 0);
+            Property("Blue", color, o => Held(o).Color.IsByColor ? (int)Held(o).Color.Blue : 0);
             Property(
                 "EntityColor",
                 color,

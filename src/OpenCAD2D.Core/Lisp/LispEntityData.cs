@@ -232,7 +232,7 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Whether the angles of a type, its groups 50 to 58, are written in degrees by the file and given in radians by
-        /// <c>entget</c>: ARC, HATCH, TEXT, MTEXT, ATTRIB, ATTDEF, INSERT, DIMENSION, POINT, VERTEX, VIEW, VPORT, VIEWPORT and SHAPE.
+        /// <c>entget</c>: ARC, HATCH, TEXT, MTEXT, ATTRIB, ATTDEF, INSERT, DIMENSION, POINT, VERTEX and VIEWPORT.
         /// </summary>
         internal static bool HasAngles(string type)
         {
@@ -248,10 +248,7 @@ namespace OpenCAD2D.Lisp
                 case "DIMENSION":
                 case "POINT":
                 case "VERTEX":
-                case "VIEW":
-                case "VPORT":
                 case "VIEWPORT":
-                case "SHAPE":
                     return true;
                 default:
                     return false;
@@ -1265,15 +1262,8 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            var replacedRepeats = new HashSet<int>();
-
             foreach (KeyValuePair<int, object> change in changes)
             {
-                if (TrimsRepeats(type, change.Key))
-                {
-                    replacedRepeats.Add(change.Key);
-                }
-
                 int at = -1;
 
                 for (int i = 0; i < record.Count && at < 0; i++)
@@ -1304,16 +1294,12 @@ namespace OpenCAD2D.Lisp
                 taken.Add(placed);
             }
 
+            // AutoCAD 2021 (probe3-details): shortening an MTEXT's text drops surplus old group-3 chunks.
             if (type == "MTEXT" && changes.Exists(p => p.Key == 1 || p.Key == 3))
-            {
-                replacedRepeats.Add(3);
-            }
-
-            if (replacedRepeats.Count > 0)
             {
                 for (int i = record.Count - 1; i >= 0; i--)
                 {
-                    if (replacedRepeats.Contains(record[i].Key) && !taken.Contains(i))
+                    if (record[i].Key == 3 && !taken.Contains(i))
                     {
                         record.RemoveAt(i);
                     }
@@ -1390,66 +1376,17 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
-            if (TrimsRepeats(type, code))
-            {
-                return true;
-            }
-
-            switch (type)
-            {
-                case "LWPOLYLINE":
-                    return code == 10 || code == 40 || code == 41 || code == 42 || code == 91;
-                case "ATTRIB":
-                case "ATTDEF":
-                    return code == 280;
-                default:
-                    return false;
-            }
-        }
-
-        /// <summary>Whether a repeating code represents a variable-length list whose surplus old items are removed when shortened by <c>entmod</c>.</summary>
-        private static bool TrimsRepeats(string type, int code)
-        {
             switch (type)
             {
                 case "MTEXT":
                     return code == 3;
                 case "SPLINE":
                     return code == 10 || code == 11 || code == 40 || code == 41;
-                case "LTYPE":
-                    return code == 49
-                        || code == 74
-                        || code == 75
-                        || code == 340
-                        || code == 46
-                        || code == 50
-                        || code == 44
-                        || code == 45
-                        || code == 9;
-                case "HATCH":
-                    return code == 10
-                        || code == 11
-                        || code == 40
-                        || code == 42
-                        || code == 43
-                        || code == 44
-                        || code == 45
-                        || code == 46
-                        || code == 49
-                        || code == 50
-                        || code == 51
-                        || code == 53
-                        || code == 72
-                        || code == 73
-                        || code == 79
-                        || code == 92
-                        || code == 93
-                        || code == 94
-                        || code == 95
-                        || code == 96
-                        || code == 97
-                        || code == 98
-                        || code == 330;
+                case "LWPOLYLINE":
+                    return code == 10 || code == 40 || code == 41 || code == 42 || code == 91;
+                case "ATTRIB":
+                case "ATTDEF":
+                    return code == 280;
                 default:
                     return false;
             }
