@@ -1044,7 +1044,7 @@ namespace OpenCAD2D
 
         private static double Turn(double degrees)
         {
-            double radians = (degrees % 360.0) * Math.PI / 180.0;
+            double radians = degrees * Math.PI / 180.0;
             radians -= Math.Floor(radians / (2.0 * Math.PI)) * 2.0 * Math.PI;
             return radians >= 2.0 * Math.PI ? 0.0 : radians;
         }

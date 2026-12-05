@@ -378,5 +378,34 @@ namespace OpenCAD2D.UnitTest
             Assert.True(minor.Succeeded, minor.Message);
             Assert.True(Entity<DxfEllipse>(document, ellipseHandle).RadiusRatio <= 1.0);
         }
+
+        // Row 110 review round 2: with ANGBASE off nought, angles below 360 degrees keep the bits the original turn gave.
+        [Fact]
+        public void Row110_PropertyEditor_KeepsTheOriginalBitsForAnglesBelowAFullTurn_WhateverTheAngleBase()
+        {
+            CadDocument document = Blank();
+
+            foreach (double angbase in new[] { 45.0, 90.0, 270.0 })
+            {
+                foreach (bool clockwise in new[] { false, true })
+                {
+                    document.Database.Angbase = angbase * Math.PI / 180.0;
+                    document.Database.Angdir = clockwise;
+
+                    for (double degrees = -359.9; degrees < 360.0; degrees += 0.1)
+                    {
+                        double turned =
+                            CadUnits.ToDirection(degrees * Math.PI / 180.0, document.Database.Angbase, clockwise)
+                            * 180.0
+                            / Math.PI;
+                        double radians = turned * Math.PI / 180.0;
+                        radians -= Math.Floor(radians / (2.0 * Math.PI)) * 2.0 * Math.PI;
+                        double expected = radians >= 2.0 * Math.PI ? 0.0 : radians;
+
+                        Assert.Equal(expected, CadPropertyEditor.Direction(document.Database, degrees));
+                    }
+                }
+            }
+        }
     }
 }
