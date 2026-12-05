@@ -1052,12 +1052,15 @@ The main window opens where it was closed: its size and place, and whether it wa
 as `mainWindow` when the window closes, a close the user cancels at the
 question about unsaved drawings keeping nothing. Every automatic settings save — closing the window (`mainWindow`), the
 one-minute `SaveCommandUse` timer, `SettingsChanged` (variables, toggles, recent files, preferences), "Do not show again"
-choices (including Missing SHX), and clicking OK in Global Settings — now read-modify-writes only the keys that changed since
+choices (including Missing SHX), and clicking Apply or OK in Global Settings — now read-modify-writes only the keys that changed since
 this copy last loaded or saved under an exclusive file lock (`settings.json.lock`, deleted on close; in a folder where files
 may be changed but none created, it falls back after a short retry to a path-keyed named mutex
 `Local\OpenCAD2D.Settings.<SHA-256>` so saves still serialize and write over the file via `CadSettingsFile.Replacing`),
 merging `commandUses` counts additively so settings saved by another running copy of OpenCAD2D (or a hand edit made while
-the app runs) are preserved per key; when both copies change any list (for example `recentFiles`, `recentCommands`,
+the app runs) are preserved per key. Global Settings Apply and OK also diff the dialog's values against what it opened with
+(or last applied) and overlay only the keys the dialog changed onto the live window settings, so palette bounds, status bar
+items, toggles and records changed by another path while the dialog is open are kept immediately without waiting for a
+restart; when both copies change any list (for example `recentFiles`, `recentCommands`,
 `autoCorrections`), the last writer's whole array wins. The lock runs on the UI thread for `SettingsChanged`, DYN/OSNAP
 toggles and dialog saves, waiting up to 3 seconds while another copy holds it before throwing (and throwing on access denied
 to an existing `.lock` rather than writing without a lock), in which case callers log the error; that save is skipped, and

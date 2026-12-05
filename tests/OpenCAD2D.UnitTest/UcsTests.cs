@@ -269,7 +269,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Ucs.Current.IsWorld);
             Assert.True(session.Ucs.IsWorld);
             Assert.False(document.CanUndo);
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
             Run(session, "UCS", "P");
             Assert.Equal("No previous coordinate system saved.", session.History.Last());
         }
@@ -1436,10 +1436,10 @@ namespace OpenCAD2D.UnitTest
                 Assert.True(document.Ucs.IsModified);
                 Assert.True(document.IsModified);
 
-                // Redo back to saved state clears IsModified again.
+                // Redo back to saved state clears Ucs.IsModified while document.IsModified stays true (AutoCAD DBMOD).
                 Run(session, "REDO");
                 Assert.False(document.Ucs.IsModified);
-                Assert.False(document.IsModified);
+                Assert.True(document.IsModified);
             }
             finally
             {

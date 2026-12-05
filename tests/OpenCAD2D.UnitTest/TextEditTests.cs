@@ -119,5 +119,81 @@ namespace OpenCAD2D.UnitTest
             Run(session, "<> TYP.");
             Assert.Equal("<> TYP.", Entity<DxfRotatedDimension>(document, handle).DimensionText);
         }
+
+        [Fact]
+        public void TextEditOnToleranceFrame_ThenUndo_RestoresFrameTextAndKeepsFrameAndEarlierLine()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            const string original = "{\\Fgdt;j}%%v0.1%%v%%vA";
+
+            Run(session, "LINE", "0,0", "10,0", Enter);
+            string frameHandle = null;
+            document.ApplyEdit("TOLERANCE", null, s =>
+            {
+                var frame = new DxfTolerance { Text = original, Location = new GeoPoint3(20, 20, 0) };
+                s.Append(document.ModelSpace, frame);
+                frameHandle = frame.Handle;
+            });
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Single(All<DxfTolerance>(document.ModelSpace));
+
+            session.UiRequested += (_, e) =>
+            {
+                if (e.Payload is CadToleranceRequest request)
+                {
+                    request.Rows[0].Tolerance1.Value = "0.5";
+                    request.Action = CadDialogAction.Ok;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "TEXTEDIT", "M", "Multiple", new[] { frameHandle });
+            Assert.Equal("{\\Fgdt;j}%%v0.5%%v%%vA", Entity<DxfTolerance>(document, frameHandle).Text);
+
+            Run(session, "U");
+            DxfTolerance restored = Assert.Single(All<DxfTolerance>(document.ModelSpace));
+            Assert.Equal(original, restored.Text);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void TextEditWithTransparentPickaddBeforeUndo_UndoesLastTextAndRestoresPickaddWithoutUndoingOlderLine()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Assert.Equal(1, document.PickAdd);
+
+            Run(session, "LINE", "0,0", "10,0", Enter);
+            string textHandle = null;
+            document.ApplyEdit("TEXT", null, s =>
+            {
+                var text = new DxfDBText
+                {
+                    Position = new GeoPoint3(0, 50, 0),
+                    Height = 5,
+                    TextString = "ONE",
+                };
+                s.Append(document.ModelSpace, text);
+                textHandle = text.Handle;
+            });
+
+            Run(session, "TEXTEDIT", new[] { textHandle }, "UNO");
+            Assert.Equal("UNO", Entity<DxfDBText>(document, textHandle).TextString);
+
+            Run(session, "'PICKADD", "0");
+            Assert.Equal(0, document.PickAdd);
+
+            Run(session, "U");
+            Assert.Equal("ONE", Entity<DxfDBText>(document, textHandle).TextString);
+            Assert.Equal(1, document.PickAdd);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+        }
     }
 }

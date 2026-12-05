@@ -793,7 +793,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the toggles of the status bar: GRID, SNAP, ORTHO, POLAR, OTRACK and OSNAP.</summary>
         public ObservableCollection<StatusToggleViewModel> Toggles { get; }
 
-        /// <summary>Gets whether the drawing shown differs from its file.</summary>
+        /// <summary>Gets whether the drawing has been changed since it was opened or last saved (stays true after U back to the saved point, as AutoCAD's DBMOD).</summary>
         public bool HasUnsavedChanges => _current?.Document.IsModified ?? false;
 
         /// <summary>

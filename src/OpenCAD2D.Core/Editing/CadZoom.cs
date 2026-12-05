@@ -75,7 +75,7 @@ namespace OpenCAD2D
             }
 
             view.ZoomTo(previous, 0.0);
-            session.Document.RecordSpaceView(shown, view, before, "ZOOM", false, previous);
+            session.RecordSpaceView(shown, view, before, "ZOOM", false, previous);
             return true;
         }
 

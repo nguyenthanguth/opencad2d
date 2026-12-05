@@ -767,7 +767,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("-EXPORT", document.NextUndo.Name);
 
             Run(session, "U");
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
             Run(session, "-EXPORT", "P");
             Assert.Equal("Enter plot area [Display/Extents/Window] <Display>:", session.PromptText);
             session.Escape();

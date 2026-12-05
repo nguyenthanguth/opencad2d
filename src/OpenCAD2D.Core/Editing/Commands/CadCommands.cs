@@ -291,7 +291,7 @@ namespace OpenCAD2D
         {
             if (c.Document.HasFile)
             {
-                c.Document.Save(KeepsBackup(c), VariableLookup(c.Session));
+                c.Document.SavingInGroup(() => c.Document.Save(KeepsBackup(c), VariableLookup(c.Session)));
                 c.Write("Saved " + c.Document.FileName + ".");
                 SayLeftOut(c);
                 yield break;
@@ -771,7 +771,7 @@ namespace OpenCAD2D
             }
             else
             {
-                c.Document.RecordSpaceView(shown, view, before, "ZOOM", false);
+                c.Session.RecordSpaceView(shown, view, before, "ZOOM", false);
             }
         }
 
@@ -901,7 +901,7 @@ namespace OpenCAD2D
 
             DisplayBox was = view.VisibleBox;
             CadZoom.Pan(view, move);
-            c.Document.RecordSpaceView(c.Document.CurrentSpace, view, was, "PAN", false);
+            c.Session.RecordSpaceView(c.Document.CurrentSpace, view, was, "PAN", false);
         }
 
         private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);

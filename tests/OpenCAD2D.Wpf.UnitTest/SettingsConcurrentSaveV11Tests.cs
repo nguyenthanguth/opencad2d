@@ -416,5 +416,99 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(File.Exists(path + ".lock"));
             }
         }
+
+        [Fact]
+        public void GlobalSettingsApplyAndOk_KeepPaletteBoundsStatusBarItemsAndToggleChangedWhileOpen()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings-partial.json");
+            new GlobalSettings
+            {
+                GripSize = 5,
+                PropertiesWidth = 280,
+                LayerManagerWidth = 560,
+                DynamicInput = false,
+                StatusBarItems = new[] { "Quick Properties", "Selection Cycling" },
+            }.Save(path);
+
+            MainViewModel model = CopyAt(path);
+            CadAppHost.AttachSettingsPersistence(model);
+
+            // Open Global Settings while those initial values are in force.
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Appearance");
+
+            // While the dialog is open, other paths update palette bounds, status bar items and a toggle.
+            model.KeepPanelLayout(
+                model.Settings.FileListWidth,
+                420,
+                model.Settings.SidePanelWidth,
+                model.Settings.FileListOnRight,
+                model.Settings.PropertiesOnLeft
+            );
+            model.ChangeSettings(
+                s =>
+                {
+                    s.LayerManagerWidth = 720;
+                    s.StatusBarItems = new[] { "LineWeight", "Quick Properties" };
+                    s.DynamicInput = true;
+                },
+                "outside paths while dialog open"
+            );
+
+            // Dialog changes only Grip size and presses Apply: live settings must keep all outside changes.
+            dialog.Row("Appearance", "Grip size").Value = "9";
+            Assert.True(dialog.Apply());
+
+            Assert.Equal(9, model.Settings.GripSize);
+            Assert.Equal(420, model.Settings.PropertiesWidth);
+            Assert.Equal(720, model.Settings.LayerManagerWidth);
+            Assert.Equal(new[] { "LineWeight", "Quick Properties" }, model.Settings.StatusBarItems);
+            Assert.True(model.Settings.DynamicInput);
+
+            // Press OK: both live settings and the file on disk keep every outside change and the dialog's edit.
+            Assert.True(dialog.Ok());
+
+            Assert.Equal(9, model.Settings.GripSize);
+            Assert.Equal(420, model.Settings.PropertiesWidth);
+            Assert.Equal(720, model.Settings.LayerManagerWidth);
+            Assert.Equal(new[] { "LineWeight", "Quick Properties" }, model.Settings.StatusBarItems);
+            Assert.True(model.Settings.DynamicInput);
+
+            GlobalSettings onDisk = GlobalSettings.Load(path);
+            Assert.Equal(9, onDisk.GripSize);
+            Assert.Equal(420, onDisk.PropertiesWidth);
+            Assert.Equal(720, onDisk.LayerManagerWidth);
+            Assert.Equal(new[] { "LineWeight", "Quick Properties" }, onDisk.StatusBarItems);
+            Assert.True(onDisk.DynamicInput);
+        }
+
+        [Fact]
+        public void GlobalSettingsOk_WithoutPriorLoad_StillPreservesKeysNewerOnDisk()
+        {
+            string path = Path.Combine(_folder.FullPath, "settings-unloaded.json");
+            new GlobalSettings
+            {
+                GripSize = 5,
+                PropertiesWidth = 280,
+                DynamicInput = false,
+            }.Save(path);
+
+            // A MainViewModel that never called GlobalSettings.Load(path) opens Global Settings.
+            var model = new MainViewModel { SettingsPath = path };
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Appearance");
+
+            // Another path writes newer values directly to the fake settings store on disk.
+            GlobalSettings external = GlobalSettings.Load(path);
+            external.PropertiesWidth = 440;
+            external.DynamicInput = true;
+            external.Save(path);
+
+            dialog.Row("Appearance", "Grip size").Value = "11";
+            Assert.True(dialog.Ok());
+
+            GlobalSettings onDisk = GlobalSettings.Load(path);
+            Assert.Equal(11, onDisk.GripSize);
+            Assert.Equal(440, onDisk.PropertiesWidth);
+            Assert.True(onDisk.DynamicInput);
+        }
     }
 }
