@@ -35,7 +35,7 @@ python -m venv .venv
 ```
 
 To have a change made after the last release, build the wheel from a checkout of the repository, in Git
-Bash, from its root. The first two lines build the libraries and the stub generator, the last
+Bash, from its root. The first three lines build the libraries and the stub generator, the last
 two write the stubs and the wheel:
 
 ```bash

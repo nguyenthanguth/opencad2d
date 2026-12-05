@@ -1038,8 +1038,8 @@ nothing, then one `VERTEX` for each corner (`(42 . 0.5)` is the bulge, `40` and 
 writes `Invalid POLYLINE object.` on its own line and gives `nil`; one vertex is enough. A VERTEX or a SEQEND with nothing
 pending gives `nil` and writes nothing; a VERTEX with no point gives `nil` and drops the polyline; any other entity made
 while the polyline is pending writes `Invalid complex object.` (with no line break after it, so the console shows
-`Invalid complex object.nil`), is not made, and drops the polyline too. `(entmake)` with no argument gives `nil` and keeps a
-pending polyline or attribute sequence (while cancelling a pending `BLOCK` definition). What is pending is kept for the drawing, not for a routine: it stays after the routine ends, until the next
+`Invalid complex object.nil`), is not made, and drops the polyline too. `(entmake)` with no argument gives `nil` and keeps what
+is pending. What is pending is kept for the drawing, not for a routine: it stays after the routine ends, until the next
 `entmake`.
 
 An INSERT with `(66 . 1)` is begun the same way and takes `ATTRIB` lists (a tag, a value, a point and a height are needed) up
@@ -1259,7 +1259,7 @@ Variables added for routines:
 | `ACADVER` | `"24.0"`, read-only: the AutoCAD version whose behaviour the presenter follows, so a routine that checks the version takes AutoCAD 2021's path |
 | `ERRNO` | `-32768` to `32767`, 0 at first, kept for the session without undo |
 | `OSMODE` (headless) | `0` to `32767`, `167` at first, registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
-| `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script, 32 AutoLISP |
+| `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script |
 | `CMDNAMES` | read-only: the name of the command running, `""` for none |
 | `UCSXDIR`, `UCSYDIR` | read-only: the axes of the UCS |
 | `LISPINIT` | read-only, 1 |
@@ -2636,8 +2636,8 @@ The values are written as `prin1` writes them: a Boolean as -1 or 0, a point as 
 interface's name is the one AutoCAD's type library gives (`A logical grouping of data, similar to transparent acetate overlays
 on a drawing` for a layer, `An AutoCAD drawing` for the document); an interface not listed in the source is worded as
 `AutoCAD Arc Interface` is. AutoCAD lists every member of an interface and the presenter those of its own object model (the
-table of this section), so a dump has fewer lines. Where a property's getter raises an error (`LispException`), the presenter
-skips that property line (AutoCAD writes `AutoCAD.Application`). A value that is no object is `bad argument type: VLA-OBJECT 5`.
+table of this section), so a dump has fewer lines. An empty property value prints as `nil`, and a property whose getter raises
+an error (`LispException`) is skipped. A value that is no object is `bad argument type: VLA-OBJECT 5`.
 
 ### What is parked in the ActiveX stage
 

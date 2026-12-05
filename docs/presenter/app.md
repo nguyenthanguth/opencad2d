@@ -28,7 +28,7 @@ value that is missing keeps its default while one that is not valid falls back t
 of `"autosaveMinutes": 999` gives 10, the range being 0 to 600 (SAVETIME's). A setter refuses a value out of its range, so the dialog can
 say why: a wheel zoom of 0.5 would zoom out on the wheel turned in, and `WheelZoomFactor = 0.5` throws "The value has to be
 from 1.01 to 4." `Clone()` makes a copy that shares nothing; `ToJson()` gives the text `Save` writes, LF line ends and two
-spaces of indent, over 13 000 characters for the defaults (mostly the default shortcuts table).
+spaces of indent.
 
 ### The categories
 

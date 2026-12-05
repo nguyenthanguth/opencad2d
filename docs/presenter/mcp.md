@@ -281,8 +281,8 @@ typing on the command line; `edit_text`, `edit_dimension` and `match_properties`
 
 A drawing from nothing to a sheet: `new_drawing`, `load_linetype`, `add_layer`, `add_text_style`, `add_dimension_style` (sized for the sheet, words 2.5 on paper at 1:10), the shapes and the
 modify tools, `define_block` and `insert_block_with_attributes` for a title block, dimensions, `add_mleader(scale=10.0)`, `add_table`, `create_layout` with `add_viewport` at 1:10 and
-1:5, then `render_png` of the layout and `save` as DWG. The test `McpPlateSessionTests` runs exactly that in a drawing file and in
-a drawing app (47 tool calls after `new_drawing`, 48 in all); `OPENCAD2D_MCP_PICTURES=<folder>` keeps the picture of the sheet it renders.
+1:5, then `render_png` of the layout and `save` as DWG. The test `McpPlateSessionTests` runs that session in a drawing file and in
+a drawing app; `OPENCAD2D_MCP_PICTURES=<folder>` keeps the picture of the sheet it renders.
 
 `kinds` are DXF names, either case: `LINE`, `CIRCLE`, `ARC`, `LWPOLYLINE`, `TEXT`, `MTEXT`, `DIMENSION`, `INSERT`, `HATCH`.
 

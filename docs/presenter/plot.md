@@ -355,7 +355,7 @@ and under it the drawing's page setups by name. "Selected page setup details" is
 (`OpenCAD2D PDF · vector, built in`), Plot size with its orientation (`594.00 x 420.00 mm (Landscape)`, `1920 x 1080 pixels
 (Landscape)`), Where (`File`, or the port or share of a printer; `—` for a printer this computer lacks) and Description. A box
 "Display when creating a new layout" at the foot keeps the system variable SHOWPAGESETUPFORNEWLAYOUTS (0, or 1 once ticked;
-kept in the settings without opening Page Setup Manager automatically when a layout is added). Close is orange-red and Help opens this page.
+kept for the session without opening Page Setup Manager automatically when a layout is added). Close is orange-red and Help opens this page.
 
 Set Current sets the layout to the page setup chosen (it is greyed on the layout's own row and on the current one). New… asks a
 name and what to start with, in a list box: `<None>` and `<Default output device>` (the defaults of a sheet in the space),

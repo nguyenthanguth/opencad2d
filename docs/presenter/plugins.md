@@ -372,7 +372,7 @@ it with no .NET SDK, as `dotnet restore` does, and compiles and runs the plugin 
   its own. This holds for a library the app does not carry itself. A name the app has (the .NET runtime and its libraries,
   WPF, SkiaSharp, Roslyn's and NuGet's own, `Newtonsoft.Json` among them) is **shared**: the app's copy is compiled against and
   runs (also where the app's copy lies in the app's folder and in no .NET folder: a plugin that asks `Newtonsoft.Json` 13.0.3
-  compiles `JsonConvert.SerializeObject(5)` against the app's own `Newtonsoft.Json.dll`), and a package that asks a higher assembly version gets a line: `Stairs asks System.Text.Json 11.0.0; the app runs 10.0.13.`
+  compiles `JsonConvert.SerializeObject(5)` against the app's own `Newtonsoft.Json.dll`), and a package that asks a higher assembly version gets a line: `Stairs asks System.Text.Json 11.0.0; the app runs 10.0.0.`
 - **Native files.** A package's `runtimes\win-x64\native\*.dll` (or `runtimes\win\native`) is loaded by its full path in the
   cache folder when the plugin's code asks for it by name. .NET cannot unload a native library, so it stays loaded until the
   app exits, also after the plugin is unloaded. Two plugins with two different native files of one name (`foo.dll`) load
@@ -458,8 +458,10 @@ folder, one for each process, those of processes that have ended deleted at the 
 | .NET 8, the standalone app | each plugin into a collectible load context of its own, so two plugins' dependencies do not clash | frees the code; a new build is taken without a restart |
 | .NET Framework, hosted in Tekla | every plugin into the one AppDomain | only switches it off: `Switched Circle tools off: its commands are gone, and its code stays loaded until the presenter restarts.` A reload says the build loaded first runs |
 
-The presenter's own assemblies (`GeometryHelper`, `OpenCAD2D.Core`, `OpenCAD2D.Remote`, `OpenCAD2D.Rendering` and `OpenCAD2D.Wpf`) are never loaded from a
-plugin's folder, on either runtime. The manager's files are `plugins.json`, the startup list and the trusted folders; the
+The presenter's core assemblies (`GeometryHelper`, `OpenCAD2D.Core` and `OpenCAD2D.Wpf`) are never loaded from a
+plugin's folder on either runtime. On .NET 8, any other assembly the default load context holds or can load (such as
+`OpenCAD2D.Remote` and `OpenCAD2D.Rendering` beside the app) is also shared from the app; on .NET Framework, other host
+assemblies are shared once already loaded into the AppDomain. The manager's files are `plugins.json`, the startup list and the trusted folders; the
 app keeps them in a folder of its own, OpenCAD2D in `%AppData%\OpenCAD2D`; the `Plugins` folder is not
 there but beside the app, so that every user of an install has the same plugins. A plugin that earlier versions installed
 into `%AppData%\OpenCAD2D\Plugins` is not loaded now: move its folder to `Plugins` beside the app.
