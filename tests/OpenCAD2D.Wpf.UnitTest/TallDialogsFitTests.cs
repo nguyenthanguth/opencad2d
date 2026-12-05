@@ -320,7 +320,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void BlocksPaletteWindow_KeepsTwoRowGridMinHeightAndScrollsBodyBelowIt()
+        public void BlocksPaletteWindow_KeepsTheGridAtLeast84HighAndScrollsTheBodyBelowIt()
         {
             TextWindowTextBoxTests.OnSta(() =>
             {
