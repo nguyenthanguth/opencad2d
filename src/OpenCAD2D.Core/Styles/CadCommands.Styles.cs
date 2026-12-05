@@ -58,7 +58,9 @@ namespace OpenCAD2D
             if (name == "?")
             {
                 yield return CadPrompt.ForString("Enter text style(s) to list", "*");
-                ListStyles(c);
+                string pattern =
+                    c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
+                ListStyles(c, pattern);
                 yield break;
             }
 
@@ -148,6 +150,22 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt.ForKeyword("Vertical?", yesNo, settings.Vertical ? "Yes" : "No");
                 settings.Vertical = c.Input.Is("Yes") || (settings.Vertical && !c.Input.Is("No"));
+            }
+
+            DxfTextStyleTableRecord existing = exists ? c.Database.TextStyleTable[name] : null;
+
+            if (existing != null && existing.IsShapeFile)
+            {
+                c.Write("The style " + existing.Name + " is of shapes, and cannot be current.");
+                yield break;
+            }
+
+            string wrong = CadTextStyleEditor.Check(settings, existing);
+
+            if (wrong != null)
+            {
+                c.Write(wrong);
+                yield break;
             }
 
             c.OpenUndoStep();
@@ -248,11 +266,19 @@ namespace OpenCAD2D
             settings.Vertical = false;
         }
 
-        /// <summary>STYLE ?: each style as AutoCAD lists it, its font files, height, width factor, obliquing angle and generation.</summary>
-        private static void ListStyles(CadCommandContext c)
+        /// <summary>STYLE ?: each matching style as AutoCAD lists it, its font files, height, width factor, obliquing angle and generation.</summary>
+        private static void ListStyles(CadCommandContext c, string pattern)
         {
+            bool any = false;
+
             foreach (DxfTextStyleTableRecord style in CadTextStyleEditor.Styles(c.Database))
             {
+                if (!CadWildcard.IsMatch(style.Name, pattern, true))
+                {
+                    continue;
+                }
+
+                any = true;
                 string files =
                     style.Font.TypeFace.Length > 0
                         ? style.Font.TypeFace
@@ -285,6 +311,11 @@ namespace OpenCAD2D
                         + Number(style.ObliquingAngle * 180.0 / Math.PI)
                 );
                 c.Write("   Generation: " + (generation.Count == 0 ? "Normal" : string.Join(", ", generation)));
+            }
+
+            if (!any)
+            {
+                c.Write("  No matching text styles found.");
             }
 
             c.Write("Current text style:  \"" + CadTextStyleEditor.Current(c.Database) + "\"");

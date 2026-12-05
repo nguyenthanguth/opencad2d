@@ -103,6 +103,13 @@ namespace OpenCAD2D
         /// the space (50 at 1:50 in model space, 1 in a layout), whatever the header's DIMSCALE says, as AutoCAD 2021 does;
         /// null where the current style is not annotative or the drawing has no such scale.
         /// </summary>
+        /// <summary>Gets one over an annotation scale's ratio when it is a finite number above nought.</summary>
+        private static bool TryScaleRatio(DxfAnnotationScale scale, out double ratio)
+        {
+            ratio = scale != null && scale.Scale > 0.0 ? 1.0 / scale.Scale : 0.0;
+            return ratio > 0.0 && !double.IsInfinity(ratio);
+        }
+
         private static double? AnnotationDimscale(CadCommandContext c)
         {
             DxfDimStyleTableRecord style = NamedDimStyle(c);
@@ -113,8 +120,7 @@ namespace OpenCAD2D
             }
 
             DxfAnnotationScale scale = CurrentScale(c.Database, c.Space.IsModel);
-            double ratio = scale == null ? 0.0 : 1.0 / scale.Scale;
-            return ratio > 0.0 && !double.IsInfinity(ratio) ? ratio : (double?)null;
+            return TryScaleRatio(scale, out double ratio) ? ratio : (double?)null;
         }
 
         /// <summary>
@@ -166,14 +172,13 @@ namespace OpenCAD2D
 
             DxfAnnotationScale scale = CurrentScale(database, isModel);
 
-            if (scale == null)
+            if (!TryScaleRatio(scale, out double ratio))
             {
                 return "The drawing has no annotation scale to make it annotative at.";
             }
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
             double drawn = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
-            double ratio = 1.0 / scale.Scale;
 
             foreach (string name in AnnotativeSizes)
             {
@@ -224,7 +229,12 @@ namespace OpenCAD2D
             var block = new DxfBlockTableRecord { Name = "*D" };
             database.BlockTable.Add(block);
             Fill(block, picture);
-            BreakAgain(dimension, block, 1.0 / scale.Scale);
+
+            if (TryScaleRatio(scale, out double ratio))
+            {
+                BreakAgain(dimension, block, ratio);
+            }
+
             dimension.AddDimensionContext(scale, block, RecordedPoint(picture) ?? dimension.TextPosition);
 
             foreach (DxfDBObject.DimensionPicture held in dimension.DimensionPictures())
@@ -304,7 +314,11 @@ namespace OpenCAD2D
                 {
                     SetContextArc(dimension, pair.Key.Key, pair.Value);
                 }
-                BreakAgain(dimension, pair.Key.Block, 1.0 / pair.Key.Scale.Scale);
+
+                if (TryScaleRatio(pair.Key.Scale, out double ratio))
+                {
+                    BreakAgain(dimension, pair.Key.Block, ratio);
+                }
 
                 if (pair.Key.IsDefault)
                 {
@@ -318,8 +332,13 @@ namespace OpenCAD2D
         /// <summary>The picture of a dimension at a scale of the drawing's list, its variables read as <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string})"/> reads them, DIMSCALE one over the scale.</summary>
         private static List<DxfEntity> PictureAtScale(DxfDimension dimension, DxfAnnotationScale scale)
         {
+            if (!TryScaleRatio(scale, out double ratio))
+            {
+                return null;
+            }
+
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
-            data.Dimscale = 1.0 / scale.Scale;
+            data.Dimscale = ratio;
             return Picture(dimension, data, data.Dimtxt);
         }
 
