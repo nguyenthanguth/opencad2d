@@ -568,20 +568,42 @@ namespace OpenCAD2D
         public CadSpace CurrentSpace
         {
             get => _currentSpace;
-            set
+            set => AssignCurrentSpace(value, false);
+        }
+
+        /// <summary>
+        /// Sets <see cref="CurrentSpace"/> and clears <see cref="ViewHistory"/> per AutoCAD 2021's measured space-switch rule:
+        /// real switches between Model and a layout or between different layouts clear paper-space and viewport lists, and
+        /// forward switches into Model clear Model's list while U/REDO landing in Model keeps Model's list; replacing the
+        /// space object of the same layout (<c>-LAYOUT Rename</c>) and entering/leaving the Block Editor do not clear lists.
+        /// </summary>
+        internal void AssignCurrentSpace(CadSpace value, bool fromUndoRedo)
+        {
+            CadSpace previous = _currentSpace;
+            _currentSpace = value;
+
+            if (value != null && !value.IsModel && !value.IsBlockEditor)
             {
-                CadSpace previous = _currentSpace;
-                _currentSpace = value;
+                _lastPaperSpace = value;
+            }
 
-                if (value != null && !value.IsModel && !value.IsBlockEditor)
-                {
-                    _lastPaperSpace = value;
-                }
+            if (
+                previous == null
+                || value == null
+                || ReferenceEquals(previous, value)
+                || previous.IsBlockEditor
+                || value.IsBlockEditor
+                || (!previous.IsModel && !value.IsModel && ReferenceEquals(previous.Layout, value.Layout))
+            )
+            {
+                return;
+            }
 
-                if (previous != null && value != null && !ReferenceEquals(previous, value))
-                {
-                    ViewHistory.Clear();
-                }
+            ViewHistory.ClearPaperSpaces();
+
+            if (value.IsModel && !fromUndoRedo)
+            {
+                ViewHistory.ClearSpace(ModelSpace);
             }
         }
 

@@ -7,8 +7,10 @@ namespace OpenCAD2D
     /// The views ZOOM Previous goes back to, as AutoCAD keeps them: a list for model space, one for the paper of each layout,
     /// and one for each viewport of a layout, the newest last, 20 at most each. AutoCAD 2021's console, zooming one viewport
     /// 30 times, gives back 20 of them, and a viewport never zoomed answers "No previous view saved." while another has
-    /// twelve; switching MSPACE/PSPACE on the same layout keeps them, while switching spaces (Model/layout tabs, TILEMODE,
-    /// CTAB, -LAYOUT Set, or U/REDO across a space switch) clears the saved views.
+    /// twelve; switching MSPACE/PSPACE on the same layout, no-op switches to the current space, and renaming the current
+    /// layout keep the lists, while switching spaces clears paper-space and floating-viewport lists (including U/REDO landing
+    /// in a layout), and switching forward into Model space (TILEMODE 1, CTAB Model, tab click) clears Model's list while
+    /// U/REDO landing back in Model keeps Model's list.
     /// </summary>
     internal sealed class CadViewHistory
     {
@@ -61,10 +63,33 @@ namespace OpenCAD2D
         internal void Restore(string viewport, KeyValuePair<GeoPoint2, double>[] views) =>
             Replace(List(_viewports, viewport), views);
 
-        /// <summary>Clears every space's and viewport's ZOOM Previous list, as AutoCAD 2021 does when the current space changes.</summary>
-        internal void Clear()
+        /// <summary>Clears one space's ZOOM Previous list.</summary>
+        internal void ClearSpace(CadSpace space)
         {
-            _spaces.Clear();
+            if (space != null)
+            {
+                _spaces.Remove(space);
+            }
+        }
+
+        /// <summary>Clears every paper-space layout's and floating viewport's ZOOM Previous list, leaving model space's list intact.</summary>
+        internal void ClearPaperSpaces()
+        {
+            var paper = new List<CadSpace>();
+
+            foreach (CadSpace space in _spaces.Keys)
+            {
+                if (!space.IsModel)
+                {
+                    paper.Add(space);
+                }
+            }
+
+            foreach (CadSpace space in paper)
+            {
+                _spaces.Remove(space);
+            }
+
             _viewports.Clear();
         }
 

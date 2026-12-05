@@ -608,6 +608,105 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ZOOM", "P");
             Assert.Equal("No previous view saved.", session.History.Last());
             Assert.Equal(12.0, ViewSize(session), 6);
+
+            // C9: Viewport -> TILEMODE 1 -> U (back to Layout1) clears viewport's list.
+            Run(session, "ZOOM", "C", "5,5", "30");
+            Run(session, "ZOOM", "C", "6,6", "12");
+            Run(session, "TILEMODE", "1");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(12.0, ViewSize(session), 6);
+            Run(session, "PSPACE");
+
+            // Save PV1 on Layout1 for D2 below.
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "-VIEW", "S", "PV1");
+            Run(session, "ZOOM", "C", "10,10", "40");
+
+            // C3, D3, R1, D2: U landing back in Model keeps Model's ZOOM Previous list (measured in AutoCAD 2021).
+            Run(session, "TILEMODE", "1");
+            Run(session, "ZOOM", "C", "0,0", "50");
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "TILEMODE", "0");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "CTAB", "Layout1");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "-LAYOUT", "S", "Layout1");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "-VIEW", "R", "PV1");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Run(session, "U");
+            Assert.True(session.Document.CurrentSpace.IsModel);
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            // R2: Model -> TILEMODE 0 -> TILEMODE 1 -> U -> REDO (lands in Model after forward TM1 cleared it) says none.
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "TILEMODE", "0");
+            Run(session, "TILEMODE", "1");
+            Run(session, "U");
+            Run(session, "REDO");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(20.0, ViewSize(session), 6);
+
+            // R3: -LAYOUT Rename of the current layout must not clear its viewport's ZOOM Previous list.
+            Run(session, "TILEMODE", "0");
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "C", "5,5", "30");
+            Run(session, "ZOOM", "C", "6,6", "12");
+            Run(session, "PSPACE");
+            Run(session, "-LAYOUT", "R", "Layout1", "XX");
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(30.0, ViewSize(session), 6);
+            AssertCenter(5.0, 5.0, session);
+            Run(session, "PSPACE");
+
+            // BEDIT / BCLOSE must not clear Model's or a layout's/viewport's ZOOM Previous lists.
+            var blk = new DxfBlockTableRecord { Name = "B1" };
+            session.Document.Database.BlockTable.Add(blk);
+            blk.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "C", "5,5", "30");
+            Run(session, "ZOOM", "C", "6,6", "12");
+            Run(session, "PSPACE");
+            Run(session, "-BEDIT", "B1");
+            Run(session, "BCLOSE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(session), 6);
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(30.0, ViewSize(session), 6);
+            Run(session, "PSPACE");
+
+            Run(session, "TILEMODE", "1");
+            Run(session, "ZOOM", "C", "0,0", "50");
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "-BEDIT", "B1");
+            Run(session, "BCLOSE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
         }
 
         [Fact]

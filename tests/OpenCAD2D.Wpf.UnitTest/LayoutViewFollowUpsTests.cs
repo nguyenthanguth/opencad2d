@@ -236,6 +236,47 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.SelectSpace(layout1);
                 Run(model, "ZOOM", "P");
                 Assert.Equal(200.0, ViewSize(model), 6);
+
+                // C5 (window): Layout1 -> SelectSpace(Model) -> U (lands in Layout1) clears Layout1's list.
+                Run(model, "ZOOM", "C", "10,10", "40");
+                model.SelectSpace(model.Document.ModelSpace);
+                Run(model, "U");
+                Assert.Equal("Layout1", model.Space.Name);
+                Run(model, "ZOOM", "P");
+                Assert.Equal("No previous view saved.", model.Session.History.Last());
+                Assert.Equal(40.0, ViewSize(model), 6);
+
+                // Save PV1 on Layout1 for D2 below.
+                Run(model, "ZOOM", "C", "100,50", "200");
+                Run(model, "-VIEW", "S", "PV1");
+                Run(model, "ZOOM", "C", "10,10", "40");
+
+                // C3, D3, D2 (window): U landing back in Model keeps Model's ZOOM Previous list.
+                model.SelectSpace(model.Document.ModelSpace);
+                Run(model, "ZOOM", "C", "0,0", "50");
+                Run(model, "ZOOM", "C", "10,10", "20");
+                Run(model, "TILEMODE", "0");
+                Run(model, "U");
+                Assert.True(model.Space.IsModel);
+                Run(model, "ZOOM", "P");
+                Assert.Equal(50.0, ViewSize(model), 6);
+                Assert.Equal(0.0, model.View.CenterX, 6);
+                Assert.Equal(0.0, model.View.CenterY, 6);
+
+                Run(model, "ZOOM", "C", "10,10", "20");
+                Run(model, "CTAB", "Layout1");
+                Run(model, "U");
+                Assert.True(model.Space.IsModel);
+                Run(model, "ZOOM", "P");
+                Assert.Equal(50.0, ViewSize(model), 6);
+
+                Run(model, "ZOOM", "C", "10,10", "20");
+                Run(model, "-VIEW", "R", "PV1");
+                Assert.Equal("Layout1", model.Space.Name);
+                Run(model, "U");
+                Assert.True(model.Space.IsModel);
+                Run(model, "ZOOM", "P");
+                Assert.Equal(50.0, ViewSize(model), 6);
             }
         }
     }

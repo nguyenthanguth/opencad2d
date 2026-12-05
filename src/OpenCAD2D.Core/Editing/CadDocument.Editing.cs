@@ -2541,7 +2541,7 @@ namespace OpenCAD2D
 
             if (!_spaces.Contains(CurrentSpace) && !(CurrentSpace != null && CurrentSpace.IsBlockEditor))
             {
-                CurrentSpace = ModelSpace;
+                AssignCurrentSpace(ModelSpace, true);
             }
 
             foreach (CadSpace space in drop)
