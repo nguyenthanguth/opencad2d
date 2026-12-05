@@ -437,6 +437,42 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.DoesNotContain(model.History, l => l.Contains("Unknown command"));
         }
 
+        [Fact]
+        public void SheetSetAndSheetSetHide_TypedWithNoDrawingOpen_TogglePaletteOrSayShownByWindow()
+        {
+            MainViewModel model = EmptyModel();
+            int shown = 0;
+            int closed = 0;
+            model.ShowSheetSetManager = _ =>
+            {
+                shown++;
+                model.NoteSheetSetShown(true);
+            };
+            model.CloseSheetSetManager = () =>
+            {
+                closed++;
+                model.NoteSheetSetShown(false);
+            };
+
+            model.Execute("SHEETSET");
+            Assert.Equal(1, shown);
+            Assert.True(model.IsSheetSetShown);
+            Assert.Contains("Command: SHEETSET", model.History);
+            Assert.DoesNotContain(model.History, l => l.Contains("No drawing is open"));
+
+            model.Execute("SHEETSETHIDE");
+            Assert.Equal(1, closed);
+            Assert.False(model.IsSheetSetShown);
+            Assert.Contains("Command: SHEETSETHIDE", model.History);
+
+            // Without a window hook, both match OPENSHEETSET's existing wording.
+            MainViewModel headless = EmptyModel();
+            headless.Execute("SHEETSET");
+            Assert.Equal("The Sheet Set Manager is shown by the window.", headless.History.Last());
+            headless.Execute("SHEETSETHIDE");
+            Assert.Equal("The Sheet Set Manager is shown by the window.", headless.History.Last());
+        }
+
         private sealed class RecordingExtension : CadWorkspaceExtension
         {
             public List<CadDocument> Opened { get; } = new List<CadDocument>();

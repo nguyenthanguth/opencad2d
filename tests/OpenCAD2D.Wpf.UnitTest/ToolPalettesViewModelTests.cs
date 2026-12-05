@@ -623,13 +623,57 @@ namespace OpenCAD2D.Wpf.UnitTest
                 ToolItemViewModel line = Item(palettes, "Line");
 
                 Assert.Equal("GhIconLine", line.IconKey);
-                Assert.Equal("Line\nDraws straight line segments\nCommand: LINE", line.Tooltip);
+                Assert.Equal("Line\nDraws straight line segments\nEnds the running command first\nLINE", line.Tooltip);
                 Assert.Null(line.Picture);
                 Assert.True(line.IsTool);
                 CadTool odd = CadTool.ForCommand("Odd", "LINE");
                 model.ToolPalettes.Active.Add(odd);
+                model.ToolPalettes.Active.Add(CadTool.ForCommand("Zoom Window", "'_zoom _w"));
+                model.ToolPalettes.Active.Add(CadTool.ForCommand("Zoom Alias", "'_z _w"));
+                model.ToolPalettes.Active.Add(CadTool.ForCommand("Osnap Mode", "'OSMODE"));
+                model.ToolPalettes.Active.Add(CadTool.ForCommand("Cancel Circle", "^C^C_circle"));
+                model.ToolPalettes.Active.Add(CadTool.ForCommand("Transparent Line", "'_line"));
+                model.ToolPalettes.Active.Add(CadTool.ForCommand("Cancel Layer", "^C^C'_Layer"));
                 palettes.Reload();
                 Assert.Equal("GhIconPluginCommand", Item(palettes, "Odd").IconKey);
+                Assert.Equal(
+                    "Zoom Window\nRuns inside the running command\n'_zoom _w",
+                    Item(palettes, "Zoom Window").Tooltip
+                );
+                Assert.Equal(
+                    "Zoom Alias\nRuns inside the running command\n'_z _w",
+                    Item(palettes, "Zoom Alias").Tooltip
+                );
+                Assert.Equal(
+                    "Osnap Mode\nRuns inside the running command\n'OSMODE",
+                    Item(palettes, "Osnap Mode").Tooltip
+                );
+                Assert.Equal(
+                    "Cancel Circle\nEnds the running command first\n^C^C_circle",
+                    Item(palettes, "Cancel Circle").Tooltip
+                );
+                Assert.Equal(
+                    "Transparent Line\nCannot run inside a command; runs only at the Command prompt\n'_line",
+                    Item(palettes, "Transparent Line").Tooltip
+                );
+                Assert.Equal(
+                    "Cancel Layer\nEnds the running command first\n^C^C'_Layer",
+                    Item(palettes, "Cancel Layer").Tooltip
+                );
+
+                // The same rule holds with no drawing open.
+                var empty = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "empty-settings.json") };
+                empty.ToolPalettes.Active.Add(CadTool.ForCommand("Zoom Window", "'_zoom _w"));
+                empty.ToolPalettes.Active.Add(CadTool.ForCommand("Transparent Line", "'_line"));
+                var emptyPalettes = new ToolPalettesViewModel(empty);
+                Assert.Equal(
+                    "Zoom Window\nRuns inside the running command\n'_zoom _w",
+                    Item(emptyPalettes, "Zoom Window").Tooltip
+                );
+                Assert.Equal(
+                    "Transparent Line\nCannot run inside a command; runs only at the Command prompt\n'_line",
+                    Item(emptyPalettes, "Transparent Line").Tooltip
+                );
 
                 palettes.Choose(palettes.Tabs[3]);
                 ToolItemViewModel hatch = Item(palettes, "ANSI32");

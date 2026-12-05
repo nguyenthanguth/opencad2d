@@ -80,6 +80,14 @@ namespace OpenCAD2D
         // How many commands may wait inside one another, the one running among them, as AutoCAD 2021 allows.
         private const int NestingLimit = 4;
 
+        // AutoCAD 2021's refusal when a non-transparent command is invoked with an apostrophe inside another command.
+        private const string CannotInvokeTransparently = "** That command may not be invoked transparently **";
+
+        // Default command/variable lookup when no drawing session is open (for tool palette tooltips).
+        private static readonly Lazy<CadCommandRegistry> DefaultRegistry = new Lazy<CadCommandRegistry>(
+            CadCommandRegistry.CreateDefault
+        );
+
         // The commands a transparent one interrupted, the one it returns to last.
         private readonly Stack<Suspended> _suspended = new Stack<Suspended>();
 
@@ -109,8 +117,11 @@ namespace OpenCAD2D
         /// than 4 deep", the text again going to the prompt.
         /// </summary>
         /// <returns>Whether the text was taken here.</returns>
-        private bool TryTransparent(string text)
+        private bool TryTransparent(string text) => TryTransparent(text, null, out _);
+
+        private bool TryTransparent(string text, CadTool tool, out bool started)
         {
+            started = false;
             string typed = text.Trim();
 
             // A value set for a window is the text of a value, never a command to run inside SETVAR.
@@ -135,7 +146,7 @@ namespace OpenCAD2D
             }
             else if (command != null && Array.IndexOf(Transparents, command.Name) < 0)
             {
-                Write("** That command may not be invoked transparently **");
+                Write(CannotInvokeTransparently);
                 return false;
             }
 
@@ -169,14 +180,16 @@ namespace OpenCAD2D
 
             Write(echo);
             _suspended.Push(new Suspended(this, saveGathering: true));
+            started = true;
             Clear();
-            Current = command;
-            _context = new CadCommandContext(this, command, Array.Empty<string>());
-            RaiseCommandStarts(command);
+            CadCommand running = tool == null ? command : CadToolRun.Wrap(command, tool);
+            Current = running;
+            _context = new CadCommandContext(this, running, Array.Empty<string>());
+            RaiseCommandStarts(running);
 
             try
             {
-                _body = command.Body(_context).GetEnumerator();
+                _body = running.Body(_context).GetEnumerator();
             }
             catch (Exception exception)
             {
@@ -186,6 +199,29 @@ namespace OpenCAD2D
 
             Advance();
             return true;
+        }
+
+        /// <summary>
+        /// Gets whether a command or system variable name (or alias, with optional <c>_</c>/<c>.</c> prefixes) can run
+        /// transparently inside another command.
+        /// </summary>
+        internal static bool IsTransparentName(CadCommandRegistry registry, string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return false;
+            }
+
+            CadCommandRegistry lookup = registry ?? DefaultRegistry.Value;
+            string named = WithoutPrefixes(name);
+            CadCommand command = lookup.Find(named);
+
+            if (command == null)
+            {
+                return lookup.FindVariable(named) != null;
+            }
+
+            return Array.IndexOf(Transparents, command.Name) >= 0;
         }
 
         /// <summary>The name of PAN or ZOOM typed with an apostrophe at the Command prompt without it, ZOOM for 'ZOOM; null for any other text.</summary>
@@ -198,14 +234,7 @@ namespace OpenCAD2D
 
             // The _ and . that menus and routines put in front of the name ('_.ZOOM) are taken off.
             string named = WithoutPrefixes(name.Substring(1));
-            CadCommand command = Registry.Find(named);
-
-            if (command == null)
-            {
-                return Registry.FindVariable(named) != null ? named : null;
-            }
-
-            return Array.IndexOf(Transparents, command.Name) >= 0 ? named : null;
+            return IsTransparentName(Registry, named) ? named : null;
         }
 
         /// <summary>

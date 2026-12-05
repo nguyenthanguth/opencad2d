@@ -173,7 +173,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Whether a button or menu command can run through <see cref="Execute"/> with no drawing open: MCPCONFIG, RECOVER,
-        /// DRAWINGRECOVERY (DRM), NEWSHEETSET and OPENSHEETSET.
+        /// DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET, SHEETSET and SHEETSETHIDE.
         /// </summary>
         private static bool CanRunWithoutDocument(string word)
         {
@@ -190,6 +190,8 @@ namespace OpenCAD2D.Wpf
                 case "DRM":
                 case "NEWSHEETSET":
                 case "OPENSHEETSET":
+                case "SHEETSET":
+                case "SHEETSETHIDE":
                     return true;
                 default:
                     return false;
@@ -198,7 +200,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Runs a command that needs no drawing, typed or as an alias, with none open: OPEN (and OPENURL and DXFIN),
-        /// RECOVER, DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET and the quick views.
+        /// RECOVER, DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET, SHEETSET, SHEETSETHIDE and the quick views.
         /// </summary>
         private bool RunPgpR32CommandWithoutDocument(string word)
         {
@@ -217,6 +219,12 @@ namespace OpenCAD2D.Wpf
                     return true;
                 case "OPENSHEETSET":
                     OpenSheetSetWithoutDocument();
+                    return true;
+                case "SHEETSET":
+                    ShowSheetSetWithoutDocument();
+                    return true;
+                case "SHEETSETHIDE":
+                    HideSheetSetWithoutDocument();
                     return true;
                 case "QVDRAWING":
                 case "QVD":

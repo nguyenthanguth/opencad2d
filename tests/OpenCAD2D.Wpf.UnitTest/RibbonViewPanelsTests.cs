@@ -45,7 +45,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         };
 
         // Tool Palettes and Properties large, then the tiles in columns: Command Line, Layer Properties, Design Center in the first
-        // (row 1 holds only Command Line), Quick Calculator and External References in the second.
+        // column, Sheet Set Manager, Quick Calculator and External References in the second.
         private static readonly string[] PalettesBody =
         {
             "Tool Palettes|TOOLPALETTES",
@@ -53,6 +53,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             "Command Line|",
             "Layer Properties|LAYER",
             "Design Center|ADCENTER",
+            "Sheet Set Manager|SHEETSET",
             "Quick Calculator|QUICKCALC",
             "External References|EXTERNALREFERENCES",
         };
@@ -425,8 +426,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     AssertControls(PalettesBody, controls);
 
-                    // Tool Palettes and Properties are large; the five others are tiles: 24 by 22, no text, 24 apart, Command Line
-                    // alone in the first row, two in each of the others.
+                    // Tool Palettes and Properties are large; the six others are tiles: 24 by 22, no text, 24 apart, three in each
+                    // column (Command Line, Layer Properties, Design Center; Sheet Set Manager, Quick Calculator, External References).
                     Assert.All(controls.Take(2), c => Assert.Equal(LargeHeight, c.ActualHeight, 0.5));
                     Assert.All(controls.Take(2), c => Assert.True(HasText(c), NameOf(c) + " shows no label."));
                     List<FrameworkElement> tiles = controls.Skip(2).ToList();
@@ -439,8 +440,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(top + Pitch, Top(tiles[1], palettes.Body), 0.5);
                     Assert.Equal(top + (2 * Pitch), Top(tiles[2], palettes.Body), 0.5);
                     Assert.Equal(left + TileWidth, Left(tiles[3], palettes.Body), 1.5);
-                    Assert.Equal(top + Pitch, Top(tiles[3], palettes.Body), 0.5);
-                    Assert.Equal(top + (2 * Pitch), Top(tiles[4], palettes.Body), 0.5);
+                    Assert.Equal(top, Top(tiles[3], palettes.Body), 0.5);
+                    Assert.Equal(left + TileWidth, Left(tiles[4], palettes.Body), 1.5);
+                    Assert.Equal(top + Pitch, Top(tiles[4], palettes.Body), 0.5);
+                    Assert.Equal(left + TileWidth, Left(tiles[5], palettes.Body), 1.5);
+                    Assert.Equal(top + (2 * Pitch), Top(tiles[5], palettes.Body), 0.5);
 
                     // Every one with a command starts it through the ribbon's commands, enabled with a drawing open.
                     foreach (ButtonBase button in controls.OfType<ButtonBase>().Where(b => CommandWord(b).Length > 0))
@@ -456,6 +460,83 @@ namespace OpenCAD2D.Wpf.UnitTest
                         );
                         Assert.NotNull(model.Session.Registry.Find(CommandWord(button)));
                     }
+                }
+            );
+        }
+
+        [Fact]
+        public void TheSheetSetManagerTile_TogglesIsSheetSetShownWithNoDrawing_AndWithADrawingAndCommandRunning()
+        {
+            OnTab(
+                m => m.ViewTab,
+                Wide,
+                (model, workspace, strip) =>
+                {
+                    RibbonPanel palettes = Panel(strip, "Palettes");
+                    List<FrameworkElement> controls = BodyControls(palettes);
+                    var tile = Assert.IsAssignableFrom<ToggleButton>(
+                        Assert.Single(controls, c => NameOf(c) == "Sheet Set Manager")
+                    );
+
+                    Assert.Equal(
+                        "Sheet Set Manager (SHEETSET, SHEETSETHIDE): lit while it is shown",
+                        Assert.IsType<string>(tile.ToolTip)
+                    );
+                    Assert.IsType<RibbonIcon>(tile.Tag);
+                    Assert.Same(workspace.FindResource("GhIconSheetSet.Color"), tile.Tag);
+
+                    int opened = 0;
+                    int closed = 0;
+                    model.ShowSheetSetManager = _ =>
+                    {
+                        opened++;
+                        model.NoteSheetSetShown(true);
+                    };
+                    model.CloseSheetSetManager = () =>
+                    {
+                        closed++;
+                        model.NoteSheetSetShown(false);
+                    };
+
+                    // Close the drawing so no drawing is open: the tile stays enabled and toggles SHEETSET / SHEETSETHIDE.
+                    model.Execute("CLOSE");
+                    Pump(tile);
+                    Assert.False(model.HasDocument);
+                    Assert.True(tile.IsEnabled);
+                    Assert.True(tile.Command.CanExecute(tile.CommandParameter));
+                    Assert.False(model.IsSheetSetShown);
+                    Assert.False(tile.IsChecked);
+
+                    Click(tile);
+                    Assert.Equal((1, 0), (opened, closed));
+                    Assert.True(model.IsSheetSetShown);
+                    Assert.True(tile.IsChecked);
+
+                    Click(tile);
+                    Assert.Equal((1, 1), (opened, closed));
+                    Assert.False(model.IsSheetSetShown);
+                    Assert.False(tile.IsChecked);
+
+                    // With a drawing open and LINE waiting: the tile toggles without cancelling LINE.
+                    model.NewDrawing();
+                    model.Execute("LINE");
+                    model.Execute("0,0");
+                    Assert.True(model.IsCommandRunning);
+                    string prompt = model.Prompt;
+
+                    Click(tile);
+                    Assert.Equal((2, 1), (opened, closed));
+                    Assert.True(model.IsSheetSetShown);
+                    Assert.True(tile.IsChecked);
+                    Assert.True(model.IsCommandRunning);
+                    Assert.Equal(prompt, model.Prompt);
+
+                    Click(tile);
+                    Assert.Equal((2, 2), (opened, closed));
+                    Assert.False(model.IsSheetSetShown);
+                    Assert.False(tile.IsChecked);
+                    Assert.True(model.IsCommandRunning);
+                    Assert.Equal(prompt, model.Prompt);
                 }
             );
         }
