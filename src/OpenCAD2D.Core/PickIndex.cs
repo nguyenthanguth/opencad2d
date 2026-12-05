@@ -150,11 +150,15 @@ namespace OpenCAD2D
     /// </summary>
     public sealed partial class PickIndex
     {
-        private readonly DisplayList2 _list;
+        private DisplayList2 _list;
 
         // The items of each cell, ascending, one run after another: those of cell c from _cellStart[c] to _cellStart[c + 1].
+        // Entries store slot IDs; while _slotToIndex is null, slot ID equals the item index in _list.Items.
         private readonly int[] _cellStart;
         private readonly int[] _cellItems;
+
+        // Mutable cell overrides populated lazily only for cells touched by in-place updates; looked up only by cell index, never enumerated.
+        private Dictionary<int, List<int>> _editedCells;
         private readonly List<int> _large = new List<int>();
 
         // The lines without end, XLINE and RAY: looked at only where they pass through or near the box asked about.
@@ -162,7 +166,25 @@ namespace OpenCAD2D
         private readonly List<DisplayRay2> _rayItems = new List<DisplayRay2>();
 
         // The base point and the way of each, four numbers a line, so that most are passed by without reaching the item.
-        private readonly double[] _rayLines;
+        private double[] _rayLines;
+
+        // Slot <-> list index maps, allocated lazily only when an in-place edit shifts item indices.
+        private int[] _slotToIndex;
+        private int[] _indexToSlot;
+        private int _slotCount;
+
+        // Cumulative removed/added item operations since the last full build, and the grid's initial bounds.
+        private int _totalEdits;
+        private readonly DisplayBox _initialBounds;
+
+        // Small cache of recently edited handle -> run index for O(1) single-patch updates; looked up only, never enumerated.
+        private Dictionary<string, int> _knownRuns;
+
+        // Share limits for in-place updates: up to 10% of items moved (20% remove+add ops) in one step, and 25% moved
+        // (50% remove+add ops) cumulatively before rebuilding a compact CSR grid.
+        private const int MaxEditShareDivisor = 5;
+        private const int MaxCumulativeShareDivisor = 2;
+        private const int DiffLookahead = 32;
 
         // An empty list of places, never added to.
         private static readonly List<int> NoPlaces = new List<int>();
@@ -183,6 +205,8 @@ namespace OpenCAD2D
         {
             _list = list ?? throw new ArgumentNullException(nameof(list));
             DisplayBox bounds = list.Bounds;
+            _initialBounds = bounds;
+            _slotCount = list.Count;
             _n = Math.Max(1, Math.Min(512, (int)Math.Sqrt(Math.Max(1, list.Count))));
             _x0 = bounds.IsEmpty ? 0.0 : bounds.MinX;
             _y0 = bounds.IsEmpty ? 0.0 : bounds.MinY;
@@ -197,7 +221,7 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < items.Count; i++)
                 {
-                    if (!Cells(items[i].Bounds, out int ix0, out int iy0, out int ix1, out int iy1))
+                    if (!Cells(BinBox(items[i]), out int ix0, out int iy0, out int ix1, out int iy1))
                     {
                         if (pass == 0 && ix0 < 0)
                         {
@@ -264,6 +288,823 @@ namespace OpenCAD2D
                 _rayLines[4 * k + 2] = ray.Dx;
                 _rayLines[4 * k + 3] = ray.Dy;
             }
+        }
+
+        /// <summary>
+        /// The box used to bin and cull an item: its <see cref="DisplayItem2.VisibleBounds"/> when clipped (or non-empty),
+        /// falling back to <see cref="DisplayItem2.Bounds"/> when unclipped and empty.
+        /// </summary>
+        private static DisplayBox BinBox(DisplayItem2 item)
+        {
+            if (item.BlockClip != null)
+            {
+                return item.VisibleBounds;
+            }
+
+            DisplayBox visible = item.VisibleBounds;
+            return visible.IsEmpty ? item.Bounds : visible;
+        }
+
+        private int IndexOfSlot(int slot) => _slotToIndex == null ? slot : _slotToIndex[slot];
+
+        private int SlotOfIndex(int index) => _indexToSlot == null ? index : _indexToSlot[index];
+
+        /// <summary>
+        /// Updates this index in place from its current <see cref="List"/> to <paramref name="next"/> when the edit
+        /// touched fewer than the rebuild share of items; returns false without modifying this index when a fresh build is
+        /// cheaper or needed (large edit, grid resolution change, empty initial bounds, or accumulated drift).
+        /// </summary>
+        internal bool TryUpdate(DisplayList2 next, ISet<string> changedHandles, bool layersChanged, bool singlePatch)
+        {
+            if (next == null)
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(_list, next))
+            {
+                return true;
+            }
+
+            int oldCount = _list.Count;
+            int newCount = next.Count;
+
+            if (oldCount == 0 || newCount == 0 || (_initialBounds.IsEmpty && !next.Bounds.IsEmpty))
+            {
+                return false;
+            }
+
+            int idealN = Math.Max(1, Math.Min(512, (int)Math.Sqrt(Math.Max(1, newCount))));
+
+            if (idealN > _n * 2 || idealN * 2 < _n)
+            {
+                return false;
+            }
+
+            if (_editedCells != null && _editedCells.Count > Math.Max(16, _n * _n / 4))
+            {
+                return false;
+            }
+
+            int maxStepOps = Math.Max(2, oldCount / MaxEditShareDivisor);
+            int maxCumulativeOps = Math.Max(4, newCount / MaxCumulativeShareDivisor);
+
+            if (_totalEdits >= maxCumulativeOps)
+            {
+                return false;
+            }
+
+            if (TryUpdateByHandles(next, changedHandles, layersChanged, singlePatch, maxStepOps, maxCumulativeOps))
+            {
+                return true;
+            }
+
+            return TryUpdateByDiff(next, changedHandles, maxStepOps, maxCumulativeOps);
+        }
+
+        /// <summary>
+        /// O(changed) fast path for a single in-place patch that neither added, erased, nor changed the item count of any
+        /// entity, when every edited handle's run index is already known and proven redrawn.
+        /// </summary>
+        private bool TryUpdateByHandles(
+            DisplayList2 next,
+            ISet<string> changedHandles,
+            bool layersChanged,
+            bool singlePatch,
+            int maxStepOps,
+            int maxCumulativeOps
+        )
+        {
+            if (
+                !singlePatch
+                || layersChanged
+                || !next.PatchedInPlace
+                || !_list.IsTiled
+                || !next.IsTiled
+                || _list.UnnamedRuns != 0
+                || next.UnnamedRuns != 0
+                || _list.ReadingRuns != 0
+                || _list.PointViewHeight != next.PointViewHeight
+                || !string.Equals(_list.FontFolder, next.FontFolder, StringComparison.Ordinal)
+                || !string.Equals(_list.AnnotationKey, next.AnnotationKey, StringComparison.Ordinal)
+                || _list.SourceSpace == null
+                || !ReferenceEquals(_list.SourceSpace, next.SourceSpace)
+                || _list.SourceVersion != next.SourceVersion
+                || _list.RunCount != next.RunCount
+                || _list.Count != next.Count
+                || changedHandles == null
+                || changedHandles.Count == 0
+                || changedHandles.Count > 32
+            )
+            {
+                return false;
+            }
+
+            bool hasWholeRuns = _runs != null && _runs.IsWhole;
+
+            if (!hasWholeRuns && _knownRuns == null)
+            {
+                return false;
+            }
+
+            IReadOnlyList<DisplayItem2> oldItems = _list.Items;
+            IReadOnlyList<DisplayItem2> newItems = next.Items;
+            var dirtyRuns = new List<int>(changedHandles.Count);
+            int ops = 0;
+
+            foreach (string handle in changedHandles)
+            {
+                if (string.IsNullOrEmpty(handle))
+                {
+                    return false;
+                }
+
+                int runIndex;
+
+                if (hasWholeRuns)
+                {
+                    if (!_runs.TrySingleRun(handle, out runIndex))
+                    {
+                        return false;
+                    }
+                }
+                else if (!_knownRuns.TryGetValue(handle, out runIndex))
+                {
+                    return false;
+                }
+
+                if (
+                    runIndex < 0
+                    || runIndex >= _list.RunCount
+                    || dirtyRuns.Contains(runIndex)
+                    || !SameHandle(_list.RunHandle(runIndex), handle)
+                    || !SameHandle(next.RunHandle(runIndex), handle)
+                )
+                {
+                    return false;
+                }
+
+                DisplayRun oldRun = _list.RunAt(runIndex);
+                DisplayRun newRun = next.RunAt(runIndex);
+
+                if (
+                    oldRun.Start != newRun.Start
+                    || oldRun.Count != newRun.Count
+                    || oldRun.Count == 0
+                    || ReferenceEquals(oldItems[oldRun.Start], newItems[newRun.Start])
+                )
+                {
+                    return false;
+                }
+
+                ops += oldRun.Count + newRun.Count;
+
+                if (ops > maxStepOps || _totalEdits + ops > maxCumulativeOps)
+                {
+                    return false;
+                }
+
+                dirtyRuns.Add(runIndex);
+            }
+
+            dirtyRuns.Sort();
+            bool keepRuns = hasWholeRuns;
+
+            for (int d = 0; d < dirtyRuns.Count; d++)
+            {
+                DisplayRun run = next.RunAt(dirtyRuns[d]);
+                int end = run.Start + run.Count;
+
+                for (int i = run.Start; i < end; i++)
+                {
+                    int slot = SlotOfIndex(i);
+                    RemoveSlotFromGrid(slot, oldItems[i]);
+                    AddSlotToGrid(slot, newItems[i]);
+
+                    if (keepRuns && !SameHandle(newItems[i].Handle, run.Handle))
+                    {
+                        keepRuns = false;
+                    }
+                }
+            }
+
+            if (keepRuns)
+            {
+                _runs.SwapRuns(next.Runs);
+            }
+            else
+            {
+                _runs = null;
+            }
+
+            _byHandle = null;
+            _list = next;
+            _totalEdits += ops;
+            return true;
+        }
+
+        /// <summary>
+        /// General in-place update using reference identity between <see cref="_list"/> and <paramref name="next"/>:
+        /// handles moves, erases, additions, item-count changes, layer toggles, and draw-order changes identically to a
+        /// fresh build while updating only changed items in the grid.
+        /// </summary>
+        private bool TryUpdateByDiff(
+            DisplayList2 next,
+            ISet<string> changedHandles,
+            int maxStepOps,
+            int maxCumulativeOps
+        )
+        {
+            IReadOnlyList<DisplayItem2> oldItems = _list.Items;
+            IReadOnlyList<DisplayItem2> newItems = next.Items;
+            int oldCount = oldItems.Count;
+            int newCount = newItems.Count;
+
+            int lo = 0;
+            int minCount = Math.Min(oldCount, newCount);
+
+            while (lo < minCount && ReferenceEquals(oldItems[lo], newItems[lo]))
+            {
+                lo++;
+            }
+
+            int hiOld = oldCount;
+            int hiNew = newCount;
+
+            while (hiOld > lo && hiNew > lo && ReferenceEquals(oldItems[hiOld - 1], newItems[hiNew - 1]))
+            {
+                hiOld--;
+                hiNew--;
+            }
+
+            var removed = new List<int>();
+            var added = new List<int>();
+            var keptMiddle = new List<KeyValuePair<int, int>>();
+            bool anyShift = hiOld != hiNew;
+
+            int oi = lo;
+            int ni = lo;
+            bool useMap = false;
+
+            while (oi < hiOld && ni < hiNew)
+            {
+                if (ReferenceEquals(oldItems[oi], newItems[ni]))
+                {
+                    if (oi != ni)
+                    {
+                        anyShift = true;
+                    }
+
+                    keptMiddle.Add(new KeyValuePair<int, int>(oi, ni));
+                    oi++;
+                    ni++;
+                    continue;
+                }
+
+                int matchNew = -1;
+                int limitNew = Math.Min(hiNew, ni + DiffLookahead);
+
+                for (int k = ni + 1; k < limitNew; k++)
+                {
+                    if (ReferenceEquals(oldItems[oi], newItems[k]))
+                    {
+                        matchNew = k;
+                        break;
+                    }
+                }
+
+                int matchOld = -1;
+                int limitOld = Math.Min(hiOld, oi + DiffLookahead);
+
+                for (int k = oi + 1; k < limitOld; k++)
+                {
+                    if (ReferenceEquals(oldItems[k], newItems[ni]))
+                    {
+                        matchOld = k;
+                        break;
+                    }
+                }
+
+                if (matchNew >= 0 && (matchOld < 0 || matchNew - ni <= matchOld - oi))
+                {
+                    while (ni < matchNew)
+                    {
+                        added.Add(ni++);
+                    }
+
+                    anyShift = true;
+                }
+                else if (matchOld >= 0)
+                {
+                    while (oi < matchOld)
+                    {
+                        removed.Add(oi++);
+                    }
+
+                    anyShift = true;
+                }
+                else if (oi + 1 < hiOld && ni + 1 < hiNew && ReferenceEquals(oldItems[oi + 1], newItems[ni + 1]))
+                {
+                    removed.Add(oi++);
+                    added.Add(ni++);
+                }
+                else
+                {
+                    useMap = true;
+                    break;
+                }
+
+                if (removed.Count + added.Count > maxStepOps)
+                {
+                    return false;
+                }
+            }
+
+            if (useMap)
+            {
+                int remOld = hiOld - oi;
+                var head = new Dictionary<DisplayItem2, int>(remOld, ReferenceItemComparer.Instance);
+                var tail = new Dictionary<DisplayItem2, int>(remOld, ReferenceItemComparer.Instance);
+                var nextDup = new int[remOld];
+                var used = new bool[remOld];
+
+                for (int k = 0; k < remOld; k++)
+                {
+                    nextDup[k] = -1;
+                    DisplayItem2 item = oldItems[oi + k];
+
+                    if (tail.TryGetValue(item, out int prev))
+                    {
+                        nextDup[prev] = k;
+                        tail[item] = k;
+                    }
+                    else
+                    {
+                        head[item] = k;
+                        tail[item] = k;
+                    }
+                }
+
+                for (int j = ni; j < hiNew; j++)
+                {
+                    DisplayItem2 item = newItems[j];
+
+                    if (head.TryGetValue(item, out int rel))
+                    {
+                        int oldIdx = oi + rel;
+                        used[rel] = true;
+
+                        if (nextDup[rel] >= 0)
+                        {
+                            head[item] = nextDup[rel];
+                        }
+                        else
+                        {
+                            head.Remove(item);
+                        }
+
+                        if (oldIdx != j)
+                        {
+                            anyShift = true;
+                        }
+
+                        keptMiddle.Add(new KeyValuePair<int, int>(oldIdx, j));
+                    }
+                    else
+                    {
+                        added.Add(j);
+
+                        if (removed.Count + added.Count > maxStepOps)
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                for (int k = 0; k < remOld; k++)
+                {
+                    if (!used[k])
+                    {
+                        removed.Add(oi + k);
+
+                        if (removed.Count + added.Count > maxStepOps)
+                        {
+                            return false;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                while (oi < hiOld)
+                {
+                    removed.Add(oi++);
+                }
+
+                while (ni < hiNew)
+                {
+                    added.Add(ni++);
+                }
+            }
+
+            int ops = removed.Count + added.Count;
+
+            if (ops > maxStepOps || _totalEdits + ops > maxCumulativeOps)
+            {
+                return false;
+            }
+
+            bool appliedInPlaceNoShift = false;
+
+            if (!anyShift)
+            {
+                if (removed.Count == added.Count && SameIndices(removed, added))
+                {
+                    for (int k = 0; k < removed.Count; k++)
+                    {
+                        int idx = removed[k];
+                        int slot = SlotOfIndex(idx);
+                        RemoveSlotFromGrid(slot, oldItems[idx]);
+                        AddSlotToGrid(slot, newItems[idx]);
+                    }
+
+                    appliedInPlaceNoShift = true;
+                }
+                else if (removed.Count == 0 && lo == oldCount)
+                {
+                    if (_slotToIndex == null)
+                    {
+                        for (int i = oldCount; i < newCount; i++)
+                        {
+                            AddSlotToGrid(i, newItems[i]);
+                        }
+
+                        _slotCount = newCount;
+                    }
+                    else
+                    {
+                        if (_indexToSlot.Length < newCount)
+                        {
+                            Array.Resize(ref _indexToSlot, Math.Max(newCount, _indexToSlot.Length * 2));
+                        }
+
+                        for (int i = oldCount; i < newCount; i++)
+                        {
+                            int s = AllocateSlot(i);
+                            _indexToSlot[i] = s;
+                            AddSlotToGrid(s, newItems[i]);
+                        }
+                    }
+
+                    appliedInPlaceNoShift = true;
+                }
+                else if (added.Count == 0 && lo == newCount)
+                {
+                    if (_slotToIndex == null)
+                    {
+                        for (int i = newCount; i < oldCount; i++)
+                        {
+                            RemoveSlotFromGrid(i, oldItems[i]);
+                        }
+
+                        _slotCount = newCount;
+                    }
+                    else
+                    {
+                        for (int i = newCount; i < oldCount; i++)
+                        {
+                            int s = _indexToSlot[i];
+                            RemoveSlotFromGrid(s, oldItems[i]);
+                            _slotToIndex[s] = -1;
+                        }
+                    }
+
+                    appliedInPlaceNoShift = true;
+                }
+            }
+
+            if (!appliedInPlaceNoShift)
+            {
+                EnsureSlotMaps(oldCount);
+                var nextIndexToSlot = new int[newCount];
+
+                for (int k = 0; k < removed.Count; k++)
+                {
+                    int oldIdx = removed[k];
+                    int s = _indexToSlot[oldIdx];
+                    RemoveSlotFromGrid(s, oldItems[oldIdx]);
+                    _slotToIndex[s] = -1;
+                }
+
+                for (int i = 0; i < lo; i++)
+                {
+                    int s = _indexToSlot[i];
+                    _slotToIndex[s] = i;
+                    nextIndexToSlot[i] = s;
+                }
+
+                for (int k = 0; k < keptMiddle.Count; k++)
+                {
+                    KeyValuePair<int, int> pair = keptMiddle[k];
+                    int s = _indexToSlot[pair.Key];
+                    _slotToIndex[s] = pair.Value;
+                    nextIndexToSlot[pair.Value] = s;
+                }
+
+                int suffixShift = hiNew - hiOld;
+
+                for (int i = hiOld; i < oldCount; i++)
+                {
+                    int s = _indexToSlot[i];
+                    int target = i + suffixShift;
+                    _slotToIndex[s] = target;
+                    nextIndexToSlot[target] = s;
+                }
+
+                for (int k = 0; k < added.Count; k++)
+                {
+                    int target = added[k];
+                    int s = AllocateSlot(target);
+                    nextIndexToSlot[target] = s;
+                    AddSlotToGrid(s, newItems[target]);
+                }
+
+                _indexToSlot = nextIndexToSlot;
+            }
+
+            if (anyShift || next.RunCount != _list.RunCount)
+            {
+                _knownRuns = null;
+            }
+            else if (
+                next.IsTiled
+                && next.UnnamedRuns == 0
+                && changedHandles != null
+                && changedHandles.Count == 1
+                && removed.Count > 0
+                && added.Count == removed.Count
+            )
+            {
+                int runIdx = FindRunAtItem(next, removed[0]);
+
+                if (runIdx >= 0)
+                {
+                    string handle = next.RunHandle(runIdx);
+
+                    if (!string.IsNullOrEmpty(handle) && changedHandles.Contains(handle))
+                    {
+                        if (_knownRuns == null)
+                        {
+                            _knownRuns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        }
+
+                        if (_knownRuns.Count >= 64)
+                        {
+                            _knownRuns.Clear();
+                        }
+
+                        _knownRuns[handle] = runIdx;
+                    }
+                }
+            }
+
+            _runs = null;
+            _byHandle = null;
+            _list = next;
+            _totalEdits += ops;
+            return true;
+        }
+
+        private static bool SameIndices(List<int> a, List<int> b)
+        {
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (a[i] != b[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool SameHandle(string a, string b) =>
+            ReferenceEquals(a, b) || string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        private static int FindRunAtItem(DisplayList2 list, int itemIndex)
+        {
+            IReadOnlyList<DisplayRun> runs = list.Runs;
+            int low = 0;
+            int high = runs.Count - 1;
+
+            while (low <= high)
+            {
+                int mid = (low + high) >> 1;
+                DisplayRun run = runs[mid];
+
+                if (itemIndex < run.Start)
+                {
+                    high = mid - 1;
+                }
+                else if (itemIndex >= run.Start + run.Count)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    return mid;
+                }
+            }
+
+            return -1;
+        }
+
+        private void EnsureSlotMaps(int currentCount)
+        {
+            if (_slotToIndex != null)
+            {
+                return;
+            }
+
+            int cap = Math.Max(currentCount + 16, currentCount + (currentCount >> 4));
+            _slotToIndex = new int[cap];
+            _indexToSlot = new int[currentCount];
+
+            for (int i = 0; i < currentCount; i++)
+            {
+                _slotToIndex[i] = i;
+                _indexToSlot[i] = i;
+            }
+
+            _slotCount = currentCount;
+        }
+
+        private int AllocateSlot(int listIndex)
+        {
+            int slot = _slotCount++;
+
+            if (slot >= _slotToIndex.Length)
+            {
+                Array.Resize(ref _slotToIndex, Math.Max(slot + 1, _slotToIndex.Length * 2));
+            }
+
+            _slotToIndex[slot] = listIndex;
+            return slot;
+        }
+
+        private void AddSlotToGrid(int slot, DisplayItem2 item)
+        {
+            if (!Cells(BinBox(item), out int ix0, out int iy0, out int ix1, out int iy1))
+            {
+                if (ix0 < 0)
+                {
+                    if (item is DisplayRay2 ray)
+                    {
+                        AddRay(slot, ray);
+                    }
+                    else
+                    {
+                        _large.Add(slot);
+                    }
+                }
+
+                return;
+            }
+
+            for (int iy = iy0; iy <= iy1; iy++)
+            {
+                for (int ix = ix0; ix <= ix1; ix++)
+                {
+                    MutableCell(iy * _n + ix).Add(slot);
+                }
+            }
+        }
+
+        private void RemoveSlotFromGrid(int slot, DisplayItem2 item)
+        {
+            if (!Cells(BinBox(item), out int ix0, out int iy0, out int ix1, out int iy1))
+            {
+                if (ix0 < 0)
+                {
+                    if (item is DisplayRay2)
+                    {
+                        RemoveRay(slot);
+                    }
+                    else
+                    {
+                        RemoveUnordered(_large, slot);
+                    }
+                }
+
+                return;
+            }
+
+            for (int iy = iy0; iy <= iy1; iy++)
+            {
+                for (int ix = ix0; ix <= ix1; ix++)
+                {
+                    RemoveUnordered(MutableCell(iy * _n + ix), slot);
+                }
+            }
+        }
+
+        private List<int> MutableCell(int c)
+        {
+            if (_editedCells == null)
+            {
+                _editedCells = new Dictionary<int, List<int>>();
+            }
+
+            if (!_editedCells.TryGetValue(c, out List<int> cell))
+            {
+                int start = _cellStart[c];
+                int count = _cellStart[c + 1] - start;
+                cell = new List<int>(count + 1);
+
+                for (int k = start; k < start + count; k++)
+                {
+                    cell.Add(_cellItems[k]);
+                }
+
+                _editedCells[c] = cell;
+            }
+
+            return cell;
+        }
+
+        private static void RemoveUnordered(List<int> list, int value)
+        {
+            int index = list.IndexOf(value);
+
+            if (index < 0)
+            {
+                return;
+            }
+
+            int last = list.Count - 1;
+
+            if (index != last)
+            {
+                list[index] = list[last];
+            }
+
+            list.RemoveAt(last);
+        }
+
+        private void AddRay(int slot, DisplayRay2 ray)
+        {
+            int k = _rayItems.Count;
+            _rays.Add(slot);
+            _rayItems.Add(ray);
+            int needed = (k + 1) * 4;
+
+            if (_rayLines.Length < needed)
+            {
+                Array.Resize(ref _rayLines, Math.Max(16, Math.Max(needed, _rayLines.Length * 2)));
+            }
+
+            int at = 4 * k;
+            _rayLines[at] = ray.X;
+            _rayLines[at + 1] = ray.Y;
+            _rayLines[at + 2] = ray.Dx;
+            _rayLines[at + 3] = ray.Dy;
+        }
+
+        private void RemoveRay(int slot)
+        {
+            int k = _rays.IndexOf(slot);
+
+            if (k < 0)
+            {
+                return;
+            }
+
+            int last = _rays.Count - 1;
+
+            if (k != last)
+            {
+                _rays[k] = _rays[last];
+                _rayItems[k] = _rayItems[last];
+                int dst = 4 * k;
+                int src = 4 * last;
+                _rayLines[dst] = _rayLines[src];
+                _rayLines[dst + 1] = _rayLines[src + 1];
+                _rayLines[dst + 2] = _rayLines[src + 2];
+                _rayLines[dst + 3] = _rayLines[src + 3];
+            }
+
+            _rays.RemoveAt(last);
+            _rayItems.RemoveAt(last);
+        }
+
+        /// <summary>Reference equality comparer for matching unchanged <see cref="DisplayItem2"/> instances during diffing.</summary>
+        private sealed class ReferenceItemComparer : IEqualityComparer<DisplayItem2>
+        {
+            public static readonly ReferenceItemComparer Instance = new ReferenceItemComparer();
+
+            public bool Equals(DisplayItem2 x, DisplayItem2 y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(DisplayItem2 obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
         }
 
         /// <summary>
@@ -387,7 +1228,7 @@ namespace OpenCAD2D
             {
                 DisplayItem2 item = _list.Items[i];
 
-                if (string.IsNullOrEmpty(item.Handle) || !item.Bounds.Inflate(tolerance).Contains(x, y))
+                if (string.IsNullOrEmpty(item.Handle) || !BinBox(item).Inflate(tolerance).Contains(x, y))
                 {
                     continue;
                 }
@@ -659,7 +1500,7 @@ namespace OpenCAD2D
 
                 if (
                     !string.IsNullOrEmpty(item.Handle)
-                    && item.Bounds.Intersects(box)
+                    && BinBox(item).Intersects(box)
                     && (item.BlockClip == null || item.BlockClip.Meets(box))
                 )
                 {
@@ -671,14 +1512,16 @@ namespace OpenCAD2D
             {
                 var reach = new RayReach(box);
 
-                foreach (int i in _rays)
+                foreach (int slot in _rays)
                 {
+                    int i = IndexOfSlot(slot);
                     var ray = (DisplayRay2)_list.Items[i];
 
                     if (
                         !string.IsNullOrEmpty(ray.Handle)
                         && _list.InsertionPointsOf(ray.Handle).Count > 0
-                        && ray.Bounds.Intersects(box)
+                        && BinBox(ray).Intersects(box)
+                        && (ray.BlockClip == null || ray.BlockClip.Meets(box))
                         && !reach.Meets(ray)
                     )
                     {
@@ -811,7 +1654,7 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < items.Count; i++)
                 {
-                    if (items[i].Bounds.Intersects(box))
+                    if (BinBox(items[i]).Intersects(box))
                     {
                         found.Add(i);
                     }
@@ -828,9 +1671,11 @@ namespace OpenCAD2D
                 // every item of the list, which on a drawing of a million entities would be megabytes a frame.
                 foreach (List<int> wide in new[] { _large, _rays })
                 {
-                    foreach (int i in wide)
+                    foreach (int slot in wide)
                     {
-                        if (items[i].Bounds.Intersects(box))
+                        int i = IndexOfSlot(slot);
+
+                        if (BinBox(items[i]).Intersects(box))
                         {
                             found.Add(i);
                         }
@@ -843,11 +1688,28 @@ namespace OpenCAD2D
                     {
                         int c = iy * _n + ix;
 
-                        for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
+                        if (_editedCells != null && _editedCells.TryGetValue(c, out List<int> edited))
                         {
-                            if (items[_cellItems[k]].Bounds.Intersects(box))
+                            for (int k = 0; k < edited.Count; k++)
                             {
-                                found.Add(_cellItems[k]);
+                                int i = IndexOfSlot(edited[k]);
+
+                                if (BinBox(items[i]).Intersects(box))
+                                {
+                                    found.Add(i);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
+                            {
+                                int i = IndexOfSlot(_cellItems[k]);
+
+                                if (BinBox(items[i]).Intersects(box))
+                                {
+                                    found.Add(i);
+                                }
                             }
                         }
                     }
@@ -861,9 +1723,11 @@ namespace OpenCAD2D
 
             foreach (List<int> wide in new[] { _large, _rays })
             {
-                foreach (int i in wide)
+                foreach (int slot in wide)
                 {
-                    if (!seen[i] && items[i].Bounds.Intersects(box))
+                    int i = IndexOfSlot(slot);
+
+                    if (!seen[i] && BinBox(items[i]).Intersects(box))
                     {
                         seen[i] = true;
                         found.Add(i);
@@ -877,14 +1741,30 @@ namespace OpenCAD2D
                 {
                     int c = iy * _n + ix;
 
-                    for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
+                    if (_editedCells != null && _editedCells.TryGetValue(c, out List<int> edited))
                     {
-                        int i = _cellItems[k];
-
-                        if (!seen[i] && items[i].Bounds.Intersects(box))
+                        for (int k = 0; k < edited.Count; k++)
                         {
-                            seen[i] = true;
-                            found.Add(i);
+                            int i = IndexOfSlot(edited[k]);
+
+                            if (!seen[i] && BinBox(items[i]).Intersects(box))
+                            {
+                                seen[i] = true;
+                                found.Add(i);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
+                        {
+                            int i = IndexOfSlot(_cellItems[k]);
+
+                            if (!seen[i] && BinBox(items[i]).Intersects(box))
+                            {
+                                seen[i] = true;
+                                found.Add(i);
+                            }
                         }
                     }
                 }
@@ -903,8 +1783,10 @@ namespace OpenCAD2D
         {
             var seen = new HashSet<int>();
 
-            foreach (int i in _large)
+            foreach (int slot in _large)
             {
+                int i = IndexOfSlot(slot);
+
                 if (seen.Add(i))
                 {
                     yield return i;
@@ -918,7 +1800,10 @@ namespace OpenCAD2D
 
             foreach (int i in RaysMeeting(box))
             {
-                yield return i;
+                if (seen.Add(i))
+                {
+                    yield return i;
+                }
             }
 
             CellRange(box, out int ix0, out int iy0, out int ix1, out int iy1);
@@ -929,20 +1814,35 @@ namespace OpenCAD2D
                 {
                     int c = iy * _n + ix;
 
-                    for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
+                    if (_editedCells != null && _editedCells.TryGetValue(c, out List<int> edited))
                     {
-                        int i = _cellItems[k];
-
-                        if (seen.Add(i))
+                        for (int k = 0; k < edited.Count; k++)
                         {
-                            yield return i;
+                            int i = IndexOfSlot(edited[k]);
+
+                            if (seen.Add(i))
+                            {
+                                yield return i;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        for (int k = _cellStart[c]; k < _cellStart[c + 1]; k++)
+                        {
+                            int i = IndexOfSlot(_cellItems[k]);
+
+                            if (seen.Add(i))
+                            {
+                                yield return i;
+                            }
                         }
                     }
                 }
             }
         }
 
-        /// <summary>The places of the lines without end that pass through or near a box (<see cref="RayReach"/>), ascending; worked out in a plain loop, not in the iterator of <see cref="Candidates"/>.</summary>
+        /// <summary>The places of the lines without end that pass through or near a box (<see cref="RayReach"/>); worked out in a plain loop, not in the iterator of <see cref="Candidates"/>.</summary>
         private List<int> RaysMeeting(DisplayBox box)
         {
             List<int> found = null;
@@ -951,15 +1851,16 @@ namespace OpenCAD2D
             {
                 var reach = new RayReach(box);
                 double[] lines = _rayLines;
+                int limit = 4 * _rayItems.Count;
 
-                for (int k = 0, at = 0; at < lines.Length; k++, at += 4)
+                for (int k = 0, at = 0; at < limit; k++, at += 4)
                 {
                     if (
                         reach.PassesNear(lines[at], lines[at + 1], lines[at + 2], lines[at + 3])
                         && _rayItems[k].TryClip(reach.Box, out _, out _, out _, out _)
                     )
                     {
-                        (found ?? (found = new List<int>())).Add(_rays[k]);
+                        (found ?? (found = new List<int>())).Add(IndexOfSlot(_rays[k]));
                     }
                 }
             }
@@ -1034,7 +1935,7 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
             private readonly int[] _next;
-            private readonly IReadOnlyList<DisplayRun> _runs;
+            private IReadOnlyList<DisplayRun> _runs;
 
             public RunsByHandle(DisplayList2 list)
             {
@@ -1096,6 +1997,11 @@ namespace OpenCAD2D
             public bool IsWhole { get; }
 
             public bool TryFirstRun(string handle, out int run) => _first.TryGetValue(handle, out run);
+
+            public bool TrySingleRun(string handle, out int run) =>
+                _first.TryGetValue(handle, out run) && _next[run] < 0;
+
+            public void SwapRuns(IReadOnlyList<DisplayRun> runs) => _runs = runs;
 
             public bool TryLastRun(string handle, out int run)
             {

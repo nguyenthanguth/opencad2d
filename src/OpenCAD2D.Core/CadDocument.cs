@@ -184,6 +184,11 @@ namespace OpenCAD2D
         private readonly Dictionary<CadSpace, DisplayList2> _displays = new Dictionary<CadSpace, DisplayList2>();
         private readonly Dictionary<CadSpace, PickIndex> _indexes = new Dictionary<CadSpace, PickIndex>();
 
+        // The last pick index made for each space with the edits patched onto its display list since then, so GetPickIndex
+        // updates the grid in place after small edits instead of rebuilding it whole; weak so deleted spaces are collected.
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<CadSpace, PickIndexPatch> _pickPatches =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<CadSpace, PickIndexPatch>();
+
         // The display lists edits have changed, kept with what they changed until the space is next drawn; looked up only, never enumerated.
         private readonly Dictionary<CadSpace, StaleDisplay> _stale = new Dictionary<CadSpace, StaleDisplay>();
         private readonly List<CadSpace> _spaces = new List<CadSpace>();
@@ -621,11 +626,35 @@ namespace OpenCAD2D
                         stale.Handles,
                         stale.List.LayerMask(stale.Layers)
                     );
+
+                    if (_pickPatches.TryGetValue(space, out PickIndexPatch patch))
+                    {
+                        if (ReferenceEquals(patch.Target, stale.List))
+                        {
+                            patch.Target = list;
+                            patch.PatchCount++;
+                            patch.LayersChanged |= stale.Layers.Count > 0;
+
+                            if (patch.Handles == null)
+                            {
+                                patch.Handles = stale.Handles;
+                            }
+                            else
+                            {
+                                patch.Handles.UnionWith(stale.Handles);
+                            }
+                        }
+                        else
+                        {
+                            _pickPatches.Remove(space);
+                        }
+                    }
                 }
                 else
                 {
                     // Only model space's own list is the one viewports draw; the Block Editor's block is drawn as model space is, but is not it.
                     list = _builder.Build(space.Block, ReferenceEquals(space, ModelSpace));
+                    _pickPatches.Remove(space);
                 }
 
                 _displays[space] = list;
@@ -635,9 +664,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the index that picks in a space, made on the first call and kept. Its picks put the entity drawn on top first
-        /// among those at about the same distance while the drawing's SORTENTS holds its bit 1, read at each call
-        /// (<see cref="PickIndex.Pick"/>).
+        /// Gets the index that picks in a space, made on the first call and kept. After small edits whose display list was
+        /// patched in place, the index updates in place instead of rebuilding the whole grid; larger edits and regenerations
+        /// rebuild it. Its picks put the entity drawn on top first among those at about the same distance while the drawing's
+        /// SORTENTS holds its bit 1, read at each call (<see cref="PickIndex.Pick"/>).
         /// </summary>
         /// <param name="space">The space.</param>
         /// <returns>The index.</returns>
@@ -645,12 +675,41 @@ namespace OpenCAD2D
         {
             if (!_indexes.TryGetValue(space, out PickIndex index))
             {
-                index = new PickIndex(GetDisplay(space));
+                DisplayList2 list = GetDisplay(space);
+
+                if (
+                    _pickPatches.TryGetValue(space, out PickIndexPatch patch)
+                    && ReferenceEquals(patch.Target, list)
+                    && patch.Index.TryUpdate(list, patch.Handles, patch.LayersChanged, patch.PatchCount == 1)
+                )
+                {
+                    index = patch.Index;
+                    patch.Handles = null;
+                    patch.LayersChanged = false;
+                    patch.PatchCount = 0;
+                }
+                else
+                {
+                    index = new PickIndex(list);
+                    _pickPatches.Remove(space);
+                    _pickPatches.Add(space, new PickIndexPatch { Index = index, Target = list });
+                }
+
                 _indexes[space] = index;
             }
 
             index.ByDrawOrder = (Database.SortEnts & 1) != 0;
             return index;
+        }
+
+        /// <summary>Tracks a kept <see cref="PickIndex"/> across patched display lists until <see cref="GetPickIndex"/> updates or rebuilds it.</summary>
+        private sealed class PickIndexPatch
+        {
+            public PickIndex Index;
+            public DisplayList2 Target;
+            public HashSet<string> Handles;
+            public bool LayersChanged;
+            public int PatchCount;
         }
 
         /// <summary>

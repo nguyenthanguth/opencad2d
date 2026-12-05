@@ -293,5 +293,120 @@ namespace OpenCAD2D.UnitTest
             index.ByDrawOrder = false;
             Assert.Equal(new[] { "A1", "B2" }, index.Pick(0.0, 0.0, 1.0));
         }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void MovingOneObjectFiftyTimesAmongAHundredThousandItems_UpdatesPickIndexInPlaceAndAnswersPickFast()
+        {
+            const int ItemCount = 100000;
+            const int Moves = 50;
+            const int Columns = 400;
+
+            var db = new DxfDatabase("AC1027");
+            string movedHandle = null;
+
+            for (int i = 0; i < ItemCount; i++)
+            {
+                double x = (i % Columns) * 20.0;
+                double y = (i / Columns) * 20.0;
+                var line = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 10.0, y, 0));
+                db.ModelSpace.AppendEntity(line);
+
+                if (i == ItemCount / 2)
+                {
+                    movedHandle = line.Handle;
+                }
+            }
+
+            CadDocument doc = CadDocument.From(db, "move-50-100k.dxf");
+            DisplayList2 initialList = doc.GetDisplay(doc.ModelSpace);
+            PickIndex initialIndex = doc.GetPickIndex(doc.ModelSpace);
+            Assert.Equal(ItemCount, initialList.Count);
+
+            // Warm JIT on one move before timing the 50 moves.
+            double baseX = ((ItemCount / 2) % Columns) * 20.0;
+            double baseY = ((ItemCount / 2) / Columns) * 20.0;
+            double currentX = baseX;
+            double currentY = baseY;
+
+            // Measure fresh rebuild baseline once for comparison.
+            var rebuildWatch = Stopwatch.StartNew();
+
+            for (int r = 0; r < 5; r++)
+            {
+                var fresh = new PickIndex(initialList);
+                fresh.Pick(currentX + 5.0, currentY, 1.0);
+            }
+
+            rebuildWatch.Stop();
+            double freshRebuildPerMoveMs = rebuildWatch.Elapsed.TotalMilliseconds / 5.0;
+
+            double editToPickTotalMs = 0.0;
+            double indexAndPickTotalMs = 0.0;
+            int inPlaceUpdates = 0;
+
+            for (int step = 0; step < Moves; step++)
+            {
+                double dx = step % 2 == 0 ? 3.0 : -3.0;
+                double dy = step % 2 == 0 ? 2.0 : -2.0;
+                currentX += dx;
+                currentY += dy;
+
+                Assert.True(
+                    doc.ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, movedHandle) }, s =>
+                        s.Document.FindEntity(movedHandle)
+                            .TransformBy(GeoTransform3.Translation(new GeoVector3(dx, dy, 0)))
+                    ).Succeeded
+                );
+
+                // Time from right after the edit to the next pick answered.
+                var totalWatch = Stopwatch.StartNew();
+                doc.GetDisplay(doc.ModelSpace);
+                var indexWatch = Stopwatch.StartNew();
+                PickIndex updated = doc.GetPickIndex(doc.ModelSpace);
+                IReadOnlyList<string> hits = updated.Pick(currentX + 5.0, currentY, 1.0);
+                indexWatch.Stop();
+                totalWatch.Stop();
+
+                editToPickTotalMs += totalWatch.Elapsed.TotalMilliseconds;
+                indexAndPickTotalMs += indexWatch.Elapsed.TotalMilliseconds;
+
+                if (ReferenceEquals(initialIndex, updated))
+                {
+                    inPlaceUpdates++;
+                }
+
+                Assert.Contains(movedHandle, hits);
+            }
+
+            double avgEditToPickMs = editToPickTotalMs / Moves;
+            double avgIndexAndPickMs = indexAndPickTotalMs / Moves;
+            _output.WriteLine(
+                "100k items x 50 moves: total edit-to-pick "
+                    + editToPickTotalMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms (avg "
+                    + avgEditToPickMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms), index+pick "
+                    + indexAndPickTotalMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms (avg "
+                    + avgIndexAndPickMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms), fresh rebuild+pick avg "
+                    + freshRebuildPerMoveMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms, in-place "
+                    + inPlaceUpdates
+                    + "/"
+                    + Moves
+            );
+
+            Assert.Equal(Moves, inPlaceUpdates);
+            Assert.True(
+                avgIndexAndPickMs < freshRebuildPerMoveMs * 0.25,
+                "In-place index+pick avg ("
+                    + avgIndexAndPickMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms) was not under a quarter of fresh rebuild ("
+                    + freshRebuildPerMoveMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms)"
+            );
+        }
     }
 }
