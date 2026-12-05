@@ -141,38 +141,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(prompt, model.Prompt);
             Assert.Equal(scaleStart * 2.0, model.View.PixelsPerUnit, 5);
 
-            double scaleBeforeExtents = model.View.PixelsPerUnit;
             view.RunCommand.Execute("ZOOM E");
             Assert.True(model.IsCommandRunning);
             Assert.Equal(prompt, model.Prompt);
-            Assert.True(
-                Math.Abs(model.View.PixelsPerUnit - scaleBeforeExtents) > 1e-4,
-                $"Expected ZOOM E to change PixelsPerUnit from {scaleBeforeExtents}, got {model.View.PixelsPerUnit}."
-            );
-            Assert.Contains(model.History.Skip(before), l =>
-                l.StartsWith("Resuming LINE command", StringComparison.Ordinal)
-            );
-            Assert.DoesNotContain(model.History.Skip(before), l => l.Contains("*Cancel*"));
-        }
-
-        [Fact]
-        public void HomeViewZoomExtents_PressedAtLinesNextPoint_ChangesViewAndResumesLine()
-        {
-            MainViewModel model = Opened();
-            var view = (ViewRibbonViewModel)model.ViewTab.TabContent;
-            string prompt = StartLineWaiting(model);
-            view.RunCommand.Execute("ZOOM 2X");
-            double scaleZoomed = model.View.PixelsPerUnit;
-            int before = model.History.Count;
-
-            model.ZoomExtentsCommand.Execute(null);
-
-            Assert.True(model.IsCommandRunning);
-            Assert.Equal(prompt, model.Prompt);
-            Assert.True(
-                Math.Abs(model.View.PixelsPerUnit - scaleZoomed) > 1e-4,
-                $"Expected Home Zoom Extents to change PixelsPerUnit from {scaleZoomed}, got {model.View.PixelsPerUnit}."
-            );
+            ReviewU1HomeTests.AssertAtTheExtents(model);
             Assert.Contains(model.History.Skip(before), l =>
                 l.StartsWith("Resuming LINE command", StringComparison.Ordinal)
             );
