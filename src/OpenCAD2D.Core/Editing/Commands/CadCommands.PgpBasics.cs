@@ -288,12 +288,7 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt.ForString("Enter name of block to insert");
 
-                        if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
-                        {
-                            yield break;
-                        }
-
-                        string name = c.Input.Text.Trim();
+                        string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                         if (!IsBlockName(name))
                         {

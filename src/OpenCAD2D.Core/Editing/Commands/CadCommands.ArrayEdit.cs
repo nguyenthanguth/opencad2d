@@ -451,7 +451,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in AskArrayAngle(
                             c,
-                            "Specify the angle to fill " + FillWays(c),
+                            "Specify the angle to fill (+=ccw, -=cw)",
                             fill,
                             distance,
                             expressionDefaultDeg: fillExpression.Value,

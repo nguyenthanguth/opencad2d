@@ -3220,7 +3220,7 @@ Yes` (or `No`) line follows `ARRAYASSOCIATIVITY` (1 at the start, so arrays are 
 or later, and `ASsociative` updates `ARRAYASSOCIATIVITY` when answered; see below). SCALE asks `Specify scale factor or [Copy/Reference]:` with no
 default shown, and Enter takes the factor used last (1 at first).
 
-DIVIDE and MEASURE put points, or a block with Block (refusing layout and anonymous block names such as `*Model_Space`
+DIVIDE and MEASURE put points, or a block with Block (refusing empty Enter and layout or anonymous block names such as `*Model_Space`
 with `Invalid block name.` and asking again; turned along the curve unless `Align block with object? [Yes/No]
 <Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does:
 DIVIDE asks for 2 to 32767 segments and puts one between each, and on a closed curve one at its start too, so a circle

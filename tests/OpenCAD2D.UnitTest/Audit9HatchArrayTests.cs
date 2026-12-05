@@ -274,6 +274,65 @@ namespace OpenCAD2D.UnitTest
             Assert.False(edited.Clockwise);
         }
 
+        // Round 3 (D4 + FillWays): ARRAYPOLAR create Fill/Angle defaults are unsigned under ANGDIR 0 and 1,
+        // and ARRAYPOLAR/ARRAYEDIT print (+=ccw, -=cw) under ANGDIR 1 while -ARRAY Polar prints (+=cw, -=ccw).
+        [Fact]
+        public void Row26_ArrayPolarCreate_FillAndAngleDefaultsAreUnsigned_UnderAngdirZeroAndOne()
+        {
+            // ANGDIR = 0: ARRAYPOLAR I 4 F -180 then F offers unsigned <180> (base 4638eba5 offered <-180>).
+            CadDocument doc0 = Blank();
+            string line0 = AddLine(doc0, 50, 0, 60, 0);
+            CadCommandSession s0 = Start(
+                doc0,
+                "ARRAYPOLAR",
+                new[] { line0 },
+                Enter,
+                P(0, 0),
+                "I",
+                "4",
+                "F",
+                "-180",
+                "F"
+            );
+            Assert.Equal("Specify the angle to fill (+=ccw, -=cw) or [EXpression] <180>:", s0.PromptText);
+            Run(s0, Enter, "A");
+            Assert.Equal("Specify angle between items or [EXpression] <60>:", s0.PromptText);
+            Run(s0, Esc);
+
+            // ANGDIR = 1: AutoCAD 2021 (probe_r2_polar3:145,149; probe_r3:89,116-138) prints (+=ccw, -=cw) and <180>/<60>
+            // for ARRAYPOLAR and ARRAYEDIT, while classic -ARRAY Polar prints (+=cw, -=ccw).
+            CadDocument doc1 = Blank();
+            doc1.ApplyEdit("angdir", null, s => s.Database.Angdir = true);
+            string line1 = AddLine(doc1, 50, 0, 60, 0);
+            CadCommandSession classic = Start(doc1, "-ARRAY", new[] { line1 }, Enter, "P", P(0, 0), "4");
+            Assert.Equal("Specify the angle to fill (+=cw, -=ccw) <360>:", classic.PromptText);
+            Run(classic, Esc);
+
+            CadCommandSession s1 = Start(
+                doc1,
+                "ARRAYPOLAR",
+                new[] { line1 },
+                Enter,
+                P(0, 0),
+                "AS",
+                "Y",
+                "I",
+                "4",
+                "F",
+                "-180",
+                "F"
+            );
+            Assert.Equal("Specify the angle to fill (+=ccw, -=cw) or [EXpression] <180>:", s1.PromptText);
+            Run(s1, Enter, "A");
+            Assert.Equal("Specify angle between items or [EXpression] <60>:", s1.PromptText);
+            Run(s1, Enter, "X");
+
+            string arrayHandle = Assert.Single(All<DxfBlockReference>(doc1.ModelSpace)).Handle;
+            CadCommandSession edit1 = Start(doc1, "ARRAYEDIT", new[] { arrayHandle }, "F");
+            Assert.Equal("Specify the angle to fill (+=ccw, -=cw) or [EXpression] <180>:", edit1.PromptText);
+            Run(edit1, Esc);
+        }
+
         // Row 27: ARRAYEDIT REPlace supports Key Point keyword
         [Fact]
         public void Row27_ArrayEdit_Replace_HandlesKeyPointKeyword()
@@ -542,6 +601,26 @@ namespace OpenCAD2D.UnitTest
             Run(meas, Esc);
         }
 
+        // Round 3: DIVIDE and MEASURE treat empty Enter at "Enter name of block to insert:" as "Invalid block name." and re-ask (probe_r3_div:61-90)
+        [Fact]
+        public void Row99_DivideAndMeasure_EmptyEnterAtBlockPrompt_WritesInvalidBlockNameAndReasks()
+        {
+            CadDocument document = Blank();
+            string line = AddLine(document, 0, 0, 100, 0);
+
+            CadCommandSession div = Start(document, "DIVIDE", new[] { line }, "B", Enter);
+            Assert.True(div.IsRunning);
+            Assert.Contains("Invalid block name.", div.History);
+            Assert.Equal("Enter name of block to insert:", div.PromptText);
+            Run(div, Esc);
+
+            CadCommandSession meas = Start(document, "MEASURE", new[] { line }, "B", Enter);
+            Assert.True(meas.IsRunning);
+            Assert.Contains("Invalid block name.", meas.History);
+            Assert.Equal("Enter name of block to insert:", meas.PromptText);
+            Run(meas, Esc);
+        }
+
         // Row 100: HIDEOBJECTS / UNISOLATEOBJECTS check c.Apply result before mutating IsolationHidden
         [Fact]
         public void Row100_HideAndUnisolate_PreserveIsolationStateWhenEditGateRefuses()
@@ -610,18 +689,21 @@ namespace OpenCAD2D.UnitTest
             // Turning the hatch by less than 1 degree (29 -> 29.5 and 29 -> 29.99) must still rebuild its scale contexts.
             foreach (double changedAngle in new[] { 29.5, 29.99 })
             {
-                DxfHatch current = (DxfHatch)document.FindEntity(hatch.Handle);
+                CadDocument turnDoc = Blank();
+                AddRect(turnDoc, 0, 0, 100, 100);
+                Start(turnDoc, "-HATCH", "P", "ANSI31", "1", "29", "AN", "Y", P(50, 50), Enter);
+                DxfHatch current = Assert.Single(All<DxfHatch>(turnDoc.ModelSpace));
                 DxfDBDictionary mgrBefore = (DxfDBDictionary)
                     current.ExtensionDictionary.GetAt("AcDbContextDataManager");
                 List<string> handlesBefore = ((DxfDBDictionary)mgrBefore.GetAt("ACDB_ANNOTATIONSCALES"))
                     .Select(e => e.Value.Handle)
                     .ToList();
 
-                CadHatchSettings turned = CadCommands.HatchSettingsOf(current, document);
+                CadHatchSettings turned = CadCommands.HatchSettingsOf(current, turnDoc);
                 turned.Angle = changedAngle;
-                document.ApplyEdit("turn", null, s => CadCommands.ApplyEditedSettings(s, hatch.Handle, turned));
+                turnDoc.ApplyEdit("turn", null, s => CadCommands.ApplyEditedSettings(s, current.Handle, turned));
 
-                DxfHatch rebuilt = (DxfHatch)document.FindEntity(hatch.Handle);
+                DxfHatch rebuilt = (DxfHatch)turnDoc.FindEntity(current.Handle);
                 DxfDBDictionary mgrAfter = (DxfDBDictionary)rebuilt.ExtensionDictionary.GetAt("AcDbContextDataManager");
                 List<string> handlesAfter = ((DxfDBDictionary)mgrAfter.GetAt("ACDB_ANNOTATIONSCALES"))
                     .Select(e => e.Value.Handle)
