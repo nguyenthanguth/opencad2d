@@ -1343,8 +1343,9 @@ it is, a real number to nine significant digits, a point as `x,y,z`. `1+2*3` is 
 from the left). It asks for what the expression picks in the drawing, in the order it meets it: `cur` `>> Enter a point:`;
 the snap functions `end`, `ins`, `int`, `mid`, `cen`, `nea`, `nod`, `qua`, `per` and `tan` `>> Select entity for END snap:`
 (the point of the object picked that the snap gives, wherever on it the pick lay: `end` the end nearest the pick, `qua`
-the nearest quadrant; `per` and `tan` from the last point, the foot or touching point nearest the pick; `int` needs the
-pick at a crossing; an object with no such point says `Improper type of object picked.`, a pick on nothing `No object
+the nearest quadrant; `per` and `tan` from the last point, the foot or touching point nearest the pick; `int` finds the
+crossing of two objects entering the `APERTURE`-pixel box around the pick at the current view's scale, however far from the
+pick the crossing lies; an object with no such point says `Improper type of object picked.`, a pick on nothing `No object
 picked.`, and the prompt comes again); `rad` `>> Select circle, arc or polyline segment for RAD function:` (a circle, an
 arc, or the arc segment of a polyline nearest the pick, whose radius it gives; a straight segment of a polyline is `Polyline arc
 segment must be picked.`, any other object `Improper type of object picked.`); and `mee`, `vee`, `vee1`, `dee` and `ille`, which pick two or four ends. `dist(end,end)`
@@ -2936,7 +2937,12 @@ shows the PDF Layers dialog, the layers of the PDF (the optional content groups,
 layers are listed and asked by name. A layer switched off leaves its lines out of the drawing. PDFFRAME (0 none, 1 shown and plotted, 2 shown and not plotted; 1 for a new document) draws the
 frame, the boundary or the page's rectangle, in the layer's colour; an underlay not found, unloaded or off is drawn as its frame alone, with the file's name in the corner of one
 not found. FRAME sets PDFFRAME, IMAGEFRAME and XCLIPFRAME together and reads 3 where they differ (a new drawing, whose XCLIPFRAME is 2, reads 3, as AutoCAD's does; accoreconsole: `FRAME 0` makes the three 0 and U gives them back). PDFFRAME, PDFOSNAP and FRAME are each one undo step, which U takes back. PDFOSNAP (1 for a new document) lets the object snaps find the lines of a PDF, End, Mid
-and Int of its strokes; its filled shapes and its letters give none, and with PDFOSNAP 0 nothing does. PDFFRAME and PDFOSNAP last as long as the document is open: a DXF has
+and Int of its strokes; its filled shapes and its letters give none, and with PDFOSNAP 0 only the frame (while PDFFRAME is 1
+or 2) snaps. On a clipped PDF underlay (PDFCLIP, rectangular, polygonal or inverted), strokes wholly outside the clip never
+snap; a crossing stroke whose visible part enters the aperture snaps to its true endpoints, midpoint and intersections
+(even where those lie outside the boundary), and with PDFFRAME 1 or 2 the clip frame snaps to its own corners and edges and
+intersects external drawing entities without producing a fake intersection where a PDF stroke crosses its own clip edge,
+matching AutoCAD 2021. PDFFRAME and PDFOSNAP last as long as the document is open: a DXF has
 no place for them.
 
 Selecting PDF underlays (and nothing else) shows the contextual PDF Underlay tab, green as the Image tab is: Adjust (Fade and Contrast, each a slider and a box from 0 to 100,
