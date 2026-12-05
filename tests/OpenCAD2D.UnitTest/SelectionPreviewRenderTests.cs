@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Wpf;
@@ -10,7 +9,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// Canvas hover and selection preview rendering: preview colour tint, +1 device pixel thicker stroke on canvas only,
-    /// multi-handle <see cref="CanvasOptions.Preview"/>, and unchanged stroke width in plots and PDF output.
+    /// multi-handle <see cref="CanvasOptions.Preview"/>, and unchanged stroke width in plot preview.
     /// </summary>
     public sealed class SelectionPreviewRenderTests
     {
@@ -110,7 +109,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void PlotAndPdf_IgnorePreviewAndNeverThickenOrTintLines()
+        public void PlotPreview_IgnoresPreviewAndHover_AndNeverThickensOrTintsLines()
         {
             var db = new DxfDatabase("AC1027");
             var line = new DxfLine(new GeoPoint3(20, 75, 0), new GeoPoint3(180, 75, 0))
@@ -123,6 +122,9 @@ namespace OpenCAD2D.UnitTest
             var plotSettings = new CadPlotSettings();
             CadPlotStyleResolver resolver = CadPlotStyleResolver.Create(doc, plotSettings);
 
+            // Real plots (RenderPlot sets _plot and uses fresh CanvasOptions without hover/preview) and PDF output
+            // (CadPdfWriter.Write takes no CanvasOptions) cannot see canvas Hover or Preview by construction;
+            // PlotPreview exercises the renderer's _plot/PlotPreview width-and-tint guard directly.
             using (var renderer = new SkiaCanvasRenderer())
             using (var plainBmp = new SKBitmap(200, 150))
             using (var previewBmp = new SKBitmap(200, 150))
@@ -142,22 +144,6 @@ namespace OpenCAD2D.UnitTest
                 renderer.Render(previewCanvas, doc, doc.ModelSpace, PixelView(), withPreviewOpt);
 
                 Assert.Equal(plainBmp.Bytes, previewBmp.Bytes);
-            }
-
-            // PDF output ignores canvas Preview/Hover and succeeds cleanly.
-            string pdfPath = Path.Combine(Path.GetTempPath(), "sel-preview-" + Guid.NewGuid().ToString("N") + ".pdf");
-
-            try
-            {
-                CadPdfWriter.Write(pdfPath, doc, doc.ModelSpace, plotSettings, DisplayBox.Empty);
-                Assert.True(new FileInfo(pdfPath).Length > 0);
-            }
-            finally
-            {
-                if (File.Exists(pdfPath))
-                {
-                    File.Delete(pdfPath);
-                }
             }
         }
     }

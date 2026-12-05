@@ -1663,7 +1663,7 @@ namespace OpenCAD2D.Wpf
                 EndPan();
             }
 
-            bool clearingPreview = _boxing || _lasso != null;
+            bool clearingPreview = _boxing || _lasso != null || (Options.Preview != null && Options.Preview.Count > 0);
             _boxFrom = null;
             _lasso = null;
             _boxing = false;
@@ -5244,7 +5244,6 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            bool running = session != null && session.IsRunning && !session.IsImpliedWindow;
             IReadOnlyList<string> candidates;
 
             if (hasLasso)
@@ -5255,7 +5254,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                candidates = CadPicking.LassoHandles(document, WorkSpace, _lasso, includeGroups: !running);
+                candidates = CadPicking.LassoHandles(document, WorkSpace, _lasso, includeGroups: true);
             }
             else
             {
@@ -5271,8 +5270,8 @@ namespace OpenCAD2D.Wpf
                 );
                 candidates =
                     twistedRing != null
-                        ? CadPicking.LassoHandles(document, WorkSpace, twistedRing, includeGroups: !running)
-                        : CadPicking.BoxHandles(document, WorkSpace, box, crossing, includeGroups: !running);
+                        ? CadPicking.LassoHandles(document, WorkSpace, twistedRing, includeGroups: true)
+                        : CadPicking.BoxHandles(document, WorkSpace, box, crossing, includeGroups: true);
             }
 
             if (candidates.Count == 0)
@@ -5281,6 +5280,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            bool running = session != null && session.IsRunning && !session.IsImpliedWindow;
             Func<DxfEntity, bool> filter = running ? session.Prompt?.EntityFilter : null;
 
             if (filter != null || AnyLockedLayer(document.Database))

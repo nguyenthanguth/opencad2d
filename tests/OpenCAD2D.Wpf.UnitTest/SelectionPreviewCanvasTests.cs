@@ -403,6 +403,99 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void WindowDragInCommand_WithPickStyleOne_PreviewsWholeGroup()
+        {
+            OnSta(() =>
+            {
+                var db = new DxfDatabase("AC1027");
+                var inside = new DxfLine(new GeoPoint3(50, 500, 0), new GeoPoint3(200, 500, 0)) { ColorIndex = 1 };
+                var outside = new DxfLine(new GeoPoint3(500, 100, 0), new GeoPoint3(700, 100, 0)) { ColorIndex = 1 };
+                db.ModelSpace.AppendEntity(inside);
+                db.ModelSpace.AppendEntity(outside);
+                db.NamedObjectsDictionary.SetAt("ACAD_GROUP", new DxfDBDictionary());
+                var group = new DxfGroup("Pair", true);
+                db.GroupDictionary.SetAt("PAIR", group);
+                group.Append(new DxfEntity[] { inside, outside });
+
+                var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+                model.OpenDocument(CadDocument.From(db, "group-preview.dxf"), "group-preview.dxf");
+                Assert.Equal(1, model.Document.PickStyle);
+
+                var view = new CadView(Width, Height);
+                view.ZoomTo(new DisplayBox(0, 0, Width, Height), 0.0);
+                var canvas = new CadCanvas
+                {
+                    Document = model.Document,
+                    Space = model.Space,
+                    View = view,
+                    Session = model.Session,
+                    Snap = model.Snap,
+                    SelectByDragging = true,
+                };
+
+                try
+                {
+                    canvas.Measure(new Size(Width, Height));
+                    canvas.Arrange(new Rect(0, 0, Width, Height));
+                    canvas.RenderNow();
+
+                    model.Execute("MOVE");
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(10, 10));
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseDownEvent, new Point(10, 10));
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(300, 300));
+                    canvas.RenderNow();
+
+                    var expected = new[] { inside.Handle, outside.Handle };
+                    Array.Sort(expected, StringComparer.Ordinal);
+                    Assert.Equal(expected, canvas.Options.Preview);
+
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseUpEvent, new Point(300, 300));
+                    canvas.RenderNow();
+                    Assert.Empty(canvas.Options.Preview);
+                    Assert.Equal(expected, model.Session.Gathering.OrderBy(h => h, StringComparer.Ordinal).ToArray());
+                    model.Escape();
+                }
+                finally
+                {
+                    canvas.Dispose();
+                }
+            });
+        }
+
+        [Fact]
+        public void LassoRelease_ClearsPreview()
+        {
+            OnSta(() =>
+            {
+                string settingsPath = Path.Combine(_folder.FullPath, "settings.json");
+                CadCanvas canvas = MakeThreeLineCanvas(out _, out string inside, out _, out _, settingsPath);
+
+                try
+                {
+                    canvas.SelectByDragging = false;
+                    // Clockwise in drawing coordinates (Y up): screen (30,60) -> (230,60) -> (230,140) -> (30,140).
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(30, 60));
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseDownEvent, new Point(30, 60));
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(230, 60));
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(230, 140));
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(30, 140));
+                    canvas.RenderNow();
+
+                    Assert.Equal(new[] { inside }, canvas.Options.Preview);
+
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseUpEvent, new Point(30, 140));
+                    canvas.RenderNow();
+
+                    Assert.Empty(canvas.Options.Preview);
+                }
+                finally
+                {
+                    canvas.Dispose();
+                }
+            });
+        }
+
+        [Fact]
         public void SelectionPreviewVariable_AndGlobalSettingsTicks_RoundTripAndWireToCanvas()
         {
             string settingsPath = Path.Combine(_folder.FullPath, "settings.json");

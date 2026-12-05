@@ -595,16 +595,6 @@ namespace OpenCAD2D.Wpf
                 hash = hash * 31 + options.GripColor;
                 hash = hash * 31 + (options.Hover?.GetHashCode() ?? 0);
 
-                if (options.Preview != null)
-                {
-                    hash = hash * 31 + options.Preview.Count;
-
-                    foreach (string handle in options.Preview)
-                    {
-                        hash = hash * 31 + handle.GetHashCode();
-                    }
-                }
-
                 if (options.Selected != null)
                 {
                     hash = hash * 31 + options.Selected.Count;
