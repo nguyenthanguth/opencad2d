@@ -2912,7 +2912,7 @@ PDF underlays (a page of a PDF placed in the drawing, `DxfPdfUnderlay`, R2010 an
 2021 does them, from the reader of the presenter itself: a PDF is read with no library (its cross-reference tables and streams, its object streams,
 and the Flate, LZW, ASCII85, ASCIIHex and run-length filters), and the content of a page is run for its paths, rectangles, curves, strokes and fills, its
 colours in DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, Lab, ICCBased, Indexed, Separation and DeviceN (tint functions of types 0, 2, 3 and 4), its
-clips, its forms and their matrices, its pictures (a JPEG as it is, other samples of 1 to 16 bits with their soft or stencil masks as PNGs), its optional
+clips (rectangular and polygonal), its forms and their matrices, its pictures (a JPEG as it is, other samples of 1 to 16 bits with their soft, stencil or color-key masks as PNGs), its optional
 content (the layers) and its text, drawn as the outlines of an embedded TrueType font (the fonts Skia, Word's PDF printer and most CAD plots embed) or, for
 a font of other kind, as the words in the font of that name on the machine. What it leaves out is said once in the log at Debug and not drawn: shadings
 (`sh`), tiling patterns, Type 3 fonts, the outlines of fonts of CFF or Type 1 programs, a JPEG in CMYK, fax (CCITT), JBIG2 and JPEG 2000 pictures, and PDFs
@@ -2923,8 +2923,8 @@ in a list of thumbnails with their sizes in inches (one or more chosen, the firs
 box) and the rotation, each given in the dialog or asked on the command line after OK, as for an image. -PDFATTACH asks `Path to PDF file to attach:`,
 `Enter page number or [?] <1>:` (`?` lists the pages as `Page 1 - 2.777778 x 1.388889 inches`, `Enter page(s) to list <*>:` taking wildcards and commas,
 `No matching pages found.`), `Specify insertion point <0,0>:`, `Base image size: Width: 2.777778, Height: 1.388889, Millimeters`, `Specify scale factor or [Unit] <1>:`
-and `Specify rotation angle <0>:`. A page is 1/72 of an inch to the point, so the scale is what makes it a size of the drawing: the scale 1 puts a page of 8.27 inches at
-8.27 units, and the Unit option (`Enter unit [MM/Centimeter/Meter/Kilometer/Inch/Foot/Yard/MILe/Unitless]`) reads those inches as that unit, the scale 25.4 in a
+and `Specify rotation angle <0>:`. A zero or negative scale factor is refused (`Value must be positive and nonzero.`) and asked again. A page is 1/72 of an inch to the point, so the scale is what makes it a size of the drawing: the scale 1 puts a page of 8.27 inches at
+8.27 units, and the Unit option (`Enter unit [MM/Centimeter/Meter/Kilometer/Inch/Foot/Yard/MILe/Unitless]`) reads those inches as that unit in a drawing of any `INSUNITS`, the scale 25.4 in a
 drawing of millimetres for Inch. Each page chosen is an underlay of its own at the one point, scale and rotation, under the definition of a file and a page the drawing has
 already. A drawing of R2007 or older says it cannot hold one. The External References palette lists each page as a row of Type PDF (Loaded, Unloaded, Not Found,
 Unresolved, Unreferenced), shows the page as its preview, and its Attach PDF… item runs PDFATTACH; Unload, Reload, Detach and Change Path run -PDFUNDERLAY
@@ -2937,10 +2937,10 @@ An underlay is drawn at its place with the colours the PDF has: its fade (0 to 1
 them grey, and "Adjust colors for background" (on for a new underlay) turns the lightness of every colour over on a dark background, black to white and white to
 black, its hue kept, so that a page of black on white shows white on black. Inside a block reference, dashed strokes scale their dash lengths and phase by the block transform's overall scale (`√|det|`, the geometric mean of its X and Y scales under non-uniform scaling — for example, a `(4, 9)` block scales dashes by `6`), text drawn with a font the PDF does not embed in a mirrored block or flipped underlay (`Normal = (0, 0, -1)`) draws mirrored backwards along its baseline rather than upside down, and `PDFCLIP` or internal PDF clip paths (`W`/`W*`) compose within any outer `XCLIP` boundary on the enclosing block. PDFADJUST and -PDFADJUST ask `Select PDF underlay:`, `Enter PDF underlay option
 [Fade/Contrast/Monochrome] <Fade>:`, `Enter fade value (0-100) <0>:`, `Enter contrast value (0-100) <100>:` or `Monochrome? [Yes/No] <No>:`; a value outside 0 to 100
-is refused. PDFCLIP asks `Select PDF to clip:`, `Enter PDF clipping option [ON/OFF/Delete/New boundary] <New>:`, then `Specify clipping boundary or select invert
+is refused, and underlays on locked layers are skipped (`1 was on a locked layer.`). PDFCLIP asks `Select PDF to clip:`, `Enter PDF clipping option [ON/OFF/Delete/New boundary] <New>:`, then `Specify clipping boundary or select invert
 option: [Select polyline/Polygonal/Rectangular/Invert clip] <Rectangular>:` with `Outside mode - Objects outside boundary will be hidden.` or `Inside mode ...` and `Delete
-old boundary? [Yes/No] <Yes>:`, as IMAGECLIP; the boundary is kept in the page's inches (a rectangle along the page by two corners, the others as polygons), the
-frame follows it, and a polygon that crosses itself is refused (`Self-intersecting clip boundaries are not acceptable.`). PDFLAYERS asks `Select PDF underlay:` and
+old boundary? [Yes/No] <Yes>:`, as IMAGECLIP; an underlay on a locked layer is refused (`The object is on a locked layer.`) and asked again, the boundary is kept in the page's inches (a rectangle along the page by two corners, the others as polygons), the
+frame follows it, a polygon that crosses itself is refused (`Self-intersecting clip boundaries are not acceptable.`), and a zero-area boundary or a 2-vertex closed polyline is refused (`Invalid clipping boundary.`, asking again for a polyline on an invalid pick). PDFLAYERS asks `Select PDF underlay:` (refusing one on a locked layer with `The object is on a locked layer.` and asking again) and
 shows the PDF Layers dialog, the layers of the PDF (the optional content groups, in the PDF's own order) each On or Off, with All on and All off; with no window the
 layers are listed and asked by name. A layer switched off leaves its lines out of the drawing. PDFFRAME (0 none, 1 shown and plotted, 2 shown and not plotted; 1 for a new document) draws the
 frame, the boundary or the page's rectangle, in the layer's colour; an underlay not found, unloaded or off is drawn as its frame alone, with the file's name in the corner of one

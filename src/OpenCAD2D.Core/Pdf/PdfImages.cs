@@ -86,6 +86,16 @@ namespace OpenCAD2D
             }
 
             double[] decode = file.Numbers(Get(file, dictionary, "Decode", "D"));
+            double[] colorKey =
+                !mask && file.Stream(file.Get(dictionary, "SMask")) == null
+                    ? file.Numbers(file.Get(dictionary, "Mask"))
+                    : null;
+
+            if (colorKey != null && colorKey.Length < 2 * n)
+            {
+                colorKey = null;
+            }
+
             var rgba = new byte[width * height * 4];
             long rowBytes = ((long)width * n * bits + 7) / 8;
             double max = Math.Pow(2.0, bits) - 1.0;
@@ -115,16 +125,36 @@ namespace OpenCAD2D
                     }
 
                     long key = 0;
+                    bool maskedOut = colorKey != null;
 
                     for (int c = 0; c < n; c++)
                     {
                         int raw = BitAt(data, rowStart, (long)x * n + c, bits);
+
+                        if (maskedOut && (raw < colorKey[2 * c] || raw > colorKey[2 * c + 1]))
+                        {
+                            maskedOut = false;
+                        }
+
                         key = (key << 16) ^ raw;
-                        double d0 = decode != null && 2 * c + 1 < decode.Length ? decode[2 * c] : 0.0;
-                        double d1 =
-                            decode != null && 2 * c + 1 < decode.Length ? decode[2 * c + 1]
-                            : indexed ? max
-                            : 1.0;
+                        double d0;
+                        double d1;
+
+                        if (decode != null && 2 * c + 1 < decode.Length)
+                        {
+                            d0 = decode[2 * c];
+                            d1 = decode[2 * c + 1];
+                        }
+                        else if (indexed)
+                        {
+                            d0 = 0.0;
+                            d1 = max;
+                        }
+                        else
+                        {
+                            space.ComponentRange(c, out d0, out d1);
+                        }
+
                         sample[c] = indexed ? d0 + raw * (d1 - d0) / max : d0 + raw / max * (d1 - d0);
                     }
 
@@ -150,7 +180,7 @@ namespace OpenCAD2D
                     rgba[at] = (byte)(rgb >> 16);
                     rgba[at + 1] = (byte)(rgb >> 8);
                     rgba[at + 2] = (byte)rgb;
-                    rgba[at + 3] = 255;
+                    rgba[at + 3] = maskedOut ? (byte)0 : (byte)255;
                 }
             }
 

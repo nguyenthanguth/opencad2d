@@ -81,37 +81,48 @@ namespace OpenCAD2D
         /// <summary>Whether the content is shown, given the layers that are on.</summary>
         public bool IsShown(Func<int, bool> isOn)
         {
-            if (Parent != null && !Parent.IsShown(isOn))
+            for (PdfOc node = this; node != null; node = node.Parent)
             {
-                return false;
-            }
-
-            if (Groups.Length == 0)
-            {
-                return true;
-            }
-
-            int on = 0;
-
-            foreach (int group in Groups)
-            {
-                if (isOn(group))
+                if (node.Groups.Length == 0)
                 {
-                    on++;
+                    continue;
+                }
+
+                int on = 0;
+
+                foreach (int group in node.Groups)
+                {
+                    if (isOn(group))
+                    {
+                        on++;
+                    }
+                }
+
+                bool shown;
+
+                switch (node.Policy)
+                {
+                    case "AllOn":
+                        shown = on == node.Groups.Length;
+                        break;
+                    case "AnyOff":
+                        shown = on < node.Groups.Length;
+                        break;
+                    case "AllOff":
+                        shown = on == 0;
+                        break;
+                    default:
+                        shown = on > 0;
+                        break;
+                }
+
+                if (!shown)
+                {
+                    return false;
                 }
             }
 
-            switch (Policy)
-            {
-                case "AllOn":
-                    return on == Groups.Length;
-                case "AnyOff":
-                    return on < Groups.Length;
-                case "AllOff":
-                    return on == 0;
-                default:
-                    return on > 0;
-            }
+            return true;
         }
     }
 
