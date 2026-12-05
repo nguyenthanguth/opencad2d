@@ -13,6 +13,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>The rows shown for an unknown kind or a mixed selection ("All (n)").</summary>
         internal static readonly IReadOnlyList<string> General = new[] { "Color", "Layer" };
 
+        /// <summary>The Quick Properties key for a three-point angular dimension (<c>AcDb3PointAngularDimension</c>).</summary>
+        internal const string Point3AngularDimension = "3 Point Angular Dimension";
+
         private static readonly IReadOnlyList<string> DimensionLabels = new[]
         {
             "Associative",
@@ -65,7 +68,16 @@ namespace OpenCAD2D.Wpf
             ["Polyline"] = new[] { "Color", "Layer", "Linetype", "Global width", "Closed" },
             ["2D Polyline"] = OldPolylineLabels,
             ["3D Polyline"] = OldPolylineLabels,
-            ["Spline"] = new[] { "Color", "Layer", "Linetype", "Closed" },
+            ["Spline"] = new[]
+            {
+                "Color",
+                "Layer",
+                "Linetype",
+                "Knot parameterization",
+                "CV frame",
+                "Method",
+                "Closed",
+            },
             ["Text"] = new[]
             {
                 "Layer",
@@ -77,6 +89,7 @@ namespace OpenCAD2D.Wpf
                 "Paper text height",
                 "Height",
                 "Model text height",
+                "Match orientation to layout",
                 "Rotation",
             },
             ["MText"] = new[]
@@ -90,6 +103,7 @@ namespace OpenCAD2D.Wpf
                 "Text height",
                 "Paper text height",
                 "Model text height",
+                "Match orientation to layout",
                 "Rotation",
             },
             // AutoCAD's CUIX names the default value "Value"; our Properties palette emits it as "Contents".
@@ -102,6 +116,17 @@ namespace OpenCAD2D.Wpf
             ["Arc Dimension"] = DimensionLabels,
             ["Ordinate Dimension"] = DimensionLabels,
             ["Angular Dimension"] = DimensionLabels,
+            [Point3AngularDimension] = new[]
+            {
+                "Color",
+                "Layer",
+                "Associative",
+                "Dim style",
+                "Annotative",
+                "Annotative scale",
+                "Measurement",
+                "Text override",
+            },
             ["Dimension"] = DimensionLabels,
             ["Leader"] = new[]
             {
@@ -157,6 +182,8 @@ namespace OpenCAD2D.Wpf
                 "Standard scale",
                 "Custom scale",
                 "Layer property overrides",
+                "Visual style",
+                "Shade plot",
             },
             ["Raster Image"] = ImageOrUnderlayLabels,
             ["PDF Underlay"] = ImageOrUnderlayLabels,
@@ -173,7 +200,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>True when the kind has a dedicated list.</returns>
         internal static bool HasOwnList(string kind) => !string.IsNullOrEmpty(kind) && ByKind.ContainsKey(kind);
 
-        /// <summary>Whether <paramref name="kind"/> appends its Attributes group rows and Custom (dynamic property) rows after its standard list.</summary>
+        /// <summary>Whether <paramref name="kind"/> appends its Custom (dynamic property) rows and Attributes group rows after its standard list.</summary>
         private static bool AppendsBlockExtras(string kind) =>
             string.Equals(kind, "Block Reference", StringComparison.OrdinalIgnoreCase)
             || string.Equals(kind, "MInsert Block", StringComparison.OrdinalIgnoreCase);
@@ -218,8 +245,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Picks the rows from <paramref name="groups"/> for <paramref name="kind"/> in the order of <see cref="For"/>,
-        /// skipping labels that the selected object does not have. For block references, appends every attribute row (in
-        /// block order) followed by every dynamic property row.
+        /// skipping labels that the selected object does not have. For block references, appends every dynamic property
+        /// row followed by every attribute row (in block order), matching AutoCAD 2021's CUIX order.
         /// </summary>
         internal static IReadOnlyList<PropertyRowViewModel> SelectRows(
             string kind,
@@ -269,14 +296,14 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            if (attributes != null)
-            {
-                result.AddRange(attributes.Rows);
-            }
-
             if (custom != null)
             {
                 result.AddRange(custom.Rows);
+            }
+
+            if (attributes != null)
+            {
+                result.AddRange(attributes.Rows);
             }
 
             return result;

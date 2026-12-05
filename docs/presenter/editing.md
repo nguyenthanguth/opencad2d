@@ -1370,9 +1370,9 @@ rotated lies on the axis of rotation`). `xof`, `yof` and `zof` keep one coordina
 QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the objects selected (asking `Select objects:`
 where none are): the kind and count in its title drop-down, then the properties of that kind in the order of AutoCAD 2021's
 CUIX lists (for example Color, Layer, Linetype and Length for a line; 9 rows for a circle; Dim style, Annotative, Measurement
-and Text override for a dimension, with no Color or Layer; Layer, Name, Rotation, Annotative scale, attributes in block order
-and dynamic properties for a block reference; Color and Layer for a mixed selection or an unknown kind, switching to a kind's
-own list when chosen in the title drop-down), edited in place (drop-downs, typed boxes and check boxes) as in Properties, one
+and Text override for a dimension, with no Color or Layer except 3-point angular dimensions (which include Color and Layer as
+in AutoCAD's CUIX); Layer, Name, Rotation, Annotative scale, dynamic properties and then attributes in block order for a block
+reference; Color and Layer for a mixed selection or an unknown kind, switching to a kind's own list when chosen in the title drop-down), edited in place (drop-downs, typed boxes and check boxes) as in Properties, one
 undo step each. At most 12 rows show at once before the list scrolls. When `GlobalSettings.QuickPropertiesCollapse` is on (the
 default, `panels.quickPropertiesCollapse`), a panel with more rows than `GlobalSettings.QuickPropertiesMinRows` (1 to 30, 3 by
 default, `panels.quickPropertiesMinRows`) opens collapsed to the first N rows with a grip at the bottom, unrolls when the mouse
