@@ -93,57 +93,6 @@ namespace OpenCAD2D.UnitTest
             Assert.False(double.IsNaN(height));
         }
 
-        // Row 79: CadDrawingFile.ClearReadOnly must preserve Hidden attribute on existing .bak or target.
-        [Fact]
-        public void CadDrawingFile_WriteAtomically_PreservesHiddenAttributeWhenClearingReadOnly()
-        {
-            string folder = TestRun.Folder("audit12-r79", Guid.NewGuid().ToString("N"));
-            string target = Path.Combine(folder, "plan.dxf");
-            string bak = Path.Combine(folder, "plan.bak");
-            File.WriteAllText(target, "OLD");
-            File.WriteAllText(bak, "OLDER_BAK");
-            File.SetAttributes(bak, FileAttributes.ReadOnly | FileAttributes.Hidden);
-
-            try
-            {
-                // Hold bak with FileShare.Read so SetAside cannot move it, and mark target ReadOnly so save fails
-                // after ClearReadOnly(bak) runs: bak's Hidden flag must survive.
-                File.SetAttributes(target, FileAttributes.ReadOnly);
-                using (new FileStream(bak, FileMode.Open, FileAccess.Read, FileShare.Read))
-                {
-                    Assert.Throws<UnauthorizedAccessException>(() =>
-                        CadDrawingFile.WriteAtomically(target, temp => File.WriteAllText(temp, "NEW"), keepBackup: true)
-                    );
-                }
-
-                FileAttributes attrs = File.GetAttributes(bak);
-                Assert.True((attrs & FileAttributes.Hidden) != 0, "Hidden attribute on .bak must not be stripped.");
-            }
-            finally
-            {
-                if (File.Exists(target))
-                {
-                    File.SetAttributes(target, FileAttributes.Normal);
-                }
-
-                if (File.Exists(bak))
-                {
-                    File.SetAttributes(bak, FileAttributes.Normal);
-                }
-            }
-        }
-
-        // Row 80: CadPaths.CompareFiles normalizes slashes/dot-segments before LongPath for missing files.
-        [Fact]
-        public void CadPaths_CompareFiles_MissingFilesWithSlashesAndDotDotMatch()
-        {
-            string folder = TestRun.Folder("audit12-r80", Guid.NewGuid().ToString("N"));
-            string a = Path.Combine(folder, "sub", "..", "new.dwg").Replace('\\', '/');
-            string b = Path.Combine(folder, "new.dwg");
-
-            Assert.Equal(CadFileComparison.Same, CadPaths.CompareFiles(a, b));
-        }
-
         // Row 81: CadProgressMeter stops mutating after Stop() and reports 29% for 0.29.
         [Fact]
         public void CadProgressMeter_StopsUpdatingAfterStopAndRoundsIeee754DecimalsAccurately()

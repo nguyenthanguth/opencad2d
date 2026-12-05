@@ -76,54 +76,134 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "FILL" }, fillIndex.CrossingPolygon(tri));
         }
 
-        // Row 5: WindowPolygon, CrossingPolygon, Fence, FenceAlong respect DisplayItem2.BlockClip.
+        // Row 5: WindowPolygon, CrossingPolygon, Fence, FenceAlong respect XCLIP (matching AutoCAD 2021 probe3).
         [Fact]
         public void PickIndex_PolygonAndFence_RespectBlockClip()
         {
-            var list = new DisplayList2();
-            var style = new DisplayStyle(0xFFFFFF, 0.25, null);
-            var clip = new DisplayClipRegion(
-                new DisplayClip2(new[] { 0.0, -5.0, 10.0, -5.0, 10.0, 5.0, 0.0, 5.0 }, new double[4]),
-                null
-            );
-            var line = new DisplayPolyline2(new[] { 0.0, 0.0, 100.0, 0.0 }, false, style, "B1", "0")
-            {
-                BlockClip = clip,
-            };
-            list.Add(line);
-            var index = new PickIndex(list);
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "SETVAR", "XCLIPFRAME", "0");
+            Run(session, "LINE", P(0, 0), P(100, 0), Enter);
+            string lineHandle = All<DxfLine>(document.ModelSpace).Single().Handle;
+            Run(session, "-BLOCK", "B1", P(0, 0), new[] { lineHandle }, Enter);
+            Run(session, "-INSERT", "B1", P(0, 0), "1", "1", "0");
+            string insertHandle = All<DxfBlockReference>(document.ModelSpace).Single().Handle;
+            Run(session, "XCLIP", new[] { insertHandle }, Enter, "N", "R", P(0, -5), P(10, 5));
 
-            // WindowPolygon enclosing visible clipped portion [0,10]x{0} selects B1 even though (100,0) is outside.
-            GeoPoint2[] winVisible =
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+
+            // AutoCAD 2021 R5-XF0-WP-11: clip boundary [0,10]x[-5,5] extends below y=-1, so WP (-1,-1)-(11,11) is MISS.
+            GeoPoint2[] wp11 =
             {
                 new GeoPoint2(-1, -1),
                 new GeoPoint2(11, -1),
                 new GeoPoint2(11, 11),
                 new GeoPoint2(-1, 11),
             };
-            Assert.Equal(new[] { "B1" }, index.WindowPolygon(winVisible));
+            Assert.Empty(index.WindowPolygon(wp11));
 
-            // CrossingPolygon whose bbox touches visible bounds [0,10]x{0} but whose interior only meets hidden (45..50, 0).
+            // AutoCAD 2021 R5-XF0-WP-6: encloses both the visible line [0,10]x{0} and clip boundary [0,10]x[-5,5] -> HIT.
+            GeoPoint2[] wp6 =
+            {
+                new GeoPoint2(-1, -6),
+                new GeoPoint2(11, -6),
+                new GeoPoint2(11, 6),
+                new GeoPoint2(-1, 6),
+            };
+            Assert.Equal(new[] { insertHandle }, index.WindowPolygon(wp6));
+
+            // AutoCAD 2021 R5-XF0-CP-hid: only meets hidden portion (45..55, 0) -> MISS.
             GeoPoint2[] cpHidden =
             {
-                new GeoPoint2(1, -4),
-                new GeoPoint2(55, -4),
-                new GeoPoint2(55, 1),
-                new GeoPoint2(45, 1),
                 new GeoPoint2(45, -2),
-                new GeoPoint2(1, -2),
+                new GeoPoint2(55, -2),
+                new GeoPoint2(55, 2),
+                new GeoPoint2(45, 2),
             };
             Assert.Empty(index.CrossingPolygon(cpHidden));
 
-            // Fence whose bbox touches visible bounds [0,10]x{0} but only crosses the hidden part at x=50.
-            GeoPoint2[] fenceHidden = { new GeoPoint2(2, -2), new GeoPoint2(50, -2), new GeoPoint2(50, 2) };
+            // AutoCAD 2021 R5-XF0-CP-vis: crosses visible portion -> HIT.
+            GeoPoint2[] cpVisible =
+            {
+                new GeoPoint2(5, -2),
+                new GeoPoint2(55, -2),
+                new GeoPoint2(55, 2),
+                new GeoPoint2(5, 2),
+            };
+            Assert.Equal(new[] { insertHandle }, index.CrossingPolygon(cpVisible));
+
+            // AutoCAD 2021 R5-XF0-F-hid: crosses hidden portion at x=50 -> MISS.
+            GeoPoint2[] fenceHidden = { new GeoPoint2(50, -2), new GeoPoint2(50, 2) };
             Assert.Empty(index.Fence(fenceHidden));
             Assert.Empty(index.FenceAlong(fenceHidden));
 
-            // Fence crossing visible part at x=5 hits B1.
+            // AutoCAD 2021 R5-XF0-F-vis: crosses visible portion at x=5 -> HIT.
             GeoPoint2[] fenceVisible = { new GeoPoint2(5, -2), new GeoPoint2(5, 2) };
-            Assert.Equal(new[] { "B1" }, index.Fence(fenceVisible));
-            Assert.Equal(new[] { "B1" }, index.FenceAlong(fenceVisible));
+            Assert.Equal(new[] { insertHandle }, index.Fence(fenceVisible));
+            Assert.Equal(new[] { insertHandle }, index.FenceAlong(fenceVisible));
+        }
+
+        // B2 (Round 2): Clipped fills (hatches, solids, wipeouts in an XCLIPped block) hit on Crossing, CP and Pick near clip edge.
+        [Fact]
+        public void PickIndex_ClippedFill_CrossingCrossingPolygonAndPickHitVisiblePart()
+        {
+            var list = new DisplayList2();
+            var style = new DisplayStyle(0xFFFFFF, 0.25, null);
+            var clip = new DisplayClipRegion(
+                new DisplayClip2(new[] { 0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 10.0 }, new double[4]),
+                null
+            );
+            var fill = new DisplayFill2(
+                new[] { new[] { -50.0, -50.0, 100.0, -50.0, 100.0, 100.0, -50.0, 100.0 } },
+                false,
+                style,
+                "H1",
+                "0"
+            )
+            {
+                BlockClip = clip,
+            };
+            list.Add(fill);
+            var index = new PickIndex(list);
+
+            // Crossing strip across the visible fill through clip edges (no corner or clip vertex inside).
+            Assert.Equal(new[] { "H1" }, index.Crossing(new DisplayBox(-5, 4, 15, 6)));
+
+            // CrossingPolygon over the same strip.
+            GeoPoint2[] strip =
+            {
+                new GeoPoint2(-5, 4),
+                new GeoPoint2(15, 4),
+                new GeoPoint2(15, 6),
+                new GeoPoint2(-5, 6),
+            };
+            Assert.Equal(new[] { "H1" }, index.CrossingPolygon(strip));
+
+            // Pick near the clip edge where the pickbox overlaps the visible fill.
+            Assert.Equal(new[] { "H1" }, index.Pick(10.5, 5.0, 1.0));
+
+            // Hidden part of the fill must still MISS.
+            Assert.Empty(index.Crossing(new DisplayBox(20, 20, 25, 25)));
+            Assert.Empty(index.Pick(20.0, 5.0, 1.0));
+
+            // Also verify end-to-end through an XCLIPped block containing a solid hatch (matching rv1.console.txt).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "SETVAR", "XCLIPFRAME", "0");
+            Run(session, "REC", P(-50, -50), P(100, 100));
+            string rectHandle = All<DxfPolyline>(document.ModelSpace).Single().Handle;
+            Run(session, "-HATCH", "P", "SOLID", "S", new[] { rectHandle }, Enter, Enter);
+            string hatchHandle = All<DxfHatch>(document.ModelSpace).Single().Handle;
+            Run(session, "-BLOCK", "HB", P(0, 0), new[] { rectHandle, hatchHandle }, Enter);
+            Run(session, "-INSERT", "HB", P(0, 0), "1", "1", "0");
+            string insHandle = All<DxfBlockReference>(document.ModelSpace).Single().Handle;
+            Run(session, "XCLIP", new[] { insHandle }, Enter, "N", "R", P(0, 0), P(10, 10));
+
+            PickIndex docIndex = document.GetPickIndex(document.ModelSpace);
+            Assert.Equal(new[] { insHandle }, docIndex.Crossing(new DisplayBox(-5, 4, 15, 6)));
+            Assert.Equal(new[] { insHandle }, docIndex.CrossingPolygon(strip));
+            Assert.Equal(new[] { insHandle }, docIndex.Pick(10.5, 5.0, 1.0));
+            Assert.Empty(docIndex.Crossing(new DisplayBox(20, 20, 25, 25)));
         }
 
         // Row 6: R12 DXF with HEADER+$HANDSEED (no $HANDLING), or empty R12 with $HANDLING 0, must turn on $HANDLING 1.
@@ -250,6 +330,65 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.IsViewportMaximized);
         }
 
+        // Row 7 (Round 2): Cached/indexed maximized resolution stays accurate across many edits, groups and trimmed history.
+        [Fact]
+        public void MaximizedViewport_TrimmedHistoryAndManyEdits_ResolvesAccuratelyWithoutHistoryWalk()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "REC", P(0, 0), P(2000, 1000));
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            string vp = All<DxfViewport>(document.CurrentSpace).Last().Handle;
+            var view = new CadView(1000, 600);
+            view.ZoomTo(new DisplayBox(0, 0, 400, 240), 0.0);
+            session.View = view;
+
+            Run(session, "VPMAX", new[] { vp });
+            Assert.Equal(vp, document.MaximizedViewportHandle);
+
+            // Many unrelated edits and repeated queries.
+            for (int i = 0; i < 20; i++)
+            {
+                Run(session, "LINE", P(i, 0), P(i, 10), Enter);
+                Assert.Equal(vp, document.MaximizedViewportHandle);
+            }
+
+            // Drop prior history with UNDO Control One, then run VPMIN as the sole undoable step.
+            Run(session, "UNDO", "C", "O");
+            Assert.Equal(vp, document.MaximizedViewportHandle);
+
+            Run(session, "VPMIN");
+            Assert.False(document.IsViewportMaximized);
+
+            // Undoing VPMIN restores maximized state, and Redo clears it again.
+            Assert.True(document.Undo());
+            Assert.True(document.IsViewportMaximized);
+            Assert.Equal(vp, document.MaximizedViewportHandle);
+            Assert.True(document.Redo());
+            Assert.False(document.IsViewportMaximized);
+
+            // Re-enable full undo and verify grouped VPMAX -> CancelGroup and EndGroup -> Undo/Redo.
+            Run(session, "UNDO", "C", "A");
+            document.BeginGroup("G1");
+            Assert.True(document.MaximizeViewport(vp, new DisplayBox(0, 0, 400, 240)).Succeeded);
+            Assert.True(document.IsViewportMaximized);
+            document.CancelGroup();
+            Assert.False(document.IsViewportMaximized);
+
+            document.BeginGroup("G2");
+            Assert.True(document.MaximizeViewport(vp, new DisplayBox(0, 0, 400, 240)).Succeeded);
+            document.EndGroup();
+            Run(session, "LINE", P(100, 0), P(100, 10), Enter);
+            Assert.Equal(vp, document.MaximizedViewportHandle);
+            Assert.True(document.Undo());
+            Assert.Equal(vp, document.MaximizedViewportHandle);
+            Assert.True(document.Undo());
+            Assert.False(document.IsViewportMaximized);
+            Assert.True(document.Redo());
+            Assert.Equal(vp, document.MaximizedViewportHandle);
+        }
+
         // Row 8: CadViewportClips.OutlineOf returns an outline for a REGION made from a closed ELLIPSE.
         [Fact]
         public void CadViewportClips_OutlineOf_HandlesSingleClosedEllipseRegion()
@@ -357,6 +496,25 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             Assert.Throws<ArgumentException>(() => document.TiledViewports.Save(invalidName));
+        }
+
+        // Row 10 / N1 (Round 2): -VPORTS Save with an invalid name prints AutoCAD's message and prompts again.
+        [Theory]
+        [InlineData("A|B")]
+        [InlineData("*Active")]
+        [InlineData("Bad<Name")]
+        public void VportsSaveCommand_InvalidName_PrintsMessageAndPromptsAgain(string invalidName)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            int before = session.History.Count;
+
+            Run(session, "-VPORTS", "S", invalidName, "GoodPlan");
+
+            List<string> output = session.History.Skip(before).ToList();
+            Assert.Contains("Invalid viewport configuration name.", output);
+            Assert.DoesNotContain(output, line => line.Contains("*Error*"));
+            Assert.NotNull(document.TiledViewports.Saved("GoodPlan"));
         }
     }
 }

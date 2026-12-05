@@ -62,7 +62,9 @@ namespace OpenCAD2D
             }
             else if (m.Determinant < 0.0)
             {
-                // The frame's centre goes to its mirror image (or the mirrored clip's box), the model with it, not mirrored.
+                // The frame's centre goes to its mirror image (or the mirrored clip's box), the model with it, not mirrored;
+                // a mirrored copy of a clipped viewport whose frame changes size (such as a triangle mirrored across a diagonal)
+                // keeps the model standing still on the sheet, matching CadViewportClips.Refit(copy: true).
                 content = Affine2.Translation(movedX - v.CenterX, movedY - v.CenterY);
 
                 if (clip != null)
@@ -72,6 +74,14 @@ namespace OpenCAD2D
                     centerY = (clipBox.MinY + clipBox.MaxY) / 2.0;
                     width = clipBox.Width;
                     height = clipBox.Height;
+
+                    if (
+                        Math.Abs(width - v.Width) > CadViewportClips.SameSize
+                        || Math.Abs(height - v.Height) > CadViewportClips.SameSize
+                    )
+                    {
+                        content = Affine2.Identity;
+                    }
                 }
             }
             else

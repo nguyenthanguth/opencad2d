@@ -593,8 +593,7 @@ namespace OpenCAD2D
         {
             if (CadSettingsFile.IsReadOnly(path))
             {
-                FileAttributes attributes = File.GetAttributes(path) & ~FileAttributes.ReadOnly;
-                File.SetAttributes(path, attributes == 0 ? FileAttributes.Normal : attributes);
+                File.SetAttributes(path, FileAttributes.Normal);
             }
         }
 

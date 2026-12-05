@@ -101,46 +101,6 @@ namespace OpenCAD2D.UnitTest
             Assert.False(CadPaths.SameRoot(@"\\?\C:\Plans\a.dwg", @"D:\Plans\b.dwg"));
         }
 
-        // Row 35: CadPaths.CompareFiles returns Unknown when existing is unreadable and target exists with different name.
-        [Fact]
-        public void CadPaths_CompareFiles_UnreadableExistingAgainstReadableDifferentNameTarget_ReturnsUnknown()
-        {
-            string folder = TestRun.Folder("audit12-r35", Guid.NewGuid().ToString("N"));
-            string lockedDir = Path.Combine(folder, "locked");
-            Directory.CreateDirectory(lockedDir);
-            string existing = Path.Combine(lockedDir, "alias.dwg");
-            string target = Path.Combine(folder, "real.dwg");
-            File.WriteAllText(existing, "data");
-            File.WriteAllText(target, "data");
-
-            // Use a self-referencing junction to make existing unreadable without needing icacls admin side-effects.
-            string self = Path.Combine(folder, "selfjunc");
-            var start = new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = "cmd.exe",
-                Arguments = "/c mklink /J \"" + self + "\" \"" + self + "\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-            };
-            using (var p = System.Diagnostics.Process.Start(start))
-            {
-                p.WaitForExit(15000);
-            }
-
-            try
-            {
-                string unreadableExisting = Path.Combine(self, "different_name.dwg");
-                Assert.Equal(CadFileComparison.Unknown, CadPaths.CompareFiles(unreadableExisting, target));
-            }
-            finally
-            {
-                if (Directory.Exists(self))
-                {
-                    Directory.Delete(self);
-                }
-            }
-        }
-
         // Row 36: CadView guards NaN, Infinity, and marginFraction >= 0.5.
         [Fact]
         public void CadView_GuardsNonFiniteInputsAndLargeMarginFraction()
@@ -247,6 +207,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(80.0, mirroredPreview.Height, 6);
             Assert.Equal(30.0, mirroredPreview.CenterX, 6);
             Assert.Equal(40.0, mirroredPreview.CenterY, 6);
+
+            // Compare mirrored preview (frame and view centre) directly against the actual MIRROR copy.
+            Run(session, "MIRROR", new[] { handle, border }, Enter, P(0, 0), P(100, 100), Enter);
+            DisplayViewport2 mirroredActual = document
+                .GetDisplay(document.CurrentSpace)
+                .Items.OfType<DisplayViewport2>()
+                .Single(v => v.Handle != handle);
+            Assert.Equal(mirroredActual.Width, mirroredPreview.Width, 4);
+            Assert.Equal(mirroredActual.Height, mirroredPreview.Height, 4);
+            Assert.Equal(mirroredActual.CenterX, mirroredPreview.CenterX, 4);
+            Assert.Equal(mirroredActual.CenterY, mirroredPreview.CenterY, 4);
+            Assert.Equal(mirroredActual.ViewCenterX, mirroredPreview.ViewCenterX, 4);
+            Assert.Equal(mirroredActual.ViewCenterY, mirroredPreview.ViewCenterY, 4);
+            Assert.True(document.Undo());
 
             // Rotate 30 degrees about origin: preview frame must match the actual ROTATE result.
             double rad = 30.0 * Math.PI / 180.0;

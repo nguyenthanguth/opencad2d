@@ -116,11 +116,9 @@ namespace OpenCAD2D
                         return CadFileComparison.Different;
                     }
 
-                    // Neither path exists on disk yet: normalize before expanding any 8.3 names in existing parent folders.
-                    string normA = CadLoadSecurity.StripExtendedPrefix(extA);
-                    string normB = CadLoadSecurity.StripExtendedPrefix(extB);
-                    string longA = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(normA));
-                    string longB = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(normB));
+                    // Neither path exists on disk yet: expand any 8.3 names in existing parent folders.
+                    string longA = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(existing));
+                    string longB = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(target));
                     return string.Equals(longA, longB, StringComparison.OrdinalIgnoreCase)
                         ? CadFileComparison.Same
                         : CadFileComparison.Different;
@@ -131,8 +129,14 @@ namespace OpenCAD2D
                     return CadFileComparison.Different;
                 }
 
-                // Either existing or target is unreadable (for example a self-referencing junction, deny ACL, or an
-                // unreadable symlink pointing to target with a different name): never guess.
+                if (resA == IdentityLookup.Unreadable && resB == IdentityLookup.Ok)
+                {
+                    return CouldTargetAliasUnreadableExisting(existing, target, infoB)
+                        ? CadFileComparison.Unknown
+                        : CadFileComparison.Different;
+                }
+
+                // Target itself is unreadable (for example a self-referencing junction or deny ACL): never guess.
                 return CadFileComparison.Unknown;
             }
             catch (Exception exception)
@@ -144,6 +148,34 @@ namespace OpenCAD2D
             {
                 return CadFileComparison.Unknown;
             }
+        }
+
+        private static bool CouldTargetAliasUnreadableExisting(
+            string existing,
+            string target,
+            ByHandleInformation targetInfo
+        )
+        {
+            // A target with hard links can alias a file of a different name; LookupIdentity opens without
+            // FILE_FLAG_OPEN_REPARSE_POINT, so a symbolic link reports its target's attributes rather than
+            // FILE_ATTRIBUTE_REPARSE_POINT.
+            if (targetInfo.NumberOfLinks > 1)
+            {
+                return true;
+            }
+
+            string existingName = Path.GetFileName(existing);
+            string targetName = Path.GetFileName(target);
+
+            if (string.IsNullOrEmpty(existingName) || string.IsNullOrEmpty(targetName))
+            {
+                return true;
+            }
+
+            // Directory junctions, subst drives and shares preserve the final file name (modulo case or 8.3 '~' short form).
+            return string.Equals(existingName, targetName, StringComparison.OrdinalIgnoreCase)
+                || existingName.IndexOf('~') >= 0
+                || targetName.IndexOf('~') >= 0;
         }
 
         /// <summary>

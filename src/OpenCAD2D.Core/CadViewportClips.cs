@@ -624,7 +624,7 @@ namespace OpenCAD2D
         /// same size: AutoCAD 2021 left a view alone where a triangle mirrored about a line 3E-7 degrees from horizontal changed
         /// its height by 8E-7, and moved it where 1E-6 degrees changed it by 2.8E-6.
         /// </summary>
-        private const double SameSize = 1E-6;
+        internal const double SameSize = 1E-6;
 
         /// <summary>
         /// Scales, turns or mirrors a viewport that is not clipped, as AutoCAD 2021's SCALE, ROTATE and MIRROR do (probes GhVps1, GhVr6,
