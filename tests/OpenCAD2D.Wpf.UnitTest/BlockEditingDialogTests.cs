@@ -118,6 +118,73 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        [Theory]
+        [InlineData("(A)")]
+        [InlineData("!A")]
+        public void OpenInBlockEditorOfTheBlockDialog_WithLispPrefixedBlockName_OpensEditorLiterally(string name)
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Open(folder);
+                model.ShowBlockDefinition = dialog =>
+                {
+                    dialog.Name = name;
+                    dialog.BaseX = "100";
+                    dialog.BaseY = "70";
+                    dialog.OpenInBlockEditor = true;
+                    dialog.Close(CadDialogAction.Ok);
+                    return true;
+                };
+
+                model.Execute("SELECTALL");
+                model.Execute("B");
+
+                Assert.True(model.Document.Database.BlockTable.Has(name));
+                Assert.NotNull(model.Document.BlockEditor);
+                Assert.Equal(name, model.Document.BlockEditor.Name);
+                Assert.DoesNotContain(model.History, h => h.Contains("; error:"));
+            }
+        }
+
+        [Theory]
+        [InlineData("(A)")]
+        [InlineData("!A")]
+        public void SearchContentBlockWithLispPrefix_FeedsLiteralBlockNameToInsert(string name)
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Open(folder);
+                var block = new DxfBlockTableRecord { Name = name };
+                model.Document.Database.BlockTable.Add(block);
+                block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+
+                if (model.DynamicInput.IsOn)
+                {
+                    model.RunKey("F12");
+                }
+
+                model.CommandText = name;
+                model.ShowSuggestions();
+                CommandSuggestionViewModel row = model.Suggestions.Single(r =>
+                    r.ContentType == "Block" && r.Name == name
+                );
+
+                Assert.True(model.RunSuggestion(row));
+                Assert.True(model.IsCommandRunning);
+                Assert.Contains("Specify insertion point", model.Session.PromptText, StringComparison.Ordinal);
+                Assert.DoesNotContain(model.History, h => h.Contains("; error:"));
+
+                model.Execute("20,30");
+                model.Execute("1");
+                model.Execute("1");
+                model.Execute("0");
+                Assert.False(model.IsCommandRunning);
+                Assert.Contains(model.Document.ModelSpace.Block.OfType<DxfBlockReference>(), r =>
+                    r.Name == name && System.Math.Abs(r.Position.X - 20.0) < 1e-6
+                );
+            }
+        }
+
         [Fact]
         public void InsertFieldOfTheEnhancedAttributeEditor_PutsTheFieldInTheValue_AndTheAttributeHoldsIt()
         {

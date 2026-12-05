@@ -124,17 +124,7 @@ namespace OpenCAD2D
                 );
             }
 
-            CadSpace space =
-                layout == null
-                    ? document.CurrentSpace
-                    : document.Spaces.FirstOrDefault(s =>
-                        string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
-                    );
-
-            if (space == null)
-            {
-                throw new ArgumentException("The drawing has no layout named " + layout + ".");
-            }
+            CadSpace space = CadRender.Find(document, layout);
 
             CadRender.Prepare(document);
             CadPlotSettings settings = CadPlotSettings.Read(document, space);
@@ -163,6 +153,13 @@ namespace OpenCAD2D
             string plotStyle
         )
         {
+            if (scale != null && fit)
+            {
+                throw new ArgumentException(
+                    "Give a scale or fit, not both: a scale is how big the drawing is plotted."
+                );
+            }
+
             if (plotStyle != null)
             {
                 // The table of this plot: none where empty, else the named one; the layout's setup keeps its own.

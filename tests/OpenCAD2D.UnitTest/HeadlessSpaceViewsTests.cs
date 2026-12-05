@@ -359,6 +359,51 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void LayoutDeleteThenUndo_CarriesHadSavedSheetViewFlag()
+        {
+            // Measured in AutoCAD 2021 (probeA): -LAYOUT N L2, TILEMODE 0, MVIEW, -LAYOUT D Layout1, U,
+            // switch to Layout1 keeps Layout1's initial view unchanged. In OpenCAD2D, Layout1 without a saved
+            // viewport 1 at open must still read PaperBounds' 10.0 after delete+U, not MVIEW's synthesized 9.9.
+            CadCommandSession readFirst = Session(Blank());
+            Run(readFirst, "TILEMODE", "0");
+            double expectedSize = ViewSize(readFirst);
+            double[] expectedCenter = ViewCenter(readFirst);
+
+            CadCommandSession session = Session(Blank());
+            Run(session, "-LAYOUT", "N", "L2");
+            Run(session, "TILEMODE", "0");
+            Run(session, "MVIEW", "10,10", "60,30");
+            Run(session, "-LAYOUT", "D", "Layout1");
+            Run(session, "U");
+            Run(session, "-LAYOUT", "S", "Layout1");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.Equal(expectedSize, ViewSize(session), 6);
+            AssertCenter(expectedCenter[0], expectedCenter[1], session);
+
+            // Repeated REDO then U still preserves the flag.
+            Run(session, "U");
+            Run(session, "REDO");
+            Run(session, "U");
+            Run(session, "-LAYOUT", "S", "Layout1");
+            Assert.Equal(expectedSize, ViewSize(session), 6);
+
+            // A layout that genuinely carried a saved viewport 1 at open still honours it after delete+U.
+            var savedDb = new DxfDatabase("AC1027");
+            DxfLayout layout1 = savedDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            DxfViewport sheet = layout1.Initialize();
+            sheet.ViewCenter = new GeoPoint2(120.0, 80.0);
+            sheet.ViewHeight = 250.0;
+            CadCommandSession saved = Session(CadDocument.From(savedDb, "saved-delete.dxf"));
+            Run(saved, "-LAYOUT", "N", "L2");
+            Run(saved, "TILEMODE", "0");
+            Run(saved, "-LAYOUT", "D", "Layout1");
+            Run(saved, "U");
+            Run(saved, "-LAYOUT", "S", "Layout1");
+            Assert.Equal(250.0, ViewSize(saved), 6);
+            AssertCenter(120.0, 80.0, saved);
+        }
+
+        [Fact]
         public void HeadlessViewRestore_AcrossSpaces_RecordsOneUndoStepAndZoomPrevious()
         {
             // Measured in AutoCAD 2021 (view-restore-undo-zoomp.out, view-restore-cross-layout.out,
@@ -367,9 +412,9 @@ namespace OpenCAD2D.UnitTest
             //   - ZOOM P returns Layout1 to 40 @ (10,10)
             //   - U undoes -VIEW in one step back to Model (50 @ 0,0) and restores Layout1 to 40 @ (10,10)
             //   - Second U (undoing TILEMODE 1) lands on Layout1 at 40 @ (10,10), not 200 @ (100,50)
-            //   - A single REDO after one U returns to Layout1 at 200 @ (100,50) (AutoCAD's REDO only redoes one
-            //     step and clears paper-space ZOOM Previous on space switch, so ZOOM P prints "No previous view
-            //     saved." and stays at 200; OpenCAD2D's multi-step REDO and per-space ViewHistory are pinned below).
+            //   - A single REDO after one U returns to Layout1 at 200 @ (100,50); because switching spaces clears
+            //     ZOOM Previous (as AutoCAD 2021 does in view-restore-undo-zoomp.out and view-restore-redo-l2.out),
+            //     ZOOM P after U then REDO prints "No previous view saved." and stays at 200.
             CadCommandSession session = Session(Blank());
             Assert.Null(session.View);
 
@@ -408,11 +453,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(40.0, ViewSize(session), 6);
             AssertCenter(10.0, 10.0, session);
 
-            // OpenCAD2D's own multi-step REDO and preserved per-space ViewHistory: REDO x2 returns to Layout1 at
-            // 200 @ (100,50) and restores 40 @ (10,10) onto Layout1's ZOOM Previous list. AutoCAD 2021 differs: its
-            // REDO redoes only one step ("REDO must immediately follow the U or UNDO command." on the second REDO),
-            // and after one U then REDO of -VIEW R PV1, ZOOM P prints "No previous view saved." and stays at 200
-            // (view-restore-undo-zoomp.out, view-restore-redo-l2.out).
+            // REDO x2 returns to Layout1 at 200 @ (100,50); the space change clears ZOOM Previous as AutoCAD 2021
+            // does (view-restore-redo-l2.out), so ZOOM P prints "No previous view saved." and stays at 200 @ (100,50).
             Run(session, "REDO");
             Assert.True(session.Document.CurrentSpace.IsModel);
             Run(session, "REDO");
@@ -421,8 +463,9 @@ namespace OpenCAD2D.UnitTest
             AssertCenter(100.0, 50.0, session);
 
             Run(session, "ZOOM", "P");
-            Assert.Equal(40.0, ViewSize(session), 6);
-            AssertCenter(10.0, 10.0, session);
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(200.0, ViewSize(session), 6);
+            AssertCenter(100.0, 50.0, session);
 
             // Cross-layout restore (Layout1 -> L2): ZOOM P returns to L2's previous view, U returns to Layout1
             // and leaves L2 at its previous view.
@@ -446,8 +489,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(80.0, ViewSize(session), 6);
             Run(session, "U");
             Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
-            Assert.Equal(40.0, ViewSize(session), 6);
-            AssertCenter(10.0, 10.0, session);
+            Assert.Equal(200.0, ViewSize(session), 6);
+            AssertCenter(100.0, 50.0, session);
 
             // Manually switching to L2 after undoing -VIEW R L2V shows L2's previous view (15 @ 1,2).
             Run(session, "-LAYOUT", "S", "L2");
@@ -494,6 +537,326 @@ namespace OpenCAD2D.UnitTest
 
             Run(grouped, "REDO");
             Assert.Equal("Layout1", grouped.Document.CurrentSpace.Name);
+        }
+
+        [Fact]
+        public void SpaceChange_ClearsZoomPreviousList_InHeadlessSession()
+        {
+            // Measured in AutoCAD 2021 (probeC, probeD, probeR2, zoomp): changing space clears paper-space and
+            // floating-viewport ZOOM Previous lists (including U/REDO landing in a layout), and switching forward
+            // into Model clears Model's list while U landing back in Model keeps Model's list; no-op switches,
+            // MSPACE/PSPACE on the same layout, -LAYOUT Rename of the current layout, and BEDIT/BCLOSE keep the lists.
+            CadCommandSession session = Session(Blank());
+            Run(session, "-LAYOUT", "N", "L2");
+
+            // Model -> Layout1 -> Model via TILEMODE clears Model's list.
+            Run(session, "ZOOM", "C", "0,0", "50");
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "TILEMODE", "0");
+            Run(session, "TILEMODE", "1");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(20.0, ViewSize(session), 6);
+
+            // Model -> Layout1 -> Model via CTAB clears Model's list.
+            Run(session, "ZOOM", "C", "0,0", "50");
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "CTAB", "Layout1");
+            Run(session, "CTAB", "Model");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+
+            // Layout1 -> Model -> Layout1 via TILEMODE clears Layout1's list.
+            Run(session, "TILEMODE", "0");
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "TILEMODE", "1");
+            Run(session, "TILEMODE", "0");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(40.0, ViewSize(session), 6);
+
+            // Layout1 -> Model -> U (back to Layout1) clears Layout1's list.
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "TILEMODE", "1");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+
+            // Layout1 -> L2 -> Layout1 via -LAYOUT Set clears Layout1's list.
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "-LAYOUT", "S", "L2");
+            Run(session, "-LAYOUT", "S", "Layout1");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+
+            // No-op switch (same layout via TILEMODE 0, CTAB, -LAYOUT Set) keeps the list.
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "TILEMODE", "0");
+            Run(session, "CTAB", "Layout1");
+            Run(session, "-LAYOUT", "S", "Layout1");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(session), 6);
+
+            // Floating viewport ZOOM Previous survives MSPACE/PSPACE on the same layout, but clears across tab switch.
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "MVIEW", "0,0", "10,10");
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "C", "5,5", "30");
+            Run(session, "ZOOM", "C", "6,6", "12");
+            Run(session, "PSPACE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(session), 6);
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(30.0, ViewSize(session), 6);
+
+            Run(session, "ZOOM", "C", "6,6", "12");
+            Run(session, "TILEMODE", "1");
+            Run(session, "TILEMODE", "0");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(12.0, ViewSize(session), 6);
+
+            // C9: Viewport -> TILEMODE 1 -> U (back to Layout1) clears viewport's list.
+            Run(session, "ZOOM", "C", "5,5", "30");
+            Run(session, "ZOOM", "C", "6,6", "12");
+            Run(session, "TILEMODE", "1");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(12.0, ViewSize(session), 6);
+            Run(session, "PSPACE");
+
+            // Save PV1 on Layout1 for D2 below.
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "-VIEW", "S", "PV1");
+            Run(session, "ZOOM", "C", "10,10", "40");
+
+            // C3, D3, R1, D2: U landing back in Model keeps Model's ZOOM Previous list (measured in AutoCAD 2021).
+            Run(session, "TILEMODE", "1");
+            Run(session, "ZOOM", "C", "0,0", "50");
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "TILEMODE", "0");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "CTAB", "Layout1");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "-LAYOUT", "S", "Layout1");
+            Run(session, "U");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "-VIEW", "R", "PV1");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Run(session, "U");
+            Assert.True(session.Document.CurrentSpace.IsModel);
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            // R2: Model -> TILEMODE 0 -> TILEMODE 1 -> U -> REDO (lands in Model after forward TM1 cleared it) says none.
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "TILEMODE", "0");
+            Run(session, "TILEMODE", "1");
+            Run(session, "U");
+            Run(session, "REDO");
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(20.0, ViewSize(session), 6);
+
+            // R3: -LAYOUT Rename of the current layout keeps both its paper ZOOM Previous list (200) and its
+            // viewport's ZOOM Previous list (30), matching AutoCAD 2021 (probeR2).
+            Run(session, "TILEMODE", "0");
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "C", "5,5", "30");
+            Run(session, "ZOOM", "C", "6,6", "12");
+            Run(session, "PSPACE");
+            Run(session, "-LAYOUT", "R", "Layout1", "XX");
+            Assert.Equal("XX", session.Document.CurrentSpace.Name);
+            Assert.Equal(40.0, ViewSize(session), 6);
+            Run(session, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(session), 6);
+            AssertCenter(100.0, 50.0, session);
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(30.0, ViewSize(session), 6);
+            AssertCenter(5.0, 5.0, session);
+            Run(session, "PSPACE");
+
+            // BEDIT / BCLOSE must not clear Model's or a layout's/viewport's ZOOM Previous lists.
+            var blk = new DxfBlockTableRecord { Name = "B1" };
+            session.Document.Database.BlockTable.Add(blk);
+            blk.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "C", "5,5", "30");
+            Run(session, "ZOOM", "C", "6,6", "12");
+            Run(session, "PSPACE");
+            Run(session, "-BEDIT", "B1");
+            Run(session, "BCLOSE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(session), 6);
+            Run(session, "MSPACE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(30.0, ViewSize(session), 6);
+            Run(session, "PSPACE");
+
+            Run(session, "TILEMODE", "1");
+            Run(session, "ZOOM", "C", "0,0", "50");
+            Run(session, "ZOOM", "C", "10,10", "20");
+            Run(session, "-BEDIT", "B1");
+            Run(session, "BCLOSE");
+            Run(session, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(session), 6);
+        }
+
+        [Fact]
+        public void UndoOfEdit_TakeBack_AndBcloseDiscard_AfterMultipleSpaceSwitches_KeepZoomPreviousLists()
+        {
+            // Case A (CTAB x3 -> zooms -> LINE -> U -> ZOOM P): ReplaySettings must not clear paper ZOOM Previous.
+            CadCommandSession ctab = Session(Blank());
+            Run(ctab, "CTAB", "Layout1");
+            Run(ctab, "CTAB", "Model");
+            Run(ctab, "CTAB", "Layout1");
+            Run(ctab, "ZOOM", "C", "100,50", "200");
+            Run(ctab, "ZOOM", "C", "10,10", "40");
+            Run(ctab, "LINE", P(0, 0), P(10, 10), Enter);
+            Run(ctab, "U");
+            Run(ctab, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(ctab), 6);
+            AssertCenter(100.0, 50.0, ctab);
+
+            // Case C (TILEMODE 0/1/0 -> zooms -> LINE -> U -> ZOOM P).
+            CadCommandSession tm = Session(Blank());
+            Run(tm, "TILEMODE", "0");
+            Run(tm, "TILEMODE", "1");
+            Run(tm, "TILEMODE", "0");
+            Run(tm, "ZOOM", "C", "100,50", "200");
+            Run(tm, "ZOOM", "C", "10,10", "40");
+            Run(tm, "LINE", P(0, 0), P(10, 10), Enter);
+            Run(tm, "U");
+            Run(tm, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(tm), 6);
+            AssertCenter(100.0, 50.0, tm);
+
+            // Floating viewport list survives LINE + U after multiple space switches since the last kept drawing.
+            CadCommandSession vp = Session(Blank());
+            Run(vp, "TILEMODE", "0");
+            Run(vp, "MVIEW", "0,0", "10,10");
+            Run(vp, "CTAB", "Model");
+            Run(vp, "CTAB", "Layout1");
+            Run(vp, "CTAB", "Model");
+            Run(vp, "CTAB", "Layout1");
+            Run(vp, "MSPACE");
+            Run(vp, "ZOOM", "C", "5,5", "30");
+            Run(vp, "ZOOM", "C", "6,6", "12");
+            Run(vp, "PSPACE");
+            Run(vp, "LINE", P(0, 0), P(10, 10), Enter);
+            Run(vp, "U");
+            Run(vp, "MSPACE");
+            Run(vp, "ZOOM", "P");
+            Assert.Equal(30.0, ViewSize(vp), 6);
+            AssertCenter(5.0, 5.0, vp);
+
+            // TakeBack (cancelled group rolling back a real edit via Reload + ReplaySettings) keeps paper list.
+            CadCommandSession rollback = Session(Blank());
+            Run(rollback, "CTAB", "Layout1");
+            Run(rollback, "CTAB", "Model");
+            Run(rollback, "CTAB", "Layout1");
+            Run(rollback, "ZOOM", "C", "100,50", "200");
+            Run(rollback, "ZOOM", "C", "10,10", "40");
+            rollback.Document.BeginGroup("ROLLBACK");
+            rollback.Document.ApplyEdit(
+                "LINE",
+                new[] { new CadEditRecord(CadEditRecordKind.Added, null, "LINE", null, null) },
+                s =>
+                    s.Document.CurrentSpace.Block.AppendEntity(
+                        new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 5, 0))
+                    )
+            );
+            rollback.Document.CancelGroup();
+            Run(rollback, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(rollback), 6);
+            AssertCenter(100.0, 50.0, rollback);
+
+            // BCLOSE Discard (Reload + ReplaySettings + Leave) after multiple space switches keeps paper list.
+            CadCommandSession bclose = Session(Blank());
+            var blk = new DxfBlockTableRecord { Name = "B1" };
+            bclose.Document.Database.BlockTable.Add(blk);
+            blk.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            Run(bclose, "CTAB", "Layout1");
+            Run(bclose, "CTAB", "Model");
+            Run(bclose, "CTAB", "Layout1");
+            Run(bclose, "ZOOM", "C", "100,50", "200");
+            Run(bclose, "ZOOM", "C", "10,10", "40");
+            Run(bclose, "-BEDIT", "B1");
+            Run(bclose, "LINE", P(0, 0), P(5, 5), Enter);
+            Run(bclose, "BCLOSE", "D");
+            Assert.Equal("Layout1", bclose.Document.CurrentSpace.Name);
+            Run(bclose, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(bclose), 6);
+            AssertCenter(100.0, 50.0, bclose);
+        }
+
+        [Fact]
+        public void FailedBSaveAs_OfUnsavedNewBlock_KeepsZoomPreviousLists()
+        {
+            // From Model: a block EXISTING exists before BEDIT, is purged inside BEDIT of a brand-new unsaved block
+            // NEWBLK, then BSAVEAS EXISTING fails after Discard restores EXISTING (hitting Leave with IsBlockEditor
+            // already false). Model's ZOOM Previous list must survive.
+            CadCommandSession modelSession = Session(Blank());
+            modelSession.Document.Database.BlockTable.Add(new DxfBlockTableRecord { Name = "EXISTING" });
+            Run(modelSession, "ZOOM", "C", "0,0", "50");
+            Run(modelSession, "ZOOM", "C", "10,10", "20");
+            Run(modelSession, "-BEDIT", "NEWBLK");
+            Assert.NotNull(modelSession.Document.BlockEditor);
+            Run(modelSession, "-PURGE", "B", "EXISTING", "N");
+            CadEditResult failedModel = modelSession.Document.SaveBlockAs("EXISTING");
+            Assert.False(failedModel.Succeeded);
+            Assert.Null(modelSession.Document.BlockEditor);
+            Assert.True(modelSession.Document.CurrentSpace.IsModel);
+            Run(modelSession, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(modelSession), 6);
+            AssertCenter(0.0, 0.0, modelSession);
+
+            // From Layout1 (with a real edit before the zooms so ReplaySettings has no CTAB step): failed BSAVEAS
+            // calls TakeBack (Rebind -> ModelSpace) and Leave (ModelSpace -> Layout1) with IsBlockEditor already false;
+            // Layout1's paper ZOOM Previous list must still survive.
+            CadCommandSession layoutSession = Session(Blank());
+            layoutSession.Document.Database.BlockTable.Add(new DxfBlockTableRecord { Name = "EXISTING" });
+            Run(layoutSession, "TILEMODE", "0");
+            Run(layoutSession, "LINE", P(0, 0), P(1, 1), Enter);
+            Run(layoutSession, "ZOOM", "C", "100,50", "200");
+            Run(layoutSession, "ZOOM", "C", "10,10", "40");
+            Run(layoutSession, "-BEDIT", "NEWBLK2");
+            Assert.NotNull(layoutSession.Document.BlockEditor);
+            Run(layoutSession, "-PURGE", "B", "EXISTING", "N");
+            CadEditResult failedLayout = layoutSession.Document.SaveBlockAs("EXISTING");
+            Assert.False(failedLayout.Succeeded);
+            Assert.Null(layoutSession.Document.BlockEditor);
+            Assert.Equal("Layout1", layoutSession.Document.CurrentSpace.Name);
+            Run(layoutSession, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(layoutSession), 6);
+            AssertCenter(100.0, 50.0, layoutSession);
         }
 
         [Fact]

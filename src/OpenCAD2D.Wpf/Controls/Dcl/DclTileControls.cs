@@ -370,7 +370,10 @@ namespace OpenCAD2D.Wpf
                 Grid.SetColumn(_frame, 1);
                 Control input;
 
-                if (tile.Get("password_char") != null)
+                string passwordChar = tile.Get("password_char");
+                int maxLength = Math.Max(0, Integer(tile, "edit_limit", 132));
+
+                if (!string.IsNullOrEmpty(passwordChar))
                 {
                     _password = new PasswordBox
                     {
@@ -383,7 +386,8 @@ namespace OpenCAD2D.Wpf
                         SelectionOpacity = 0.4,
                         SelectionTextBrush = Text,
                         VerticalContentAlignment = VerticalAlignment.Center,
-                        MaxLength = Integer(tile, "edit_limit", 132),
+                        PasswordChar = passwordChar[0],
+                        MaxLength = maxLength,
                         FocusVisualStyle = null,
                     };
                     _password.PasswordChanged += (s, e) => Changed(_password.Password);
@@ -397,7 +401,7 @@ namespace OpenCAD2D.Wpf
                         FontFamily = window.FontFamily,
                         FontSize = window.FontSize,
                         Padding = new Thickness(0),
-                        MaxLength = Integer(tile, "edit_limit", 132),
+                        MaxLength = maxLength,
                         SelectionOpacity = 0.4,
                         AcceptsReturn = false,
                     };
@@ -655,7 +659,7 @@ namespace OpenCAD2D.Wpf
                             ? n * charWidth
                             : double.NaN
                     )
-                    .Where(n => !double.IsNaN(n))
+                    .Where(n => !double.IsNaN(n) && !double.IsInfinity(n))
                     .ToList();
 
                 if (stops.Count > 0 && stops[0] <= 0)

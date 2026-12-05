@@ -58,7 +58,7 @@ namespace OpenCAD2D
                         RefreshSpace(space);
                     }
 
-                    SetCurrentSpace(space);
+                    SetCurrentSpace(space, false);
                 },
                 (document, forward) =>
                 {
@@ -72,7 +72,7 @@ namespace OpenCAD2D
                             document.RefreshSpace(target);
                         }
 
-                        document.SetCurrentSpace(target);
+                        document.SetCurrentSpace(target, true);
                     }
                     else
                     {
@@ -84,7 +84,7 @@ namespace OpenCAD2D
                             document.RefreshSpace(target);
                         }
 
-                        document.SetCurrentSpace(document.SpaceNamed(fromName));
+                        document.SetCurrentSpace(document.SpaceNamed(fromName), true);
                     }
                 },
                 false
@@ -140,14 +140,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>Makes a space of the document the one shown, the selection let go where it is another; a space the document no longer has is passed over.</summary>
-        private void SetCurrentSpace(CadSpace space)
+        private void SetCurrentSpace(CadSpace space, bool fromUndoRedo)
         {
             if (space == null || space == CurrentSpace || !_spaces.Contains(space))
             {
                 return;
             }
 
-            CurrentSpace = space;
+            AssignCurrentSpace(space, fromUndoRedo);
             Selection.Clear();
         }
     }

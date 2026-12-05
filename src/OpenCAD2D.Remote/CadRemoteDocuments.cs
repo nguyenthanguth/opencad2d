@@ -20,18 +20,8 @@ namespace OpenCAD2D.Remote
 
         private List<CadRemoteDocument> Read()
         {
-            var documents = new List<CadRemoteDocument>();
-
-            foreach (
-                object item in _app
-                    .Connection.Request(new JsonObject().Set("op", RemoteOps.Documents))
-                    .GetArray("documents")
-            )
-            {
-                documents.Add(_app.Known((JsonObject)item));
-            }
-
-            return documents;
+            JsonObject answer = _app.Connection.Request(new JsonObject().Set("op", RemoteOps.Documents));
+            return _app.SyncDocuments(answer.GetArray("documents"), answer.GetLong("id"));
         }
 
         /// <summary>Gets the number of drawings open.</summary>

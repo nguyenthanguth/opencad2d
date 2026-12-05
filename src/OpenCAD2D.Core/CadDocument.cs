@@ -417,7 +417,9 @@ namespace OpenCAD2D
 
             foreach (DxfLayout layout in LayoutsOf(database))
             {
-                _spaces.Add(new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout));
+                var space = new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout);
+                _spaces.Add(space);
+                RememberSheetView(space);
             }
 
             ModelSpace = model;
@@ -604,19 +606,88 @@ namespace OpenCAD2D
 
         private CadSpace _currentSpace;
         private CadSpace _lastPaperSpace;
+        private bool _replayingSettings;
+
+        private readonly struct RememberedLayoutFlags
+        {
+            internal RememberedLayoutFlags(bool hadSavedSheetView, bool hadConfiguredPageSetup)
+            {
+                HadSavedSheetView = hadSavedSheetView;
+                HadConfiguredPageSetup = hadConfiguredPageSetup;
+            }
+
+            internal bool HadSavedSheetView { get; }
+
+            internal bool HadConfiguredPageSetup { get; }
+        }
+
+        private readonly Dictionary<string, RememberedLayoutFlags> _savedSheetViews = new Dictionary<
+            string,
+            RememberedLayoutFlags
+        >(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Remembers whether a layout carried a saved viewport 1 or configured page setup at open/create, keyed by its layout handle, so delete+undo carries both flags.</summary>
+        private void RememberSheetView(CadSpace space)
+        {
+            if (space != null && !space.IsModel && !string.IsNullOrEmpty(space.Layout?.Handle))
+            {
+                _savedSheetViews[space.Layout.Handle] = new RememberedLayoutFlags(
+                    space.HadSavedSheetView,
+                    space.HadConfiguredPageSetup
+                );
+            }
+        }
+
+        /// <summary>Gets the remembered layout open/create flags for <paramref name="layout"/>, or null when never seen.</summary>
+        private RememberedLayoutFlags? RememberedSheetView(DxfLayout layout) =>
+            !string.IsNullOrEmpty(layout?.Handle)
+            && _savedSheetViews.TryGetValue(layout.Handle, out RememberedLayoutFlags flags)
+                ? flags
+                : (RememberedLayoutFlags?)null;
 
         /// <summary>Gets or sets the space the canvas shows; see <see cref="WorkingSpace"/> for the one edits go into.</summary>
         public CadSpace CurrentSpace
         {
             get => _currentSpace;
-            set
-            {
-                _currentSpace = value;
+            set => AssignCurrentSpace(value, false);
+        }
 
-                if (value != null && !value.IsModel && !value.IsBlockEditor)
-                {
-                    _lastPaperSpace = value;
-                }
+        /// <summary>
+        /// Sets <see cref="CurrentSpace"/> and clears <see cref="ViewHistory"/> per AutoCAD 2021's measured space-switch rule:
+        /// real switches between Model and a layout or between different layouts clear paper-space and viewport lists, and
+        /// forward switches into Model clear Model's list while U/REDO landing in Model keeps Model's list; replaying prior
+        /// settings during a read-back (<see cref="_replayingSettings"/>), replacing the space object of the same layout
+        /// (<c>-LAYOUT Rename</c>), and entering/leaving the Block Editor do not clear lists.
+        /// </summary>
+        internal void AssignCurrentSpace(CadSpace value, bool fromUndoRedo, bool clearViewHistory = true)
+        {
+            CadSpace previous = _currentSpace;
+            _currentSpace = value;
+
+            if (value != null && !value.IsModel && !value.IsBlockEditor)
+            {
+                _lastPaperSpace = value;
+            }
+
+            if (
+                _replayingSettings
+                || !clearViewHistory
+                || previous == null
+                || value == null
+                || ReferenceEquals(previous, value)
+                || previous.IsBlockEditor
+                || value.IsBlockEditor
+                || (!previous.IsModel && !value.IsModel && ReferenceEquals(previous.Layout, value.Layout))
+            )
+            {
+                return;
+            }
+
+            ViewHistory.ClearPaperSpaces();
+
+            if (value.IsModel && !fromUndoRedo)
+            {
+                ViewHistory.ClearSpace(ModelSpace);
             }
         }
 

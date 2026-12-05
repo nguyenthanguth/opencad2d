@@ -206,9 +206,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static void SetLayoutLimits(DxfLayout layout, GeoPoint2? min, GeoPoint2? max)
         {
-            DxfItem item = layout?.Item;
-
-            if (item?.File == null || (!min.HasValue && !max.HasValue))
+            if (layout?.Item?.File == null || (!min.HasValue && !max.HasValue))
             {
                 return;
             }
@@ -227,68 +225,7 @@ namespace OpenCAD2D
                 updates.Add(new KeyValuePair<int, string>(21, FormatReal(max.Value.Y)));
             }
 
-            DxfFile file = item.File;
-            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
-            List<int> indices = CadLayouts.SubclassGroups(groups, "AcDbLayout", out int markerIndex);
-
-            if (markerIndex < 0)
-            {
-                return;
-            }
-
-            var missing = new List<KeyValuePair<int, string>>();
-
-            foreach (KeyValuePair<int, string> pair in updates)
-            {
-                bool found = false;
-
-                foreach (int i in indices)
-                {
-                    if (groups[i].TypeCode == pair.Key)
-                    {
-                        file.SetValueAt(item, i, pair.Value);
-                        found = true;
-                        break;
-                    }
-                }
-
-                if (!found)
-                {
-                    missing.Add(pair);
-                }
-            }
-
-            if (missing.Count == 0)
-            {
-                return;
-            }
-
-            groups = file.GroupsOf(item);
-            indices = CadLayouts.SubclassGroups(groups, "AcDbLayout", out markerIndex);
-            int insertAfter = markerIndex;
-
-            foreach (int i in indices)
-            {
-                int code = groups[i].TypeCode;
-
-                if (code == 1 || code == 70 || code == 71 || code == 10 || code == 20 || code == 11 || code == 21)
-                {
-                    insertAfter = i;
-                }
-            }
-
-            int start = markerIndex + 1;
-            List<DxfTypedValue> tail = file.TailOf(item, start);
-            int insertAt = insertAfter >= start ? Math.Min(insertAfter - start + 1, tail.Count) : 0;
-            var updated = new List<KeyValuePair<int, string>>(tail.Count + missing.Count);
-
-            for (int i = 0; i < tail.Count; i++)
-            {
-                updated.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
-            }
-
-            updated.InsertRange(insertAt, missing);
-            file.ReplaceTail(item, start, updated);
+            CadLayouts.SetLayoutSubclassGroups(layout, updates, 1, 70, 71, 10, 20, 11, 21);
         }
 
         private static string FormatReal(double value) => (value + 0.0).ToString("R", CultureInfo.InvariantCulture);

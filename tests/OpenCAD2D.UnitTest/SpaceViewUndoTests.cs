@@ -140,7 +140,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ZoomPreviousOfTheModel_AndThePaper_KeepSeparateLists_AfterTheirViewsAreUndone()
+        public void ZoomPreviousOfTheModel_AndThePaper_ClearWhenSpaceChanges()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -155,10 +155,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ZOOM", "P");
             Assert.Equal("No previous view saved.", session.History.Last());
 
+            // Switching spaces clears ZOOM Previous, as AutoCAD 2021 does (Model -> Layout1 -> Model).
             document.CurrentSpace = document.ModelSpace;
             session.View = model;
             Run(session, "ZOOM", "P");
-            Assert.Equal(modelStart, model.PixelsPerUnit, 9);
+            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Equal(modelStart * 2.0, model.PixelsPerUnit, 9);
         }
     }
 }

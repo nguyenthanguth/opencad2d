@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Lisp
@@ -47,11 +46,8 @@ namespace OpenCAD2D.Lisp
                     {
                         string handle = state.Resolve(raw, session.Document);
 
-                        DxfEntity entity = session.Document.FindEntity(handle);
-
                         if (
-                            entity != null
-                            && !(entity is DxfViewport sheetViewport && sheetViewport.Number == 1)
+                            session.Document.FindEntity(handle) != null
                             && ReferenceEquals(session.Document.FindSpace(handle), session.Document.WorkingSpace)
                         )
                         {

@@ -33,10 +33,24 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
-            model.DetailsRequested += (sender, details) => UcsDetailsWindow.Show(this, details);
+            model.DetailsRequested += OnDetailsRequested;
             model.DepthRequested += OnDepthRequested;
             _renameTimer.Tick += OnRenameTimer;
         }
+
+        /// <inheritdoc/>
+        protected override void OnClosed(EventArgs e)
+        {
+            _renameTimer.Stop();
+            _renameTimer.Tick -= OnRenameTimer;
+            _clicked = null;
+            Model.DetailsRequested -= OnDetailsRequested;
+            Model.DepthRequested -= OnDepthRequested;
+            base.OnClosed(e);
+        }
+
+        private void OnDetailsRequested(object sender, UcsDetailsViewModel details) =>
+            UcsDetailsWindow.Show(this, details);
 
         /// <summary>Gets the view model.</summary>
         public UcsManagerViewModel Model { get; }

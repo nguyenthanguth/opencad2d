@@ -506,7 +506,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row82_Sssetfirst_RestrictsSelectionToWorkingSpace()
         {
-            CadCommandSession session = Session(Blank());
+            // Configured metric layout has no initial viewport 1, so only the Layout1 CIRCLE is in WorkingSpace
+            // while Model's LINE is filtered out.
+            CadCommandSession session = Session(CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf"));
             Value(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 5 0 0)))");
             Value(session, "(setvar \"CTAB\" \"Layout1\")");
             Value(session, "(entmake '((0 . \"CIRCLE\") (10 2 2 0) (40 . 1.0)))");
@@ -519,6 +521,22 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.Equal("(1 \"CIRCLE\")", result);
+
+            // AutoCAD 2021 (r4_sssetfirst.txt): on a blank drawing after TILEMODE 0, paper-space viewport 1 is
+            // created on Layout1 and IS kept by (sssetfirst nil (ssget "X")) alongside Layout1 entities.
+            CadCommandSession blank = Session(Blank());
+            Value(blank, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 5 0 0)))");
+            Value(blank, "(setvar \"TILEMODE\" 0)");
+            Value(blank, "(entmake '((0 . \"CIRCLE\") (10 2 2 0) (40 . 1.0)))");
+
+            string blankResult = Eval(
+                blank,
+                "(sssetfirst nil (ssget \"X\")) "
+                    + "(setq got (cadr (ssgetfirst))) "
+                    + "(list (sslength got) (cdr (assoc 0 (entget (ssname got 0)))) (cdr (assoc 0 (entget (ssname got 1)))))"
+            );
+
+            Assert.Equal("(2 \"CIRCLE\" \"VIEWPORT\")", blankResult);
         }
 
         [Fact]

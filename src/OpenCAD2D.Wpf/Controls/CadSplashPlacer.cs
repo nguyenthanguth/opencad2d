@@ -77,6 +77,11 @@ namespace OpenCAD2D.Wpf
             out double top
         )
         {
+            if (!(scale > 0.0) || double.IsInfinity(scale))
+            {
+                scale = 1.0;
+            }
+
             double pixelsLeft = area.Left + Math.Max(0.0, (area.Width - width * scale) / 2.0);
             double pixelsTop = area.Top + Math.Max(0.0, (area.Height - height * scale) / 2.0);
             left = Math.Round(pixelsLeft) / scale;
