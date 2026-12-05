@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -37,18 +38,19 @@ namespace OpenCAD2D
             DisplayBox box = picture.Box;
             double longer = Math.Max(Math.Max(box.Width, box.Height), 1E-9);
             double pixelsPerUnit = LongerPixels / longer;
-            double width = Math.Max(box.Width, 1E-9);
-            double height = Math.Max(box.Height, 1E-9);
+            double minUnit = 1.0 / pixelsPerUnit;
+            double width = Math.Max(box.Width, minUnit);
+            double height = Math.Max(box.Height, minUnit);
             var svg = new StringBuilder();
             svg.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
             svg.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"")
-                .Append(N(width * pixelsPerUnit))
+                .Append(Positive(width * pixelsPerUnit))
                 .Append("\" height=\"")
-                .Append(N(height * pixelsPerUnit))
+                .Append(Positive(height * pixelsPerUnit))
                 .Append("\" viewBox=\"0 0 ")
-                .Append(N(width))
+                .Append(Positive(width))
                 .Append(' ')
-                .Append(N(height))
+                .Append(Positive(height))
                 .Append("\">\n");
 
             foreach (CadVectorItem item in picture.Items)
@@ -76,6 +78,28 @@ namespace OpenCAD2D
         {
             string text = Math.Round(value, 4).ToString("0.####", CultureInfo.InvariantCulture);
             return text == "-0" ? "0" : text;
+        }
+
+        /// <summary>
+        /// A strictly positive number formatted like <see cref="N"/>, keeping up to four significant digits when below
+        /// 0.00005 so dimensions, viewBox sizes and stroke widths never round down to zero.
+        /// </summary>
+        private static string Positive(double value)
+        {
+            if (value >= 5E-5)
+            {
+                return N(value);
+            }
+
+            if (!(value > 0.0) || !Guard.IsFinite(value))
+            {
+                return "0.0001";
+            }
+
+            int decimals = Math.Min(15, (int)Math.Ceiling(-Math.Log10(value)) + 3);
+            string format = "0." + new string('#', decimals);
+            string text = Math.Round(value, decimals).ToString(format, CultureInfo.InvariantCulture);
+            return text == "0" || text == "-0" ? "0.000000000000001" : text;
         }
 
         private static string Colour(int rgb) => "#" + (rgb & 0xFFFFFF).ToString("x6", CultureInfo.InvariantCulture);
@@ -124,7 +148,7 @@ namespace OpenCAD2D
             }
 
             svg.Append("\" fill=\"none\" stroke=\"").Append(Colour(stroke.Rgb)).Append("\" stroke-width=\"");
-            svg.Append(N(weight)).Append('"');
+            svg.Append(Positive(weight)).Append('"');
 
             if (stroke.Dashes != null && stroke.Dashes.Length > 0)
             {
@@ -132,7 +156,7 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < stroke.Dashes.Length; i++)
                 {
-                    svg.Append(i == 0 ? string.Empty : ",").Append(N(Math.Max(stroke.Dashes[i], weight / 10.0)));
+                    svg.Append(i == 0 ? string.Empty : ",").Append(Positive(Math.Max(stroke.Dashes[i], weight / 10.0)));
                 }
 
                 svg.Append('"');
@@ -189,7 +213,7 @@ namespace OpenCAD2D
             svg.Append("\" font-family=\"")
                 .Append(Escape(text.Face))
                 .Append("\" font-size=\"")
-                .Append(N(text.Em))
+                .Append(Positive(text.Em))
                 .Append('"');
 
             if (text.Bold)

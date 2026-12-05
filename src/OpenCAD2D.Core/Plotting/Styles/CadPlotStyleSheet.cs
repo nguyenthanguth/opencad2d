@@ -872,7 +872,7 @@ namespace OpenCAD2D
 
         private static string Real(double value) => value.ToString("0.000000", CultureInfo.InvariantCulture);
 
-        private static string OneLine(string text) =>
+        internal static string OneLine(string text) =>
             (text ?? string.Empty)
                 .Replace("\r\n", " ")
                 .Replace('\r', ' ')

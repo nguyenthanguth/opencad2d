@@ -81,7 +81,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Extents | the extents of the space's display list; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
-| Limits | LIMMIN to LIMMAX in model space, a layout's own limits in a layout |
+| Limits | LIMMIN to LIMMAX in model space, `$PLIMMIN` to `$PLIMMAX` on the primary layout (`Layout1`) and the layout's own limits on other layouts |
 | Display | what the view shows, the extents where no view is given, or a blank page of the chosen sheet where those are empty too (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size, matching AutoCAD 2021); PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH, -PUBLISH, multi-layout tab-menu Publish, and attached-app `CadLiveOutput` (`plotPdf` / `publishPdf` through the app host) share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents; headless `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`), `CadOutputJobs.PublishPdf`, and `CadRender.WritePdf` reuse the same lookup with no session, so they use paper-space viewport 1's saved view (or extents) |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
 
@@ -411,7 +411,7 @@ plot is always to a file: OK asks for it through Browse for Plot File, offered a
 0 on the command line, `Enter file name <C:\Plans\plan-level2-Model.png>:`. Model space fitted to 1920 x 1080 is a PNG of
 exactly 1920 by 1080 pixels. Going back to OpenCAD2D PDF gives back the sheet chosen before.
 
--PLOT takes the device by its name, and then the size as listed or as `2480 x 1754`; its units are pixels alone:
+-PLOT takes the device by its name, and then the size as listed or as `2480 x 1754` (with an optional case-insensitive `Pixels` suffix such as `2480 x 1754 PIXELS`); its units are pixels alone:
 
 ```text
 Enter an output device name or [?] <OpenCAD2D PDF>: OpenCAD2D PNG
@@ -589,9 +589,9 @@ octal code of Latin-1, which a base font's own encoding may show as another glyp
 
 **SVGOUT** is the presenter's own: AutoCAD 2021 writes no SVG. It asks the file, then `Select objects or <all objects and
 viewports>:`, and writes an SVG 1.1 file in UTF-8 whose viewBox is the box of the objects in drawing units with y turned
-down, and whose width and height are in pixels, the longer side 1 333.33 of them (13.9 inches at 96 to the inch). Lines
+down, and whose width and height are in pixels, the longer side 1 333.33 of them (13.9 inches at 96 to the inch) and any zero-length axis of 1D geometry given at least 1 pixel so the viewBox stays visible. Lines
 are polylines of their colour and a stroke as wide as their line weight would be on that page (0.25 millimetres is 0.94
-pixel), fills are paths of the even-odd rule, and a text is a `text` element with its font family, size, weight, style,
+pixel, keeping positive significant digits for very small drawings so strokes never round to zero), fills are paths of the even-odd rule, and a text is a `text` element with its font family, size, weight, style,
 anchor, angle, width factor and slant.
 
 **EXPORT** goes on as these do after its file: Metafile as WMFOUT (`Select objects:`), Encapsulated PS as PSOUT (from `What
@@ -788,7 +788,7 @@ file). OK gives the session's stamp what was set; Cancel leaves it. The PLOT dia
 for this plot and, on OK, for the session, and its … button opens the Plot Stamp dialog. With no window PLOTSTAMP asks
 -PLOTSTAMP's questions. A .pss is AutoCAD's PIA file: the head `PIAFILEVERSION_2.0,plotstampcompress` and `pmzlibcodec`, the Adler-32 of a
 zlib stream, the lengths of the text and of the stream, and the stream of a text of blocks (`pstamp{ fields{ drawing_name=1 …`
-as AutoCAD 2021's mm.pss holds), encoded as UTF-8 with fallback to Latin-1 on read; `CadPlotStamp.SaveParameterFile` and `LoadParameterFile` write and read it, a file of another
+as AutoCAD 2021's mm.pss holds), encoded as UTF-8 with fallback to Latin-1 on read, preserving trailing quotation marks in string fields and stripping embedded line breaks and NUL characters on write; `CadPlotStamp.SaveParameterFile` and `LoadParameterFile` write and read it, a file of another
 kind refused, `"other.pss" is not a plot stamp parameter file (.pss).`. The codes of location (0 lower left, then lower right,
 upper left, upper right), orientation and the user-field list (one `str` line a field) follow mm.pss for its defaults.
 Orientation is the place in AutoCAD 2021's own list of the Advanced Options, Vertical then Horizontal, so 0 vertical and 1

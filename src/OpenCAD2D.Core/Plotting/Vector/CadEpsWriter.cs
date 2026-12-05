@@ -44,9 +44,9 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(picture));
             }
 
-            if (area.IsEmpty)
+            if (area.IsEmpty || !CadPlotPage.IsFiniteBox(area))
             {
-                throw new ArgumentException("The area is empty.", nameof(area));
+                throw new ArgumentException("The area is empty or not finite.", nameof(area));
             }
 
             if (
@@ -66,6 +66,11 @@ namespace OpenCAD2D
             // The area centred in the output box.
             double offsetX = (width - area.Width * scale) / 2.0 - area.MinX * scale;
             double offsetY = (height - area.Height * scale) / 2.0 - area.MinY * scale;
+
+            if (!Guard.IsFinite(offsetX) || !Guard.IsFinite(offsetY))
+            {
+                throw new ArgumentException("The area overflows the output coordinates.", nameof(area));
+            }
             var eps = new StringBuilder();
             eps.Append("%!PS-Adobe-3.0 EPSF-3.0\n");
             eps.Append("%%Creator: OpenCAD2D PSOUT\n");
