@@ -522,6 +522,8 @@ namespace OpenCAD2D
 
         private PdfDict ReadTable(PdfParser parser, HashSet<long> seen)
         {
+            var freed = new List<int>();
+
             while (true)
             {
                 parser.SkipWhite();
@@ -565,7 +567,7 @@ namespace OpenCAD2D
                         }
                         else if (k.Value == "f")
                         {
-                            _entries[number] = new Entry { Kind = 0 };
+                            freed.Add(number);
                         }
                     }
                 }
@@ -576,6 +578,8 @@ namespace OpenCAD2D
                 throw new PdfException("The cross-reference table has no trailer.");
             }
 
+            // In a hybrid-reference section (ISO 32000-1 7.5.8.4), objects stored in an object stream are listed as 'f' in the
+            // classic table and as type 2 in this section's /XRefStm: read /XRefStm before recording this table's free marks.
             if (trailer.TryGetValue("XRefStm", out object hybrid) && hybrid is double h && h >= 0.0 && h < _data.Length)
             {
                 long hybridOffset = (long)h;
@@ -590,6 +594,14 @@ namespace OpenCAD2D
                     {
                         // The stream of a hybrid file is an extra: the table holds the rest.
                     }
+                }
+            }
+
+            foreach (int number in freed)
+            {
+                if (!_entries.ContainsKey(number))
+                {
+                    _entries[number] = new Entry { Kind = 0 };
                 }
             }
 

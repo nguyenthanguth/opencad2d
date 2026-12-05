@@ -644,25 +644,33 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PdfClip(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select PDF to clip");
+            string handle = null;
+            DxfPdfUnderlay picked = null;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            while (picked == null)
             {
-                yield break;
-            }
+                yield return CadPrompt.ForEntity("Select PDF to clip");
 
-            string handle = c.Input.Handles[0];
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
 
-            if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay picked))
-            {
-                c.Write("Object selected was not a PDF underlay.");
-                yield break;
-            }
+                handle = c.Input.Handles[0];
 
-            if (CadLayerEditor.IsLocked(c.Database, picked.Layer))
-            {
-                c.Write("The object is on a locked layer.");
-                yield break;
+                if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay found))
+                {
+                    c.Write("Object selected was not a PDF underlay.");
+                    yield break;
+                }
+
+                if (CadLayerEditor.IsLocked(c.Database, found.Layer))
+                {
+                    c.Write("The object is on a locked layer.");
+                    continue;
+                }
+
+                picked = found;
             }
 
             yield return CadPrompt.ForKeyword(
@@ -809,29 +817,36 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                yield return CadPrompt.ForEntity("Select polyline");
-
-                if (
-                    c.Input.Kind != CadInputKind.Selection
-                    || !(c.Document.FindEntity(c.Input.Handles[0]) is DxfPolyline outline)
-                )
+                while (corners == null)
                 {
-                    c.Write("Selected object is not a polyline.");
-                    yield break;
-                }
+                    yield return CadPrompt.ForEntity("Select polyline");
 
-                if (!outline.Closed || outline.NumberOfVertices < 3 || HasArcs(outline))
-                {
-                    c.Write("Invalid clipping boundary.");
-                    yield break;
-                }
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
 
-                corners = new List<GeoPoint2>();
+                    if (!(c.Document.FindEntity(c.Input.Handles[0]) is DxfPolyline outline))
+                    {
+                        c.Write("Selected object is not a polyline.");
+                        continue;
+                    }
 
-                for (int i = 0; i < outline.NumberOfVertices; i++)
-                {
-                    GeoPoint3 at = outline.GetPoint3dAt(i);
-                    corners.Add(new GeoPoint2(at.X, at.Y));
+                    if (!outline.Closed || outline.NumberOfVertices < 3 || HasArcs(outline))
+                    {
+                        c.Write("Invalid clipping boundary.");
+                        continue;
+                    }
+
+                    var candidate = new List<GeoPoint2>();
+
+                    for (int i = 0; i < outline.NumberOfVertices; i++)
+                    {
+                        GeoPoint3 at = outline.GetPoint3dAt(i);
+                        candidate.Add(new GeoPoint2(at.X, at.Y));
+                    }
+
+                    corners = candidate;
                 }
 
                 rectangle = false;
@@ -923,25 +938,33 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PdfLayers(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select PDF underlay");
+            string handle = null;
+            DxfPdfUnderlay underlay = null;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            while (underlay == null)
             {
-                yield break;
-            }
+                yield return CadPrompt.ForEntity("Select PDF underlay");
 
-            string handle = c.Input.Handles[0];
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
 
-            if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay underlay))
-            {
-                c.Write("Object selected was not a PDF underlay.");
-                yield break;
-            }
+                handle = c.Input.Handles[0];
 
-            if (CadLayerEditor.IsLocked(c.Database, underlay.Layer))
-            {
-                c.Write("The object is on a locked layer.");
-                yield break;
+                if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay found))
+                {
+                    c.Write("Object selected was not a PDF underlay.");
+                    yield break;
+                }
+
+                if (CadLayerEditor.IsLocked(c.Database, found.Layer))
+                {
+                    c.Write("The object is on a locked layer.");
+                    continue;
+                }
+
+                underlay = found;
             }
 
             PdfDocument pdf = PdfOf(c, underlay);

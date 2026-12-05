@@ -325,7 +325,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(zeroDoc.Pages);
         }
 
-        // #10 HIGH: Rebuild ObjStm loop missing break on EOF
+        // #10 HIGH: Rebuild ObjStm loop missing break on EOF (timing check is in PdfAuditSpeedTests)
         [Fact]
         public void High10_RebuildWithHugeObjStmCountOnEmptyStream_DoesNotHang()
         {
@@ -335,11 +335,8 @@ namespace OpenCAD2D.UnitTest
                 + "2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n"
                 + "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n"
                 + "4 0 obj\n<< /Type /ObjStm /N 2000000000 /First 0 /Length 0 >>\nstream\n\nendstream\nendobj\n";
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             PdfDocument doc = PdfDocument.Open(Latin1(raw));
-            watch.Stop();
             Assert.Single(doc.Pages);
-            Assert.True(watch.ElapsedMilliseconds < 2000, "Rebuild took " + watch.ElapsedMilliseconds + " ms");
         }
 
         // #11 HIGH: PdfFont /W and ToUnicode bfrange int.MaxValue loop wrap-around
@@ -415,13 +412,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, All<DxfPdfUnderlay>(document.ModelSpace).Single().Fade);
             Assert.Contains("1 was on a locked layer.", session.History);
 
-            // PDFCLIP on locked underlay refuses and leaves unclipped.
-            Run(session, "PDFCLIP", new[] { underlay.Handle }, "New", "Rectangular", "0.2,0.2", "1.5,1.5");
+            // PDFCLIP on locked underlay refuses and asks again; Enter ends cleanly leaving it unclipped.
+            Run(session, "PDFCLIP", new[] { underlay.Handle }, Enter);
             Assert.False(All<DxfPdfUnderlay>(document.ModelSpace).Single().HasClipBoundary);
             Assert.Contains("The object is on a locked layer.", session.History);
 
-            // PDFLAYERS on locked underlay refuses and leaves layer overrides empty.
-            Run(session, "PDFLAYERS", new[] { underlay.Handle }, "Walls", Enter);
+            // PDFLAYERS on locked underlay refuses and asks again; Enter ends cleanly leaving overrides empty.
+            Run(session, "PDFLAYERS", new[] { underlay.Handle }, Enter);
             Assert.Empty(CadPdfLayers.Overrides(All<DxfPdfUnderlay>(document.ModelSpace).Single()));
             Assert.Contains("The object is on a locked layer.", session.History);
         }
@@ -481,7 +478,9 @@ namespace OpenCAD2D.UnitTest
             PdfFunction parsed = PdfFunction.Parse(opened, new PdfRef(fn, 0));
             Assert.NotNull(parsed);
             double[] result = parsed.Evaluate(new[] { 0.5 });
-            Assert.True(result.Length <= 1024);
+            Assert.Equal(513, result.Length);
+            Assert.Equal(0.5, result[0]);
+            Assert.Equal(1.0, result[result.Length - 1]);
         }
 
         // #30 MEDIUM: Dash pattern d scales by CTM at stroke time, not at d time
@@ -512,7 +511,7 @@ namespace OpenCAD2D.UnitTest
                 )
                 .Scene(1);
             var words = Assert.IsType<PdfWords>(Assert.Single(scene.Items));
-            Assert.True(words.Width > 50.0, "Expected width ~73.4 pt, was " + words.Width);
+            Assert.InRange(words.Width, 73.3, 73.5);
         }
 
         // #32 MEDIUM: Tr == 1 stroke color/alpha in EmitWords, StrokeAlpha & EvenOdd == false in EmitGlyph
@@ -760,13 +759,15 @@ namespace OpenCAD2D.UnitTest
             Assert.False(All<DxfPdfUnderlay>(document.ModelSpace).Single().HasClipBoundary);
             Assert.Contains("Invalid clipping boundary.", session.History);
 
-            // 2-vertex closed polyline -> "Invalid clipping boundary."
+            // 2-vertex closed polyline -> "Invalid clipping boundary." and asks again; Enter cancels cleanly.
             var poly2 = new DxfPolyline { Closed = true };
             poly2.AddVertexAt(0, new GeoPoint2(0.0, 0.0), 0.0, 0.0, 0.0);
             poly2.AddVertexAt(1, new GeoPoint2(1.0, 1.0), 0.0, 0.0, 0.0);
-            document.Database.ModelSpace.AppendEntity(poly2);
-            Run(session, "PDFCLIP", new[] { underlay.Handle }, "New", "Select polyline", new[] { poly2.Handle });
+            document.ApplyEdit("Add polyline", null, s => s.Append(document.ModelSpace, poly2));
+            int beforeCount = session.History.Count(line => line == "Invalid clipping boundary.");
+            Run(session, "PDFCLIP", new[] { underlay.Handle }, "New", "Select polyline", new[] { poly2.Handle }, Enter);
             Assert.False(All<DxfPdfUnderlay>(document.ModelSpace).Single().HasClipBoundary);
+            Assert.Equal(beforeCount + 1, session.History.Count(line => line == "Invalid clipping boundary."));
         }
 
         private static byte[] SimpleTriangleGlyph()
@@ -915,6 +916,239 @@ namespace OpenCAD2D.UnitTest
             double surveyFootMm = 1200.0 / 3937.0 * 1000.0;
             double inchInSurveyFeet = CadCommands.PdfUnitScale("Inch", DxfUnits.USSurveyFeet);
             Assert.InRange(inchInSurveyFeet, 25.4 / surveyFootMm - 1E-9, 25.4 / surveyFootMm + 1E-9);
+        }
+
+        // Round 2 #1: Hybrid xref table marks ObjStm objects as 'f' while /XRefStm lists them as type 2 (ISO 32000-1 7.5.8.4)
+        [Fact]
+        public void Round2_HybridXRefStm_ResolvesObjectMarkedFreeInClassicTable()
+        {
+            var output = new MemoryStream();
+            void Write(string s)
+            {
+                byte[] b = Latin1(s);
+                output.Write(b, 0, b.Length);
+            }
+
+            Write("%PDF-1.5\n");
+            long o1 = output.Position;
+            Write("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+            long o3 = output.Position;
+            Write("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>\nendobj\n");
+            long o4 = output.Position;
+            Write("4 0 obj\n<< /Length 14 >>\nstream\n0 0 10 10 re f\nendstream\nendobj\n");
+
+            // Object 2 (Pages dictionary) is stored compressed inside ObjStm 5.
+            string head = "2 0 ";
+            string body = "<< /Type /Pages /Count 1 /Kids [3 0 R] >>";
+            byte[] objStmData = Latin1(head + body);
+            long o5 = output.Position;
+            Write(
+                "5 0 obj\n<< /Type /ObjStm /N 1 /First "
+                    + head.Length
+                    + " /Length "
+                    + objStmData.Length
+                    + " >>\nstream\n"
+            );
+            output.Write(objStmData, 0, objStmData.Length);
+            Write("\nendstream\nendobj\n");
+
+            // /XRefStm (obj 6) holds type-2 entry for object 2 in ObjStm 5, index 0.
+            byte[] xrefStmData = { 2, 0, 0, 0, 5, 0, 0 };
+            long o6 = output.Position;
+            Write(
+                "6 0 obj\n<< /Type /XRef /Size 7 /W [1 4 2] /Index [2 1] /Length "
+                    + xrefStmData.Length
+                    + " >>\nstream\n"
+            );
+            output.Write(xrefStmData, 0, xrefStmData.Length);
+            Write("\nendstream\nendobj\n");
+
+            // Classic xref table lists object 2 as free ('f') per ISO 32000-1 7.5.8.4.
+            long xrefAt = output.Position;
+            Write(
+                "xref\n0 7\n"
+                    + "0000000000 65535 f \n"
+                    + o1.ToString("0000000000")
+                    + " 00000 n \n"
+                    + "0000000000 65535 f \n"
+                    + o3.ToString("0000000000")
+                    + " 00000 n \n"
+                    + o4.ToString("0000000000")
+                    + " 00000 n \n"
+                    + o5.ToString("0000000000")
+                    + " 00000 n \n"
+                    + o6.ToString("0000000000")
+                    + " 00000 n \n"
+                    + "trailer\n<< /Size 7 /Root 1 0 R /XRefStm "
+                    + o6
+                    + " >>\nstartxref\n"
+                    + xrefAt
+                    + "\n%%EOF\n"
+            );
+
+            byte[] pdfBytes = output.ToArray();
+            PdfFile opened = PdfFile.Open(pdfBytes);
+            Assert.IsType<PdfDict>(opened.Resolve(new PdfRef(2, 0)));
+
+            PdfDocument doc = PdfDocument.Open(pdfBytes);
+            Assert.Single(doc.Pages);
+            Assert.Single(doc.Scene(1).Items);
+
+            // Also verify that an incremental deletion of an object (Kind=0, A=0) never reads from an ObjStm at object 0,
+            // proving the entry.Kind != 0 guard in Load is required.
+            var inc = new MemoryStream();
+            void WriteInc(string s)
+            {
+                byte[] b = Latin1(s);
+                inc.Write(b, 0, b.Length);
+            }
+
+            WriteInc("%PDF-1.5\n");
+            long i0 = inc.Position;
+            string revHead = "4 0 ";
+            string revBody = "(RevivedFromObj0)";
+            byte[] obj0Data = Latin1(revHead + revBody);
+            WriteInc(
+                "0 0 obj\n<< /Type /ObjStm /N 1 /First "
+                    + revHead.Length
+                    + " /Length "
+                    + obj0Data.Length
+                    + " >>\nstream\n"
+            );
+            inc.Write(obj0Data, 0, obj0Data.Length);
+            WriteInc("\nendstream\nendobj\n");
+            long i1 = inc.Position;
+            WriteInc("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+            long i2 = inc.Position;
+            WriteInc("2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n");
+            long i3 = inc.Position;
+            WriteInc("3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n");
+            long i4 = inc.Position;
+            WriteInc("4 0 obj\n(OldValue)\nendobj\n");
+            long iXref1 = inc.Position;
+            WriteInc(
+                "xref\n0 5\n"
+                    + i0.ToString("0000000000")
+                    + " 00000 n \n"
+                    + i1.ToString("0000000000")
+                    + " 00000 n \n"
+                    + i2.ToString("0000000000")
+                    + " 00000 n \n"
+                    + i3.ToString("0000000000")
+                    + " 00000 n \n"
+                    + i4.ToString("0000000000")
+                    + " 00000 n \n"
+                    + "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n"
+                    + iXref1
+                    + "\n%%EOF\n"
+            );
+            long iXref2 = inc.Position;
+            WriteInc(
+                "xref\n4 1\n0000000000 65535 f \n"
+                    + "trailer\n<< /Size 5 /Root 1 0 R /Prev "
+                    + iXref1
+                    + " >>\nstartxref\n"
+                    + iXref2
+                    + "\n%%EOF\n"
+            );
+
+            // Verifies entry.Kind != 0 in Load: a deleted object (Kind=0, A=0) must not read from ObjStm 0.
+            PdfFile incOpened = PdfFile.Open(inc.ToArray());
+            Assert.Null(incOpened.Resolve(new PdfRef(4, 0)));
+        }
+
+        // Round 2 #2: PDFCLIP and PDFLAYERS re-prompt on locked layer; PDFCLIP Select polyline re-prompts on invalid polyline
+        [Fact]
+        public void Round2_PdfClipAndPdfLayers_RepromptAfterLockedLayerOrInvalidPolyline()
+        {
+            CadDocument document = Host();
+            string pdf = LayeredPdf();
+            CadCommandSession session = Session(document);
+            Run(session, "-PDFATTACH", pdf, "1", "0,0", "1", "0");
+            Run(session, "-PDFATTACH", pdf, "1", "5,0", "1", "0");
+            List<DxfPdfUnderlay> underlays = All<DxfPdfUnderlay>(document.ModelSpace);
+            Assert.Equal(2, underlays.Count);
+
+            Run(session, "-LAYER", "New", "LockedPdf", Enter);
+            DxfPdfUnderlay locked = underlays[0];
+            DxfPdfUnderlay unlocked = underlays[1];
+            document.ApplyEdit("Set layer", null, s =>
+                ((DxfPdfUnderlay)s.Document.FindEntity(locked.Handle)).Layer = "LockedPdf"
+            );
+            CadLayerEditor.SetLocked(document, "LockedPdf", true);
+
+            // PDFCLIP: picking locked underlay prints message and asks again; picking unlocked underlay clips it.
+            Run(
+                session,
+                "PDFCLIP",
+                new[] { locked.Handle },
+                new[] { unlocked.Handle },
+                "New",
+                "Rectangular",
+                "5.2,0.2",
+                "6.5,1.5"
+            );
+            Assert.Contains("The object is on a locked layer.", session.History);
+            Assert.False(((DxfPdfUnderlay)document.FindEntity(locked.Handle)).HasClipBoundary);
+            Assert.True(((DxfPdfUnderlay)document.FindEntity(unlocked.Handle)).HasClipBoundary);
+
+            // PDFLAYERS: picking locked underlay prints message and asks again; picking unlocked underlay switches Walls off.
+            Run(session, "PDFLAYERS", new[] { locked.Handle }, new[] { unlocked.Handle }, "Walls", Enter);
+            Assert.Empty(CadPdfLayers.Overrides((DxfPdfUnderlay)document.FindEntity(locked.Handle)));
+            Assert.Equal(
+                new Dictionary<string, bool> { ["Walls"] = false },
+                CadPdfLayers.Overrides((DxfPdfUnderlay)document.FindEntity(unlocked.Handle))
+            );
+
+            // PDFCLIP Select polyline: picking 2-vertex closed polyline prints Invalid clipping boundary and asks again; picking triangle succeeds.
+            var poly2 = new DxfPolyline { Closed = true };
+            poly2.AddVertexAt(0, new GeoPoint2(5.0, 0.0), 0.0, 0.0, 0.0);
+            poly2.AddVertexAt(1, new GeoPoint2(6.0, 1.0), 0.0, 0.0, 0.0);
+
+            var poly3 = new DxfPolyline { Closed = true };
+            poly3.AddVertexAt(0, new GeoPoint2(5.1, 0.1), 0.0, 0.0, 0.0);
+            poly3.AddVertexAt(1, new GeoPoint2(6.5, 0.1), 0.0, 0.0, 0.0);
+            poly3.AddVertexAt(2, new GeoPoint2(5.8, 1.4), 0.0, 0.0, 0.0);
+            document.ApplyEdit("Add polylines", null, s =>
+            {
+                s.Append(document.ModelSpace, poly2);
+                s.Append(document.ModelSpace, poly3);
+            });
+
+            Run(
+                session,
+                "PDFCLIP",
+                new[] { unlocked.Handle },
+                "New",
+                "Yes",
+                "Select polyline",
+                new[] { poly2.Handle },
+                new[] { poly3.Handle }
+            );
+            Assert.Contains("Invalid clipping boundary.", session.History);
+            Assert.Equal(3, ((DxfPdfUnderlay)document.FindEntity(unlocked.Handle)).GetClipBoundary().Count);
+        }
+    }
+
+    /// <summary>Timing regression tests for PDF reading bounds.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public sealed class PdfAuditSpeedTests
+    {
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void High10_RebuildWithHugeObjStmCountOnEmptyStream_FinishesUnderTwoSeconds()
+        {
+            string raw =
+                "%PDF-1.5\n"
+                + "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+                + "2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n"
+                + "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>\nendobj\n"
+                + "4 0 obj\n<< /Type /ObjStm /N 2000000000 /First 0 /Length 0 >>\nstream\n\nendstream\nendobj\n";
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            PdfDocument doc = PdfDocument.Open(Encoding.GetEncoding("iso-8859-1").GetBytes(raw));
+            watch.Stop();
+            Assert.Single(doc.Pages);
+            Assert.True(watch.ElapsedMilliseconds < 2000, "Rebuild took " + watch.ElapsedMilliseconds + " ms");
         }
     }
 }
