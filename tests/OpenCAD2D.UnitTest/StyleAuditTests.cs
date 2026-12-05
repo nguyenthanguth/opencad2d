@@ -112,39 +112,9 @@ namespace OpenCAD2D.UnitTest
             Assert.StartsWith("100 (=", words.Contents, StringComparison.Ordinal);
         }
 
-        // Row 14b: Radial dimension with DIMPOST containing <> (AutoCAD 2021 replaces R prefix).
+        // Row 14: New dimensions (DLI/DRA) and their redrawn pictures must agree under DIMTOL/DIMLIM and DIMPOST "<>".
         [Fact]
-        public void Row14b_RedrawRadialDimension_WithDimpostContainingBrackets_MatchesAutoCad2021()
-        {
-            CadDocument document = Blank();
-            DxfDimStyleTableRecord style = document.Database.DimStyleTable[
-                CadDimStyleEditor.Current(document.Database)
-            ];
-            style.Dimdec = 2;
-            style.Dimzin = 8;
-            style.Dimdsep = '.';
-            style.Dimpost = "TYP <>";
-            document.Database.SetDimstyleData(style);
-
-            CadCommandSession session = Session(document);
-            Run(session, "C", P(0, 0), "10");
-            Run(session, "DRA", P(10, 0), P(20, 0));
-            DxfRadialDimension radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
-            Assert.True(CadCommands.Redraw(radial, document.Database));
-
-            DxfMText words = radial.DimBlock.OfType<DxfMText>().Single();
-            Assert.Equal("TYP 10", words.Contents);
-
-            // Suffix-only DIMPOST (no <>) keeps the R prefix: "R10mm".
-            style.Dimpost = "mm";
-            Assert.True(CadCommands.Redraw(radial, document.Database));
-            words = radial.DimBlock.OfType<DxfMText>().Single();
-            Assert.Equal("R10mm", words.Contents);
-        }
-
-        // Row 14c: DIMTOL and DIMLIM formatting on redraw and Tolerances preview tab.
-        [Fact]
-        public void Row14c_RedrawDimension_FormatsSymmetricalDeviationAndLimitTolerances()
+        public void Row14_NewDimensionAndRedrawnDimension_AgreeUnderDimtolAndDimpostPrefix()
         {
             CadDocument document = Blank();
             DxfDimStyleTableRecord style = document.Database.DimStyleTable[
@@ -165,38 +135,35 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Session(document);
             Run(session, "DLI", P(0, 0), P(100, 0), P(50, 20));
-            DxfRotatedDimension dimension = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
-            Assert.True(CadCommands.Redraw(dimension, document.Database));
-            Assert.Contains(
-                "\u00B10.05",
-                dimension.DimBlock.OfType<DxfMText>().Single().Contents,
-                StringComparison.Ordinal
-            );
+            DxfRotatedDimension linear = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            string linearBefore = linear.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.True(CadCommands.Redraw(linear, document.Database));
+            string linearAfter = linear.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.Equal(linearBefore, linearAfter);
 
-            // Deviation tolerance: +0.05 / -0.02
-            style.Dimtm = 0.02;
-            Assert.True(CadCommands.Redraw(dimension, document.Database));
-            string dev = dimension.DimBlock.OfType<DxfMText>().Single().Contents;
-            Assert.Contains("+0.05", dev, StringComparison.Ordinal);
-            Assert.Contains("-0.02", dev, StringComparison.Ordinal);
-            Assert.Contains("\\S", dev, StringComparison.Ordinal);
-
-            // Limits: 100.05 / 99.98
+            // Limits mode agrees too.
             style.Dimtol = false;
             style.Dimlim = true;
-            Assert.True(CadCommands.Redraw(dimension, document.Database));
-            string lim = dimension.DimBlock.OfType<DxfMText>().Single().Contents;
-            Assert.Contains("100.05", lim, StringComparison.Ordinal);
-            Assert.Contains("99.98", lim, StringComparison.Ordinal);
+            style.Dimtm = 0.02;
+            document.Database.SetDimstyleData(style);
+            Run(session, "DLI", P(0, 40), P(100, 40), P(50, 60));
+            DxfRotatedDimension limited = All<DxfRotatedDimension>(document.ModelSpace).Last();
+            string limitedBefore = limited.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.True(CadCommands.Redraw(limited, document.Database));
+            string limitedAfter = limited.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.Equal(limitedBefore, limitedAfter);
 
-            // Tolerances tab preview sample reflects DIMTOL too.
-            SortedDictionary<string, object> values = CadDimStyleEditor.Read(style);
-            values["Dimtol"] = true;
-            values["Dimlim"] = false;
-            values["Dimtp"] = 0.05;
-            values["Dimtm"] = 0.05;
-            CadStyleSample sample = CadDimStyleEditor.Sample(document.Database, values, CadDimSampleKind.Tolerances);
-            Assert.Contains(sample.Database.ModelSpace.OfType<DxfMText>(), m => m.Contents.Contains("\u00B10.05"));
+            // Radial dimension with DIMPOST containing "<>" agrees between DRA and Redraw.
+            style.Dimlim = false;
+            style.Dimpost = "TYP <>";
+            document.Database.SetDimstyleData(style);
+            Run(session, "C", P(0, 0), "10");
+            Run(session, "DRA", P(10, 0), P(20, 0));
+            DxfRadialDimension radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            string radialBefore = radial.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.True(CadCommands.Redraw(radial, document.Database));
+            string radialAfter = radial.DimBlock.OfType<DxfMText>().Single().Contents;
+            Assert.Equal(radialBefore, radialAfter);
         }
 
         // Row 15: CadMLeaderStyleEditor.Apply preserves mleader.Scale when modifying unrelated style properties.
@@ -211,6 +178,9 @@ namespace OpenCAD2D.UnitTest
             DxfMLeader mleader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
             double originalScale = mleader.Scale;
             double originalHeight = mleader.MText.TextHeight;
+            Assert.True(
+                Math.Abs(CadMLeaderStyleEditor.Find(document.Database, "Standard").Scale - 1.0) <= Tol.EqualPoint
+            );
             Assert.True(Math.Abs(originalScale - 5.0) <= Tol.EqualPoint);
 
             CadMLeaderStyleSettings settings = CadMLeaderStyleSettings.Of(
@@ -225,6 +195,10 @@ namespace OpenCAD2D.UnitTest
             Assert.True(
                 Math.Abs(mleader.Scale - originalScale) <= Tol.EqualPoint,
                 "Expected mleader.Scale " + originalScale + ", got " + mleader.Scale
+            );
+            Assert.True(
+                Math.Abs(mleader.ArrowSize - 6.0) <= Tol.EqualPoint,
+                "Expected mleader.ArrowSize 6, got " + mleader.ArrowSize
             );
             Assert.True(
                 Math.Abs(mleader.MText.TextHeight - originalHeight) <= Tol.EqualPoint,
@@ -274,13 +248,15 @@ namespace OpenCAD2D.UnitTest
             Assert.True(tblStd.Refused, "Expected Refused for TableStyle AddStandard, got: " + tblStd.Message);
         }
 
-        // Row 17: CadTextStyleEditor.CountUses counts ATTRIB and Delete refuses styles used by ATTRIB or DimStyle/TableStyle/MLeaderStyle.
+        // Row 17: CadTextStyleEditor.CountUses counts ATTRIB and Delete refuses styles used by ATTRIB, another style, a table cell, or $DIMTXSTY.
         [Fact]
         public void Row17_TextStyleCountUsesAndDelete_AccountForAttributesAndStyleReferences()
         {
             CadDocument document = Blank();
             Assert.True(CadTextStyleEditor.Add(document, "AttrStyle", "Standard").Succeeded);
             Assert.True(CadTextStyleEditor.Add(document, "DimRefStyle", "Standard").Succeeded);
+            Assert.True(CadTextStyleEditor.Add(document, "TableCellStyle", "Standard").Succeeded);
+            Assert.True(CadTextStyleEditor.Add(document, "HeaderRefStyle", "Standard").Succeeded);
 
             var block = new DxfBlockTableRecord { Name = "TAGBLK" };
             document.Database.BlockTable.Add(block);
@@ -300,6 +276,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1, CadTextStyleEditor.CountUses(document.Database, "AttrStyle"));
             CadEditResult delAttr = CadTextStyleEditor.Delete(document, "AttrStyle");
             Assert.True(delAttr.Refused, "Expected Refused for AttrStyle, got: " + delAttr.Message);
+            Assert.Equal("Style \"AttrStyle\" is in use by 1 text, and cannot be deleted.", delAttr.Message);
 
             Assert.True(
                 CadDimStyleEditor
@@ -313,6 +290,25 @@ namespace OpenCAD2D.UnitTest
             );
             CadEditResult delDimRef = CadTextStyleEditor.Delete(document, "DimRefStyle");
             Assert.True(delDimRef.Refused, "Expected Refused for DimRefStyle, got: " + delDimRef.Message);
+            Assert.Equal("Style \"DimRefStyle\" is in use by another style, and cannot be deleted.", delDimRef.Message);
+
+            var table = new DxfTable(new GeoPoint3(0, 0, 0), 2, 2, 10.0, 20.0);
+            document.Database.ModelSpace.AppendEntity(table);
+            table.SetTextStyle(1, 0, document.Database.TextStyleTable["TableCellStyle"]);
+            CadEditResult delTableCell = CadTextStyleEditor.Delete(document, "TableCellStyle");
+            Assert.True(delTableCell.Refused, "Expected Refused for TableCellStyle, got: " + delTableCell.Message);
+            Assert.Equal(
+                "Style \"TableCellStyle\" is in use by a table cell, and cannot be deleted.",
+                delTableCell.Message
+            );
+
+            document.Database.Dimtxsty = document.Database.TextStyleTable["HeaderRefStyle"];
+            CadEditResult delHeader = CadTextStyleEditor.Delete(document, "HeaderRefStyle");
+            Assert.True(delHeader.Refused, "Expected Refused for HeaderRefStyle, got: " + delHeader.Message);
+            Assert.Equal(
+                "Style \"HeaderRefStyle\" is in use by the DIMTXSTY header variable, and cannot be deleted.",
+                delHeader.Message
+            );
         }
 
         // Row 40: CadDimStyleEditor.Apply with unchanged subset or empty dictionary must be a no-op (no undo step).

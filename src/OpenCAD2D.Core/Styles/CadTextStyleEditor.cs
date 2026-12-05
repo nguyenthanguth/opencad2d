@@ -348,9 +348,13 @@ namespace OpenCAD2D
                 );
             }
 
-            if (IsReferencedByStyle(document.Database, set))
+            string holder = ReferencedBy(document.Database, set);
+
+            if (holder != null)
             {
-                return CadEditResult.Refuse("Style \"" + set + "\" is in use by another style, and cannot be deleted.");
+                return CadEditResult.Refuse(
+                    "Style \"" + set + "\" is in use by " + holder + ", and cannot be deleted."
+                );
             }
 
             return document.ApplyEdit(
@@ -488,22 +492,8 @@ namespace OpenCAD2D
             return null;
         }
 
-        private static bool IsReferencedByStyle(DxfDatabase database, string name)
+        private static string ReferencedBy(DxfDatabase database, string name)
         {
-            try
-            {
-                DxfTextStyleTableRecord header = database.Dimtxsty;
-
-                if (header != null && string.Equals(header.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
-            {
-                // Older file without $DIMTXSTY.
-            }
-
             foreach (DxfDimStyleTableRecord dimStyle in database.DimStyleTable)
             {
                 try
@@ -512,7 +502,7 @@ namespace OpenCAD2D
 
                     if (tx != null && string.Equals(tx.Name, name, StringComparison.OrdinalIgnoreCase))
                     {
-                        return true;
+                        return "another style";
                     }
                 }
                 catch (Exception exception)
@@ -534,7 +524,7 @@ namespace OpenCAD2D
                         {
                             if (string.Equals(tableStyle.TextStyleName(kind), name, StringComparison.OrdinalIgnoreCase))
                             {
-                                return true;
+                                return "another style";
                             }
                         }
                     }
@@ -553,7 +543,7 @@ namespace OpenCAD2D
                         && string.Equals(mleaderStyle.TextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
                     )
                     {
-                        return true;
+                        return "another style";
                     }
                 }
             }
@@ -575,7 +565,7 @@ namespace OpenCAD2D
                                     && string.Equals(cellStyle.Name, name, StringComparison.OrdinalIgnoreCase)
                                 )
                                 {
-                                    return true;
+                                    return "a table cell";
                                 }
                             }
                         }
@@ -583,7 +573,21 @@ namespace OpenCAD2D
                 }
             }
 
-            return false;
+            try
+            {
+                DxfTextStyleTableRecord header = database.Dimtxsty;
+
+                if (header != null && string.Equals(header.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return "the DIMTXSTY header variable";
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                // Older file without $DIMTXSTY.
+            }
+
+            return null;
         }
 
         private static DxfTextStyleTableRecord Find(CadDocument document, string name, out CadEditResult refused)

@@ -98,11 +98,6 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>
-        /// The DIMSCALE a dimension is drawn by under an annotative current dimension style: one over the annotation scale of
-        /// the space (50 at 1:50 in model space, 1 in a layout), whatever the header's DIMSCALE says, as AutoCAD 2021 does;
-        /// null where the current style is not annotative or the drawing has no such scale.
-        /// </summary>
         /// <summary>Gets one over an annotation scale's ratio when it is a finite number above nought.</summary>
         private static bool TryScaleRatio(DxfAnnotationScale scale, out double ratio)
         {
@@ -110,6 +105,11 @@ namespace OpenCAD2D
             return ratio > 0.0 && !double.IsInfinity(ratio);
         }
 
+        /// <summary>
+        /// The DIMSCALE a dimension is drawn by under an annotative current dimension style: one over the annotation scale of
+        /// the space (50 at 1:50 in model space, 1 in a layout), whatever the header's DIMSCALE says, as AutoCAD 2021 does;
+        /// null where the current style is not annotative or the drawing has no such scale.
+        /// </summary>
         private static double? AnnotationDimscale(CadCommandContext c)
         {
             DxfDimStyleTableRecord style = NamedDimStyle(c);

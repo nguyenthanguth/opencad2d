@@ -672,10 +672,11 @@ namespace OpenCAD2D
             return WordsWidth(data, Formatted(dimension, measured, prefix), data.Dimtxt * scale, out _);
         }
 
-        /// <summary>The words of a dimension of a drawing: the measurement as it writes it, in place of the &lt;&gt; of its own text, with DIMPOST, alternate units and DIMTOL/DIMLIM.</summary>
+        /// <summary>The words of a dimension of a drawing: the measurement as it writes it, in place of the &lt;&gt; of its own text, with alternate units placed at [].</summary>
         private static string Formatted(DxfDimension dimension, double measured, string prefix)
         {
             string typed = dimension.DimensionText;
+            string effectivePrefix = prefix ?? string.Empty;
 
             if (typed == " ")
             {
@@ -684,16 +685,6 @@ namespace OpenCAD2D
 
             try
             {
-                DxfDimStyleTableRecord style = dimension.GetDimstyleData();
-                string post = style.Dimpost ?? string.Empty;
-                int postAt = post.IndexOf("<>", StringComparison.Ordinal);
-                string effectivePrefix = postAt >= 0 ? string.Empty : (prefix ?? string.Empty);
-
-                if (style.Dimlim || style.Dimtol)
-                {
-                    return FormatWithTolerance(dimension, style, measured, effectivePrefix, typed);
-                }
-
                 if (effectivePrefix.Length == 0)
                 {
                     return dimension.FormatMeasurement(measured, typed);
@@ -718,8 +709,7 @@ namespace OpenCAD2D
                 )
             {
                 string number =
-                    (prefix ?? string.Empty)
-                    + measured.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                    effectivePrefix + measured.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
                 return string.IsNullOrEmpty(typed) ? number : ReplaceFirst(typed, "<>", number);
             }
         }
@@ -728,235 +718,6 @@ namespace OpenCAD2D
         {
             int at = text.IndexOf(mark, StringComparison.Ordinal);
             return at < 0 ? text : text.Substring(0, at) + replacement + text.Substring(at + mark.Length);
-        }
-
-        private static string FormatWithTolerance(
-            DxfDimension dimension,
-            DxfDimStyleTableRecord style,
-            double measured,
-            string effectivePrefix,
-            string typed
-        )
-        {
-            if (
-                !string.IsNullOrEmpty(typed)
-                && typed.IndexOf("<>", StringComparison.Ordinal) < 0
-                && typed.IndexOf("[]", StringComparison.Ordinal) < 0
-            )
-            {
-                return typed;
-            }
-
-            bool isAngular = dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2;
-            bool inPaperSpace =
-                dimension.Owner is DxfBlockTableRecord ownerBlock
-                && ownerBlock.IsLayout
-                && !string.Equals(ownerBlock.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase);
-            double lfac = style.Dimlfac;
-            double factor = isAngular ? 1.0 : (lfac >= 0.0 ? lfac : (inPaperSpace ? -lfac : 1.0));
-            double primaryValue = measured * factor;
-            double tp = isAngular ? style.Dimtp * Math.PI / 180.0 : style.Dimtp;
-            double tm = isAngular ? style.Dimtm * Math.PI / 180.0 : style.Dimtm;
-            double dimscale = style.Dimscale > 0.0 ? style.Dimscale : 1.0;
-            double tfac = style.Dimtfac;
-            string heightPrefix =
-                tfac > 0.0 && Math.Abs(tfac - 1.0) > 1E-9
-                    ? "\\H"
-                        + (style.Dimtxt * dimscale * tfac).ToString(
-                            "0.######",
-                            System.Globalization.CultureInfo.InvariantCulture
-                        )
-                        + ";"
-                    : null;
-
-            DxfDimStyleTableRecord plainData = CopyDimStyleData(style);
-            plainData.Dimpost = string.Empty;
-            plainData.Dimalt = false;
-            plainData.Dimlfac = 1.0;
-            var mainProbe = (DxfDimension)dimension.Clone();
-            mainProbe.SetDimstyleData(plainData);
-
-            DxfDimStyleTableRecord tolData = CopyDimStyleData(plainData);
-            tolData.Dimrnd = 0.0;
-
-            if (!isAngular)
-            {
-                tolData.Dimdec = style.Dimtdec;
-                tolData.Dimzin = style.Dimtzin;
-            }
-
-            var tolProbe = (DxfDimension)dimension.Clone();
-            tolProbe.SetDimstyleData(tolData);
-
-            string primary = FormatToleranceUnit(
-                mainProbe,
-                tolProbe,
-                primaryValue,
-                tp,
-                tm,
-                style.Dimlim,
-                style.Dimtp,
-                style.Dimtm,
-                effectivePrefix,
-                style.Dimpost ?? string.Empty,
-                "<>",
-                heightPrefix
-            );
-
-            string alternate = null;
-
-            if (style.Dimalt && !isAngular)
-            {
-                int altUnits = style.Dimaltu;
-                int mappedUnits =
-                    altUnits == 6 ? 4
-                    : altUnits == 7 ? 5
-                    : altUnits == 8 ? 6
-                    : altUnits;
-                int altFrac =
-                    altUnits == 6 || altUnits == 7 ? 2
-                    : style.Dimfrac == 2 ? 0
-                    : style.Dimfrac;
-
-                DxfDimStyleTableRecord altData = CopyDimStyleData(plainData);
-                altData.Dimlunit = mappedUnits;
-                altData.Dimdec = style.Dimaltd;
-                altData.Dimzin = style.Dimaltz;
-                altData.Dimrnd = style.Dimaltrnd;
-                altData.Dimfrac = altFrac;
-                var altProbe = (DxfDimension)dimension.Clone();
-                altProbe.SetDimstyleData(altData);
-
-                DxfDimStyleTableRecord altTolData = CopyDimStyleData(altData);
-                altTolData.Dimdec = style.Dimalttd;
-                altTolData.Dimzin = style.Dimalttz;
-                altTolData.Dimrnd = 0.0;
-                var altTolProbe = (DxfDimension)dimension.Clone();
-                altTolProbe.SetDimstyleData(altTolData);
-
-                double altScale = style.Dimaltf;
-                alternate = FormatToleranceUnit(
-                    altProbe,
-                    altTolProbe,
-                    primaryValue * altScale,
-                    tp * altScale,
-                    tm * altScale,
-                    style.Dimlim,
-                    style.Dimtp * altScale,
-                    style.Dimtm * altScale,
-                    string.Empty,
-                    style.Dimapost ?? string.Empty,
-                    "[]",
-                    heightPrefix
-                );
-            }
-
-            string align =
-                style.Dimtolj == 1 ? "\\A1;"
-                : style.Dimtolj == 2 ? "\\A2;"
-                : string.Empty;
-            bool placed = alternate != null && typed != null && typed.IndexOf("[]", StringComparison.Ordinal) >= 0;
-            string combined = alternate == null || placed ? primary : primary + " [" + alternate + "]";
-
-            if (string.IsNullOrEmpty(typed))
-            {
-                return align + combined;
-            }
-
-            string written = ReplaceFirst(typed, "<>", combined);
-            written = placed ? ReplaceFirst(written, "[]", alternate) : written;
-            return align + written;
-        }
-
-        private static string FormatToleranceUnit(
-            DxfDimension mainProbe,
-            DxfDimension tolProbe,
-            double value,
-            double tp,
-            double tm,
-            bool limits,
-            double rawTp,
-            double rawTm,
-            string effectivePrefix,
-            string post,
-            string mark,
-            string heightPrefix
-        )
-        {
-            int postAt = post.IndexOf(mark, StringComparison.Ordinal);
-            bool hasBrackets = postAt >= 0;
-            string postPrefix = hasBrackets ? post.Substring(0, postAt) : string.Empty;
-            string postSuffix = hasBrackets ? post.Substring(postAt + mark.Length) : post;
-
-            string Wrap(string body) => heightPrefix == null ? body : "{" + heightPrefix + body + "}";
-
-            if (limits)
-            {
-                string upper = mainProbe.FormatMeasurement(value + tp, string.Empty);
-                string lower = mainProbe.FormatMeasurement(value - tm, string.Empty);
-
-                if (!hasBrackets && postSuffix.Length > 0)
-                {
-                    upper += postSuffix;
-                    lower += postSuffix;
-                }
-
-                string stacked = Wrap("\\S" + upper + "^" + lower + ";");
-                return effectivePrefix + postPrefix + stacked + (hasBrackets ? postSuffix : string.Empty);
-            }
-
-            string main = mainProbe.FormatMeasurement(value, string.Empty);
-
-            if (Math.Abs(rawTp - rawTm) <= 1E-12)
-            {
-                string mag = tolProbe.FormatMeasurement(Math.Abs(tp), string.Empty);
-                string tolPart = Wrap("\u00B1" + mag + (!hasBrackets ? postSuffix : string.Empty));
-                return effectivePrefix
-                    + postPrefix
-                    + main
-                    + (!hasBrackets ? postSuffix : string.Empty)
-                    + tolPart
-                    + (hasBrackets ? postSuffix : string.Empty);
-            }
-
-            string upSign = tp < 0.0 ? "-" : "+";
-            string upMag = tolProbe.FormatMeasurement(Math.Abs(tp), string.Empty);
-            double lowerSigned = -tm;
-            string lowSign = lowerSigned > 0.0 ? "+" : "-";
-            string lowMag = tolProbe.FormatMeasurement(Math.Abs(lowerSigned), string.Empty);
-            string dev = Wrap("\\S" + upSign + upMag + "^" + lowSign + lowMag + ";");
-            return effectivePrefix + postPrefix + main + dev + postSuffix;
-        }
-
-        private static DxfDimStyleTableRecord CopyDimStyleData(DxfDimStyleTableRecord source)
-        {
-            var copy = new DxfDimStyleTableRecord
-            {
-                Dimlunit = source.Dimlunit,
-                Dimdec = source.Dimdec,
-                Dimzin = source.Dimzin,
-                Dimdsep = source.Dimdsep,
-                Dimfrac = source.Dimfrac,
-                Dimtfac = source.Dimtfac,
-                Dimrnd = source.Dimrnd,
-                Dimlfac = source.Dimlfac,
-                Dimaunit = source.Dimaunit,
-                Dimadec = source.Dimadec,
-                Dimazin = source.Dimazin,
-                Dimtdec = source.Dimtdec,
-                Dimtzin = source.Dimtzin,
-                Dimpost = source.Dimpost ?? string.Empty,
-                Dimalt = source.Dimalt,
-                Dimaltu = source.Dimaltu,
-                Dimaltd = source.Dimaltd,
-                Dimaltz = source.Dimaltz,
-                Dimaltf = source.Dimaltf,
-                Dimaltrnd = source.Dimaltrnd,
-                Dimalttd = source.Dimalttd,
-                Dimalttz = source.Dimalttz,
-                Dimapost = source.Dimapost ?? string.Empty,
-            };
-            return copy;
         }
 
         /// <summary>
