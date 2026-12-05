@@ -184,51 +184,38 @@ namespace OpenCAD2D.Lisp
             return ToDouble(x) % divisor;
         }
 
-        /// <summary>Compares two numbers by value, or two strings by ordinal; anything else is an error, as in AutoCAD.</summary>
+        /// <summary>
+        /// Compares two numbers by value, or two strings by ordinal; anything else is an error, as in AutoCAD. Returns false
+        /// when either number is <c>NaN</c> (with <paramref name="order"/> still populated via <see cref="double.CompareTo(double)"/>).
+        /// </summary>
+        private static bool TryCompare(object x, object y, out int order)
+        {
+            if ((x is int || x is double) && (y is int || y is double))
+            {
+                double left = ToDouble(x);
+                double right = ToDouble(y);
+                order = left.CompareTo(right);
+                return !double.IsNaN(left) && !double.IsNaN(right);
+            }
+
+            if (x is string s && y is string t)
+            {
+                order = Math.Sign(string.CompareOrdinal(s, t));
+                return true;
+            }
+
+            throw new LispException("bad argument type for compare: " + Print(x, true) + " " + Print(y, true));
+        }
+
         private static int Compare(object x, object y)
         {
-            if ((x is int || x is double) && (y is int || y is double))
-            {
-                return ToDouble(x).CompareTo(ToDouble(y));
-            }
-
-            if (x is string s && y is string t)
-            {
-                return Math.Sign(string.CompareOrdinal(s, t));
-            }
-
-            throw new LispException("bad argument type for compare: " + Print(x, true) + " " + Print(y, true));
+            TryCompare(x, y, out int order);
+            return order;
         }
 
-        private static bool Less(object x, object y)
-        {
-            if ((x is int || x is double) && (y is int || y is double))
-            {
-                return ToDouble(x) < ToDouble(y);
-            }
+        private static bool Less(object x, object y) => TryCompare(x, y, out int order) && order < 0;
 
-            if (x is string s && y is string t)
-            {
-                return string.CompareOrdinal(s, t) < 0;
-            }
-
-            throw new LispException("bad argument type for compare: " + Print(x, true) + " " + Print(y, true));
-        }
-
-        private static bool Greater(object x, object y)
-        {
-            if ((x is int || x is double) && (y is int || y is double))
-            {
-                return ToDouble(x) > ToDouble(y);
-            }
-
-            if (x is string s && y is string t)
-            {
-                return string.CompareOrdinal(s, t) > 0;
-            }
-
-            throw new LispException("bad argument type for compare: " + Print(x, true) + " " + Print(y, true));
-        }
+        private static bool Greater(object x, object y) => TryCompare(x, y, out int order) && order > 0;
 
         private object Chain(object[] a, Func<object, object, bool> test)
         {

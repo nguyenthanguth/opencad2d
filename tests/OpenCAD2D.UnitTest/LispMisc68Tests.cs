@@ -106,61 +106,131 @@ namespace OpenCAD2D.UnitTest
             var source = new LispInterpreter();
             source.Run("(defun row08fn (x) (+ x 1))");
             source.Run("(vl-propagate 'row08fn)");
-            source.Run("(vl-bb-set 'row08bb eval)");
+            source.Run("(vl-bb-set 'row08bb '+)");
             return new WeakReference(source);
         }
 
         [Fact]
-        public void Row08_Blackboard_ClonesSafeArrayAcrossInterpreters()
+        public void Row08_BlackboardAndPropagate_RefuseIllegalInterDocObjects_MatchAutoCad2021()
         {
-            var one = new LispInterpreter();
-            var two = new LispInterpreter();
-            one.Run("(vl-load-com)");
-            two.Run("(vl-load-com)");
-            one.Run("(setq sa (vlax-make-safearray vlax-vbDouble '(0 . 1)))");
-            one.Run("(vlax-safearray-put-element sa 0 1.0)");
-            one.Run("(vl-bb-set 'row08sa sa)");
-
-            two.Run("(setq sa2 (vl-bb-ref 'row08sa))");
-            two.Run("(vlax-safearray-put-element sa2 0 99.0)");
-
-            Assert.Equal("1.0", Out(one, "(vlax-safearray-get-element sa 0)"));
-            Assert.Equal("99.0", Out(two, "(vlax-safearray-get-element sa2 0)"));
-        }
-
-        [Fact]
-        public void Row08_Blackboard_RefusesDocumentBoundObjects()
-        {
-            // AutoCAD 2021 (probe-extra2.txt): selection sets, open files and VLA objects are refused on the blackboard.
+            // AutoCAD 2021 (probe-extra2.txt, probe-round2.txt): vl-bb-set and vl-propagate refuse safearrays,
+            // variants, selection sets, files (open or closed), and reactors (direct or in a list), leaving the
+            // blackboard entry nil or unchanged.
             CadCommandSession session = Session(Blank());
             LispInterpreter lisp = session.Lisp;
             lisp.Run("(vl-load-com)");
+            lisp.Run("(setq sa8 (vlax-make-safearray vlax-vbDouble '(0 . 1)))");
+            lisp.Run("(setq var8 (vlax-make-variant 5))");
+            lisp.Run("(setq ss8 (ssadd))");
+            string filePath = Path.Combine(_folder, "row08.txt");
+            File.WriteAllText(filePath, "hello");
+            lisp.Run("(setq f8 (open " + Q(filePath) + " \"r\"))");
+            lisp.Run("(defun row08cb (r a) nil)");
+            lisp.Run("(setq rct8 (vlr-command-reactor nil '((:vlr-commandWillStart . row08cb))))");
 
-            Assert.StartsWith(
-                "; error: Visual LISP: Illegal inter-doc import/export object ",
-                Out(lisp, "(vl-bb-set 'row08ss (ssadd))")
-            );
-            Assert.StartsWith(
-                "; error: Visual LISP: Illegal inter-doc import/export object ",
-                Out(lisp, "(vl-bb-set 'row08vla (vlax-get-acad-object))")
-            );
+            try
+            {
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<safearray...>",
+                    Out(lisp, "(vl-bb-set 'row08sa sa8)")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08sa)"));
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<safearray...>",
+                    Out(lisp, "(vl-bb-set 'row08sal (list sa8))")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08sal)"));
+
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<variant 3 5>",
+                    Out(lisp, "(vl-bb-set 'row08var var8)")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08var)"));
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<variant 3 5>",
+                    Out(lisp, "(vl-bb-set 'row08varl (list var8))")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08varl)"));
+
+                Assert.StartsWith(
+                    "; error: Visual LISP: Illegal inter-doc import/export object <Selection set: ",
+                    Out(lisp, "(vl-bb-set 'row08ss ss8)")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08ss)"));
+                Assert.StartsWith(
+                    "; error: Visual LISP: Illegal inter-doc import/export object <Selection set: ",
+                    Out(lisp, "(vl-bb-set 'row08ssl (list ss8))")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08ssl)"));
+
+                Assert.StartsWith(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<file ",
+                    Out(lisp, "(vl-bb-set 'row08f f8)")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08f)"));
+
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<VLR-Command-Reactor>",
+                    Out(lisp, "(vl-bb-set 'row08rct rct8)")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08rct)"));
+
+                // Refused vl-bb-set leaves an existing value untouched (probe-round2.txt).
+                Assert.Equal("123", Out(lisp, "(vl-bb-set 'row08keep 123)"));
+                Assert.StartsWith(
+                    "; error: Visual LISP: Illegal inter-doc import/export object <Selection set: ",
+                    Out(lisp, "(vl-bb-set 'row08keep ss8)")
+                );
+                Assert.Equal("123", Out(lisp, "(vl-bb-ref 'row08keep)"));
+
+                // vl-propagate refuses the same measured objects (probe-round2.txt).
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<safearray...>",
+                    Out(lisp, "(vl-propagate 'sa8)")
+                );
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<variant 3 5>",
+                    Out(lisp, "(vl-propagate 'var8)")
+                );
+                Assert.StartsWith(
+                    "; error: Visual LISP: Illegal inter-doc import/export object <Selection set: ",
+                    Out(lisp, "(vl-propagate 'ss8)")
+                );
+                Assert.StartsWith(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<file ",
+                    Out(lisp, "(vl-propagate 'f8)")
+                );
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<VLR-Command-Reactor>",
+                    Out(lisp, "(vl-propagate 'rct8)")
+                );
+
+                // Closed file is also refused (probe-round2.txt).
+                lisp.Run("(close f8)");
+                Assert.Equal(
+                    "; error: Visual LISP: Illegal inter-doc import/export object #<FILE internal>",
+                    Out(lisp, "(vl-bb-set 'row08cf f8)")
+                );
+                Assert.Equal("nil", Out(lisp, "(vl-bb-ref 'row08cf)"));
+            }
+            finally
+            {
+                lisp.Run("(if f8 (close f8))");
+                lisp.Run("(if rct8 (vlr-remove rct8))");
+            }
         }
 
         #endregion
 
-        #region Row 9: Mixed-case ActiveX symbols in propagation and blackboard
+        #region Row 9: Mixed-case ActiveX symbols in propagation
 
         [Fact]
-        public void Row09_MixedCaseActiveXSymbols_CopyAndPropagateCorrectly()
+        public void Row09_MixedCaseActiveXSymbols_PropagateCorrectly()
         {
             var one = new LispInterpreter();
             var two = new LispInterpreter();
             one.Run("(vl-load-com)");
             two.Run("(vl-load-com)");
-
-            // Mixed-case builtin on blackboard
-            one.Run("(vl-bb-set 'row09fn vlax-make-variant)");
-            Assert.Equal("SUBR", Out(two, "(type (vl-bb-ref 'row09fn))"));
 
             // Function with parameter named 'variant' (mixed/lower print name)
             one.Run("(defun row09id (variant) variant)");
@@ -307,12 +377,23 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row41_Atof_ParsesNanAndInfinity()
         {
-            // AutoCAD 2021 (probe-med.txt): atof parses nan, -nan, inf, -inf, infinity, +inf, prefix infx.
+            // AutoCAD 2021 (probe-med.txt): atof parses nan (positive qNaN), -nan (negative qNaN), inf, -inf,
+            // infinity, +inf, prefix infx. Printing sign-specific nan.0/-nan.0 lives in LispPrinter.cs (out of scope).
             var lisp = new LispInterpreter();
 
-            Assert.True(double.IsNaN((double)lisp.Run("(atof \"nan\")").Value));
-            Assert.True(double.IsNaN((double)lisp.Run("(atof \"-nan\")").Value));
-            Assert.True(double.IsNaN((double)lisp.Run("(atof \"  NaN\")").Value));
+            double posNan = (double)lisp.Run("(atof \"nan\")").Value;
+            double negNan = (double)lisp.Run("(atof \"-nan\")").Value;
+            double mixedNan = (double)lisp.Run("(atof \"  NaN\")").Value;
+            double plusNan = (double)lisp.Run("(atof \"+nan\")").Value;
+
+            Assert.True(double.IsNaN(posNan));
+            Assert.False(BitConverter.DoubleToInt64Bits(posNan) < 0);
+            Assert.True(double.IsNaN(negNan));
+            Assert.True(BitConverter.DoubleToInt64Bits(negNan) < 0);
+            Assert.True(double.IsNaN(mixedNan));
+            Assert.False(BitConverter.DoubleToInt64Bits(mixedNan) < 0);
+            Assert.True(double.IsNaN(plusNan));
+            Assert.False(BitConverter.DoubleToInt64Bits(plusNan) < 0);
             Assert.Equal(double.PositiveInfinity, (double)lisp.Run("(atof \"inf\")").Value);
             Assert.Equal(double.NegativeInfinity, (double)lisp.Run("(atof \"-inf\")").Value);
             Assert.Equal(double.PositiveInfinity, (double)lisp.Run("(atof \"infinity\")").Value);

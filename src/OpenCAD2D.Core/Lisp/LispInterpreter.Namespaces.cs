@@ -192,7 +192,8 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Detaches a value from this interpreter before storing it on the process-wide blackboard or propagation queue so
-        /// that closed interpreters and documents are never pinned and mutable safearrays are not shared across documents.
+        /// that closed interpreters and documents are never pinned, and refuses objects that AutoCAD 2021 rejects for
+        /// inter-document import/export (safearrays, variants, selection sets, files and reactors).
         /// </summary>
         private static object Detach(object value)
         {
@@ -255,28 +256,11 @@ namespace OpenCAD2D.Lisp
                 case LispBuiltin builtin:
                     return new DetachedBuiltin(builtin.Name);
 
-                case LispSafeArray array:
-                    return CloneSafeArray(array, Detach);
-
-                case LispVariant variant:
-                    if (variant.Type >= 8192 && variant.Value is LispSafeArray wrapped)
-                    {
-                        return LispVariant.OfArray(CloneSafeArray(wrapped, Detach));
-                    }
-
-                    if (variant.Type == 9)
-                    {
-                        throw new LispException(
-                            "Visual LISP: Illegal inter-doc import/export object " + Print(value, true)
-                        );
-                    }
-
-                    return variant;
-
+                case LispSafeArray _:
+                case LispVariant _:
                 case LispReactor _:
                 case LispSelectionSet _:
                 case LispFile _:
-                case LispVlaObject _:
                     throw new LispException(
                         "Visual LISP: Illegal inter-doc import/export object " + Print(value, true)
                     );
@@ -284,22 +268,6 @@ namespace OpenCAD2D.Lisp
                 default:
                     return value;
             }
-        }
-
-        private static LispSafeArray CloneSafeArray(LispSafeArray source, Func<object, object> transform)
-        {
-            CheckStack();
-            var lower = (int[])source.Lower.Clone();
-            var upper = (int[])source.Upper.Clone();
-            var copy = new LispSafeArray(source.ElementType, lower, upper);
-
-            for (int i = 0; i < source.Items.Length; i++)
-            {
-                object item = source.Items[i];
-                copy.Items[i] = source.ElementType == 12 || source.ElementType == 9 ? transform(item) : item;
-            }
-
-            return copy;
         }
 
         private LispSymbol CopySymbolName(string name)
@@ -319,7 +287,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// Makes a copy of a value as this interpreter would hold it, for a value that crosses from another: symbols are
         /// interned again by name, lists copied through, a built-in function is this interpreter's own of that name (nil when it
-        /// has none), a function written in AutoLISP is rebuilt from its arguments and body, and safearrays are cloned.
+        /// has none), and a function written in AutoLISP is rebuilt from its arguments and body.
         /// </summary>
         /// <param name="value">The value, as another interpreter held it.</param>
         /// <returns>The copy.</returns>
@@ -401,12 +369,6 @@ namespace OpenCAD2D.Lisp
 
                 case LispBuiltin builtin:
                     return CopyBuiltinName(builtin.Name);
-
-                case LispSafeArray array:
-                    return CloneSafeArray(array, CopyInto);
-
-                case LispVariant variant when variant.Type >= 8192 && variant.Value is LispSafeArray wrapped:
-                    return LispVariant.OfArray(CloneSafeArray(wrapped, CopyInto));
 
                 default:
                     return value;
