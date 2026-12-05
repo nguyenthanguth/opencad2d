@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -106,15 +107,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Compares registered application names in a deterministic, culture-independent order matching AutoCAD 2021's
-        /// <c>-PURGE Regapps</c> listing (Windows en-US <c>SORT_STRINGSORT</c> primary and diacritic weights): pass 1
-        /// compares primary weights (<c>' &lt; - &lt; space/ASCII punctuation &lt; +&lt;=&gt; &lt; non-ASCII symbols &lt;
-        /// digits &lt; Latin letters A..Z with diacritics folded and Æ/Œ/ß/Þ/Ĳ expanded &lt; non-Latin letters such as
-        /// Greek Ω, Cyrillic and CJK</c>), pass 2 breaks primary ties by fixed Latin diacritic order left to right (e.g.
-        /// <c>ETUDE &lt; ÉTUDE &lt; ETUDF</c>, <c>EA &lt; EÁ &lt; ÉA &lt; ÉÁ</c>, <c>D &lt; Ď &lt; Đ &lt; Ð</c>), and the
-        /// final tie-break compares length then <see cref="string.CompareOrdinal(string, string)"/>.
+        /// <c>-PURGE Regapps</c> listing (Windows en-US <c>SORT_STRINGSORT</c> primary and diacritic weights): inputs
+        /// are canonically composed (<see cref="NormalizationForm.FormC"/>) so decomposed Latin accents (such as
+        /// <c>E</c> + U+0301) match their precomposed forms, pass 1 compares primary weights (<c>' &lt; - &lt;
+        /// space/ASCII punctuation &lt; +&lt;=&gt; &lt; non-ASCII symbols &lt; digits and fullwidth digits &lt; Latin
+        /// letters A..Z with diacritics, Romanian Ș/Ț and fullwidth Latin folded and Æ/Œ/ß/Þ/Ĳ expanded &lt; non-Latin
+        /// letters such as Greek Ω, Cyrillic and CJK</c>, skipping uncomposed combining marks), pass 2 breaks primary
+        /// ties by fixed Latin diacritic and combining-mark order left to right (e.g. <c>ETUDE &lt; ÉTUDE &lt;
+        /// ETUDF</c>, <c>EA &lt; EÁ &lt; ÉA &lt; ÉÁ</c>, <c>D &lt; Ď &lt; Đ &lt; Ð</c>, <c>S &lt; Ş &lt; Ș</c>), and
+        /// the final tie-break compares original length then <see cref="string.CompareOrdinal(string, string)"/>.
         /// </summary>
         private static int CompareRegAppNames(string a, string b)
         {
+            string na = NormalizeRegApp(a);
+            string nb = NormalizeRegApp(b);
+
             // Pass 1: primary weights (rank, primary code), expanding Latin ligatures (Æ, Œ, ß, Þ, Ĳ) to two primary slots.
             int ia = 0;
             int ib = 0;
@@ -123,8 +130,8 @@ namespace OpenCAD2D
 
             while (true)
             {
-                bool hasA = NextRegAppPrimary(a, ref ia, ref pendingA, out byte rankA, out ushort primA);
-                bool hasB = NextRegAppPrimary(b, ref ib, ref pendingB, out byte rankB, out ushort primB);
+                bool hasA = NextRegAppPrimary(na, ref ia, ref pendingA, out byte rankA, out ushort primA);
+                bool hasB = NextRegAppPrimary(nb, ref ib, ref pendingB, out byte rankB, out ushort primB);
 
                 if (!hasA || !hasB)
                 {
@@ -147,7 +154,7 @@ namespace OpenCAD2D
                 }
             }
 
-            // Pass 2: diacritic weights left to right across the matched primary slots.
+            // Pass 2: diacritic and combining-mark weights left to right across the matched primary slots.
             ia = 0;
             ib = 0;
             int skipA = 0;
@@ -155,21 +162,139 @@ namespace OpenCAD2D
 
             while (true)
             {
-                bool hasA = NextRegAppDiacritic(a, ref ia, ref skipA, out byte diaA);
-                bool hasB = NextRegAppDiacritic(b, ref ib, ref skipB, out byte diaB);
+                bool hasA = NextRegAppDiacritic(na, ref ia, ref skipA, out byte diaA, out int mStartA, out int mEndA);
+                bool hasB = NextRegAppDiacritic(nb, ref ib, ref skipB, out byte diaB, out int mStartB, out int mEndB);
 
                 if (!hasA || !hasB)
                 {
                     break;
                 }
 
-                if (diaA != diaB)
+                int byDia = CompareRegAppSlotDiacritics(na, diaA, mStartA, mEndA, nb, diaB, mStartB, mEndB);
+
+                if (byDia != 0)
                 {
-                    return diaA.CompareTo(diaB);
+                    return byDia;
                 }
             }
 
             return a.Length != b.Length ? a.Length.CompareTo(b.Length) : string.CompareOrdinal(a, b);
+        }
+
+        private static string NormalizeRegApp(string text)
+        {
+            string composed = text;
+
+            if (!text.IsNormalized(NormalizationForm.FormC))
+            {
+                try
+                {
+                    composed = text.Normalize(NormalizationForm.FormC);
+                }
+                catch (ArgumentException)
+                {
+                    return text;
+                }
+            }
+
+            // Characters composed into Latin Extended Additional (such as X + U+0307 -> Ẋ or X + U+0308 -> Ẍ) are not
+            // in RegAppLatinTable; decompose those back to base ASCII Latin + combining marks so they fold to their
+            // base letter with the measured combining-mark weights while non-Latin scripts stay untouched.
+            StringBuilder expanded = null;
+
+            for (int i = 0; i < composed.Length; i++)
+            {
+                char raw = composed[i];
+
+                if (raw > '~' && !IsRegAppCombiningMark(raw))
+                {
+                    char upper = raw == 'ſ' ? raw : char.ToUpperInvariant(raw);
+
+                    if (
+                        !(upper >= '\uFF10' && upper <= '\uFF19')
+                        && !(upper >= '\uFF21' && upper <= '\uFF3A')
+                        && !TryLatinRegAppWeight(upper, out _, out _, out _)
+                    )
+                    {
+                        string decomposed = raw.ToString().Normalize(NormalizationForm.FormD);
+
+                        if (decomposed.Length > 1)
+                        {
+                            char baseUpper = char.ToUpperInvariant(decomposed[0]);
+
+                            if (
+                                (baseUpper >= 'A' && baseUpper <= 'Z')
+                                || TryLatinRegAppWeight(baseUpper, out _, out _, out _)
+                            )
+                            {
+                                if (expanded == null)
+                                {
+                                    expanded = new StringBuilder(composed.Length + 4);
+                                    expanded.Append(composed, 0, i);
+                                }
+
+                                expanded.Append(decomposed);
+                                continue;
+                            }
+                        }
+                    }
+                }
+
+                expanded?.Append(raw);
+            }
+
+            return expanded != null ? expanded.ToString() : composed;
+        }
+
+        private static bool IsRegAppCombiningMark(char c) =>
+            (c >= '\u0300' && c <= '\u036F') || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark;
+
+        // Measured in AutoCAD 2021 (-PURGE R * N on X + combining mark, Windows en-US SORT_STRINGSORT).
+        private const string RegAppCombiningMarks =
+            "\u0301\u0300\u0307\u0302\u0308\u030C\u0306\u0304\u0303\u030A\u0328\u0327\u030B\u0309\u031B\u0323\u0326";
+
+        private static ushort RegAppCombiningWeight(char c)
+        {
+            int known = RegAppCombiningMarks.IndexOf(c);
+            return known >= 0 ? (ushort)(known + 1) : (ushort)(RegAppCombiningMarks.Length + 1 + c);
+        }
+
+        private static int CompareRegAppSlotDiacritics(
+            string a,
+            byte diaA,
+            int startA,
+            int endA,
+            string b,
+            byte diaB,
+            int startB,
+            int endB
+        )
+        {
+            ushort firstA = diaA != 0 ? diaA : (startA < endA ? RegAppCombiningWeight(a[startA++]) : (ushort)0);
+            ushort firstB = diaB != 0 ? diaB : (startB < endB ? RegAppCombiningWeight(b[startB++]) : (ushort)0);
+
+            if (firstA != firstB)
+            {
+                return firstA.CompareTo(firstB);
+            }
+
+            while (startA < endA || startB < endB)
+            {
+                if (startA >= endA || startB >= endB)
+                {
+                    return startA < endA ? 1 : -1;
+                }
+
+                ushort wa = RegAppCombiningWeight(a[startA++]);
+                ushort wb = RegAppCombiningWeight(b[startB++]);
+
+                if (wa != wb)
+                {
+                    return wa.CompareTo(wb);
+                }
+            }
+
+            return 0;
         }
 
         private static bool NextRegAppPrimary(
@@ -188,6 +313,11 @@ namespace OpenCAD2D
                 return true;
             }
 
+            while (index < text.Length && IsRegAppCombiningMark(text[index]))
+            {
+                index++;
+            }
+
             if (index >= text.Length)
             {
                 rank = 0;
@@ -199,22 +329,46 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static bool NextRegAppDiacritic(string text, ref int index, ref int pendingZero, out byte diacritic)
+        private static bool NextRegAppDiacritic(
+            string text,
+            ref int index,
+            ref int pendingZero,
+            out byte diacritic,
+            out int markStart,
+            out int markEnd
+        )
         {
             if (pendingZero > 0)
             {
                 pendingZero--;
                 diacritic = 0;
+                markStart = 0;
+                markEnd = 0;
                 return true;
+            }
+
+            while (index < text.Length && IsRegAppCombiningMark(text[index]))
+            {
+                index++;
             }
 
             if (index >= text.Length)
             {
                 diacritic = 0;
+                markStart = 0;
+                markEnd = 0;
                 return false;
             }
 
             RegAppCharWeight(text[index++], out _, out _, out ushort second, out diacritic);
+            markStart = index;
+
+            while (index < text.Length && IsRegAppCombiningMark(text[index]))
+            {
+                index++;
+            }
+
+            markEnd = index;
 
             if (second != 0)
             {
@@ -227,7 +381,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Maps a character to its fixed primary rank (0..8), primary code (Latin letters scaled by 2 so Ŋ, ſ and Ŧ sit
         /// between N/O, S/T and T/U as measured in AutoCAD 2021), optional second primary code for Latin ligatures
-        /// (Æ/Œ/ß/Þ/Ĳ), and fixed Latin diacritic weight. No culture or NLS lookups are used.
+        /// (Æ/Œ/ß/Þ/Ĳ), and fixed Latin diacritic weight. Fullwidth ASCII digits (U+FF10..U+FF19) and Latin letters
+        /// (U+FF21..U+FF3A, U+FF41..U+FF5A) fold to their ASCII forms. No culture or NLS lookups are used.
         /// </summary>
         private static void RegAppCharWeight(
             char raw,
@@ -240,6 +395,15 @@ namespace OpenCAD2D
             primary2 = 0;
             diacritic = 0;
             char c = raw == 'ſ' ? raw : char.ToUpperInvariant(raw);
+
+            if (c >= '\uFF21' && c <= '\uFF3A')
+            {
+                c = (char)(c - 0xFEE0);
+            }
+            else if (c >= '\uFF10' && c <= '\uFF19')
+            {
+                c = (char)(c - 0xFEE0);
+            }
 
             if (c >= 'A' && c <= 'Z')
             {
@@ -287,9 +451,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Fixed Latin diacritic orders measured in AutoCAD 2021 (<c>-PURGE R * N</c>, Windows en-US
         /// <c>SORT_STRINGSORT</c>): entry 0 of each string is the ASCII base letter (diacritic weight 0), followed by its
-        /// non-ASCII variants in ascending diacritic order (1, 2, ...). Covers only the letters listed below (the accented
-        /// letters of Latin-1 Supplement and Latin Extended-A, Vietnamese Ơ/Ư and U+1EA0..U+1EF9) without any culture
-        /// lookup; other letters such as Ș and Ț are not folded (Æ, Œ, ß and Þ expand elsewhere).
+        /// non-ASCII variants in ascending diacritic order (1, 2, ...). Covers Latin-1 Supplement, Latin Extended-A,
+        /// Romanian Ș/Ț, and Vietnamese Ơ/Ư and U+1EA0..U+1EF9 without any culture lookup (Æ, Œ, ß, Þ and Ĳ expand
+        /// elsewhere; decomposed accents are canonically composed and remaining combining marks carry their own weights).
         /// </summary>
         private static readonly Dictionary<char, ushort> RegAppLatinTable = BuildRegAppLatinTable();
 
@@ -310,8 +474,8 @@ namespace OpenCAD2D
                 "NŃŇÑŅ",
                 "OÓÒÔÖŎŌÕŐỐỒØỖỎƠỔỌỚỜỠỘỞỢ",
                 "RŔŘŖ",
-                "SŚŜŠŞ",
-                "TŤŢ",
+                "SŚŜŠŞȘ",
+                "TŤŢȚ",
                 "UÚÙÛÜŬŪŨŮŲŰỦƯỤỨỪỮỬỰ",
                 "WŴ",
                 "YÝỲŶŸỸỶỴ",

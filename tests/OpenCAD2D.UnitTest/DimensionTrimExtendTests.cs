@@ -386,14 +386,18 @@ namespace OpenCAD2D.UnitTest
             Start(docEdge, "TRIM", "O", "S", new[] { cDimOnly }, Enter, "E", "E", P(16, 10), Enter);
             Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(docEdge, dEdge).XLine2Point);
 
-            // Quick mode: trims when a crossing edge exists; erases when no edge crosses;
-            // explicit cuTting edges with non-crossing edge does NOT erase.
+            // Quick mode: erases a picked linear dimension when no explicit cutting edges are chosen (even with a
+            // crossing line); explicit cuTting edges trims to a crossing edge and does NOT erase on a miss.
             CadDocument docQuick = Blank();
             Start(docQuick, "LINE", P(12, -5), P(12, 20), Enter);
+            string cQuick = Assert.Single(All<DxfLine>(docQuick.ModelSpace)).Handle;
             Start(docQuick, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
             string dQuick = Assert.Single(All<DxfRotatedDimension>(docQuick.ModelSpace)).Handle;
-            Start(docQuick, "TRIM", P(16, 10), Enter);
+            Start(docQuick, "TRIM", "T", new[] { cQuick }, Enter, P(16, 10), Enter);
             Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(docQuick, dQuick).XLine2Point);
+            Assert.True(docQuick.Undo());
+            Start(docQuick, "TRIM", P(16, 10), Enter);
+            Assert.Null(docQuick.FindEntity(dQuick));
 
             CadDocument docQuickErase = Blank();
             Start(docQuickErase, "LINE", P(30, -5), P(30, 20), Enter);
@@ -407,7 +411,7 @@ namespace OpenCAD2D.UnitTest
             Start(docQuickErase, "TRIM", P(16, 10), Enter);
             Assert.Null(docQuickErase.FindEntity(dErase));
 
-            // Shift-select: TRIM+Shift extends DIMORDINATE; EXTEND+Shift trims DIMLINEAR.
+            // Shift-select: TRIM+Shift extends DIMORDINATE; EXTEND+Shift with explicit boundary edge trims DIMLINEAR.
             CadDocument docShift = Blank();
             Start(docShift, "LINE", P(0, 20), P(30, 20), Enter);
             Start(docShift, "DIMORDINATE", P(10, 0), "X", P(10, 10));
@@ -419,9 +423,10 @@ namespace OpenCAD2D.UnitTest
 
             CadDocument docShift2 = Blank();
             Start(docShift2, "LINE", P(12, -5), P(12, 20), Enter);
+            string cShift = Assert.Single(All<DxfLine>(docShift2.ModelSpace)).Handle;
             Start(docShift2, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
             string linShift = Assert.Single(All<DxfRotatedDimension>(docShift2.ModelSpace)).Handle;
-            CadCommandSession sExtShift = Start(docShift2, "EXTEND");
+            CadCommandSession sExtShift = Start(docShift2, "EXTEND", "O", "S", new[] { cShift }, Enter);
             sExtShift.Feed(P(16, 10), true);
             Run(sExtShift, Enter);
             Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(docShift2, linShift).XLine2Point);
@@ -554,6 +559,130 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadLayerEditor.SetLocked(doc, "0", true).Succeeded);
             CadCommandSession lockedTrim = Start(doc, "TRIM", P(16, 10), Enter);
             Assert.Contains("1 was on a locked layer.", lockedTrim.History);
+        }
+
+        [Fact]
+        public void TrimDimLinear_FenceAndCrossing_WriteCannotTrimAndLeaveDimensionUnchanged()
+        {
+            // Measured in AutoCAD 2021 (item1-trim-dims-clean.txt Cases 2 & 5):
+            // TRIM with Fence or Crossing over a DIMLINEAR or DIMALIGNED writes "Cannot TRIM this object."
+            // and leaves the dimension untouched in both Standard mode (explicit edge) and Quick mode.
+            CadDocument doc = Blank();
+            Start(doc, "LINE", P(12, -5), P(12, 50), Enter);
+            string cut = Assert.Single(All<DxfLine>(doc.ModelSpace)).Handle;
+            Start(doc, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
+            string lin = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace)).Handle;
+            Start(doc, "DIMALIGNED", P(0, 30), P(20, 40), P(10, 45));
+            string ali = Assert.Single(All<DxfAlignedDimension>(doc.ModelSpace)).Handle;
+
+            // Standard mode with explicit cutting edge: Fence & Crossing over DIMLINEAR and DIMALIGNED.
+            CadCommandSession stdFenceLin = Start(
+                doc,
+                "TRIM",
+                "O",
+                "S",
+                new[] { cut },
+                Enter,
+                "F",
+                P(15, -2),
+                P(15, 12),
+                Enter,
+                Enter
+            );
+            Assert.Contains("Cannot TRIM this object.", stdFenceLin.History);
+            Near(new GeoPoint3(20, 0, 0), Entity<DxfRotatedDimension>(doc, lin).XLine2Point);
+
+            CadCommandSession stdCrossLin = Start(
+                doc,
+                "TRIM",
+                "O",
+                "S",
+                new[] { cut },
+                Enter,
+                "C",
+                P(14, -2),
+                P(18, 12),
+                Enter
+            );
+            Assert.Contains("Cannot TRIM this object.", stdCrossLin.History);
+            Near(new GeoPoint3(20, 0, 0), Entity<DxfRotatedDimension>(doc, lin).XLine2Point);
+
+            CadCommandSession stdFenceAli = Start(
+                doc,
+                "TRIM",
+                "O",
+                "S",
+                new[] { cut },
+                Enter,
+                "F",
+                P(15, 30),
+                P(15, 50),
+                Enter,
+                Enter
+            );
+            Assert.Contains("Cannot TRIM this object.", stdFenceAli.History);
+            Near(new GeoPoint3(20, 40, 0), Entity<DxfAlignedDimension>(doc, ali).XLine2Point);
+
+            CadCommandSession stdCrossAli = Start(
+                doc,
+                "TRIM",
+                "O",
+                "S",
+                new[] { cut },
+                Enter,
+                "C",
+                P(14, 30),
+                P(18, 50),
+                Enter
+            );
+            Assert.Contains("Cannot TRIM this object.", stdCrossAli.History);
+            Near(new GeoPoint3(20, 40, 0), Entity<DxfAlignedDimension>(doc, ali).XLine2Point);
+
+            // Quick mode: Fence & Crossing over DIMLINEAR also writes "Cannot TRIM this object." and leaves it.
+            CadCommandSession quickFence = Start(doc, "TRIM", "F", P(15, -2), P(15, 12), Enter, Enter);
+            Assert.Contains("Cannot TRIM this object.", quickFence.History);
+            Assert.NotNull(doc.FindEntity(lin));
+            Near(new GeoPoint3(20, 0, 0), Entity<DxfRotatedDimension>(doc, lin).XLine2Point);
+
+            CadCommandSession quickCross = Start(doc, "TRIM", "C", P(14, -2), P(18, 12), Enter);
+            Assert.Contains("Cannot TRIM this object.", quickCross.History);
+            Assert.NotNull(doc.FindEntity(lin));
+            Near(new GeoPoint3(20, 0, 0), Entity<DxfRotatedDimension>(doc, lin).XLine2Point);
+        }
+
+        [Fact]
+        public void TrimDimLinear_QuickModeAndStandardSelectAll_MatchAutoCad2021()
+        {
+            // Measured in AutoCAD 2021 (item1-trim-dims-clean.txt Cases 3, 4 & 6):
+            // - Quick mode (no explicit cutting edges) erases a picked linear/aligned dimension even when a line crosses it.
+            // - Quick mode with explicit cuTting edges trims it to the explicit edge.
+            // - Standard mode <select all> (no explicit cutting edges) writes "Does not intersect with the cutting edge."
+            CadDocument doc = Blank();
+            Start(doc, "LINE", P(12, -5), P(12, 50), Enter);
+            string cut = Assert.Single(All<DxfLine>(doc.ModelSpace)).Handle;
+            Start(doc, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
+            string lin = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace)).Handle;
+            Start(doc, "DIMALIGNED", P(0, 30), P(20, 40), P(10, 45));
+            string ali = Assert.Single(All<DxfAlignedDimension>(doc.ModelSpace)).Handle;
+
+            // Standard mode <select all>: writes "Does not intersect with the cutting edge." and leaves unchanged.
+            CadCommandSession stdAll = Start(doc, "TRIM", "O", "S", Enter, P(15, 10), Enter);
+            Assert.Contains("Does not intersect with the cutting edge.", stdAll.History);
+            Near(new GeoPoint3(20, 0, 0), Entity<DxfRotatedDimension>(doc, lin).XLine2Point);
+
+            // Quick mode with explicit cuTting edges: trims to x=12.
+            Start(doc, "TRIM", "T", new[] { cut }, Enter, P(15, 10), Enter);
+            Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(doc, lin).XLine2Point);
+            Assert.True(doc.Undo());
+            Near(new GeoPoint3(20, 0, 0), Entity<DxfRotatedDimension>(doc, lin).XLine2Point);
+
+            // Quick mode (no explicit cutting edges): erases both DIMLINEAR and DIMALIGNED despite x=12 crossing them.
+            Start(doc, "TRIM", P(15, 10), P(15, 47.5), Enter);
+            Assert.Null(doc.FindEntity(lin));
+            Assert.Null(doc.FindEntity(ali));
+            Assert.True(doc.Undo());
+            Assert.NotNull(doc.FindEntity(lin));
+            Assert.NotNull(doc.FindEntity(ali));
         }
     }
 }

@@ -46,7 +46,7 @@ namespace OpenCAD2D.Mcp
             [Description("A text style of the drawing (list_text_styles); Standard where left out.")]
                 string text_style = null,
             [Description(
-                "left, center, right, middle or a code TL, TC, TR, ML, MC, MR, BL, BC, BR (either case); the insertion point is the lower left corner of the first letter where left out."
+                "left, center, right, middle (AutoCAD Middle, BaseMid, 72=4 73=0) or a code TL, TC, TR, ML, MC (MiddleCenter, 72=1 73=2), MR, BL, BC, BR (either case); the insertion point is the lower left corner of the first letter where left out."
             )]
                 string justify = null
         ) => _session.Run("measure_text", false, drawing =>
@@ -741,7 +741,7 @@ namespace OpenCAD2D.Mcp
                 ["LEFT"] = DxfAttachmentPoint.BaseLeft,
                 ["CENTER"] = DxfAttachmentPoint.BaseCenter,
                 ["RIGHT"] = DxfAttachmentPoint.BaseRight,
-                ["MIDDLE"] = DxfAttachmentPoint.MiddleCenter,
+                ["MIDDLE"] = DxfAttachmentPoint.BaseMid,
             };
             string key = (name ?? string.Empty).Trim().ToUpperInvariant();
 

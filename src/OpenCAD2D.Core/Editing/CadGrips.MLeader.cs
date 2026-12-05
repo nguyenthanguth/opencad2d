@@ -277,6 +277,128 @@ namespace OpenCAD2D
                 : result;
         }
 
+        /// <summary>
+        /// Inserts a new vertex on a multileader's leader line right after <paramref name="gripIndex"/>'s vertex at
+        /// <paramref name="target"/> (leaving the landing vertex untouched). Used by both hover preview and
+        /// <see cref="AddVertex"/>.
+        /// </summary>
+        internal static bool AddMLeaderVertexAt(DxfEntity entity, int gripIndex, GeoPoint2 target)
+        {
+            if (!(entity is DxfMLeader mleader) || !target.IsValid)
+            {
+                return false;
+            }
+
+            MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
+
+            if (grip == null || grip.Role != MLeaderRole.Vertex)
+            {
+                return false;
+            }
+
+            int count = mleader.VerticesCount(grip.Line);
+
+            if (grip.Vertex < 0 || grip.Vertex >= count - 1)
+            {
+                return false;
+            }
+
+            var prefix = new GeoPoint3[grip.Vertex + 1];
+
+            for (int i = 0; i <= grip.Vertex; i++)
+            {
+                prefix[i] = mleader.GetVertex(grip.Line, i);
+            }
+
+            mleader.AddFirstVertex(grip.Line, prefix[0]);
+
+            for (int i = 1; i <= grip.Vertex; i++)
+            {
+                mleader.SetVertex(grip.Line, i, prefix[i]);
+            }
+
+            mleader.SetVertex(grip.Line, grip.Vertex + 1, new GeoPoint3(target.X, target.Y, grip.Point.Z));
+            return true;
+        }
+
+        private static CadEditResult AddMLeaderVertex(
+            CadDocument document,
+            string handle,
+            int gripIndex,
+            GeoPoint2 point
+        )
+        {
+            var mleader = (DxfMLeader)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, mleader.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
+
+            if (grip == null || grip.Role != MLeaderRole.Vertex)
+            {
+                return CadEditResult.Refuse("The multileader has no vertex grip " + gripIndex + ".");
+            }
+
+            if (!point.IsValid)
+            {
+                return CadEditResult.Refuse("The vertex point is not valid.");
+            }
+
+            return Reshape(
+                document,
+                handle,
+                "Add vertex",
+                CadCommands.Values(grip.Point.X, grip.Point.Y),
+                CadCommands.Values(point.X, point.Y),
+                () => AddMLeaderVertexAt(document.FindEntity(handle), gripIndex, point)
+            );
+        }
+
+        private static CadEditResult RemoveMLeaderVertex(CadDocument document, string handle, int gripIndex)
+        {
+            var mleader = (DxfMLeader)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, mleader.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
+
+            if (grip == null || grip.Role != MLeaderRole.Vertex)
+            {
+                return CadEditResult.Refuse("The multileader has no vertex grip " + gripIndex + ".");
+            }
+
+            if (mleader.VerticesCount(grip.Line) <= 2)
+            {
+                return CadEditResult.Refuse("A leader line keeps two vertices at least.");
+            }
+
+            return Reshape(
+                document,
+                handle,
+                "Remove vertex",
+                CadCommands.Values(grip.Point.X, grip.Point.Y),
+                null,
+                () =>
+                {
+                    var m = (DxfMLeader)document.FindEntity(handle);
+
+                    for (int i = grip.Vertex; i >= 1; i--)
+                    {
+                        m.SetVertex(grip.Line, i, m.GetVertex(grip.Line, i - 1));
+                    }
+
+                    m.RemoveFirstVertex(grip.Line);
+                    return true;
+                }
+            );
+        }
+
         private static void MLeaderGrips(DxfMLeader mleader, Action<CadGripKind, double, double> add)
         {
             foreach (MLeaderGrip grip in MLeaderGripList(mleader))

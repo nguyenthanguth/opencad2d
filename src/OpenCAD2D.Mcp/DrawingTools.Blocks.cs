@@ -37,7 +37,7 @@ namespace OpenCAD2D.Mcp
             [Description("A text style of the drawing; Standard where left out.")] string text_style = null,
             [Description("Rotation of the words in degrees, counter-clockwise.")] double rotation = 0.0,
             [Description(
-                "left, center, right, middle or a code TL, TC, TR, ML, MC, MR, BL, BC, BR (either case), as add_text takes it; the insertion point is the lower left corner of the first letter where left out."
+                "left, center, right, middle (AutoCAD Middle, BaseMid, 72=4 73=0) or a code TL, TC, TR, ML, MC (MiddleCenter, 72=1 73=2), MR, BL, BC, BR (either case), as add_text takes it; the insertion point is the lower left corner of the first letter where left out."
             )]
                 string justify = null,
             [Description("True to hide the attribute's words.")] bool invisible = false,

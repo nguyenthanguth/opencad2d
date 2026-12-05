@@ -358,6 +358,8 @@ namespace OpenCAD2D.UnitTest
                     "ELEVATION",
                     "ERRNO",
                     "EXPERT",
+                    "EXPORTMODELSPACE",
+                    "EXPORTPAPERSPACE",
                     "EXTMAX",
                     "EXTMIN",
                     "FIELDDISPLAY",

@@ -51,7 +51,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in c.Document.FindEntity(handle) is DxfSpline
                             ? GripAddSplineVertex(c, handle, gripIndex)
-                            : GripAddVertex(c, handle, gripIndex)
+                        : c.Document.FindEntity(handle) is DxfMLeader ? GripMLeader(c, handle, gripIndex, action)
+                        : GripAddVertex(c, handle, gripIndex)
                     )
                     {
                         yield return prompt;
@@ -597,6 +598,32 @@ namespace OpenCAD2D
 
             if (grip == null)
             {
+                yield break;
+            }
+
+            if (action == CadGripAction.AddVertex)
+            {
+                if (grip.Role != CadGrips.MLeaderRole.Vertex)
+                {
+                    yield break;
+                }
+
+                foreach (
+                    CadPrompt prompt in GripAskPoint(
+                        c,
+                        handle,
+                        "** ADD VERTEX **",
+                        "Specify new vertex point",
+                        new GeoPoint2(grip.Point.X, grip.Point.Y),
+                        (e, target) => CadGrips.AddMLeaderVertexAt(e, gripIndex, target),
+                        (edited, target) => CadGrips.AddVertex(c.Document, edited, gripIndex, target),
+                        false
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
                 yield break;
             }
 

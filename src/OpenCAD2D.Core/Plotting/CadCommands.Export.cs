@@ -30,6 +30,28 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("EXPORT", Export));
             registry.Add(new CadCommand("-EXPORT", ExportTyped));
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "EXPORTMODELSPACE",
+                    true,
+                    0,
+                    2,
+                    s => ReadExportAreaVariable(s.Document.Database, "EXPORTMODELSPACE", 2),
+                    (c, s, v) => SetExportAreaVariable(s.Database, "EXPORTMODELSPACE", v),
+                    "EXPORTMODELSPACE"
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "EXPORTPAPERSPACE",
+                    true,
+                    0,
+                    1,
+                    s => ReadExportAreaVariable(s.Document.Database, "EXPORTPAPERSPACE", 1),
+                    (c, s, v) => SetExportAreaVariable(s.Database, "EXPORTPAPERSPACE", v),
+                    "EXPORTPAPERSPACE"
+                )
+            );
             AddVectorOutTo(registry);
         }
 
@@ -537,6 +559,18 @@ namespace OpenCAD2D
                 ? value
                 : 0;
 
+        private static bool CanWriteExportAreaVariable(DxfDatabase database) =>
+            database.NamedObjectsDictionary != null
+            && (database.File.HasClass("DICTIONARYVAR") || database.File.ListsClasses());
+
+        private static void SetExportAreaVariable(DxfDatabase database, string name, int value)
+        {
+            if (CanWriteExportAreaVariable(database))
+            {
+                database.SetVariable(name, value.ToString(CultureInfo.InvariantCulture));
+            }
+        }
+
         /// <summary>
         /// Writes an integer export plot-area variable into the drawing's AcDbVariableDictionary via
         /// <see cref="DxfDatabase.SetVariable"/> inside the command's undo step when its value changes, matching
@@ -545,11 +579,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void WriteExportAreaVariable(CadCommandContext c, string name, int oldValue, int newValue)
         {
-            if (
-                newValue == oldValue
-                || c.Database.NamedObjectsDictionary == null
-                || (!c.Database.File.HasClass("DICTIONARYVAR") && !c.Database.File.ListsClasses())
-            )
+            if (newValue == oldValue || !CanWriteExportAreaVariable(c.Database))
             {
                 return;
             }
@@ -557,7 +587,7 @@ namespace OpenCAD2D
             string oldText = oldValue.ToString(CultureInfo.InvariantCulture);
             string newText = newValue.ToString(CultureInfo.InvariantCulture);
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, name, oldText, newText) }, s =>
-                s.Database.SetVariable(name, newText)
+                SetExportAreaVariable(s.Database, name, newValue)
             );
         }
 
