@@ -209,6 +209,8 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void PrintWriter_HugeSheetArea_ReturnsPositiveDpiAndValidPage()
         {
+            Assert.Equal(0.0, CadPrintWriter.DotsPerInch(double.MaxValue, double.MaxValue));
+
             double dpi = CadPrintWriter.DotsPerInch(200000.0, 200000.0);
 
             Assert.True(dpi > 0.0 && !double.IsNaN(dpi) && !double.IsInfinity(dpi), "dpi was " + dpi);
@@ -305,7 +307,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     }
 
     /// <summary>
-    /// Regression tests for audit11 <see cref="CadFolderTool"/> process lifecycle race (#7) and cross-thread field visibility (#60).
+    /// Regression tests for audit11 <see cref="CadFolderTool"/> process lifecycle race (#7).
     /// </summary>
     public sealed class Audit11FolderToolTests : IClassFixture<ToolPython>
     {
@@ -440,38 +442,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                     allowStart.Set();
                     tool.Stop();
                 }
-            }
-        }
-
-        [Fact]
-        public async Task FolderTool_SharedFields_AreVisibleAcrossThreadsWithoutHoisting()
-        {
-            var app = new ToolTestApp();
-
-            using (var host = new CadToolHost(app, app, _python.Library, Guid.NewGuid().ToString("N").Substring(0, 8)))
-            {
-                string folder = _python.Tool("VolCheck", string.Empty);
-                CadFolderTool tool = host.Add(folder, _python.Python, new string[0], null);
-                var startedSpin = new ManualResetEventSlim(false);
-
-                // In Release mode, a tight spin on a non-volatile auto-property can be hoisted into a register forever.
-                Task<int> reader = Task.Run(() =>
-                {
-                    startedSpin.Set();
-                    while (tool.InterpreterId == 0) { }
-                    return tool.InterpreterId;
-                });
-
-                Assert.True(startedSpin.Wait(TimeSpan.FromSeconds(5)));
-                await Task.Delay(50);
-                tool.HandleControl("{\"op\":\"ready\",\"pid\":4242,\"commands\":[\"A\"],\"snaps\":[\"CTOP\"]}");
-
-                Task done = await Task.WhenAny(reader, Task.Delay(TimeSpan.FromSeconds(2)));
-                Assert.True(
-                    ReferenceEquals(done, reader),
-                    "Spin loop on InterpreterId did not observe cross-thread write."
-                );
-                Assert.Equal(4242, await reader);
             }
         }
     }

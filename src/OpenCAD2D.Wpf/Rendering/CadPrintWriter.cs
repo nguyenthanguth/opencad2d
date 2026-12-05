@@ -41,7 +41,7 @@ namespace OpenCAD2D.Wpf
         {
             double squareInches = widthMm / 25.4 * (heightMm / 25.4);
 
-            if (!(squareInches > 0.0) || double.IsInfinity(squareInches))
+            if (!(squareInches > 0.0))
             {
                 return MaxDotsPerInch;
             }

@@ -28,11 +28,7 @@ namespace OpenCAD2D.Wpf
         private readonly bool _isScript;
         private readonly string _pythons;
         private readonly string _token;
-        private volatile string _python;
-        private int _interpreterId;
-        private volatile IReadOnlyList<string> _boundCommands = Array.Empty<string>();
-        private volatile IReadOnlyList<string> _boundSnaps = Array.Empty<string>();
-        private int _starts;
+        private string _python;
 
         // The process, made on the thread of the drawings, or on a thread of its own where a snap starts it (see EnsureStartedQuietly):
         // starting is under _startLock. Everything else of the tool is touched on the thread of the drawings only.
@@ -93,19 +89,19 @@ namespace OpenCAD2D.Wpf
         public int ProcessId => _live?.Process.Id ?? 0;
 
         /// <summary>Gets the process id the interpreter says it has, once it is ready; 0 before.</summary>
-        public int InterpreterId => Volatile.Read(ref _interpreterId);
+        public int InterpreterId { get; private set; }
 
         /// <summary>Gets the commands the tool bound with <c>@command</c>, as it told the app when it was ready; none before.</summary>
-        public IReadOnlyList<string> BoundCommands => _boundCommands;
+        public IReadOnlyList<string> BoundCommands { get; private set; } = Array.Empty<string>();
 
         /// <summary>Gets the snaps the tool bound with <c>@snap</c>, in capitals, as it told the app when it was ready; none before.</summary>
-        public IReadOnlyList<string> BoundSnaps => _boundSnaps;
+        public IReadOnlyList<string> BoundSnaps { get; private set; } = Array.Empty<string>();
 
         /// <summary>Gets the object snaps of the tool: the finders its plugin.json's snaps are given, and the points the process answered.</summary>
         internal CadToolSnaps Snaps { get; }
 
         /// <summary>Gets how many times a process has been started for the tool.</summary>
-        public int Starts => Volatile.Read(ref _starts);
+        public int Starts { get; private set; }
 
         /// <summary>Gets how many runs of the tool's commands ended any way but well: with an error, cancelled, or never begun.</summary>
         internal int RunsNotCompleted { get; private set; }
@@ -330,7 +326,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _live = live;
-            Interlocked.Increment(ref _starts);
+            Starts++;
             Snaps.ProcessStarted();
             return live;
         }
@@ -661,9 +657,9 @@ namespace OpenCAD2D.Wpf
                     // answer, which comes after this line on this thread.
                     var commands = message.GetArray("commands").OfType<string>().ToList();
                     var snaps = message.GetArray("snaps").OfType<string>().ToList();
-                    Volatile.Write(ref _interpreterId, (int)message.GetLong("pid"));
-                    _boundCommands = commands;
-                    _boundSnaps = snaps;
+                    InterpreterId = (int)message.GetLong("pid");
+                    BoundCommands = commands;
+                    BoundSnaps = snaps;
 
                     foreach (
                         string unknown in commands

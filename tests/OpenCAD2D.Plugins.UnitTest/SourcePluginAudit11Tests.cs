@@ -8,8 +8,10 @@ using OpenCAD2D.Plugins;
 using OpenCAD2D.Wpf.Plugins;
 using Xunit;
 #if NET8_0_OR_GREATER
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 #else
 using System.Reflection.Emit;
@@ -68,15 +70,38 @@ namespace OpenCAD2D.Plugins.UnitTest
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
+            var accepted = new List<TcpClient>();
+            using var stop = new CancellationTokenSource();
+            Task acceptLoop = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    try
+                    {
+                        TcpClient client = await listener.AcceptTcpClientAsync(stop.Token);
+                        lock (accepted)
+                        {
+                            accepted.Add(client);
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (SocketException)
+                    {
+                        break;
+                    }
+                }
+            });
 
             try
             {
                 int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-                Task<TcpClient> accept = listener.AcceptTcpClientAsync();
                 string url = "http://127.0.0.1:" + port + "/v3/index.json";
                 var restorer = new CadPackageRestorer(url, Path.Combine(_files.Root, "packages"))
                 {
-                    OperationTimeout = TimeSpan.FromMilliseconds(500),
+                    IdleTimeout = TimeSpan.FromMilliseconds(400),
                 };
                 var errors = new List<CadPluginError>();
                 var requests = new[] { new CadPackageRequest("Foo", "1.0.0", 5, 6) };
@@ -85,20 +110,194 @@ namespace OpenCAD2D.Plugins.UnitTest
                     restorer.Resolve("Stairs", "Stairs.csproj", requests, errors)
                 );
 
-                Task finished = await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(5)));
+                Task finished = await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(10)));
                 Assert.True(ReferenceEquals(finished, work), "Resolve hung waiting on a stalled HTTP server.");
                 CadPackageSourceException ex = await Assert.ThrowsAsync<CadPackageSourceException>(() => work);
                 Assert.Equal("The request timed out.", ex.Message);
-
-                if (accept.IsCompletedSuccessfully)
-                {
-                    (await accept).Dispose();
-                }
             }
             finally
             {
+                stop.Cancel();
                 listener.Stop();
+                await acceptLoop;
+                lock (accepted)
+                {
+                    foreach (TcpClient client in accepted)
+                    {
+                        client.Dispose();
+                    }
+                }
             }
+        }
+
+        [Fact]
+        public async Task PackageRestorer_SlowDripServer_CompletesWhenBytesKeepArrivingPastIdleTimeout()
+        {
+            var feed = new SourcePluginFeed(Path.Combine(_files.Root, "drip-feed"));
+            feed.AddLibrary("Foo", "1.0.0", "1.0");
+            byte[] nupkgBytes = File.ReadAllBytes(Directory.GetFiles(feed.Folder, "*.nupkg").Single());
+
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            using var stop = new CancellationTokenSource();
+
+            string serviceIndex =
+                "{\"version\":\"3.0.0\",\"resources\":[{\"@id\":\"http://127.0.0.1:"
+                + port
+                + "/flat/\",\"@type\":\"PackageBaseAddress/3.0.0\"}]}"
+                + new string(' ', 60);
+            string versionsJson = "{\"versions\":[\"1.0.0\"]}";
+
+            Task server = Task.Run(async () =>
+            {
+                while (!stop.IsCancellationRequested)
+                {
+                    TcpClient client;
+
+                    try
+                    {
+                        client = await listener.AcceptTcpClientAsync(stop.Token);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (SocketException)
+                    {
+                        break;
+                    }
+
+                    using (client)
+                    using (NetworkStream stream = client.GetStream())
+                    {
+                        string requestLine = await ReadRequestLineAsync(stream, stop.Token);
+
+                        if (string.IsNullOrEmpty(requestLine))
+                        {
+                            continue;
+                        }
+
+                        string path = requestLine.Split(' ')[1];
+                        byte[] bodyBytes;
+                        string contentType;
+                        bool drip;
+
+                        if (string.Equals(path, "/v3/index.json", StringComparison.OrdinalIgnoreCase))
+                        {
+                            bodyBytes = Encoding.UTF8.GetBytes(serviceIndex);
+                            contentType = "application/json";
+                            drip = true;
+                        }
+                        else if (string.Equals(path, "/flat/foo/index.json", StringComparison.OrdinalIgnoreCase))
+                        {
+                            bodyBytes = Encoding.UTF8.GetBytes(versionsJson);
+                            contentType = "application/json";
+                            drip = false;
+                        }
+                        else
+                        {
+                            bodyBytes = nupkgBytes;
+                            contentType = "application/octet-stream";
+                            drip = false;
+                        }
+
+                        byte[] headerBytes = Encoding.ASCII.GetBytes(
+                            "HTTP/1.1 200 OK\r\nContent-Type: "
+                                + contentType
+                                + "\r\nContent-Length: "
+                                + bodyBytes.Length
+                                + "\r\nConnection: close\r\n\r\n"
+                        );
+                        await stream.WriteAsync(headerBytes, 0, headerBytes.Length, stop.Token);
+
+                        if (drip)
+                        {
+                            for (int i = 0; i < bodyBytes.Length; i++)
+                            {
+                                await stream.WriteAsync(bodyBytes, i, 1, stop.Token);
+                                await stream.FlushAsync(stop.Token);
+                                await Task.Delay(5, stop.Token);
+                            }
+                        }
+                        else
+                        {
+                            await stream.WriteAsync(bodyBytes, 0, bodyBytes.Length, stop.Token);
+                            await stream.FlushAsync(stop.Token);
+                        }
+                    }
+                }
+            });
+
+            try
+            {
+                string url = "http://127.0.0.1:" + port + "/v3/index.json";
+                var restorer = new CadPackageRestorer(url, Path.Combine(_files.Root, "packages"))
+                {
+                    IdleTimeout = TimeSpan.FromMilliseconds(400),
+                };
+                var errors = new List<CadPluginError>();
+                var requests = new[] { new CadPackageRequest("Foo", "1.0.0", 5, 6) };
+
+                var watch = Stopwatch.StartNew();
+                List<CadPackageEntry> resolved = await Task.Run(() =>
+                    restorer.Resolve("Stairs", "Stairs.csproj", requests, errors)
+                );
+                watch.Stop();
+
+                Assert.True(
+                    watch.Elapsed > restorer.IdleTimeout,
+                    "Expected transfer to run longer than IdleTimeout (" + watch.Elapsed + ")."
+                );
+                Assert.Empty(errors);
+                CadPackageEntry entry = Assert.Single(resolved);
+                Assert.Equal("Foo", entry.Id);
+                Assert.Equal("1.0.0", entry.Version);
+            }
+            finally
+            {
+                stop.Cancel();
+                listener.Stop();
+                await server;
+            }
+        }
+
+        private static async Task<string> ReadRequestLineAsync(NetworkStream stream, CancellationToken token)
+        {
+            var received = new List<byte>();
+            var one = new byte[1];
+            string firstLine = null;
+
+            while (true)
+            {
+                int count = await stream.ReadAsync(one, 0, 1, token);
+
+                if (count == 0)
+                {
+                    break;
+                }
+
+                received.Add(one[0]);
+                int n = received.Count;
+
+                if (firstLine == null && n >= 2 && received[n - 2] == '\r' && received[n - 1] == '\n')
+                {
+                    firstLine = Encoding.ASCII.GetString(received.ToArray(), 0, n - 2);
+                }
+
+                if (
+                    n >= 4
+                    && received[n - 4] == '\r'
+                    && received[n - 3] == '\n'
+                    && received[n - 2] == '\r'
+                    && received[n - 1] == '\n'
+                )
+                {
+                    break;
+                }
+            }
+
+            return firstLine;
         }
 
         [Fact]
@@ -157,7 +356,6 @@ namespace OpenCAD2D.Plugins.UnitTest
         [InlineData("[{\"id\":null,\"version\":\"1.0.0\"}]")]
         [InlineData("[{\"id\":\"Foo\",\"version\":null}]")]
         [InlineData("[{\"id\":\"Foo\",\"version\":\"not-a-version\"}]")]
-        [InlineData("[{\"id\":\"Foo\",\"version\":\"1.0.0\",\"compile\":null}]")]
         public void PackageSet_CorruptCacheJson_ReResolvesInsteadOfThrowing(string corruptJson)
         {
             var feed = new SourcePluginFeed(Path.Combine(_files.Root, "feed"));

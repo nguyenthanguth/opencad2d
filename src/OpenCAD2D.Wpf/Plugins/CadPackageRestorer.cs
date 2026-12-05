@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using NuGet.Client;
@@ -41,6 +42,9 @@ namespace OpenCAD2D.Wpf.Plugins
         /// which is 42.8 s measured with the window waiting; a connection that works is made in well under a second.
         /// </summary>
         internal static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+
+        /// <summary>How long a read from the source may wait with no byte arriving before it is given up: 30 s.</summary>
+        internal static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(30);
 
         private const int MaxPasses = 64;
 
@@ -112,8 +116,8 @@ namespace OpenCAD2D.Wpf.Plugins
         /// <summary>Gets the folder the packages are extracted into.</summary>
         internal string PackagesFolder { get; }
 
-        /// <summary>Gets or sets the overall time limit for one resolve or download call against the source.</summary>
-        internal TimeSpan OperationTimeout { get; set; } = TimeSpan.FromSeconds(30);
+        /// <summary>Gets or sets how long a read from the source may wait with no byte arriving before it is given up; reset on every read.</summary>
+        internal TimeSpan IdleTimeout { get; set; } = DefaultIdleTimeout;
 
         /// <summary>Gets the source as the lines about it name it: <c>nuget.org</c>, or the address or folder given.</summary>
         internal string SourceName =>
@@ -176,16 +180,13 @@ namespace OpenCAD2D.Wpf.Plugins
             List<CadPluginError> errors
         )
         {
-            using (var cts = new CancellationTokenSource(OperationTimeout))
+            try
             {
-                try
-                {
-                    return Run(() => new Walk(this, tool, project, requests, errors, cts.Token).Resolve());
-                }
-                catch (Exception exception) when (Unreached(exception))
-                {
-                    throw new CadPackageSourceException(FailureReason(exception, cts), exception);
-                }
+                return Run(() => new Walk(this, tool, project, requests, errors).Resolve());
+            }
+            catch (Exception exception) when (Unreached(exception))
+            {
+                throw new CadPackageSourceException(Reason(exception), exception);
             }
         }
 
@@ -193,16 +194,13 @@ namespace OpenCAD2D.Wpf.Plugins
         /// <exception cref="CadPackageSourceException">The source could not be reached, or has no such package.</exception>
         internal void Download(IReadOnlyList<CadPackageEntry> packages)
         {
-            using (var cts = new CancellationTokenSource(OperationTimeout))
+            try
             {
-                try
-                {
-                    Run(() => DownloadAsync(packages, cts.Token));
-                }
-                catch (Exception exception) when (Unreached(exception))
-                {
-                    throw new CadPackageSourceException(FailureReason(exception, cts), exception);
-                }
+                Run(() => DownloadAsync(packages));
+            }
+            catch (Exception exception) when (Unreached(exception))
+            {
+                throw new CadPackageSourceException(Reason(exception), exception);
             }
         }
 
@@ -291,14 +289,6 @@ namespace OpenCAD2D.Wpf.Plugins
             || exception is System.Net.Sockets.SocketException
             || (exception is AggregateException aggregate && aggregate.InnerExceptions.All(Unreached));
 
-        private static string FailureReason(Exception exception, CancellationTokenSource cts) =>
-            cts.IsCancellationRequested && IsCancellation(exception) ? "The request timed out." : Reason(exception);
-
-        private static bool IsCancellation(Exception exception) =>
-            exception is OperationCanceledException
-            || (exception is AggregateException aggregate && aggregate.InnerExceptions.Any(IsCancellation))
-            || (exception.InnerException != null && IsCancellation(exception.InnerException));
-
         /// <summary>The message of the exception at the bottom of a chain, which names what failed (<c>No connection could be made because the target machine actively refused it.</c>).</summary>
         private static string Reason(Exception exception)
         {
@@ -328,14 +318,15 @@ namespace OpenCAD2D.Wpf.Plugins
                 .Protocol.Core.Types.Repository.Provider.GetCoreV3()
                 .Where(provider => !(provider.Value is HttpHandlerResourceV3Provider))
                 .ToList();
-            providers.Add(new Lazy<INuGetResourceProvider>(() => new ConnectTimeoutHandlerProvider()));
+            providers.Add(new Lazy<INuGetResourceProvider>(() => new ConnectTimeoutHandlerProvider(() => IdleTimeout)));
 
             return NuGet.Protocol.Core.Types.Repository.CreateSource(providers, _source);
         }
 
-        private async Task DownloadAsync(IReadOnlyList<CadPackageEntry> packages, CancellationToken token)
+        private async Task DownloadAsync(IReadOnlyList<CadPackageEntry> packages)
         {
             ILogger log = NullLogger.Instance;
+            CancellationToken token = CancellationToken.None;
             FindPackageByIdResource byId = await Repository()
                 .GetResourceAsync<FindPackageByIdResource>(token)
                 .ConfigureAwait(false);
@@ -392,7 +383,6 @@ namespace OpenCAD2D.Wpf.Plugins
             private readonly string _project;
             private readonly IReadOnlyList<CadPackageRequest> _requests;
             private readonly List<CadPluginError> _errors;
-            private readonly CancellationToken _token;
             private readonly Dictionary<string, List<NuGetVersion>> _versions = new Dictionary<
                 string,
                 List<NuGetVersion>
@@ -413,8 +403,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 string tool,
                 string project,
                 IReadOnlyList<CadPackageRequest> requests,
-                List<CadPluginError> errors,
-                CancellationToken token
+                List<CadPluginError> errors
             )
             {
                 _restorer = restorer;
@@ -422,7 +411,6 @@ namespace OpenCAD2D.Wpf.Plugins
                 _project = project;
                 _requests = requests;
                 _errors = errors;
-                _token = token;
             }
 
             internal async Task<List<CadPackageEntry>> Resolve()
@@ -460,7 +448,7 @@ namespace OpenCAD2D.Wpf.Plugins
 
                 _byId = await _restorer
                     .Repository()
-                    .GetResourceAsync<FindPackageByIdResource>(_token)
+                    .GetResourceAsync<FindPackageByIdResource>(CancellationToken.None)
                     .ConfigureAwait(false);
 
                 using (_cache = new SourceCacheContext { NoCache = true })
@@ -621,7 +609,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 if (!_versions.TryGetValue(id, out List<NuGetVersion> all))
                 {
                     IEnumerable<NuGetVersion> found = await _byId
-                        .GetAllVersionsAsync(id, _cache, NullLogger.Instance, _token)
+                        .GetAllVersionsAsync(id, _cache, NullLogger.Instance, CancellationToken.None)
                         .ConfigureAwait(false);
                     _versions[id] = all = (found ?? Enumerable.Empty<NuGetVersion>()).OrderBy(v => v).ToList();
                 }
@@ -636,7 +624,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 if (!_infos.TryGetValue(key, out FindPackageByIdDependencyInfo info))
                 {
                     info = await _byId
-                        .GetDependencyInfoAsync(id, version, _cache, NullLogger.Instance, _token)
+                        .GetDependencyInfoAsync(id, version, _cache, NullLogger.Instance, CancellationToken.None)
                         .ConfigureAwait(false);
                     _infos[key] = info;
 
@@ -846,9 +834,13 @@ namespace OpenCAD2D.Wpf.Plugins
     internal sealed class ConnectTimeoutHandlerProvider : ResourceProvider
     {
         private readonly HttpHandlerResourceV3Provider _nuget = new HttpHandlerResourceV3Provider();
+        private readonly Func<TimeSpan> _idleTimeout;
 
-        internal ConnectTimeoutHandlerProvider()
-            : base(typeof(HttpHandlerResource), nameof(ConnectTimeoutHandlerProvider)) { }
+        internal ConnectTimeoutHandlerProvider(Func<TimeSpan> idleTimeout)
+            : base(typeof(HttpHandlerResource), nameof(ConnectTimeoutHandlerProvider))
+        {
+            _idleTimeout = idleTimeout;
+        }
 
         /// <inheritdoc/>
         public override async Task<Tuple<bool, INuGetResource>> TryCreate(
@@ -869,6 +861,8 @@ namespace OpenCAD2D.Wpf.Plugins
                         outer.InnerHandler = new SocketsHttpHandler
                         {
                             ConnectTimeout = CadPackageRestorer.ConnectTimeout,
+                            ConnectCallback = (context, cancellationToken) =>
+                                ConnectAsync(context, _idleTimeout(), cancellationToken),
                             AutomaticDecompression = client.AutomaticDecompression,
                             UseProxy = client.UseProxy,
                             Proxy = client.Proxy,
@@ -889,6 +883,149 @@ namespace OpenCAD2D.Wpf.Plugins
 
             return made;
         }
+
+        private static async ValueTask<Stream> ConnectAsync(
+            SocketsHttpConnectionContext context,
+            TimeSpan idleTimeout,
+            CancellationToken cancellationToken
+        )
+        {
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+
+            try
+            {
+                await socket.ConnectAsync(context.DnsEndPoint, cancellationToken).ConfigureAwait(false);
+                return new IdleTimeoutStream(new NetworkStream(socket, ownsSocket: true), idleTimeout);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Wraps a connected network stream so that any single read waiting longer than <see cref="CadPackageRestorer.IdleTimeout"/>
+    /// with no byte arriving is cancelled and aborted, while a steady transfer of any total length resets the timer on every read.
+    /// </summary>
+    internal sealed class IdleTimeoutStream : Stream
+    {
+        private readonly Stream _inner;
+        private readonly TimeSpan _idleTimeout;
+
+        internal IdleTimeoutStream(Stream inner, TimeSpan idleTimeout)
+        {
+            _inner = inner;
+            _idleTimeout = idleTimeout;
+
+            if (_inner.CanTimeout)
+            {
+                _inner.ReadTimeout = (int)Math.Min(int.MaxValue, Math.Max(1.0, idleTimeout.TotalMilliseconds));
+            }
+        }
+
+        public override bool CanRead => _inner.CanRead;
+
+        public override bool CanSeek => _inner.CanSeek;
+
+        public override bool CanWrite => _inner.CanWrite;
+
+        public override long Length => _inner.Length;
+
+        public override long Position
+        {
+            get => _inner.Position;
+            set => _inner.Position = value;
+        }
+
+        public override void Flush() => _inner.Flush();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => _inner.FlushAsync(cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            try
+            {
+                return _inner.Read(buffer, offset, count);
+            }
+            catch (IOException ex)
+                when (ex.InnerException is SocketException s && s.SocketErrorCode == SocketError.TimedOut)
+            {
+                _inner.Dispose();
+                throw new IOException("The request timed out.");
+            }
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            try
+            {
+                return _inner.Read(buffer);
+            }
+            catch (IOException ex)
+                when (ex.InnerException is SocketException s && s.SocketErrorCode == SocketError.TimedOut)
+            {
+                _inner.Dispose();
+                throw new IOException("The request timed out.");
+            }
+        }
+
+        public override Task<int> ReadAsync(
+            byte[] buffer,
+            int offset,
+            int count,
+            CancellationToken cancellationToken
+        ) => ReadAsync(new Memory<byte>(buffer, offset, count), cancellationToken).AsTask();
+
+        public override async ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default
+        )
+        {
+            using (CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                linked.CancelAfter(_idleTimeout);
+
+                try
+                {
+                    return await _inner.ReadAsync(buffer, linked.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    _inner.Dispose();
+                    throw new IOException("The request timed out.");
+                }
+            }
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => _inner.Seek(offset, origin);
+
+        public override void SetLength(long value) => _inner.SetLength(value);
+
+        public override void Write(byte[] buffer, int offset, int count) => _inner.Write(buffer, offset, count);
+
+        public override void Write(ReadOnlySpan<byte> buffer) => _inner.Write(buffer);
+
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            _inner.WriteAsync(buffer, offset, count, cancellationToken);
+
+        public override ValueTask WriteAsync(
+            ReadOnlyMemory<byte> buffer,
+            CancellationToken cancellationToken = default
+        ) => _inner.WriteAsync(buffer, cancellationToken);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _inner.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        public override ValueTask DisposeAsync() => _inner.DisposeAsync();
     }
 
     /// <summary>The source of packages could not be reached or gave a package that is none; <see cref="Exception.Message"/> says why, as <c>No connection could be made...</c>.</summary>
