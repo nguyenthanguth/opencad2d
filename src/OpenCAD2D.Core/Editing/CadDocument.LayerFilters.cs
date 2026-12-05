@@ -12,7 +12,6 @@ namespace OpenCAD2D
     public sealed partial class CadDocument
     {
         private IReadOnlyList<string> _layerFilterPath;
-        private IReadOnlyList<string> _layerFilterMarked = Array.Empty<string>();
         private DxfDatabase _layerFilterDatabase;
         private bool _invertLayerFilter;
         private bool _layerFilterOnToolbar;
@@ -47,21 +46,30 @@ namespace OpenCAD2D
             }
         }
 
-        private IReadOnlyList<string> ReadMarkedLayerFilter()
+        private static IReadOnlyList<string> ReadMarkedLayerFilter(DxfDatabase database)
         {
             CadLayerFilter marked = CadLayerFilters
-                .All(CadLayerFilters.Read(Database))
+                .All(CadLayerFilters.Read(database))
                 .FirstOrDefault(f => f.IsCurrent);
             return marked?.Path ?? Array.Empty<string>();
         }
+
+        private static bool IsDynamicFilter(IReadOnlyList<string> path) =>
+            path.Count == 1
+            && CadLayerFilters.Dynamic.Any(d => string.Equals(d.Key, path[0], StringComparison.OrdinalIgnoreCase));
+
+        private static bool FilterExists(DxfDatabase database, IReadOnlyList<string> path) =>
+            path.Count == 0
+            || IsDynamicFilter(path)
+            || CadLayerFilters.Find(CadLayerFilters.Read(database), path) != null;
 
         private void EnsureLayerFilterInitialized()
         {
             if (_layerFilterDatabase == null)
             {
                 _layerFilterDatabase = Database;
-                _layerFilterMarked = ReadMarkedLayerFilter();
-                _layerFilterPath = _layerFilterMarked.Count == 0 ? null : _layerFilterMarked;
+                IReadOnlyList<string> marked = ReadMarkedLayerFilter(Database);
+                _layerFilterPath = marked.Count == 0 ? null : marked;
             }
             else if (!ReferenceEquals(_layerFilterDatabase, Database))
             {
@@ -71,8 +79,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Re-reads the drawing's marked current layer filter when the drawing has been rebound (Undo, Redo, rollback),
-        /// updating <see cref="LayerFilterPath"/> and raising <see cref="LayerFilterChanged"/> only when the drawing's marked
-        /// filter actually changed so an unpersisted user choice survives unrelated undo steps.
+        /// comparing the mark in the previous drawing with the mark in <see cref="Database"/> so in-place edits such as
+        /// <see cref="CadLayerFilters.Rename"/> stay in sync without a cached mark. When the mark is unchanged, the chosen
+        /// filter survives unless the undo removed it, in which case it falls back to All.
         /// </summary>
         private void SyncLayerFilter()
         {
@@ -81,17 +90,24 @@ namespace OpenCAD2D
                 return;
             }
 
+            DxfDatabase previousDatabase = _layerFilterDatabase;
             _layerFilterDatabase = Database;
-            IReadOnlyList<string> marked = ReadMarkedLayerFilter();
+            IReadOnlyList<string> oldMarked = ReadMarkedLayerFilter(previousDatabase);
+            IReadOnlyList<string> marked = ReadMarkedLayerFilter(Database);
+            IReadOnlyList<string> previous = _layerFilterPath ?? Array.Empty<string>();
 
-            if (SamePath(marked, _layerFilterMarked))
+            if (!SamePath(marked, oldMarked))
+            {
+                _layerFilterPath = marked.Count == 0 ? null : marked;
+            }
+            else if (!FilterExists(Database, previous))
+            {
+                _layerFilterPath = null;
+            }
+            else
             {
                 return;
             }
-
-            _layerFilterMarked = marked;
-            IReadOnlyList<string> previous = _layerFilterPath ?? Array.Empty<string>();
-            _layerFilterPath = marked.Count == 0 ? null : marked;
 
             if (!SamePath(previous, _layerFilterPath ?? Array.Empty<string>()))
             {
@@ -135,18 +151,7 @@ namespace OpenCAD2D
         public CadEditResult KeepLayerFilter()
         {
             IReadOnlyList<string> path = LayerFilterPath;
-            bool made =
-                path.Count == 1
-                && CadLayerFilters.Dynamic.Any(d => string.Equals(d.Key, path[0], StringComparison.OrdinalIgnoreCase));
-            CadEditResult result = CadLayerFilters.SetCurrent(this, made ? Array.Empty<string>() : path);
-
-            if (result.Succeeded)
-            {
-                _layerFilterDatabase = Database;
-                _layerFilterMarked = ReadMarkedLayerFilter();
-            }
-
-            return result;
+            return CadLayerFilters.SetCurrent(this, IsDynamicFilter(path) ? Array.Empty<string>() : path);
         }
 
         /// <summary>
