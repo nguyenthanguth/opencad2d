@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+from collections.abc import Callable
 from types import TracebackType
 from typing import Any
 
@@ -124,9 +125,9 @@ class _RemoteBackend:
         return tickets
 
     def commit(self, ops: list[Op]) -> list[str | None]:
-        added = len(self._enqueue(ops))
-        handles: list[str | None] = [str(handle) for handle in self._document.CommitChanges()]
-        return handles + [None] * (added - len(handles))
+        tickets = self._enqueue(ops)
+        self._document.CommitChanges()
+        return [self._made(ticket) for ticket in tickets]
 
     def edit(
         self, ops: list[Op], how: str, items: list[Entity], args: tuple[Any, ...]
@@ -226,10 +227,20 @@ class _RemoteBackend:
         return list(self._document.Blocks)
 
     def pick_point(self, message: str, base: Any) -> Any:
-        return self._document.PickPoint(message, base)
+        try:
+            return self._document.PickPoint(message, base)
+        except _remote.CadRemoteException as error:
+            if bool(error.IsCancelled):
+                return None
+            raise
 
     def pick_object(self, message: str) -> tuple[str, Any, Any] | None:
-        entity = self._document.PickObject(message)
+        try:
+            entity = self._document.PickObject(message)
+        except _remote.CadRemoteException as error:
+            if bool(error.IsCancelled):
+                return None
+            raise
         return str(self._document.HandleOf(entity)), entity, None
 
     def pick_objects(self, message: str) -> list[tuple[str, Any, Any]]:
@@ -521,6 +532,16 @@ class _RemoteBackend:
         )
 
 
+def _cached_drawing(cache: dict[int, Drawing], document: Any, make: Callable[[], Drawing]) -> Drawing:
+    """The single ``Drawing`` kept in ``cache`` for a ``CadRemoteDocument`` by its ``Id``, created once by ``make``."""
+    key = int(document.Id)
+    drawing = cache.get(key)
+    if drawing is None:
+        drawing = make()
+        cache[key] = drawing
+    return drawing
+
+
 class App:
     """A running OpenCAD2D, to use as ``with connect() as app``: ``documents``, ``active_drawing``, ``open``,
     ``new`` and ``run_command``. Leaving the ``with`` ends the connection and drops what the drawings still have queued; a call
@@ -552,13 +573,11 @@ class App:
         self._app.Dispose()
 
     def _drawing(self, document: Any) -> Drawing:
-        key = int(document.Id)
-        drawing = self._drawings.get(key)
-        if drawing is None:
+        def make() -> Drawing:
             backend: Backend = _RemoteBackend(self._app, document)
-            drawing = Drawing(backend)
-            self._drawings[key] = drawing
-        return drawing
+            return Drawing(backend)
+
+        return _cached_drawing(self._drawings, document, make)
 
     def _listed(self) -> list[Drawing]:
         return [self._drawing(document) for document in self._app.Documents]

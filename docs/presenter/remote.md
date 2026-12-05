@@ -881,7 +881,7 @@ with connect() as app:                                  # the only OpenCAD2D run
 
 `connect(pid=None, drawing=None)` takes the only app, the one with process id `pid`, or the one that has the file `drawing` open.
 `app.documents` lists the drawings in the app's order and takes a name or a path; `app.open(path)` and `app.new()` show a drawing;
-`drawing.pick_point`, `pick_object` and `pick_objects` ask the user, as the `PickPoint`, `PickObject` and `PickObjects` below do.
+`drawing.pick_point`, `pick_object` and `pick_objects` ask the user, as the `PickPoint`, `PickObject` and `PickObjects` below do (with `pick_point` and `pick_object` returning `None` when the user cancels or presses Enter with nothing picked).
 `drawing.close()` refuses a drawing with changes not saved (`CadRemoteException`), and `close(discard=True)` closes it without
 saving; the app never shows a dialog for a remote close. Anything still queued when the block ends is dropped.
 

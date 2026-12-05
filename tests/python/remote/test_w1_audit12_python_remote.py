@@ -1,0 +1,128 @@
+"""Regression tests for audit12 findings in ``src/python`` over the Remote backend."""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+
+from GeometryHelper.Dxf import DxfDatabase
+from opencad2d.cad import App
+
+
+@pytest.fixture
+def cad_app(app: Any) -> Iterator[App]:
+    with App(app) as made:
+        yield made
+
+
+def _answer_later(server: Any, text: str, delay: float = 0.4) -> tuple[threading.Timer, list[str]]:
+    answers: list[str] = []
+    timer = threading.Timer(delay, lambda: answers.append(server.send(text)))
+    timer.start()
+    return timer, answers
+
+
+# ---- Row #2 (HIGH): Entity returned by add_* usable for modify / color / move after commit() over Remote ------------
+
+
+def test_row2_added_entity_can_be_modified_and_moved_after_commit_on_remote(cad_app: App) -> None:
+    """Row #2: modifying color/layer/net and calling move() on an Entity returned by add_* must work on Remote."""
+    drawing = cad_app.new()
+    drawing.layers.add("Steel", color=3)
+    drawing.commit()
+
+    line = drawing.add_line((0, 0), (100, 0))
+    circle = drawing.add_circle((50, 50), 10)
+    drawing.commit()
+
+    line.color = 1
+    line.layer = "Steel"
+    circle.net.Radius = 20.0
+    drawing.modify(circle)
+    drawing.commit()
+
+    assert drawing.entity(line.handle).color == 1
+    assert drawing.entity(line.handle).layer == "Steel"
+    assert drawing.entity(circle.handle).net.Radius == pytest.approx(20.0)
+
+    moved = drawing.move([line], (10, 5))
+    assert len(moved) == 1
+    assert moved[0].net.StartPoint.X == pytest.approx(10.0)
+    assert moved[0].net.StartPoint.Y == pytest.approx(5.0)
+
+
+# ---- Row #22 (MEDIUM): _RemoteBackend.commit aligns handles by ticket when an earlier insert produces no handle ------
+
+
+def test_row22_remote_commit_maps_handles_by_ticket_on_r12_drawing(cad_app: App, tmp_path: Path) -> None:
+    """Row #22: in an R12 drawing where MTEXT yields no handle, the subsequent LINE must still receive its real handle."""
+    r12_path = tmp_path / "r12.dxf"
+    db = DxfDatabase("AC1027")
+    db.Save(str(r12_path), "AC1009")
+
+    drawing = cad_app.open(str(r12_path))
+    mtext = drawing.add_mtext("hello", (0, 0), 5.0)
+    line = drawing.add_line((0, 0), (10, 0))
+    handles = drawing.commit()
+
+    # MTEXT in R12 is exploded into TEXTs and gets no single handle; LINE must get the real handle, not stay '~2'.
+    assert len(handles) == 1
+    assert line.handle == handles[0]
+    assert not line.handle.startswith("~")
+    assert mtext.handle != line.handle
+
+
+# ---- Row #23 (MEDIUM): failed to_coco must not leak stale _snapshot to subsequent render -----------------------------
+
+
+def test_row23_remote_failed_to_coco_does_not_leak_stale_snapshot(cad_app: App, tmp_path: Path) -> None:
+    """Row #23: a failed to_coco call on Remote must not leave a cached _snapshot that renders stale geometry."""
+    drawing = cad_app.new()
+    drawing.add_line((0, 0), (100, 0), color=1)
+    drawing.commit()
+
+    with pytest.raises(TypeError):
+        drawing.to_coco(123)  # type: ignore[arg-type]
+
+    # Add a bright green circle after the failed to_coco; render_png must include it, not use a stale snapshot.
+    drawing.add_circle((50, 50), 40, color=3)
+    drawing.commit()
+
+    png_after = tmp_path / "after.png"
+    drawing.render_png(str(png_after), width=200)
+    fresh = drawing.render_image(width=200)
+
+    # Check directly that green channel (color 3) appears in the PNG written right after failed to_coco.
+    from test_k1_render_headless import _decode_png  # pyright: ignore[reportPrivateUsage]
+
+    decoded = _decode_png(png_after.read_bytes())
+    assert decoded[:, :, 1].max() > 100
+    assert np.array_equal(decoded, fresh)
+
+
+# ---- Row #26 (MEDIUM): Remote pick_object and pick_point return None on Enter ----------------------------------------
+
+
+def test_row26_remote_pick_object_and_pick_point_return_none_on_enter(server: Any, cad_app: App) -> None:
+    """Row #26: pressing Enter (empty pick) on Remote pick_object / pick_point must return None, matching Drawing API."""
+    drawing = cad_app.new()
+    drawing.add_line((0, 0), (100, 0))
+    drawing.commit()
+
+    t1, a1 = _answer_later(server, "type")
+    picked_obj = drawing.pick_object("Pick an object")
+    t1.join()
+    assert a1 == ["DONE"]
+    assert picked_obj is None
+
+    t2, a2 = _answer_later(server, "type")
+    picked_pt = drawing.pick_point("Pick a point")
+    t2.join()
+    assert a2 == ["DONE"]
+    assert picked_pt is None

@@ -8,6 +8,7 @@ when the worker first calls it.
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import importlib.util
 import re
@@ -23,8 +24,14 @@ PREFIX: str = "opencad2d_tool_"
 
 def import_by_path(folder: Path) -> ModuleType:
     """Imports the folder's ``__init__.py`` as a package of a name of its own, so that no other module of that name is in the way."""
-    name = PREFIX + re.sub(r"\W", "_", folder.name)
-    spec = importlib.util.spec_from_file_location(name, folder / "__init__.py", submodule_search_locations=[str(folder)])
+    resolved = folder.resolve()
+    entry = resolved / "__init__.py"
+    if not entry.is_file():
+        raise ImportError(f"The folder {folder} has no __init__.py to import.")
+    digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:8]
+    clean = re.sub(r"\W", "_", resolved.name)
+    name = f"{PREFIX}{clean}_{digest}"
+    spec = importlib.util.spec_from_file_location(name, entry, submodule_search_locations=[str(resolved)])
     if spec is None or spec.loader is None:
         raise ImportError(f"The folder {folder} has no __init__.py to import.")
     module = importlib.util.module_from_spec(spec)
@@ -32,7 +39,9 @@ def import_by_path(folder: Path) -> ModuleType:
     try:
         spec.loader.exec_module(module)
     except BaseException:
-        sys.modules.pop(name, None)
+        prefix = name + "."
+        for key in [k for k in sys.modules if k == name or k.startswith(prefix)]:
+            sys.modules.pop(key, None)
         raise
     return module
 
@@ -80,7 +89,7 @@ class Lazy:
         function, error = _found[self._where]
         if function is None:
             assert error is not None
-            raise error
+            raise error.with_traceback(None)
         return function(*args)
 
 

@@ -21,6 +21,8 @@ def vertices(polyline: DxfPolyline) -> NDArray[np.float64]:
 
     A closed polyline gives its corners once: ToGeoPolyline2 would repeat the first corner at the end.
     """
+    if polyline.NumberOfVertices < 2:
+        return np.empty((0, 2), dtype=np.float64)
     if polyline.Closed:
         return to_numpy(polyline.ToGeoPolygon2().Vertices)
     return to_numpy(polyline.ToGeoPolyline2().Vertices)
@@ -38,8 +40,9 @@ def main(argv: list[str]) -> int:
         points = vertices(entity.net)
         arrays.append(points)
         print(f"{entity.handle}\t{len(points)}\t{entity.net.Length:.3f}")
-    if arrays:
-        every = np.vstack(arrays)
+    non_empty = [points for points in arrays if len(points)]
+    if non_empty:
+        every = np.vstack(non_empty)
         low, high = every.min(axis=0), every.max(axis=0)
         print(f"extents\t{low[0]:.3f},{low[1]:.3f}\t{high[0]:.3f},{high[1]:.3f}")
     return 0

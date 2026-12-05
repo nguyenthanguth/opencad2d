@@ -173,8 +173,13 @@ def _run_timed(
 
     def hire() -> _Slot:
         mine, theirs = context.Pipe()
-        process = context.Process(target=_serve, args=(theirs, function), daemon=True)
-        process.start()
+        try:
+            process = context.Process(target=_serve, args=(theirs, function), daemon=True)
+            process.start()
+        except BaseException:
+            mine.close()
+            theirs.close()
+            raise
         theirs.close()
         return _Slot(process, mine, time.monotonic())
 
@@ -204,12 +209,12 @@ def _run_timed(
         slots.extend(hire() for _ in range(min(count, len(listed))))
         while any(outcome is None for outcome in outcomes) and slots:
             for slot in list(slots):
-                if slot.ready and slot.index is None and following < len(listed):
+                while slot.ready and slot.index is None and following < len(listed):
                     try:
                         slot.connection.send((following, listed[following], seeds[following]))
                     except OSError:  # the worker ended while it was idle: the item stays to be sent to another
                         lose(slot, "a worker process ended before it was given an item")
-                        continue
+                        break
                     except Exception as error:  # noqa: BLE001  (an item that does not pickle is its own error)
                         outcomes[following] = Outcome(
                             following, seeds[following], None, f"{type(error).__name__}: {error}", 0.0
@@ -218,6 +223,8 @@ def _run_timed(
                         continue
                     slot.index, slot.started = following, time.monotonic()
                     following += 1
+            if not any(outcome is None for outcome in outcomes) or not slots:
+                break
             now = time.monotonic()
             limits = [
                 timeout - (now - slot.started) if slot.index is not None else START_TIMEOUT - (now - slot.hired)
@@ -321,11 +328,15 @@ def run_many(
             [o.ok for o in outcomes]                                  # [True, True, True, True]
             [o.value for o in outcomes] == [o.value for o in run_many(work, [1, 2, 3, 4], workers=1, seed=42)]   # True
     """
-    listed = list(items)
-    if workers is not None and workers < 1:
+    if workers is not None and (isinstance(workers, bool) or not isinstance(workers, int) or workers < 1):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise ValueError(f"workers is 1 or more, not {workers}.")
-    if timeout is not None and not (timeout > 0.0 and math.isfinite(timeout)):
+    if timeout is not None and (
+        isinstance(timeout, bool)  # pyright: ignore[reportUnnecessaryIsInstance]
+        or not isinstance(timeout, (int, float))  # pyright: ignore[reportUnnecessaryIsInstance]
+        or not (timeout > 0.0 and math.isfinite(timeout))
+    ):
         raise ValueError(f"timeout is above 0 seconds and finite, not {timeout}.")
+    listed = list(items)
     count = min(workers or os.cpu_count() or 1, len(listed), MAX_WORKERS)
     seeds = [item_seed(seed, index) for index in range(len(listed))]
     if listed and (count > 1 or timeout is not None):
