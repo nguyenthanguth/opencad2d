@@ -848,6 +848,16 @@ namespace OpenCAD2D
             }
         }
 
+        private static IEnumerable<CadPrompt> LayerClose(CadCommandContext c)
+        {
+            if (!c.Session.Request("LAYERCLOSE"))
+            {
+                c.Write("The Layer Properties Manager is a palette of the window; there is none to close.");
+            }
+
+            yield break;
+        }
+
         /// <summary>
         /// -LAYER: AutoCAD's options on the command line, stAte among them, until Enter; Make, Set, Rename, Color, Ltype and
         /// LWeight are asked as <see cref="LayerOption"/> asks them, and ?, MATerial, rEconcile and Xref, which AutoCAD lists and

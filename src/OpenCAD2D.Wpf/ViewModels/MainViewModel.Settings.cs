@@ -281,6 +281,17 @@ namespace OpenCAD2D.Wpf
 
             Raise(nameof(Settings));
             Raise(nameof(GridStyle));
+            SyncStatusBarVisibility();
+            SyncStatusBarControls();
+            _carriedLayerFilterTreeExpanded = string.Equals(
+                _settings.LayerManagerDock,
+                "Float",
+                StringComparison.OrdinalIgnoreCase
+            );
+            FollowLayerManagerDocument();
+            Raise(nameof(IsLayerManagerDocked));
+            Raise(nameof(IsLayerManagerFloating));
+            RaiseSpaceTabsLayout();
             SettingsApplied?.Invoke(this, EventArgs.Empty);
 
             if (firstApply)
@@ -999,6 +1010,7 @@ namespace OpenCAD2D.Wpf
                 else
                 {
                     Session.ToggleSelectionCycling();
+                    SyncStatusBarControls();
                 }
 
                 return true;

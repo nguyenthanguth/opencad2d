@@ -193,7 +193,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, document.PickStyle);
             Assert.Equal(1, document.SelectionCycling);
             Assert.Equal(25.0, session.Remembered["offset.distance"]);
-            Assert.False(document.CanUndo);
+            Assert.True(document.CanUndo);
 
             // OFFSET offers the distance OFFSETDIST gives.
             Run(session, "OFFSET");
@@ -206,11 +206,17 @@ namespace OpenCAD2D.UnitTest
             Run(session, "TILEMODE", "1");
             Assert.True(document.CurrentSpace.IsModel);
 
-            // Unlike the variables above, showing another space is an undo step, as AutoCAD's U takes it, named TILEMODE.
+            // Showing another space is an undo step named TILEMODE; the three variables before it are undone after it.
             Assert.Equal("TILEMODE", document.NextUndo.Name);
             Run(session, "U");
             Run(session, "U");
             Assert.True(document.CurrentSpace.IsModel);
+            Run(session, "U");
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Equal(1, document.PickStyle);
+            Assert.Equal(2, document.SelectionCycling);
+            Assert.Equal(-1.0, session.Remembered["offset.distance"]);
             Assert.False(document.CanUndo);
         }
 
@@ -358,6 +364,8 @@ namespace OpenCAD2D.UnitTest
                     "ELEVATION",
                     "ERRNO",
                     "EXPERT",
+                    "EXPORTMODELSPACE",
+                    "EXPORTPAPERSPACE",
                     "EXTMAX",
                     "EXTMIN",
                     "FIELDDISPLAY",
@@ -507,8 +515,8 @@ namespace OpenCAD2D.UnitTest
             // 1, 2, 3, 5, 4b, 4a and 1b, MLINE, MLEDIT and MLSTYLE, IMAGEADJUST, -IMAGEADJUST, ATTEXT and -ATTEXT, INSERTOBJ, and
             // -OBJECTSCALE, AIOBJECTSCALEADD and AIOBJECTSCALEREMOVE, OBJECTSCALE, REFEDIT, -REFEDIT, REFSET and REFCLOSE, and
             // HATCHSETORIGIN, TABLEEXPORT, VPMAX, VPMIN and REVCLOUDPROPERTIES, CENTERMARK and CENTERLINE, WMFIN, MIRROR3D, SPLINE and BLEND, OOPS and WIPEOUT, SELECTSIMILAR, ADDSELECTED and TEXTSCR,
-            // and LAYMRG, -LAYMRG, LAYDEL, -LAYDEL, LAYCUR, COPYTOLAYER, -COPYTOLAYER, -DIMSTYLE and DIMUPDATE, SCALETEXT, JUSTIFYTEXT, TXT2MTXT and ATTDISP, ARRAYPATH, OVERKILL and -OVERKILL, PUBLISH and -PUBLISH, STYLESMANAGER, REVERSE, SETBYLAYER, CHPROP, BURST, TXTEXP and CHSPACE, ARRAYEDIT, FIELD and UPDATEFIELD, DWGPROPS, HYPERLINK, -HYPERLINK, GROUPEDIT, ATTREDEF, HATCHGENERATEBOUNDARY, HATCHSETBOUNDARY, -HATCHEDIT, MATCHCELL, EDITTABLECELL, IMAGEQUALITY, and the block authoring BPARAMETER, BACTION, BVSTATE, -BVSTATE, BVHIDE, BVSHOW, BTESTBLOCK and BAUTHORPALETTECLOSE, LAYWALK, LAYTRANS, ADCENTER and ADCCLOSE, FILL, QTEXT, LIMITS, TIME, STATUS, MULTIPLE, TRACE, SKETCH, MASSPROP, MINSERT, DIMINSPECT, -DIMINSPECT, PDFATTACH, -PDFATTACH, PDFADJUST, -PDFADJUST, PDFCLIP, PDFLAYERS, -PDFUNDERLAY, WMFOUT, PSOUT, STLOUT, SVGOUT, TOOLPALETTES, TOOLPALETTESCLOSE the 31 parametric constraint commands, and DATALINK, DATALINKUPDATE, DATAEXTRACTION and -DATAEXTRACTION, SELECT (L8), 3DPOLY and DTEXT, and -PAGESETUP, and SYSVDLG, and CLIP and ADJUST, and HELP, and -TEXT.
-            Assert.Equal(398, registry.Commands.Count);
+            // and LAYMRG, -LAYMRG, LAYDEL, -LAYDEL, LAYCUR, COPYTOLAYER, -COPYTOLAYER, -DIMSTYLE and DIMUPDATE, SCALETEXT, JUSTIFYTEXT, TXT2MTXT and ATTDISP, ARRAYPATH, OVERKILL and -OVERKILL, PUBLISH and -PUBLISH, STYLESMANAGER, REVERSE, SETBYLAYER, CHPROP, BURST, TXTEXP and CHSPACE, ARRAYEDIT, FIELD and UPDATEFIELD, DWGPROPS, HYPERLINK, -HYPERLINK, GROUPEDIT, ATTREDEF, HATCHGENERATEBOUNDARY, HATCHSETBOUNDARY, -HATCHEDIT, MATCHCELL, EDITTABLECELL, IMAGEQUALITY, and the block authoring BPARAMETER, BACTION, BVSTATE, -BVSTATE, BVHIDE, BVSHOW, BTESTBLOCK and BAUTHORPALETTECLOSE, LAYWALK, LAYTRANS, ADCENTER and ADCCLOSE, FILL, QTEXT, LIMITS, TIME, STATUS, MULTIPLE, TRACE, SKETCH, MASSPROP, MINSERT, DIMINSPECT, -DIMINSPECT, PDFATTACH, -PDFATTACH, PDFADJUST, -PDFADJUST, PDFCLIP, PDFLAYERS, -PDFUNDERLAY, WMFOUT, PSOUT, STLOUT, SVGOUT, TOOLPALETTES, TOOLPALETTESCLOSE the 31 parametric constraint commands, and DATALINK, DATALINKUPDATE, DATAEXTRACTION and -DATAEXTRACTION, SELECT (L8), 3DPOLY and DTEXT, and -PAGESETUP, and SYSVDLG, and CLIP and ADJUST, and HELP, and -TEXT, and LAYERCLOSE.
+            Assert.Equal(399, registry.Commands.Count);
             Assert.NotNull(registry.Find("SETVAR"));
             Assert.Null(registry.Find("PDMODE"));
             Assert.True(registry.FindVariable("PDMODE").IsInDrawing);
@@ -531,7 +539,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter new value for PICKFIRST <1>:", session.PromptText);
             Run(session, "0");
             Assert.Equal(0, document.PickFirst);
-            Assert.False(document.CanUndo);
+            Assert.True(document.CanUndo);
 
             // PICKFIRST 0: MOVE asks "Select objects:", and moves what is picked there, not the line selected before.
             document.Selection.Set(new[] { "A1" });
@@ -579,11 +587,14 @@ namespace OpenCAD2D.UnitTest
             Run(session, "35");
             Assert.Equal(0.35, document.DefaultLineWeight, 9);
 
-            // 33 hundredths is no lineweight of AutoCAD's list: refused, the default kept.
+            // 33 hundredths is no lineweight of AutoCAD's list: refused, the default kept, no extra undo step.
+            CadUndoStep beforeRefused = document.NextUndo;
             Run(session, "LWDEFAULT", "33");
             Assert.Contains("Cannot set LWDEFAULT to that value.", session.History);
             Assert.Equal(0.35, document.DefaultLineWeight, 9);
-            Assert.Null(document.NextUndo);
+            Assert.Same(beforeRefused, document.NextUndo);
+            Assert.True(document.Undo());
+            Assert.Equal(0.25, document.DefaultLineWeight, 9);
         }
 
         private static string Header(CadDocument document, string name) =>

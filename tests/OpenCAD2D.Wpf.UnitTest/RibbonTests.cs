@@ -337,9 +337,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.SelectedTab = model.ViewTab;
                 Layout(workspace);
                 // The panels' own toggles, which a collapsed panel draws, the titles that open a slide-out and the drop-down button
-                // of the Named Views box are not the tab's buttons. Wave 4 laid View out as AutoCAD 2021's: 30 buttons (the UCS Icon
+                // of the Named Views box are not the tab's buttons. Wave 4 laid View out as AutoCAD 2021's: 31 buttons (the UCS Icon
                 // toggle; New View and View Manager; Viewport Configuration, its arrow, Named, Join and Restore; Tool Palettes,
-                // Properties and five tiles; Drawings; Navigate's seven; Model and Layout; the five drafting toggles).
+                // Properties and six tiles; Drawings; Navigate's seven; Model and Layout; the five drafting toggles).
                 List<ButtonBase> view = ButtonsOf(workspace, model.ViewTab.TabContent)
                     .Where(b =>
                         !(b.TemplatedParent is RibbonPanel)
@@ -350,7 +350,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         )
                     )
                     .ToList();
-                Assert.Equal(30, view.Count);
+                Assert.Equal(31, view.Count);
 
                 // Pressed here are the buttons that show no window of their own: Navigate's lines, and Viewport Configuration, Named,
                 // Join and Restore (the Viewports dialog answered Cancel above). View Manager, New View and the palettes open windows.

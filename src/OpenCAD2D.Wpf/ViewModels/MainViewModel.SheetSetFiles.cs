@@ -110,7 +110,7 @@ namespace OpenCAD2D.Wpf
         {
             if (!OpenSheetSetWithDialog())
             {
-                Say("The Sheet Set Manager is shown by the window.");
+                Say(SheetSetWindowMessage);
             }
         }
 

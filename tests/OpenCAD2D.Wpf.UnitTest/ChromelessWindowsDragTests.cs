@@ -38,6 +38,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
 
                 string code = file + ".cs";
+
+                // The floating Layer Properties Manager palette drags its upright title bar via mouse capture (not DragMove)
+                // so it can preview and drop into the workspace's left/right dock zones while moving.
+                if (name == "LayerManagerWindow.xaml")
+                {
+                    bool titleWired = File.ReadAllText(file).Contains("MouseLeftButtonDown=\"OnTitleBarDown\"");
+                    bool titleHandler =
+                        File.Exists(code)
+                        && File.ReadAllText(code).Contains("void OnTitleBarDown")
+                        && File.ReadAllText(code).Contains("CaptureMouse()");
+
+                    if (!titleWired || !titleHandler)
+                    {
+                        faults.Add(
+                            name
+                                + (titleWired ? string.Empty : " (title bar not wired)")
+                                + (titleHandler ? string.Empty : " (no CaptureMouse)")
+                        );
+                    }
+
+                    continue;
+                }
+
                 bool wired = File.ReadAllText(file).Contains("MouseLeftButtonDown=\"OnHeaderDown\"");
                 bool handler =
                     File.Exists(code)

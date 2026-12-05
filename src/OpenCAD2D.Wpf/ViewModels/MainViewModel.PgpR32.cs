@@ -13,17 +13,16 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
-        private bool _spaceTabsShown = true;
         private bool _startupRecoveryOffered;
 
         /// <summary>
-        /// Gets whether the Model and layout tabs at the foot of the window are shown: QVLAYOUT shows them, QVLAYOUTCLOSE hides
-        /// them. Not kept between runs.
+        /// Gets whether the Model and layout tabs at the foot of the window are shown: LAYOUTTAB 1/0, QVLAYOUT and
+        /// QVLAYOUTCLOSE show and hide them, persisted in <see cref="GlobalSettings.ShowLayoutTabs"/>.
         /// </summary>
         public bool AreSpaceTabsShown
         {
-            get => _spaceTabsShown;
-            private set => Set(ref _spaceTabsShown, value);
+            get => _settings.ShowLayoutTabs;
+            private set => SetSpaceTabsShown(value);
         }
 
         /// <summary>
@@ -173,7 +172,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Whether a button or menu command can run through <see cref="Execute"/> with no drawing open: MCPCONFIG, RECOVER,
-        /// DRAWINGRECOVERY (DRM), NEWSHEETSET and OPENSHEETSET.
+        /// DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET, SHEETSET and SHEETSETHIDE.
         /// </summary>
         private static bool CanRunWithoutDocument(string word)
         {
@@ -190,6 +189,8 @@ namespace OpenCAD2D.Wpf
                 case "DRM":
                 case "NEWSHEETSET":
                 case "OPENSHEETSET":
+                case "SHEETSET":
+                case "SHEETSETHIDE":
                     return true;
                 default:
                     return false;
@@ -198,7 +199,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Runs a command that needs no drawing, typed or as an alias, with none open: OPEN (and OPENURL and DXFIN),
-        /// RECOVER, DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET and the quick views.
+        /// RECOVER, DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET, SHEETSET, SHEETSETHIDE and the quick views.
         /// </summary>
         private bool RunPgpR32CommandWithoutDocument(string word)
         {
@@ -217,6 +218,12 @@ namespace OpenCAD2D.Wpf
                     return true;
                 case "OPENSHEETSET":
                     OpenSheetSetWithoutDocument();
+                    return true;
+                case "SHEETSET":
+                    ShowSheetSetWithoutDocument();
+                    return true;
+                case "SHEETSETHIDE":
+                    HideSheetSetWithoutDocument();
                     return true;
                 case "QVDRAWING":
                 case "QVD":

@@ -330,7 +330,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-7.0, session.Remembered["pickauto"]);
             Assert.Equal(1.0, session.Remembered["pickdrag"]);
             Assert.Equal(0.0, session.Remembered["cmdecho"]);
-            Assert.False(document.CanUndo);
+            Assert.True(document.CanUndo);
+            Assert.True(document.Undo());
+            Assert.Equal(1.0, session.Remembered["cmdecho"]);
         }
 
         [Fact]
@@ -402,7 +404,9 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.HatchSettings.Associative);
             Assert.True(document.HatchSettings.Double);
             Assert.Equal(CadHatchOriginMode.Center, document.HatchSettings.OriginMode);
-            Assert.False(document.CanUndo);
+            Assert.True(document.CanUndo);
+            Assert.True(document.Undo());
+            Assert.Equal(CadHatchOriginMode.Current, document.HatchSettings.OriginMode);
         }
 
         [Fact]

@@ -595,13 +595,13 @@ namespace OpenCAD2D
                 MoveLayoutNames(_steps[i], true);
             }
 
-            _steps.RemoveRange(target, _steps.Count - target);
-            _states.RemoveRange(target + 1, _states.Count - target - 1);
-
             if (_savedPosition > target)
             {
-                _savedPosition = -1;
+                _savedPosition = AllInMemoryBetween(target, _savedPosition) ? target : -1;
             }
+
+            _steps.RemoveRange(target, _steps.Count - target);
+            _states.RemoveRange(target + 1, _states.Count - target - 1);
 
             _position = target;
             ForgetUndoMarks();
@@ -626,13 +626,13 @@ namespace OpenCAD2D
         {
             if (_steps.Count > _position)
             {
-                _steps.RemoveRange(_position, _steps.Count - _position);
-                _states.RemoveRange(_position + 1, _states.Count - _position - 1);
-
                 if (_savedPosition > _position)
                 {
-                    _savedPosition = -1;
+                    _savedPosition = AllInMemoryBetween(_position, _savedPosition) ? _position : -1;
                 }
+
+                _steps.RemoveRange(_position, _steps.Count - _position);
+                _states.RemoveRange(_position + 1, _states.Count - _position - 1);
             }
         }
 

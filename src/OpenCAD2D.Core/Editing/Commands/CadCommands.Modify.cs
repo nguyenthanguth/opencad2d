@@ -135,6 +135,7 @@ namespace OpenCAD2D
                     CadGroupMark mark = c.Document.MarkGroup();
                     bool any = false;
                     var locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var cannotTrim = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                     foreach (KeyValuePair<string, GeoPoint2> pick in picks)
                     {
@@ -150,6 +151,16 @@ namespace OpenCAD2D
                         if (target != null && CadLayerEditor.IsLocked(c.Database, target.Layer))
                         {
                             locked.Add(handle);
+                            continue;
+                        }
+
+                        if (!extend && IsPlanLinearDimension(target))
+                        {
+                            if (cannotTrim.Add(handle))
+                            {
+                                c.Write("Cannot TRIM this object.");
+                            }
+
                             continue;
                         }
 
@@ -374,7 +385,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    if (extend && IsExtendableDimension(entity))
+                    if (CanCutDimension(entity, extend))
                     {
                         foreach (DxfCurve part in DimensionEdges((DxfDimension)entity))
                         {
@@ -479,7 +490,7 @@ namespace OpenCAD2D
                         found.Add(Tuple.Create((pick.Value - first).Length, handle, pick.Value));
                     }
                 }
-                else if (extend && IsExtendableDimension(entity))
+                else if (CanCutDimension(entity, extend))
                 {
                     GeoPoint2? pick = null;
 
@@ -2597,10 +2608,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Trims a linear, rotated or aligned dimension as AutoCAD 2021 does (measured in accoreconsole): intersects
-        /// cutting edges with the origin chord (groups 13–14), moves the picked side's origin to the cut via
+        /// explicit cutting edges with the origin chord (groups 13–14), moves the picked side's origin to the cut via
         /// <see cref="ApplyDimensionOriginMove"/>, refuses splits between two cutting edges with
-        /// <c>"Dimensions may not be split"</c>, writes <c>"Does not intersect with the cutting edge."</c> on misses
-        /// in Standard mode or with explicit cutting edges, and erases in Quick mode when no edge crosses.
+        /// <c>"Dimensions may not be split"</c>, writes <c>"Does not intersect with the cutting edge."</c> when no
+        /// explicit cutting edge is chosen in Standard mode or when explicit cutting edges miss, and erases in Quick
+        /// mode when no explicit cutting edges were chosen.
         /// </summary>
         private static bool TrimLinearDimension(
             CadCommandContext c,
@@ -2619,7 +2631,7 @@ namespace OpenCAD2D
             DxfLine chord = length > eps ? new DxfLine(p1, p2) : null;
             var distances = new List<double>();
 
-            if (chord != null)
+            if (chord != null && edges != null)
             {
                 DisplayBox box = BoxOf(c, chord);
                 GeoAabb3 extents = dimension.GeometricExtents;

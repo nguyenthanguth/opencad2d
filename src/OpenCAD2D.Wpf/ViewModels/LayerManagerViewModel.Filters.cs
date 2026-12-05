@@ -189,11 +189,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the command of New Property Filter: the Layer Filter Properties dialog over a new filter, nested in the one chosen where it is one of the drawing's.</summary>
         public ICommand NewPropertyFilterCommand =>
-            _newPropertyFilter ?? (_newPropertyFilter = new DelegateCommand(_ => NewPropertyFilter()));
+            _newPropertyFilter ?? (_newPropertyFilter = new DelegateCommand(_ => NewPropertyFilter(), _ => IsEditable));
 
         /// <summary>Gets the command of New Group Filter: a group filter named Group Filter1, or the first the drawing has not, empty and open for a new name.</summary>
         public ICommand NewGroupFilterCommand =>
-            _newGroupFilter ?? (_newGroupFilter = new DelegateCommand(_ => NewGroupFilter()));
+            _newGroupFilter ?? (_newGroupFilter = new DelegateCommand(_ => NewGroupFilter(), _ => IsEditable));
 
         /// <summary>Gets the command of Properties on a property filter: the Layer Filter Properties dialog over it.</summary>
         public ICommand EditFilterCommand =>
@@ -201,7 +201,7 @@ namespace OpenCAD2D.Wpf
             ?? (
                 _editFilter = new DelegateCommand(
                     _ => ChangeFilter(_selectedFilter),
-                    _ => _selectedFilter?.Kind == LayerFilterNodeKind.Property
+                    _ => IsEditable && _selectedFilter?.Kind == LayerFilterNodeKind.Property
                 )
             );
 
@@ -211,7 +211,7 @@ namespace OpenCAD2D.Wpf
             ?? (
                 _deleteFilter = new DelegateCommand(
                     _ => DeleteFilter(_selectedFilter),
-                    _ => _selectedFilter?.IsOwn == true
+                    _ => IsEditable && _selectedFilter?.IsOwn == true
                 )
             );
 
@@ -221,7 +221,7 @@ namespace OpenCAD2D.Wpf
             ?? (
                 _renameFilter = new DelegateCommand(
                     _ => BeginRenameFilter(_selectedFilter),
-                    _ => _selectedFilter?.IsOwn == true
+                    _ => IsEditable && _selectedFilter?.IsOwn == true
                 )
             );
 
@@ -230,8 +230,14 @@ namespace OpenCAD2D.Wpf
             _convertToGroup
             ?? (
                 _convertToGroup = new DelegateCommand(
-                    _ => Done(CadLayerFilters.ConvertToGroup(Document, _selectedFilter.Path)),
-                    _ => _selectedFilter?.Kind == LayerFilterNodeKind.Property
+                    _ =>
+                    {
+                        if (IsEditable)
+                        {
+                            Done(CadLayerFilters.ConvertToGroup(Document, _selectedFilter.Path));
+                        }
+                    },
+                    _ => IsEditable && _selectedFilter?.Kind == LayerFilterNodeKind.Property
                 )
             );
 
@@ -241,7 +247,7 @@ namespace OpenCAD2D.Wpf
             ?? (
                 _addSelectedToGroup = new DelegateCommand(
                     _ => SelectLayers(_selectedFilter, false),
-                    _ => _selectedFilter?.IsGroup == true
+                    _ => IsEditable && _selectedFilter?.IsGroup == true
                 )
             );
 
@@ -251,7 +257,7 @@ namespace OpenCAD2D.Wpf
             ?? (
                 _replaceGroupWithSelected = new DelegateCommand(
                     _ => SelectLayers(_selectedFilter, true),
-                    _ => _selectedFilter?.IsGroup == true
+                    _ => IsEditable && _selectedFilter?.IsGroup == true
                 )
             );
 
@@ -259,13 +265,16 @@ namespace OpenCAD2D.Wpf
         public ICommand AddChosenToGroupCommand =>
             _addChosenToGroup
             ?? (
-                _addChosenToGroup = new DelegateCommand(p =>
-                {
-                    if (p is LayerFilterNodeViewModel node)
+                _addChosenToGroup = new DelegateCommand(
+                    p =>
                     {
-                        AddLayersToGroup(node, ChosenNames());
-                    }
-                })
+                        if (p is LayerFilterNodeViewModel node)
+                        {
+                            AddLayersToGroup(node, ChosenNames());
+                        }
+                    },
+                    _ => IsEditable
+                )
             );
 
         /// <summary>
@@ -276,6 +285,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether they were added; why not is said on the command line.</returns>
         public bool AddLayersToGroup(LayerFilterNodeViewModel group, IEnumerable<string> layerNames)
         {
+            if (!IsEditable)
+            {
+                return false;
+            }
+
             if (group == null || !group.IsGroup)
             {
                 Say("Layers are added to a group filter: choose one.");
@@ -294,6 +308,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the group was changed; why not is said on the command line.</returns>
         public bool SelectLayers(LayerFilterNodeViewModel group, bool replace)
         {
+            if (!IsEditable)
+            {
+                return false;
+            }
+
             if (group == null || !group.IsGroup)
             {
                 Say("Layers are added to a group filter: choose one.");
@@ -325,6 +344,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>The name made, or null where it was refused.</returns>
         public string NewGroupFilter()
         {
+            if (!IsEditable)
+            {
+                return null;
+            }
+
             IReadOnlyList<string> parent = ParentOfNew();
             string name = FreeFilterName(parent, "Group Filter");
 
@@ -352,6 +376,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>The name added, or null where it was cancelled or refused.</returns>
         public string NewPropertyFilter()
         {
+            if (!IsEditable)
+            {
+                return null;
+            }
+
             IReadOnlyList<string> parent = ParentOfNew();
             var dialog = new LayerFilterEditViewModel(Document, parent, null, _target);
             return EditFilter != null && EditFilter(dialog) && Done(dialog.Apply()) ? dialog.Name : null;
@@ -362,7 +391,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was changed.</returns>
         public bool ChangeFilter(LayerFilterNodeViewModel node)
         {
-            if (node == null || node.Kind != LayerFilterNodeKind.Property)
+            if (!IsEditable || node == null || node.Kind != LayerFilterNodeKind.Property)
             {
                 return false;
             }
@@ -381,7 +410,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was deleted.</returns>
         public bool DeleteFilter(LayerFilterNodeViewModel node)
         {
-            if (node == null || !node.IsOwn)
+            if (!IsEditable || node == null || !node.IsOwn)
             {
                 return false;
             }
@@ -411,7 +440,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was opened.</returns>
         public bool BeginRenameFilter(LayerFilterNodeViewModel node)
         {
-            if (node == null || !node.IsOwn)
+            if (!IsEditable || node == null || !node.IsOwn)
             {
                 return false;
             }
@@ -431,7 +460,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the name was shut: the filter renamed, or its name left as it was.</returns>
         public bool CommitRenameFilter(LayerFilterNodeViewModel node)
         {
-            if (node == null || !node.IsRenaming)
+            if (!IsEditable || node == null || !node.IsRenaming)
             {
                 return false;
             }
@@ -511,12 +540,15 @@ namespace OpenCAD2D.Wpf
 
         private void UpdateFilterCommands() =>
             DelegateCommand.RaiseCanExecuteChanged(
+                _newPropertyFilter,
+                _newGroupFilter,
                 _editFilter,
                 _deleteFilter,
                 _renameFilter,
                 _convertToGroup,
                 _addSelectedToGroup,
-                _replaceGroupWithSelected
+                _replaceGroupWithSelected,
+                _addChosenToGroup
             );
 
         /// <summary>Builds the tree again from the drawing, the filter chosen kept by its names (All where it is gone), and the nodes' expansion kept.</summary>

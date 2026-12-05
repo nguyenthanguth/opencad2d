@@ -143,31 +143,51 @@ namespace OpenCAD2D.Wpf
                 PolarAngle = Math.PI / 2.0,
             };
             // As AutoCAD 2021 starts: SNAPMODE 0 and ORTHOMODE 0, AUTOSNAP 63 (POLAR and OTRACK on), OSNAP on (OSMODE 439 here, the
-            // snaps the presenter ticks: AutoCAD's own is 4133).
+            // snaps the presenter ticks: AutoCAD's own is 4133). Ordered as AutoCAD 2021's tray Customization list (D-D11):
+            // GRID, SNAP, DYN, ORTHO, POLAR, ISODRAFT, OTRACK, OSNAP, LWT, and hidden-by-default SC and QP.
+            DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
+            DynamicInput.PropertyChanged += OnDynamicInputChanged;
             Toggles = new ObservableCollection<StatusToggleViewModel>
             {
                 new StatusToggleViewModel("GRID", false),
                 new StatusToggleViewModel("SNAP", false),
+                DynamicInput,
                 new StatusToggleViewModel("ORTHO", false),
                 new StatusToggleViewModel("POLAR", true),
+                new StatusToggleViewModel("ISODRAFT", false),
                 new StatusToggleViewModel("OTRACK", true),
                 new StatusToggleViewModel("OSNAP", true),
+                new StatusToggleViewModel("LWT", _settings.ShowLineWeights),
+                new StatusToggleViewModel("SC", true),
+                new StatusToggleViewModel("QP", false),
             };
 
             foreach (StatusToggleViewModel toggle in Toggles)
             {
-                toggle.PropertyChanged += OnToggleChanged;
+                if (!ReferenceEquals(toggle, DynamicInput))
+                {
+                    toggle.PropertyChanged += OnToggleChanged;
+                }
             }
 
             ApplyToggles();
-            DynamicInput = new StatusToggleViewModel("DYN", _settings.DynamicInput);
-            DynamicInput.PropertyChanged += OnDynamicInputChanged;
+            SyncStatusBarVisibility();
             PropertyChanged += OnInputSourceChanged;
             PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(HasDocument) || e.PropertyName == nameof(IsPropertiesPanelShown))
                 {
                     Raise(nameof(IsPropertiesPanelVisible));
+                }
+
+                if (e.PropertyName == nameof(HasDocument))
+                {
+                    RaiseStatusBarVisibility();
+                }
+
+                if (e.PropertyName == nameof(Prompt))
+                {
+                    RefreshPromptRuns();
                 }
             };
             StartLoadSecurity();
@@ -188,7 +208,7 @@ namespace OpenCAD2D.Wpf
                 }
             });
             ActivateFileCommand = new DelegateCommand(p => Activate(p as FileRowViewModel));
-            SelectSpaceCommand = new DelegateCommand(p => SelectSpace((p as SpaceTabViewModel)?.Space));
+            SelectSpaceCommand = new DelegateCommand(p => ClickSpaceTab(p as SpaceTabViewModel, false, false));
             StartCommandCommand = new DelegateCommand(
                 p => StartButtonCommand(p as string),
                 p => HasDocument || CanRunWithoutDocument(p as string)
@@ -196,7 +216,7 @@ namespace OpenCAD2D.Wpf
             UndoCommand = new DelegateCommand(_ => Undo(), _ => _current?.Document.HasStepsToUndo == true);
             RedoCommand = new DelegateCommand(_ => Redo(), _ => _current?.Document.HasStepsToRedo == true);
             SaveCommand = new DelegateCommand(_ => Save());
-            LayerManagerCommand = new DelegateCommand(_ => StartCommand("LAYER"));
+            LayerManagerCommand = new DelegateCommand(_ => ToggleLayerManagerFromRibbon());
             MakeCurrentCommand = new DelegateCommand(_ => StartCommand("LAYMCUR"));
             MatchLayerCommand = new DelegateCommand(_ => StartCommand("LAYMCH"));
             NewOfferedDocumentCommand = new DelegateCommand(
@@ -1189,6 +1209,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            CadSpace previous = _current.Document.CurrentSpace;
             _current.Session.Escape();
             if (asStep)
             {
@@ -1199,6 +1220,8 @@ namespace OpenCAD2D.Wpf
                 _current.Document.CurrentSpace = space;
                 _current.Document.Selection.Clear();
             }
+
+            TrackPreviousSpace(previous, space);
 
             foreach (SpaceTabViewModel tab in SpaceTabs)
             {
@@ -1596,10 +1619,16 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                // Commands that work with no drawing open (MCPCONFIG, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET)
-                // go through the command line as NEW does.
+                // Commands that work with no drawing open (MCPCONFIG, RECOVER, DRAWINGRECOVERY, NEWSHEETSET, OPENSHEETSET,
+                // SHEETSET, SHEETSETHIDE) go through the command line as NEW does; the Sheet Set Manager tile toggles.
                 if (_current == null && CanRunWithoutDocument(trimmed))
                 {
+                    if (string.Equals(trimmed, "SHEETSET", StringComparison.OrdinalIgnoreCase))
+                    {
+                        ToggleSheetSetManager();
+                        return;
+                    }
+
                     Execute(trimmed);
                     return;
                 }
@@ -1656,6 +1685,16 @@ namespace OpenCAD2D.Wpf
                 return nameof(IsDesignCenterShown);
             }
 
+            if (string.Equals(name, "SHEETSET", StringComparison.OrdinalIgnoreCase))
+            {
+                return nameof(IsSheetSetShown);
+            }
+
+            if (string.Equals(name, "LAYER", StringComparison.OrdinalIgnoreCase))
+            {
+                return nameof(IsLayerManagerShown);
+            }
+
             return null;
         }
 
@@ -1675,6 +1714,16 @@ namespace OpenCAD2D.Wpf
             if (string.Equals(name, "ADCENTER", StringComparison.OrdinalIgnoreCase))
             {
                 return _isDesignCenterShown;
+            }
+
+            if (string.Equals(name, "SHEETSET", StringComparison.OrdinalIgnoreCase))
+            {
+                return _isSheetSetShown;
+            }
+
+            if (string.Equals(name, "LAYER", StringComparison.OrdinalIgnoreCase))
+            {
+                return _isLayerManagerShown;
             }
 
             return false;
@@ -1720,6 +1769,11 @@ namespace OpenCAD2D.Wpf
                 return ToggleDesignCenter();
             }
 
+            if (string.Equals(name, "SHEETSET", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleSheetSetManager();
+            }
+
             if (string.Equals(name, "EXTERNALREFERENCES", StringComparison.OrdinalIgnoreCase))
             {
                 if (IsBlockEditing)
@@ -1751,6 +1805,11 @@ namespace OpenCAD2D.Wpf
             if (string.Equals(name, "PARAMETERS", StringComparison.OrdinalIgnoreCase))
             {
                 return ToggleParameters();
+            }
+
+            if (string.Equals(name, "LAYER", StringComparison.OrdinalIgnoreCase))
+            {
+                return ToggleLayerManagerFromRibbon();
             }
 
             return false;
@@ -2241,7 +2300,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the view model of the Layer manager over the drawing shown; null with none. Dispose it when the dialog closes.</summary>
         /// <returns>The view model.</returns>
         public LayerManagerViewModel CreateLayerManager() =>
-            _current == null ? null : new LayerManagerViewModel(_current.Document, Say);
+            _current == null
+                ? null
+                : new LayerManagerViewModel(_current.Document, Say, _current.Session)
+                {
+                    OpenLayerStates = () =>
+                    {
+                        if (_current != null && !_current.Session.IsRunning)
+                        {
+                            StartCommand("LAYERSTATE");
+                        }
+                    },
+                };
 
         /// <summary>Puts the line typed before the one shown into the command line, as Up does.</summary>
         public void RecallPrevious()
@@ -2666,6 +2736,7 @@ namespace OpenCAD2D.Wpf
                 SyncHistory();
             }
 
+            SyncStatusBarControls();
             Raise(nameof(Prompt));
             Raise(nameof(IsCommandRunning));
             Raise(nameof(PromptTakesSpaces));
@@ -2784,12 +2855,12 @@ namespace OpenCAD2D.Wpf
                     e.Handled = true;
                     break;
                 case "LAYER":
-                    if (LayerManagerRequested != null)
-                    {
-                        LayerManagerRequested(this, EventArgs.Empty);
-                        e.Handled = true;
-                    }
-
+                    OpenLayerManager(LayerManagerOpenedFromRibbon);
+                    e.Handled = true;
+                    break;
+                case "LAYERCLOSE":
+                    CloseLayerManager();
+                    e.Handled = true;
                     break;
                 case "COLOR":
                     // COLOR: the Select Color dialog for the colour of new objects, once the command has ended; with no
@@ -3119,6 +3190,7 @@ namespace OpenCAD2D.Wpf
             UpdateProperties();
             RaiseModified();
             SyncTableCell();
+            SyncStatusBarControls();
 
             if (e.Kind != CadChangeKind.Saved)
             {
@@ -3186,6 +3258,11 @@ namespace OpenCAD2D.Wpf
 
         private void OnToggleChanged(object sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName != nameof(StatusToggleViewModel.IsOn))
+            {
+                return;
+            }
+
             ApplyToggles();
 
             // SNAP, GRID and ORTHO switched are written to the drawing too, as AutoCAD saves SNAPMODE, GRIDMODE and ORTHOMODE with it.
@@ -3197,6 +3274,7 @@ namespace OpenCAD2D.Wpf
                 // the other way about, and AutoCAD's line is written ("<Ortho on>").
                 if (!_settingToggle && !_loadingDrafting)
                 {
+                    HandleExtraStatusToggle(toggle);
                     TurnOffOtherOfOrthoAndPolar(toggle);
                     SayToggle(toggle);
                 }
@@ -3397,21 +3475,24 @@ namespace OpenCAD2D.Wpf
             _current = file;
             ForgetSelectedGeneral();
             LoadDrafting();
+            ResetSpaceTabTracking(file.Document.CurrentSpace);
             SpaceTabs.Clear();
 
             foreach (CadSpace space in TabSpaces(file.Document))
             {
-                SpaceTabs.Add(new SpaceTabViewModel(space) { IsActive = space == file.Document.CurrentSpace });
+                SpaceTabs.Add(new SpaceTabViewModel(space, this) { IsActive = space == file.Document.CurrentSpace });
             }
 
             Layers = SortedLayers(file.Document);
             RebuildRows();
             Raise(nameof(HasDocument));
+            RaiseSpaceTabsLayout();
             RaiseUndoRedoCommands();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));
             FollowParametersDocument();
+            FollowLayerManagerDocument();
             Raise(nameof(CurrentLayer));
             RaiseCurrentColor();
             RaiseCurrentLinetype();
@@ -3423,6 +3504,7 @@ namespace OpenCAD2D.Wpf
             RaiseSpace();
             RaiseDocumentCommands();
             Raise(nameof(IsGroupSelectionOn));
+            SyncStatusBarControls();
             SyncHistory();
             SyncInPlace();
             SyncTableCell();
@@ -3442,14 +3524,26 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the tab of the space the document shows the active one, where another is: a LAYOUT Set, an undo or a redo of a switch showed another space.</summary>
         private void SyncActiveSpaceTab()
         {
-            if (_current == null || !SpaceTabs.Any(t => t.IsActive != (t.Space == _current.Document.CurrentSpace)))
+            if (_current == null)
+            {
+                return;
+            }
+
+            CadSpace now = _current.Document.CurrentSpace;
+
+            if (now != _lastActiveSpace)
+            {
+                TrackPreviousSpace(_lastActiveSpace, now);
+            }
+
+            if (!SpaceTabs.Any(t => t.IsActive != (t.Space == now)))
             {
                 return;
             }
 
             foreach (SpaceTabViewModel tab in SpaceTabs)
             {
-                tab.IsActive = tab.Space == _current.Document.CurrentSpace;
+                tab.IsActive = tab.Space == now;
             }
 
             RaiseSpace();

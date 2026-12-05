@@ -14,8 +14,10 @@ namespace OpenCAD2D.Wpf
     /// PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL, SHORTCUTMENU, INPUTHISTORYMODE and GRIPDYNCOLOR of Global settings, INPUTSEARCHDELAY and INPUTSEARCHOPTIONFLAGS of the command line's
     /// Input Search Options, and LWDISPLAY. Each is set at once and the status bar and the canvas follow; those of the snap,
     /// the grid and ORTHO written into the drawing (ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT and the rest of
-    /// <see cref="RecordDrafting"/>) are an undo step each, the others (OSMODE, AUTOSNAP, DYNMODE, LWDISPLAY and those of the
-    /// settings file) are not. ORTHOMODE, SNAPMODE, GRIDMODE and LWDISPLAY are written into the drawing shown as well, as
+    /// <see cref="RecordDrafting"/>) record their own drawing undo step each, LWDISPLAY records a lightweight replay undo step
+    /// that marks the drawing modified (since it writes <c>$LWDISPLAY</c> into the header), and the rest (OSMODE, AUTOSNAP,
+    /// DYNMODE and those of the settings file) record a lightweight in-memory undo step that leaves the drawing unmodified,
+    /// matching AutoCAD 2021 (only POLARADDANG and SMALLTEXTBARS have no undo step). ORTHOMODE, SNAPMODE, GRIDMODE and LWDISPLAY are written into the drawing shown as well, as
     /// AutoCAD saves them there. A variable typed does not turn ORTHO or POLAR off as the keys do, as in AutoCAD.
     /// </summary>
     public sealed partial class MainViewModel
@@ -43,18 +45,29 @@ namespace OpenCAD2D.Wpf
                     )
                     .KeptIn(CadVariableStorage.App)
             );
-            registry.AddVariable(ToggleVariable("ORTHOMODE", "ORTHO").KeptIn(CadVariableStorage.Drawing));
             registry.AddVariable(
-                CadSystemVariable.Integer("SNAPMODE", 0, 2, SnapMode, SetSnapMode).KeptIn(CadVariableStorage.Drawing)
+                ToggleVariable("ORTHOMODE", "ORTHO").KeptIn(CadVariableStorage.Drawing).WithoutUndo(selfRecorded: true)
             );
-            registry.AddVariable(ToggleVariable("GRIDMODE", "GRID").KeptIn(CadVariableStorage.Drawing));
             registry.AddVariable(
-                CadSystemVariable.Point("SNAPUNIT", SnapUnit, TakeSnapUnit).KeptIn(CadVariableStorage.Drawing)
+                CadSystemVariable
+                    .Integer("SNAPMODE", 0, 2, SnapMode, SetSnapMode)
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
+            );
+            registry.AddVariable(
+                ToggleVariable("GRIDMODE", "GRID").KeptIn(CadVariableStorage.Drawing).WithoutUndo(selfRecorded: true)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Point("SNAPUNIT", SnapUnit, TakeSnapUnit)
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Point("GRIDUNIT", () => new GeoPoint2(Layout.GridX, Layout.GridY), TakeGridUnit)
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -75,6 +88,7 @@ namespace OpenCAD2D.Wpf
                 CadSystemVariable
                     .Integer("GRIDDISPLAY", 0, 15, () => GridDisplay, SetGridDisplay)
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -95,6 +109,7 @@ namespace OpenCAD2D.Wpf
                             )
                     )
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -104,16 +119,19 @@ namespace OpenCAD2D.Wpf
                         v => ChangeDrafting("SNAPANG", s => s.SnapAngle = v, a => a.SnapAngle = v, p => p.SnapAngle = v)
                     )
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Integer("GRIDMAJOR", 1, 100, () => GridMajor, v => SetGridMajor(v))
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Integer("SNAPSTYL", 0, 1, () => Layout.Isometric ? 1 : 0, v => SetIsometricSnap(v != 0))
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -131,6 +149,7 @@ namespace OpenCAD2D.Wpf
                             )
                     )
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -147,6 +166,7 @@ namespace OpenCAD2D.Wpf
                     .Text("POLARADDANG", () => _settings.PolarAddedAngles, SetPolarAddedAngles)
                     .KeptIn(CadVariableStorage.App)
                     .AllowingSpaces()
+                    .WithoutUndo()
             );
             registry.AddVariable(CadSystemVariable.Integer("AUTOSNAP", 0, 63, Autosnap, SetAutosnap));
             registry.AddVariable(
@@ -268,6 +288,7 @@ namespace OpenCAD2D.Wpf
                         v => ChangeSettings(s => s.SmallTextAsBars = v)
                     )
                     .KeptIn(CadVariableStorage.App)
+                    .WithoutUndo()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -278,6 +299,11 @@ namespace OpenCAD2D.Wpf
                         () => _settings.TableIndicator ? 1 : 0,
                         v => ChangeSettings(s => s.TableIndicator = v != 0)
                     )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer("LAYOUTTAB", 0, 1, () => AreSpaceTabsShown ? 1 : 0, v => SetSpaceTabsShown(v != 0))
                     .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(

@@ -169,6 +169,7 @@ namespace OpenCAD2D
         private int _secureLoad = 1;
         private string _trustedPaths = string.Empty;
         private List<string> _alwaysLoaded = new List<string>();
+        private List<string> _statusBarItems = new List<string> { "Quick Properties", "Selection Cycling" };
         private SortedDictionary<string, string> _fontSubstitutions = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -380,6 +381,12 @@ namespace OpenCAD2D
             get => _lineweightDisplayScale;
             set => _lineweightDisplayScale = Range(value, 0.5, 2.0, nameof(LineweightDisplayScale));
         }
+
+        /// <summary>Gets or sets whether the Model and layout tabs are shown (LAYOUTTAB): on by default.</summary>
+        public bool ShowLayoutTabs { get; set; } = true;
+
+        /// <summary>Gets or sets whether the Model and layout tabs dock in their own 24-high row above the status bar rather than inline with it: off by default.</summary>
+        public bool LayoutTabsAbove { get; set; }
 
         /// <summary>Gets AutoCAD's 24 lineweights, in hundredths of a millimetre, from 0 to 211.</summary>
         public static IReadOnlyList<int> Lineweights { get; } =
@@ -1391,6 +1398,45 @@ namespace OpenCAD2D
                 .ToList();
         }
 
+        /// <summary>
+        /// Gets or sets the names of status bar items hidden via the Customization menu (sorted): Quick Properties and Selection
+        /// Cycling start hidden by default, while LineWeight and the rest start shown.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">Thrown when the value is null.</exception>
+        public IReadOnlyList<string> StatusBarItems
+        {
+            get => _statusBarItems;
+            set
+            {
+                if (value == null)
+                {
+                    throw new ArgumentNullException(nameof(value));
+                }
+
+                var unique = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (string name in value)
+                {
+                    string trimmed = (name ?? string.Empty).Trim();
+
+                    if (trimmed.Length > 0 && !unique.ContainsKey(trimmed))
+                    {
+                        unique[trimmed] = trimmed;
+                    }
+                }
+
+                List<string> sorted = unique.Values.ToList();
+                sorted.Sort(
+                    (a, b) =>
+                    {
+                        int c = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                        return c != 0 ? c : StringComparer.Ordinal.Compare(a, b);
+                    }
+                );
+                _statusBarItems = sorted;
+            }
+        }
+
         /// <summary>Makes a copy that shares nothing with these settings.</summary>
         /// <returns>The copy.</returns>
         public GlobalSettings Clone()
@@ -1404,6 +1450,7 @@ namespace OpenCAD2D
             copy._pythonStartupSuite = new List<string>(_pythonStartupSuite);
             copy._knownApplications = Copy(_knownApplications);
             copy._alwaysLoaded = new List<string>(_alwaysLoaded);
+            copy._statusBarItems = new List<string>(_statusBarItems);
             copy._pluginSnaps = new List<string>(_pluginSnaps);
             copy._pluginSettings = new List<string>(_pluginSettings);
             copy._fontSubstitutions = Copy(_fontSubstitutions);
@@ -1813,6 +1860,8 @@ namespace OpenCAD2D
             w.Value("lineweightsInInches", LineweightsInInches);
             w.Value("defaultLineweight", _defaultLineweight);
             w.Value("lineweightDisplayScale", _lineweightDisplayScale);
+            w.Value("showLayoutTabs", ShowLayoutTabs);
+            w.Value("layoutTabsAbove", LayoutTabsAbove);
             w.Close();
             w.Open("canvas");
             w.Value("wheelZoomFactor", _wheelZoomFactor);
@@ -2023,6 +2072,14 @@ namespace OpenCAD2D
             w.Value("fileListOnRight", FileListOnRight);
             w.Value("propertiesOnLeft", PropertiesOnLeft);
             w.Value("drawingsShowOpenOnly", DrawingsShowOpenOnly);
+            w.OpenList("statusBarItems");
+
+            foreach (string item in _statusBarItems)
+            {
+                w.Value(null, item);
+            }
+
+            w.CloseList();
             w.Value("quickPropertiesCollapse", QuickPropertiesCollapse);
             w.Value("quickPropertiesMinRows", _quickPropertiesMinRows);
             w.Value("quickPropertiesQuadrant", _quickPropertiesQuadrant);
@@ -2031,6 +2088,9 @@ namespace OpenCAD2D
             w.Value("selectionCyclingDistance", _selectionCyclingDistance);
             w.Value("selectionCyclingStatic", SelectionCyclingStatic);
             w.Value("selectionCyclingTitleBar", SelectionCyclingTitleBar);
+            w.Value("layerManagerDock", _layerManagerDock);
+            w.Value("layerManagerWidth", _layerManagerWidth);
+            w.Value("layerManagerOpen", LayerManagerOpen);
             w.Close();
             WriteMainWindow(w);
             WriteInputAndRecords(w);
@@ -2152,6 +2212,8 @@ namespace OpenCAD2D
                 Flag("appearance", "lineweightsInInches", v => _s.LineweightsInInches = v);
                 Number("appearance", "defaultLineweight", v => _s.DefaultLineweight = Whole(v));
                 Number("appearance", "lineweightDisplayScale", v => _s.LineweightDisplayScale = v);
+                Flag("appearance", "showLayoutTabs", v => _s.ShowLayoutTabs = v);
+                Flag("appearance", "layoutTabsAbove", v => _s.LayoutTabsAbove = v);
                 Number("canvas", "wheelZoomFactor", v => _s.WheelZoomFactor = v);
                 Flag("canvas", "wheelZoomReversed", v => _s.WheelZoomReversed = v);
                 Number("canvas", "shortcutMenu", v => _s.ShortcutMenu = Whole(v));
@@ -2243,6 +2305,7 @@ namespace OpenCAD2D
                 Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
+                Take("panels", "statusBarItems", e => _s.StatusBarItems = e.Elements().Select(f => f.Value).ToList());
                 Flag("panels", "quickPropertiesCollapse", v => _s.QuickPropertiesCollapse = v);
                 Number("panels", "quickPropertiesMinRows", v => _s.QuickPropertiesMinRows = Whole(v));
                 Text("panels", "quickPropertiesQuadrant", v => _s.QuickPropertiesQuadrant = v);
@@ -2251,8 +2314,12 @@ namespace OpenCAD2D
                 Number("panels", "selectionCyclingDistance", v => _s.SelectionCyclingDistance = Whole(v));
                 Flag("panels", "selectionCyclingStatic", v => _s.SelectionCyclingStatic = v);
                 Flag("panels", "selectionCyclingTitleBar", v => _s.SelectionCyclingTitleBar = v);
+                Text("panels", "layerManagerDock", v => _s.LayerManagerDock = v);
+                Number("panels", "layerManagerWidth", v => _s.LayerManagerWidth = v);
+                Flag("panels", "layerManagerOpen", v => _s.LayerManagerOpen = v);
                 ReadMainWindow();
                 ReadSystemVariablesWindow();
+                ReadLayerManagerBounds();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
                 Flag("input", "autoCorrect", v => _s.AutoCorrect = v);
                 Flag("input", "searchSystemVariables", v => _s.SearchSystemVariables = v);
@@ -2362,6 +2429,10 @@ namespace OpenCAD2D
             // The same for the System Variables window.
             private void ReadSystemVariablesWindow() =>
                 _s.SystemVariablesWindow = ReadPlacement("systemVariablesWindow") ?? _s.SystemVariablesWindow;
+
+            // The same for the floating Layer Properties Manager palette.
+            private void ReadLayerManagerBounds() =>
+                _s.LayerManagerBounds = ReadPlacement("layerManagerBounds") ?? _s.LayerManagerBounds;
 
             private CadWindowPlacement ReadPlacement(string name)
             {

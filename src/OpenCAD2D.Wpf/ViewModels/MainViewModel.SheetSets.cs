@@ -7,6 +7,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>The Sheet Set Manager palette of SHEETSET and SHEETSETHIDE.</summary>
     public sealed partial class MainViewModel
     {
+        private const string SheetSetWindowMessage = "The Sheet Set Manager is shown by the window.";
         private SheetSetManagerViewModel _sheetSetManager;
         private bool _isSheetSetShown;
 
@@ -33,6 +34,70 @@ namespace OpenCAD2D.Wpf
         /// <summary>Tells the model the Sheet Set Manager palette is open or closed; the window calls it as it is shown and closed.</summary>
         /// <param name="shown">Whether it is open.</param>
         public void NoteSheetSetShown(bool shown) => IsSheetSetShown = shown;
+
+        /// <summary>
+        /// Toggles the Sheet Set Manager palette for the ribbon tile: closes it through SHEETSETHIDE (or directly while a
+        /// command runs) when shown, shows it directly while a command runs, or returns false when idle and closed so
+        /// <see cref="StartButtonCommand"/> runs SHEETSET normally.
+        /// </summary>
+        private bool ToggleSheetSetManager()
+        {
+            if (_isSheetSetShown)
+            {
+                if (_current == null)
+                {
+                    Execute("SHEETSETHIDE");
+                    return true;
+                }
+
+                if (_current.Session.IsRunning && CloseSheetSetManager != null)
+                {
+                    CloseSheetSetManager();
+                    return true;
+                }
+
+                StartCommand("SHEETSETHIDE");
+                return true;
+            }
+
+            if (_current == null)
+            {
+                Execute("SHEETSET");
+                return true;
+            }
+
+            if (_current.Session.IsRunning && ShowSheetSetManager != null)
+            {
+                ShowSheetSetManager(SheetSetManager);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>SHEETSET with no drawing open: shows the Sheet Set Manager palette where the workspace shows it.</summary>
+        private void ShowSheetSetWithoutDocument()
+        {
+            if (ShowSheetSetManager == null)
+            {
+                Say(SheetSetWindowMessage);
+                return;
+            }
+
+            ShowSheetSetManager(SheetSetManager);
+        }
+
+        /// <summary>SHEETSETHIDE with no drawing open: closes the Sheet Set Manager palette where the workspace closes it.</summary>
+        private void HideSheetSetWithoutDocument()
+        {
+            if (CloseSheetSetManager == null)
+            {
+                Say(SheetSetWindowMessage);
+                return;
+            }
+
+            CloseSheetSetManager();
+        }
 
         /// <summary>A request of SHEETSET or SHEETSETHIDE: the palette shown or closed where the workspace shows it.</summary>
         private void OnSheetSetRequested(CadUiRequestEventArgs e)

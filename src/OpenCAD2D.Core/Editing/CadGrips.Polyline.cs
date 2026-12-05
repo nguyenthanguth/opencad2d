@@ -34,6 +34,11 @@ namespace OpenCAD2D
                 return AddSplineVertex(document, handle, gripIndex, point);
             }
 
+            if (document != null && document.FindEntity(handle) is DxfMLeader)
+            {
+                return AddMLeaderVertex(document, handle, gripIndex, point);
+            }
+
             if (document != null && document.FindEntity(handle) is DxfPolyline2d)
             {
                 return AddVertex2d(document, handle, gripIndex, point);
@@ -83,6 +88,11 @@ namespace OpenCAD2D
             if (document != null && document.FindEntity(handle) is DxfSpline)
             {
                 return RemoveSplineVertex(document, handle, gripIndex);
+            }
+
+            if (document != null && document.FindEntity(handle) is DxfMLeader)
+            {
+                return RemoveMLeaderVertex(document, handle, gripIndex);
             }
 
             if (document != null && document.FindEntity(handle) is DxfPolyline2d)

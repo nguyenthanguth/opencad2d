@@ -647,6 +647,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>DYN switched: the settings in use follow it, and the box is shown or hidden; the AutoComplete list moves between the cursor and the command line.</summary>
         private void OnDynamicInputChanged(object sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName != nameof(StatusToggleViewModel.IsOn))
+            {
+                return;
+            }
+
             _settings.DynamicInput = DynamicInput.IsOn;
             CloseDynamicInputMenu();
             RaiseDynamicInput();

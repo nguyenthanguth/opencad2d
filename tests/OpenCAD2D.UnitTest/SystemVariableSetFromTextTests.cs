@@ -101,15 +101,23 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AValueTheAppKeeps_IsSetAtOnce_WithNoUndoStep()
+        public void AValueTheAppKeeps_FollowsAutoCadsUndoRule()
         {
             CadCommandSession session = Start();
-            CadSystemVariable variable = session.Registry.FindVariable("PICKAUTO");
-            Assert.False(variable.IsInDrawing);
+            CadSystemVariable pickauto = session.Registry.FindVariable("PICKAUTO");
+            Assert.False(pickauto.IsInDrawing);
 
-            Assert.Null(variable.SetFromText(session, "3"));
+            Assert.Null(pickauto.SetFromText(session, "3"));
+            Assert.Equal("3", pickauto.GetValue(session));
+            Assert.True(session.Document.CanUndo);
+            Assert.True(session.Document.Undo());
+            Assert.Equal("5", pickauto.GetValue(session));
+            Assert.False(session.Document.CanUndo);
 
-            Assert.Equal("3", variable.GetValue(session));
+            // ERRNO is not undone in AutoCAD 2021.
+            CadSystemVariable errno = session.Registry.FindVariable("ERRNO");
+            Assert.Null(errno.SetFromText(session, "7"));
+            Assert.Equal("7", errno.GetValue(session));
             Assert.False(session.Document.CanUndo);
         }
 

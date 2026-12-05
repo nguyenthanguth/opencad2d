@@ -876,6 +876,114 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
         }
 
+        [Fact]
+        public void PurgeRegapps_FoldsRomanianSCommaTCommaDecomposedAccentsAndFullwidthLatin_AsAutoCadDoes()
+        {
+            // Measured in AutoCAD 2021 (item5-regapps.txt & item5-regapps-v2.txt):
+            // - Romanian Ș/ș (U+0218/U+0219) fold to S after Ş; Ț/ț (U+021A/U+021B) fold to T after Ţ.
+            // - Decomposed combining accents (E + U+0301) match precomposed É (E_0 < É_0 < É_1 < É_2 < É_3 < È_4),
+            //   and uncomposed combining marks on X sort between X_0 and X_9 in Windows diacritic order.
+            // - Fullwidth Latin letters (U+FF21..U+FF3A, U+FF41..U+FF5A) and digits (U+FF10..U+FF19) fold to ASCII.
+            //   Names that differ only in width (AA, AＡ, ＡA, ＡＡ) are left out: AutoCAD lists them in an order no sort
+            //   gives (AＡ, ＡＡ, AA, ＡA, but ＡB before AB), so the presenter keeps code order among them.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            string[] expected =
+            {
+                "0A",
+                "\uFF10A",
+                "1A",
+                "\uFF11A",
+                "A_1",
+                "\uFF21_2",
+                "\uFF41_3",
+                "\u00C1_4",
+                "A_5",
+                "\uFF21_6",
+                "\uFF22_1",
+                "B_2",
+                "\uFF42_3",
+                "E_0",
+                "\u00C9_0",
+                "E\u0301_1",
+                "\u00C9_2",
+                "E\u0301_3",
+                "\u00C8_4",
+                "E\u0302\u0301A",
+                "EB",
+                "S",
+                "\u015E",
+                "\u0218",
+                "S_01",
+                "\u015A_03",
+                "\u015C_04",
+                "\u0160_05",
+                "\u015E_06",
+                "\u0218_07",
+                "\u0219_08",
+                "SA",
+                "\u015EA",
+                "\u0218A",
+                "SZ",
+                "\u017F_09",
+                "T",
+                "\u0162",
+                "\u021A",
+                "T_01",
+                "\u0164_02",
+                "\u0162_03",
+                "\u021A_04",
+                "\u021B_05",
+                "TA",
+                "\u0162A",
+                "\u021AA",
+                "TZ",
+                "\u0166_06",
+                "X_0",
+                "X\u0301_0",
+                "X\u0300_0",
+                "X\u0307_0",
+                "X\u0302_0",
+                "X\u0308_0",
+                "X\u030C_0",
+                "X\u0306_0",
+                "X\u0304_0",
+                "X\u0303_0",
+                "X\u030A_0",
+                "X\u0328_0",
+                "X\u0327_0",
+                "X\u030B_0",
+                "X\u0309_0",
+                "X\u031B_0",
+                "X\u0323_0",
+                "X\u0326_0",
+                "X_9",
+                "ZA",
+                "\uFF3AA",
+            };
+
+            // Register in reverse order so insertion order cannot satisfy the assertion.
+            for (int i = expected.Length - 1; i >= 0; i--)
+            {
+                RegisterApp(session, expected[i]);
+            }
+
+            int beforePurge = session.History.Count;
+            Run(session, "-PURGE", "R", "*", "N");
+            List<string> purgedLines = session
+                .History.Skip(beforePurge)
+                .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                expected
+                    .Select(n => "Deleting registered application \"" + n + "\".")
+                    .Concat(new[] { expected.Length + " registered applications deleted." }),
+                purgedLines
+            );
+        }
+
         #endregion
     }
 }

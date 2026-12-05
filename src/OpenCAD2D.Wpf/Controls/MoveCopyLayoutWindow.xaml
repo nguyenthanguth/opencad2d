@@ -1,0 +1,109 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.MoveCopyLayoutWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Move or Copy"
+    Width="300"
+    SizeToContent="Height"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Dark.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <!-- Design UicLayoutTabMenu (E1): Move or Copy dialog, 300 wide, Before layout list + (move to end), Create a copy, OK/Cancel. -->
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        CornerRadius="6"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <StackPanel>
+            <Border
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                CornerRadius="6,6,0,0"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnCancel"
+                        ToolTip="Close"
+                    />
+                    <TextBlock Text="Move or Copy" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <StackPanel Margin="16,12">
+                <TextBlock
+                    Text="{Binding Subtitle}"
+                    Foreground="{StaticResource GhTextMuted}"
+                    TextTrimming="CharacterEllipsis"
+                    ToolTip="{Binding Subtitle}"
+                    Margin="0,0,0,8"
+                />
+                <TextBlock Text="Before layout:" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <ListBox
+                    x:Name="TargetsList"
+                    Height="160"
+                    Background="{StaticResource GhInput}"
+                    BorderBrush="{StaticResource GhBorder}"
+                    Foreground="{StaticResource GhText}"
+                    ItemsSource="{Binding Targets}"
+                    SelectedItem="{Binding SelectedTarget, Mode=TwoWay}"
+                    MouseDoubleClick="OnTargetsDoubleClick"
+                    AutomationProperties.Name="Before layout"
+                />
+                <CheckBox
+                    x:Name="CreateCopyCheck"
+                    Style="{StaticResource GhCheckBox}"
+                    Content="Create a copy"
+                    IsChecked="{Binding CreateCopy, Mode=TwoWay}"
+                    Margin="0,10,0,0"
+                />
+            </StackPanel>
+
+            <Border Background="{StaticResource GhHeader}" Padding="16,10" CornerRadius="0,0,6,6">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button
+                        x:Name="OkButton"
+                        Style="{StaticResource GhAccentButton}"
+                        Content="OK"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Margin="0,0,8,0"
+                        IsDefault="True"
+                        IsEnabled="{Binding CanOk}"
+                        Click="OnOk"
+                    />
+                    <Button
+                        x:Name="CancelButton"
+                        Style="{StaticResource GhDialogButton}"
+                        Content="Cancel"
+                        Padding="14,5"
+                        MinWidth="75"
+                        IsCancel="True"
+                        Click="OnCancel"
+                    />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</Window>

@@ -144,46 +144,41 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
                     DimStyleManagerViewModel dimensions = model.CreateDimStyleManager();
 
-                    using (LayerManagerViewModel layers = model.CreateLayerManager())
+                    var windows = new List<(Window Window, FrameworkElement Body, bool HasCross)>();
+                    var pluginWindow = new AppLoadWindow(new AppLoadViewModel(model));
+                    windows.Add((pluginWindow, pluginWindow.Body, true));
+                    var textWindow = new TextStyleWindow(model.CreateTextStyle());
+                    windows.Add((textWindow, textWindow.Body, true));
+                    var dimWindow = new DimStyleManagerWindow(dimensions);
+                    windows.Add((dimWindow, dimWindow.Body, true));
+                    var compareWindow = new DimStyleCompareWindow(dimensions.CreateCompare());
+                    windows.Add((compareWindow, compareWindow.Body, false));
+
+                    foreach ((Window window, FrameworkElement body, bool hasCross) in windows)
                     {
-                        var windows = new List<(Window Window, FrameworkElement Body, bool HasCross)>();
-                        var layerWindow = new LayerManagerWindow(layers);
-                        windows.Add((layerWindow, layerWindow.Body, true));
-                        var pluginWindow = new AppLoadWindow(new AppLoadViewModel(model));
-                        windows.Add((pluginWindow, pluginWindow.Body, true));
-                        var textWindow = new TextStyleWindow(model.CreateTextStyle());
-                        windows.Add((textWindow, textWindow.Body, true));
-                        var dimWindow = new DimStyleManagerWindow(dimensions);
-                        windows.Add((dimWindow, dimWindow.Body, true));
-                        var compareWindow = new DimStyleCompareWindow(dimensions.CreateCompare());
-                        windows.Add((compareWindow, compareWindow.Body, false));
+                        Style footer = (Style)window.FindResource("GhCloseButton");
+                        Style title = (Style)window.FindResource("GhTitleCloseButton");
+                        object context = window.DataContext;
+                        window.Content = null;
+                        body.DataContext = context;
+                        Layout(body);
+                        List<Button> buttons = Descendants(body).OfType<Button>().ToList();
 
-                        foreach ((Window window, FrameworkElement body, bool hasCross) in windows)
-                        {
-                            Style footer = (Style)window.FindResource("GhCloseButton");
-                            Style title = (Style)window.FindResource("GhTitleCloseButton");
-                            object context = window.DataContext;
-                            window.Content = null;
-                            body.DataContext = context;
-                            Layout(body);
-                            List<Button> buttons = Descendants(body).OfType<Button>().ToList();
+                        Button close = Assert.Single(buttons, b => "Close".Equals(b.Content));
+                        Assert.Same(footer, close.Style);
+                        Assert.Equal(Rgb(0xC2, 0x41, 0x0C), ((SolidColorBrush)close.Background).Color);
+                        Assert.DoesNotContain(buttons, b => b != close && b.Style == footer);
 
-                            Button close = Assert.Single(buttons, b => "Close".Equals(b.Content));
-                            Assert.Same(footer, close.Style);
-                            Assert.Equal(Rgb(0xC2, 0x41, 0x0C), ((SolidColorBrush)close.Background).Color);
-                            Assert.DoesNotContain(buttons, b => b != close && b.Style == footer);
-
-                            List<Button> crosses = buttons.Where(b => b.Style == title).ToList();
-                            Assert.Equal(hasCross ? 1 : 0, crosses.Count);
-                            Assert.All(crosses, b => Assert.Equal("Close", b.ToolTip));
-                            Assert.All(crosses, b =>
-                                Assert.Equal(
-                                    Rgb(0xF2, 0x6B, 0x3A),
-                                    ((SolidColorBrush)Descendants(b).OfType<IconView>().Single().Stroke).Color
-                                )
-                            );
-                            window.Close();
-                        }
+                        List<Button> crosses = buttons.Where(b => b.Style == title).ToList();
+                        Assert.Equal(hasCross ? 1 : 0, crosses.Count);
+                        Assert.All(crosses, b => Assert.Equal("Close", b.ToolTip));
+                        Assert.All(crosses, b =>
+                            Assert.Equal(
+                                Rgb(0xF2, 0x6B, 0x3A),
+                                ((SolidColorBrush)Descendants(b).OfType<IconView>().Single().Stroke).Color
+                            )
+                        );
+                        window.Close();
                     }
                 }
             });

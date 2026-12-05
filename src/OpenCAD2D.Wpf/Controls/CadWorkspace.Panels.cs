@@ -16,6 +16,7 @@ namespace OpenCAD2D.Wpf
     {
         private const double CanvasMinWidth = 400.0;
         private const double TitleDragDistance = 8.0;
+        private const double DockEdgeZone = 40.0;
         private FrameworkElement _titleHeld;
         private Point _titleFrom;
         private bool _titleDragging;
@@ -32,14 +33,18 @@ namespace OpenCAD2D.Wpf
             FileListPanel.Width = settings.FileListWidth;
             PropertiesPanel.Width = settings.PropertiesWidth;
             SidePanel.Width = settings.SidePanelWidth;
+            LayerManagerPanelBorder.Width = settings.LayerManagerWidth;
 
             Dock files = settings.FileListOnRight ? Dock.Right : Dock.Left;
+            bool layerOnRight = string.Equals(settings.LayerManagerDock, "Right", StringComparison.OrdinalIgnoreCase);
             DockPanel.SetDock(FileListDock, files);
             DockPanel.SetDock(SidePanelDock, files);
             DockPanel.SetDock(PropertiesDock, settings.PropertiesOnLeft ? Dock.Left : Dock.Right);
+            DockPanel.SetDock(LayerManagerDock, layerOnRight ? Dock.Right : Dock.Left);
             Face(FileListPanel, FileListEdge, !settings.FileListOnRight);
             Face(SidePanel, SidePanelEdge, !settings.FileListOnRight);
             Face(PropertiesPanel, PropertiesEdge, settings.PropertiesOnLeft);
+            Face(LayerManagerPanelBorder, LayerManagerEdge, !layerOnRight);
         }
 
         /// <summary>A panel docked left has its border and its edge on its right, toward the canvas; one docked right on its left.</summary>
@@ -57,14 +62,17 @@ namespace OpenCAD2D.Wpf
                     return FileListPanel;
                 case "SidePanel":
                     return SidePanel;
+                case "LayerManager":
+                    return LayerManagerPanelBorder;
                 default:
                     return PropertiesPanel;
             }
         }
 
         /// <summary>
-        /// An inner edge dragged: the panel is made wider or narrower, DRAWINGS and PROPERTIES between 180 and 600 pixels and
-        /// an extension's panel between 160 and 1 200, none growing past what leaves the canvas 400.
+        /// An inner edge dragged: the panel is made wider or narrower, DRAWINGS and PROPERTIES between 180 and 600 pixels,
+        /// an extension's panel between 160 and 1 200, and the docked Layer Properties Manager between 360 and 1 200, none
+        /// growing past what leaves the canvas 400.
         /// </summary>
         private void OnPanelEdgeDrag(object sender, DragDeltaEventArgs e)
         {
@@ -78,12 +86,16 @@ namespace OpenCAD2D.Wpf
                 grow = Math.Min(grow, Math.Max(0.0, DockArea.ActualWidth - DockedWidth() - CanvasMinWidth));
             }
 
-            double min = panel == SidePanel ? 160.0 : 180.0;
-            double max = panel == SidePanel ? 1200.0 : 600.0;
+            double min =
+                panel == LayerManagerPanelBorder ? 360.0
+                : panel == SidePanel ? 160.0
+                : 180.0;
+            double max = panel == SidePanel || panel == LayerManagerPanelBorder ? 1200.0 : 600.0;
             panel.Width = Math.Max(min, Math.Min(max, panel.Width + grow));
         }
 
-        private double DockedWidth() => Shown(FileListDock) + Shown(SidePanelDock) + Shown(PropertiesDock);
+        private double DockedWidth() =>
+            Shown(FileListDock) + Shown(SidePanelDock) + Shown(PropertiesDock) + Shown(LayerManagerDock);
 
         private static double Shown(FrameworkElement dock) =>
             dock.Visibility == Visibility.Visible ? dock.ActualWidth : 0.0;
@@ -91,10 +103,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>An edge let go: the widths are kept in the settings.</summary>
         private void OnPanelEdgeDone(object sender, DragCompletedEventArgs e)
         {
-            if (_model != null)
+            if (_model == null)
             {
-                KeepPanelLayout(_model.Settings.FileListOnRight, _model.Settings.PropertiesOnLeft);
+                return;
             }
+
+            if (sender is FrameworkElement edge && Equals(edge.Tag, "LayerManager"))
+            {
+                _model.KeepLayerManagerWidth(LayerManagerPanelBorder.Width);
+                return;
+            }
+
+            KeepPanelLayout(_model.Settings.FileListOnRight, _model.Settings.PropertiesOnLeft);
         }
 
         private void KeepPanelLayout(bool fileListOnRight, bool propertiesOnLeft) =>
@@ -106,10 +126,15 @@ namespace OpenCAD2D.Wpf
                 propertiesOnLeft
             );
 
-        /// <summary>A panel's title pressed: held, to be dragged to a side.</summary>
+        /// <summary>A panel's title pressed: held, to be dragged to a side (or dragged away to float the Layer Properties Manager).</summary>
         private void OnPanelTitleDown(object sender, MouseButtonEventArgs e)
         {
             var title = (FrameworkElement)sender;
+
+            if (e.OriginalSource is DependencyObject source && LayerManagerWindow.IsInsideButton(source))
+            {
+                return;
+            }
 
             if (title.CaptureMouse())
             {
@@ -140,12 +165,19 @@ namespace OpenCAD2D.Wpf
             }
 
             _titleDragging = true;
+
+            if (Equals(_titleHeld.Tag, "LayerManager"))
+            {
+                ShowLayerManagerDockHint(at);
+                return;
+            }
+
             DockHint.Width = PanelOf(_titleHeld.Tag).Width;
             DockHint.HorizontalAlignment = OnRightHalf(at) ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             DockHint.Visibility = Visibility.Visible;
         }
 
-        /// <summary>A held title let go: dropped on the right half of the window it docks right, on the left half left.</summary>
+        /// <summary>A held title let go: dropped on the right half of the window it docks right, on the left half left; Layer Properties Manager floats when dropped away from the 40-DIP dock zones.</summary>
         private void OnPanelTitleUp(object sender, MouseButtonEventArgs e)
         {
             if (_titleHeld == null || !ReferenceEquals(sender, _titleHeld))
@@ -155,13 +187,20 @@ namespace OpenCAD2D.Wpf
 
             FrameworkElement title = _titleHeld;
             bool dropped = _titleDragging;
-            bool right = OnRightHalf(e.GetPosition(DockArea));
+            Point at = e.GetPosition(DockArea);
+            bool right = OnRightHalf(at);
             title.ReleaseMouseCapture();
             EndTitleDrag();
             e.Handled = true;
 
             if (!dropped || _model == null)
             {
+                return;
+            }
+
+            if (Equals(title.Tag, "LayerManager"))
+            {
+                _model.SetLayerManagerDock(DockSideAt(at) ?? "Float");
                 return;
             }
 
@@ -175,6 +214,128 @@ namespace OpenCAD2D.Wpf
             {
                 KeepPanelLayout(settings.FileListOnRight, !right);
             }
+        }
+
+        private void OnLayerManagerCloseClick(object sender, RoutedEventArgs e) => CloseLayerManager();
+
+        private void OnLayerManagerMenuClick(object sender, RoutedEventArgs e)
+        {
+            OpenDockedLayerManagerMenu(LayerManagerDockMenuButton);
+            e.Handled = true;
+        }
+
+        private void OnLayerManagerTitleRightUp(object sender, MouseButtonEventArgs e)
+        {
+            OpenDockedLayerManagerMenu(LayerManagerDockTitle);
+            e.Handled = true;
+        }
+
+        private void OpenDockedLayerManagerMenu(FrameworkElement target)
+        {
+            if (_model == null)
+            {
+                return;
+            }
+
+            ContextMenu menu = LayerManagerWindow.BuildPaletteMenu(
+                this,
+                isDocked: true,
+                currentDock: _model.Settings.LayerManagerDock,
+                allowDocking: _model.LayerManagerAllowDocking,
+                rememberPosition: _model.LayerManagerRememberPosition,
+                onMove: null,
+                onSize: null,
+                onClose: CloseLayerManager,
+                onAllowDocking: allow => _model.LayerManagerAllowDocking = allow,
+                onDock: side => _model.SetLayerManagerDock(side),
+                onRememberPosition: remember => _model.LayerManagerRememberPosition = remember
+            );
+            menu.PlacementTarget = target;
+            menu.IsOpen = true;
+        }
+
+        private void PreviewLayerManagerFloatingDock(Point screenDip)
+        {
+            if (double.IsNaN(screenDip.X) || !TryDockAreaPoint(screenDip, out Point at))
+            {
+                DockHint.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            ShowLayerManagerDockHint(at);
+        }
+
+        private bool DropLayerManagerFloatingDock(Point screenDip)
+        {
+            DockHint.Visibility = Visibility.Collapsed;
+
+            if (!TryDockAreaPoint(screenDip, out Point at))
+            {
+                return false;
+            }
+
+            string side = DockSideAt(at);
+
+            if (side == null)
+            {
+                return false;
+            }
+
+            _model.SetLayerManagerDock(side);
+            return true;
+        }
+
+        private void ShowLayerManagerDockHint(Point at)
+        {
+            string side = DockSideAt(at);
+
+            if (side == null)
+            {
+                DockHint.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            DockHint.Width = LayerManagerPanelBorder.Width;
+            DockHint.HorizontalAlignment = side == "Left" ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            DockHint.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>
+        /// Returns "Left" or "Right" when <paramref name="at"/> lies inside a 40-DIP dock edge zone of
+        /// <see cref="DockArea"/> and docking is allowed; otherwise null. Shared by the hint and both floating and
+        /// docked title-bar drops.
+        /// </summary>
+        internal string DockSideAt(Point at)
+        {
+            if (_model == null || !_model.LayerManagerAllowDocking || at.Y < 0.0 || at.Y > DockArea.ActualHeight)
+            {
+                return null;
+            }
+
+            if (at.X >= -20.0 && at.X <= DockEdgeZone)
+            {
+                return "Left";
+            }
+
+            if (at.X >= DockArea.ActualWidth - DockEdgeZone && at.X <= DockArea.ActualWidth + 20.0)
+            {
+                return "Right";
+            }
+
+            return null;
+        }
+
+        private bool TryDockAreaPoint(Point screenDip, out Point at)
+        {
+            at = default;
+
+            if (!DockArea.IsLoaded || PresentationSource.FromVisual(DockArea) == null)
+            {
+                return false;
+            }
+
+            at = CadWindowPlacer.PointFromScreenDip(DockArea, screenDip);
+            return true;
         }
 
         private void OnPanelTitleLost(object sender, MouseEventArgs e)

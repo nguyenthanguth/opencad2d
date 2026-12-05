@@ -82,6 +82,13 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _quickPropertiesMode, Math.Max(-2, Math.Min(2, value))))
                 {
+                    StatusToggleViewModel qp = FindToggle("QP");
+
+                    if (qp != null)
+                    {
+                        SetToggle(qp, _quickPropertiesMode > 0);
+                    }
+
                     UpdateQuickProperties();
                 }
             }

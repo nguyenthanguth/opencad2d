@@ -43,7 +43,8 @@ namespace OpenCAD2D
                 if (
                     record.Replay != null
                     && (
-                        record.Property == UcsProperty
+                        record.InMemory
+                        || record.Property == UcsProperty
                         || record.Property == UcsIconProperty
                         || record.Property == XrefUnloadProperty
                         || record.Property == VportsProperty

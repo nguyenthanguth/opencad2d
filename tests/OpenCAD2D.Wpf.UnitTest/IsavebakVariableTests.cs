@@ -13,7 +13,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     public sealed class IsavebakVariableTests
     {
         [Fact]
-        public void Isavebak_IsOneAtTheStart_ZeroOrOne_AndKeptInGlobalSettings_WithNoUndoStep()
+        public void Isavebak_IsOneAtTheStart_ZeroOrOne_KeptInGlobalSettings_AndUndoneByU()
         {
             var model = new MainViewModel();
             model.OpenDocument(CadDocument.From(TestFiles.Room(out _, out _), "room.dxf"));
@@ -25,7 +25,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("0");
 
             Assert.False(model.Settings.SaveBackup);
-            Assert.False(model.Document.CanUndo);
+            Assert.True(model.Document.CanUndo);
+            Assert.True(model.Document.Undo());
+            Assert.True(model.Settings.SaveBackup);
         }
 
         [Fact]

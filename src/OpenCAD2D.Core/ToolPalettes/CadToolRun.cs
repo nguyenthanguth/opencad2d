@@ -15,18 +15,38 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadToolRun
     {
-        /// <summary>The words of a command tool's line: a leading <c>^C^C</c> and underscore left off, parted by blanks and semicolons.</summary>
-        internal static IReadOnlyList<string> Words(string command)
+        /// <summary>The words of a command tool's line: a leading <c>^C^C</c>, apostrophe and <c>_</c>/<c>.</c> prefixes left off, parted by blanks and semicolons.</summary>
+        internal static IReadOnlyList<string> Words(string command) => Words(command, out _);
+
+        /// <summary>
+        /// Splits a command tool's macro into words and reports whether it invokes its command transparently:
+        /// one or more leading <c>^C</c> cancel the running command first (even before an apostrophe, as AutoCAD's
+        /// <c>^C^C'_Layer</c>); a macro with no leading <c>^C</c> that starts with <c>'</c> (before or after optional
+        /// <c>_</c>/<c>.</c> prefixes, such as <c>'_zoom _w</c> or <c>_'zoom _w</c>) runs transparently; a macro with
+        /// neither ends the running command first.
+        /// </summary>
+        internal static IReadOnlyList<string> Words(string command, out bool transparent)
         {
             string text = (command ?? string.Empty).Trim();
+            bool hadCancel = false;
 
             while (text.StartsWith("^C", StringComparison.OrdinalIgnoreCase))
             {
+                hadCancel = true;
                 text = text.Substring(2).TrimStart();
             }
 
-            text = text.TrimStart('_');
-            return text.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            text = text.TrimStart('_', '.');
+            bool hasApostrophe = text.Length > 0 && text[0] == '\'';
+
+            if (hasApostrophe)
+            {
+                text = text.Substring(1).TrimStart('_', '.');
+            }
+
+            string[] words = text.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            transparent = !hadCancel && hasApostrophe && words.Length > 0;
+            return words;
         }
 
         /// <summary>

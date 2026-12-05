@@ -583,6 +583,7 @@ namespace OpenCAD2D.Wpf
             ["MATCHCELL"] = "Copy the look of a table cell to others",
             ["MATCHPROP"] = "Copy properties from one object to others",
             ["LAYER"] = "Open the Layer manager",
+            ["LAYERCLOSE"] = "Close the Layer Properties Manager",
             ["OPTIONS"] = "Open Global settings",
             ["IMAGEADJUST"] = "Brightness, contrast and fade of images",
             ["IMAGEQUALITY"] = "Draw images in high or draft quality",

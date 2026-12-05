@@ -354,10 +354,17 @@ namespace OpenCAD2D.Wpf
                     return "The box can still be selected and copied.";
                 }
 
+                bool undone = _selected.Variable.IsUndone;
                 return _selected.Variable.Storage == CadVariableStorage.Drawing
                         ? "In the drawing: setting it is one undo step; U takes it back and the row follows."
                     : _selected.Variable.Storage == CadVariableStorage.App
-                        ? "Kept by the app and saved in its settings: set at once, not an undo step."
+                        ? (
+                            undone
+                                ? "Kept by the app and saved in its settings: setting it is one undo step; U takes it back and the row follows."
+                                : "Kept by the app and saved in its settings: set at once, not an undo step."
+                        )
+                    : undone
+                        ? "Kept for this session only (not saved): setting it is one undo step; U takes it back and the row follows."
                     : "Kept for this session only: set at once, not an undo step, and not saved.";
             }
         }
@@ -762,6 +769,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Gets the status toggles currently followed by this dialog (for testing single subscription).</summary>
+        internal IReadOnlyList<StatusToggleViewModel> FollowedToggles => _toggles;
+
         private void OnToggleChanged(object sender, PropertyChangedEventArgs e) => Refresh();
 
         private void Follow()
@@ -778,7 +788,7 @@ namespace OpenCAD2D.Wpf
             _session.SystemVariableChanged += OnSystemVariableChanged;
             _document.Changed += OnDocumentChanged;
 
-            foreach (StatusToggleViewModel toggle in _model.Toggles.Concat(new[] { _model.DynamicInput }))
+            foreach (StatusToggleViewModel toggle in _model.Toggles)
             {
                 toggle.PropertyChanged += OnToggleChanged;
                 _toggles.Add(toggle);

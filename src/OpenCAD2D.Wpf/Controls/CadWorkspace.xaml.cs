@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -69,6 +70,7 @@ namespace OpenCAD2D.Wpf
         private MainViewModel _model;
         private Window _deactivatedOn;
         private SpaceTabsPanel _spaceTabsPanel;
+        private LayerManagerWindow _layerManagerWindow;
 
         /// <summary>The window lost the focus: the AutoComplete list closes.</summary>
         private void OnWindowDeactivated(object sender, EventArgs e) => _model?.CloseSuggestions();
@@ -120,6 +122,7 @@ namespace OpenCAD2D.Wpf
         {
             InitializeComponent();
             AllowDrop = true;
+            DockedLayerManagerPanel.EscapeRequested += (s, e) => CanvasView.Focus();
             StartHistory();
             DataContextChanged += OnDataContextChanged;
             CanvasView.CursorMoved += (s, e) =>
@@ -224,10 +227,12 @@ namespace OpenCAD2D.Wpf
                     {
                         _deactivatedOn.Deactivated -= OnWindowDeactivated;
                         _deactivatedOn.Activated -= OnWindowActivated;
+                        _deactivatedOn.Closing -= OnHostWindowClosing;
                     }
 
                     window.Deactivated += OnWindowDeactivated;
                     window.Activated += OnWindowActivated;
+                    window.Closing += OnHostWindowClosing;
                     _deactivatedOn = window;
                 }
             };
@@ -304,18 +309,145 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Shows the Layer manager of the drawing shown, as a dialog over the window.</summary>
+        /// <summary>Shows the modeless Layer Properties Manager palette for the drawing shown, or brings it to front if already open.</summary>
         public void ShowLayerManager()
         {
-            LayerManagerViewModel manager = _model?.CreateLayerManager();
+            if (_model == null || !_model.HasDocument)
+            {
+                CloseFloatingLayerManager();
+                return;
+            }
 
-            if (manager == null)
+            if (_model.LayerManager == null)
+            {
+                _model.OpenLayerManager();
+                return;
+            }
+
+            if (_model.IsLayerManagerDocked)
+            {
+                CloseFloatingLayerManager();
+                ApplyPanelLayout();
+                return;
+            }
+
+            if (!_model.IsLayerManagerFloating)
             {
                 return;
             }
 
-            var dialog = new LayerManagerWindow(manager) { Owner = Window.GetWindow(this) };
-            dialog.ShowDialog();
+            if (_layerManagerWindow != null)
+            {
+                _layerManagerWindow.SetModel(_model.LayerManager);
+                _layerManagerWindow.SyncMenuFlags(_model.LayerManagerAllowDocking, _model.LayerManagerRememberPosition);
+
+                if (!_model.LayerManagerOpenedFromRibbon)
+                {
+                    if (!_layerManagerWindow.IsVisible)
+                    {
+                        _layerManagerWindow.Show();
+                    }
+
+                    _layerManagerWindow.Activate();
+                }
+
+                return;
+            }
+
+            bool fromRibbon = _model.LayerManagerOpenedFromRibbon;
+            LayerManagerWindow palette = CreateFloatingLayerManager(Window.GetWindow(this), fromRibbon);
+            palette.Place(_model.Settings.LayerManagerBounds, CanvasTopLeftOnScreen());
+            palette.Show();
+
+            if (fromRibbon)
+            {
+                CanvasView.Focus();
+            }
+        }
+
+        /// <summary>
+        /// Builds and attaches the floating <see cref="LayerManagerWindow"/> to this workspace without calling
+        /// <see cref="Window.Show"/> (shared with window-free closing tests).
+        /// </summary>
+        internal LayerManagerWindow CreateFloatingLayerManager(Window owner, bool fromRibbon)
+        {
+            var palette = new LayerManagerWindow(_model.LayerManager) { Owner = owner, ShowActivated = !fromRibbon };
+            palette.AttachWorkspace(_model.LayerManagerAllowDocking, _model.LayerManagerRememberPosition);
+            palette.EscapeRequested += (s, e) =>
+            {
+                Window.GetWindow(this)?.Activate();
+                CanvasView.Focus();
+            };
+            palette.UserClosed += (s, e) =>
+            {
+                _layerManagerWindow = null;
+                _model?.CloseLayerManager();
+            };
+            palette.BoundsSaved = bounds => _model?.KeepLayerManagerBounds(bounds);
+            palette.DragDockPreview = PreviewLayerManagerFloatingDock;
+            palette.DragDockDrop = DropLayerManagerFloatingDock;
+            palette.DockRequested = side => _model?.SetLayerManagerDock(side);
+            palette.AllowDockingChanged = allow =>
+            {
+                if (_model != null)
+                {
+                    _model.LayerManagerAllowDocking = allow;
+                }
+            };
+            palette.RememberPositionChanged = remember =>
+            {
+                if (_model != null)
+                {
+                    _model.LayerManagerRememberPosition = remember;
+                }
+            };
+            _layerManagerWindow = palette;
+            return palette;
+        }
+
+        private void OnHostWindowClosing(object sender, CancelEventArgs e) => OnHostWindowClosing(e);
+
+        /// <summary>
+        /// Host window is closing: when the close is not cancelled, closes the floating Layer Properties Manager without
+        /// notifying <see cref="MainViewModel.CloseLayerManager"/> so <see cref="GlobalSettings.LayerManagerOpen"/> stays true.
+        /// </summary>
+        internal void OnHostWindowClosing(CancelEventArgs e)
+        {
+            if (e != null && e.Cancel)
+            {
+                return;
+            }
+
+            CloseFloatingLayerManager();
+        }
+
+        /// <summary>Closes the modeless Layer Properties Manager palette (floating or docked).</summary>
+        public void CloseLayerManager()
+        {
+            CloseFloatingLayerManager();
+            _model?.CloseLayerManager();
+        }
+
+        private void CloseFloatingLayerManager()
+        {
+            if (_layerManagerWindow != null)
+            {
+                LayerManagerWindow existing = _layerManagerWindow;
+                _layerManagerWindow = null;
+                existing.CloseWithoutNotify();
+            }
+
+            DockHint.Visibility = Visibility.Collapsed;
+        }
+
+        private Point? CanvasTopLeftOnScreen()
+        {
+            if (!CanvasView.IsLoaded || PresentationSource.FromVisual(CanvasView) == null)
+            {
+                return null;
+            }
+
+            return CadWindowPlacer.PointToScreenDip(CanvasView, new Point(0, 0));
         }
 
         /// <summary>Shows Global settings as a dialog over the window, on a category; null for the first.</summary>
@@ -887,6 +1019,8 @@ namespace OpenCAD2D.Wpf
                 _model.OpenRequested -= OnOpenRequested;
                 _model.SaveAsRequested -= OnSaveAsRequested;
                 _model.LayerManagerRequested -= OnLayerManagerRequested;
+                _model.LayerManagerClosed -= OnLayerManagerClosed;
+                CloseFloatingLayerManager();
                 _model.PluginLoadRequested -= OnPluginLoadRequested;
                 _model.PluginSnapAnswered -= OnPluginSnapAnswered;
                 _model.SettingsRequested -= OnSettingsRequested;
@@ -899,6 +1033,7 @@ namespace OpenCAD2D.Wpf
                 _model.TableLiveChanged -= OnTableLiveChanged;
                 _model.TableCellChanged -= OnTableCellChanged;
                 _model.PropertyChanged -= OnModelPropertyChanged;
+                _model.SpaceTabs.CollectionChanged -= OnSpaceTabsChanged;
                 DetachViewUtility(_model);
                 ForgetHistory();
             }
@@ -911,6 +1046,7 @@ namespace OpenCAD2D.Wpf
                 _model.OpenRequested += OnOpenRequested;
                 _model.SaveAsRequested += OnSaveAsRequested;
                 _model.LayerManagerRequested += OnLayerManagerRequested;
+                _model.LayerManagerClosed += OnLayerManagerClosed;
                 _model.PluginLoadRequested += OnPluginLoadRequested;
                 _model.PluginSnapAnswered += OnPluginSnapAnswered;
                 _model.SettingsRequested += OnSettingsRequested;
@@ -931,6 +1067,9 @@ namespace OpenCAD2D.Wpf
                 _model.ShowHatchSettings = settings => HatchSettingsWindow.Show(Window.GetWindow(this), settings);
                 _model.ShowMissingShx = dialog => MissingShxWindow.Show(Window.GetWindow(this), dialog);
                 _model.ConfirmHideCommandLine = () => CommandLineCloseWindow.Ask(Window.GetWindow(this));
+                _model.ConfirmDeleteLayouts = names =>
+                    CadQuestionWindow.ConfirmDeleteLayouts(Window.GetWindow(this), names);
+                _model.ShowMoveCopyLayout = dialog => MoveCopyLayoutWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowPointStyle = dialog => PointStyleWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowBlockDefinition = dialog => BlockDefinitionWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowInsertTable = dialog =>
@@ -1068,7 +1207,9 @@ namespace OpenCAD2D.Wpf
                 _model.ReadClipboardText = CadWindowsClipboard.TryGetText;
                 _model.WriteClipboardText = CadWindowsClipboard.SetText;
                 _model.PropertyChanged += OnModelPropertyChanged;
+                _model.SpaceTabs.CollectionChanged += OnSpaceTabsChanged;
                 ApplyPanelLayout();
+                SyncSpaceTabsPlacement();
 
                 if (CanvasView.PixelWidth > 0 && CanvasView.PixelHeight > 0)
                 {
@@ -1166,6 +1307,8 @@ namespace OpenCAD2D.Wpf
 
         private void OnLayerManagerRequested(object sender, EventArgs e) => ShowLayerManager();
 
+        private void OnLayerManagerClosed(object sender, EventArgs e) => CloseFloatingLayerManager();
+
         private void OnPluginLoadRequested(object sender, EventArgs e) =>
             AppLoadWindow.PickPlugin(Window.GetWindow(this), path => _model.LoadPlugin(path));
 
@@ -1262,21 +1405,272 @@ namespace OpenCAD2D.Wpf
             e.Handled = true;
         }
 
-        /// <summary>A right click on OSNAP of the status bar: the menu of the object snaps, as its arrow gives.</summary>
+        /// <summary>A right click on a status bar toggle opens its menu when it has one (ORTHO has none).</summary>
         private void OnStatusToggleRightUp(object sender, MouseButtonEventArgs e)
         {
-            if (
-                _model != null
-                && ((FrameworkElement)sender).DataContext is StatusToggleViewModel toggle
-                && toggle.Name == "OSNAP"
-            )
+            if (_model != null && ((FrameworkElement)sender).DataContext is StatusToggleViewModel toggle)
             {
-                ShowMenu(_model.OsnapMenu(), (UIElement)sender);
+                System.Collections.Generic.IReadOnlyList<CadMenuItemViewModel> items = _model.StatusToggleMenu(
+                    toggle.Name
+                );
+
+                if (items != null && items.Count > 0)
+                {
+                    ShowMenu(items, (UIElement)sender);
+                    e.Handled = true;
+                }
+            }
+        }
+
+        private void OnStatusToggleArrow(object sender, RoutedEventArgs e)
+        {
+            if (_model != null && ((FrameworkElement)sender).DataContext is StatusToggleViewModel toggle)
+            {
+                ShowMenu(_model.StatusToggleMenu(toggle.Name), (UIElement)sender);
+            }
+        }
+
+        /// <summary>Builds the Isolate Objects menu opened upwards from the status bar's lightbulb button.</summary>
+        internal ContextMenu BuildIsolateMenu()
+        {
+            if (_model == null)
+            {
+                return null;
+            }
+
+            ContextMenu menu = CadMenus.Make(_model.IsolateObjectsMenu());
+            menu.PlacementTarget = IsolateButton;
+            menu.Placement = PlacementMode.Top;
+            return menu;
+        }
+
+        private void OnIsolateClick(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = BuildIsolateMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
+            }
+        }
+
+        private void OnIsolateRightUp(object sender, MouseButtonEventArgs e)
+        {
+            ContextMenu menu = BuildIsolateMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
                 e.Handled = true;
             }
         }
 
-        private void OnOsnapArrow(object sender, RoutedEventArgs e) => ShowMenu(_model?.OsnapMenu(), (UIElement)sender);
+        /// <summary>Builds the Customization (≡) menu opened upwards from the status bar, keeping it open across clicks (D-D11).</summary>
+        internal ContextMenu BuildStatusCustomizationMenu()
+        {
+            if (_model == null)
+            {
+                return null;
+            }
+
+            ContextMenu menu = CadMenus.Make(_model.StatusBarCustomizationMenu());
+            menu.PlacementTarget = CustomizationButton;
+            menu.Placement = PlacementMode.Top;
+            return menu;
+        }
+
+        private void OnCustomizationClick(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = BuildStatusCustomizationMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
+            }
+        }
+
+        private readonly System.Collections.Generic.Dictionary<string, double> _statusHideWidths =
+            new System.Collections.Generic.Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private bool _statusBarFitPending;
+
+        /// <summary>Re-evaluates D-D13 narrow-bar hiding when the status bar changes width.</summary>
+        private void OnStatusBarSizeChanged(object sender, SizeChangedEventArgs e) => UpdateStatusBarOverflowFit();
+
+        /// <summary>Schedules D-D13 narrow-bar hiding to run once layout finishes measuring updated tabs or Customization changes.</summary>
+        private void ScheduleStatusBarOverflowFit()
+        {
+            _statusBarFitPending = true;
+            StatusBarGrid?.InvalidateMeasure();
+        }
+
+        private void OnSpaceTabsChanged(
+            object sender,
+            System.Collections.Specialized.NotifyCollectionChangedEventArgs e
+        ) => ScheduleStatusBarOverflowFit();
+
+        private void OnStatusBarLayoutUpdated(object sender, EventArgs e)
+        {
+            if (!_statusBarFitPending)
+            {
+                return;
+            }
+
+            _statusBarFitPending = false;
+            UpdateStatusBarOverflowFit();
+        }
+
+        /// <summary>
+        /// When the status bar is too narrow for UI-04's least tab set plus status controls, hides Clean Screen, AutoScale,
+        /// Annotation Visibility, Isolate Objects and LineWeight in that order (D-D13), marking them "no room" in Customization.
+        /// Never hides drafting toggles.
+        /// </summary>
+        internal void UpdateStatusBarOverflowFit()
+        {
+            _statusBarFitPending = false;
+
+            if (_model == null || !_model.HasDocument || StatusBarGrid == null || StatusBarGrid.ActualWidth <= 0.0)
+            {
+                return;
+            }
+
+            CaptureStatusHideWidths();
+
+            double barWidth = StatusBarGrid.ActualWidth;
+            double leastTabs = LeastStatusTabsWidth();
+            double col1Width = _model.IsProgressShown
+                ? ProgressMeter.DesiredSize.Width
+                : StatusMessages.DesiredSize.Width;
+            double available = barWidth - leastTabs - col1Width;
+
+            // Compute width needed if none of the D-D13 items were auto-hidden.
+            double needed = StatusControls.DesiredSize.Width;
+
+            foreach (string name in MainViewModel.StatusBarAutoHideOrder)
+            {
+                if (IsHideableStatusItemApplicable(name) && _model.IsStatusBarItemAutoHidden(name))
+                {
+                    needed += HideableStatusItemWidth(name);
+                }
+            }
+
+            var nextHidden = new System.Collections.Generic.List<string>();
+
+            foreach (string name in MainViewModel.StatusBarAutoHideOrder)
+            {
+                if (needed <= available + 0.5)
+                {
+                    break;
+                }
+
+                if (!IsHideableStatusItemApplicable(name))
+                {
+                    continue;
+                }
+
+                nextHidden.Add(name);
+                needed -= HideableStatusItemWidth(name);
+            }
+
+            if (_model.SetAutoHiddenStatusItems(nextHidden))
+            {
+                StatusBarGrid.InvalidateMeasure();
+            }
+        }
+
+        private void CaptureStatusHideWidths()
+        {
+            CaptureWidth("Clean Screen", CleanScreenButton);
+            CaptureWidth("AutoScale", AutoScaleButton);
+            CaptureWidth("Annotation Visibility", AnnotationVisibilityButton);
+            CaptureWidth("Isolate Objects", IsolateButton);
+        }
+
+        private void CaptureWidth(string name, FrameworkElement element)
+        {
+            if (element != null && element.Visibility == Visibility.Visible && element.DesiredSize.Width > 0.0)
+            {
+                _statusHideWidths[name] = element.DesiredSize.Width;
+            }
+        }
+
+        private double HideableStatusItemWidth(string name)
+        {
+            if (_statusHideWidths.TryGetValue(name, out double w) && w > 0.0)
+            {
+                return w;
+            }
+
+            return string.Equals(name, "LineWeight", StringComparison.OrdinalIgnoreCase) ? 38.0 : 22.0;
+        }
+
+        private bool IsHideableStatusItemApplicable(string name)
+        {
+            if (!_model.IsStatusBarItemUserShown(name))
+            {
+                return false;
+            }
+
+            if (
+                string.Equals(name, "AutoScale", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "Annotation Visibility", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return _model.HasStatusScale;
+            }
+
+            return _model.HasDocument;
+        }
+
+        internal double LeastStatusTabsWidth()
+        {
+            if (_model.AreSpaceTabsShown && !_model.AreSpaceTabsInline)
+            {
+                return 0.0; // Docked above: the tabs and their "+" sit in the row above, not in the bar.
+            }
+
+            if (!_model.AreSpaceTabsShown || _model.SpaceTabs.Count == 0)
+            {
+                return _model.CanAddLayout ? 32.0 : 0.0;
+            }
+
+            double width = 8.0; // SpaceTabsHost right margin.
+
+            if (_spaceTabsPanel != null && _spaceTabsPanel.Children.Count > 0)
+            {
+                width += _spaceTabsPanel.Children[0].DesiredSize.Width;
+                int active = -1;
+
+                for (int i = 1; i < _spaceTabsPanel.Children.Count; i++)
+                {
+                    if (SpaceTabsPanel.GetIsActiveTab(_spaceTabsPanel.Children[i]))
+                    {
+                        active = i;
+                        break;
+                    }
+                }
+
+                if (active > 0)
+                {
+                    width += _spaceTabsPanel.Children[active].DesiredSize.Width;
+                }
+
+                if (_spaceTabsPanel.Children.Count > 2)
+                {
+                    width += 26.0; // SpaceOverflowButton (24 + 2 margin).
+                }
+            }
+            else
+            {
+                width += 60.0;
+            }
+
+            if (_model.CanAddLayout)
+            {
+                width += 24.0;
+            }
+
+            return width;
+        }
 
         /// <summary>The scale of the status bar clicked: the scale list opened over it, as AutoCAD's.</summary>
         private void OnScaleMenu(object sender, RoutedEventArgs e) => ShowMenu(_model?.ScaleMenu(), (UIElement)sender);
@@ -1861,9 +2255,24 @@ namespace OpenCAD2D.Wpf
                     // A drawing made, opened or switched to (or the last one closed): the canvas takes the keyboard when it can.
                     QueueCanvasFocus(true);
                     return;
+                case nameof(MainViewModel.AreSpaceTabsAbove):
+                    SyncSpaceTabsPlacement();
+                    return;
                 case nameof(MainViewModel.RecentHistory):
                     // Before the first line, the welcome line stands for the history.
                     ShowWelcome();
+                    return;
+                case nameof(MainViewModel.PromptRuns):
+                    UpdatePromptExtraLines();
+                    return;
+                case nameof(MainViewModel.HasDocument):
+                case nameof(MainViewModel.HasStatusScale):
+                case nameof(MainViewModel.IsProgressShown):
+                case nameof(MainViewModel.Settings):
+                case nameof(MainViewModel.Space):
+                case nameof(MainViewModel.AreSpaceTabsShown):
+                case nameof(MainViewModel.CanAddLayout):
+                    ScheduleStatusBarOverflowFit();
                     return;
                 case nameof(MainViewModel.ShowLineWeights):
                     // The drawing shown draws its own LWDISPLAY.

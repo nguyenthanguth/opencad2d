@@ -624,5 +624,48 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, All<DxfBlockReference>(document.ModelSpace).Count);
             Assert.Equal(2, Items<DisplayArc2>(document).Count);
         }
+
+        [Fact]
+        public void ADwgDrawingAttachedByXattach_LoadsItsEntitiesAndLayers_AsOneUndoStep()
+        {
+            DxfDatabase source = CadTemplate.CreateMetric();
+            source.LayerTable.Add(new DxfLayerTableRecord { Name = "GRID" });
+            source.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 0, 0)) { Layer = "GRID" }
+            );
+            source.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 100.0));
+            string dwg = Path.Combine(_folder, "xref", "grid.dwg");
+            Assert.Equal(string.Empty, CadDrawingFile.Save(source, dwg, "AC1027", null, null));
+
+            CadDocument document = Host();
+            string start = document.Database.ToText();
+            CadCommandSession session = Session(document);
+            Answer<CadAttachRequest>(session, "XATTACH", r =>
+            {
+                r.FileName = dwg;
+                Assert.Equal("grid", r.Name);
+                Assert.Equal("..\\xref\\grid.dwg", r.SavedPath);
+                r.SpecifyPointOnScreen = false;
+                r.Point = new GeoPoint3(100, 200, 0);
+                r.Action = CadDialogAction.Ok;
+            });
+
+            Run(session, "XATTACH");
+
+            Assert.Contains("Attach Xref \"grid\": ..\\xref\\grid.dwg", session.History);
+            Assert.Contains("\"grid\" loaded: " + Path.GetFullPath(dwg), session.History);
+            DxfBlockTableRecord block = document.Database.BlockTable["grid"];
+            Assert.True(block.IsFromExternalReference);
+            Assert.Equal("..\\xref\\grid.dwg", block.PathName);
+            DisplayPolyline2 line = Assert.Single(Items<DisplayPolyline2>(document), p => p.Layer == "grid|GRID");
+            Assert.Equal(new[] { 100.0, 200.0, 1100.0, 200.0 }, line.Xy);
+            DisplayArc2 circle = Assert.Single(Items<DisplayArc2>(document));
+            Assert.Equal(100.0, circle.Cx, 9);
+            Assert.Equal(200.0, circle.Cy, 9);
+            Assert.Equal("XATTACH", document.NextUndo.Name);
+            Assert.True(document.Undo());
+            Assert.Equal(start, document.Database.ToText());
+            Assert.Empty(Items<DisplayArc2>(document));
+        }
     }
 }

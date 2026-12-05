@@ -135,11 +135,60 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Gets whether the drawing differs from the one opened or last saved, as the title's * shows; a user coordinate system changed counts, as in AutoCAD.</summary>
+        /// <summary>Gets whether the drawing differs from the one opened or last saved, as the title's * shows; a user coordinate system changed counts, as in AutoCAD, while steps made only of in-memory session or app variables do not.</summary>
         public bool IsModified =>
-            _position != _savedPosition
-            || (_groupRecords != null && _groupRecords.Count > 0)
-            || (_ucs != null && _ucs.IsModified);
+            HasModifiedSteps() || HasDrawingRecord(_groupRecords) || (_ucs != null && _ucs.IsModified);
+
+        /// <summary>Whether any step between the saved position and the current position modified the drawing (skipping in-memory-only variable steps).</summary>
+        private bool HasModifiedSteps()
+        {
+            if (_position == _savedPosition)
+            {
+                return false;
+            }
+
+            if (_savedPosition < 0 || _savedPosition > _steps.Count)
+            {
+                return true;
+            }
+
+            int from = Math.Min(_position, _savedPosition);
+            int to = Math.Max(_position, _savedPosition);
+            return !AllInMemoryBetween(from, to);
+        }
+
+        /// <summary>Whether every step in [<paramref name="from"/>, <paramref name="to"/>) holds only in-memory variable records.</summary>
+        private bool AllInMemoryBetween(int from, int to)
+        {
+            for (int i = from; i < to; i++)
+            {
+                if (!_steps[i].IsInMemoryOnly)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether a list of records holds any record that modifies the drawing (anything other than an in-memory-only variable change).</summary>
+        private static bool HasDrawingRecord(IReadOnlyList<CadEditRecord> records)
+        {
+            if (records == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < records.Count; i++)
+            {
+                if (!records[i].InMemory || records[i].MarksModified)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>
         /// Gets whether there is a step to undo; false while a command's group of edits is open, and while UNDO Control None has
@@ -1624,13 +1673,13 @@ namespace OpenCAD2D
         {
             if (_steps.Count > _position)
             {
-                _steps.RemoveRange(_position, _steps.Count - _position);
-                _states.RemoveRange(_position + 1, _states.Count - _position - 1);
-
                 if (_savedPosition > _position)
                 {
-                    _savedPosition = -1;
+                    _savedPosition = AllInMemoryBetween(_position, _savedPosition) ? _position : -1;
                 }
+
+                _steps.RemoveRange(_position, _steps.Count - _position);
+                _states.RemoveRange(_position + 1, _states.Count - _position - 1);
             }
         }
 
@@ -2495,6 +2544,22 @@ namespace OpenCAD2D
                 {
                     _spaces.Add(new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout));
                 }
+            }
+
+            // Keep layout spaces in tab order (Model stays at index 0), so TABORDER and LAYOUT Copy place tabs immediately.
+            if (_spaces.Count > 2)
+            {
+                _spaces.Sort(
+                    1,
+                    _spaces.Count - 1,
+                    Comparer<CadSpace>.Create(
+                        (a, b) =>
+                        {
+                            int byTab = (a.Layout?.TabOrder ?? 0).CompareTo(b.Layout?.TabOrder ?? 0);
+                            return byTab != 0 ? byTab : string.CompareOrdinal(a.Name, b.Name);
+                        }
+                    )
+                );
             }
 
             // The tab after the one deleted, else the one before it: chosen last, so that the layout a deleted only sheet leaves is among them.

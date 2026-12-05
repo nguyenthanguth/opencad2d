@@ -22,6 +22,292 @@ namespace OpenCAD2D.Wpf
         private ICommand _toggleLayerFreeze;
         private ICommand _toggleLayerLock;
         private List<CadLayerStateRow> _layerStateRows;
+        private LayerManagerViewModel _layerManager;
+        private bool _isLayerManagerShown;
+        private IReadOnlyList<string> _carriedLayerFilterPath;
+        private string _carriedLayerSortColumn = "Name";
+        private bool _carriedLayerSortDescending;
+        private double _carriedLayerNameWidth = 140.0;
+        private bool _carriedLayerFilterTreeExpanded = true;
+        private bool _layerManagerAllowDocking = true;
+        private bool _layerManagerRememberPosition = true;
+
+        /// <summary>Raised when the Layer Properties Manager palette closes, so a floating host closes too.</summary>
+        public event EventHandler LayerManagerClosed;
+
+        /// <summary>Gets the modeless Layer Properties Manager view model for the drawing shown, or null when closed or with no drawing.</summary>
+        public LayerManagerViewModel LayerManager
+        {
+            get => _layerManager;
+            private set => Set(ref _layerManager, value);
+        }
+
+        /// <summary>Gets whether the Layer Properties Manager palette is open (kept true across the start screen so the next drawing shows it again).</summary>
+        public bool IsLayerManagerShown
+        {
+            get => _isLayerManagerShown;
+            private set
+            {
+                if (Set(ref _isLayerManagerShown, value))
+                {
+                    Raise(nameof(IsLayerManagerDocked));
+                    Raise(nameof(IsLayerManagerFloating));
+                }
+            }
+        }
+
+        /// <summary>Gets whether the Layer Properties Manager palette is currently visible docked beside the canvas.</summary>
+        public bool IsLayerManagerDocked =>
+            _isLayerManagerShown
+            && HasDocument
+            && !string.Equals(_settings.LayerManagerDock, "Float", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Gets whether the Layer Properties Manager palette is currently visible as a floating window.</summary>
+        public bool IsLayerManagerFloating =>
+            _isLayerManagerShown
+            && HasDocument
+            && string.Equals(_settings.LayerManagerDock, "Float", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Gets or sets whether the Layer Properties Manager palette may dock left or right of the canvas.</summary>
+        public bool LayerManagerAllowDocking
+        {
+            get => _layerManagerAllowDocking;
+            set => Set(ref _layerManagerAllowDocking, value);
+        }
+
+        /// <summary>Gets or sets whether moving or resizing the floating Layer Properties Manager palette saves its bounds.</summary>
+        public bool LayerManagerRememberPosition
+        {
+            get => _layerManagerRememberPosition;
+            set => Set(ref _layerManagerRememberPosition, value);
+        }
+
+        /// <summary>Gets whether the current Layer Properties Manager open came from the ribbon or start-up, so focus stays on the canvas.</summary>
+        internal bool LayerManagerOpenedFromRibbon { get; private set; }
+
+        /// <summary>Opens the modeless Layer Properties Manager palette for the current drawing, or brings it to front if already open.</summary>
+        /// <param name="fromRibbon">True when opened from a ribbon button or start-up so focus stays on the canvas.</param>
+        internal void OpenLayerManager(bool fromRibbon = false)
+        {
+            if (_current == null)
+            {
+                return;
+            }
+
+            LayerManagerOpenedFromRibbon = fromRibbon;
+
+            if (_layerManager == null || _layerManager.Document != _current.Document)
+            {
+                RebuildLayerManager();
+            }
+
+            IsLayerManagerShown = true;
+
+            if (!_settings.LayerManagerOpen)
+            {
+                PersistSettings(s => s.LayerManagerOpen = true);
+            }
+
+            LayerManagerRequested?.Invoke(this, EventArgs.Empty);
+            LayerManagerOpenedFromRibbon = false;
+        }
+
+        /// <summary>Closes the modeless Layer Properties Manager palette and disposes its view model.</summary>
+        public void CloseLayerManager()
+        {
+            CaptureLayerManagerState();
+            DisposeLayerManager();
+            IsLayerManagerShown = false;
+
+            if (_settings.LayerManagerOpen)
+            {
+                PersistSettings(s => s.LayerManagerOpen = false);
+            }
+
+            LayerManagerClosed?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// Ribbon Layer Properties toggle (AutoCAD's <c>^C^C'_Layer</c>): ends any running command first, then closes the
+        /// palette if shown or opens it without taking focus from the canvas.
+        /// </summary>
+        /// <returns>True when a drawing is open and the toggle ran.</returns>
+        internal bool ToggleLayerManagerFromRibbon()
+        {
+            if (_current == null)
+            {
+                return false;
+            }
+
+            CancelRunningCommand();
+
+            if (_isLayerManagerShown)
+            {
+                StartCommand("LAYERCLOSE");
+            }
+            else
+            {
+                LayerManagerOpenedFromRibbon = true;
+
+                try
+                {
+                    StartCommand("LAYER");
+                }
+                finally
+                {
+                    LayerManagerOpenedFromRibbon = false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Rebuilds or hides the Layer Properties Manager when the active drawing changes or closes, and reopens it at start-up if saved open.</summary>
+        internal void FollowLayerManagerDocument()
+        {
+            if (_current == null)
+            {
+                CaptureLayerManagerState();
+                DisposeLayerManager();
+                Raise(nameof(IsLayerManagerDocked));
+                Raise(nameof(IsLayerManagerFloating));
+                LayerManagerClosed?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            if (!_isLayerManagerShown && _settings.LayerManagerOpen)
+            {
+                OpenLayerManager(fromRibbon: true);
+                return;
+            }
+
+            if (_isLayerManagerShown)
+            {
+                if (_layerManager == null || _layerManager.Document != _current.Document)
+                {
+                    RebuildLayerManager();
+                }
+
+                Raise(nameof(IsLayerManagerDocked));
+                Raise(nameof(IsLayerManagerFloating));
+                LayerManagerOpenedFromRibbon = true;
+                LayerManagerRequested?.Invoke(this, EventArgs.Empty);
+                LayerManagerOpenedFromRibbon = false;
+            }
+        }
+
+        /// <summary>Switches the Layer Properties Manager palette between Float, Left and Right dock modes and saves the choice.</summary>
+        internal void SetLayerManagerDock(string dock, double? width = null, CadWindowPlacement bounds = null)
+        {
+            bool docked = !string.Equals(dock, "Float", StringComparison.OrdinalIgnoreCase);
+
+            if (docked && !_layerManagerAllowDocking)
+            {
+                return;
+            }
+
+            _carriedLayerFilterTreeExpanded = !docked;
+
+            if (_layerManager != null)
+            {
+                _layerManager.IsFilterTreeExpanded = !docked;
+            }
+
+            ChangeSettings(s =>
+            {
+                s.LayerManagerDock = dock;
+
+                if (width.HasValue)
+                {
+                    s.LayerManagerWidth = width.Value;
+                }
+
+                if (bounds != null && _layerManagerRememberPosition)
+                {
+                    s.LayerManagerBounds = bounds;
+                }
+            });
+            Raise(nameof(IsLayerManagerDocked));
+            Raise(nameof(IsLayerManagerFloating));
+
+            if (_isLayerManagerShown && HasDocument)
+            {
+                LayerManagerOpenedFromRibbon = true;
+                LayerManagerRequested?.Invoke(this, EventArgs.Empty);
+                LayerManagerOpenedFromRibbon = false;
+            }
+        }
+
+        /// <summary>Saves the floating Layer Properties Manager palette's rectangle when Remember position is ticked.</summary>
+        internal void KeepLayerManagerBounds(CadWindowPlacement bounds)
+        {
+            if (_layerManagerRememberPosition && bounds != null)
+            {
+                PersistSettings(s => s.LayerManagerBounds = bounds);
+            }
+        }
+
+        /// <summary>Saves the docked Layer Properties Manager palette's width.</summary>
+        internal void KeepLayerManagerWidth(double width) => PersistSettings(s => s.LayerManagerWidth = width);
+
+        /// <summary>Updates a remembered palette setting and saves settings.json without re-applying all canvas options.</summary>
+        private void PersistSettings(Action<GlobalSettings> change)
+        {
+            change(_settings);
+            Raise(nameof(Settings));
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void RebuildLayerManager()
+        {
+            CaptureLayerManagerState();
+            DisposeLayerManager();
+
+            if (_current == null)
+            {
+                return;
+            }
+
+            bool docked = !string.Equals(_settings.LayerManagerDock, "Float", StringComparison.OrdinalIgnoreCase);
+            LayerManagerViewModel fresh = CreateLayerManager();
+
+            if (fresh != null)
+            {
+                fresh.ApplyCarriedState(
+                    _carriedLayerFilterPath,
+                    _carriedLayerSortColumn,
+                    _carriedLayerSortDescending,
+                    _carriedLayerNameWidth,
+                    docked ? false : _carriedLayerFilterTreeExpanded
+                );
+            }
+
+            LayerManager = fresh;
+        }
+
+        private void CaptureLayerManagerState()
+        {
+            if (_layerManager == null)
+            {
+                return;
+            }
+
+            _carriedLayerFilterPath = _layerManager.SelectedFilter?.Path;
+            _carriedLayerSortColumn = _layerManager.SortColumn;
+            _carriedLayerSortDescending = _layerManager.SortDescending;
+            _carriedLayerNameWidth = _layerManager.NameWidth;
+            _carriedLayerFilterTreeExpanded = _layerManager.IsFilterTreeExpanded;
+        }
+
+        private void DisposeLayerManager()
+        {
+            if (_layerManager != null)
+            {
+                LayerManagerViewModel old = _layerManager;
+                LayerManager = null;
+                old.Dispose();
+            }
+        }
 
         /// <summary>
         /// Gets the command of the bulb glyph of a layer in the layer box: its parameter is the layer, and it switches the layer

@@ -218,6 +218,380 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Moves a layout tab before another layout, or to the end when <paramref name="before"/> is null, as dragging a tab or
+        /// Move or Copy does. Writes consecutive <see cref="DxfLayout.TabOrder"/> values (1..N; Model stays 0) in one undo step
+        /// named <c>TABORDER</c>.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="name">The layout to move; not <c>Model</c>.</param>
+        /// <param name="before">The layout to place it before, or null to move it to the end; not <c>Model</c>.</param>
+        /// <returns>Every space in its new tab order.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> or <paramref name="name"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="name"/> or <paramref name="before"/> is Model or is not a layout of the drawing.</exception>
+        public static IReadOnlyList<CadLayoutInfo> Move(CadDocument document, string name, string before)
+        {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
+            return Move(document, new[] { name }, before);
+        }
+
+        /// <summary>
+        /// Moves one or more layout tabs before another layout, or to the end when <paramref name="before"/> is null, keeping
+        /// the moved tabs in their relative tab order. One undo step named <c>TABORDER</c>; no step when the order is unchanged.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="names">The layouts to move; none may be <c>Model</c>.</param>
+        /// <param name="before">The layout to place them before, or null to move them to the end; not <c>Model</c>.</param>
+        /// <returns>Every space in its new tab order.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> or <paramref name="names"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="names"/> is empty, names Model, or names a layout the drawing lacks.</exception>
+        public static IReadOnlyList<CadLayoutInfo> Move(CadDocument document, IEnumerable<string> names, string before)
+        {
+            Written(TryMove(document, names, before));
+            return List(document);
+        }
+
+        /// <summary>Moves one or more layout tabs in one <c>TABORDER</c> undo step, returning refusal on a read-only drawing.</summary>
+        internal static CadEditResult TryMove(CadDocument document, IEnumerable<string> names, string before)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (names == null)
+            {
+                throw new ArgumentNullException(nameof(names));
+            }
+
+            List<DxfLayout> all = OrderedLayouts(document);
+            List<DxfLayout> moving = ResolveLayouts(document, all, names, "move");
+            DxfLayout target = before == null ? null : ResolveTargetLayout(document, before);
+
+            var movingSet = new HashSet<DxfLayout>(moving);
+            List<DxfLayout> remaining = all.Where(l => !movingSet.Contains(l)).ToList();
+            int insertAt = InsertionIndex(all, remaining, target);
+            remaining.InsertRange(insertAt, moving);
+
+            bool unchanged = remaining.Count == all.Count;
+
+            for (int i = 0; unchanged && i < remaining.Count; i++)
+            {
+                if (!ReferenceEquals(remaining[i], all[i]) || remaining[i].TabOrder != i + 1)
+                {
+                    unchanged = false;
+                }
+            }
+
+            if (unchanged)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            return document.ApplyEdit(
+                "TABORDER",
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reorder layouts", null, null) },
+                s => WriteTabOrders(remaining)
+            );
+        }
+
+        /// <summary>
+        /// Copies one or more layouts (named <c>Layout1 (2)</c>, <c>(3)</c>, as AutoCAD's Move or Copy and LAYOUT Copy name them)
+        /// and places the copies before <paramref name="before"/>, or at the end when null, in one undo step named <c>LAYOUT</c>.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="names">The layouts to copy; none may be <c>Model</c>.</param>
+        /// <param name="before">The layout to place the copies before, or null for the end; not <c>Model</c>.</param>
+        /// <returns>The new layouts created, in tab order.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="document"/> or <paramref name="names"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="names"/> is empty, names Model, or names a layout the drawing lacks.</exception>
+        public static IReadOnlyList<CadLayoutInfo> Copy(CadDocument document, IEnumerable<string> names, string before)
+        {
+            Written(TryCopy(document, names, before, out List<KeyValuePair<string, string>> copiedPairs));
+            return copiedPairs.Select(p => Describe(document, Find(document, p.Value))).ToList();
+        }
+
+        /// <summary>Copies one or more layout tabs before <paramref name="before"/> in one <c>LAYOUT</c> undo step, returning source/copy name pairs in tab order.</summary>
+        internal static CadEditResult TryCopy(
+            CadDocument document,
+            IEnumerable<string> names,
+            string before,
+            out List<KeyValuePair<string, string>> copiedPairs
+        )
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (names == null)
+            {
+                throw new ArgumentNullException(nameof(names));
+            }
+
+            List<DxfLayout> all = OrderedLayouts(document);
+            List<DxfLayout> sources = ResolveLayouts(document, all, names, "copy");
+            DxfLayout target = before == null ? null : ResolveTargetLayout(document, before);
+            int insertAt = target == null ? all.Count : all.IndexOf(target);
+
+            if (insertAt < 0)
+            {
+                insertAt = all.Count;
+            }
+
+            var made = new List<KeyValuePair<string, string>>(sources.Count);
+            CadEditResult result = document.ApplyEdit(
+                "LAYOUT",
+                new[]
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.TableChanged,
+                        null,
+                        "Copy layout",
+                        string.Join(", ", sources.Select(l => l.LayoutName)),
+                        null
+                    ),
+                },
+                s =>
+                {
+                    var created = new List<DxfLayout>(sources.Count);
+
+                    foreach (DxfLayout source in sources)
+                    {
+                        string sourceName = source.LayoutName;
+                        string copyName = CadCommands.NextCopyLayoutName(s.Database, sourceName);
+                        created.Add(CadCommands.CopyLayout(s.Database, source, copyName));
+                        made.Add(new KeyValuePair<string, string>(sourceName, copyName));
+                    }
+
+                    var ordered = new List<DxfLayout>(all);
+                    ordered.InsertRange(insertAt, created);
+                    WriteTabOrders(ordered);
+                }
+            );
+            copiedPairs = result.Succeeded ? made : new List<KeyValuePair<string, string>>();
+            return result;
+        }
+
+        /// <summary>
+        /// Deletes one or more layouts in one undo step named <c>LAYOUT</c>. Layouts not holding <c>*Paper_Space</c> are
+        /// removed first so <c>*Paper_Space</c> moves straight to a surviving sheet; when the last remaining sheet goes,
+        /// <see cref="CadCommands.RemoveLayout"/> leaves a new replacement <c>LayoutN</c> as <c>LAYOUT Delete</c> does.
+        /// </summary>
+        internal static CadEditResult DeleteLayouts(CadDocument document, IReadOnlyList<string> names)
+        {
+            List<DxfLayout> all = OrderedLayouts(document);
+            List<DxfLayout> targets = ResolveLayouts(document, all, names, "delete");
+            string[] targetNames = targets.Select(l => l.LayoutName).ToArray();
+
+            // Delete non-*Paper_Space layouts first so *Paper_Space hands off directly to a remaining layout.
+            List<DxfLayout> ordered = targets
+                .OrderBy(l =>
+                    string.Equals(
+                        l.BlockTableRecord?.Name,
+                        DxfBlockTableRecord.PaperSpace,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                        ? 1
+                        : 0
+                )
+                .ThenBy(l => l.TabOrder)
+                .ThenBy(l => l.LayoutName, StringComparer.Ordinal)
+                .ToList();
+            HashSet<string> deletedNames = document.CopyOfDeletedLayoutNames();
+            CadEditRecord[] records = targetNames
+                .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", n, null))
+                .ToArray();
+            CadEditResult result = document.ApplyEdit("LAYOUT", records, s =>
+            {
+                foreach (DxfLayout layout in ordered)
+                {
+                    CadCommands.RemoveLayout(s.Database, layout, deletedNames);
+                }
+
+                List<DxfLayout> left = OrderedLayouts(document).Where(l => !l.IsErased).ToList();
+
+                if (left.Count > 0)
+                {
+                    WriteTabOrders(left);
+                }
+            });
+
+            if (result.Succeeded)
+            {
+                foreach (string name in targetNames)
+                {
+                    document.NoteLayoutDeleted(name);
+                }
+            }
+
+            return result;
+        }
+
+        private static List<DxfLayout> OrderedLayouts(CadDocument document) =>
+            document.Spaces.Where(s => !s.IsModel && s.Layout != null).Select(s => s.Layout).ToList();
+
+        private static List<DxfLayout> ResolveLayouts(
+            CadDocument document,
+            List<DxfLayout> all,
+            IEnumerable<string> names,
+            string verb
+        )
+        {
+            var wanted = new HashSet<DxfLayout>();
+
+            foreach (string name in names)
+            {
+                CadSpace space = Find(document, name);
+
+                if (space.IsModel || space.Layout == null)
+                {
+                    throw new ArgumentException("May not " + verb + " Model tab.");
+                }
+
+                wanted.Add(space.Layout);
+            }
+
+            if (wanted.Count == 0)
+            {
+                throw new ArgumentException("At least one layout is needed to " + verb + ".");
+            }
+
+            return all.Where(wanted.Contains).ToList();
+        }
+
+        private static DxfLayout ResolveTargetLayout(CadDocument document, string before)
+        {
+            CadSpace space = Find(document, before);
+
+            if (space.IsModel || space.Layout == null)
+            {
+                throw new ArgumentException("A layout cannot be placed before Model.");
+            }
+
+            return space.Layout;
+        }
+
+        private static int InsertionIndex(List<DxfLayout> all, List<DxfLayout> remaining, DxfLayout target)
+        {
+            if (target == null)
+            {
+                return remaining.Count;
+            }
+
+            int inRemaining = remaining.IndexOf(target);
+
+            if (inRemaining >= 0)
+            {
+                return inRemaining;
+            }
+
+            int start = all.IndexOf(target);
+
+            if (start >= 0)
+            {
+                for (int i = start + 1; i < all.Count; i++)
+                {
+                    int next = remaining.IndexOf(all[i]);
+
+                    if (next >= 0)
+                    {
+                        return next;
+                    }
+                }
+            }
+
+            return remaining.Count;
+        }
+
+        private static void WriteTabOrders(IReadOnlyList<DxfLayout> layouts)
+        {
+            for (int i = 0; i < layouts.Count; i++)
+            {
+                SetTabOrder(layouts[i], i + 1);
+            }
+        }
+
+        /// <summary>Writes group 71 of a layout's <c>AcDbLayout</c> subclass (its TabOrder), matching <see cref="DxfLayout.TabOrder"/>.</summary>
+        private static void SetTabOrder(DxfLayout layout, int order)
+        {
+            DxfItem item = layout.Item;
+
+            if (item == null || item.File == null)
+            {
+                return;
+            }
+
+            DxfFile file = item.File;
+            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
+            string text = order.ToString(CultureInfo.InvariantCulture);
+            bool braced = false;
+            bool inside = false;
+            int markerIndex = -1;
+            int insertAfter = -1;
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                DxfTypedValue group = groups[i];
+
+                if (group.TypeCode == 1001)
+                {
+                    break;
+                }
+
+                if (group.TypeCode == 102)
+                {
+                    braced = group.Value.Trim().StartsWith("{", StringComparison.Ordinal);
+                }
+                else if (!braced && group.TypeCode == 100)
+                {
+                    if (inside)
+                    {
+                        break;
+                    }
+
+                    if (string.Equals(group.Value.Trim(), "AcDbLayout", StringComparison.Ordinal))
+                    {
+                        inside = true;
+                        markerIndex = i;
+                    }
+                }
+                else if (!braced && inside)
+                {
+                    if (group.TypeCode == 71)
+                    {
+                        file.SetValueAt(item, i, text);
+                        return;
+                    }
+
+                    if (group.TypeCode == 1 || group.TypeCode == 70)
+                    {
+                        insertAfter = i;
+                    }
+                }
+            }
+
+            if (markerIndex >= 0)
+            {
+                int start = markerIndex + 1;
+                List<DxfTypedValue> tail = file.TailOf(item, start);
+                int insertAt = insertAfter >= start ? Math.Min(insertAfter - start + 1, tail.Count) : 0;
+                var updated = new List<KeyValuePair<int, string>>(tail.Count + 1);
+
+                for (int i = 0; i < tail.Count; i++)
+                {
+                    updated.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
+                }
+
+                updated.Insert(insertAt, new KeyValuePair<int, string>(71, text));
+                file.ReplaceTail(item, start, updated);
+            }
+        }
+
+        /// <summary>
         /// Changes the page setup of a layout, as the Page Setup dialog does: only what is given is changed. One undo step.
         /// </summary>
         /// <param name="document">The drawing.</param>

@@ -115,7 +115,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnLayers(Wide, (model, workspace, panel) =>
             {
-                List<Button> buttons = BodyButtons(panel);
+                List<ButtonBase> buttons = BodyButtons(panel);
 
                 Assert.Equal(
                     new[] { "Layer Properties" }
@@ -124,9 +124,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     buttons.Select(NameOf).OrderBy(n => n, StringComparer.Ordinal)
                 );
                 var box = (ComboBox)workspace.FindName("LayerBox");
-                Button big = Named(buttons, "Layer Properties");
+                ButtonBase big = Named(buttons, "Layer Properties");
 
                 // Column 1 is Layer Properties, column 2 holds the box over the rows of tiles.
+                Assert.IsAssignableFrom<ToggleButton>(big);
                 Assert.Same(model.LayerManagerCommand, big.Command);
                 Assert.True(Left(big, panel) + big.ActualWidth <= Left(box, panel) + 0.5);
                 Assert.Equal(Left(box, panel), Left(Named(buttons, "Off"), panel), 0.5);
@@ -135,8 +136,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 // column, and the box is above them both.
                 for (int column = 0; column < 5; column++)
                 {
-                    Button upper = Named(buttons, RowTwo[column].Name);
-                    Button lower = Named(buttons, RowThree[column].Name);
+                    ButtonBase upper = Named(buttons, RowTwo[column].Name);
+                    ButtonBase lower = Named(buttons, RowThree[column].Name);
                     Assert.Equal(Top(Named(buttons, "Off"), panel), Top(upper, panel), 0.5);
                     Assert.Equal(Top(Named(buttons, "Turn All Layers On"), panel), Top(lower, panel), 0.5);
                     Assert.Equal(Left(upper, panel), Left(lower, panel), 0.5);
@@ -157,12 +158,12 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnLayers(Wide, (model, workspace, panel) =>
             {
-                List<Button> buttons = BodyButtons(panel);
+                List<ButtonBase> buttons = BodyButtons(panel);
 
                 // Off, Isolate, Freeze, Lock and the four of row 3 that have no text: AutoCAD's icon-only tiles.
                 foreach ((string name, string command) in RowTwo.Take(4).Concat(RowThree.Take(4)))
                 {
-                    Button tile = Named(buttons, name);
+                    ButtonBase tile = Named(buttons, name);
                     Assert.Equal(name, AutomationProperties.GetName(tile));
                     Assert.Equal(name + " (" + command + ")", tile.ToolTip);
                     Assert.DoesNotContain(Descendants(tile).OfType<TextBlock>(), t => !string.IsNullOrEmpty(t.Text));
@@ -171,7 +172,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 foreach ((string name, string command) in new[] { RowTwo[4], RowThree[4] })
                 {
-                    Button tile = Named(buttons, name);
+                    ButtonBase tile = Named(buttons, name);
                     Assert.Contains(Descendants(tile).OfType<TextBlock>(), t => t.Text == name);
                     Assert.Single(Descendants(tile).OfType<IconView>());
                     Assert.Contains("(" + command + ")", (string)tile.ToolTip);
@@ -184,17 +185,17 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnLayers(Wide, (model, workspace, panel) =>
             {
-                List<Button> buttons = BodyButtons(panel);
+                List<ButtonBase> buttons = BodyButtons(panel);
 
                 foreach ((string name, string command) in RowTwo.Concat(RowThree))
                 {
-                    Button tile = Named(buttons, name);
+                    ButtonBase tile = Named(buttons, name);
                     Assert.Same(model.StartCommandCommand, tile.Command);
                     Assert.Equal(command, tile.CommandParameter);
                     Press(model, tile.IsEnabled, () => tile.Command.Execute(tile.CommandParameter), command);
                 }
 
-                // The Layer manager is modal, so only its wiring is checked: it is the LAYER command of the model.
+                // Layer Properties is a toggle wired to LayerManagerCommand.
                 Assert.Same(model.LayerManagerCommand, Named(buttons, "Layer Properties").Command);
             });
         }
@@ -204,12 +205,12 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnLayers(Wide, (model, workspace, panel) =>
             {
-                List<Button> buttons = BodyButtons(panel);
+                List<ButtonBase> buttons = BodyButtons(panel);
                 var box = (ComboBox)workspace.FindName("LayerBox");
 
                 foreach ((string name, _) in RowTwo.Take(4).Concat(RowThree.Take(4)))
                 {
-                    Button tile = Named(buttons, name);
+                    ButtonBase tile = Named(buttons, name);
                     Assert.Equal(24.0, tile.ActualWidth, 0.5);
                     Assert.Equal(22.0, tile.ActualHeight, 0.5);
                 }
@@ -462,7 +463,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 foreach ((string name, string command) in SlideOutTiles)
                 {
-                    Button tile = Named(tiles, name);
+                    ButtonBase tile = Named(tiles, name);
                     Assert.Equal(name, AutomationProperties.GetName(tile));
                     Assert.Equal(name + " (" + command + ")", tile.ToolTip);
                     Assert.Same(model.StartCommandCommand, tile.Command);
@@ -635,14 +636,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
 
                 Assert.Equal(RibbonPanelSize.Medium, panel.Size);
-                List<Button> buttons = BodyButtons(panel);
+                List<ButtonBase> buttons = BodyButtons(panel);
                 var box = (ComboBox)workspace.FindName("LayerBox");
 
                 Assert.Equal(11, buttons.Count);
 
                 foreach ((string name, _) in RowTwo.Concat(RowThree))
                 {
-                    Button tile = Named(buttons, name);
+                    ButtonBase tile = Named(buttons, name);
                     Assert.Equal(name, AutomationProperties.GetName(tile));
                     Assert.DoesNotContain(Descendants(tile).OfType<TextBlock>(), t => !string.IsNullOrEmpty(t.Text));
                     Assert.Single(Descendants(tile).OfType<IconView>());
@@ -751,10 +752,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             element.Dispatcher.Invoke(DispatcherPriority.Background, new Action(() => { }));
 
         /// <summary>The buttons of the panel's body, not those inside the layer box (its glyphs are buttons too).</summary>
-        private static List<Button> BodyButtons(RibbonPanel panel)
+        private static List<ButtonBase> BodyButtons(RibbonPanel panel)
         {
             ComboBox box = Assert.Single(Descendants(panel.Body).OfType<ComboBox>());
-            return Descendants(panel.Body).OfType<Button>().Where(b => !IsWithin(b, box)).ToList();
+            return Descendants(panel.Body)
+                .OfType<ButtonBase>()
+                .Where(b => !IsWithin(b, box) && !(b is RepeatButton))
+                .ToList();
         }
 
         private static List<Button> SlideOutButtons(RibbonPanel panel)
@@ -850,7 +854,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         /// <summary>The words a button is known by: its name for screen readers, or its text where it has no other.</summary>
-        private static string NameOf(Button button)
+        private static string NameOf(ButtonBase button)
         {
             string name = AutomationProperties.GetName(button);
             return string.IsNullOrEmpty(name) ? button.Content as string : name;
@@ -860,7 +864,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static ToggleButton TitleOf(RibbonPanel panel) =>
             Assert.Single(Descendants(panel).OfType<ToggleButton>(), t => Equals(t.Content, Title));
 
-        private static Button Named(IEnumerable<Button> buttons, string name) =>
+        private static ButtonBase Named(IEnumerable<ButtonBase> buttons, string name) =>
             Assert.Single(buttons, b => NameOf(b) == name);
 
         private static string Dots(string text) => text.Replace("…", "...");

@@ -132,13 +132,48 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the item is a separator.</summary>
         public bool IsSeparator => Tool.Kind == CadToolKind.Separator;
 
-        /// <summary>Gets the tooltip: the name, the description under it, and the command, block or pattern the tool runs.</summary>
+        /// <summary>Gets whether the item is a command tool.</summary>
+        public bool IsCommand => Tool.Kind == CadToolKind.Command;
+
+        /// <summary>Gets the optional description of the tool.</summary>
+        public string Description => Tool.Description;
+
+        /// <summary>Gets whether the tool carries a non-empty description.</summary>
+        public bool HasDescription => !string.IsNullOrEmpty(Tool.Description);
+
+        /// <summary>Gets how a command tool behaves when another command is running, or null for other tool kinds.</summary>
+        public string RunRule
+        {
+            get
+            {
+                if (Tool.Kind != CadToolKind.Command)
+                {
+                    return null;
+                }
+
+                IReadOnlyList<string> words = CadToolRun.Words(Tool.Command, out bool transparent);
+
+                if (!transparent)
+                {
+                    return "Ends the running command first";
+                }
+
+                return CadCommandSession.IsTransparentName(_owner.Model.Session?.Registry, words[0])
+                    ? "Runs inside the running command"
+                    : "Cannot run inside a command; runs only at the Command prompt";
+            }
+        }
+
+        /// <summary>Gets the command macro of a command tool, or null for other tool kinds.</summary>
+        public string Macro => Tool.Kind == CadToolKind.Command ? Tool.Command : null;
+
+        /// <summary>Gets the tooltip: the name, the description under it, how a command tool handles a running command, and the macro, block or pattern the tool runs.</summary>
         public string Tooltip
         {
             get
             {
                 string what =
-                    Tool.Kind == CadToolKind.Command ? "Command: " + Tool.Command
+                    Tool.Kind == CadToolKind.Command ? Macro
                     : Tool.Kind == CadToolKind.Block
                         ? "Block: "
                             + (Tool.BlockName.Length > 0 ? Tool.BlockName : "the whole drawing")
@@ -153,7 +188,10 @@ namespace OpenCAD2D.Wpf
                             )
                     : null;
 
-                return string.Join("\n", new[] { Name, Tool.Description, what }.Where(s => !string.IsNullOrEmpty(s)));
+                return string.Join(
+                    "\n",
+                    new[] { Name, Tool.Description, RunRule, what }.Where(s => !string.IsNullOrEmpty(s))
+                );
             }
         }
 

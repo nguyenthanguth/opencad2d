@@ -837,8 +837,8 @@ command lays them (in the current multileader style, or Standard as MLEADER make
 `Frame` for each word in the order they are drawn (one for a TEXT, one for each run of a line of an MTEXT, those of a dimension's
 words). A `Frame` is a rectangle that may be turned: `x`, `y` its first corner, `width` along the line of words, `height` across
 it and `rotation` in radians, with `corners` and `box`. A word turned a quarter turn has a frame turned a quarter turn, which is
-what `fits` and `overlaps` look at. `justify` is `"left"`, `"center"`, `"right"` or `"middle"` for a TEXT, and for either an
-AutoCAD code, `"TL"`, `"TC"`, `"TR"`, `"ML"`, `"MC"`, `"MR"`, `"BL"`, `"BC"` or `"BR"` (`add_text` takes the same keyword-only
+what `fits` and `overlaps` look at. `justify` is `"left"`, `"center"`, `"right"` or `"middle"` (AutoCAD's Middle, `BaseMid`, DXF 72=4 73=0) for a TEXT, and for either an
+AutoCAD code, `"TL"`, `"TC"`, `"TR"`, `"ML"`, `"MC"` (`MiddleCenter`, 72=1 73=2), `"MR"`, `"BL"`, `"BC"` or `"BR"` (`add_text` takes the same keyword-only
 `justify`, and `add_mtext` takes keyword-only `rotation` in radians and `justify`, so the box measured is the box of the text
 added); a style of the multileader of a block,
 of no content or annotative is refused.
@@ -1682,7 +1682,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 702 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 712 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

@@ -25,11 +25,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="window">The window, not yet shown.</param>
         /// <param name="saved">The placement saved at the last close; null for none.</param>
-        internal static void Restore(Window window, CadWindowPlacement saved)
+        /// <returns>True when <paramref name="saved"/> was fitted and applied; otherwise false.</returns>
+        internal static bool Restore(Window window, CadWindowPlacement saved)
         {
             if (saved == null)
             {
-                return;
+                return false;
             }
 
             double scale = ScaleOf(window);
@@ -39,7 +40,10 @@ namespace OpenCAD2D.Wpf
             if (CadWindowFit.TryFit(saved, Monitors(), scale, minWidth, minHeight, out CadFittedWindow fitted))
             {
                 Apply(window, fitted, scale);
+                return true;
             }
+
+            return false;
         }
 
         /// <summary>
@@ -112,11 +116,33 @@ namespace OpenCAD2D.Wpf
             );
         }
 
+        /// <summary>Converts a point in a visual's coordinates to virtual-screen device-independent units.</summary>
+        internal static Point PointToScreenDip(Visual visual, Point point)
+        {
+            Point px = visual.PointToScreen(point);
+            DpiScaleOf(visual, out double scaleX, out double scaleY);
+            return new Point(px.X / scaleX, px.Y / scaleY);
+        }
+
+        /// <summary>Converts a point in virtual-screen device-independent units to a visual's coordinates.</summary>
+        internal static Point PointFromScreenDip(Visual visual, Point screenDip)
+        {
+            DpiScaleOf(visual, out double scaleX, out double scaleY);
+            return visual.PointFromScreen(new Point(screenDip.X * scaleX, screenDip.Y * scaleY));
+        }
+
+        private static void DpiScaleOf(Visual visual, out double scaleX, out double scaleY)
+        {
+            DpiScale dpi = VisualTreeHelper.GetDpi(visual);
+            scaleX = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
+            scaleY = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
+        }
+
         /// <summary>The system scale a window is laid out at: 1 for 96 dpi, 1.5 for 144 dpi (the app is system-DPI aware, so one scale for every monitor).</summary>
         private static double ScaleOf(Window window)
         {
-            double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
-            return scale > 0.0 ? scale : 1.0;
+            DpiScaleOf(window, out double scaleX, out _);
+            return scaleX;
         }
 
         /// <summary>Whether a minimised window goes back to maximised when it is restored.</summary>

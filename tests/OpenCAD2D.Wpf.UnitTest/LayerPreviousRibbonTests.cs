@@ -41,30 +41,39 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void EverythingChangedWhileTheLayerManagerIsOpen_IsOneSetForTheButton()
+        public void EachEditInTheLayerManagerPalette_IsItsOwnStepForThePreviousButton()
         {
             OnLayers(
                 (model, group) =>
                 {
-                    LayerManagerViewModel manager = model.CreateLayerManager();
-                    LayerRowViewModel walls = manager.Rows.Single(r => r.Name == "WALLS");
-                    LayerRowViewModel columns = manager.Rows.Single(r => r.Name == "COLUMNS");
-                    walls.IsOn = false;
-                    columns.IsLocked = true;
-                    columns.IsOn = false;
-                    manager.Dispose();
-                    Assert.True(model.Document.Database.LayerTable["WALLS"].IsOff);
+                    using (LayerManagerViewModel manager = model.CreateLayerManager())
+                    {
+                        LayerRowViewModel walls = manager.Rows.Single(r => r.Name == "WALLS");
+                        LayerRowViewModel columns = manager.Rows.Single(r => r.Name == "COLUMNS");
+                        walls.IsOn = false;
+                        columns.IsLocked = true;
+                        columns.IsOn = false;
+                        Assert.True(model.Document.Database.LayerTable["WALLS"].IsOff);
 
-                    Button previous = PreviousOf(group);
-                    previous.Command.Execute(previous.CommandParameter);
+                        // Each edit in the modeless palette is its own LAYERP step while the palette stays open.
+                        Button previous = PreviousOf(group);
+                        previous.Command.Execute(previous.CommandParameter);
 
-                    Assert.Equal(
-                        "Restored previous layer status.",
-                        model.History.Reverse().First(l => l.StartsWith("Restored", StringComparison.Ordinal))
-                    );
-                    Assert.False(model.Document.Database.LayerTable["WALLS"].IsOff);
-                    Assert.False(model.Document.Database.LayerTable["COLUMNS"].IsOff);
-                    Assert.False(model.Document.Database.LayerTable["COLUMNS"].IsLocked);
+                        Assert.Equal(
+                            "Restored previous layer status.",
+                            model.History.Reverse().First(l => l.StartsWith("Restored", StringComparison.Ordinal))
+                        );
+                        Assert.False(model.Document.Database.LayerTable["COLUMNS"].IsOff);
+                        Assert.True(model.Document.Database.LayerTable["COLUMNS"].IsLocked);
+                        Assert.True(model.Document.Database.LayerTable["WALLS"].IsOff);
+
+                        previous.Command.Execute(previous.CommandParameter);
+                        Assert.False(model.Document.Database.LayerTable["COLUMNS"].IsLocked);
+                        Assert.True(model.Document.Database.LayerTable["WALLS"].IsOff);
+
+                        previous.Command.Execute(previous.CommandParameter);
+                        Assert.False(model.Document.Database.LayerTable["WALLS"].IsOff);
+                    }
                 }
             );
         }

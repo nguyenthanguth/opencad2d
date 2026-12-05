@@ -464,16 +464,19 @@ namespace OpenCAD2D.Wpf
             // The start screen: no document shown.
             SyncInPlace();
             SyncTableCell();
+            ResetSpaceTabTracking(null);
             SpaceTabs.Clear();
             Layers = Array.Empty<CadLayerInfo>();
             RebuildRows();
             UpdateProperties();
             Raise(nameof(HasDocument));
+            RaiseSpaceTabsLayout();
             RaiseUndoRedoCommands();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));
             FollowParametersDocument();
+            FollowLayerManagerDocument();
             Raise(nameof(Space));
             Raise(nameof(View));
             RaiseDrafting();

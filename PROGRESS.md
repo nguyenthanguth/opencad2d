@@ -265,11 +265,24 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     (LayerToolsWindowTests Layer Translator: a test artefact, fixed in 1a88fe0b, class 33/33;
     AutoCadReferencePicturesTests.TheMenuMadeOfTheItems_MarksEachAccessKeyInItsWords: flaky across threads, passes
     alone), plugins 149 + 122, remote 400, pystubs 77, mcp 692, python 1814 x2, csharpier clean.
-  - Integration fix3/int13 (from int12): misc25, uic2bc, uic2d, uic2a, misc29, uic2e1 (round 2) with the lead fix
-    a8b81d4b (status bar fit counts no tab width when the tabs are docked above). Full check F3INT13 running.
-    Design part 2 (uic2 spec, artifact 1796443015-d249) coded as uic2a, uic2b1, uic2bc, uic2d, uic2e1, uic2e3, uic2f.
-  - Running: misc30 (Gemini G3, from int13): the three parked notes below (big2 review 2 Global Settings key newer on
-    disk; misc25 review 2 transparent 'PICKADD then U; misc25 review 3 DBMOD after U back to the saved point).
+  - MERGED fix3/int13 into main 2026-12-05: misc25, uic2bc, uic2d, uic2a, misc29, uic2e1 (round 2) with the lead fix
+    a8b81d4b (status bar fit counts no tab width when the tabs are docked above; test red without it) and main merged
+    back (1a88fe0b). Design part 2 (uic2 spec) is all coded: uic2a, uic2b1, uic2bc, uic2d, uic2e1, uic2e3, uic2f.
+    Full check F3INT13: unit 18623 + 7 failed, wpf 4599 + 2 failed, plugins 149 + 122, remote 400, pystubs 77, mcp 693,
+    python 1815 x2, csharpier clean. Wpf: LayerToolsWindowTests Layer Translator (1a88fe0b was not yet in int13; 7/7
+    after merging main) and StylePreviewViewModelTests.ARedrawPerKeystroke (timing, passes alone). Unit: TextTests
+    AnMText* width tests (7) failed in the check, and DimensionFollowUps9Tests.WordsOfALetterArialLacks (2) in a
+    rerun of the whole suite, which otherwise passed 18628; each set passes alone (109/109): FLAKY under load
+    (the machine ran four Gemini Wpf suites then), a font-measure race to look at if it comes back.
+  - Running (Gemini, from int13): misc30 (G3): the five parked notes below (UCSVP/UCSFOLLOW per viewport, ribbon
+    Dimension Style box and overrides, Global Settings OK keeps keys saved elsewhere, transparent 'PICKADD then one U,
+    DBMOD after U back to the saved point); misc31 (other1): Properties Paper text height / Model text height of
+    annotative TEXT/MTEXT/ATTDEF (uic2 spec B1, uic2b1 review 5); misc32 (G3): AutoCAD's DWG To PDF.pc3 media added
+    to the built-in PDF plotter's paper list after our ten (psw leftover); misc33 (other1): C-B/C-E leftovers (TEXT
+    remembered justification and `abc` height refusal, DIMREASSOCIATE objects, MOVE with (ssget), 'ZOOM guard).
+    misc34 (G1): View tab Navigate and QuickCalc ribbon buttons run transparently as AutoCAD's acad.cuix macros (U1
+    leftover); misc35 (G5): hatch pattern lines of zero spacing (hatch0 review 2), CIRCLE Ttr and `_tan` on old-style
+    2D polylines (C-A leftover).
   - PARKED (big2 review): UCSVP and UCSFOLLOW are kept per viewport in the drawing by AutoCAD; ours are app-wide "Not saved".
   - PARKED (big2 review): measure whether AutoCAD 2021's ribbon Dimension Style box asks before discarding overrides.
   - PARKED (misc27 review): TRIM Fence/Crossing over a linear dimension writes nothing; AutoCAD writes `Cannot TRIM this object.`; Quick mode erases vs trims unmeasured.

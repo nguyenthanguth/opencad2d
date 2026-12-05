@@ -63,6 +63,7 @@ namespace OpenCAD2D
                 "The file name of the drawing, such as plan.dxf. A drawing not yet saved has its working name.",
             ["DWGPREFIX"] = "The folder the drawing's file is in, ending with a backslash.",
             ["CTAB"] = "The name of the tab shown: Model, or the name of a layout.",
+            ["LAYOUTTAB"] = "1 shows the Model and layout tabs at the foot of the drawing area, 0 hides them.",
             ["TILEMODE"] = "1 shows model space, 0 shows a layout.",
             ["REFEDITNAME"] = "The name of the reference being edited in place with REFEDIT; empty when none is.",
             ["SSFOUND"] = "The sheet set file the drawing belongs to; empty when it belongs to none.",
@@ -74,6 +75,8 @@ namespace OpenCAD2D
             ["SSMSTATE"] = "Whether the Sheet Set Manager is open (1) or closed (0).",
             ["SHOWPAGESETUPFORNEWLAYOUTS"] =
                 "1 opens the Page Setup dialog when a new layout is made, 0 makes the layout without it.",
+            ["EXPORTMODELSPACE"] = "What -EXPORT exports from model space by default: 0 Display, 1 Extents, 2 Window.",
+            ["EXPORTPAPERSPACE"] = "What -EXPORT exports from a layout by default: 0 current layout, 1 all layouts.",
 
             // Units and measuring.
             ["INSUNITS"] =

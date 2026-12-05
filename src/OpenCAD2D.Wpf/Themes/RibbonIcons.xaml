@@ -10522,6 +10522,48 @@
     </local:RibbonIcon>
 
     <!-- System Variables (SYSVDLG): three sliders, the knobs blue. -->
+    <local:RibbonIcon x:Key="GhIconSheetSet.Color" po:Freeze="True">
+        <local:RibbonIcon.Large>
+            <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M10 3h18v21h-18z" />
+                <GeometryDrawing
+                    Brush="{StaticResource GhBg}"
+                    Pen="{StaticResource RibbonPenInk2}"
+                    Geometry="F1 M4 8h18v21h-18z"
+                />
+                <GeometryDrawing Brush="{StaticResource GhIconTeal}" Geometry="F1 M4 8h18v4h-18z" />
+                <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M7 16h8M7 20h6" />
+                <GeometryDrawing
+                    Brush="{StaticResource RibbonTintYellow30}"
+                    Pen="{StaticResource RibbonPenYellow2}"
+                    Geometry="F1 M13 23h9v6h-9z"
+                />
+            </DrawingGroup>
+        </local:RibbonIcon.Large>
+        <local:RibbonIcon.Small>
+            <DrawingGroup>
+                <DrawingGroup.Transform>
+                    <ScaleTransform ScaleX="0.5" ScaleY="0.5" />
+                </DrawingGroup.Transform>
+                <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M10 3h18v21h-18z" />
+                    <GeometryDrawing
+                        Brush="{StaticResource GhBg}"
+                        Pen="{StaticResource RibbonPenInk2}"
+                        Geometry="F1 M4 8h18v21h-18z"
+                    />
+                    <GeometryDrawing Brush="{StaticResource GhIconTeal}" Geometry="F1 M4 8h18v4h-18z" />
+                    <GeometryDrawing Pen="{StaticResource RibbonPenGrey2}" Geometry="F1 M7 16h8M7 20h6" />
+                    <GeometryDrawing
+                        Brush="{StaticResource RibbonTintYellow30}"
+                        Pen="{StaticResource RibbonPenYellow2}"
+                        Geometry="F1 M13 23h9v6h-9z"
+                    />
+                </DrawingGroup>
+            </DrawingGroup>
+        </local:RibbonIcon.Small>
+    </local:RibbonIcon>
+
     <local:RibbonIcon x:Key="GhIconSystemVariables.Color" po:Freeze="True">
         <local:RibbonIcon.Large>
             <DrawingGroup ClipGeometry="{StaticResource RibbonIconGrid}">

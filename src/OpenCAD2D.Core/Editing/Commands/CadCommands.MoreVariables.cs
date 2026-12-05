@@ -324,6 +324,7 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Point(
                         "LASTPOINT",
+                        false,
                         true,
                         s => P3(s.Ucs.ToUcs(s.LastPoint)),
                         (c, v) => c.Session.LastPoint = c.Session.Ucs.ToWorld(v),
@@ -346,7 +347,7 @@ namespace OpenCAD2D
                     "\"Microsoft Windows NT Version 6.2 (x64)\""
                 )
             );
-            registry.AddVariable(KeptWhole("ERRNO", short.MinValue, short.MaxValue, "errno", 0));
+            registry.AddVariable(KeptWhole("ERRNO", short.MinValue, short.MaxValue, "errno", 0).WithoutUndo());
 
             // The centre of the view in the user coordinate system (the origin where the session has no canvas, which is ours: the
             // console's own 3.8274,0,0 is its default window), and the state of UNDO as the bits AutoCAD adds (probe p5): 1 on, 2

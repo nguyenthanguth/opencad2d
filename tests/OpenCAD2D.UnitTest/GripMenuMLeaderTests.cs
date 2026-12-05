@@ -34,7 +34,10 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = WithMLeader(out _, out string handle);
             // Grips: 0 = arrowhead (0,100), 1 = landing (20,120), 2 = landing end (28,120), 3 = content (words).
-            Assert.Equal(new[] { "Stretch", "Add Leader", "Remove Leader" }, Texts(document, handle, 0));
+            Assert.Equal(
+                new[] { "Stretch", "Add Vertex", "Remove Vertex", "Add Leader", "Remove Leader" },
+                Texts(document, handle, 0)
+            );
             Assert.Equal(
                 new[] { "Stretch", "Lengthen Landing", "Add Leader", "Remove Leader" },
                 Texts(document, handle, 1)
@@ -184,6 +187,91 @@ namespace OpenCAD2D.UnitTest
             Run(session, P(0, 80));
             Assert.False(session.IsRunning);
             Assert.Equal(1, Entity<DxfMLeader>(document, handle).LeaderLineCount);
+        }
+
+        [Fact]
+        public void AddVertexAndRemoveVertexOnArrowheadAndIntermediateGrips_MatchAutoCad_OneUndoStepEach()
+        {
+            CadDocument document = WithMLeader(out CadCommandSession session, out string handle);
+            DxfMLeader before = Entity<DxfMLeader>(document, handle);
+            GeoPoint3 arrow = before.GetVertex(0, 0);
+            GeoPoint3 landing = before.GetVertex(0, 1);
+
+            // On a 2-vertex leader line, arrowhead grip 0 offers Add Vertex (enabled) and Remove Vertex (grey).
+            Assert.Equal(
+                new[] { "Stretch", "Add Vertex", "Remove Vertex", "Add Leader", "Remove Leader" },
+                Texts(document, handle, 0)
+            );
+            Assert.True(CadGripMenus.Of(document, handle, 0).Single(i => i.Text == "Add Vertex").Enabled);
+            Assert.False(CadGripMenus.Of(document, handle, 0).Single(i => i.Text == "Remove Vertex").Enabled);
+
+            // Add Vertex from arrowhead grip 0 -> AutoCAD acdb24res.dll prompts, live preview, inserts after vertex 0.
+            Assert.True(session.StartGripAction(handle, 0, CadGripAction.AddVertex));
+            Assert.Contains("** ADD VERTEX **", session.History);
+            Assert.Contains("Specify new vertex point", session.PromptText);
+            Assert.NotEmpty(session.Prompt.Preview.Items(P(10, 110)));
+            Run(session, P(10, 110));
+            Assert.False(session.IsRunning);
+
+            DxfMLeader afterAdd1 = Entity<DxfMLeader>(document, handle);
+            Assert.Equal(3, afterAdd1.VerticesCount(0));
+            Near(arrow, afterAdd1.GetVertex(0, 0));
+            Near(new GeoPoint3(10, 110, 0), afterAdd1.GetVertex(0, 1));
+            Near(landing, afterAdd1.GetVertex(0, 2));
+
+            // With 3 vertices, Remove Vertex is enabled on arrowhead grip 0, and intermediate grip 1 has its own menu.
+            Assert.True(CadGripMenus.Of(document, handle, 0).Single(i => i.Text == "Remove Vertex").Enabled);
+            Assert.Equal(new[] { "Stretch", "Add Vertex", "Remove Vertex" }, Texts(document, handle, 1));
+            Assert.True(CadGripMenus.Of(document, handle, 1).Single(i => i.Text == "Remove Vertex").Enabled);
+
+            // Add Vertex from intermediate vertex grip 1 -> inserts after vertex 1 (at index 2).
+            Assert.True(session.StartGripAction(handle, 1, CadGripAction.AddVertex));
+            Run(session, P(15, 115));
+            Assert.False(session.IsRunning);
+            DxfMLeader afterAdd2 = Entity<DxfMLeader>(document, handle);
+            Assert.Equal(4, afterAdd2.VerticesCount(0));
+            Near(new GeoPoint3(10, 110, 0), afterAdd2.GetVertex(0, 1));
+            Near(new GeoPoint3(15, 115, 0), afterAdd2.GetVertex(0, 2));
+            Near(landing, afterAdd2.GetVertex(0, 3));
+
+            // Direct Remove Vertex from intermediate grip 1 takes (10, 110) out immediately in one undo step.
+            Assert.True(session.StartGripAction(handle, 1, CadGripAction.RemoveVertex));
+            Assert.False(session.IsRunning);
+            DxfMLeader afterRemove1 = Entity<DxfMLeader>(document, handle);
+            Assert.Equal(3, afterRemove1.VerticesCount(0));
+            Near(arrow, afterRemove1.GetVertex(0, 0));
+            Near(new GeoPoint3(15, 115, 0), afterRemove1.GetVertex(0, 1));
+            Near(landing, afterRemove1.GetVertex(0, 2));
+
+            // Ctrl-cycling on intermediate grip 1 reaches ** ADD VERTEX ** then ** REMOVE VERTEX ** / Pick to remove vertex:.
+            Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(handle, 1) }));
+            Assert.True(session.CycleGripOption());
+            Assert.Contains("** ADD VERTEX **", session.History);
+            Assert.True(session.CycleGripOption());
+            Assert.Contains("** REMOVE VERTEX **", session.History);
+            Assert.Contains("Pick to remove vertex", session.PromptText);
+            Run(session, P(15, 115));
+            Assert.False(session.IsRunning);
+            Assert.Equal(2, Entity<DxfMLeader>(document, handle).VerticesCount(0));
+
+            // One Undo per edit restores each vertex in reverse order.
+            Assert.True(document.Undo());
+            Assert.Equal(3, Entity<DxfMLeader>(document, handle).VerticesCount(0));
+            Assert.True(document.Undo());
+            Assert.Equal(4, Entity<DxfMLeader>(document, handle).VerticesCount(0));
+            Assert.True(document.Undo());
+            Assert.Equal(3, Entity<DxfMLeader>(document, handle).VerticesCount(0));
+
+            // Removing arrowhead vertex 0 on a 3-vertex leader moves the arrowhead to (10, 110) in one undo step.
+            Assert.True(session.StartGripAction(handle, 0, CadGripAction.RemoveVertex));
+            Assert.False(session.IsRunning);
+            DxfMLeader afterRemoveArrow = Entity<DxfMLeader>(document, handle);
+            Assert.Equal(2, afterRemoveArrow.VerticesCount(0));
+            Near(new GeoPoint3(10, 110, 0), afterRemoveArrow.GetVertex(0, 0));
+            Near(landing, afterRemoveArrow.GetVertex(0, 1));
+            Assert.True(document.Undo());
+            Assert.Equal(3, Entity<DxfMLeader>(document, handle).VerticesCount(0));
+            Near(arrow, Entity<DxfMLeader>(document, handle).GetVertex(0, 0));
         }
     }
 }
