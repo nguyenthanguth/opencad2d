@@ -1555,7 +1555,7 @@ namespace OpenCAD2D
         {
             if (!_grouped)
             {
-                Document.BeginGroup(name);
+                Document.BeginGroup(JoinOuterTransparentGroup(name));
                 _grouped = true;
             }
         }
@@ -1568,6 +1568,38 @@ namespace OpenCAD2D
                 Document.EndGroup();
                 _grouped = false;
             }
+        }
+
+        /// <summary>Cancels the command's open undo step, rolling back any edits made in it so far.</summary>
+        internal void CancelGroup()
+        {
+            if (_grouped)
+            {
+                Document.CancelGroup();
+                _grouped = false;
+            }
+        }
+
+        /// <summary>
+        /// Records a view move of <paramref name="space"/>; when the view actually moved inside a running command
+        /// (including a transparent <c>'ZOOM</c> or <c>'PAN</c>), opens the command's undo step lazily so the view move
+        /// joins it, as AutoCAD 2021 undoes a transparent zoom or pan together with the command it ran in.
+        /// </summary>
+        internal CadEditResult RecordSpaceView(
+            CadSpace space,
+            CadView view,
+            DisplayBox before,
+            string name,
+            bool realTime,
+            DisplayBox? taken = null
+        )
+        {
+            if (IsRunning && !before.IsEmpty && !CadDocument.IsSameViewBox(before, view.VisibleBox))
+            {
+                EnsureGroup(name);
+            }
+
+            return Document.RecordSpaceView(space, view, before, name, realTime, taken);
         }
 
         internal CadEditResult Apply(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)

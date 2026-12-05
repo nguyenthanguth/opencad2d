@@ -843,9 +843,15 @@ namespace OpenCAD2D
 
             if (made)
             {
-                Reload(_states[_position].Bytes, null);
-                MoveUcs(records, true);
-                ReplaySettings();
+                if (!SharesState(records))
+                {
+                    Reload(_states[_position].Bytes, null);
+                    MoveUcs(records, true);
+                    ReplaySettings();
+                }
+
+                MoveViews(records, true);
+                MoveSettings(records, true);
                 Changed?.Invoke(
                     this,
                     new CadDocumentChangedEventArgs(

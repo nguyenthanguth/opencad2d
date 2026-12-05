@@ -52,6 +52,8 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Undo"))
                 {
+                    c.Session.CancelGroup();
+
                     if (made > 0 && c.Document.Undo())
                     {
                         made--;

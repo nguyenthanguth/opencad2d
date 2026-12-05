@@ -121,12 +121,6 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>
-        /// Retained for API compatibility; <see cref="CurrentDimStyle"/> matches AutoCAD 2021's <c>-DIMSTYLE Restore</c>
-        /// by switching the current dimension style and discarding active style overrides directly without asking.
-        /// </summary>
-        public Func<bool> ConfirmDiscardDimStyleOverrides { get; set; }
-
         /// <summary>Gets the dimension styles of the drawing for the dimension style box, then <see cref="ManageDimensionStyles"/>.</summary>
         public IReadOnlyList<string> DimStyleNames =>
             _current == null

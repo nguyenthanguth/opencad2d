@@ -455,15 +455,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             // Switching the current style from the ribbon discards overrides directly without asking,
             // matching AutoCAD 2021's -DIMSTYLE Restore.
-            int asked = 0;
-            model.ConfirmDiscardDimStyleOverrides = () =>
-            {
-                asked++;
-                return false;
-            };
             model.CurrentDimStyle = "OC_25";
 
-            Assert.Equal(0, asked);
             Assert.Equal("OC_25", model.CurrentDimStyle);
             Assert.Equal(styleText, document.Database.Dimtxt);
             Assert.Empty(CadDimStyleEditor.Overrides(document.Database));
@@ -481,7 +474,6 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             model.CurrentDimStyle = initial;
 
-            Assert.Equal(0, asked);
             Assert.Equal(initial, dim.DimensionStyleName);
             Assert.Equal("OC_25", CadDimStyleEditor.Current(document.Database));
             Assert.Equal(9.0, document.Database.Dimtxt);

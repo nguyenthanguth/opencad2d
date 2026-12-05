@@ -196,5 +196,45 @@ namespace OpenCAD2D.UnitTest
                 }
             }
         }
+
+        [Fact]
+        public void Mview_CopiesUcsFollowFromActiveModelTile_AndKeepsUcsVpOn()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSpace layout = document.Spaces.Single(s => !s.IsModel);
+
+            // Case A: Paper space UCSFOLLOW=1, model space UCSFOLLOW=0 -> MVIEW viewport starts with UCSFOLLOW=0, UCSVP=1.
+            document.CurrentSpace = layout;
+            Run(session, "SETVAR", "UCSFOLLOW", "1");
+            Run(session, "MVIEW", P(0, 0), P(40, 40));
+            DxfViewport vpA = layout.Layout.GetViewports().Single(v => v.Number > 1);
+            Assert.False(vpA.UcsFollowModeOn);
+            Assert.True(vpA.UcsPerViewport);
+
+            // Case B: Model space UCSFOLLOW=1, UCSVP=0 -> MVIEW viewport copies UCSFOLLOW=1 from model space, UCSVP stays 1.
+            document.CurrentSpace = document.ModelSpace;
+            Run(session, "SETVAR", "UCSFOLLOW", "1");
+            Run(session, "SETVAR", "UCSVP", "0");
+            document.CurrentSpace = layout;
+            Run(session, "SETVAR", "UCSFOLLOW", "0");
+            Run(session, "MVIEW", P(50, 0), P(90, 40));
+            DxfViewport vpB = layout.Layout.GetViewports().Where(v => v.Number > 1).OrderBy(v => v.Number).Last();
+            Assert.True(vpB.UcsFollowModeOn);
+            Assert.True(vpB.UcsPerViewport);
+
+            // Case C: Split model space (tile 2 active, tile 3 inactive): inactive tile has UCSFOLLOW=1, active tile has UCSFOLLOW=0 -> MVIEW copies active tile (0).
+            document.CurrentSpace = document.ModelSpace;
+            Run(session, "-VPORTS", "2", "V");
+            Run(session, "SETVAR", "UCSFOLLOW", "0");
+            Assert.True(document.TiledViewports.Tiles[1].UcsFollowModeOn);
+            Assert.False(document.TiledViewports.Current.UcsFollowModeOn);
+
+            document.CurrentSpace = layout;
+            Run(session, "MVIEW", P(100, 0), P(140, 40));
+            DxfViewport vpC = layout.Layout.GetViewports().Where(v => v.Number > 1).OrderBy(v => v.Number).Last();
+            Assert.False(vpC.UcsFollowModeOn);
+            Assert.True(vpC.UcsPerViewport);
+        }
     }
 }

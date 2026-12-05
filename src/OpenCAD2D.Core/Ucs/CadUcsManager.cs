@@ -161,7 +161,7 @@ namespace OpenCAD2D
         internal bool IconAtOriginOf(CadSpace space, DxfViewport activeViewport = null) =>
             (IconBitsOf(space, activeViewport) & 2) != 0;
 
-        /// <summary>Copies model space's current UCSICON bits onto a newly created layout viewport, and enables per-viewport UCS (UCSVP = 1), as AutoCAD 2021's MVIEW does.</summary>
+        /// <summary>Copies model space's current UCSICON bits and active tile's UCSFOLLOW onto a newly created layout viewport, and enables per-viewport UCS (UCSVP = 1), as AutoCAD 2021's MVIEW does.</summary>
         internal void CopyModelIconTo(DxfViewport viewport)
         {
             if (viewport == null)
@@ -172,6 +172,7 @@ namespace OpenCAD2D
             viewport.UcsIconVisible = (_modelIconBits & 1) != 0;
             viewport.UcsIconAtOrigin = (_modelIconBits & 2) != 0;
             viewport.UcsPerViewport = true;
+            viewport.UcsFollowModeOn = _document.TiledViewports.Current.UcsFollowModeOn;
         }
 
         /// <summary>Sets <see cref="IconOn"/> and <see cref="IconAtOrigin"/> for the current space or active layout viewport from the UCSICON bits (0 to 3), raising <see cref="Changed"/> once if either changed.</summary>

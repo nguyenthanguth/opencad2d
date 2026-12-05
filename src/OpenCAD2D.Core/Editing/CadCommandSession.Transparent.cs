@@ -186,14 +186,6 @@ namespace OpenCAD2D
             }
 
             Write(echo);
-
-            // Any edit a transparent command makes (such as 'PICKADD or 'SETVAR before LINE's first segment) joins the
-            // running command's own undo step, matching AutoCAD 2021 where one U undoes both under the outer command's name.
-            if (Current != null)
-            {
-                EnsureGroup(Current.Name);
-            }
-
             _suspended.Push(new Suspended(this, saveGathering: true));
             started = true;
             Clear();
@@ -336,6 +328,33 @@ namespace OpenCAD2D
         /// <summary>Whether a failing transparent command shares the undo step of the command it interrupted, which it then leaves open.</summary>
         private bool SharesGroup => _suspended.Count > 0 && _suspended.Peek().Grouped;
 
+        /// <summary>
+        /// When a transparent command opens its first undo group lazily, opens the outermost interrupted non-silent
+        /// command's group instead and marks every interrupted transparent frame <see cref="Suspended.Grouped"/> so all
+        /// edits join that outer command's single undo step, matching AutoCAD 2021.
+        /// </summary>
+        private string JoinOuterTransparentGroup(string name)
+        {
+            string outer = null;
+
+            foreach (Suspended frame in _suspended)
+            {
+                if (frame.Silent)
+                {
+                    break;
+                }
+
+                frame.Grouped = true;
+
+                if (frame.Command != null)
+                {
+                    outer = frame.Command.Name;
+                }
+            }
+
+            return outer ?? name;
+        }
+
         /// <summary>The state of a prompt half answered, put aside for a transparent command that starts with none.</summary>
         private void Clear()
         {
@@ -447,8 +466,8 @@ namespace OpenCAD2D
                 return true;
             }
 
-            /// <summary>Gets whether the command had opened its undo step, which the transparent one then shares.</summary>
-            internal bool Grouped { get; }
+            /// <summary>Gets or sets whether the command had opened its undo step, which the transparent one then shares.</summary>
+            internal bool Grouped { get; set; }
 
             /// <summary>Gets or sets whether what interrupted the command is a form of AutoLISP that waits for the user, not a transparent command.</summary>
             internal bool ForLisp { get; set; }
