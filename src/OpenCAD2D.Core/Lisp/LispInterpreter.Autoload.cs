@@ -1,5 +1,3 @@
-using System.Text;
-
 namespace OpenCAD2D.Lisp
 {
     /// <summary>
@@ -53,26 +51,46 @@ namespace OpenCAD2D.Lisp
             foreach (object item in ItemsOf(a[1]))
             {
                 string command = Str(item);
+                string key = "C:" + command.ToUpperInvariant();
 
-                if (Intern("C:" + command.ToUpperInvariant()).Value != null)
+                if (_symbols.TryGetValue(key, out LispSymbol existing) && existing.Value != null)
                 {
                     continue;
                 }
 
-                string quotedApp = Print(app, true);
-                string name = "C:" + command;
-                var source = new StringBuilder();
-                source.Append("(defun ").Append(name).Append("( / rtn)");
-                source.Append("(setq m:err *error* *error* *merrmsg*)");
-                source.Append("(if (ai_ffile ").Append(quotedApp).Append(")");
-                source.Append("(progn (princ \"\\nInitializing...\")");
-                source.Append("(_autoload ").Append(quotedApp).Append(") (setq rtn (").Append(name).Append(")))");
-                source.Append("(ai_nofile ").Append(quotedApp).Append("))");
-                source.Append("(setq *error* m:err m:err nil)");
-                source.Append("rtn)");
-
-                new LispReader(source.ToString(), Intern, _quote).TryRead(out object form);
-                Eval(form);
+                LispSymbol name = Intern(key);
+                LispSymbol rtn = Intern("RTN");
+                LispSymbol mErr = Intern("M:ERR");
+                LispSymbol setq = Intern("SETQ");
+                LispSymbol error = Intern("*ERROR*");
+                LispSymbol merrmsg = Intern("*MERRMSG*");
+                object body = ListOf(
+                    new object[]
+                    {
+                        ListOf(new object[] { setq, mErr, error, error, merrmsg }),
+                        ListOf(
+                            new object[]
+                            {
+                                Intern("IF"),
+                                ListOf(new object[] { Intern("AI_FFILE"), app }),
+                                ListOf(
+                                    new object[]
+                                    {
+                                        Intern("PROGN"),
+                                        ListOf(new object[] { Intern("PRINC"), "\nInitializing..." }),
+                                        ListOf(new object[] { Intern("_AUTOLOAD"), app }),
+                                        ListOf(new object[] { setq, rtn, ListOf(new object[] { name }) }),
+                                    }
+                                ),
+                                ListOf(new object[] { Intern("AI_NOFILE"), app }),
+                            }
+                        ),
+                        ListOf(new object[] { setq, error, mErr, mErr, null }),
+                        rtn,
+                    }
+                );
+                object definition = new LispCons(ListOf(new object[] { Intern("/"), rtn }), body);
+                Defun(new LispCons(name, definition), asList: false);
             }
 
             return null;

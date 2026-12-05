@@ -180,73 +180,21 @@ namespace OpenCAD2D.Lisp
         private object MakeVariant(object[] a)
         {
             object value = a.Length > 0 ? a[0] : null;
+            LispVariant source = VariantOfValue(value);
 
             if (a.Length < 2)
             {
-                return VariantOfValue(value);
+                return source;
             }
 
             int type = Int(a[1]);
-
-            if (value is LispSafeArray array)
-            {
-                return type == 8192 + array.ElementType ? LispVariant.OfArray(array) : throw NoCoercion(value);
-            }
-
-            if (value is LispVariant sourceVariant && sourceVariant.Type == 1)
-            {
-                return type == 1 ? sourceVariant : throw NoCoercion(value);
-            }
-
-            if (type == 0 || type == 1)
-            {
-                return LispVariantConversion.Scalar(type, null);
-            }
-
-            if (type == 9)
-            {
-                if (value is LispVariant wrapped && wrapped.Type == 9)
-                {
-                    return wrapped;
-                }
-
-                return value is LispVlaObject ? LispVariantConversion.Scalar(9, value) : throw NoCoercion(value);
-            }
-
-            return LispVariantConversion.TryChangeType(VariantOfValue(value), type, out LispVariant converted)
+            return LispVariantConversion.TryChangeType(source, type, out LispVariant converted)
                 ? converted
                 : throw NoCoercion(value);
         }
 
-        private object VariantChangeType(object[] a)
-        {
-            LispVariant variant = Variant(a[0]);
-            int target = Int(a[1]);
-
-            if (variant.Type >= 8192)
-            {
-                if (target == 0 || target == 1)
-                {
-                    return null;
-                }
-
-                return LispVariantConversion.TryChangeType(variant, target, out LispVariant convertedArray)
-                    ? convertedArray
-                    : null;
-            }
-
-            if (target == 0 || target == 1)
-            {
-                return LispVariantConversion.Scalar(target, null);
-            }
-
-            if (variant.Type == 1)
-            {
-                return null;
-            }
-
-            return LispVariantConversion.TryChangeType(variant, target, out LispVariant converted) ? converted : null;
-        }
+        private object VariantChangeType(object[] a) =>
+            LispVariantConversion.TryChangeType(Variant(a[0]), Int(a[1]), out LispVariant converted) ? converted : null;
 
         #endregion
 
@@ -294,6 +242,11 @@ namespace OpenCAD2D.Lisp
                 case 12:
                     return VariantOfValue(value);
                 case 9:
+                    if (value is LispVariant wrapped && wrapped.Type == 9)
+                    {
+                        return wrapped.Value;
+                    }
+
                     return value == null || value is LispVlaObject ? value : throw NoCoercion(value);
                 case 11:
                     if (value == null)
@@ -388,24 +341,7 @@ namespace OpenCAD2D.Lisp
                 throw InvalidIndex();
             }
 
-            int offset = 0;
-            return ListOfDimension(array, 0, ref offset);
-        }
-
-        private object ListOfDimension(LispSafeArray array, int dimension, ref int offset)
-        {
-            int size = array.Upper[dimension] - array.Lower[dimension] + 1;
-            var items = new object[size];
-
-            for (int i = 0; i < size; i++)
-            {
-                items[i] =
-                    dimension == array.Rank - 1
-                        ? ItemValue(array.Items[offset++])
-                        : ListOfDimension(array, dimension + 1, ref offset);
-            }
-
-            return ListOf(items);
+            return array.ToList(ItemValue);
         }
 
         /// <summary>The place of an element in <see cref="LispSafeArray.Items"/>, from one index per dimension.</summary>

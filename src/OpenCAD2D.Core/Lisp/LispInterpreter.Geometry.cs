@@ -85,13 +85,32 @@ namespace OpenCAD2D.Lisp
             return angle >= turn ? 0.0 : angle + 0.0;
         }
 
+        /// <summary>Euclidean norm of a 2D/3D vector, scaled by the largest component to avoid overflow and underflow.</summary>
+        private static double Hypot3(double dx, double dy, double dz)
+        {
+            double ax = Math.Abs(dx);
+            double ay = Math.Abs(dy);
+            double az = Math.Abs(dz);
+            double scale = Math.Max(ax, Math.Max(ay, az));
+
+            if (scale == 0.0 || double.IsNaN(scale) || double.IsInfinity(scale))
+            {
+                return scale;
+            }
+
+            double sx = ax / scale;
+            double sy = ay / scale;
+            double sz = az / scale;
+            return scale * Math.Sqrt(sx * sx + sy * sy + sz * sz);
+        }
+
         /// <summary>The distance between two points, in space when both have a Z and in the plane otherwise.</summary>
         private static object DistanceOf(Pt a, Pt b)
         {
             double dx = b.X - a.X;
             double dy = b.Y - a.Y;
             double dz = a.Is3D && b.Is3D ? b.Z - a.Z : 0.0;
-            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            return Hypot3(dx, dy, dz);
         }
 
         // A quarter turn in three pieces of 33 bits each and a tail, so that a multiple of them is exact below a million: the
@@ -154,11 +173,16 @@ namespace OpenCAD2D.Lisp
             return ListOfNumbers(from.X + distance * cosine, from.Y + distance * sine, from.Z, from.Is3D);
         }
 
+        // Tight tolerances measured against AutoCAD 2021 (accoreconsole): parallel sine <= 1e-10, segment parameter slack 1e-12, 3D skew distance 1e-7.
+        private const double ParallelSineTolerance = 1e-10;
+        private const double SegmentParameterTolerance = 1e-12;
+        private const double SkewDistanceTolerance = 1e-7;
+
         /// <summary>
         /// The point where the line through the first two points crosses the line through the second two: on both segments,
         /// or anywhere on the lines when <paramref name="onSegments"/> is false. Nil for lines that are parallel (the sine of
-        /// the angle between them within the vector tolerance), and, for four points that all have a Z, for lines that pass
-        /// further apart than the point tolerance. A point with no Z makes all four points flat.
+        /// the angle between them within the parallel tolerance), and, for four points that all have a Z, for lines that pass
+        /// further apart than the skew tolerance. A point with no Z makes all four points flat.
         /// </summary>
         private static object Intersection(Pt a, Pt b, Pt c, Pt d, bool onSegments)
         {
@@ -169,52 +193,96 @@ namespace OpenCAD2D.Lisp
             double sx = d.X - c.X;
             double sy = d.Y - c.Y;
             double sz = space ? d.Z - c.Z : 0.0;
-            double wx = a.X - c.X;
-            double wy = a.Y - c.Y;
-            double wz = space ? a.Z - c.Z : 0.0;
-            double rr = rx * rx + ry * ry + rz * rz;
-            double ss = sx * sx + sy * sy + sz * sz;
-            double rs = rx * sx + ry * sy + rz * sz;
-            double rw = rx * wx + ry * wy + rz * wz;
-            double sw = sx * wx + sy * wy + sz * wz;
-            double sine = Tolerance.Default.EqualVector;
-            double apart = rr * ss - rs * rs;
+            double lenR = Hypot3(rx, ry, rz);
+            double lenS = Hypot3(sx, sy, sz);
 
-            // A line with no length, or two that run the same way, has no single crossing.
-            if (!(rr > 0.0) || !(ss > 0.0) || apart <= sine * sine * rr * ss)
+            // A line with no length or non-finite span has no single crossing.
+            if (!(lenR > 0.0) || !(lenS > 0.0) || !Guard.IsFinite(lenR) || !Guard.IsFinite(lenS))
             {
                 return null;
             }
 
-            double t = (rs * sw - ss * rw) / apart;
-            double u = (rr * sw - rs * rw) / apart;
+            double urx = rx / lenR;
+            double ury = ry / lenR;
+            double urz = rz / lenR;
+            double usx = sx / lenS;
+            double usy = sy / lenS;
+            double usz = sz / lenS;
 
-            if (onSegments)
+            // Direct cross product |ur x us| = sin(theta), avoiding catastrophic cancellation in rr*ss - rs*rs.
+            double cx = ury * usz - urz * usy;
+            double cy = urz * usx - urx * usz;
+            double cz = urx * usy - ury * usx;
+            double sinTheta = space ? Hypot3(cx, cy, cz) : Math.Abs(cz);
+
+            if (!(sinTheta > ParallelSineTolerance) || !Guard.IsFinite(sinTheta))
             {
-                double near = Tolerance.Default.EqualPoint;
-                double beyondR = near / Math.Sqrt(rr);
-                double beyondS = near / Math.Sqrt(ss);
+                return null;
+            }
 
-                if (t < -beyondR || t > 1.0 + beyondR || u < -beyondS || u > 1.0 + beyondS)
+            double wx = c.X - a.X;
+            double wy = c.Y - a.Y;
+            double wz = space ? c.Z - a.Z : 0.0;
+            double tr;
+            double usParam;
+
+            if (!space)
+            {
+                tr = (wx * usy - wy * usx) / cz;
+                usParam = (wx * ury - wy * urx) / cz;
+            }
+            else
+            {
+                double nx = cx / sinTheta;
+                double ny = cy / sinTheta;
+                double nz = cz / sinTheta;
+                double gap = Math.Abs(wx * nx + wy * ny + wz * nz);
+
+                if (!(gap <= SkewDistanceTolerance))
                 {
                     return null;
                 }
+
+                // (w x us) . nUnit / sinTheta and (w x ur) . nUnit / sinTheta
+                double wxsX = wy * usz - wz * usy;
+                double wxsY = wz * usx - wx * usz;
+                double wxsZ = wx * usy - wy * usx;
+                tr = (wxsX * nx + wxsY * ny + wxsZ * nz) / sinTheta;
+
+                double wxrX = wy * urz - wz * ury;
+                double wxrY = wz * urx - wx * urz;
+                double wxrZ = wx * ury - wy * urx;
+                usParam = (wxrX * nx + wxrY * ny + wxrZ * nz) / sinTheta;
+            }
+
+            double t = tr / lenR;
+            double u = usParam / lenS;
+
+            if (!Guard.IsFinite(t) || !Guard.IsFinite(u))
+            {
+                return null;
+            }
+
+            if (
+                onSegments
+                && (
+                    t < -SegmentParameterTolerance
+                    || t > 1.0 + SegmentParameterTolerance
+                    || u < -SegmentParameterTolerance
+                    || u > 1.0 + SegmentParameterTolerance
+                )
+            )
+            {
+                return null;
             }
 
             double px = a.X + t * rx;
             double py = a.Y + t * ry;
             double pz = space ? a.Z + t * rz : 0.0;
 
-            if (space)
+            if (!Guard.IsFinite(px) || !Guard.IsFinite(py) || !Guard.IsFinite(pz))
             {
-                double gx = px - (c.X + u * sx);
-                double gy = py - (c.Y + u * sy);
-                double gz = pz - (c.Z + u * sz);
-
-                if (Math.Sqrt(gx * gx + gy * gy + gz * gz) > Tolerance.Default.EqualPoint)
-                {
-                    return null;
-                }
+                return null;
             }
 
             return ListOfNumbers(px, py, pz, space);

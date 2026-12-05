@@ -479,17 +479,7 @@ namespace OpenCAD2D.Lisp
 
         #region Evaluation
 
-        private static void CheckStack()
-        {
-            try
-            {
-                RuntimeHelpers.EnsureSufficientExecutionStack();
-            }
-            catch (InsufficientExecutionStackException)
-            {
-                throw new LispException("internal stack limit reached (simulated)", isHard: true);
-            }
-        }
+        private static void CheckStack() => LispPrinter.CheckStack();
 
         /// <summary>Evaluates a form: a symbol gives its value, a list is a call, anything else is itself.</summary>
         /// <param name="form">The form.</param>
@@ -583,18 +573,7 @@ namespace OpenCAD2D.Lisp
 
         private object[] EvalArguments(object list)
         {
-            int count = 0;
-            object cell = list;
-
-            for (; cell is LispCons c; cell = c.Cdr)
-            {
-                count++;
-            }
-
-            if (cell != null)
-            {
-                throw TypeError("consp", cell);
-            }
+            int count = Length(list);
 
             if (count == 0)
             {
@@ -604,7 +583,7 @@ namespace OpenCAD2D.Lisp
             var values = new object[count];
             int i = 0;
 
-            for (cell = list; cell is LispCons c; cell = c.Cdr)
+            for (object cell = list; cell is LispCons c; cell = c.Cdr)
             {
                 values[i++] = Eval(c.Car);
             }
@@ -802,20 +781,7 @@ namespace OpenCAD2D.Lisp
             return new LispLambda(name, parameters, locals, head.Cdr);
         }
 
-        private static void ValidateProperList(object list)
-        {
-            object cell = list;
-
-            while (cell is LispCons c)
-            {
-                cell = c.Cdr;
-            }
-
-            if (cell != null)
-            {
-                throw TypeError("consp", cell);
-            }
-        }
+        private static void ValidateProperList(object list) => Length(list);
 
         /// <summary>
         /// Reads the argument list of a function: symbols, then <c>/</c> and the local variables. A name twice among the
@@ -932,6 +898,11 @@ namespace OpenCAD2D.Lisp
         /// <summary>The body of one top-level evaluation, which runs on the worker thread.</summary>
         private LispResult Complete(Func<object> work, bool echo)
         {
+            _output.Clear();
+            _chunkStart = 0;
+            _depth = 0;
+            _errorModes.Clear();
+            _handlingError = false;
             LispApplication.ApplyPending(this);
             _output.Clear();
             _chunkStart = 0;
@@ -1075,10 +1046,7 @@ namespace OpenCAD2D.Lisp
                 return;
             }
 
-            if (_output.Length > 0 && _output[_output.Length - 1] != '\n')
-            {
-                _output.Append('\n');
-            }
+            WriteFreshLine();
 
             _output.Append("Hard error occurred ***\ninternal stack limit reached (simulated)");
         }
@@ -1222,12 +1190,14 @@ namespace OpenCAD2D.Lisp
 
                 if (Path.IsPathRooted(name))
                 {
-                    if (!File.Exists(withExtension))
+                    string resolved = Resolve(withExtension);
+
+                    if (!File.Exists(resolved))
                     {
                         return null;
                     }
 
-                    string full = Path.GetFullPath(withExtension);
+                    string full = Path.GetFullPath(resolved);
 
                     if (MayLoad != null && !MayLoad(full))
                     {
@@ -1288,7 +1258,7 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        /// <summary>Reads a file as UTF-8 when its bytes are UTF-8 (or begin with its byte order mark), and as the system's ANSI code page when not.</summary>
+        /// <summary>Reads a file using <see cref="LispTextEncoding.DecodeDetected"/> (UTF-8/UTF-16 BOM, valid UTF-8, or ANSI).</summary>
         /// <param name="path">The file.</param>
         /// <returns>The text, or null when the file cannot be read.</returns>
         private static string ReadText(string path)
@@ -1299,25 +1269,12 @@ namespace OpenCAD2D.Lisp
             {
                 bytes = File.ReadAllBytes(path);
             }
-            catch (IOException)
-            {
-                return null;
-            }
-            catch (UnauthorizedAccessException)
+            catch (Exception exception) when (IoFailure(exception))
             {
                 return null;
             }
 
-            int skip = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
-
-            try
-            {
-                return new UTF8Encoding(false, true).GetString(bytes, skip, bytes.Length - skip);
-            }
-            catch (DecoderFallbackException)
-            {
-                return LispTextEncoding.Ansi.GetString(bytes, skip, bytes.Length - skip);
-            }
+            return LispTextEncoding.DecodeDetected(bytes);
         }
 
         #endregion

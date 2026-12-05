@@ -66,7 +66,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | Strings | `strcat`, `substr`, `strlen`, `strcase`, `ascii`, `chr`, `atoi`, `atof`, `itoa`, `wcmatch`, `vl-symbol-name`, `vl-princ-to-string`, `vl-prin1-to-string`, `snvalid`, `acad_strlsort`, `xstrcase` |
 | Output | `princ`, `prin1`, `print`, `prompt`, `terpri` |
 | Errors | `*error*`, `vl-catch-all-apply`, `vl-catch-all-error-p`, `vl-catch-all-error-message`, `exit`, `quit`, `*push-error-using-command*`, `*push-error-using-stack*`, `*pop-error-mode*` |
-| Units | `rtos`, `angtos`, `distof`, `angtof`, which read the drawing's LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR and DIMZIN; `cvunit`, which converts between units |
+| Units | `rtos`, `angtos`, `distof`, `angtof`, which read the drawing's LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, UNITMODE and DIMZIN; `cvunit`, which converts between units |
 | Geometry | `angle`, `distance`, `polar`, `inters` |
 | The rest | `type`, `eval`, `read`, `set`, `boundp`, `eq`, `equal`, `load`, `defun-q-list-ref`, `defun-q-list-set`, `vl-symbol-value`, `vl-symbolp`, `vl-consp`, `vl-load-com` (which defines the [ActiveX functions](#activex-objects)), `ver`, `autoload` |
 | Visual LISP lists | `vl-sort`, `vl-sort-i`, `vl-position`, `vl-remove`, `vl-remove-if`, `vl-remove-if-not`, `vl-member-if`, `vl-member-if-not`, `vl-some`, `vl-every`, `vl-list*`, `vl-list-length` |
@@ -2422,8 +2422,7 @@ Command: (vla-put-Name bo "NoSuch")
 
 #### Text boxes
 
-`(textbox elist)` is the box of the words of a TEXT, ATTRIB, ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021) or MTEXT (including entities in block definitions, and with
-overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` applied — or group `2` for an ATTDEF, where group `1` is ignored) as though it stood unturned at its insertion point: the lower
+`(textbox elist)` is the box of the words of a TEXT, ATTRIB, ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021) or MTEXT (including entities in block definitions, synthetic text lists without an entity name such as `'((1 . "Hello") (40 . 2.5))` using `TEXTSIZE` and `TEXTSTYLE` defaults, and overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` — or group `2` for an ATTDEF, where group `1` is ignored) as though it stood unturned at its insertion point: the lower
 left and upper right corners, relative to that point. AutoCAD 2021 gives `((0.0 0.0 0.0) (6.66667 2.5 0.0))` for `abc` 2.5
 high in the font `txt`. The presenter measures the words in the fonts of the drawing, its support folders and Windows'
 Fonts folder, so the same text in Arial 2.5 high gives `((0.0 -0.0409277 0.0) (5.63097 2.5 0.0))`; it gives `nil` for words

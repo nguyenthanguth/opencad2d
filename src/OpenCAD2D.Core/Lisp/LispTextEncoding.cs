@@ -58,6 +58,23 @@ namespace OpenCAD2D.Lisp
             return IsUtf8(bytes) ? new UTF8Encoding(false, true) : Ansi;
         }
 
+        /// <summary>Decodes a file's bytes using <see cref="Detect"/>, replacing malformed UTF-8 sequences if fallback is triggered.</summary>
+        /// <param name="bytes">The whole file.</param>
+        /// <returns>The decoded text.</returns>
+        internal static string DecodeDetected(byte[] bytes)
+        {
+            Encoding detected = Detect(bytes, out int bom);
+
+            try
+            {
+                return detected.GetString(bytes, bom, bytes.Length - bom);
+            }
+            catch (DecoderFallbackException)
+            {
+                return new UTF8Encoding(false, false).GetString(bytes, bom, bytes.Length - bom);
+            }
+        }
+
         /// <summary>Tells whether the bytes are UTF-8 from end to end, plain ASCII included.</summary>
         /// <param name="bytes">The bytes.</param>
         /// <returns>True when every byte belongs to a well-formed UTF-8 sequence.</returns>
