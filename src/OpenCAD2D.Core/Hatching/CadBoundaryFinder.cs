@@ -310,14 +310,60 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // First check vertices and edge midpoints strictly away from outer's boundary.
+            // Fast bounding-box rejection: if any vertex of inner lies outside outer's box by more than tol, it cannot lie inside.
+            double oMinX = outer[0].X;
+            double oMaxX = oMinX;
+            double oMinY = outer[0].Y;
+            double oMaxY = oMinY;
+
+            for (int i = 1; i < outer.Count; i++)
+            {
+                GeoPoint2 p = outer[i];
+
+                if (p.X < oMinX)
+                {
+                    oMinX = p.X;
+                }
+                else if (p.X > oMaxX)
+                {
+                    oMaxX = p.X;
+                }
+
+                if (p.Y < oMinY)
+                {
+                    oMinY = p.Y;
+                }
+                else if (p.Y > oMaxY)
+                {
+                    oMaxY = p.Y;
+                }
+            }
+
+            for (int i = 0; i < inner.Count; i++)
+            {
+                GeoPoint2 p = inner[i];
+
+                if (p.X < oMinX - tol || p.X > oMaxX + tol || p.Y < oMinY - tol || p.Y > oMaxY + tol)
+                {
+                    return false;
+                }
+            }
+
+            // Every vertex and edge midpoint strictly away from outer's boundary must lie inside outer.
+            bool anyStrictlyInside = false;
+
             for (int i = 0; i < inner.Count; i++)
             {
                 GeoPoint2 a = inner[i];
 
                 if (!OnOutline(outer, a, tol))
                 {
-                    return Inside(outer, a);
+                    if (!Inside(outer, a))
+                    {
+                        return false;
+                    }
+
+                    anyStrictlyInside = true;
                 }
 
                 GeoPoint2 b = inner[(i + 1) % inner.Count];
@@ -325,8 +371,36 @@ namespace OpenCAD2D
 
                 if (!OnOutline(outer, mid, tol))
                 {
-                    return Inside(outer, mid);
+                    if (!Inside(outer, mid))
+                    {
+                        return false;
+                    }
+
+                    anyStrictlyInside = true;
                 }
+            }
+
+            // Reject partially intersecting polygons whose edges cross transversely (e.g. a concave outer notch crossing an inner edge).
+            for (int i = 0; i < inner.Count; i++)
+            {
+                GeoPoint2 a = inner[i];
+                GeoPoint2 b = inner[(i + 1) % inner.Count];
+
+                for (int j = 0; j < outer.Count; j++)
+                {
+                    GeoPoint2 c = outer[j];
+                    GeoPoint2 d = outer[(j + 1) % outer.Count];
+
+                    if (SegmentsProperlyCross(a, b, c, d, tol))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            if (anyStrictlyInside)
+            {
+                return true;
             }
 
             // All vertices and edge midpoints lie on outer's boundary (e.g. inscribed polygon): probe average of vertices.
@@ -340,6 +414,49 @@ namespace OpenCAD2D
             }
 
             return Inside(outer, new GeoPoint2(sx / inner.Count, sy / inner.Count));
+        }
+
+        private static bool SegmentsProperlyCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tol)
+        {
+            if (
+                Math.Max(a.X, b.X) < Math.Min(c.X, d.X) - tol
+                || Math.Min(a.X, b.X) > Math.Max(c.X, d.X) + tol
+                || Math.Max(a.Y, b.Y) < Math.Min(c.Y, d.Y) - tol
+                || Math.Min(a.Y, b.Y) > Math.Max(c.Y, d.Y) + tol
+            )
+            {
+                return false;
+            }
+
+            double abx = b.X - a.X;
+            double aby = b.Y - a.Y;
+            double lenAB = Math.Sqrt(abx * abx + aby * aby);
+
+            if (lenAB <= tol)
+            {
+                return false;
+            }
+
+            double dc = (abx * (c.Y - a.Y) - aby * (c.X - a.X)) / lenAB;
+            double dd = (abx * (d.Y - a.Y) - aby * (d.X - a.X)) / lenAB;
+
+            if (!((dc > tol && dd < -tol) || (dc < -tol && dd > tol)))
+            {
+                return false;
+            }
+
+            double cdx = d.X - c.X;
+            double cdy = d.Y - c.Y;
+            double lenCD = Math.Sqrt(cdx * cdx + cdy * cdy);
+
+            if (lenCD <= tol)
+            {
+                return false;
+            }
+
+            double da = (cdx * (a.Y - c.Y) - cdy * (a.X - c.X)) / lenCD;
+            double db = (cdx * (b.Y - c.Y) - cdy * (b.X - c.X)) / lenCD;
+            return (da > tol && db < -tol) || (da < -tol && db > tol);
         }
 
         private static bool OnOutline(IReadOnlyList<GeoPoint2> outline, GeoPoint2 point, double tol)
@@ -396,19 +513,19 @@ namespace OpenCAD2D
                     GeoPolygonArc2 loop = polyline.ToGeoPolygonArc2(tolerance);
                     return Corners(loop.Vertices, loop.Bulges, new[] { entity.Handle });
                 case DxfPolyline polyline when IsClosedPolyline(polyline, tolerance):
-                    return ClosedByEndpointsLoop(polyline, entity.Handle);
+                    return ClosedByEndpointsLoop(polyline.ToGeoPolylineArc2(tolerance), entity.Handle, tolerance);
                 case DxfPolyline2d old when old.Closed:
                     GeoPolygonArc2 chain = old.ToGeoPolygonArc2(tolerance);
                     return Corners(chain.Vertices, chain.Bulges, new[] { entity.Handle });
-                case DxfPolyline2d old when IsClosedPolyline2d(old, tolerance):
-                    return ClosedByEndpointsLoop2d(old, entity.Handle, tolerance);
+                case DxfPolyline2d old:
+                    return ClosedByEndpointsLoop(old.ToGeoPolylineArc2(tolerance), entity.Handle, tolerance);
                 case DxfEllipse ellipse when ellipse.Closed:
                     GeoEllipse2 flat = ellipse.ToGeoEllipse2(tolerance);
                     var points = new GeoPoint2[CurvePoints];
 
                     for (int i = 0; i < CurvePoints; i++)
                     {
-                        points[i] = flat.GetPointAtParameter(2.0 * Math.PI * i / CurvePoints);
+                        points[i] = flat.GetPointAtParameter((double)i / CurvePoints);
                     }
 
                     return new CadBoundaryLoop(
@@ -425,9 +542,7 @@ namespace OpenCAD2D
 
                     for (int i = 0; i < CurvePoints; i++)
                     {
-                        through[i] = curve.GetPointAtParameter(
-                            curve.DomainStart + (curve.DomainEnd - curve.DomainStart) * i / CurvePoints
-                        );
+                        through[i] = curve.GetPointAtParameter((double)i / CurvePoints);
                     }
 
                     return new CadBoundaryLoop(
@@ -449,32 +564,16 @@ namespace OpenCAD2D
             && polyline.GetPoint2dAt(0).DistanceTo(polyline.GetPoint2dAt(polyline.NumberOfVertices - 1))
                 <= tolerance.EqualPoint;
 
-        private static CadBoundaryLoop ClosedByEndpointsLoop(DxfPolyline polyline, string handle)
+        private static CadBoundaryLoop ClosedByEndpointsLoop(GeoPolylineArc2 open, string handle, Tolerance tolerance)
         {
-            int count = polyline.NumberOfVertices - 1;
-            var vertices = new GeoPoint2[count];
-            var bulges = new double[count];
-
-            for (int i = 0; i < count; i++)
+            if (
+                open.Vertices.Count < 3
+                || open.Vertices[0].DistanceTo(open.Vertices[open.Vertices.Count - 1]) > tolerance.EqualPoint
+            )
             {
-                GeoPoint3 p = polyline.GetPoint3dAt(i);
-                vertices[i] = new GeoPoint2(p.X, p.Y);
-                bulges[i] = polyline.GetBulgeAt(i);
+                return null;
             }
 
-            return Corners(vertices, bulges, new[] { handle });
-        }
-
-        private static bool IsClosedPolyline2d(DxfPolyline2d old, Tolerance tolerance)
-        {
-            GeoPolylineArc2 open = old.ToGeoPolylineArc2(tolerance);
-            return open.Vertices.Count >= 3
-                && open.Vertices[0].DistanceTo(open.Vertices[open.Vertices.Count - 1]) <= tolerance.EqualPoint;
-        }
-
-        private static CadBoundaryLoop ClosedByEndpointsLoop2d(DxfPolyline2d old, string handle, Tolerance tolerance)
-        {
-            GeoPolylineArc2 open = old.ToGeoPolylineArc2(tolerance);
             int count = open.Vertices.Count - 1;
             var vertices = new GeoPoint2[count];
             var bulges = new double[count];
@@ -558,13 +657,21 @@ namespace OpenCAD2D
         /// <summary>The area a loop of corners closes, positive counter-clockwise, its arcs' segments added: bulges null for straight edges.</summary>
         internal static double Signed(IReadOnlyList<GeoPoint2> vertices, IReadOnlyList<double> bulges)
         {
+            if (vertices.Count == 0)
+            {
+                return 0.0;
+            }
+
+            // Shift by vertices[0] so large world/geodetic coordinates do not cancel in the cross product.
+            double ox = vertices[0].X;
+            double oy = vertices[0].Y;
             double area = 0.0;
 
             for (int i = 0; i < vertices.Count; i++)
             {
                 GeoPoint2 a = vertices[i];
                 GeoPoint2 b = vertices[(i + 1) % vertices.Count];
-                area += (a.X * b.Y - b.X * a.Y) / 2.0;
+                area += ((a.X - ox) * (b.Y - oy) - (b.X - ox) * (a.Y - oy)) / 2.0;
 
                 if (
                     bulges != null
@@ -638,7 +745,11 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in space.Block)
             {
-                if (hidden.Contains(entity.Layer ?? "0") || (only != null && !only.Contains(entity.Handle)))
+                if (
+                    !entity.Visible
+                    || hidden.Contains(entity.Layer ?? "0")
+                    || (only != null && !only.Contains(entity.Handle))
+                )
                 {
                     continue;
                 }
@@ -726,29 +837,18 @@ namespace OpenCAD2D
                     if (ellipse.Closed)
                     {
                         GeoEllipse2 whole = ellipse.ToGeoEllipse2(tolerance);
-                        AddPoints(i => whole.GetPointAtParameter(2.0 * Math.PI * i / CurvePoints), handle, raws);
+                        AddPoints(i => whole.GetPointAtParameter((double)i / CurvePoints), handle, raws);
                     }
                     else
                     {
                         GeoSpline2 part = ellipse.ToGeoSpline2(tolerance);
-                        AddPoints(
-                            i =>
-                                part.GetPointAtParameter(
-                                    part.DomainStart + (part.DomainEnd - part.DomainStart) * i / CurvePoints
-                                ),
-                            handle,
-                            raws
-                        );
+                        AddPoints(i => part.GetPointAtParameter((double)i / CurvePoints), handle, raws);
                     }
 
                     break;
                 case DxfSpline spline:
                     GeoSpline2 s = spline.ToGeoSpline2(tolerance);
-                    AddPoints(
-                        i => s.GetPointAtParameter(s.DomainStart + (s.DomainEnd - s.DomainStart) * i / CurvePoints),
-                        handle,
-                        raws
-                    );
+                    AddPoints(i => s.GetPointAtParameter((double)i / CurvePoints), handle, raws);
                     break;
             }
         }
@@ -1108,17 +1208,33 @@ namespace OpenCAD2D
                 // two lines gone on to where they meet. Cost is how far the end goes (the longer of the two for kind 2).
                 var bridges = new List<(long Cost, int Kind, int A, int B, GeoPoint2 Point)>();
 
+                var straightPairs = new HashSet<(int, int)>();
+
+                foreach (Piece piece in _pieces)
+                {
+                    if (!IsArcBulge(piece.Bulge))
+                    {
+                        straightPairs.Add((Math.Min(piece.A, piece.B), Math.Max(piece.A, piece.B)));
+                    }
+                }
+
                 for (int i = 0; i < ends.Count; i++)
                 {
                     for (int j = i + 1; j < ends.Count && along(ends[j]) - along(ends[i]) <= joinMax; j++)
                     {
+                        int lo = Math.Min(ends[i], ends[j]);
+                        int hi = Math.Max(ends[i], ends[j]);
+
+                        if (straightPairs.Contains((lo, hi)))
+                        {
+                            continue;
+                        }
+
                         double distance = _nodes[ends[i]].DistanceTo(_nodes[ends[j]]);
 
                         if (distance <= joinMax)
                         {
-                            bridges.Add(
-                                (Round(distance), 0, Math.Min(ends[i], ends[j]), Math.Max(ends[i], ends[j]), default)
-                            );
+                            bridges.Add((Round(distance), 0, lo, hi, default));
                         }
                     }
                 }
@@ -1387,7 +1503,7 @@ namespace OpenCAD2D
 
                 foreach (Piece piece in _pieces)
                 {
-                    if (piece.Bulge != 0.0)
+                    if (IsArcBulge(piece.Bulge))
                     {
                         if (
                             !Arc(

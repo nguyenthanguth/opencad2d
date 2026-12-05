@@ -579,10 +579,15 @@ namespace OpenCAD2D
             return content;
         }
 
-        /// <summary>Marks a file as being drawn; false where it is being drawn already, as a reference to a drawing that references it back.</summary>
+        /// <summary>Marks a file as being drawn; false where it is being drawn already, or is the host drawing itself, as a reference to a drawing that references it back.</summary>
         internal bool Enter(CadXrefContent content)
         {
-            if (_drawing.Contains(content.FullPath, StringComparer.OrdinalIgnoreCase))
+            string host = HostFilePath();
+
+            if (
+                (host != null && string.Equals(content.FullPath, host, StringComparison.OrdinalIgnoreCase))
+                || _drawing.Contains(content.FullPath, StringComparer.OrdinalIgnoreCase)
+            )
             {
                 return false;
             }
@@ -615,14 +620,21 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The content of a file, read once, or again once it changed and was forgotten.</summary>
+        /// <summary>The content of a file, read once, or again once it changed after failing or was forgotten.</summary>
         internal CadXrefContent Read(string fullPath)
         {
+            CadXrefContent stale = null;
+
             lock (_loadedLock)
             {
                 if (_loaded.TryGetValue(fullPath, out CadXrefContent existing))
                 {
-                    return existing;
+                    if (existing.Database != null || !existing.HasChanged)
+                    {
+                        return existing;
+                    }
+
+                    stale = existing;
                 }
             }
 
@@ -631,7 +643,7 @@ namespace OpenCAD2D
 
             lock (_loadedLock)
             {
-                if (!_loaded.TryGetValue(fullPath, out kept))
+                if (!_loaded.TryGetValue(fullPath, out kept) || ReferenceEquals(kept, stale))
                 {
                     _loaded[fullPath] = fresh;
                     kept = fresh;

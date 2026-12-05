@@ -2798,7 +2798,7 @@ takes `a-b`), and `~t` is the name and not "anything but t". The same back quote
 -XREF Unload, Reload and Detach answer "No matching xref names found." for a name that matches no reference, and Unload
 "No matching and loaded xref names found." where every reference it matches is unloaded already (one that is loaded among
 unloaded ones is the only one unloaded and written); -XREF Path and pathType say it too, before asking a path. A reference
-placed by another (plan places column, the host keeping a record of column) is unloaded and reloaded by its own name: -XREF
+placed by another (plan places column, whether or not the host keeps a block record of column) is unloaded and reloaded by its own name: -XREF
 Unload plan writes `Xref "plan": path`, `"plan" is unloaded.` and, for column, `Xref "column": path`, `"column" is orphaned.`
 (`"column" is unloaded.` where column was unloaded already), and Unload * says each of the two once, plan first; a reference
 orphaned counts as loaded for Unload. Reload of column while plan is unloaded writes only `Xref "column": path` and `"column"

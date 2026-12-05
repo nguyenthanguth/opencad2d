@@ -153,8 +153,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether a loop the finder made is the loop of a shape of a hatch: the same corners within the point tolerance, as many
-        /// as each other, which is how a loop of a hatch that follows no object is told from the objects a pick or a selection
-        /// found. A shape that is a circle is the same as no loop of corners.
+        /// as each other, or the same full circle (whether stored as a circle edge or as circular polyline arcs), which is how a
+        /// loop of a hatch that follows no object is told from the objects a pick or a selection found.
         /// </summary>
         /// <param name="shape">The shape of a hatch's loop.</param>
         /// <param name="loop">The loop a pick or a selection found.</param>
@@ -166,7 +166,9 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (shape.IsCircle)
+            DxfCircle shapeCircle = WholeCircle(shape, tolerance);
+
+            if (shapeCircle != null)
             {
                 if (loop.Vertices.Count < 2)
                 {
@@ -183,9 +185,9 @@ namespace OpenCAD2D
 
                 DxfCircle circle = WholeCircle(asShape, tolerance);
                 return circle != null
-                    && Math.Abs(circle.Center.X - shape.Center.X) <= tolerance.EqualPoint
-                    && Math.Abs(circle.Center.Y - shape.Center.Y) <= tolerance.EqualPoint
-                    && Math.Abs(circle.Radius - shape.Radius) <= tolerance.EqualPoint;
+                    && Math.Abs(circle.Center.X - shapeCircle.Center.X) <= tolerance.EqualPoint
+                    && Math.Abs(circle.Center.Y - shapeCircle.Center.Y) <= tolerance.EqualPoint
+                    && Math.Abs(circle.Radius - shapeCircle.Radius) <= tolerance.EqualPoint;
             }
 
             int n = shape.Points.Count;
