@@ -109,7 +109,9 @@ namespace OpenCAD2D
             _windowAfter = Prompt.Text;
             _windowInSelection = true;
             _windowWritten = false;
-            _windowFirst = CadPrompt.ForPoint("Specify opposite corner", null, WindowKeywords);
+            _windowFirst = CadPrompt
+                .ForPoint("Specify opposite corner", null, WindowKeywords)
+                .Filtering(Prompt.EntityFilter);
             _windowFirst.Band = new CadSelectionBand(CadSelectionBandKind.Box, new List<GeoPoint2> { corner });
             BeginOption("BOX", _windowFirst);
             _band.Add(corner);

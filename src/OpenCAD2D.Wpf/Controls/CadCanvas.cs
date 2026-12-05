@@ -270,6 +270,9 @@ namespace OpenCAD2D.Wpf
         private const int RestMilliseconds = 500;
         private const double GripHoverDelay = 400.0;
         private const int GripLimit = 100;
+
+        /// <summary>The most entities highlighted during live selection-box preview, kept first by ordinal handle.</summary>
+        internal const int PreviewLimit = 2000;
         private const double UcsIconArm = 44.0;
         private const double UcsIconLetter = 12.0;
         private const double UcsIconMargin = 12.0;
@@ -405,6 +408,7 @@ namespace OpenCAD2D.Wpf
         private int _hotGrip = -1;
         private int _gripSize = 5;
         private int _gripMultifunctional = 3;
+        private int _selectionPreview = 3;
 
         // The hover menu of the grip under the cursor: its items, the grip it is of, its box and the box the cursor may move in
         // without closing it (the menu and the grip), the row under the cursor, and the wait before it opens.
@@ -897,6 +901,36 @@ namespace OpenCAD2D.Wpf
         public bool SelectByDragging { get; set; }
 
         /// <summary>
+        /// Gets or sets when selection preview highlights objects under the cursor or inside a selection box, 0 to 3: 3 by
+        /// default, as AutoCAD 2021's SELECTIONPREVIEW (bit 1 when no command is active, bit 2 when a command asks for
+        /// objects). At prompts that do not ask for objects, no preview is shown whatever the value.
+        /// </summary>
+        public int SelectionPreview
+        {
+            get => _selectionPreview;
+            set
+            {
+                int clamped = Math.Min(3, Math.Max(0, value));
+
+                if (clamped == _selectionPreview)
+                {
+                    return;
+                }
+
+                _selectionPreview = clamped;
+
+                if (!IsPreviewEnabled(Session))
+                {
+                    ClearPreview();
+                }
+                else if (_boxing || _lasso != null)
+                {
+                    RequestRender();
+                }
+            }
+        }
+
+        /// <summary>
         /// Gets or sets the size of the crosshair drawn at the cursor, in per cent of the canvas's larger side, with the pickbox
         /// at its middle while no point is asked for, as AutoCAD's CURSORSIZE: 0, the default, for the system's cross. At 100 the
         /// lines run across the whole canvas whatever the cursor position (through a viewport, across its frame).
@@ -1112,6 +1146,7 @@ namespace OpenCAD2D.Wpf
 
             if (!empty)
             {
+                UpdateBoxPreview(document);
                 DrawScene(document, space, view, info, scale);
                 DrawMarked(document, space, view, info);
             }
@@ -1130,14 +1165,14 @@ namespace OpenCAD2D.Wpf
                     else
                     {
                         Copy(_marked ?? _scene, info, _bitmap.BackBuffer, _bitmap.BackBufferStride);
-                        string hover = Options.Hover;
+                        IReadOnlyCollection<string> preview = HighlightPreviewHandles();
 
-                        if (
-                            hover != null
-                            && !(Options.Selected is ICollection<string> marked && marked.Contains(hover))
-                        )
+                        if (preview.Count > 0)
                         {
-                            Highlight(surface.Canvas, document, new[] { hover }, true);
+                            using (var pixels = new SKPixmap(info, _bitmap.BackBuffer, _bitmap.BackBufferStride))
+                            {
+                                Highlight(surface.Canvas, document, preview, true, pixels);
+                            }
                         }
                     }
 
@@ -1628,11 +1663,17 @@ namespace OpenCAD2D.Wpf
                 EndPan();
             }
 
+            bool clearingPreview = _boxing || _lasso != null || (Options.Preview != null && Options.Preview.Count > 0);
             _boxFrom = null;
             _lasso = null;
             _boxing = false;
             _boxOpen = false;
             _gripPress = null;
+
+            if (clearingPreview)
+            {
+                ClearPreview();
+            }
 
             if (!_gripEditing)
             {
@@ -2180,6 +2221,8 @@ namespace OpenCAD2D.Wpf
                     _boxOpen = true;
                     _boxing = true;
                     _boxTo = at;
+                    Options.Hover = null;
+                    RequestRender();
                     InvalidateVisual();
                 }
 
@@ -2259,10 +2302,9 @@ namespace OpenCAD2D.Wpf
                 InvalidateVisual();
             }
 
-            if (Options.Hover != null)
+            if (!_boxing && _lasso == null)
             {
-                Options.Hover = null;
-                RequestRender();
+                ClearPreview();
             }
         }
 
@@ -2400,6 +2442,7 @@ namespace OpenCAD2D.Wpf
             }
 
             canvas.Options.Hover = null;
+            canvas.Options.Preview = Array.Empty<string>();
             canvas.CancelGesture();
             canvas.RequestRender();
         }
@@ -2481,6 +2524,7 @@ namespace OpenCAD2D.Wpf
             if (e.Property == SpaceProperty)
             {
                 canvas.Options.Hover = null;
+                canvas.Options.Preview = Array.Empty<string>();
                 canvas.CancelGesture();
             }
 
@@ -2512,6 +2556,12 @@ namespace OpenCAD2D.Wpf
             {
                 // A command started or a prompt answered drops a box waiting for its second corner.
                 CancelGesture();
+            }
+
+            if (!IsPreviewEnabled(Session))
+            {
+                Options.Hover = null;
+                Options.Preview = Array.Empty<string>();
             }
 
             RequestRender();
@@ -4812,15 +4862,23 @@ namespace OpenCAD2D.Wpf
                         _lasso.Add(cursor);
                     }
 
+                    RequestRender();
                     InvalidateVisual();
                     return;
                 }
 
                 // A press on an object picks it unless a box may be dragged.
+                bool wasBoxing = _boxing;
                 _boxing |= far && (SelectByDragging || !_pressOnObject);
 
                 if (_boxing)
                 {
+                    if (!wasBoxing)
+                    {
+                        Options.Hover = null;
+                    }
+
+                    RequestRender();
                     InvalidateVisual();
                 }
 
@@ -4869,7 +4927,20 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<string> found = document.GetPickIndex(WorkSpace).Pick(x, y, pick);
-            SetHover(found.Count > 0 ? found[0] : null);
+            string hovered = null;
+
+            if (found.Count > 0 && IsPreviewEnabled(session))
+            {
+                Func<DxfEntity, bool> filter =
+                    session != null && session.IsRunning ? session.Prompt?.EntityFilter : null;
+
+                if (CanPreviewEntity(document, filter, found[0]))
+                {
+                    hovered = found[0];
+                }
+            }
+
+            SetHover(hovered);
             string linkTip =
                 (session == null || !session.IsRunning) && found.Count > 0 ? HyperlinkTooltip?.Invoke(found[0]) : null;
 
@@ -4964,13 +5035,272 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        private void SetHover(string hover)
+        private bool IsPreviewEnabled(CadCommandSession session)
         {
-            if (!string.Equals(hover, Options.Hover, StringComparison.OrdinalIgnoreCase))
+            if (session == null || !session.IsRunning || session.IsImpliedWindow)
             {
-                Options.Hover = hover;
+                return (_selectionPreview & 1) != 0;
+            }
+
+            return (CadPicking.WantsObjects(session) || session.IsWindowOpen) && (_selectionPreview & 2) != 0;
+        }
+
+        private static bool AnyLockedLayer(DxfDatabase database)
+        {
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
+            {
+                if (layer.IsLocked)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool CanPreviewEntity(CadDocument document, Func<DxfEntity, bool> filter, string handle)
+        {
+            DxfEntity entity = document.FindEntity(handle);
+
+            if (entity == null || CadLayerEditor.IsLocked(document.Database, entity.Layer))
+            {
+                return false;
+            }
+
+            return filter == null || filter(entity);
+        }
+
+        private void ClearPreview()
+        {
+            bool changed = Options.Hover != null || (Options.Preview != null && Options.Preview.Count > 0);
+            Options.Hover = null;
+            Options.Preview = Array.Empty<string>();
+
+            if (changed)
+            {
                 RequestRender();
             }
+        }
+
+        private void SetHover(string hover)
+        {
+            bool sameHover = string.Equals(hover, Options.Hover, StringComparison.OrdinalIgnoreCase);
+            bool samePreview =
+                hover == null
+                    ? Options.Preview == null || Options.Preview.Count == 0
+                    : Options.Preview is IReadOnlyList<string> list
+                        && list.Count == 1
+                        && string.Equals(list[0], hover, StringComparison.OrdinalIgnoreCase);
+
+            if (!sameHover || !samePreview)
+            {
+                Options.Hover = hover;
+                Options.Preview = hover == null ? Array.Empty<string>() : new[] { hover };
+                RequestRender();
+            }
+        }
+
+        /// <summary>
+        /// Computes the handles highlighted for the current hover and selection preview, excluding objects already drawn in
+        /// the selection colour.
+        /// </summary>
+        private IReadOnlyCollection<string> HighlightPreviewHandles()
+        {
+            IReadOnlyCollection<string> preview = Options.Preview;
+            string hover = Options.Hover;
+            bool hasPreview = preview != null && preview.Count > 0;
+
+            if (!hasPreview && hover == null)
+            {
+                return Array.Empty<string>();
+            }
+
+            var marked = Options.Selected as ICollection<string>;
+            bool hasMarked = marked != null && marked.Count > 0;
+
+            if (!hasMarked)
+            {
+                if (hover == null)
+                {
+                    return preview;
+                }
+
+                if (!hasPreview)
+                {
+                    return new[] { hover };
+                }
+
+                if (
+                    preview is IReadOnlyList<string> single
+                    && single.Count == 1
+                    && string.Equals(single[0], hover, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return preview;
+                }
+            }
+
+            var handles = new List<string>((preview?.Count ?? 0) + (hover != null ? 1 : 0));
+            bool hoverSeen = false;
+
+            if (hasPreview)
+            {
+                foreach (string handle in preview)
+                {
+                    if (hover != null && string.Equals(handle, hover, StringComparison.OrdinalIgnoreCase))
+                    {
+                        hoverSeen = true;
+                    }
+
+                    if (!hasMarked || !marked.Contains(handle))
+                    {
+                        handles.Add(handle);
+                    }
+                }
+            }
+
+            if (hover != null && !hoverSeen && (!hasMarked || !marked.Contains(hover)))
+            {
+                handles.Add(hover);
+            }
+
+            return handles;
+        }
+
+        /// <summary>
+        /// Resolves the drawing geometry of a selection box from <paramref name="corner"/> (shown at <paramref name="a"/>)
+        /// to <paramref name="b"/>: an axis-aligned box when untwisted, or an oriented four-point ring when twisted. Shared
+        /// by <see cref="SelectBox"/> and <see cref="UpdateBoxPreview"/>.
+        /// </summary>
+        private void BoxRegion(
+            CadView view,
+            GeoPoint2 corner,
+            Point a,
+            Point b,
+            out DisplayBox box,
+            out GeoPoint2 endCorner,
+            out bool crossing,
+            out List<GeoPoint2> twistedRing
+        )
+        {
+            double scale = PixelScale;
+            double x0 = corner.X;
+            double y0 = corner.Y;
+            view.ScreenToDrawing(b.X * scale, b.Y * scale, out double x1, out double y1);
+            endCorner = new GeoPoint2(x1, y1);
+            crossing = b.X < a.X;
+
+            // Through a twisted viewport the box on the screen is a turned one in model space, taken as a polygon of its four
+            // corners: counter-clockwise for a crossing, clockwise for a window, as a lasso is.
+            if (view.Twist != 0.0)
+            {
+                view.ScreenToDrawing(b.X * scale, a.Y * scale, out double x2, out double y2);
+                view.ScreenToDrawing(a.X * scale, b.Y * scale, out double x3, out double y3);
+                twistedRing = new List<GeoPoint2>
+                {
+                    new GeoPoint2(x0, y0),
+                    new GeoPoint2(x2, y2),
+                    new GeoPoint2(x1, y1),
+                    new GeoPoint2(x3, y3),
+                };
+
+                if (CadPicking.SignedArea(twistedRing) > 0.0 != crossing)
+                {
+                    twistedRing.Reverse();
+                }
+
+                box = DisplayBox.Empty;
+                return;
+            }
+
+            twistedRing = null;
+            box = new DisplayBox(Math.Min(x0, x1), Math.Min(y0, y1), Math.Max(x0, x1), Math.Max(y0, y1));
+        }
+
+        /// <summary>
+        /// Updates <see cref="CanvasOptions.Preview"/> on each render tick while a selection box or lasso is active, reusing
+        /// the exact window/crossing/lasso path of <see cref="SelectBox"/>, excluding locked layers and prompt-filtered
+        /// entities, and capping at <see cref="PreviewLimit"/> handles first by ordinal order.
+        /// </summary>
+        private void UpdateBoxPreview(CadDocument document)
+        {
+            bool hasLasso = _lasso != null && _boxFrom.HasValue;
+            bool hasBox = _boxing && _boxFrom.HasValue && _lasso == null;
+
+            if (!hasBox && !hasLasso)
+            {
+                return;
+            }
+
+            Options.Hover = null;
+            CadCommandSession session = Session;
+            CadView work = WorkView;
+
+            bool windowOpen = session != null && session.IsWindowOpen;
+
+            if (work == null || WorkSpace == null || (!TakesBox && !windowOpen) || !IsPreviewEnabled(session))
+            {
+                Options.Preview = Array.Empty<string>();
+                return;
+            }
+
+            IReadOnlyList<string> candidates;
+
+            if (hasLasso)
+            {
+                if (!CadPicking.IsLoop(_lasso))
+                {
+                    Options.Preview = Array.Empty<string>();
+                    return;
+                }
+
+                candidates = CadPicking.LassoHandles(document, WorkSpace, _lasso, includeGroups: true);
+            }
+            else
+            {
+                BoxRegion(
+                    work,
+                    _boxCorner,
+                    BoxCorner(),
+                    _boxTo,
+                    out DisplayBox box,
+                    out _,
+                    out bool crossing,
+                    out List<GeoPoint2> twistedRing
+                );
+                candidates =
+                    twistedRing != null
+                        ? CadPicking.LassoHandles(document, WorkSpace, twistedRing, includeGroups: true)
+                        : CadPicking.BoxHandles(document, WorkSpace, box, crossing, includeGroups: true);
+            }
+
+            if (candidates.Count == 0)
+            {
+                Options.Preview = Array.Empty<string>();
+                return;
+            }
+
+            bool running = session != null && session.IsRunning && !session.IsImpliedWindow;
+            Func<DxfEntity, bool> filter = running ? session.Prompt?.EntityFilter : null;
+
+            if (filter != null || AnyLockedLayer(document.Database))
+            {
+                var allowed = new List<string>(candidates.Count);
+
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    string handle = candidates[i];
+
+                    if (CanPreviewEntity(document, filter, handle))
+                    {
+                        allowed.Add(handle);
+                    }
+                }
+
+                candidates = allowed;
+            }
+
+            Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal);
         }
 
         private void Click(Point p, bool shift)
@@ -5103,46 +5433,25 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            double scale = PixelScale;
-            double x0 = corner.X;
-            double y0 = corner.Y;
-            view.ScreenToDrawing(b.X * scale, b.Y * scale, out double x1, out double y1);
+            BoxRegion(
+                view,
+                corner,
+                a,
+                b,
+                out DisplayBox box,
+                out GeoPoint2 endCorner,
+                out bool crossing,
+                out List<GeoPoint2> twistedRing
+            );
 
-            // Through a twisted viewport the box on the screen is a turned one in model space, taken as a polygon of its four
-            // corners: counter-clockwise for a crossing, clockwise for a window, as a lasso is.
-            if (view.Twist != 0.0)
+            if (twistedRing != null)
             {
-                view.ScreenToDrawing(b.X * scale, a.Y * scale, out double x2, out double y2);
-                view.ScreenToDrawing(a.X * scale, b.Y * scale, out double x3, out double y3);
-                var ring = new List<GeoPoint2>
-                {
-                    new GeoPoint2(x0, y0),
-                    new GeoPoint2(x2, y2),
-                    new GeoPoint2(x1, y1),
-                    new GeoPoint2(x3, y3),
-                };
-
-                if (CadPicking.SignedArea(ring) > 0.0 != b.X < a.X)
-                {
-                    ring.Reverse();
-                }
-
-                CadPicking.LassoDone(document, WorkSpace, Session, ring, remove);
+                CadPicking.LassoDone(document, WorkSpace, Session, twistedRing, remove);
                 SelectionChanged?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
-            var box = new DisplayBox(Math.Min(x0, x1), Math.Min(y0, y1), Math.Max(x0, x1), Math.Max(y0, y1));
-            CadPicking.BoxDone(
-                document,
-                WorkSpace,
-                Session,
-                box,
-                b.X < a.X,
-                remove,
-                new GeoPoint2(x0, y0),
-                new GeoPoint2(x1, y1)
-            );
+            CadPicking.BoxDone(document, WorkSpace, Session, box, crossing, remove, corner, endCorner);
             SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
@@ -5479,6 +5788,7 @@ namespace OpenCAD2D.Wpf
         {
             _throughNow = null;
             Options.Hover = null;
+            Options.Preview = Array.Empty<string>();
             _snapped = null;
             CancelGesture();
             Cursor = IdleCursor;
@@ -5740,17 +6050,21 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The first <paramref name="limit"/> handles of <paramref name="handles"/> ordered by
-        /// <see cref="StringComparer.OrdinalIgnoreCase"/>, kept in a bounded max-heap when the collection exceeds the limit so
-        /// a large selection is neither copied nor sorted whole.
+        /// <paramref name="comparer"/> (<see cref="StringComparer.OrdinalIgnoreCase"/> by default), kept in a bounded
+        /// max-heap when the collection exceeds the limit so a large set is neither copied nor sorted whole.
         /// </summary>
-        internal static IReadOnlyList<string> FirstHandles(IReadOnlyCollection<string> handles, int limit = GripLimit)
+        internal static IReadOnlyList<string> FirstHandles(
+            IReadOnlyCollection<string> handles,
+            int limit = GripLimit,
+            StringComparer comparer = null
+        )
         {
             if (handles == null || handles.Count == 0 || limit <= 0)
             {
                 return Array.Empty<string>();
             }
 
-            StringComparer comparer = StringComparer.OrdinalIgnoreCase;
+            comparer = comparer ?? StringComparer.OrdinalIgnoreCase;
 
             if (handles.Count <= limit)
             {

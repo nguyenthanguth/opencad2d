@@ -109,6 +109,7 @@ namespace OpenCAD2D
         private int _pickboxPixels = 5;
         private int _gripSize = 5;
         private int _gripMultifunctional = 3;
+        private int _selectionPreview = 3;
         private int _defaultLineweight = 25;
         private double _lineweightDisplayScale = 1.0;
         private int _aperturePixels = 10;
@@ -564,6 +565,18 @@ namespace OpenCAD2D
         /// PICKDRAG 1: off by default, a box then clicked at one corner and then at the other, as PICKDRAG 0.
         /// </summary>
         public bool SelectByDragging { get; set; }
+
+        /// <summary>
+        /// Gets or sets when selection preview highlights objects under the cursor or inside a selection box, 0 to 3, as
+        /// AutoCAD 2021's SELECTIONPREVIEW (registry variable): bit 1 when no command is active, bit 2 when a command prompts
+        /// for object selection, 3 (default) for both, 0 for off.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
+        public int SelectionPreview
+        {
+            get => _selectionPreview;
+            set => _selectionPreview = (int)Range(value, 0, 3, nameof(SelectionPreview));
+        }
 
         /// <summary>
         /// Gets or sets whether dynamic input is on (DYN, F12), as AutoCAD's DYNMODE: the prompt of the command running and the
@@ -1479,6 +1492,7 @@ namespace OpenCAD2D
             w.Value("snapGridLegacy", SnapGridLegacy);
             w.Value("f3TogglesSnaps", F3TogglesSnaps);
             w.Value("selectByDragging", SelectByDragging);
+            w.Value("selectionPreview", _selectionPreview);
             w.Value("dynamicInput", DynamicInput);
             w.Close();
             w.Open("drawingDefaults");
@@ -1792,6 +1806,7 @@ namespace OpenCAD2D
                 Flag("canvas", "snapGridLegacy", v => _s.SnapGridLegacy = v);
                 Flag("canvas", "f3TogglesSnaps", v => _s.F3TogglesSnaps = v);
                 Flag("canvas", "selectByDragging", v => _s.SelectByDragging = v);
+                Number("canvas", "selectionPreview", v => _s.SelectionPreview = Whole(v));
                 Flag("canvas", "dynamicInput", v => _s.DynamicInput = v);
                 Text("drawingDefaults", "preset", v => _s.DefaultPreset = v);
                 Text("drawingDefaults", "sheetSize", v => _s.DefaultSheetSize = v);

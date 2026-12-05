@@ -169,6 +169,8 @@ namespace OpenCAD2D
             ["GRIPDYNCOLOR"] = "The colour index of a dynamic block's custom grips, 1 to 255.",
             ["SELECTIONCYCLING"] =
                 "0 off, 1 cycles through the objects under the cursor with a repeated pick, 2 also lists them.",
+            ["SELECTIONPREVIEW"] =
+                "When objects highlight under the cursor or a selection box, as a sum: 1 when no command is active, 2 when a command asks for objects, 3 both, 0 off.",
             ["SELECTSIMILARMODE"] =
                 "The properties an object must share to be selected by SELECTSIMILAR, as a sum of bits.",
             ["SETBYLAYERMODE"] =

@@ -1451,6 +1451,7 @@ namespace OpenCAD2D.Wpf
             CanvasView.GripMultifunctional = settings.GripMultifunctional;
             CanvasView.AperturePixels = settings.AperturePixels;
             CanvasView.SelectByDragging = settings.SelectByDragging;
+            CanvasView.SelectionPreview = settings.SelectionPreview;
             CanvasView.Options.VisibleLineColor = settings.VisibleLines;
             CanvasView.Options.GripColor = settings.Grip;
             CanvasView.Options.CustomGripColor = DxfColor
