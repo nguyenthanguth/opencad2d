@@ -49,6 +49,32 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        private static IEnumerable<T> VisibleDescendants<T>(DependencyObject root)
+            where T : DependencyObject
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+
+                if (child is UIElement element && element.Visibility != Visibility.Visible)
+                {
+                    continue;
+                }
+
+                if (child is T match)
+                {
+                    yield return match;
+                }
+
+                foreach (T below in VisibleDescendants<T>(child))
+                {
+                    yield return below;
+                }
+            }
+        }
+
         private static Rect Box(FrameworkElement element, FrameworkElement root) =>
             element
                 .TransformToAncestor(root)
@@ -166,9 +192,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(step, tops[i] - tops[i - 1], 1);
                 }
 
-                // The content stays clear of the footer inside the 600-high six-tab window.
+                // The content ends within 24 pixels of the footer.
                 double dead = DeadSpace(body);
-                Assert.InRange(dead, 0, 88);
+                Assert.True(dead <= 24, "The content ends " + dead + " above the footer.");
 
                 window.Close();
             });
@@ -177,6 +203,18 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void TheThreeTabs_ShareOneWindowSize_AndEachIsDrawnToPngWhenAFolderIsGiven()
         {
+            // Measured dead space above the footer on the 680 x 540 window (+8 DIP margin for shorter tabs; the tallest
+            // tab, Object Snap, stays within the 24 DIP limit).
+            var maxDead = new Dictionary<string, double>
+            {
+                { DraftingSettingsViewModel.ObjectSnapTab, 24 },
+                { DraftingSettingsViewModel.SnapAndGridTab, 45 },
+                { DraftingSettingsViewModel.DynamicInputTab, 63 },
+                { DraftingSettingsViewModel.QuickPropertiesTab, 91 },
+                { DraftingSettingsViewModel.PolarTrackingTab, 134 },
+                { DraftingSettingsViewModel.SelectionCyclingTab, 208 },
+            };
+
             OnSta(() =>
             {
                 foreach (string tab in Tabs)
@@ -186,21 +224,24 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(window.Width, body.ActualWidth);
                     Assert.Equal(window.Height, body.ActualHeight);
 
-                    // None of the six tabs runs into the footer inside the 680 x 600 window.
                     double dead = DeadSpace(body);
                     Assert.True(dead >= 0, tab + " runs into the footer by " + -dead + ".");
+                    Assert.True(
+                        dead <= maxDead[tab],
+                        tab + " leaves " + dead + " above the footer (limit " + maxDead[tab] + ")."
+                    );
 
                     window.Close();
                 }
             });
         }
 
-        /// <summary>The pixels between the lowest thing drawn in the tab and the footer's top.</summary>
+        /// <summary>The pixels between the lowest visible thing drawn in the tab and the footer's top.</summary>
         private static double DeadSpace(FrameworkElement body)
         {
             Button ok = Descendants<Button>(body).First(b => Equals(b.Content, "OK"));
             double footerTop = Box(Footer(ok), body).Top;
-            double bottom = Descendants<FrameworkElement>(body)
+            double bottom = VisibleDescendants<FrameworkElement>(body)
                 .Where(e => e is TextBlock || e is CheckBox || e is Image || e is Button || IsGroupEdge(e))
                 .Where(e => e.ActualWidth > 0 && e.ActualHeight > 0 && Box(e, body).Bottom <= footerTop + 0.5)
                 .Max(e => Box(e, body).Bottom);

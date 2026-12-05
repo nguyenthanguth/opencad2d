@@ -5121,15 +5121,35 @@ namespace OpenCAD2D.Wpf
 
             if (SelectionCyclingTitleBar)
             {
-                var header = new System.Windows.Controls.Border
+                var borderFactory = new FrameworkElementFactory(typeof(System.Windows.Controls.Border));
+                borderFactory.SetValue(
+                    System.Windows.Controls.Border.BackgroundProperty,
+                    new SolidColorBrush(Color.FromRgb(0x2E, 0x34, 0x3D))
+                );
+                borderFactory.SetValue(
+                    System.Windows.Controls.Border.BorderBrushProperty,
+                    new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x4C))
+                );
+                borderFactory.SetValue(
+                    System.Windows.Controls.Border.BorderThicknessProperty,
+                    new Thickness(0, 0, 0, 1)
+                );
+                borderFactory.SetValue(System.Windows.Controls.Border.PaddingProperty, new Thickness(10, 4, 10, 4));
+                var presenterFactory = new FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
+                presenterFactory.SetValue(System.Windows.Controls.ContentPresenter.ContentSourceProperty, "Header");
+                borderFactory.AppendChild(presenterFactory);
+
+                var header = new System.Windows.Controls.MenuItem
                 {
                     Tag = "CycleListTitleBar",
-                    Background = new SolidColorBrush(Color.FromRgb(0x2E, 0x34, 0x3D)),
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x4C)),
-                    BorderThickness = new Thickness(0, 0, 0, 1),
-                    Padding = new Thickness(10, 4, 10, 4),
+                    Focusable = false,
                     IsHitTestVisible = false,
-                    Child = new System.Windows.Controls.TextBlock
+                    StaysOpenOnClick = true,
+                    Template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.MenuItem))
+                    {
+                        VisualTree = borderFactory,
+                    },
+                    Header = new System.Windows.Controls.TextBlock
                     {
                         Text = "Selection",
                         FontSize = 11,

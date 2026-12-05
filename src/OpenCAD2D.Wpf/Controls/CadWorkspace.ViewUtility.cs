@@ -162,13 +162,6 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Places the Quick Properties panel up and right of the cursor (+30, -90 DIPs, as AutoCAD's QPLOCATION 0) and
-        /// clamps it inside <paramref name="workArea"/> so it never opens off the owner's monitor or under the taskbar.
-        /// </summary>
-        internal static Point PlaceQuickProperties(Point cursor, Size panel, Rect workArea) =>
-            ClampToWorkArea(new Point(cursor.X + 30, cursor.Y - 90), panel, workArea);
-
-        /// <summary>
         /// Places a cursor-relative or static floating popup (Quick Properties or Selection Cycling list) in the chosen
         /// quadrant at <paramref name="distance"/> DIPs from <paramref name="cursor"/>, or at
         /// <paramref name="staticPosition"/> when static, and clamps it inside <paramref name="workArea"/>.

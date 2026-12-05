@@ -2754,8 +2754,8 @@ AutoCAD's does while SORTENTS holds its bit 1 (its default 127 does): of all the
 in the draw order wins, however much nearer the others lie, so a line sent to the back with DRAWORDER is no longer the one
 picked. Under SORTENTS without that bit the one drawn first wins. AutoCAD 2021's `(ssget pt)` on two level lines, one
 through the point and one drawn later 0.9 of the pickbox above it, picks the later one; 1.1 of the pickbox above, outside
-the box, the other; under SORTENTS 0, the one drawn first. Ctrl+W
-switches cycling between 0 and 2, as in AutoCAD.
+the box, the other; under SORTENTS 0, the one drawn first. Ctrl+W negates SELECTIONCYCLING (2 ↔ -2, 1 ↔ -1, and 0 → 2),
+preserving the list-box choice as in AutoCAD 2021.
 
 XATTACH and -XREF Attach or Overlay attach a DXF as an external reference: a block flagged 4 (12 overlaid) naming the
 file, and an INSERT of it, one undo step. The presenter reads the file and draws its model space under the INSERT, its
@@ -4476,9 +4476,10 @@ cursor), bit 2 enables Dimension Input where possible (length and angle fields b
 turns both off. DYNPROMPT takes 0 or 1 (1 by default, `Requires 0 or 1 only.` for anything else, saved as `canvas.dynamicPrompt`):
 1 shows command prompting and command input near the crosshairs while dynamic input is on, 0 hides them. SELECTIONCYCLING takes
 -2 to 2 (`Requires an integer between -2 and 2.` for anything else): 2 (the default) shows the selection cycling list box placed
-by `GlobalSettings.SelectionCyclingQuadrant`, `SelectionCyclingDistance`, `SelectionCyclingStatic` and `SelectionCyclingTitleBar`,
-1 cycles with Shift+Space without the list box, and 0 or negative values turn cycling off (negative values preserving the 1/2
-list-box choice). GRIPDYNCOLOR, the colour of a dynamic block's custom grips, takes an
+by `GlobalSettings.SelectionCyclingQuadrant`, `SelectionCyclingDistance`, `SelectionCyclingStatic` (reusing the position
+of its first static open for the session) and `SelectionCyclingTitleBar`, 1 cycles with Shift+Space without the list box,
+and 0 or negative values turn cycling off (negative values preserving the 1/2 list-box choice, and Ctrl+W toggling the
+sign). GRIPDYNCOLOR, the colour of a dynamic block's custom grips, takes an
 index of AutoCAD's colours from 1 to 255, 140 (#00BFFF) by default as AutoCAD 2021 starts; AutoCAD keeps it in the
 registry and writes none into a drawing (probe GhDb1), and the window keeps it in the settings file
 (`"gripDynamicColor": 140`). GRIPSIZE, 1 to 255 and 5 by default, is the size of the grips (`"gripSize": 5`): a plain grip is a

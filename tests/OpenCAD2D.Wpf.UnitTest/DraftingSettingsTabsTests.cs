@@ -5,6 +5,8 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -16,7 +18,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// Tests for Drafting Settings' Dynamic Input, Quick Properties and Selection Cycling tabs (U10 M4, item F):
     /// tab list, DYNMODE bits and sign preservation, DYNPROMPT, QPMODE sign and 1/2 filtering, QPLOCATION and quadrant
     /// placement, SELECTIONCYCLING sign and 2/1 list box + title bar + placement, out-of-range refusals, Cancel, Options…,
-    /// and offscreen 680 x 600 layout with disabled "Not built yet" controls.
+    /// and offscreen 680 x 540 layout with disabled "Not built yet" controls.
     /// </summary>
     public sealed class DraftingSettingsTabsTests : IDisposable
     {
@@ -255,14 +257,35 @@ namespace OpenCAD2D.Wpf.UnitTest
                 db.ModelSpace.AppendEntity(
                     new DxfXline { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = new GeoVector3(1, 0, 0) }
                 );
+                var threePoint = new DxfPoint3AngularDimension(
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(100, 0, 0),
+                    new GeoPoint3(0, 100, 0),
+                    new GeoPoint3(40, 40, 0),
+                    string.Empty,
+                    null
+                );
+                var dimBlock = new DxfBlockTableRecord { Name = "*D" };
+                db.BlockTable.Add(dimBlock);
+                threePoint.DimBlock = dimBlock;
+                db.ModelSpace.AppendEntity(threePoint);
             });
             string lineHandle = model.Document.ModelSpace.Block.OfType<DxfLine>().Single().Handle;
             string xlineHandle = model.Document.ModelSpace.Block.OfType<DxfXline>().Single().Handle;
+            string threePointHandle = model
+                .Document.ModelSpace.Block.OfType<DxfPoint3AngularDimension>()
+                .Single()
+                .Handle;
 
             model.QuickPropertiesMode = 2;
 
             model.Document.Selection.Set(new[] { lineHandle });
             Assert.True(model.IsQuickPropertiesShown);
+
+            // 3-point angular dimension resolves through QuickPropertyKind() and keeps its own list (Color, Layer, ...).
+            model.Document.Selection.Set(new[] { threePointHandle });
+            Assert.True(model.IsQuickPropertiesShown);
+            Assert.Contains(model.QuickPropertyRows, r => r.Label == "Color");
 
             model.Document.Selection.Set(new[] { xlineHandle });
             Assert.False(model.IsQuickPropertiesShown);
@@ -365,6 +388,21 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(-2, model.Document.SelectionCycling);
             Assert.True(model.Settings.SelectionCyclingStatic);
+        }
+
+        [Fact]
+        public void SelectionCycling_ChangedBeforeOpeningADrawing_IsHandedToTheDrawingOpenedLater()
+        {
+            var model = new MainViewModel();
+            DraftingSettingsViewModel dialog = model.CreateDraftingSettings(
+                DraftingSettingsViewModel.SelectionCyclingTab
+            );
+            dialog.IsSelectionCyclingListBox = false;
+            Assert.True(dialog.Ok());
+
+            string path = _folder.Write("later-" + Guid.NewGuid().ToString("N") + ".dxf", CadTemplate.CreateMetric());
+            Assert.True(model.Open(path));
+            Assert.Equal(1, model.Document.SelectionCycling);
         }
 
         [Fact]
@@ -494,8 +532,45 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(430.0, withTitle.HorizontalOffset);
                 Assert.Equal(330.0, withTitle.VerticalOffset);
                 Assert.Equal(3, withTitle.Items.Count);
-                Assert.IsType<Border>(withTitle.Items[0]);
-                Assert.Equal("CycleListTitleBar", ((Border)withTitle.Items[0]).Tag);
+                MenuItem titleHeader = Assert.IsType<MenuItem>(withTitle.Items[0]);
+                Assert.Equal("CycleListTitleBar", titleHeader.Tag);
+                Assert.False(titleHeader.Focusable);
+                Assert.False(titleHeader.IsHitTestVisible);
+                Assert.True(titleHeader.StaysOpenOnClick);
+
+                // First Down arrow inside the menu skips the non-focusable title bar and lands on the first object row.
+                using (
+                    var source = new HwndSource(
+                        new HwndSourceParameters("CycleMenuNavTest")
+                        {
+                            ParentWindow = new IntPtr(-3),
+                            WindowStyle = 0,
+                            Width = 240,
+                            Height = 200,
+                        }
+                    )
+                    {
+                        RootVisual = withTitle,
+                    }
+                )
+                {
+                    withTitle.Measure(new Size(240, 200));
+                    withTitle.Arrange(new Rect(0, 0, 240, 200));
+                    withTitle.UpdateLayout();
+
+                    // Title bar is its own container (not wrapped in a focusable generated MenuItem).
+                    Assert.Same(titleHeader, withTitle.ItemContainerGenerator.ContainerFromIndex(0));
+
+                    // ContextMenu.OnKeyDown(Key.Down) calls ItemsControl.NavigateToStartInternal to pick the first row.
+                    System.Reflection.MethodInfo navStart = typeof(ItemsControl).GetMethod(
+                        "NavigateToStartInternal",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+                    );
+                    Assert.NotNull(navStart);
+                    object[] args = { null, false, null };
+                    navStart.Invoke(withTitle, args);
+                    Assert.Same(withTitle.Items[1], args[2]);
+                }
 
                 canvas.SelectionCyclingTitleBar = false;
                 canvas.SelectionCyclingStatic = true;
@@ -523,7 +598,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void DraftingSettingsWindow_HasSize680By600_SixTabsInOneRow_AndDisabledNotBuiltYetControls()
+        public void DraftingSettingsWindow_HasSize680By540_SixTabsInOneRow_AndDisabledNotBuiltYetControls()
         {
             OnSta(() =>
             {
@@ -532,7 +607,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.CreateDraftingSettings(DraftingSettingsViewModel.DynamicInputTab)
                 );
                 Assert.Equal(680.0, window.Width);
-                Assert.Equal(600.0, window.Height);
+                Assert.Equal(540.0, window.Height);
 
                 var body = (FrameworkElement)window.Content;
                 window.Content = null;
