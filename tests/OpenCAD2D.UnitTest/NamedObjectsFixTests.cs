@@ -884,6 +884,8 @@ namespace OpenCAD2D.UnitTest
             // - Decomposed combining accents (E + U+0301) match precomposed É (E_0 < É_0 < É_1 < É_2 < É_3 < È_4),
             //   and uncomposed combining marks on X sort between X_0 and X_9 in Windows diacritic order.
             // - Fullwidth Latin letters (U+FF21..U+FF3A, U+FF41..U+FF5A) and digits (U+FF10..U+FF19) fold to ASCII.
+            //   Names that differ only in width (AA, AＡ, ＡA, ＡＡ) are left out: AutoCAD lists them in an order no sort
+            //   gives (AＡ, ＡＡ, AA, ＡA, but ＡB before AB), so the presenter keeps code order among them.
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;

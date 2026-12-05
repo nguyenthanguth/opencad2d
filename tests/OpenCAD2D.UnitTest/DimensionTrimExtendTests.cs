@@ -430,6 +430,16 @@ namespace OpenCAD2D.UnitTest
             sExtShift.Feed(P(16, 10), true);
             Run(sExtShift, Enter);
             Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(docShift2, linShift).XLine2Point);
+
+            // EXTEND+Shift in Quick mode has no cutting edges, so it trims as TRIM Quick does: the dimension is erased.
+            CadDocument docShift3 = Blank();
+            Start(docShift3, "LINE", P(12, -5), P(12, 20), Enter);
+            Start(docShift3, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
+            string linQuick = Assert.Single(All<DxfRotatedDimension>(docShift3.ModelSpace)).Handle;
+            CadCommandSession sExtQuick = Start(docShift3, "EXTEND");
+            sExtQuick.Feed(P(16, 10), true);
+            Run(sExtQuick, Enter);
+            Assert.Null(docShift3.FindEntity(linQuick));
         }
 
         [Fact]

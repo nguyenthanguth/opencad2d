@@ -246,8 +246,7 @@ namespace OpenCAD2D
             return expanded != null ? expanded.ToString() : composed;
         }
 
-        private static bool IsRegAppCombiningMark(char c) =>
-            (c >= '\u0300' && c <= '\u036F') || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark;
+        private static bool IsRegAppCombiningMark(char c) => c >= '\u0300' && c <= '\u036F';
 
         // Measured in AutoCAD 2021 (-PURGE R * N on X + combining mark, Windows en-US SORT_STRINGSORT).
         private const string RegAppCombiningMarks =
