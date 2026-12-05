@@ -33,10 +33,17 @@ namespace OpenCAD2D
                 c.PreSelected.Count > 0
                 && c.Document.FindEntity(c.PreSelected[0]) is DxfBlockReference first
                 && first.BlockTableRecord != null
-                && blocks.Contains(first.BlockTableRecord.Name)
             )
             {
-                name = first.BlockTableRecord.Name;
+                string effective = CadDynamicBlocks.NameOf(first);
+                string matched = blocks.FirstOrDefault(b =>
+                    string.Equals(b, effective, StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (matched != null)
+                {
+                    name = matched;
+                }
             }
 
             // The tags the INSERTs still carry for definitions renamed by an Apply that left them alone, kept across Select block.
@@ -106,11 +113,18 @@ namespace OpenCAD2D
                     if (
                         c.Document.FindEntity(c.Input.Handles[0]) is DxfBlockReference picked
                         && picked.BlockTableRecord != null
-                        && blocks.Contains(picked.BlockTableRecord.Name)
                     )
                     {
-                        name = picked.BlockTableRecord.Name;
-                        break;
+                        string effective = CadDynamicBlocks.NameOf(picked);
+                        string matched = blocks.FirstOrDefault(b =>
+                            string.Equals(b, effective, StringComparison.OrdinalIgnoreCase)
+                        );
+
+                        if (matched != null)
+                        {
+                            name = matched;
+                            break;
+                        }
                     }
 
                     c.Write("That object is not a block with attributes.");

@@ -593,11 +593,17 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> ListTextStyles(CadCommandContext c, string current)
         {
             yield return CadPrompt.ForString("Enter text style(s) to list", "*");
+            string pattern =
+                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
             var names = new List<string>();
 
             foreach (DxfTextStyleTableRecord style in c.Database.TextStyleTable)
             {
-                if (!style.IsShapeFile && !string.IsNullOrEmpty(style.Name))
+                if (
+                    !style.IsShapeFile
+                    && !string.IsNullOrEmpty(style.Name)
+                    && CadWildcard.IsMatch(style.Name, pattern, true)
+                )
                 {
                     names.Add(style.Name);
                 }
@@ -821,6 +827,12 @@ namespace OpenCAD2D
                     }
 
                     style = TextStyle(c);
+                    record = StyleRecord(c, style);
+
+                    if (record != null && record.TextSize > 0.0)
+                    {
+                        height = record.TextSize;
+                    }
                 }
                 else if (c.Input.Is("Width"))
                 {
@@ -1061,11 +1073,18 @@ namespace OpenCAD2D
                     MakeAnnotative(s.Database, text);
                 }
 
-                if (edit.Frame == null && columns == DxfColumnType.StaticColumns)
+                if (edit.NewFrame == null && edit.Frame == null && columns == DxfColumnType.StaticColumns)
                 {
                     // More static columns than the editor takes, as the Columns option gave them.
-                    text.SetStaticColumns(columnWidth, gutter, count);
-                    text.Height = columnHeight;
+                    try
+                    {
+                        text.SetStaticColumns(columnWidth, gutter, count);
+                        text.Height = columnHeight;
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        refused = exception.Message;
+                    }
                 }
                 else
                 {

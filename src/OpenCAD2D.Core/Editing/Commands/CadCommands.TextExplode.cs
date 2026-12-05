@@ -30,7 +30,6 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var builder = new DisplayBuilder(c.Database, c.Document);
             var parts = new List<KeyValuePair<string, List<DxfEntity>>>();
             int left = 0;
@@ -45,10 +44,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 IReadOnlyList<DxfEntity> pieces = entity is DxfMText words
                     ? CadMTextEdit.Explode(words, styles)
                     : new[] { entity };
-                List<DxfEntity> lines = pieces == null ? null : LinesOfText(builder, pieces);
+                DisplayBuilder active = styles.Count > 0 ? ExplodeBuilder(c, styles) : builder;
+                List<DxfEntity> lines = pieces == null ? null : LinesOfText(active, pieces);
 
                 if (lines == null)
                 {
@@ -81,8 +82,6 @@ namespace OpenCAD2D
 
             CadEditResult result = c.Apply(planned, s =>
             {
-                CadMTextEdit.AddExplodedStyles(s.Database, styles);
-
                 foreach (KeyValuePair<string, List<DxfEntity>> pair in parts)
                 {
                     if (s.IsHandled(pair.Key))
@@ -109,6 +108,43 @@ namespace OpenCAD2D
                 );
                 c.Write("The line objects have been placed on layer 0.");
             }
+        }
+
+        /// <summary>
+        /// A scratch <see cref="DisplayBuilder"/> holding the drawing's text styles plus the temporary inline SHX font styles
+        /// produced by <see cref="CadMTextEdit.Explode"/>, so strokes are read from the right SHX font without leaving orphan
+        /// styles in the drawing's <see cref="DxfTextStyleTable"/>.
+        /// </summary>
+        private static DisplayBuilder ExplodeBuilder(CadCommandContext c, IDictionary<string, string> explodedStyles)
+        {
+            var scratch = new DxfDatabase("AC1032");
+
+            foreach (DxfTextStyleTableRecord style in c.Database.TextStyleTable)
+            {
+                if (string.IsNullOrEmpty(style.Name))
+                {
+                    continue;
+                }
+
+                DxfTextStyleTableRecord target = scratch.TextStyleTable.Has(style.Name)
+                    ? scratch.TextStyleTable[style.Name]
+                    : new DxfTextStyleTableRecord { Name = style.Name };
+                // Copy only the fields DisplayBuilder.Style reads (font files, typeface, oblique angle and width factor);
+                // height, rotation and text generation flags live on each exploded DxfDBText piece itself.
+                target.FileName = style.FileName;
+                target.BigFontFileName = style.BigFontFileName;
+                target.Font = style.Font;
+                target.ObliquingAngle = style.ObliquingAngle;
+                target.XScale = style.XScale;
+
+                if (!scratch.TextStyleTable.Has(style.Name))
+                {
+                    scratch.TextStyleTable.Add(target);
+                }
+            }
+
+            CadMTextEdit.AddExplodedStyles(scratch, explodedStyles);
+            return new DisplayBuilder(scratch, c.Document.MakeScratch(scratch));
         }
 
         /// <summary>

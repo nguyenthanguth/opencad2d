@@ -206,6 +206,10 @@ namespace OpenCAD2D
                 c.Remember("mleadercollect.width", c.Input.Number);
                 c.Remember("mleadercollect.byNumber", 0.0);
             }
+            else if (c.Input.IsNone)
+            {
+                c.Remember("mleadercollect.byNumber", 0.0);
+            }
         }
 
         /// <summary>
@@ -321,7 +325,7 @@ namespace OpenCAD2D
                 );
             }
 
-            CadEditResult result = c.Apply(records, s =>
+            c.Apply(records, s =>
             {
                 for (int i = 0; i < members.Count; i++)
                 {
@@ -361,11 +365,6 @@ namespace OpenCAD2D
                     tops[rightEnd] - boxes[rightEnd].Height / 2.0
                 );
             });
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>
