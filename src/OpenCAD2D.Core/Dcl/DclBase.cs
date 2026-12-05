@@ -17,6 +17,9 @@ namespace OpenCAD2D.Dcl
             // The predefined tiles of OpenCAD2D.
             // Written for this project from the description of the standard tiles in the AutoCAD DCL reference.
 
+            // Default settings tile referenced by dcl_settings : default_dcl_settings { ... }.
+            default_dcl_settings : tile { audit_level = 1; }
+
             // Clusters. A row or a column adds no margin of its own; a boxed one has a frame and a label (a blank one).
             row : cluster { layout = horizontal; horizontal_margin = none; vertical_margin = none; }
             column : cluster { layout = vertical; horizontal_margin = none; vertical_margin = none; }

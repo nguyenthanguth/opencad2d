@@ -147,7 +147,7 @@ namespace OpenCAD2D.Dcl
 
         private DclEvent Refuse(string step)
         {
-            _log.Add("refused " + step);
+            _log.Add("refused " + (step ?? string.Empty));
             return null;
         }
 
@@ -159,7 +159,7 @@ namespace OpenCAD2D.Dcl
             }
 
             string text = words[2];
-            int limit = tile.GetInteger("edit_limit") ?? 132;
+            int limit = Math.Max(0, tile.GetInteger("edit_limit") ?? 132);
 
             if (text.Length > limit)
             {
@@ -384,6 +384,11 @@ namespace OpenCAD2D.Dcl
         /// <summary>Splits a step into its words: separated by spaces, a word in double quotes keeping its spaces, with <c>\"</c> and <c>\\</c> inside. Null for a quote left open.</summary>
         private static List<string> Words(string step)
         {
+            if (step == null)
+            {
+                return null;
+            }
+
             var words = new List<string>();
             var word = new StringBuilder();
             bool inWord = false;

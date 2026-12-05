@@ -242,18 +242,10 @@ namespace OpenCAD2D.Share
             return true;
         }
 
-        // An address the API gave, if it is absolute, https and on the host the site is read at; else null.
-        private static Uri AddressOn(Uri site, string text)
-        {
-            return
-                Uri.TryCreate(text, UriKind.Absolute, out Uri address)
-                && address.Scheme == site.Scheme
-                && (
-                    string.Equals(address.Host, site.Host, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(address.Host, "www." + site.Host, StringComparison.OrdinalIgnoreCase)
-                )
+        // An address the API gave, if it is absolute and on the same scheme, host and port as the site with no user info; else null.
+        private static Uri AddressOn(Uri site, string text) =>
+            Uri.TryCreate(text, UriKind.Absolute, out Uri address) && ShareLink.IsOnSite(address, site)
                 ? address
                 : null;
-        }
     }
 }

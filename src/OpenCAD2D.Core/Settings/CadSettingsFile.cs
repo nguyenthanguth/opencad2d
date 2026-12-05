@@ -23,6 +23,9 @@ namespace OpenCAD2D
         /// <summary>The length a path must stay under to be written without the long form (<c>\\?\</c>) on .NET Framework.</summary>
         private const int MaxPlainPath = 260;
 
+        /// <summary>The length of the suffix <see cref="TempName"/> appends (<c>.&lt;32-hex&gt;.tmp</c>).</summary>
+        private const int MaxTempSuffix = 37;
+
         /// <summary>How many times a settings file is read before it is given up (<see cref="ReadWithRetry{T}"/>), and the pause between the tries in milliseconds.</summary>
         private const int ReadTries = 4;
 
@@ -41,7 +44,14 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="path">The settings file being updated.</param>
         /// <param name="work">The work to run under the lock.</param>
-        internal static void WithLock(string path, Action work)
+        internal static void WithLock(string path, Action work) => WithLockCore(path, work, null, null);
+
+        internal static void WithLockCore(
+            string path,
+            Action work,
+            Func<string, IDisposable> openLock,
+            Func<long> elapsedMilliseconds
+        )
         {
             string full = ResolveLink(Path.GetFullPath(path));
             string folder = Path.GetDirectoryName(full);
@@ -51,24 +61,29 @@ namespace OpenCAD2D
                 Directory.CreateDirectory(folder);
             }
 
-            string lockPath = full + ".lock";
-            var watch = System.Diagnostics.Stopwatch.StartNew();
+            string lockPath = LongIfNeeded(full + ".lock");
+            System.Diagnostics.Stopwatch watch =
+                elapsedMilliseconds == null ? System.Diagnostics.Stopwatch.StartNew() : null;
+            Func<long> elapsed = elapsedMilliseconds ?? (() => watch.ElapsedMilliseconds);
+            Func<string, IDisposable> acquire = openLock
+                ?? (
+                    p => new FileStream(
+                        p,
+                        FileMode.OpenOrCreate,
+                        FileAccess.ReadWrite,
+                        FileShare.None,
+                        1,
+                        FileOptions.DeleteOnClose
+                    )
+                );
+            long firstDeniedAt = -1;
             int pause = 5;
 
             while (true)
             {
                 try
                 {
-                    using (
-                        new FileStream(
-                            lockPath,
-                            FileMode.OpenOrCreate,
-                            FileAccess.ReadWrite,
-                            FileShare.None,
-                            1,
-                            FileOptions.DeleteOnClose
-                        )
-                    )
+                    using (acquire(lockPath))
                     {
                         work();
                         return;
@@ -77,10 +92,22 @@ namespace OpenCAD2D
                 catch (UnauthorizedAccessException exception)
                 {
                     // DeleteOnClose briefly leaves the lock file in delete-pending state (ERROR_ACCESS_DENIED) as another holder
-                    // closes it; retry briefly.
-                    if (watch.ElapsedMilliseconds < 150)
+                    // closes it; retry briefly from the first denial rather than from the start of lock contention.
+                    long now = elapsed();
+
+                    if (firstDeniedAt < 0)
                     {
-                        Thread.Sleep(pause);
+                        firstDeniedAt = now;
+                        pause = 5;
+                    }
+
+                    if (now - firstDeniedAt < 150 && now < LockWaitMilliseconds)
+                    {
+                        if (elapsedMilliseconds == null)
+                        {
+                            Thread.Sleep(pause);
+                        }
+
                         pause = Math.Min(pause * 2, 25);
                         continue;
                     }
@@ -103,12 +130,18 @@ namespace OpenCAD2D
                 }
                 catch (IOException)
                 {
-                    if (watch.ElapsedMilliseconds >= LockWaitMilliseconds)
+                    firstDeniedAt = -1;
+
+                    if (elapsed() >= LockWaitMilliseconds)
                     {
                         throw;
                     }
 
-                    Thread.Sleep(pause);
+                    if (elapsedMilliseconds == null)
+                    {
+                        Thread.Sleep(pause);
+                    }
+
                     pause = Math.Min(pause * 2, 30);
                 }
             }
@@ -179,7 +212,13 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
         internal static void Write(string path, string text, Encoding encoding)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(ResolveLink(Path.GetFullPath(path))));
+            string folder = Path.GetDirectoryName(ResolveLink(Path.GetFullPath(path)));
+
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
+
             ReplacingText(path, text, encoding);
         }
 
@@ -259,7 +298,54 @@ namespace OpenCAD2D
         /// <summary>The name of a temporary file beside a file.</summary>
         /// <param name="full">The file.</param>
         /// <returns>The temporary file's path, in the file's folder.</returns>
-        internal static string TempName(string full) => full + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        internal static string TempName(string full) =>
+            LongIfNeeded(full + "." + Guid.NewGuid().ToString("N") + ".tmp");
+
+        /// <summary>Adds the Windows extended-length prefix (<c>\\?\</c> or <c>\\?\UNC\</c>) when <paramref name="full"/> reaches <see cref="MaxPlainPath"/>.</summary>
+        internal static string LongIfNeeded(string full)
+        {
+            if (
+                string.IsNullOrEmpty(full)
+                || full.Length < MaxPlainPath
+                || full.StartsWith(@"\\?\", StringComparison.Ordinal)
+            )
+            {
+                return full;
+            }
+
+            return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full.Substring(2) : @"\\?\" + full;
+        }
+
+        /// <summary>
+        /// Whether a Windows path is fully qualified (a drive letter followed by a separator, a UNC path with server and share,
+        /// or a <c>\\?\</c> extended-length path), rejecting drive-relative (<c>C:temp</c>) and root-relative (<c>\temp</c>) paths.
+        /// </summary>
+        internal static bool IsFullyQualifiedPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.Length < 3)
+            {
+                return false;
+            }
+
+            if (char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
+            {
+                return true;
+            }
+
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                return path.Length > 4;
+            }
+
+            if ((path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/'))
+            {
+                // UNC path: \\server\share (non-empty server and non-empty share).
+                int sep = path.IndexOfAny(new[] { '\\', '/' }, 2);
+                return sep > 2 && sep + 1 < path.Length && path[sep + 1] != '\\' && path[sep + 1] != '/';
+            }
+
+            return false;
+        }
 
         /// <summary>
         /// Puts a finished temporary file in the place of a file: replaced, or moved in where there is none; where that is
@@ -269,23 +355,41 @@ namespace OpenCAD2D
         /// <param name="target">The file to replace, not a link.</param>
         internal static void Replace(string temp, string target)
         {
-            try
+            int pause = 15;
+
+            for (int attempt = 1; ; attempt++)
             {
-                if (File.Exists(target))
+                try
                 {
-                    File.Replace(temp, target, null);
+                    if (File.Exists(target))
+                    {
+                        File.Replace(temp, target, null);
+                    }
+                    else
+                    {
+                        File.Move(temp, target);
+                    }
+
+                    return;
                 }
-                else
+                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
                 {
-                    File.Move(temp, target);
+                    if (attempt < 5 && (exception is IOException || !IsReadOnly(target)))
+                    {
+                        Thread.Sleep(pause);
+                        pause *= 2;
+                        continue;
+                    }
+
+                    GeometryHelperLog.Debug(
+                        "CadSettingsFile: "
+                            + target
+                            + " could not be replaced; it is written over: "
+                            + exception.Message
+                    );
+                    File.Copy(temp, target, true);
+                    return;
                 }
-            }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
-            {
-                GeometryHelperLog.Debug(
-                    "CadSettingsFile: " + target + " could not be replaced; it is written over: " + exception.Message
-                );
-                File.Copy(temp, target, true);
             }
         }
 
@@ -348,7 +452,7 @@ namespace OpenCAD2D
                         final.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + final.Substring(8)
                         : final.StartsWith(@"\\?\", StringComparison.Ordinal) ? final.Substring(4)
                         : final;
-                    return plain.Length < MaxPlainPath ? plain : final;
+                    return plain.Length + MaxTempSuffix < MaxPlainPath ? plain : final;
                 }
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
@@ -569,7 +673,8 @@ namespace OpenCAD2D
             {
                 return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
             }
-            catch (FileNotFoundException)
+            catch (Exception exception)
+                when (exception is FileNotFoundException || exception is DirectoryNotFoundException)
             {
                 return false;
             }

@@ -25,9 +25,9 @@ namespace OpenCAD2D
                 && (bits == 1 || bits == 2 || bits == 4 || bits == 8)
                 && planes >= 1
                 && planes <= 4
-                && (d[66] | (d[67] << 8)) > 0
-                && Le16(d, 8) >= Le16(d, 4)
-                && Le16(d, 10) >= Le16(d, 6);
+                && CadBmpFile.Le16(d, 66) > 0
+                && CadBmpFile.Le16(d, 8) >= CadBmpFile.Le16(d, 4)
+                && CadBmpFile.Le16(d, 10) >= CadBmpFile.Le16(d, 6);
         }
 
         /// <summary>Reads a PCX: its size and resolution, and its pixels where asked.</summary>
@@ -45,17 +45,24 @@ namespace OpenCAD2D
 
             int bits = d[3];
             int planes = d[65];
-            int width = Le16(d, 8) - Le16(d, 4) + 1;
-            int height = Le16(d, 10) - Le16(d, 6) + 1;
-            int perLine = d[66] | (d[67] << 8);
-            int dpiX = Le16(d, 12);
-            int dpiY = Le16(d, 14);
+            int width = CadBmpFile.Le16(d, 8) - CadBmpFile.Le16(d, 4) + 1;
+            int height = CadBmpFile.Le16(d, 10) - CadBmpFile.Le16(d, 6) + 1;
+            int perLine = CadBmpFile.Le16(d, 66);
+            int dpiX = CadBmpFile.Le16(d, 12);
+            int dpiY = CadBmpFile.Le16(d, 14);
             bool supported =
                 (planes == 1 && bits <= 8)
                 || (bits == 1 && (planes == 3 || planes == 4))
                 || (bits == 8 && (planes == 3 || planes == 4));
 
-            if (width <= 0 || height <= 0 || !supported || (double)width * height > CadRasterReader.MostRawPixels)
+            if (
+                width <= 0
+                || height <= 0
+                || !supported
+                || perLine < ((long)width * bits + 7) / 8
+                || (long)perLine * planes > int.MaxValue
+                || (double)width * height > CadRasterReader.MostRawPixels
+            )
             {
                 return false;
             }
@@ -194,7 +201,5 @@ namespace OpenCAD2D
             raster = sink.Finish();
             return true;
         }
-
-        private static int Le16(byte[] d, int at) => d[at] | (d[at + 1] << 8);
     }
 }

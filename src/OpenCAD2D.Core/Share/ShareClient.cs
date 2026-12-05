@@ -85,7 +85,12 @@ namespace OpenCAD2D.Share
                     cancel
                 )
                 .ConfigureAwait(false);
-            return ShareTool.Parse(new UTF8Encoding(false).GetString(answer), Site, slug);
+            int offset = answer.Length >= 3 && answer[0] == 0xEF && answer[1] == 0xBB && answer[2] == 0xBF ? 3 : 0;
+            return ShareTool.Parse(
+                new UTF8Encoding(false).GetString(answer, offset, answer.Length - offset),
+                Site,
+                slug
+            );
         }
 
         /// <summary>
@@ -171,7 +176,10 @@ namespace OpenCAD2D.Share
                         }
 
                         using (SHA256 hash = SHA256.Create())
-                        using (Stream source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        using (
+                            Stream source = await OpenBodyAsync(response, file.Name, limit.Token).ConfigureAwait(false)
+                        )
+                        using (limit.Token.Register(() => CloseQuietly(source, response)))
                         using (var target = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
                         {
                             var buffer = new byte[81920];
@@ -179,18 +187,8 @@ namespace OpenCAD2D.Share
 
                             while (true)
                             {
-                                int read;
-
-                                try
-                                {
-                                    read = await source
-                                        .ReadAsync(buffer, 0, buffer.Length, limit.Token)
-                                        .ConfigureAwait(false);
-                                }
-                                catch (Exception e) when (IsNetworkFault(e))
-                                {
-                                    throw BrokenOff(file.Name, e);
-                                }
+                                int read = await ReadChunkAsync(source, buffer, file.Name, limit.Token)
+                                    .ConfigureAwait(false);
 
                                 if (read == 0)
                                 {
@@ -280,25 +278,16 @@ namespace OpenCAD2D.Share
                             throw TooBig(what);
                         }
 
-                        using (Stream source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        using (Stream source = await OpenBodyAsync(response, what, limit.Token).ConfigureAwait(false))
+                        using (limit.Token.Register(() => CloseQuietly(source, response)))
                         using (var all = new MemoryStream())
                         {
                             var buffer = new byte[81920];
 
                             while (true)
                             {
-                                int read;
-
-                                try
-                                {
-                                    read = await source
-                                        .ReadAsync(buffer, 0, buffer.Length, limit.Token)
-                                        .ConfigureAwait(false);
-                                }
-                                catch (Exception e) when (IsNetworkFault(e))
-                                {
-                                    throw BrokenOff(what, e);
-                                }
+                                int read = await ReadChunkAsync(source, buffer, what, limit.Token)
+                                    .ConfigureAwait(false);
 
                                 if (read == 0)
                                 {
@@ -366,6 +355,65 @@ namespace OpenCAD2D.Share
                     "Share answered " + status + " " + response.ReasonPhrase + ". Try again later."
                 );
             }
+        }
+
+        private static async Task<Stream> OpenBodyAsync(
+            HttpResponseMessage response,
+            string what,
+            CancellationToken limit
+        )
+        {
+            using (limit.Register(() => CloseQuietly(null, response)))
+            {
+                try
+                {
+                    return await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                }
+                catch (Exception e) when (limit.IsCancellationRequested)
+                {
+                    throw new OperationCanceledException(e.Message, e, limit);
+                }
+                catch (Exception e) when (IsNetworkFault(e))
+                {
+                    throw BrokenOff(what, e);
+                }
+            }
+        }
+
+        private static async Task<int> ReadChunkAsync(
+            Stream source,
+            byte[] buffer,
+            string what,
+            CancellationToken limit
+        )
+        {
+            try
+            {
+                return await source.ReadAsync(buffer, 0, buffer.Length, limit).ConfigureAwait(false);
+            }
+            catch (Exception e) when (limit.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(e.Message, e, limit);
+            }
+            catch (Exception e) when (IsNetworkFault(e))
+            {
+                throw BrokenOff(what, e);
+            }
+        }
+
+        private static void CloseQuietly(Stream source, HttpResponseMessage response)
+        {
+            try
+            {
+                source?.Dispose();
+            }
+            catch { }
+
+            try
+            {
+                response?.Dispose();
+            }
+            catch { }
         }
 
         // What a body read can fail with when the connection fails, as against a fault of the disk.

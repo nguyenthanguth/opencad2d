@@ -39,7 +39,7 @@ namespace OpenCAD2D
 
             try
             {
-                byte[] bytes = File.ReadAllBytes(path);
+                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(path));
 
                 if (!CadSettingsFile.IsWhole(bytes))
                 {

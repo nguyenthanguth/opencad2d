@@ -36,7 +36,7 @@ namespace OpenCAD2D
     public sealed class CadUcsDialogRequest
     {
         /// <summary>The characters AutoCAD 2021's UCS dialog does not take in a name.</summary>
-        private const string UnsupportedCharacters = "\\<>/?\":;*|,=`";
+        internal const string UnsupportedCharacters = "\\<>/?\":;*|,=`";
 
         private const int LongestName = 255;
 
@@ -219,6 +219,11 @@ namespace OpenCAD2D
                 if (!_hasPrevious)
                 {
                     return "No previous coordinate system saved.";
+                }
+
+                if (!row.System.IsPlanar)
+                {
+                    return CadCommands.NotInPlan;
                 }
 
                 _previousChosen = true;
@@ -492,8 +497,16 @@ namespace OpenCAD2D
                 _manager.SetCurrent(target);
             }
 
-            _manager.ChangeIconOn(IconOn);
-            _manager.ChangeIconAtOrigin(IconAtOrigin);
+            if (ApplyToAllViewports)
+            {
+                _manager.ChangeAllIconsOn(IconOn);
+                _manager.ChangeAllIconsAtOrigin(IconAtOrigin);
+            }
+            else
+            {
+                _manager.ChangeIconOn(IconOn);
+                _manager.ChangeIconAtOrigin(IconAtOrigin);
+            }
             _manager.ChangeIconSelectable(IconSelectable);
             _manager.ChangeSaveWithViewport(SaveWithViewport);
             _manager.ChangeFollowToPlan(FollowToPlan);

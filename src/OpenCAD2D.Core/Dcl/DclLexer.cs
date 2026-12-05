@@ -130,7 +130,7 @@ namespace OpenCAD2D.Dcl
                 return new DclToken(DclTokenKind.Name, name, name, line);
             }
 
-            if (char.IsDigit(c) || c == '-' || c == '.')
+            if (char.IsDigit(c) || c == '-' || c == '+' || c == '.')
             {
                 return ReadNumber(line);
             }
@@ -149,28 +149,72 @@ namespace OpenCAD2D.Dcl
         {
             int start = _position;
 
-            // A run of letters, digits, '_', '.' and '-' that is no number ("10px", "1.2.3") is one bad symbol.
+            // A run of letters, digits, '_', '.', and exponent signs after e/E that is no number ("10px", "1.2.3") is one bad symbol.
             _position++;
 
-            while (_position < _text.Length && (IsNameChar(_text[_position]) || _text[_position] == '.'))
+            while (
+                _position < _text.Length
+                && (
+                    IsNameChar(_text[_position])
+                    || _text[_position] == '.'
+                    || (
+                        (_text[_position] == '+' || _text[_position] == '-')
+                        && (_text[_position - 1] == 'e' || _text[_position - 1] == 'E')
+                    )
+                )
+            )
             {
                 _position++;
             }
 
             string raw = _text.Substring(start, _position - start);
-            int digits = raw[0] == '-' ? 1 : 0;
+            int i = (raw[0] == '-' || raw[0] == '+') ? 1 : 0;
             int dots = 0;
             bool anyDigit = false;
+            bool hasExponent = false;
 
-            for (int i = digits; i < raw.Length; i++)
+            for (; i < raw.Length; i++)
             {
-                if (raw[i] == '.')
+                char ch = raw[i];
+
+                if (ch == '.')
                 {
                     dots++;
                 }
-                else if (raw[i] >= '0' && raw[i] <= '9')
+                else if (ch >= '0' && ch <= '9')
                 {
                     anyDigit = true;
+                }
+                else if ((ch == 'e' || ch == 'E') && anyDigit && dots <= 1)
+                {
+                    hasExponent = true;
+                    i++;
+
+                    if (i < raw.Length && (raw[i] == '+' || raw[i] == '-'))
+                    {
+                        i++;
+                    }
+
+                    bool expDigit = false;
+
+                    for (; i < raw.Length; i++)
+                    {
+                        if (raw[i] >= '0' && raw[i] <= '9')
+                        {
+                            expDigit = true;
+                        }
+                        else
+                        {
+                            throw Error(raw, line);
+                        }
+                    }
+
+                    if (!expDigit)
+                    {
+                        throw Error(raw, line);
+                    }
+
+                    break;
                 }
                 else
                 {
@@ -183,7 +227,7 @@ namespace OpenCAD2D.Dcl
                 throw Error(raw, line);
             }
 
-            return new DclToken(dots == 0 ? DclTokenKind.Integer : DclTokenKind.Real, raw, raw, line);
+            return new DclToken(dots == 0 && !hasExponent ? DclTokenKind.Integer : DclTokenKind.Real, raw, raw, line);
         }
 
         private DclToken ReadString(int line)

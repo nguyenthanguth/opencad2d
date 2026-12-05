@@ -193,7 +193,8 @@ namespace OpenCAD2D
         /// text 2.5 in Standard above the line and aligned with it, extension lines 1.5 off the object and 1.5 past the line,
         /// no decimal places, millimetres (DIMLUNIT 2) and every colour and lineweight by layer; OpenCAD2D-Annotative is OpenCAD2D
         /// made annotative. The multileader style OpenCAD2D, current, has text and arrowheads 2.5 and Standard beside it. The layouts are
-        /// Model and A3: a sheet of 420 by 297 on its side, in millimetres, with no plotter.
+        /// Model and A3, both set up by <see cref="UseMillimetreSheet"/>: a sheet of 420 by 297 on its side in millimetres with 5 mm margins
+        /// and no plotter, with Model plotting the display scaled to fit with lineweights and plot styles.
         /// </para>
         /// <para>
         /// AutoCAD's own ISO-25 dimension style and its Annotative text style are not kept: the sample holds what it lists.
@@ -397,12 +398,9 @@ namespace OpenCAD2D
 
         private static void SetUpSampleLayout(DxfDatabase database)
         {
-            // Layout1 of the library's new drawing becomes A3, on a sheet of 420 by 297 millimetres on its side.
-            DxfLayout layout = database.Layouts[1];
-            layout.LayoutName = "A3";
-            layout.CanonicalMediaName = "ISO_A3_(420.00_x_297.00_MM)";
-            layout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
-            layout.PlotType = DxfPlotType.Layout;
+            // Model and paper sheets match CreateMetric (ISO A3 in millimetres with 5 mm margins); Layout1 becomes A3.
+            UseMillimetreSheet(database);
+            database.Layouts[1].LayoutName = "A3";
         }
 
         /// <summary>The file types a template is chosen among, as the Select Template dialog lists them.</summary>
@@ -488,20 +486,19 @@ namespace OpenCAD2D
         /// <returns>The full path of the file; null where there is none.</returns>
         public static string Find(string typed, string folder)
         {
-            string name = (typed ?? string.Empty).Trim().Trim('"');
+            string name = (typed ?? string.Empty).Trim().Trim('"').Trim();
 
             if (name.Length == 0)
             {
                 return null;
             }
 
-            if (!Path.HasExtension(name))
-            {
-                name += ".dwt";
-            }
-
             try
             {
+                if (!Path.HasExtension(name))
+                {
+                    name += ".dwt";
+                }
                 if (File.Exists(name))
                 {
                     return Path.GetFullPath(name);

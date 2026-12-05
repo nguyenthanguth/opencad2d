@@ -418,6 +418,7 @@ namespace OpenCAD2D
                 return;
             }
 
+            path = path.Trim();
             _recentSheetSets.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
             _recentSheetSets.Insert(0, path);
 
@@ -515,7 +516,11 @@ namespace OpenCAD2D
             bool pinned = index >= 0 && _recent[index].IsPinned;
             var file = new GlobalRecentFile(path, opened, pinned);
 
-            while (!pinned && _recent.Where((f, i) => i != index && !f.IsPinned).Any(f => f.Opened == file.Opened))
+            while (
+                !pinned
+                && file.Opened < DateTime.MaxValue
+                && _recent.Where((f, i) => i != index && !f.IsPinned).Any(f => f.Opened == file.Opened)
+            )
             {
                 file = new GlobalRecentFile(path, file.Opened.AddTicks(1), false);
             }
@@ -729,17 +734,38 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    _corrections.Add(
-                        new GlobalAutoCorrection(
-                            item.Element("typed")?.Value,
-                            item.Element("command")?.Value,
-                            int.Parse(
-                                item.Element("count")?.Value ?? "0",
-                                NumberStyles.Integer,
-                                CultureInfo.InvariantCulture
-                            )
+                    var correction = new GlobalAutoCorrection(
+                        item.Element("typed")?.Value,
+                        item.Element("command")?.Value,
+                        int.Parse(
+                            item.Element("count")?.Value ?? "0",
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture
                         )
                     );
+
+                    if (string.Equals(correction.Typed, correction.Command, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    int existing = _corrections.FindIndex(c =>
+                        c.Typed == correction.Typed && c.Command == correction.Command
+                    );
+
+                    if (existing >= 0)
+                    {
+                        long total = (long)_corrections[existing].Count + correction.Count;
+                        _corrections[existing] = new GlobalAutoCorrection(
+                            correction.Typed,
+                            correction.Command,
+                            (int)Math.Min(int.MaxValue, total)
+                        );
+                    }
+                    else
+                    {
+                        _corrections.Add(correction);
+                    }
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException

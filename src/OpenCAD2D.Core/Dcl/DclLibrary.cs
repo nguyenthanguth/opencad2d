@@ -90,7 +90,7 @@ namespace OpenCAD2D.Dcl
             {
                 string withExtension = Path.HasExtension(name) ? name : name + ".dcl";
 
-                if (Path.IsPathRooted(withExtension))
+                if (CadSettingsFile.IsFullyQualifiedPath(withExtension))
                 {
                     return File.Exists(withExtension) ? Path.GetFullPath(withExtension) : null;
                 }
@@ -132,16 +132,8 @@ namespace OpenCAD2D.Dcl
                 return null;
             }
 
-            int skip = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
-
-            try
-            {
-                return new UTF8Encoding(false, true).GetString(bytes, skip, bytes.Length - skip);
-            }
-            catch (DecoderFallbackException)
-            {
-                return LispTextEncoding.Ansi.GetString(bytes, skip, bytes.Length - skip);
-            }
+            Encoding encoding = LispTextEncoding.Detect(bytes, out int skip);
+            return encoding.GetString(bytes, skip, bytes.Length - skip);
         }
 
         private static bool IoFailure(Exception exception) =>
