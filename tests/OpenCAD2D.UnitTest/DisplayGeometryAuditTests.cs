@@ -195,8 +195,9 @@ namespace OpenCAD2D.UnitTest
         {
             // Open arc in XZ plane (Normal = (0, 1, 0), radius 10, angles 0..pi/2): starts at z = 0 and rises to z = 10,
             // crossing Front = 1e-9 at angle ~1e-10 (arc length 1e-9, within EqualPoint of the start) so GetSplitCurves
-            // returns fewer than 2 pieces while the midpoint (z = 7.07) is above Front. Open curves whose split fails are
-            // shown whole, unlike closed curves touching from outside.
+            // returns fewer than 2 pieces while the midpoint (z = 7.07) is above Front. This pins the behaviour as it was:
+            // open curves whose split fails are shown whole, unlike closed curves touching from outside. It does not say
+            // that is right; the midpoint check of closed curves could serve open ones too (parked in PROGRESS.md).
             var arc = new DxfArc(new GeoPoint3(0, 0, 0), new GeoVector3(0, 1, 0), 10.0, 0.0, 0.5 * Math.PI);
 
             CadDocument document = ClippedWithDepth(
