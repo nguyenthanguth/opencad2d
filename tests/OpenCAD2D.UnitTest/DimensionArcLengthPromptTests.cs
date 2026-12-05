@@ -37,6 +37,8 @@ namespace OpenCAD2D.UnitTest
         [InlineData(0.0, 0.0, 0.0, 181.0, "31.5905", 31.59045946109736)]
         [InlineData(0.0, 0.0, 0.0, 270.0, "47.1239", 47.12388980384689)]
         [InlineData(0.0, 0.0, 45.0, 315.0, "47.1239", 47.12388980384689)]
+        // AutoCAD 2021 prints 47.1239 here too but stores group 42 = 15.708 (its stored value follows the angle of the
+        // absolute point from the WCS origin); ours follows the command line in both.
         [InlineData(50.0, 50.0, 0.0, 90.0, "47.1239", 47.12388980384689)]
         [InlineData(50.0, 50.0, 45.0, 135.0, "47.1239", 47.12388980384689)]
         public void DimArc_PlacedOnArcCentre_MeasuresComplementBelowHalfTurnAndKeepsHalfTurnOrMore(
