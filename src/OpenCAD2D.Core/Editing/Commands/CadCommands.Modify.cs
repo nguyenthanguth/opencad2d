@@ -620,8 +620,8 @@ namespace OpenCAD2D
             }
 
             var curve = (DxfCurve)entity;
-            bool extendEdges = c.Remembered(EdgeKey, 0.0) != 0.0;
             bool quick = c.Remembered(ModeKey, 1.0) != 0.0 && edges == null;
+            bool extendEdges = !quick && c.Remembered(EdgeKey, 0.0) != 0.0;
 
             if (extend)
             {
@@ -646,7 +646,7 @@ namespace OpenCAD2D
             DisplayBox box = BoxOf(c, curve);
             List<GeoPoint3> meetings = new List<GeoPoint3>();
 
-            foreach (DxfEntity edge in Near(c, box, handle, edges))
+            foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges))
             {
                 meetings.AddRange(Meet(curve, edge, extendEdges));
             }
@@ -858,7 +858,7 @@ namespace OpenCAD2D
                 double best = double.PositiveInfinity;
                 found = false;
 
-                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges))
+                foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, extendEdges))
                 {
                     foreach (GeoPoint3 point in Meet(run, edge, extendEdges))
                     {
@@ -948,7 +948,7 @@ namespace OpenCAD2D
             {
                 DisplayBox box = BoxOf(c, curved);
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges))
+                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges))
                 {
                     foreach (GeoPoint3 point in Meet(curved, edge, extendEdges))
                     {
@@ -977,7 +977,7 @@ namespace OpenCAD2D
             {
                 DisplayBox box = BoxOf(c, straight);
 
-                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges))
+                foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges))
                 {
                     foreach (GeoPoint3 point in Meet(straight, edge, extendEdges))
                     {
@@ -2255,7 +2255,15 @@ namespace OpenCAD2D
                 case DxfPolyline _:
                 case DxfPolyline2d _:
                 case DxfPolyline3d _:
-                    int segment = atStart ? 0 : (int)Math.Round(curve.EndParam) - 1;
+                    int segments = (int)Math.Round(curve.EndParam);
+
+                    if (segments < 1)
+                    {
+                        c.Write("Cannot lengthen this object: its end segment has no length.");
+                        return false;
+                    }
+
+                    int segment = atStart ? 0 : segments - 1;
                     double run = curve.GetDistanceAtParameter(segment + 1) - curve.GetDistanceAtParameter(segment);
 
                     if (!(run > eps))
@@ -2589,7 +2597,8 @@ namespace OpenCAD2D
             GeoPoint3 end = atStart ? p1 : p2;
             GeoPoint3 other = atStart ? p2 : p1;
             GeoVector3 way = (atStart ? span.Negate() : span).Normalize();
-            bool extendEdges = c.Remembered(EdgeKey, 0.0) != 0.0;
+            bool quick = c.Remembered(ModeKey, 1.0) != 0.0 && edges == null;
+            bool extendEdges = !quick && c.Remembered(EdgeKey, 0.0) != 0.0;
 
             if (!NearestRayHit(c, end, way, handle, edges, extendEdges, eps, out GeoPoint3 to))
             {
@@ -2641,7 +2650,7 @@ namespace OpenCAD2D
                     box = box.Add(extents.Min.X, extents.Min.Y).Add(extents.Max.X, extents.Max.Y).Inflate(eps);
                 }
 
-                foreach (DxfEntity edge in Near(c, box, handle, edges))
+                foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges))
                 {
                     foreach (GeoPoint3 point in Meet(chord, edge, extendEdges))
                     {
@@ -2890,7 +2899,7 @@ namespace OpenCAD2D
             hit = default;
             bool found = false;
 
-            foreach (DxfEntity edge in Near(c, BoxOf(c, ray), except, edges))
+            foreach (DxfEntity edge in Near(c, BoxOf(c, ray), except, edges, extendEdges))
             {
                 foreach (GeoPoint3 point in Meet(ray, edge, extendEdges))
                 {
@@ -3125,12 +3134,13 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The objects near a box that may be edges, in ordinal order of their handles: those the pick index draws there, and every xline and ray; or of a list given.</summary>
+        /// <summary>The objects near a box that may be edges, in ordinal order of their handles: those the pick index draws there (or every drawn object when edges may extend past their ends), and every xline and ray; or of a list given.</summary>
         private static List<DxfEntity> Near(
             CadCommandContext c,
             DisplayBox box,
             string except,
-            IReadOnlyList<string> only
+            IReadOnlyList<string> only,
+            bool extendEdges = false
         )
         {
             var handles = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -3141,9 +3151,16 @@ namespace OpenCAD2D
             }
             else
             {
-                foreach (DisplayItem2 item in c.Document.GetPickIndex(c.Space).ItemsNear(box))
+                IEnumerable<DisplayItem2> items = extendEdges
+                    ? (IEnumerable<DisplayItem2>)c.Document.GetDisplay(c.Space).Items
+                    : c.Document.GetPickIndex(c.Space).ItemsNear(box);
+
+                foreach (DisplayItem2 item in items)
                 {
-                    handles.Add(item.Handle);
+                    if (!string.IsNullOrEmpty(item.Handle))
+                    {
+                        handles.Add(item.Handle);
+                    }
                 }
 
                 foreach (DxfEntity entity in c.Space.Block)
