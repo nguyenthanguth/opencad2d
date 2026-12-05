@@ -67,11 +67,20 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            // The units with no offset are converted as they always were, down to the sign of a nought.
-            result =
-                source.Offset == 0.0 && target.Offset == 0.0
-                    ? value * source.Factor / target.Factor
-                    : (value * source.Factor + source.Offset - target.Offset) / target.Factor;
+            // The units with no offset are converted as they always were, down to the sign of a nought;
+            // fall back to dividing the factors first when multiplying first overflows to infinity.
+            if (source.Offset == 0.0 && target.Offset == 0.0)
+            {
+                double scaled = value * source.Factor / target.Factor;
+                result =
+                    double.IsInfinity(scaled) && !double.IsInfinity(value)
+                        ? (source.Factor == target.Factor ? value : value * (source.Factor / target.Factor))
+                        : scaled;
+            }
+            else
+            {
+                result = (value * source.Factor + source.Offset - target.Offset) / target.Factor;
+            }
             return true;
         }
 

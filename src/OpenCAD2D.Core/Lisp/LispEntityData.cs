@@ -81,7 +81,12 @@ namespace OpenCAD2D.Lisp
                 return Kind.Text;
             }
 
-            if (code >= 320 && code <= 369)
+            if (code >= 320 && code <= 329)
+            {
+                return Kind.Text;
+            }
+
+            if (code >= 330 && code <= 369)
             {
                 return Kind.Pointer;
             }
@@ -227,9 +232,7 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Whether the angles of a type, its groups 50 to 58, are written in degrees by the file and given in radians by
-        /// <c>entget</c>: ARC, TEXT, ATTRIB, ATTDEF, INSERT, DIMENSION and HATCH (its pattern angle 52, the angle of each pattern
-        /// line 53 and the angles 50 and 51 of the arcs of its boundary; AutoCAD 2021, console, l2p pc). An MTEXT's rotation is in
-        /// radians in the file too.
+        /// <c>entget</c>: ARC, HATCH, TEXT, MTEXT, ATTRIB, ATTDEF, INSERT, DIMENSION, POINT, VERTEX, VIEW, VPORT, VIEWPORT and SHAPE.
         /// </summary>
         internal static bool HasAngles(string type)
         {
@@ -238,10 +241,17 @@ namespace OpenCAD2D.Lisp
                 case "ARC":
                 case "HATCH":
                 case "TEXT":
+                case "MTEXT":
                 case "ATTRIB":
                 case "ATTDEF":
                 case "INSERT":
                 case "DIMENSION":
+                case "POINT":
+                case "VERTEX":
+                case "VIEW":
+                case "VPORT":
+                case "VIEWPORT":
+                case "SHAPE":
                     return true;
                 default:
                     return false;
@@ -303,6 +313,8 @@ namespace OpenCAD2D.Lisp
                     return;
                 }
 
+                angle %= 2.0 * Math.PI;
+                angle = angle < 0.0 ? angle + 2.0 * Math.PI : angle;
                 along = axes.ToWorld(new GeoVector3(Math.Cos(angle), Math.Sin(angle), 0.0));
             }
             else
@@ -318,6 +330,10 @@ namespace OpenCAD2D.Lisp
 
                 if (!(direction.Length > Tolerance.Default.EqualVector))
                 {
+                    // AutoCAD 2021 (probe1-entity): a zero direction after a 50 keeps (11 0 0 0) and sets (50 . 0.0).
+                    changes.RemoveAll(p => p.Key == 11 || p.Key == 50);
+                    changes.Add(Pair(11, new[] { 0.0, 0.0, 0.0 }));
+                    changes.Add(Pair(50, 0.0));
                     return;
                 }
 
@@ -424,15 +440,13 @@ namespace OpenCAD2D.Lisp
 
                 List<KeyValuePair<int, object>> current = applications[applications.Count - 1].Value;
 
-                if (IsPointStart(code) && i + 2 < groups.Count && groups[i + 1].TypeCode == code + 10)
+                if (IsPointStart(code) && i + 1 < groups.Count && groups[i + 1].TypeCode == code + 10)
                 {
-                    current.Add(
-                        Pair(
-                            code,
-                            new[] { Real(groups[i].Value), Real(groups[i + 1].Value), Real(groups[i + 2].Value) }
-                        )
-                    );
-                    i += 2;
+                    bool three = i + 2 < groups.Count && groups[i + 2].TypeCode == code + 20;
+                    double x = Real(groups[i].Value);
+                    double y = Real(groups[i + 1].Value);
+                    current.Add(Pair(code, three ? new[] { x, y, Real(groups[i + 2].Value) } : new[] { x, y }));
+                    i += three ? 2 : 1;
                     continue;
                 }
 
@@ -448,12 +462,7 @@ namespace OpenCAD2D.Lisp
             switch (KindOf(code))
             {
                 case Kind.Whole:
-                    return int.TryParse(
-                        text,
-                        NumberStyles.AllowLeadingSign,
-                        CultureInfo.InvariantCulture,
-                        out int whole
-                    )
+                    return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int whole)
                         ? whole
                         : (object)Real(text);
                 case Kind.Real:
@@ -611,7 +620,6 @@ namespace OpenCAD2D.Lisp
             Has(16, Zero),
             Has(40, 0.0),
             Has(50, 0.0),
-            Mark("AcDbRotatedDimension"),
         };
 
         // The slots <c>entget</c> gives these types, as AutoCAD 2021 listed them (console, l2p pa and pd). Only the listing uses them:
@@ -1044,6 +1052,11 @@ namespace OpenCAD2D.Lisp
                     if (HasMarker(body, "AcDbAlignedDimension"))
                     {
                         slots.AddRange(AlignedSlots);
+
+                        if (HasMarker(body, "AcDbRotatedDimension"))
+                        {
+                            slots.Add(Mark("AcDbRotatedDimension"));
+                        }
                     }
 
                     break;
@@ -1252,8 +1265,15 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            var replacedRepeats = new HashSet<int>();
+
             foreach (KeyValuePair<int, object> change in changes)
             {
+                if (TrimsRepeats(type, change.Key))
+                {
+                    replacedRepeats.Add(change.Key);
+                }
+
                 int at = -1;
 
                 for (int i = 0; i < record.Count && at < 0; i++)
@@ -1282,6 +1302,22 @@ namespace OpenCAD2D.Lisp
                 }
 
                 taken.Add(placed);
+            }
+
+            if (type == "MTEXT" && changes.Exists(p => p.Key == 1 || p.Key == 3))
+            {
+                replacedRepeats.Add(3);
+            }
+
+            if (replacedRepeats.Count > 0)
+            {
+                for (int i = record.Count - 1; i >= 0; i--)
+                {
+                    if (replacedRepeats.Contains(record[i].Key) && !taken.Contains(i))
+                    {
+                        record.RemoveAt(i);
+                    }
+                }
             }
         }
 
@@ -1354,14 +1390,66 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
+            if (TrimsRepeats(type, code))
+            {
+                return true;
+            }
+
+            switch (type)
+            {
+                case "LWPOLYLINE":
+                    return code == 10 || code == 40 || code == 41 || code == 42 || code == 91;
+                case "ATTRIB":
+                case "ATTDEF":
+                    return code == 280;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Whether a repeating code represents a variable-length list whose surplus old items are removed when shortened by <c>entmod</c>.</summary>
+        private static bool TrimsRepeats(string type, int code)
+        {
             switch (type)
             {
                 case "MTEXT":
                     return code == 3;
                 case "SPLINE":
                     return code == 10 || code == 11 || code == 40 || code == 41;
-                case "LWPOLYLINE":
-                    return code == 10 || code == 40 || code == 41 || code == 42 || code == 91;
+                case "LTYPE":
+                    return code == 49
+                        || code == 74
+                        || code == 75
+                        || code == 340
+                        || code == 46
+                        || code == 50
+                        || code == 44
+                        || code == 45
+                        || code == 9;
+                case "HATCH":
+                    return code == 10
+                        || code == 11
+                        || code == 40
+                        || code == 42
+                        || code == 43
+                        || code == 44
+                        || code == 45
+                        || code == 46
+                        || code == 49
+                        || code == 50
+                        || code == 51
+                        || code == 53
+                        || code == 72
+                        || code == 73
+                        || code == 79
+                        || code == 92
+                        || code == 93
+                        || code == 94
+                        || code == 95
+                        || code == 96
+                        || code == 97
+                        || code == 98
+                        || code == 330;
                 default:
                     return false;
             }
@@ -1694,7 +1782,19 @@ namespace OpenCAD2D.Lisp
 
             if (code < 0)
             {
-                return true;
+                switch (code)
+                {
+                    case -1:
+                    case -2:
+                    case -5:
+                        return value is LispEntityName;
+                    case -3:
+                        return value is LispCons || value == null;
+                    case -4:
+                        return value is string;
+                    default:
+                        return false;
+                }
             }
 
             if (IsPointStart(code))
@@ -1736,12 +1836,18 @@ namespace OpenCAD2D.Lisp
             {
                 int code = pair.Key;
 
+                if (code < 0)
+                {
+                    continue;
+                }
+
                 switch (pair.Value)
                 {
                     case double[] point:
-                        // A HATCH's points but its first, the elevation, go back to the two coordinates its file holds.
+                        // A HATCH's points (except its first elevation point) and an LWPOLYLINE's vertices (code 10) are 2D in DXF.
                         int length =
-                            type == "HATCH" && (code == 11 || (code == 10 && elevated))
+                            (type == "HATCH" && (code == 11 || (code == 10 && elevated)))
+                            || (type == "LWPOLYLINE" && code == 10)
                                 ? Math.Min(2, point.Length)
                                 : point.Length;
                         elevated |= code == 10;

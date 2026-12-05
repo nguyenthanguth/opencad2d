@@ -53,7 +53,10 @@ namespace OpenCAD2D.Lisp
         /// <returns>The lines, each ending in a new line.</returns>
         internal string DumpText(LispVlaObject target, bool methods)
         {
-            EnsureLive(target);
+            if (target.IsReleased)
+            {
+                throw Released();
+            }
             var text = new StringBuilder();
             text.Append("; ")
                 .Append(target.InterfaceName)
@@ -95,7 +98,7 @@ namespace OpenCAD2D.Lisp
                 }
 
                 text.Append(";   ").Append(name).Append(member.Put == null ? " (RO)" : string.Empty).Append(" = ");
-                text.Append(value == null ? "AutoCAD.Application" : LispInterpreter.Print(value, true)).Append('\n');
+                text.Append(LispInterpreter.Print(value, true)).Append('\n');
             }
 
             if (methods)

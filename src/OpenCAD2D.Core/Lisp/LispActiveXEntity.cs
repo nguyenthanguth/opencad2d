@@ -56,7 +56,69 @@ namespace OpenCAD2D.Lisp
                     break;
             }
 
+            if (IsNonEntityObject(now, item))
+            {
+                return Make(LispVlaKind.Object, ObjectInterfaceOf(item), item.Handle);
+            }
+
             return WrapEntity(item);
+        }
+
+        private bool IsNonEntityObject(string handle, DxfItem item)
+        {
+            DxfFile file = Document.Database.File;
+
+            if (file.HoldsObjects && file.ObjectItem(handle) != null)
+            {
+                return true;
+            }
+
+            switch ((item.Type ?? "").ToUpperInvariant())
+            {
+                case "UCS":
+                case "VIEW":
+                case "VPORT":
+                case "APPID":
+                case "SEQEND":
+                case "ENDBLK":
+                case "BLOCK":
+                case "BLOCK_RECORD":
+                case "LAYER":
+                case "STYLE":
+                case "LTYPE":
+                case "DIMSTYLE":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static string ObjectInterfaceOf(DxfItem item)
+        {
+            switch ((item.Type ?? "").ToUpperInvariant())
+            {
+                case "DICTIONARY":
+                case "ACDBDICTIONARYWDFLT":
+                    return "IAcadDictionary";
+                case "XRECORD":
+                    return "IAcadXRecord";
+                case "LAYOUT":
+                    return "IAcadLayout";
+                case "UCS":
+                    return "IAcadUCS";
+                case "VIEW":
+                    return "IAcadView";
+                case "VPORT":
+                    return "IAcadViewport";
+                case "APPID":
+                    return "IAcadRegisteredApplication";
+                case "GROUP":
+                    return "IAcadGroup";
+                case "PLOTSETTINGS":
+                    return "IAcadPlotConfiguration";
+                default:
+                    return "IAcadObject";
+            }
         }
 
         /// <summary>The value of an entity of a record, with the interface its type has (D212).</summary>
@@ -78,7 +140,11 @@ namespace OpenCAD2D.Lisp
                 case "LWPOLYLINE":
                     return "IAcadLWPolyline";
                 case "POLYLINE":
-                    return DxfEntity.Of(item) is DxfPolyline3d ? "IAcad3DPolyline" : "IAcadPolyline";
+                    DxfEntity polyline = DxfEntity.Of(item);
+                    return polyline is DxfPolyline3d ? "IAcad3DPolyline"
+                        : polyline is DxfPolyFaceMesh ? "IAcadPolyfaceMesh"
+                        : polyline is DxfPolygonMesh ? "IAcadPolygonMesh"
+                        : "IAcadPolyline";
                 case "SPLINE":
                     return "IAcadSpline";
                 case "POINT":
@@ -183,6 +249,7 @@ namespace OpenCAD2D.Lisp
             switch (target.Kind)
             {
                 case LispVlaKind.Entity:
+                case LispVlaKind.Object:
                     return new LispEntityName(State.Resolve(target.Key));
                 case LispVlaKind.Block:
                 case LispVlaKind.Record:
@@ -205,6 +272,24 @@ namespace OpenCAD2D.Lisp
         {
             DxfItem item = ItemOf(target);
             RefuseLocked(item);
+
+            // An attribute lives on its parent INSERT: route edits through the INSERT so the undo record,
+            // lock check and canvas redraw apply to the INSERT that owns it.
+            if (item.Type == "ATTRIB")
+            {
+                string attribHandle = item.Handle;
+                string ownerHandle = OwnerHandleOf(target);
+                LispVlaObject owner = string.IsNullOrEmpty(ownerHandle) ? null : Wrap(ownerHandle);
+
+                if (owner != null && owner.Kind == LispVlaKind.Entity)
+                {
+                    ChangeEntity(owner, property, _ =>
+                        change(DxfEntity.Of(LispDrawing.FindItem(Document, attribHandle)))
+                    );
+                    return;
+                }
+            }
+
             string handle = item.Handle;
             bool inSpace = Document.FindEntity(handle) != null;
             string failure = null;
@@ -235,18 +320,14 @@ namespace OpenCAD2D.Lisp
                         )
                     {
                         failure = exception.Message;
+                        throw;
                     }
                 }
             );
 
-            if (failure != null)
-            {
-                throw Automation(failure);
-            }
-
             if (!result.Succeeded)
             {
-                throw Automation(result.Message);
+                throw Automation(failure ?? result.Message);
             }
         }
 
@@ -314,7 +395,12 @@ namespace OpenCAD2D.Lisp
 
         private void RegisterEntityMembers()
         {
-            Func<LispVlaObject, bool> common = OfKinds(LispVlaKind.Block, LispVlaKind.Record, LispVlaKind.Entity);
+            Func<LispVlaObject, bool> common = OfKinds(
+                LispVlaKind.Block,
+                LispVlaKind.Record,
+                LispVlaKind.Entity,
+                LispVlaKind.Object
+            );
             Func<LispVlaObject, bool> entity = OfKinds(LispVlaKind.Entity);
 
             Property("Document", common, o => DocumentObject);
@@ -431,11 +517,13 @@ namespace OpenCAD2D.Lisp
         }
 
         private string HandleOf(LispVlaObject target) =>
-            target.Kind == LispVlaKind.Entity ? ItemOf(target).Handle : RecordOf(target).Handle;
+            target.Kind == LispVlaKind.Entity || target.Kind == LispVlaKind.Object
+                ? ItemOf(target).Handle
+                : RecordOf(target).Handle;
 
         private string OwnerHandleOf(LispVlaObject target)
         {
-            if (target.Kind == LispVlaKind.Entity)
+            if (target.Kind == LispVlaKind.Entity || target.Kind == LispVlaKind.Object)
             {
                 DxfItem item = ItemOf(target);
                 return item.File.OwnerOf(item);
@@ -450,13 +538,13 @@ namespace OpenCAD2D.Lisp
         /// <summary>The last subclass marker of the list <c>entget</c> gives (D212): <c>AcDbLine</c>, <c>AcDbAttributeDefinition</c>; of a record <c>AcDbLayerTableRecord</c>.</summary>
         private string ObjectNameOf(LispVlaObject target)
         {
-            if (target.Kind != LispVlaKind.Entity)
+            if (target.Kind != LispVlaKind.Entity && target.Kind != LispVlaKind.Object)
             {
                 return ObjectNameOfRecord(RecordOf(target));
             }
 
             DxfItem item = ItemOf(target);
-            string name = "AcDbEntity";
+            string name = target.Kind == LispVlaKind.Object ? "AcDbObject" : "AcDbEntity";
 
             foreach (KeyValuePair<int, object> pair in LispDrawing.GroupsOf(Document, item))
             {
@@ -497,7 +585,12 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                box = EntityOf(target).GeometricExtents;
+                DxfEntity entity = EntityOf(target);
+
+                using (NeedsFonts(entity) ? Measuring() : null)
+                {
+                    box = entity.GeometricExtents;
+                }
             }
             catch (InvalidOperationException)
             {
@@ -511,16 +604,23 @@ namespace OpenCAD2D.Lisp
 
             if (low != null)
             {
-                low.Value = LispSafeArray.Doubles(box.Min.X, box.Min.Y, box.Min.Z);
+                low.Value = LispSafeArray.Doubles(box.Min.X + 0.0, box.Min.Y + 0.0, box.Min.Z + 0.0);
             }
 
             if (high != null)
             {
-                high.Value = LispSafeArray.Doubles(box.Max.X, box.Max.Y, box.Max.Z);
+                high.Value = LispSafeArray.Doubles(box.Max.X + 0.0, box.Max.Y + 0.0, box.Max.Z + 0.0);
             }
 
             return null;
         }
+
+        private static bool NeedsFonts(DxfEntity entity) =>
+            entity is DxfDBText
+            || entity is DxfMText
+            || entity is DxfBlockReference
+            || entity is DxfDimension
+            || entity is DxfMLeader;
 
         #endregion
     }

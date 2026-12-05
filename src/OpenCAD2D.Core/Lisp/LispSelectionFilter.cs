@@ -42,12 +42,118 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
-            if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> items))
+            if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> items) || !IsValid(items))
             {
                 return false;
             }
 
             filter = new LispSelectionFilter(items, tolerance);
+            return true;
+        }
+
+        private static bool IsValid(IReadOnlyList<KeyValuePair<int, object>> items)
+        {
+            int at = 0;
+
+            while (at < items.Count)
+            {
+                if (!ValidateOne(items, ref at))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool ValidateOne(IReadOnlyList<KeyValuePair<int, object>> items, ref int at)
+        {
+            KeyValuePair<int, object> item = items[at++];
+
+            if (item.Key != -4)
+            {
+                return true;
+            }
+
+            if (!(item.Value is string text))
+            {
+                return false;
+            }
+
+            string op = text.Trim().ToUpperInvariant();
+
+            switch (op)
+            {
+                case "<AND":
+                case "<OR":
+                case "<XOR":
+                case "<NOT":
+                    string closer = op.Substring(1) + ">";
+                    int count = 0;
+
+                    while (at < items.Count && !IsCloser(items[at], closer))
+                    {
+                        if (!ValidateOne(items, ref at))
+                        {
+                            return false;
+                        }
+
+                        count++;
+                    }
+
+                    if (at >= items.Count)
+                    {
+                        return false;
+                    }
+
+                    at++;
+                    return op == "<NOT" ? count == 1
+                        : op == "<XOR" ? count == 2
+                        : count >= 1;
+                case "AND>":
+                case "OR>":
+                case "XOR>":
+                case "NOT>":
+                    return false;
+                default:
+                    if (!IsValidRelation(op) || at >= items.Count || items[at].Key == -4)
+                    {
+                        return false;
+                    }
+
+                    at++;
+                    return true;
+            }
+        }
+
+        private static bool IsValidRelation(string op)
+        {
+            if (op.Length == 0)
+            {
+                return false;
+            }
+
+            foreach (string part in op.Split(','))
+            {
+                switch (part.Trim())
+                {
+                    case "*":
+                    case "=":
+                    case "/=":
+                    case "!=":
+                    case "<>":
+                    case "<":
+                    case "<=":
+                    case ">":
+                    case ">=":
+                    case "&":
+                    case "&=":
+                        break;
+                    default:
+                        return false;
+                }
+            }
+
             return true;
         }
 
@@ -144,11 +250,6 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            if (op == "*")
-            {
-                return true;
-            }
-
             string type = groups.Count > 0 && groups[0].Key == 0 ? groups[0].Value as string : null;
 
             bool different = op == "/=" || op == "!=" || op == "<>";
@@ -169,10 +270,12 @@ namespace OpenCAD2D.Lisp
             {
                 object fallback = Default(code);
 
-                if (fallback != null)
+                if (fallback == null)
                 {
-                    any = Holds(fallback, wanted.Value, relation, code, type);
+                    return false;
                 }
+
+                any = Holds(fallback, wanted.Value, relation, code, type);
             }
 
             return different ? !any : any;
@@ -206,7 +309,9 @@ namespace OpenCAD2D.Lisp
 
             while (cell is LispCons item)
             {
-                if (item.Car is string name)
+                string name = item.Car is LispCons sub && sub.Car is string subName ? subName : item.Car as string;
+
+                if (name != null)
                 {
                     any = true;
                     bool found = false;
@@ -293,12 +398,16 @@ namespace OpenCAD2D.Lisp
                     }
 
                     string[] each = op.Split(',');
+                    int dims = Math.Max(point.Length, at.Length);
 
-                    for (int i = 0; i < point.Length; i++)
+                    for (int i = 0; i < dims; i++)
                     {
-                        string relation = each.Length == point.Length ? each[i].Trim() : each[0].Trim();
+                        string relation =
+                            each.Length == 1 ? each[0].Trim()
+                            : i < each.Length ? each[i].Trim()
+                            : "*";
 
-                        if (!Number(i < at.Length ? at[i] : 0.0, point[i], relation))
+                        if (!Number(i < at.Length ? at[i] : 0.0, i < point.Length ? point[i] : 0.0, relation))
                         {
                             return false;
                         }
