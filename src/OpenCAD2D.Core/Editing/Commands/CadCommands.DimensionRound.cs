@@ -416,13 +416,13 @@ namespace OpenCAD2D
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(from, inner));
             }
 
-            if (farArrow && farOut && !CadArrowheads.TakesNoRoom(farName))
+            if (farArrow && farOut && arrow > 1E-12 && !CadArrowheads.TakesNoRoom(farName))
             {
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(far - u * arrow, far - u * (2.0 * arrow)));
             }
 
             // The short line the arrowhead outside stands on, where the words stand inside the diameter.
-            if (arrowOut && !textOut && !CadArrowheads.TakesNoRoom(nearName))
+            if (arrowOut && !textOut && arrow > 1E-12 && !CadArrowheads.TakesNoRoom(nearName))
             {
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(chord + u * arrow, chord + u * (2.0 * arrow)));
             }
@@ -551,6 +551,10 @@ namespace OpenCAD2D
                 {
                     onLine = true;
                     along = (enters + leaves) / 2.0;
+                }
+                else
+                {
+                    onLine = false;
                 }
             }
 
@@ -946,7 +950,11 @@ namespace OpenCAD2D
                         on ? _arrow
                         : wide ? _arrow + _width + _gap + (_box ? _gap : 0.0)
                         : _width + _gap + (_box ? _gap : 0.0);
-                    lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(bend, bend + x * landing));
+
+                    if (landing > 1E-12)
+                    {
+                        lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(bend, bend + x * landing));
+                    }
                     GeoPoint2 wordsMiddle =
                         on || wide ? bend + x * (_arrow + _gap + _width / 2.0) : bend + x * (_gap + _width / 2.0);
                     Standing = nearlyLevel || _bendRecorded ? bend : wordsMiddle;
@@ -1925,7 +1933,19 @@ namespace OpenCAD2D
 
                 if (onInside && arrowsInside)
                 {
-                    LevelBreak(vertex, radius, at, textAngle, width, height, gap, theta, out breakFrom, out breakTo);
+                    double thetaAlong = AlongSweep(theta, from);
+                    LevelBreak(
+                        vertex,
+                        radius,
+                        at,
+                        textAngle,
+                        width,
+                        height,
+                        gap,
+                        thetaAlong,
+                        out breakFrom,
+                        out breakTo
+                    );
 
                     // Words on the arc that cut into an arrowhead's room send the arrowheads outside, the arc drawn whole: "60%%d"
                     // put 6 degrees from the first ray of an angle of 60 at 35 stands there, as AutoCAD 2021 draws it.
@@ -1933,7 +1953,7 @@ namespace OpenCAD2D
                         CutsArrows(
                             breakFrom,
                             breakTo,
-                            AlongSweep(theta, from),
+                            thetaAlong,
                             from,
                             to,
                             from + (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0),
@@ -2074,14 +2094,14 @@ namespace OpenCAD2D
                 // outside where they cut into their room.
                 if (arrowsInside)
                 {
-                    double thetaAt = Math.Atan2(at.Y - vertex.Y, at.X - vertex.X);
+                    double thetaAt = AlongSweep(Math.Atan2(at.Y - vertex.Y, at.X - vertex.X), from);
                     LevelBreak(vertex, radius, at, textAngle, width, height, gap, thetaAt, out breakFrom, out breakTo);
 
                     if (
                         CutsArrows(
                             breakFrom,
                             breakTo,
-                            AlongSweep(thetaAt, from),
+                            thetaAt,
                             from,
                             to,
                             from + (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0),
@@ -2490,13 +2510,22 @@ namespace OpenCAD2D
                 double a = from + (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0);
                 double b = to - (trim2 > 0.0 ? ChordTurn(radius, trim2) : 0.0);
 
-                if (breakTo > breakFrom && breakFrom > a && breakTo < b)
+                if (breakTo > breakFrom && breakTo > a && breakFrom < b)
                 {
-                    arcs.Add(new KeyValuePair<double, double>(a, breakFrom));
-                    arcs.Add(new KeyValuePair<double, double>(breakTo, b));
+                    if (breakFrom > a + 1E-12)
+                    {
+                        arcs.Add(new KeyValuePair<double, double>(a, breakFrom));
+                    }
+
+                    if (breakTo < b - 1E-12)
+                    {
+                        arcs.Add(new KeyValuePair<double, double>(breakTo, b));
+                    }
                 }
-                else
+                else if (Math.Abs(b - a) > 1E-12)
                 {
+                    // Under DIMTIX on a narrow angle AutoCAD 2021 draws the arc from the first arrowhead's back to the second's
+                    // even where a > b (e.g. 8 deg at R=20 draws 7.167 to 0.833); only an exact zero-sweep arc is skipped.
                     arcs.Add(new KeyValuePair<double, double>(a, b));
                 }
             }
@@ -2504,17 +2533,17 @@ namespace OpenCAD2D
             {
                 // The arrowheads outside on arcs of their own, back to back with them, and the arc between by DIMTOFL, or always
                 // under words over the arc, as AutoCAD 2021 draws it.
-                if (!CadArrowheads.TakesNoRoom(firstName))
+                if (turn > 1E-12 && !CadArrowheads.TakesNoRoom(firstName))
                 {
                     arcs.Add(new KeyValuePair<double, double>(from - 2.0 * turn, from - turn));
                 }
 
-                if (!CadArrowheads.TakesNoRoom(secondName))
+                if (turn > 1E-12 && !CadArrowheads.TakesNoRoom(secondName))
                 {
                     arcs.Add(new KeyValuePair<double, double>(to + turn, to + 2.0 * turn));
                 }
 
-                if (style.Dimtofl || overArc)
+                if ((style.Dimtofl || overArc) && to - from > 1E-12)
                 {
                     arcs.Add(new KeyValuePair<double, double>(from, to));
                 }
@@ -2522,6 +2551,11 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<double, double> arc in arcs)
             {
+                if (Math.Abs(arc.Value - arc.Key) <= 1E-12)
+                {
+                    continue;
+                }
+
                 picture.Add(
                     Tag(
                         Lined(

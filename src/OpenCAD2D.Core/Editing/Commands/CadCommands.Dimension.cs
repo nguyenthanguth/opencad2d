@@ -428,7 +428,7 @@ namespace OpenCAD2D
             if (entity is DxfPolyline polyline && Flat(polyline))
             {
                 GeoPoint2 at = pickedAt
-                    ?? (polyline.NumberOfVertices > 0 ? polyline.GetPoint2dAt(0) : GeoPoint2.Origin);
+                    ?? (polyline.NumberOfVertices > 0 ? P2(polyline.GetPoint3dAt(0)) : GeoPoint2.Origin);
                 DxfEntity side = SideAt(polyline, at, c.Session.Tolerance, out int segment);
 
                 if (side is DxfLine segLine)
@@ -630,6 +630,7 @@ namespace OpenCAD2D
             words = Words(style, made, measured, text, string.Empty);
             double textHeight = TextHeight(c, style);
             return WithTextAngle(
+                style,
                 made,
                 Linear(style, Dimscale(c), textHeight, p1, p2, q1, q2, words, turned: textAngle, lineAngle: angle),
                 textAngle
@@ -678,18 +679,70 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>Gives a dimension to be made the angle its words were given (Text angle), and its picture's words that turn.</summary>
-        private static List<DxfEntity> WithTextAngle(DxfDimension made, List<DxfEntity> picture, double? textAngle)
+        /// <summary>Gives a dimension to be made the angle its words were given (Text angle), and turns its picture's words and any DIMGAP&lt;0 frame to match.</summary>
+        private static List<DxfEntity> WithTextAngle(
+            DxfDimStyleTableRecord style,
+            DxfDimension made,
+            List<DxfEntity> picture,
+            double? textAngle
+        )
         {
+            if (picture == null)
+            {
+                return null;
+            }
+
             if (textAngle.HasValue)
             {
                 made.TextRotation = StoredTextRotation(made, textAngle);
 
-                foreach (DxfEntity entity in picture)
+                for (int i = 0; i < picture.Count; i++)
                 {
-                    if (entity is DxfMText words)
+                    if (!(picture[i] is DxfMText words))
                     {
-                        words.Rotation = textAngle.Value;
+                        continue;
+                    }
+
+                    double oldRotation = words.Rotation;
+                    words.Rotation = textAngle.Value;
+                    double delta = textAngle.Value - oldRotation;
+
+                    if (style != null && style.Dimgap < 0.0 && Math.Abs(delta) > 1E-12 && i + 4 < picture.Count)
+                    {
+                        bool hasFrame = true;
+
+                        for (int k = 1; k <= 4; k++)
+                        {
+                            if (!(picture[i + k] is DxfLine))
+                            {
+                                hasFrame = false;
+                                break;
+                            }
+                        }
+
+                        if (hasFrame)
+                        {
+                            GeoPoint2 pivot = P2(words.Location);
+                            double cos = Math.Cos(delta);
+                            double sin = Math.Sin(delta);
+
+                            for (int k = 1; k <= 4; k++)
+                            {
+                                var side = (DxfLine)picture[i + k];
+                                GeoVector2 s = P2(side.StartPoint) - pivot;
+                                GeoVector2 e = P2(side.EndPoint) - pivot;
+                                side.StartPoint = new GeoPoint3(
+                                    pivot.X + s.X * cos - s.Y * sin,
+                                    pivot.Y + s.X * sin + s.Y * cos,
+                                    side.StartPoint.Z
+                                );
+                                side.EndPoint = new GeoPoint3(
+                                    pivot.X + e.X * cos - e.Y * sin,
+                                    pivot.Y + e.X * sin + e.Y * cos,
+                                    side.EndPoint.Z
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -735,6 +788,12 @@ namespace OpenCAD2D
                 default:
                     c.Write("Object selected is not a circle or arc.");
                     yield break;
+            }
+
+            if (!(radius > c.Session.Tolerance.EqualPoint))
+            {
+                c.Write("*Invalid* The circle or arc has no radius.");
+                yield break;
             }
 
             double measured = diameter ? 2.0 * radius : radius;
@@ -939,7 +998,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return WithTextAngle(made, picture, textAngle);
+            return WithTextAngle(style, made, picture, textAngle);
         }
 
         private static IEnumerable<CadPrompt> DimAngular(CadCommandContext c) => DimAngularFrom(c, null, null, null);
@@ -1000,14 +1059,18 @@ namespace OpenCAD2D
             {
                 DxfEntity picked = given ?? c.Document.FindEntity(c.Input.Handles[0]);
 
-                if (picked is DxfArc arc && arc.Normal.Z > 0.0)
+                if (picked is DxfArc arc && arc.Normal.Z > 0.0 && arc.Radius > c.Session.Tolerance.EqualPoint)
                 {
                     vertex = new GeoPoint2(arc.Center.X, arc.Center.Y);
                     points[0] = new GeoPoint2(arc.StartPoint.X, arc.StartPoint.Y);
                     points[1] = new GeoPoint2(arc.EndPoint.X, arc.EndPoint.Y);
                     tiedArc = arc;
                 }
-                else if (picked is DxfCircle circle && circle.Normal.Z > 0.0)
+                else if (
+                    picked is DxfCircle circle
+                    && circle.Normal.Z > 0.0
+                    && circle.Radius > c.Session.Tolerance.EqualPoint
+                )
                 {
                     // The angle of a circle runs from the point it was picked at, about its center, to a second point, each
                     // brought onto the circle, as AutoCAD 2021 makes it.
@@ -1048,6 +1111,15 @@ namespace OpenCAD2D
                     // way the lines run, whichever was drawn first and wherever the arc goes.
                     first = other;
                     second = line;
+
+                    if (
+                        !TryAlong(first, c.Session.Tolerance.EqualPoint, out _)
+                        || !TryAlong(second, c.Session.Tolerance.EqualPoint, out _)
+                    )
+                    {
+                        c.Write("Zero length line.");
+                        yield break;
+                    }
 
                     if (!Meet(first, second, c.Session.Tolerance, out vertex))
                     {
@@ -1090,6 +1162,15 @@ namespace OpenCAD2D
 
                     points[i] = c.Input.Point;
                     snapped[i] = CadDimAssociation.FromSnap(c.Document, i, c.Input.Snap, vertex, snapped[2]);
+                }
+
+                if (
+                    (points[0] - vertex).Length <= c.Session.Tolerance.EqualPoint
+                    || (points[1] - vertex).Length <= c.Session.Tolerance.EqualPoint
+                )
+                {
+                    c.Write("Arc endpoints equal.");
+                    yield break;
                 }
             }
             else
@@ -1191,7 +1272,7 @@ namespace OpenCAD2D
                     words,
                     lockedQuadrant.HasValue ? location : (GeoPoint2?)null,
                     0.0,
-                    null,
+                    turned,
                     out bool wordsOutside,
                     out _
                 );
@@ -1233,7 +1314,7 @@ namespace OpenCAD2D
                     made.UsingDefaultTextPosition = false;
                 }
 
-                return WithTextAngle(made, laid, turned);
+                return WithTextAngle(style, made, laid, turned);
             }
 
             while (true)
@@ -1430,11 +1511,22 @@ namespace OpenCAD2D
             return turn <= least || turn >= 2.0 * Math.PI - least;
         }
 
-        private static GeoVector2 Along(DxfLine line)
+        private static bool TryAlong(DxfLine line, double equalPoint, out GeoVector2 unit)
         {
             var way = new GeoVector2(line.EndPoint.X - line.StartPoint.X, line.EndPoint.Y - line.StartPoint.Y);
-            return way / way.Length;
+            double length = way.Length;
+
+            if (!(length > equalPoint) || double.IsInfinity(length))
+            {
+                unit = default;
+                return false;
+            }
+
+            unit = way / length;
+            return true;
         }
+
+        private static GeoVector2 Along(DxfLine line) => TryAlong(line, 1E-12, out GeoVector2 unit) ? unit : default;
 
         private static double Cross(GeoVector2 a, GeoVector2 b) => a.X * b.Y - a.Y * b.X;
 
@@ -1449,24 +1541,31 @@ namespace OpenCAD2D
             return far > 0.0 ? center + way * (radius / far) : center + new GeoVector2(radius, 0.0);
         }
 
-        /// <summary>Where two lines, drawn on as far as needed, meet; false where they are parallel within the tolerance.</summary>
+        /// <summary>Where two lines, drawn on as far as needed, meet; false where they are parallel or zero-length within the tolerance.</summary>
         internal static bool Meet(DxfLine a, DxfLine b, Tolerance tolerance, out GeoPoint2 point)
         {
             point = default;
+
+            if (
+                !TryAlong(a, tolerance.EqualPoint, out GeoVector2 r)
+                || !TryAlong(b, tolerance.EqualPoint, out GeoVector2 s)
+            )
+            {
+                return false;
+            }
+
             var p = new GeoPoint2(a.StartPoint.X, a.StartPoint.Y);
             var q = new GeoPoint2(b.StartPoint.X, b.StartPoint.Y);
-            GeoVector2 r = Along(a);
-            GeoVector2 s = Along(b);
             double d = Cross(r, s);
 
-            if (Math.Abs(d) <= tolerance.EqualVector)
+            if (!(Math.Abs(d) > tolerance.EqualVector))
             {
                 return false;
             }
 
             double t = Cross(q - p, s) / d;
             point = p + r * t;
-            return true;
+            return IsFinitePoint(P3(point));
         }
 
         /// <summary>The smaller angle between two ways, counter-clockwise from <paramref name="from"/> to <paramref name="to"/> angles.</summary>
@@ -1839,9 +1938,12 @@ namespace OpenCAD2D
                 probe.SetDimstyleData(style);
                 number = probe.FormatMeasurement(measured, string.Empty);
             }
-            catch (Exception)
+            catch (Exception ex)
+                when (ex is ArgumentException || ex is InvalidOperationException || ex is FormatException)
             {
-                number = measured.ToString("0.##", CultureInfo.InvariantCulture);
+                bool angular = dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2;
+                double fallback = angular ? measured * 180.0 / Math.PI : measured;
+                number = fallback.ToString("0.##", CultureInfo.InvariantCulture);
             }
 
             number = prefix + number;
@@ -2839,6 +2941,8 @@ namespace OpenCAD2D
                     layout.Outside.Add(
                         new KeyValuePair<GeoPoint2, GeoPoint2>(q2 + along * arrow, q2 + along * (2.0 * arrow))
                     );
+                    layout.Tailed[0] = true;
+                    layout.Tailed[1] = true;
                 }
             }
 

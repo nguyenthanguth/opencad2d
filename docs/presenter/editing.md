@@ -1421,7 +1421,7 @@ the middle of the line and level at any angle of it: that "4" 6.5625 below, and 
 of 0.5 in acad.dwt's Standard on a leader straight up from the middle to 0.4088 (Arial's 0.1838 high words, acad.dwt's Standard text style being Arial), a level
 landing two gaps long on away from the line, the words a gap past it; DIMTEDIT draws a leader to words at or beyond a DIMGAP plus the larger of an arrowhead and half the words' height with DIMEXE from the line (probed over arrowheads of 1.5 to 6, words 2.5 and 4 high, gaps of 0.3 to 1.5 and DIMEXE 0 to 2.5), 3.15 with ISO-25's sizes and 4.625 with arrowheads of 4, the words starting at the point, and none to words nearer.
 DIMTEDIT Left and Right put the words an arrowhead and a gap in from the extension line on that side as they read (the
-top of a vertical line is its left), with a gap about them: "100" of Arial on a line at 30 degrees stands 6.733 in. Under
+top of a vertical line is its left), with a gap about them, respecting DIMTAD (on the line for 0, below for 4, above for 1) and DIMTVP under DIMTMOVE 2: "100" of Arial on a line at 30 degrees stands 6.733 in. DIMTEDIT Home resets `LeaderLength` to 0 on radial and diametric dimensions as AutoCAD 2021 does. Under
 DIMTIH they stand level, centred on the line, which is broken about them: 6.895 in on that line. Under DIMTMOVE 1 words
 put past an end of the line, on its way, have the line run on from the end to them, to the near edge of words on it and
 to the far edge of words above it, a gap past each: "100" 5 wide put 20 past the end of a line 100 long has it run on to
@@ -3931,7 +3931,7 @@ override left; a name the drawing has asks `That name is already in use, redefin
 in it drawn again) and a name with a character a style cannot hold says `Invalid style name.`. ANnotative asks `Create annotative
 dimension style [Yes/No] <Yes>:` and then the name, as Save, and asks the option again. Restore asks `Enter a dimension style
 name, [?] or <select dimension>:`: a name makes that style current (`Unknown dimension style.` for one the drawing has not) and
-Enter asks `Select dimension:`, whose style and overrides become the current ones. STatus lists DIMASO, DIMSTYLE and every
+Enter asks `Select dimension:`, whose base style (stripping child suffixes such as `MyStyle$0` when the parent style exists) and overrides become the current ones. STatus lists DIMASO, DIMSTYLE and every
 variable with its value and what it is (`DIMASZ      2.5000               Arrow size`); Variables lists those of a style the same
 way, or, with Enter and a dimension picked, `Dimension style: ISO-25` and the overrides the dimension holds. Apply, and
 DIMUPDATE (the Update of the Annotate tab), ask `Select objects:` and give the current style and the overrides to the

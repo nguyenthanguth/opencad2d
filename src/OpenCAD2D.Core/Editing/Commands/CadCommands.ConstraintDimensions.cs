@@ -31,7 +31,9 @@ namespace OpenCAD2D
             }
 
             bool angle = kind == CadDimKind.Angular;
-            int places = angle ? Math.Max(0, dimension.Dimadec) : Math.Max(0, dimension.Dimdec);
+            int places = angle
+                ? Math.Max(0, dimension.Dimadec < 0 ? dimension.Dimdec : dimension.Dimadec)
+                : Math.Max(0, dimension.Dimdec);
             string number = value.ToString(
                 "F" + places.ToString(CultureInfo.InvariantCulture),
                 CultureInfo.InvariantCulture
@@ -83,15 +85,26 @@ namespace OpenCAD2D
         /// </summary>
         internal static void PutOnConstraintLayer(DxfEntity dimension)
         {
-            IReadOnlyList<DxfTypedValue> groups = dimension.Item.Groups;
-
-            for (int i = 0; i < groups.Count; i++)
+            bool SetGroup8()
             {
-                if (groups[i].TypeCode == 8)
+                IReadOnlyList<DxfTypedValue> groups = dimension.Item.Groups;
+
+                for (int i = 0; i < groups.Count; i++)
                 {
-                    dimension.Item.File.SetValueAt(dimension.Item, i, CadConstraintStore.DynamicLayer);
-                    return;
+                    if (groups[i].TypeCode == 8)
+                    {
+                        dimension.Item.File.SetValueAt(dimension.Item, i, CadConstraintStore.DynamicLayer);
+                        return true;
+                    }
                 }
+
+                return false;
+            }
+
+            if (!SetGroup8())
+            {
+                dimension.Layer = "Temp";
+                SetGroup8();
             }
         }
 
@@ -193,7 +206,6 @@ namespace OpenCAD2D
                 }
             }
 
-            made.DimensionText = ConstraintWords(made, constraint.Kind, constraint.Name, value, constraint.NameFormat);
             string layer = constraint.Dynamic ? CadConstraintStore.DynamicLayer : null;
             CadSpace space = c.Space;
             CadEditResult result = c.Apply(null, s =>
@@ -213,6 +225,13 @@ namespace OpenCAD2D
                 made.Layer = s.Database.Clayer;
                 space.Block.AppendEntity(made);
                 made.SetDatabaseDefaults(s.Database);
+                made.DimensionText = ConstraintWords(
+                    made,
+                    constraint.Kind,
+                    constraint.Name,
+                    value,
+                    constraint.NameFormat
+                );
 
                 if (layer != null)
                 {

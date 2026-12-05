@@ -573,11 +573,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string name =
-                    variable.Name == "Dimfxlen" ? "DIMFXL"
-                    : variable.Name == "DimfxlenOn" ? "DIMFXLON"
-                    : variable.Name.ToUpperInvariant();
-                rows.Add(new KeyValuePair<string, string>(name, Overridden(c, variable, value)));
+                rows.Add(new KeyValuePair<string, string>(DimVariableName(variable), Overridden(c, variable, value)));
             }
 
             rows.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
@@ -609,8 +605,24 @@ namespace OpenCAD2D
         /// <summary>The style a dimension's own name stands for: a name AutoCAD keeps for one kind of dimension (ISO-25$0) is of the style before the $.</summary>
         private static string BaseDimStyle(DxfDatabase database, string name)
         {
+            if (string.IsNullOrEmpty(name))
+            {
+                return name;
+            }
+
             int mark = name.IndexOf('$');
-            return database.DimStyleTable.Has(name) || mark < 0 ? name : name.Substring(0, mark);
+
+            if (mark > 0)
+            {
+                string parent = name.Substring(0, mark);
+
+                if (database.DimStyleTable.Has(parent) || !database.DimStyleTable.Has(name))
+                {
+                    return parent;
+                }
+            }
+
+            return name;
         }
     }
 }

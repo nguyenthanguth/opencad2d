@@ -225,8 +225,11 @@ namespace OpenCAD2D
 
             if (handle == null)
             {
+                Undo(work, constraint, parameter);
+                c.CloseUndoStep();
+                c.Document.Undo();
                 c.Write("*Invalid* The dimension measures nothing.");
-                return true;
+                return false;
             }
 
             constraint.DimensionHandle = handle;
@@ -441,7 +444,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = c.Input.Point;
-            var refs = new List<CadRef> { first, second };
+            List<CadRef> refs = AngularRefsFor(work, first, second, at, c.Session.Tolerance);
             double measured = Measured(work, CadDimKind.Angular, refs, out _);
             yield return NamePrompt(work, CadDimKind.Angular, Math.Round(measured, 10));
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
@@ -461,6 +464,50 @@ namespace OpenCAD2D
                 name,
                 expression == PlainNumber(measured) ? null : expression
             );
+        }
+
+        /// <summary>
+        /// Orders the two line references of an angular constraint so the directed angle matches the sector at
+        /// <paramref name="at"/> rather than its reflex complement.
+        /// </summary>
+        private static List<CadRef> AngularRefsFor(
+            CadConstraints.Work work,
+            CadRef first,
+            CadRef second,
+            GeoPoint2 at,
+            GeometryHelper.Tolerance tolerance
+        )
+        {
+            var forward = new List<CadRef> { first, second };
+            GeoPoint2 a0 = P2Of(work, first.Of(CadPart.Start));
+            GeoPoint2 a1 = P2Of(work, first.Of(CadPart.End));
+            GeoPoint2 b0 = P2Of(work, second.Of(CadPart.Start));
+            GeoPoint2 b1 = P2Of(work, second.Of(CadPart.End));
+            var line1 = new DxfLine(P3(a0), P3(a1));
+            var line2 = new DxfLine(P3(b0), P3(b1));
+
+            if (!Meet(line1, line2, tolerance, out GeoPoint2 vertex))
+            {
+                return forward;
+            }
+
+            AngularSector(
+                line1,
+                line2,
+                vertex,
+                new GeoPoint2[2],
+                at,
+                new GeoVector2[2],
+                new double[2],
+                new double[2],
+                out _,
+                out double sweep
+            );
+            double displayed = sweep * 180.0 / Math.PI;
+            double ab = Measured(work, CadDimKind.Angular, forward, out _);
+            var reversed = new List<CadRef> { second, first };
+            double ba = Measured(work, CadDimKind.Angular, reversed, out _);
+            return Math.Abs(ba - displayed) + 1E-9 < Math.Abs(ab - displayed) ? reversed : forward;
         }
 
         private static IEnumerable<CadPrompt> DcRound(CadCommandContext c, bool diameter)
@@ -732,7 +779,14 @@ namespace OpenCAD2D
 
             int converted = 0;
             int failed = 0;
-            var handles = new List<string>(c.Input.Handles);
+            var handles = new List<string>(c.Unlocked(c.Input.Handles));
+            int locked = c.Input.Handles.Count - handles.Count;
+
+            if (locked > 0)
+            {
+                c.Write(CadCommandContext.LockedLine(locked));
+            }
+
             handles.Sort(StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in handles)
@@ -904,7 +958,7 @@ namespace OpenCAD2D
             }
 
             string layer = constraint.Dynamic ? CadConstraintStore.DynamicLayer : null;
-            c.Apply(
+            CadEditResult applied = c.Apply(
                 new[]
                 {
                     new CadEditRecord(CadEditRecordKind.PropertyChanged, dimension.Handle, CadConstraints.OwnProperty),
@@ -934,6 +988,13 @@ namespace OpenCAD2D
                     CadConstraints.Write(work);
                 }
             );
+
+            if (!applied.Succeeded)
+            {
+                Undo(work, constraint, parameter);
+                return false;
+            }
+
             return true;
         }
 
@@ -941,9 +1002,8 @@ namespace OpenCAD2D
 
         #region PARAMETERS
 
-        private static string ParameterLine(CadCommandContext c, CadParameterRow row)
-        {
-            string value = row.IsAngle
+        private static string FormatParameterValue(CadCommandContext c, CadParameterRow row) =>
+            row.IsAngle
                 ? row.Value.ToString(
                     "F" + Math.Max(0, c.Database.Auprec).ToString(CultureInfo.InvariantCulture),
                     CultureInfo.InvariantCulture
@@ -952,13 +1012,14 @@ namespace OpenCAD2D
                     "F" + Math.Max(0, c.Database.Luprec).ToString(CultureInfo.InvariantCulture),
                     CultureInfo.InvariantCulture
                 );
-            return "Parameter: "
-                + row.Name.PadRight(12)
-                + "Expression: "
-                + (row.Expression ?? string.Empty).PadRight(22)
-                + "Value: "
-                + value;
-        }
+
+        private static string ParameterLine(CadCommandContext c, CadParameterRow row) =>
+            "Parameter: "
+            + row.Name.PadRight(12)
+            + "Expression: "
+            + (row.Expression ?? string.Empty).PadRight(22)
+            + "Value: "
+            + FormatParameterValue(c, row);
 
         private static IEnumerable<CadPrompt> ParametersTyped(CadCommandContext c)
         {
@@ -993,22 +1054,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    c.Write(
-                        "Old Expression = "
-                            + row.Expression
-                            + ", Value = "
-                            + (
-                                row.IsAngle
-                                    ? row.Value.ToString(
-                                        "F" + Math.Max(0, c.Database.Auprec).ToString(CultureInfo.InvariantCulture),
-                                        CultureInfo.InvariantCulture
-                                    )
-                                    : row.Value.ToString(
-                                        "F" + Math.Max(0, c.Database.Luprec).ToString(CultureInfo.InvariantCulture),
-                                        CultureInfo.InvariantCulture
-                                    )
-                            )
-                    );
+                    c.Write("Old Expression = " + row.Expression + ", Value = " + FormatParameterValue(c, row));
                     yield return CadPrompt.ForString("Enter expression").AllowingSpaces();
                     Report(c, CadParameters.Edit(c.Document, name, c.Input.Text));
                     break;
