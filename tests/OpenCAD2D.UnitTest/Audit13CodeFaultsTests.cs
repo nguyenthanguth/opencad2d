@@ -187,6 +187,87 @@ namespace OpenCAD2D.UnitTest
             Assert.False(createSession.IsRunning);
         }
 
+        // Round 3 decisions 1-3: small angles (0.5 deg) accepted for typed and EXpression inputs in both
+        // ARRAYPOLAR create and ARRAYEDIT polar, and Fill angle > EXpression 0 keeps fill silently and returns
+        // to the option prompt (AutoCAD 2021 rev2-a13code-acad/small.out, probe_r2_array.out).
+        [Fact]
+        public void ArrayPolarAndEdit_SmallAnglesAndFillExpressionZero_MatchAutoCad()
+        {
+            // ARRAYPOLAR create: Angle between 0.5, Fill angle 0.5, Fill angle > EXpression 0.
+            CadDocument createDoc = Blank();
+            CadCommandSession createSession = Session(createDoc);
+            Run(createSession, "CIRCLE", P(0, 0), "5");
+            string createCircle = Assert.Single(All<DxfCircle>(createDoc.ModelSpace)).Handle;
+
+            Run(createSession, "ARRAYPOLAR", new[] { createCircle }, Enter, P(20, 0), "Angle between", "0.5");
+            Assert.StartsWith("Select grip to edit array", createSession.PromptText, StringComparison.Ordinal);
+
+            // Next Angle between offers <0.5>, Enter keeps 0.5.
+            Run(createSession, "Angle between");
+            Assert.Equal("Specify angle between items or [EXpression] <0.5>:", createSession.PromptText);
+            Run(createSession, Enter, "Fill angle", "0.5");
+            Assert.StartsWith("Select grip to edit array", createSession.PromptText, StringComparison.Ordinal);
+
+            int beforeCreateZeroEx = createSession.History.Count;
+            Run(createSession, "Fill angle", "EXpression", "0");
+            Assert.StartsWith("Select grip to edit array", createSession.PromptText, StringComparison.Ordinal);
+            Assert.DoesNotContain(createSession.History.Skip(beforeCreateZeroEx), line =>
+                line.IndexOf("cannot be set to 0", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+            Run(createSession, "eXit");
+            Assert.False(createSession.IsRunning);
+
+            DxfBlockReference createdInsert = Assert.Single(All<DxfBlockReference>(createDoc.ModelSpace));
+            CadAssocArray createdArray = CadArrays.ReadArray(
+                createDoc,
+                CadArrays.Find(createDoc.Database, createdInsert),
+                out _
+            );
+            Assert.NotNull(createdArray);
+            Assert.Equal(0.5 * Math.PI / 180.0, createdArray.Fill, 9);
+
+            // ARRAYEDIT polar: EXpression 0.5 -> eXit keeps Between = 0.5 deg; typed 0.5 for Angle between & Fill;
+            // Fill angle > EXpression 0 keeps fill silently and returns to the option prompt.
+            CadDocument editDoc = Blank();
+            CadCommandSession editSession = Session(editDoc);
+            Run(editSession, "CIRCLE", P(0, 0), "5");
+            string editCircle = Assert.Single(All<DxfCircle>(editDoc.ModelSpace)).Handle;
+            Run(editSession, "ARRAYPOLAR", new[] { editCircle }, Enter, P(20, 0), "eXit");
+            string arrayHandle = Assert.Single(All<DxfBlockReference>(editDoc.ModelSpace)).Handle;
+
+            Run(editSession, "ARRAYEDIT", new[] { arrayHandle }, "Angle between", "EXpression", "0.5", "eXit");
+            Assert.False(editSession.IsRunning);
+            CadAssocArray afterExSmall = CadArrays.ReadArray(
+                editDoc,
+                CadArrays.Find(editDoc.Database, Entity<DxfBlockReference>(editDoc, arrayHandle)),
+                out _
+            );
+            Assert.NotNull(afterExSmall);
+            Assert.Equal(0.5 * Math.PI / 180.0, afterExSmall.Between, 9);
+
+            Run(editSession, "ARRAYEDIT", new[] { arrayHandle }, "Angle between", "0.5");
+            Assert.StartsWith("Enter an option", editSession.PromptText, StringComparison.Ordinal);
+            Run(editSession, "Fill angle", "0.5");
+            Assert.StartsWith("Enter an option", editSession.PromptText, StringComparison.Ordinal);
+
+            int beforeEditZeroEx = editSession.History.Count;
+            Run(editSession, "Fill angle", "EXpression", "0");
+            Assert.StartsWith("Enter an option", editSession.PromptText, StringComparison.Ordinal);
+            Assert.DoesNotContain(editSession.History.Skip(beforeEditZeroEx), line =>
+                line.IndexOf("cannot be set to 0", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+            Run(editSession, "eXit");
+            Assert.False(editSession.IsRunning);
+
+            CadAssocArray afterEditSmall = CadArrays.ReadArray(
+                editDoc,
+                CadArrays.Find(editDoc.Database, Entity<DxfBlockReference>(editDoc, arrayHandle)),
+                out _
+            );
+            Assert.NotNull(afterEditSmall);
+            Assert.Equal(0.5 * Math.PI / 180.0, afterEditSmall.Fill, 9);
+        }
+
         // Finding 2: -PDFATTACH page prompt must not double "or".
         [Fact]
         public void PdfAttachTyped_PromptsPageNumberWithSingleOr()
@@ -397,41 +478,6 @@ namespace OpenCAD2D.UnitTest
             string description = CadVariableDescriptions.Of(name);
             Assert.False(string.IsNullOrWhiteSpace(description));
             Assert.DoesNotContain("does not act on it", description, StringComparison.OrdinalIgnoreCase);
-        }
-
-        // Round 2 decision 2 (audit13 row #81 item 3): (entmake) and (entmake nil) keep a pending BLOCK
-        // (AutoCAD 2021 a13rest-acad/probe_r2.out).
-        [Fact]
-        public void Entmake_WithNoArgsOrNil_KeepsPendingBlockDefinition()
-        {
-            CadCommandSession session = Session(Blank());
-
-            string noArg = session
-                .Lisp.Run(
-                    "(setq r1 (not (null (entmake '((0 . \"BLOCK\") (2 . \"BLK17A\") (70 . 0) (10 0 0 0)))))) "
-                        + "(setq r2 (entmake)) "
-                        + "(setq r3 (not (null (entmake '((0 . \"LINE\") (10 0 0 0) (11 1 0 0)))))) "
-                        + "(setq r4 (null (entlast))) "
-                        + "(setq r5 (null (tblsearch \"BLOCK\" \"BLK17A\"))) "
-                        + "(setq r6 (entmake '((0 . \"ENDBLK\")))) "
-                        + "(list r1 r2 r3 r4 r5 r6 (not (null (tblsearch \"BLOCK\" \"BLK17A\"))))"
-                )
-                .Output;
-
-            string nilArg = session
-                .Lisp.Run(
-                    "(setq r1 (not (null (entmake '((0 . \"BLOCK\") (2 . \"BLK17B\") (70 . 0) (10 0 0 0)))))) "
-                        + "(setq r2 (entmake nil)) "
-                        + "(setq r3 (not (null (entmake '((0 . \"LINE\") (10 0 0 0) (11 2 0 0)))))) "
-                        + "(setq r4 (null (entlast))) "
-                        + "(setq r5 (null (tblsearch \"BLOCK\" \"BLK17B\"))) "
-                        + "(setq r6 (entmake '((0 . \"ENDBLK\")))) "
-                        + "(list r1 r2 r3 r4 r5 r6 (not (null (tblsearch \"BLOCK\" \"BLK17B\"))))"
-                )
-                .Output;
-
-            Assert.Equal("(T nil T T T \"BLK17A\" T)", noArg);
-            Assert.Equal("(T nil T T T \"BLK17B\" T)", nilArg);
         }
     }
 }

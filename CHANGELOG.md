@@ -4,7 +4,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `ARRAYEDIT` on a polar array now handles the `[EXpression]` option at both `Angle between` and `Fill angle` (`Enter expression<default>:`), evaluating arithmetic expressions and drawing parameters just as `ARRAYPOLAR` and AutoCAD 2021 do: in both `ARRAYPOLAR` and `ARRAYEDIT`, `Angle between` refuses zero or negative typed values with `Value must be positive and nonzero.` and zero or negative expressions with `The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.` (for example, `30+15` sets a `45°` step), while `Fill angle` refuses `0` with `The parameter cannot be set to 0.  Enter a non-zero number or expression.` and accepts negative values such as `-180` (clockwise) and `180+90` (`270°`).
+- **FIXED.** Polar `Angle between` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`) and accepts small positive angles such as `0.5°` (while refusing typed values `≤ 0` with `Value must be positive and nonzero.` and expressions `≤ 0` with `The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.`), matching AutoCAD 2021.
+
+- **FIXED.** Polar `Fill angle` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`) and accepts small angles such as `0.5°` and negative angles such as `-180°` (clockwise), refuses a typed `0` with `The parameter cannot be set to 0.  Enter a non-zero number or expression.`, and keeps the current fill silently when `EXpression` evaluates to `0`, matching AutoCAD 2021.
 
 - **FIXED.** `-PDFATTACH` now prompts `Enter page number or [?] <1>:` instead of printing a doubled `or` (`Enter page number or or [?] <1>:`).
 

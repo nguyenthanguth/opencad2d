@@ -424,7 +424,7 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
-                    if (distance.Value.HasValue && Math.Abs(distance.Value.Value) > Tolerance.Default.EqualAngleRad)
+                    if (distance.Value.HasValue)
                     {
                         array.Between = Math.Abs(distance.Value.Value);
                         array.Clockwise = distance.Value.Value < 0.0;
@@ -448,7 +448,7 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
-                    if (distance.Value.HasValue && Math.Abs(distance.Value.Value) > Tolerance.Default.EqualAngleRad)
+                    if (distance.Value.HasValue)
                     {
                         double step = StepOf(array.Items, distance.Value.Value);
                         array.Between = Math.Abs(step);

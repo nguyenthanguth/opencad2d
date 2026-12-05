@@ -1629,8 +1629,9 @@ namespace OpenCAD2D
         /// Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR. When
         /// <paramref name="positiveOnly"/> is true (Angle between), typed zero or negative angles are refused with
         /// "Value must be positive and nonzero." and zero or negative expressions with "The parameter cannot be set to 0
-        /// or negative value.  Enter a positive number or expression."; otherwise (Fill angle), zero is refused with
-        /// "The parameter cannot be set to 0.  Enter a non-zero number or expression." and negative angles are accepted.
+        /// or negative value.  Enter a positive number or expression."; otherwise (Fill angle), typed zero is refused with
+        /// "The parameter cannot be set to 0.  Enter a non-zero number or expression.", an EXpression of zero keeps the
+        /// current fill silently and returns to the option prompt, and negative angles are accepted.
         /// </summary>
         private static IEnumerable<CadPrompt> AskArrayAngle(
             CadCommandContext c,
@@ -1657,17 +1658,14 @@ namespace OpenCAD2D
                                     ? "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression."
                                     : null
                         )
-                        : v =>
-                            IsNought(c, v)
-                                ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
-                                : null;
+                        : null;
 
                     foreach (CadPrompt prompt in AskArrayExpression(c, offered, validate, evaluated))
                     {
                         yield return prompt;
                     }
 
-                    if (evaluated.Value.HasValue)
+                    if (evaluated.Value.HasValue && (positiveOnly || !IsNought(c, evaluated.Value.Value)))
                     {
                         double radians = evaluated.Value.Value * Math.PI / 180.0;
                         result.Value = c.Database.Angdir ? -radians : radians;
@@ -1681,17 +1679,17 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                double signed = c.Database.Angdir ? -c.Input.Number : c.Input.Number;
+                double signedDegrees = (c.Database.Angdir ? -c.Input.Number : c.Input.Number) * 180.0 / Math.PI;
 
                 if (positiveOnly)
                 {
-                    if (signed <= c.Session.Tolerance.EqualAngleRad)
+                    if (signedDegrees <= c.Session.Tolerance.EqualPoint)
                     {
                         c.Write("Value must be positive and nonzero.");
                         continue;
                     }
                 }
-                else if (Math.Abs(signed) <= c.Session.Tolerance.EqualAngleRad)
+                else if (IsNought(c, signedDegrees))
                 {
                     c.Write("The parameter cannot be set to 0.  Enter a non-zero number or expression.");
                     continue;
