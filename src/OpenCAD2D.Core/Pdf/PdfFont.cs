@@ -180,6 +180,107 @@ namespace OpenCAD2D
             0x2C7,
         };
 
+        // Adobe StandardEncoding for bytes 0xA0..0xFF (ISO 32000-1 Annex D.2); 0 marks unencoded slots.
+        private static readonly int[] StandardHigh =
+        {
+            0,
+            0x00A1,
+            0x00A2,
+            0x00A3,
+            0x2044,
+            0x00A5,
+            0x0192,
+            0x00A7,
+            0x00A4,
+            0x0027,
+            0x201C,
+            0x00AB,
+            0x2039,
+            0x203A,
+            0xFB01,
+            0xFB02,
+            0,
+            0x2013,
+            0x2020,
+            0x2021,
+            0x00B7,
+            0,
+            0x00B6,
+            0x2022,
+            0x201A,
+            0x201E,
+            0x201D,
+            0x00BB,
+            0x2026,
+            0x2030,
+            0,
+            0x00BF,
+            0,
+            0x0060,
+            0x00B4,
+            0x02C6,
+            0x02DC,
+            0x00AF,
+            0x02D8,
+            0x02D9,
+            0x00A8,
+            0,
+            0x02DA,
+            0x00B8,
+            0,
+            0x02DD,
+            0x02DB,
+            0x02C7,
+            0x2014,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x00C6,
+            0,
+            0x00AA,
+            0,
+            0,
+            0,
+            0,
+            0x0141,
+            0x00D8,
+            0x0152,
+            0x00BA,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0x00E6,
+            0,
+            0,
+            0,
+            0x0131,
+            0,
+            0,
+            0x0142,
+            0x00F8,
+            0x0153,
+            0x00DF,
+            0,
+            0,
+            0,
+            0,
+        };
+
         private static readonly Dictionary<string, int> GlyphNames = new Dictionary<string, int>(StringComparer.Ordinal)
         {
             ["space"] = 32,
@@ -395,12 +496,14 @@ namespace OpenCAD2D
                 }
                 else if (i + 2 < w.Count)
                 {
-                    int end = Math.Min((int)_file.Number(w[i + 1]), start + 65535);
+                    long rawStart = (long)_file.Number(w[i]);
+                    long rawEnd = (long)_file.Number(w[i + 1]);
+                    long end = Math.Min(rawEnd, rawStart + 65535L);
                     double width = _file.Number(w[i + 2]);
 
-                    for (int c = start; c <= end; c++)
+                    for (long c = Math.Max(0L, rawStart); c <= end && c <= int.MaxValue; c++)
                     {
-                        _cidWidths[c] = width;
+                        _cidWidths[(int)c] = width;
                     }
 
                     i += 3;
@@ -498,12 +601,22 @@ namespace OpenCAD2D
                     _unicode[i] = MacRomanHigh[i - 0x80];
                 }
             }
-            else if (
-                name == "WinAnsiEncoding"
-                || (name == null && !_symbolic)
-                || name == "StandardEncoding"
-                || name == "MacExpertEncoding"
-            )
+            else if (name == "StandardEncoding")
+            {
+                _unicode[0x27] = 0x2019;
+                _unicode[0x60] = 0x2018;
+
+                for (int i = 0x80; i < 0xA0; i++)
+                {
+                    _unicode[i] = 0;
+                }
+
+                for (int i = 0xA0; i < 256; i++)
+                {
+                    _unicode[i] = StandardHigh[i - 0xA0];
+                }
+            }
+            else if (name == "WinAnsiEncoding" || (name == null && !_symbolic) || name == "MacExpertEncoding")
             {
                 for (int i = 0x80; i < 0xA0; i++)
                 {
@@ -641,26 +754,26 @@ namespace OpenCAD2D
                 {
                     if (items[0] is PdfString lo && items[1] is PdfString hi)
                     {
-                        int from = Code(lo.Bytes);
-                        int to = Math.Min(Code(hi.Bytes), from + 65535);
+                        long from = Code(lo.Bytes);
+                        long to = Math.Min((long)Code(hi.Bytes), from + 65535L);
 
                         if (items[2] is PdfString start)
                         {
                             string text = Utf16(start.Bytes);
 
-                            for (int c = from; c <= to && text.Length > 0; c++)
+                            for (long c = from; c <= to && c <= int.MaxValue && text.Length > 0; c++)
                             {
-                                _toUnicode[c] =
+                                _toUnicode[(int)c] =
                                     text.Substring(0, text.Length - 1) + (char)(text[text.Length - 1] + (c - from));
                             }
                         }
                         else if (items[2] is List<object> list)
                         {
-                            for (int c = from; c <= to && c - from < list.Count; c++)
+                            for (long c = from; c <= to && c <= int.MaxValue && c - from < list.Count; c++)
                             {
-                                if (list[c - from] is PdfString each)
+                                if (list[(int)(c - from)] is PdfString each)
                                 {
-                                    _toUnicode[c] = Utf16(each.Bytes);
+                                    _toUnicode[(int)c] = Utf16(each.Bytes);
                                 }
                             }
                         }

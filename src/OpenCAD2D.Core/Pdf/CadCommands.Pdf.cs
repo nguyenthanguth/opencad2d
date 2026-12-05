@@ -353,7 +353,7 @@ namespace OpenCAD2D
                     return 1.0;
             }
 
-            double to = UnitMillimetres(drawing);
+            double to = CadUnitScale.Millimetres(drawing);
             return to > 0.0 ? from / to : 1.0;
         }
 
@@ -421,12 +421,9 @@ namespace OpenCAD2D
                 while (again)
                 {
                     again = false;
-                    yield return CadPrompt.ForDistance(
-                        "Specify scale factor",
-                        new GeoPoint2(point.X, point.Y),
-                        new[] { "Unit" },
-                        offered
-                    );
+                    yield return CadPrompt
+                        .ForDistance("Specify scale factor", new GeoPoint2(point.X, point.Y), new[] { "Unit" }, offered)
+                        .PositiveOnly();
 
                     if (c.Input.Kind == CadInputKind.Keyword)
                     {
@@ -513,8 +510,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> PdfAdjust(CadCommandContext c)
         {
             foreach (
-                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select PDF underlay"), e =>
-                    e is DxfPdfUnderlay
+                CadPrompt prompt in c.SelectFirst(
+                    CadPrompt.ForSelection("Select PDF underlay").WhenFound(c.ReportLocked),
+                    e => e is DxfPdfUnderlay
                 )
             )
             {
@@ -609,7 +607,7 @@ namespace OpenCAD2D
                 handles.Add(handle);
             }
 
-            return handles;
+            return c.Unlocked(handles).ToList();
         }
 
         /// <summary>Sets a property of the underlays of some handles in one undo step.</summary>
@@ -658,6 +656,12 @@ namespace OpenCAD2D
             if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay picked))
             {
                 c.Write("Object selected was not a PDF underlay.");
+                yield break;
+            }
+
+            if (CadLayerEditor.IsLocked(c.Database, picked.Layer))
+            {
+                c.Write("The object is on a locked layer.");
                 yield break;
             }
 
@@ -816,7 +820,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!outline.Closed || HasArcs(outline))
+                if (!outline.Closed || outline.NumberOfVertices < 3 || HasArcs(outline))
                 {
                     c.Write("Invalid clipping boundary.");
                     yield break;
@@ -833,16 +837,23 @@ namespace OpenCAD2D
                 rectangle = false;
             }
 
-            if (PdfSelfIntersects(corners))
+            Tolerance tolerance = c.Session.Tolerance;
+
+            if (PdfSelfIntersects(corners, tolerance.EqualPoint))
             {
                 c.Write("Self-intersecting clip boundaries are not acceptable.");
+                yield break;
+            }
+
+            if (corners.Count < 3 || Math.Abs(Area(corners)) <= tolerance.EqualPoint)
+            {
+                c.Write("Invalid clipping boundary.");
                 yield break;
             }
 
             List<GeoPoint2> world = corners;
             bool invert = inverted;
             bool asRectangle = rectangle;
-            Tolerance tolerance = c.Session.Tolerance;
             c.Apply(
                 new[]
                 {
@@ -878,7 +889,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the polygon of some corners crosses itself: two of its sides that do not share a corner meet.</summary>
-        private static bool PdfSelfIntersects(IReadOnlyList<GeoPoint2> corners)
+        private static bool PdfSelfIntersects(IReadOnlyList<GeoPoint2> corners, double tolerance)
         {
             int n = corners.Count;
 
@@ -891,7 +902,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (PdfSidesCross(corners[i], corners[(i + 1) % n], corners[j], corners[(j + 1) % n]))
+                    if (SidesCross(corners[i], corners[(i + 1) % n], corners[j], corners[(j + 1) % n], tolerance))
                     {
                         return true;
                     }
@@ -900,19 +911,6 @@ namespace OpenCAD2D
 
             return false;
         }
-
-        private static bool PdfSidesCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d)
-        {
-            double d1 = PdfSide(c, d, a);
-            double d2 = PdfSide(c, d, b);
-            double d3 = PdfSide(a, b, c);
-            double d4 = PdfSide(a, b, d);
-            return ((d1 > 0.0 && d2 < 0.0) || (d1 < 0.0 && d2 > 0.0))
-                && ((d3 > 0.0 && d4 < 0.0) || (d3 < 0.0 && d4 > 0.0));
-        }
-
-        private static double PdfSide(GeoPoint2 a, GeoPoint2 b, GeoPoint2 p) =>
-            (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
 
         #endregion
 
@@ -937,6 +935,12 @@ namespace OpenCAD2D
             if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay underlay))
             {
                 c.Write("Object selected was not a PDF underlay.");
+                yield break;
+            }
+
+            if (CadLayerEditor.IsLocked(c.Database, underlay.Layer))
+            {
+                c.Write("The object is on a locked layer.");
                 yield break;
             }
 
