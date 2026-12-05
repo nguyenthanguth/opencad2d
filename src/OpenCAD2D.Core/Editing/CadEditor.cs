@@ -19,8 +19,9 @@ namespace OpenCAD2D
     /// <para>
     /// Units are those of the drawing, in millimetres where the drawing is. Points are of the world, not of the UCS, as
     /// AutoCAD's .NET API takes them. A session with no window (a test, a plugin's own test, the Remote test server) has a
-    /// view of its own, 942 by 534 pixels showing 10 units of height about the origin as AutoCAD 2021's console starts a
-    /// drawing, which the view calls work on; <see cref="HasWindow"/> says false there.
+    /// view of its own, 942 by 534 pixels starting from the drawing's saved <c>*Active</c> VPORT centre and height (10
+    /// units of height about the origin when the drawing has none, as AutoCAD 2021's console starts a new drawing), which
+    /// the view calls work on; <see cref="HasWindow"/> says false there.
     /// </para>
     /// <para>
     /// A call made while a command runs in the session (a plugin's command, the run of a Python tool) joins the command's

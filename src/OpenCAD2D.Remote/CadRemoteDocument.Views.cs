@@ -102,8 +102,8 @@ namespace OpenCAD2D.Remote
 
         /// <summary>
         /// Gets whether the app shows the drawing in a window: false where the drawing's session has no view of the canvas, as
-        /// in a test of the app with no window, where the view calls work on a view of 942 by 534 pixels showing 10 units of
-        /// height about the origin. Asked each time.
+        /// in a test of the app with no window, where the view calls work on a view of 942 by 534 pixels starting from the
+        /// drawing's saved active view (10 units of height about the origin when it has none). Asked each time.
         /// </summary>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown.</exception>
         public bool HasWindow => Ask(RemoteOps.View).GetBool("window");
