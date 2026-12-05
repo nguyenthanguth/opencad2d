@@ -494,9 +494,9 @@ namespace OpenCAD2D
 
             _manager.ChangeIconOn(IconOn);
             _manager.ChangeIconAtOrigin(IconAtOrigin);
-            _manager.IconSelectable = IconSelectable;
-            _manager.SaveWithViewport = SaveWithViewport;
-            _manager.FollowToPlan = FollowToPlan;
+            _manager.ChangeIconSelectable(IconSelectable);
+            _manager.ChangeSaveWithViewport(SaveWithViewport);
+            _manager.ChangeFollowToPlan(FollowToPlan);
         }
 
         /// <summary>Whether a name is taken: by World, Previous or Unnamed, by another named system, or by one of the drawing the presenter could not read.</summary>

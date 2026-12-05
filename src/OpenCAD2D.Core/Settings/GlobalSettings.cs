@@ -8,6 +8,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using GeometryHelper;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D
 {
@@ -72,6 +73,7 @@ namespace OpenCAD2D
 
         // The file Load could not open, where it could not: Save leaves that file alone while it is there.
         private string _notRead;
+        private string _savedJson;
 
         /// <summary>
         /// Gets the path of the file <see cref="Load"/> could not open (for example, held exclusively by another program or on
@@ -1444,6 +1446,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
+                settings._savedJson = settings.ToJson();
                 return settings;
             }
 
@@ -1494,6 +1497,28 @@ namespace OpenCAD2D
             }
 
             new Reader(root, path, settings).ReadAll();
+            settings._savedJson = settings.ToJson();
+            return settings;
+        }
+
+        /// <summary>Reads settings from a JSON text string, reusing <see cref="Reader"/>.</summary>
+        internal static GlobalSettings FromJson(string json, string path = "")
+        {
+            var settings = new GlobalSettings();
+            byte[] bytes = new UTF8Encoding(false).GetBytes(json);
+
+            using (
+                XmlDictionaryReader reader = JsonReaderWriterFactory.CreateJsonReader(
+                    bytes,
+                    XmlDictionaryReaderQuotas.Max
+                )
+            )
+            {
+                XElement root = XElement.Load(reader);
+                new Reader(root, path ?? string.Empty, settings).ReadAll();
+            }
+
+            settings._savedJson = settings.ToJson();
             return settings;
         }
 
@@ -1523,9 +1548,240 @@ namespace OpenCAD2D
             LastSaveSkipped = false;
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
             Directory.CreateDirectory(folder);
-            CadSettingsFile.Write(path, ToJson(), new UTF8Encoding(false));
+            CadSettingsFile.WithLock(path, () =>
+            {
+                string json = ToJson();
+                CadSettingsFile.Write(path, json, new UTF8Encoding(false));
+                _savedJson = json;
+            });
             _notRead = null;
             GeometryHelperLog.Info("GlobalSettings: saved to " + path + ".");
+        }
+
+        /// <summary>
+        /// Saves only the keys that changed since this instance was last loaded or saved: acquires the settings file lock, reads
+        /// the current file on disk, merges only the changed keys (with additive counts for <c>commandUses</c>), and writes the
+        /// merged file back so another running copy's changes to other keys are never lost.
+        /// </summary>
+        /// <param name="path">The file.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
+        /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
+        internal void SaveChanged(string path)
+        {
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
+            if (CadSettingsFile.IsLeftAlone(_notRead, path))
+            {
+                LastSaveSkipped = true;
+                SaveSkipped?.Invoke(this, path);
+                return;
+            }
+
+            LastSaveSkipped = false;
+            string folder = Path.GetDirectoryName(Path.GetFullPath(path));
+            Directory.CreateDirectory(folder);
+            CadSettingsFile.WithLock(path, () =>
+            {
+                string currentJson = ToJson();
+                string outputJson = currentJson;
+
+                if (_savedJson != null && File.Exists(path))
+                {
+                    GlobalSettings onDisk = Load(path);
+
+                    if (!onDisk.DidNotParse && onDisk._notRead == null)
+                    {
+                        var baseline = RemoteJson.Parse(_savedJson) as JsonObject;
+                        var current = RemoteJson.Parse(currentJson) as JsonObject;
+                        var disk = RemoteJson.Parse(onDisk.ToJson()) as JsonObject;
+
+                        if (baseline != null && current != null && disk != null)
+                        {
+                            MergeChanged(baseline, current, disk, additiveCounters: false);
+                            outputJson = FromJson(RemoteJson.Write(disk), path).ToJson();
+                        }
+                    }
+                }
+
+                CadSettingsFile.Write(path, outputJson, new UTF8Encoding(false));
+                _savedJson = currentJson;
+            });
+            _notRead = null;
+            GeometryHelperLog.Info("GlobalSettings: saved changes to " + path + ".");
+        }
+
+        private static readonly string[] RecordBaselineKeys =
+        {
+            "commandUses",
+            "autoCorrections",
+            "recentFiles",
+            "recentCommands",
+            "recentSheetSets",
+            "customPixelSizes",
+        };
+
+        /// <summary>
+        /// Copies only the record and plugin-state entries of <paramref name="other"/>'s <c>_savedJson</c> baseline into
+        /// this copy's baseline without touching any other key, so <see cref="SaveChanged"/> neither double-counts
+        /// <c>commandUses</c> nor treats unchanged pre-dialog keys as edits when records are copied from a live instance.
+        /// </summary>
+        /// <param name="other">The live settings whose record baseline is taken.</param>
+        internal void CopyRecordsBaselineFrom(GlobalSettings other)
+        {
+            if (other == null || _savedJson == null || other._savedJson == null)
+            {
+                return;
+            }
+
+            var target = RemoteJson.Parse(_savedJson) as JsonObject;
+            var source = RemoteJson.Parse(other._savedJson) as JsonObject;
+
+            if (target == null || source == null)
+            {
+                return;
+            }
+
+            foreach (string key in RecordBaselineKeys)
+            {
+                CopyJsonMember(source, target, key);
+            }
+
+            if (source.Get("canvas") is JsonObject sourceCanvas && target.Get("canvas") is JsonObject targetCanvas)
+            {
+                CopyJsonMember(sourceCanvas, targetCanvas, "pluginSettings");
+                CopyJsonMember(sourceCanvas, targetCanvas, "pluginSnaps");
+            }
+
+            _savedJson = RemoteJson.Write(target);
+        }
+
+        private static void CopyJsonMember(JsonObject source, JsonObject target, string key)
+        {
+            if (source.ContainsKey(key))
+            {
+                target.Set(key, source.Get(key));
+            }
+            else
+            {
+                target.Remove(key);
+            }
+        }
+
+        private static void MergeChanged(
+            JsonObject baseline,
+            JsonObject current,
+            JsonObject disk,
+            bool additiveCounters
+        )
+        {
+            foreach (KeyValuePair<string, object> member in current.Members)
+            {
+                string key = member.Key;
+                object curVal = member.Value;
+                bool hadBase = baseline.ContainsKey(key);
+                object baseVal = hadBase ? baseline.Get(key) : null;
+
+                if (hadBase && JsonEquals(baseVal, curVal))
+                {
+                    continue;
+                }
+
+                if (additiveCounters && curVal is long curCount)
+                {
+                    long baseCount = baseVal is long b ? b : 0L;
+                    long delta = curCount - baseCount;
+                    long diskCount = disk.Get(key) is long existing ? existing : 0L;
+                    long merged = Math.Max(0L, diskCount + delta);
+
+                    if (merged > 0L)
+                    {
+                        disk.Set(key, merged);
+                    }
+                    else
+                    {
+                        disk.Remove(key);
+                    }
+
+                    continue;
+                }
+
+                if (curVal is JsonObject curObj && disk.Get(key) is JsonObject diskObj)
+                {
+                    MergeChanged(
+                        baseVal as JsonObject ?? new JsonObject(),
+                        curObj,
+                        diskObj,
+                        string.Equals(key, "commandUses", StringComparison.Ordinal)
+                    );
+                }
+                else
+                {
+                    disk.Set(key, curVal);
+                }
+            }
+
+            foreach (KeyValuePair<string, object> member in baseline.Members)
+            {
+                if (!current.ContainsKey(member.Key))
+                {
+                    disk.Remove(member.Key);
+                }
+            }
+        }
+
+        private static bool JsonEquals(object left, object right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return true;
+            }
+
+            if (left == null || right == null)
+            {
+                return false;
+            }
+
+            if (left is JsonObject leftObj && right is JsonObject rightObj)
+            {
+                if (leftObj.Members.Count != rightObj.Members.Count)
+                {
+                    return false;
+                }
+
+                foreach (KeyValuePair<string, object> member in leftObj.Members)
+                {
+                    if (!rightObj.ContainsKey(member.Key) || !JsonEquals(member.Value, rightObj.Get(member.Key)))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (left is JsonArray leftArr && right is JsonArray rightArr)
+            {
+                if (leftArr.Count != rightArr.Count)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < leftArr.Count; i++)
+                {
+                    if (!JsonEquals(leftArr[i], rightArr[i]))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            return left.Equals(right);
         }
 
         /// <summary>Gives the settings as the JSON text <see cref="Save"/> writes.</summary>

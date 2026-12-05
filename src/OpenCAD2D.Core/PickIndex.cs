@@ -40,6 +40,9 @@ namespace OpenCAD2D
         /// <summary>Gets the handles of the selected entities.</summary>
         public IReadOnlyCollection<string> Handles => _handles;
 
+        /// <summary>Monotonically incremented whenever the set of selected handles changes.</summary>
+        internal int Version { get; private set; }
+
         /// <summary>Gets the number of selected entities.</summary>
         public int Count => _handles.Count;
 
@@ -135,6 +138,7 @@ namespace OpenCAD2D
         /// <summary>Raises <see cref="Changed"/> for a new set of handles, the vertex shown back to the first.</summary>
         private void Raise()
         {
+            Version++;
             _vertex = 1;
             Changed?.Invoke(this, EventArgs.Empty);
         }

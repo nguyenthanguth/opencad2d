@@ -535,7 +535,7 @@ namespace OpenCAD2D.Wpf
             CadFindResult found = _current.Result;
             string key = Key(found);
             _cursors.TryGetValue(key, out int from);
-            CadEditResult result = CadFind.ReplaceOne(
+            CadEditResult result = CadFind.Replace(
                 _document,
                 found,
                 _findWhat,

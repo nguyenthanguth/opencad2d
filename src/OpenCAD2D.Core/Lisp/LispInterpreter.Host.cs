@@ -38,6 +38,7 @@ namespace OpenCAD2D.Lisp
         private object _answer;
         private bool _cancelled;
         private bool _aborting;
+        private int _pumping;
         private int _chunkStart;
         private int _initgetBits;
         private IReadOnlyList<string> _initgetKeywords = Array.Empty<string>();
@@ -54,6 +55,9 @@ namespace OpenCAD2D.Lisp
         /// or <see cref="Load"/> meanwhile is refused with <c>Can't reenter LISP.</c>.
         /// </summary>
         internal bool IsEvaluating => _worker != null;
+
+        /// <summary>Gets whether the owner thread is actively pumping LISP work right now (false while paused waiting for the user).</summary>
+        internal bool IsPumping => _pumping > 0;
 
         /// <summary>
         /// Runs a piece of work on the owner thread, as a built-in does for everything that reads or changes the document or
@@ -231,46 +235,55 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private LispResult Pump()
         {
-            while (true)
+            _pumping++;
+
+            try
             {
-                _ownerTurn.Wait();
-
-                switch (_turn)
+                while (true)
                 {
-                    case Turn.OwnerWork:
-                        try
-                        {
-                            _ownerResult = _ownerWork();
-                        }
-                        catch (Exception exception)
-                        {
-                            _ownerFailure = exception;
-                        }
+                    _ownerTurn.Wait();
 
-                        _turn = Turn.Worker;
-                        _workerTurn.Release();
-                        break;
-                    case Turn.Asking:
-                        string text = _output.ToString(_chunkStart, _output.Length - _chunkStart);
-                        _chunkStart = _output.Length;
-                        return new LispResult(null, text, false, null, waiting: true);
-                    default:
-                        _worker.Join();
-                        _worker = null;
-                        _body = null;
-                        _aborting = false;
-                        Exception failure = _workerFailure;
-                        LispResult finished = _finished;
-                        _workerFailure = null;
-                        _finished = null;
+                    switch (_turn)
+                    {
+                        case Turn.OwnerWork:
+                            try
+                            {
+                                _ownerResult = _ownerWork();
+                            }
+                            catch (Exception exception)
+                            {
+                                _ownerFailure = exception;
+                            }
 
-                        if (failure != null)
-                        {
-                            ExceptionDispatchInfo.Capture(failure).Throw();
-                        }
+                            _turn = Turn.Worker;
+                            _workerTurn.Release();
+                            break;
+                        case Turn.Asking:
+                            string text = _output.ToString(_chunkStart, _output.Length - _chunkStart);
+                            _chunkStart = _output.Length;
+                            return new LispResult(null, text, false, null, waiting: true);
+                        default:
+                            _worker.Join();
+                            _worker = null;
+                            _body = null;
+                            _aborting = false;
+                            Exception failure = _workerFailure;
+                            LispResult finished = _finished;
+                            _workerFailure = null;
+                            _finished = null;
 
-                        return finished;
+                            if (failure != null)
+                            {
+                                ExceptionDispatchInfo.Capture(failure).Throw();
+                            }
+
+                            return finished;
+                    }
                 }
+            }
+            finally
+            {
+                _pumping--;
             }
         }
 

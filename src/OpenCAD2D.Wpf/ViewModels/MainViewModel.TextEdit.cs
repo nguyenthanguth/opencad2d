@@ -238,24 +238,10 @@ namespace OpenCAD2D.Wpf
 
                 if (keep.HasValue && question.AlwaysPerform)
                 {
-                    _settings.MTextUnsavedChanges = keep.Value ? "Yes" : "No";
-
-                    try
-                    {
-                        _settings.Save(SettingsPath);
-                    }
-                    catch (Exception ex)
-                        when (ex is System.IO.IOException
-                            || ex is UnauthorizedAccessException
-                            || ex is ArgumentException
-                            || ex is NotSupportedException
-                        )
-                    {
-                        GeometryHelperLog.Warn(
-                            "MainViewModel: Global settings were not saved after Always perform my current choice.",
-                            ex
-                        );
-                    }
+                    ChangeSettings(
+                        s => s.MTextUnsavedChanges = keep.Value ? "Yes" : "No",
+                        "Always perform my current choice"
+                    );
                 }
             }
 

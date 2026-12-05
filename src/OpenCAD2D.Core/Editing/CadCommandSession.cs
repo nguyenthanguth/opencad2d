@@ -156,6 +156,15 @@ namespace OpenCAD2D
         /// <summary>Raised when the prompt changes: a command started, a prompt answered, a command ended.</summary>
         public event EventHandler PromptChanged;
 
+        /// <summary>
+        /// Raised when a system variable is changed through SETVAR, a typed variable name, AutoLISP <c>setvar</c>, or
+        /// <see cref="CadEditor.SetVariable"/> (including app-kept variables set over Remote), carrying the variable's name.
+        /// </summary>
+        public event EventHandler<string> SystemVariableChanged;
+
+        /// <summary>Gets whether any LISP reactor or <see cref="SystemVariableChanged"/> listener observes variable changes.</summary>
+        internal bool HasSysVarObservers => AddedReactors.Count > 0 || SystemVariableChanged != null;
+
         /// <summary>Raised when a command asks the window for something: PROPERTIES, LAYER, OPTIONS, QSAVE.</summary>
         public event EventHandler<CadUiRequestEventArgs> UiRequested;
 
@@ -2237,7 +2246,9 @@ namespace OpenCAD2D
             }
         }
 
-        // The most scripts that may follow one another, each calling the next with SCRIPT; a script that calls itself ends here.
+        // The most scripts that may follow one another, each calling the next with SCRIPT; AutoCAD 2021 has no fixed chain
+        // limit (measured at 300 chained scripts in accoreconsole), and 100 is kept as a safety guard on this synchronous loop
+        // so a script calling itself cannot hang the UI thread.
         private const int ScriptChainLimit = 100;
 
         // The script a SCRIPT read inside a script asked for, which takes the place of the one running.

@@ -496,6 +496,82 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void UcsmanSettingsBoxes_SelectableSaveWithViewportAndFollow_AreOneStepUndoneByU()
+        {
+            MainViewModel model = Opened();
+            Assert.True(model.Document.Ucs.IconSelectable);
+            Assert.True(model.Document.Ucs.SaveWithViewport);
+            Assert.False(model.Document.Ucs.FollowToPlan);
+
+            model.ShowUcsManager = dialog =>
+            {
+                dialog.IsSettingsTab = true;
+                dialog.IconSelectable = false;
+                dialog.SaveWithViewport = false;
+                dialog.FollowToPlan = true;
+                Assert.True(dialog.Accept());
+                return true;
+            };
+
+            model.Execute("UCSMAN");
+
+            Assert.False(model.Document.Ucs.IconSelectable);
+            Assert.False(model.Document.Ucs.SaveWithViewport);
+            Assert.True(model.Document.Ucs.FollowToPlan);
+            Assert.Equal("UCSMAN", model.Document.NextUndo.Name);
+
+            Assert.True(model.Undo());
+            Assert.True(model.Document.Ucs.IconSelectable);
+            Assert.True(model.Document.Ucs.SaveWithViewport);
+            Assert.False(model.Document.Ucs.FollowToPlan);
+
+            Assert.True(model.Redo());
+            Assert.False(model.Document.Ucs.IconSelectable);
+            Assert.False(model.Document.Ucs.SaveWithViewport);
+            Assert.True(model.Document.Ucs.FollowToPlan);
+        }
+
+        [Fact]
+        public void SetvarUcsSelectModeUcsVpAndUcsFollow_UndoAsSetvarMatchingAutoCad()
+        {
+            MainViewModel model = Opened();
+
+            model.Execute("SETVAR");
+            model.Execute("UCSVP");
+            model.Execute("0");
+            Assert.False(model.Document.Ucs.SaveWithViewport);
+            Assert.Equal("SETVAR", model.Document.NextUndo.Name);
+
+            model.Execute("SETVAR");
+            model.Execute("UCSFOLLOW");
+            model.Execute("1");
+            Assert.True(model.Document.Ucs.FollowToPlan);
+            Assert.Equal("SETVAR", model.Document.NextUndo.Name);
+
+            model.Execute("SETVAR");
+            model.Execute("UCSSELECTMODE");
+            model.Execute("0");
+            Assert.False(model.Document.Ucs.IconSelectable);
+            Assert.Equal("SETVAR", model.Document.NextUndo.Name);
+
+            // AutoCAD 2021 probeB: three Us undo UCSSELECTMODE, then UCSFOLLOW, then UCSVP.
+            model.Execute("U");
+            Assert.True(model.Document.Ucs.IconSelectable);
+            Assert.True(model.Document.Ucs.FollowToPlan);
+            Assert.False(model.Document.Ucs.SaveWithViewport);
+
+            model.Execute("U");
+            Assert.True(model.Document.Ucs.IconSelectable);
+            Assert.False(model.Document.Ucs.FollowToPlan);
+            Assert.False(model.Document.Ucs.SaveWithViewport);
+
+            model.Execute("U");
+            Assert.True(model.Document.Ucs.IconSelectable);
+            Assert.False(model.Document.Ucs.FollowToPlan);
+            Assert.True(model.Document.Ucs.SaveWithViewport);
+        }
+
+        [Fact]
         public void TheUcsIconToggle_MarksTheDrawingModified()
         {
             MainViewModel model = Opened();

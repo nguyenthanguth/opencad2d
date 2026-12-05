@@ -340,7 +340,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Raises <c>vlr-sysVarChanged</c> for a variable that was set.</summary>
+        /// <summary>Raises <c>vlr-sysVarChanged</c> and <see cref="SystemVariableChanged"/> for a variable that was set.</summary>
         /// <param name="name">The variable's name.</param>
         /// <param name="taken">Whether the value was taken.</param>
         internal void RaiseSysVarChanged(string name, bool taken)
@@ -348,6 +348,11 @@ namespace OpenCAD2D
             if (_addedReactors != null)
             {
                 RaiseReaction("vlr-sysVarChanged", name, _lisp.Bool(taken));
+            }
+
+            if (taken)
+            {
+                SystemVariableChanged?.Invoke(this, name);
             }
         }
 

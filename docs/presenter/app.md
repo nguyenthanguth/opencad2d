@@ -734,7 +734,7 @@ large, which runs APPLOAD and shows Load/Unload Applications, one table where an
 and kept for every start (see [AutoLISP](lisp.md#appload)), and is greyed where the window cannot show that dialog
 (`ManageRibbonViewModel.CanLoadApplication`); From Share, large (SHAREDOWNLOAD, see [Download from Share](lisp.md#sharedownload)); then three small buttons with text, Load Lisp (LISPLOAD, the Windows Open dialog
 for `.lsp` files), Load Plugin (NETLOAD, the Open dialog for a plugin `.dll` or `.csproj`, greyed where no plugin manager is attached, `ManageRibbonViewModel.CanLoadPlugin`) and Load Python (PYLOAD, the Open dialog for the `requirements.txt` of a Python
-tool, greyed where Python is not in use, `ManageRibbonViewModel.CanLoadPython`); then Run Script (SCRIPT, which runs inside the command waiting at a prompt that takes no text, as AutoCAD's '_script does: the lines of the file are read at the prompt the command is back at; a SCRIPT inside a script replaces it as AutoCAD's does, the lines of the first that are left not being read, and a chain of more than 100 scripts one calling the next, as a script that calls itself, stops with "Script stopped: more than 100 scripts, one calling the next."), large, and Copy MCP Config (MCPCONFIG, see [Registering it](mcp.md#registering-it)), large, the one button of the panel that works with no drawing open. **Cleanup** has Purge (PURGE) and Find Non-Purgeable Items, both large (the second starts PURGE with its
+tool, greyed where Python is not in use, `ManageRibbonViewModel.CanLoadPython`); then Run Script (SCRIPT, which runs inside the command waiting at a prompt that takes no text, as AutoCAD's '_script does: the lines of the file are read at the prompt the command is back at; a SCRIPT inside a script replaces it as AutoCAD's does, the lines of the first that are left not being read, and a chain of more than 100 scripts one calling the next, as a script that calls itself, stops with "Script stopped: more than 100 scripts, one calling the next." — AutoCAD 2021 has no fixed chain limit (measured at 300 chained scripts), and 100 is kept here as a safety guard on the synchronous loop), large, and Copy MCP Config (MCPCONFIG, see [Registering it](mcp.md#registering-it)), large, the one button of the panel that works with no drawing open. **Cleanup** has Purge (PURGE) and Find Non-Purgeable Items, both large (the second starts PURGE with its
 window on the named items in use, the view the window's own list calls Find Non-Purgeable Items), then Overkill
 (OVERKILL), Audit (AUDIT) and Recover (RECOVER). CUI, ALIASEDIT, APPLOAD, LISPLOAD, SHAREDOWNLOAD and MCPCONFIG are commands of the window, not of
 `CadCommandRegistry.CreateDefault()`: APPLOAD says `Load/Unload Applications cannot be shown here.` where the
@@ -781,14 +781,15 @@ only be read has its box greyed, Set off and `Read only: OpenCAD2D works this va
 still be selected and copied; while a command runs Set is off and an amber note says `LINE is running. Finish it, or press Esc on
 the command line, to set a value here.`
 
-The values are read again when the prompt of the command line changes and when a setting of the drawing is changed with no
-prompt (a variable set over Remote or MCP, or by a tool, IMAGEFRAME, XCLIPFRAME, WIPEOUTFRAME, FRAME and PDFFRAME
-included), after an undo or a redo, when the drawing shown changes (the title,
+The values are read again when the prompt of the command line changes, when any system variable is set through `SETVAR`, a
+typed variable name, AutoLISP `setvar`, or `CadEditor.SetVariable` (raising `CadCommandSession.SystemVariableChanged`, so
+app-kept and session-only variables such as `OSMODE`, `DYNMODE`, `ARRAYASSOCIATIVITY`, `REVCLOUDMINARCLENGTH`, and `CMDECHO`
+set over Remote or MCP update live too), when a setting of the drawing is changed with no prompt (`IMAGEFRAME`, `XCLIPFRAME`,
+`WIPEOUTFRAME`, `FRAME`, and `PDFFRAME` included), after an undo or a redo, when the drawing shown changes (the title,
 `System Variables · plan.dxf`, and the list follow it), when a switch of the status bar or a setting changes, and when the
-window is activated. A read for a prompt or a setting waits until the app is idle and is made once however many of them came
-before it, so that a routine of a thousand commands is read once and runs as fast with the window open as with it closed; the
-others are made at once. A variable the app keeps in memory and not in the drawing (CMDECHO, say), set over Remote or MCP,
-shows when the window is activated or the next prompt changes. A row whose value changed from outside the window, by SETVAR
+window is activated. A read for a prompt, a variable signal, or a setting waits until the app is idle and is made once however
+many of them came before it, so that a routine of a thousand commands is read once and runs as fast with the window open as
+with it closed; the others are made at once. A row whose value changed from outside the window, by SETVAR
 typed at the command line, F8 or a call over Remote, is lit green for a second; the clock and timer variables, the view centre,
 the last point, the drawing's extents and changed flag, and the variables of what runs are never lit, and a value set in the
 window is not. With no drawing open the list is empty and the window says `No drawing is open`; it fills in when one opens.
@@ -1039,13 +1040,19 @@ one of its elements as focused. Activating the window and closing the applicatio
 
 The main window opens where it was closed: its size and place, and whether it was maximised. It is kept in the settings file
 as `mainWindow` when the window closes, a close the user cancels at the
-question about unsaved drawings keeping nothing. The settings file is written on every close, as AutoCAD writes its profile on exit,
-but only its `mainWindow` is changed: the file is read again at the close, so a setting another running copy of OpenCAD2D saved (a
-second one started from the Start menu, a hand edit made while the app runs) stays. That holds for a close with no command use
-waiting to be saved: the question about drawings with changes at exit and the one-minute timer write the whole copy of the
-settings this run holds, as does any change made in a dialog, so settings another copy saved are kept only until this one
-writes next. Where there is no file yet, where the file does not read (cut off, a hand edit left it broken) and where a save of
-this run failed, the settings in use are written. The rectangle is the one the window has when not maximised, so a window
+question about unsaved drawings keeping nothing. Every automatic settings save — closing the window (`mainWindow`), the
+one-minute `SaveCommandUse` timer, `SettingsChanged` (variables, toggles, recent files, preferences), "Do not show again"
+choices (including Missing SHX), and clicking OK in Global Settings — now read-modify-writes only the keys that changed since
+this copy last loaded or saved under an exclusive file lock (`settings.json.lock`, deleted on close; in a folder where files
+may be changed but none created, it falls back after a short retry to a path-keyed named mutex
+`Local\OpenCAD2D.Settings.<SHA-256>` so saves still serialize and write over the file via `CadSettingsFile.Replacing`),
+merging `commandUses` counts additively so settings saved by another running copy of OpenCAD2D (or a hand edit made while
+the app runs) are preserved per key; when both copies change any list (for example `recentFiles`, `recentCommands`,
+`autoCorrections`), the last writer's whole array wins. The lock runs on the UI thread for `SettingsChanged`, DYN/OSNAP
+toggles and dialog saves, waiting up to 3 seconds while another copy holds it before throwing (and throwing on access denied
+to an existing `.lock` rather than writing without a lock), in which case callers log the error; that save is skipped, and
+the change goes out with the next save that succeeds. Where there is no file yet or where the file does not read
+(cut off, a hand edit left it broken), the settings in use are written. The rectangle is the one the window has when not maximised, so a window
 closed maximised comes back maximised and, restored, to its old size; it is in pixels of the whole screen (all monitors side by
 side, so a monitor left of the main one has negative values), with the system scale it stood at (1 at 96 dpi, 1.5 at 144: the app is system-DPI aware, so the one
 scale holds on every monitor), which keeps its size the same in device-independent units where the Windows scale has changed since. A file with no `mainWindow`, or one

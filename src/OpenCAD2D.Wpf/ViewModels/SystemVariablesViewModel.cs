@@ -707,6 +707,8 @@ namespace OpenCAD2D.Wpf
 
         private void OnSettingsChanged(object sender, EventArgs e) => Refresh();
 
+        private void OnSystemVariableChanged(object sender, string name) => RefreshSoon();
+
         private void OnPromptChanged(object sender, EventArgs e)
         {
             RefreshSoon();
@@ -773,6 +775,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _session.PromptChanged += OnPromptChanged;
+            _session.SystemVariableChanged += OnSystemVariableChanged;
             _document.Changed += OnDocumentChanged;
 
             foreach (StatusToggleViewModel toggle in _model.Toggles.Concat(new[] { _model.DynamicInput }))
@@ -787,6 +790,7 @@ namespace OpenCAD2D.Wpf
             if (_session != null)
             {
                 _session.PromptChanged -= OnPromptChanged;
+                _session.SystemVariableChanged -= OnSystemVariableChanged;
                 _document.Changed -= OnDocumentChanged;
             }
 

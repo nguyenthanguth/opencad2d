@@ -121,6 +121,13 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Gets or sets what warns that making another dimension style current from the ribbon discards active style overrides
+        /// ("Setting another style current will discard your style overrides."): true to go on, false to cancel and keep them.
+        /// Set by the workspace; with none the style is made current.
+        /// </summary>
+        public Func<bool> ConfirmDiscardDimStyleOverrides { get; set; }
+
         /// <summary>Gets the dimension styles of the drawing for the dimension style box, then <see cref="ManageDimensionStyles"/>.</summary>
         public IReadOnlyList<string> DimStyleNames =>
             _current == null
@@ -149,7 +156,11 @@ namespace OpenCAD2D.Wpf
                     "DIMSTYLE",
                     "Dim style",
                     SelectedGeneral()?.DimStyleHandles,
-                    CadDimStyleEditor.SetCurrent
+                    (doc, style) =>
+                        CadDimStyleEditor.Overrides(doc.Database).Count > 0
+                        && ConfirmDiscardDimStyleOverrides?.Invoke() == false
+                            ? CadEditResult.Done(Array.Empty<CadEditRecord>())
+                            : CadDimStyleEditor.SetCurrent(doc, style)
                 );
         }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Windows.Controls;
@@ -7,6 +8,7 @@ using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace OpenCAD2D.Wpf.UnitTest
 {
@@ -18,6 +20,9 @@ namespace OpenCAD2D.Wpf.UnitTest
     public sealed class MainViewModelReview2V9Tests : IDisposable
     {
         private readonly TestFolder _folder = new TestFolder();
+        private readonly ITestOutputHelper _output;
+
+        public MainViewModelReview2V9Tests(ITestOutputHelper output = null) => _output = output;
 
         public void Dispose() => _folder.Dispose();
 
@@ -290,6 +295,92 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(offset, box.VerticalOffset, 0);
                 }
             });
+        }
+
+        [Fact]
+        public void WithCmdEchoOff_AThousandCommandRoutine_BatchesHistoryUpdatesAndKeepsEveryPrintedLine()
+        {
+            MainViewModel model = Opened();
+            Say(model, 0, 300);
+            model.Execute("(setvar \"CMDECHO\" 0)");
+            model.Execute(
+                "(defun c:t1000 (/ i) (princ \"\\nSTART\") (setq i 0) (repeat 1000 (command \"_.POINT\" \"0,0\") (setq i (1+ i)) (if (= i 500) (princ \"\\nMID\"))) (princ \"\\nEND\") (princ))"
+            );
+
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var host = new TextWindowTextBoxTests.Hosted(model.History))
+                {
+                    host.Settle();
+                    TextBox box = host.Box;
+                    int at = box.Text.IndexOf("Line 150:", StringComparison.Ordinal);
+                    box.Select(at, 9);
+                    host.Settle();
+                    Assert.False(host.IsAtEnd);
+
+                    int collectionChanges = 0;
+                    int layouts = 0;
+                    NotifyCollectionChangedEventHandler onCollection = (s, e) => collectionChanges++;
+                    EventHandler onLayout = (s, e) => layouts++;
+                    model.History.CollectionChanged += onCollection;
+                    box.LayoutUpdated += onLayout;
+
+                    model.Execute("T1000");
+
+                    model.History.CollectionChanged -= onCollection;
+                    box.LayoutUpdated -= onLayout;
+                    host.Settle();
+
+                    _output?.WriteLine(
+                        "1000-command CMDECHO 0 routine: CollectionChanged="
+                            + collectionChanges
+                            + ", LayoutUpdated="
+                            + layouts
+                    );
+
+                    Assert.Equal(string.Join(Environment.NewLine, model.History), box.Text);
+                    Assert.DoesNotContain("_.POINT", model.History);
+                    Assert.Contains("START", model.History);
+                    Assert.Contains("MID", model.History);
+                    Assert.Contains("END", model.History);
+                    Assert.Equal("Line 150:", box.SelectedText);
+                    Assert.True(
+                        collectionChanges <= 2,
+                        "Expected batched history updates (<= 2), got "
+                            + collectionChanges
+                            + " (layouts="
+                            + layouts
+                            + ")."
+                    );
+                    Assert.True(
+                        layouts <= 2,
+                        "Expected at most 2 layouts during 1000-command routine, got " + layouts + "."
+                    );
+                }
+            });
+        }
+
+        [Fact]
+        public void WithCmdEchoOff_DirectSessionFeedRoutine_BatchesHistoryUpdatesAndKeepsEveryPrintedLine()
+        {
+            MainViewModel model = Opened();
+            model.Execute("(setvar \"CMDECHO\" 0)");
+            model.Execute(
+                "(defun c:t50 () (princ \"\\nFIRST\") (repeat 50 (command \"_.POINT\" \"0,0\")) (princ \"\\nLAST\") (princ))"
+            );
+
+            int collectionChanges = 0;
+            model.History.CollectionChanged += (s, e) => collectionChanges++;
+
+            model.Session.Feed("T50");
+
+            Assert.DoesNotContain("_.POINT", model.History);
+            Assert.Contains("FIRST", model.History);
+            Assert.Contains("LAST", model.History);
+            Assert.True(
+                collectionChanges <= 2,
+                "Expected batched history updates (<= 2) on direct Session.Feed, got " + collectionChanges
+            );
         }
     }
 }

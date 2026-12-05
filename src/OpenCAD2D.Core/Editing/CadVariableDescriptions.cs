@@ -111,6 +111,11 @@ namespace OpenCAD2D
             ["THICKNESS"] = "The thickness new objects take along Z. OpenCAD2D keeps the value but does not act on it.",
             ["UCSICON"] =
                 "How the UCS icon is shown, as a sum of bits: 1 shown, 2 at the origin of the current coordinate system.",
+            ["UCSSELECTMODE"] = "1 allows selecting the UCS icon, 0 locks it; OpenCAD2D keeps the setting for UCSMAN.",
+            ["UCSVP"] =
+                "1 saves the UCS per viewport, 0 shares the active UCS; OpenCAD2D keeps the setting for UCSMAN.",
+            ["UCSFOLLOW"] =
+                "1 switches to the plan view whenever the UCS changes, 0 keeps the view; OpenCAD2D keeps the setting for UCSMAN.",
             ["UCSNAME"] = "The name of the current user coordinate system; empty when it is not a saved one.",
             ["UCSORG"] = "The origin of the current user coordinate system, in world coordinates.",
             ["UCSXDIR"] = "The direction of the X axis of the current user coordinate system, in world coordinates.",
