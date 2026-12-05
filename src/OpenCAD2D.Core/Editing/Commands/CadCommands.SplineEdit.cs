@@ -977,8 +977,20 @@ namespace OpenCAD2D
 
                     if (fit)
                     {
-                        int prev = moving > 0 ? moving - 1 : (spline.Closed ? count - 1 : -1);
-                        int next = moving + 1 < count ? moving + 1 : (spline.Closed ? 0 : -1);
+                        bool repeatsStart =
+                            spline.Closed
+                            && count >= 2
+                            && spline.GetFitPointAt(0).IsEqualTo(spline.GetFitPointAt(count - 1), c.Session.Tolerance);
+                        int prev =
+                            moving > 0 ? moving - 1
+                            : !spline.Closed ? -1
+                            : repeatsStart ? count - 2
+                            : count - 1;
+                        int next =
+                            moving + 1 < count ? moving + 1
+                            : !spline.Closed ? -1
+                            : repeatsStart ? 1
+                            : 0;
                         bool hitsNeighbor =
                             (
                                 prev >= 0

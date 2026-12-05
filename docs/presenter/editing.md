@@ -2194,7 +2194,7 @@ the type is changed, not after Arc length or Style. Rectangular's first prompt i
 `Specify start point` and Freehand's `Specify first point`. Rectangular runs from the first corner along the UCS side of its X
 to the UCS Y of the second (aligning to a rotated UCS as AutoCAD 2021 does), so that in WCS the corners (0, 0) and (100, 60) at arcs of 10 give 32 vertices up the left side, along the
 top and down the right, clockwise, the bulge -0.52056705, and (0, 60) and (100, 0) go down the left side, counter-clockwise,
-the bulge positive. Paths whose perimeter exceeds 65,535 minimum arc lengths are refused with `Invalid shape to create revision cloud.` as in AutoCAD 2021. Rectangular and Polygonal end with no message; Object and Freehand say `Revision cloud finished.` Every
+the bulge positive. OpenCAD2D refuses paths whose perimeter exceeds 65,535 minimum arc lengths (AutoCAD 2021 accepted 65,520 and refused 65,580): Rectangular and Polygonal write `Invalid shape to create revision cloud.`, and Object writes `Unable to convert object, object is too large for the cloud's arcs.`. Rectangular and Polygonal end with no message; Object and Freehand say `Revision cloud finished.` Every
 cloud carries the data `RevcloudProps`, a 1070 of 0 and a 1040 of its approximate arc length, which REVCLOUDPROPERTIES
 looks for. While REVCLOUDAPPROXARCLEN is nought the first cloud takes a twentieth of the diagonal of the view in the
 drawing's units (a view 100 high and 942 by 534 pixels: 10.1389, AutoCAD's own 10.1277, a tenth of a per cent less for the

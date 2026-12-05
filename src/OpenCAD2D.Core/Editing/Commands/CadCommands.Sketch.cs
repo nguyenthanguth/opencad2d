@@ -214,6 +214,7 @@ namespace OpenCAD2D
                 }
                 catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
                 {
+                    c.Write("*Invalid* The spline cannot be made through those points.");
                     return;
                 }
 

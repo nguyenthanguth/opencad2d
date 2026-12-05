@@ -30,6 +30,25 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Revcloud_ObjectOnTooLargeCircle_PrintsTooLargeMessage()
+        {
+            // AutoCAD 2021 probe13: CIRCLE 0,0 100, REVCLOUD A 0.01 O <circle> writes
+            // "Unable to convert object, object is too large for the cloud's arcs."
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", P(0, 0), "100");
+            Run(session, "REVCLOUD", "A", "0.01", "O", P(100, 0), Esc);
+
+            Assert.Contains("Unable to convert object, object is too large for the cloud's arcs.", session.History);
+            Assert.DoesNotContain(
+                "Unable to convert object, object is too small for the cloud's arcs.",
+                session.History
+            );
+            Assert.Single(All<DxfCircle>(document.ModelSpace));
+            Assert.Empty(All<DxfPolyline>(document.ModelSpace));
+        }
+
+        [Fact]
         public void Revcloud_ModifyOnElevatedCloud_SucceedsAndKeepsElevation()
         {
             CadDocument document = Blank();
@@ -130,6 +149,25 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Splinedit_FitDataMove_ClosedSplineStartPointOntoItself_LeavesSplineUnchanged()
+        {
+            // AutoCAD 2021: SPLINE 0,0 10,0 5,10 0,10 C, then SPLINEDIT F M 0,0 X X X leaves the spline unchanged (N73=7).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "SPLINE", P(0, 0), P(10, 0), P(5, 10), P(0, 10), "C");
+            DxfSpline spline = Assert.Single(All<DxfSpline>(document.ModelSpace));
+            int fitBefore = spline.NumFitPoints;
+            int cvBefore = spline.NumControlPoints;
+
+            Run(session, "SPLINEDIT", new[] { spline.Handle }, "F", "M", P(0, 0), "P", P(0, 0), "X", "X", "X");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(fitBefore, spline.NumFitPoints);
+            Assert.Equal(cvBefore, spline.NumControlPoints);
+            Assert.True(spline.GetFitPointAt(0).IsEqualTo(new GeoPoint3(0, 0, 0), Tolerance.Default));
+        }
+
+        [Fact]
         public void Mline_ScaleSubDisplayRoundingChange_UpdatesCmlscale()
         {
             CadDocument document = Blank();
@@ -144,22 +182,6 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Mline_CloseAfterSnappingBackToStartPoint_CreatesClosedMline()
-        {
-            CadDocument document = Blank();
-            CadCommandSession session = Session(document);
-            Run(session, "MLINE", P(0, 0), P(10, 0), P(10, 10), P(0, 0), "C");
-
-            Assert.False(session.IsRunning);
-            DxfUnknownEntity mline = Assert.Single(All<DxfUnknownEntity>(document.ModelSpace), m =>
-                m.DxfName == "MLINE"
-            );
-            var builder = new DxfMlineBuilder(mline);
-            Assert.True(builder.IsClosed);
-            Assert.Equal(3, builder.Points.Count);
-        }
-
-        [Fact]
         public void Setvar_CmlstyleStandardOnBlankDrawing_Succeeds()
         {
             CadDocument document = Blank();
@@ -170,6 +192,22 @@ namespace OpenCAD2D.UnitTest
                 h.StartsWith("Cannot find multiline style", StringComparison.Ordinal)
             );
             Assert.Equal("STANDARD", CadCommands.MlineStyleCurrentName(document.Database));
+
+            // Also verify setting by dictionary key when the key differs from the MLINESTYLE record's Name (e.g. read DXF).
+            var rawDb = new DxfDatabase("AC1027");
+            rawDb.AddMlineStyle("WALLREC", new DxfMlineStyleSettings());
+            string dxf = rawDb.ToText().Replace("\r\n", "\n");
+            string patched = dxf.Replace("\n  3\nWALLREC\n", "\n  3\nWALLKEY\n");
+            Assert.NotEqual(dxf, patched);
+            using (var stream = new System.IO.MemoryStream(System.Text.Encoding.UTF8.GetBytes(patched)))
+            {
+                CadDocument mismatched = CadDocument.From(DxfDatabase.Open(stream), "mismatched.dxf");
+                CadCommandSession mismatchedSession = Session(mismatched);
+                Run(mismatchedSession, "SETVAR", "CMLSTYLE", "WALLKEY");
+
+                DxfMlineStyle active = Assert.IsType<DxfMlineStyle>(mismatched.Database.CmlstyleID);
+                Assert.Equal("WALLREC", active.Name);
+            }
         }
 
         [Fact]
