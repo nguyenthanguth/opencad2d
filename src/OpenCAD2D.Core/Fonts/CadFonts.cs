@@ -375,7 +375,9 @@ namespace OpenCAD2D
             string bigFontFileName,
             string typeface,
             string drawingFolder,
-            out string report
+            out string report,
+            bool bold = false,
+            bool italic = false
         )
         {
             CadFontFace face = Face(
@@ -384,7 +386,9 @@ namespace OpenCAD2D
                 typeface,
                 drawingFolder,
                 out CadMissingFont missing,
-                out CadMissingFont missingBig
+                out CadMissingFont missingBig,
+                bold,
+                italic
             );
             report = null;
 
@@ -434,7 +438,9 @@ namespace OpenCAD2D
                     style.Font.TypeFace,
                     drawingFolder,
                     out CadMissingFont missing,
-                    out CadMissingFont missingBig
+                    out CadMissingFont missingBig,
+                    style.Font.Bold,
+                    style.Font.Italic
                 );
 
                 foreach (CadMissingFont font in new[] { missing, missingBig })
@@ -511,7 +517,9 @@ namespace OpenCAD2D
                         style.Font.TypeFace,
                         drawingFolder,
                         out CadMissingFont missing,
-                        out _
+                        out _,
+                        style.Font.Bold,
+                        style.Font.Italic
                     );
                     Add(missing);
                 }
@@ -568,8 +576,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>The face a text style is drawn in, found as <see cref="Resolve"/> finds it, a font not found left unsaid.</summary>
-        internal CadFontFace FaceOf(string fileName, string bigFontFileName, string typeface, string drawingFolder) =>
-            Face(fileName, bigFontFileName, typeface, drawingFolder, out _, out _);
+        internal CadFontFace FaceOf(
+            string fileName,
+            string bigFontFileName,
+            string typeface,
+            string drawingFolder,
+            bool bold = false,
+            bool italic = false
+        ) => Face(fileName, bigFontFileName, typeface, drawingFolder, out _, out _, bold, italic);
 
         /// <summary>
         /// The face a text style is drawn in, and its font and big font where they are not found: a font not found drawn in
@@ -583,28 +597,47 @@ namespace OpenCAD2D
             string typeface,
             string drawingFolder,
             out CadMissingFont missing,
-            out CadMissingFont missingBig
+            out CadMissingFont missingBig,
+            bool bold = false,
+            bool italic = false
         )
         {
             missing = null;
             missingBig = null;
             bool isFamily = !string.IsNullOrEmpty(typeface);
+            bool styleBold = isFamily && bold;
+            bool styleItalic = isFamily && italic;
             string raw = isFamily ? typeface : fileName;
             string named = (raw ?? string.Empty).Trim();
 
             if (IsOff || named.Length == 0)
             {
-                return new CadFontFace(string.IsNullOrEmpty(raw) ? null : raw, null, null, null);
+                return new CadFontFace(
+                    string.IsNullOrEmpty(raw) ? null : raw,
+                    null,
+                    null,
+                    null,
+                    styleBold,
+                    styleItalic
+                );
             }
 
             string wanted = Substitute(named);
             bool substituted = !string.Equals(wanted, named, StringComparison.OrdinalIgnoreCase);
-            CadFontFace face = Find(wanted, drawingFolder, isFamily || substituted, !substituted && !isFamily);
+            CadFontFace face = Find(
+                wanted,
+                drawingFolder,
+                isFamily || substituted,
+                !substituted && !isFamily,
+                styleBold,
+                styleItalic
+            );
 
             if (face == null)
             {
                 string alternate = Half(0);
-                CadFontFace replaced = alternate.Length == 0 ? null : Find(alternate, drawingFolder, true, false);
+                CadFontFace replaced =
+                    alternate.Length == 0 ? null : Find(alternate, drawingFolder, true, false, styleBold, styleItalic);
                 string extension = Path.GetExtension(named).ToLowerInvariant();
 
                 // A TrueType font not found is drawn in a TrueType font, the drawing font, as AutoCAD draws it through the font
@@ -629,7 +662,7 @@ namespace OpenCAD2D
                     line,
                     !isFamily && (extension.Length == 0 || extension == ".shx")
                 );
-                face = replaced ?? new CadFontFace(named, null, null, null);
+                face = replaced ?? new CadFontFace(named, null, null, null, styleBold, styleItalic);
             }
 
             if (face.Shx == null || string.IsNullOrWhiteSpace(bigFontFileName))
@@ -708,7 +741,7 @@ namespace OpenCAD2D
         /// a name of no extension an SHX file first, then a typeface, but a style's own file name, which AutoCAD reads as SHX
         /// alone; <see cref="BuiltInName"/> the presenter's own font. Null where none is found.
         /// </summary>
-        private CadFontFace Find(string name, string drawingFolder, bool family, bool shxOnly)
+        private CadFontFace Find(string name, string drawingFolder, bool family, bool shxOnly, bool bold, bool italic)
         {
             if (IsBuiltIn(name))
             {
@@ -721,14 +754,14 @@ namespace OpenCAD2D
             {
                 string path = Locate(name, drawingFolder);
                 string bare = Path.GetFileNameWithoutExtension(name);
-                return path != null ? new CadFontFace(path, null, null, null)
-                    : HasFamily(bare) ? new CadFontFace(name, null, null, null)
+                return path != null ? new CadFontFace(path, null, null, null, bold, italic)
+                    : HasFamily(bare) ? new CadFontFace(name, null, null, null, bold, italic)
                     : null;
             }
 
             if (family && extension.Length == 0 && _familyExists != null && _familyExists(name))
             {
-                return new CadFontFace(name, null, null, null);
+                return new CadFontFace(name, null, null, null, bold, italic);
             }
 
             if (extension.Length == 0 || extension == ".shx")
@@ -744,16 +777,16 @@ namespace OpenCAD2D
             // A typeface Windows has not, but a font file in the folders does: drawn from that file.
             if (!shxOnly && family && extension.Length == 0 && _familyExists != null)
             {
-                string file = FamilyFile(name);
+                string file = FamilyFile(name, bold, italic);
 
                 if (file != null)
                 {
-                    return new CadFontFace(file, null, null, null);
+                    return new CadFontFace(file, null, null, null, bold, italic);
                 }
             }
 
             return !shxOnly && family && extension.Length == 0 && HasFamily(name)
-                ? new CadFontFace(name, null, null, null)
+                ? new CadFontFace(name, null, null, null, bold, italic)
                 : null;
         }
 
@@ -761,14 +794,21 @@ namespace OpenCAD2D
             extension == ".ttf" || extension == ".ttc" || extension == ".otf";
 
         /// <summary>The font file whose family is a name, in <see cref="Folders"/> and then the Fonts folder beside the dll and its subfolders; null where none is.</summary>
-        private string FamilyFile(string family)
+        private string FamilyFile(string family, bool bold, bool italic)
         {
+            string key = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
+
             lock (_families)
             {
-                if (!_families.TryGetValue(family, out string path))
+                if (!_families.TryGetValue(key, out string path))
                 {
-                    path = CadFontFiles.Find(Folders.Concat(_roots.SearchFoldersOf(CadSupportKind.Fonts)), family);
-                    _families.Add(family, path);
+                    path = CadFontFiles.Find(
+                        Folders.Concat(_roots.SearchFoldersOf(CadSupportKind.Fonts)),
+                        family,
+                        bold,
+                        italic
+                    );
+                    _families.Add(key, path);
                 }
 
                 return path;
@@ -923,15 +963,17 @@ namespace OpenCAD2D
             );
     }
 
-    /// <summary>What a text style is drawn in: an SHX font with the big font beside it and its code page, or the name the canvas takes.</summary>
+    /// <summary>What a text style is drawn in: an SHX font with the big font beside it and its code page, or the name and bold/italic flags the canvas takes.</summary>
     internal sealed class CadFontFace
     {
-        public CadFontFace(string name, ShxFont shx, ShxFont big, Encoding page)
+        public CadFontFace(string name, ShxFont shx, ShxFont big, Encoding page, bool bold = false, bool italic = false)
         {
             Name = name;
             Shx = shx;
             Big = big;
             Page = page;
+            Bold = shx == null && bold;
+            Italic = shx == null && italic;
         }
 
         /// <summary>The font's name: the SHX file drawn, a TrueType file's path or a typeface; null for the canvas's own.</summary>
@@ -942,5 +984,9 @@ namespace OpenCAD2D
         public ShxFont Big { get; }
 
         public Encoding Page { get; }
+
+        public bool Bold { get; }
+
+        public bool Italic { get; }
     }
 }

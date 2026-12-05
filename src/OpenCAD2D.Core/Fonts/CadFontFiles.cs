@@ -20,13 +20,16 @@ namespace OpenCAD2D
         );
 
         /// <summary>
-        /// The file of a family: in the first folder that has one, the file whose face is the regular one where there is such
-        /// a file, else the first by name. The family is matched whatever its case, by any name the face gives it.
+        /// The file of a family: in the first folder that has one, the file whose face matches <paramref name="bold"/> and
+        /// <paramref name="italic"/> where there is such a file, else the regular one where there is one, else the first by
+        /// name. The family is matched whatever its case, by any name the face gives it.
         /// </summary>
         /// <param name="folders">The folders, in order.</param>
         /// <param name="family">The family, as a text style names it.</param>
+        /// <param name="bold">Whether the bold face is wanted.</param>
+        /// <param name="italic">Whether the italic face is wanted.</param>
         /// <returns>The full path, or null.</returns>
-        internal static string Find(IEnumerable<string> folders, string family)
+        internal static string Find(IEnumerable<string> folders, string family, bool bold = false, bool italic = false)
         {
             if (string.IsNullOrWhiteSpace(family))
             {
@@ -37,6 +40,7 @@ namespace OpenCAD2D
 
             foreach (string folder in folders)
             {
+                string exact = null;
                 string regular = null;
                 string any = null;
 
@@ -51,12 +55,17 @@ namespace OpenCAD2D
 
                         any = any ?? file.FullName;
                         regular = regular ?? (face.IsRegular ? file.FullName : null);
+
+                        if ((bold || italic) && face.IsBold == bold && face.IsItalic == italic)
+                        {
+                            exact = exact ?? file.FullName;
+                        }
                     }
                 }
 
                 if (any != null)
                 {
-                    return regular ?? any;
+                    return exact ?? regular ?? any;
                 }
             }
 
@@ -181,6 +190,8 @@ namespace OpenCAD2D
 
             FaceNames names = null;
             bool plain = true;
+            bool headBold = false;
+            bool headItalic = false;
 
             for (int i = 0; i < tables; i++)
             {
@@ -197,20 +208,32 @@ namespace OpenCAD2D
                 {
                     // macStyle: bit 0 bold, bit 1 italic.
                     byte[] head = Bytes(stream, at + 44, 2);
-                    plain = head == null || (U16(head, 0) & 3) == 0;
+                    int macStyle = head == null ? 0 : U16(head, 0);
+                    headBold = (macStyle & 1) != 0;
+                    headItalic = (macStyle & 2) != 0;
+                    plain = (macStyle & 3) == 0;
                 }
             }
 
-            return names == null ? null : new FaceNames(names.Families, names.IsRegular && plain);
+            return names == null
+                ? null
+                : new FaceNames(
+                    names.Families,
+                    names.IsRegular && plain,
+                    names.IsBold || headBold,
+                    names.IsItalic || headItalic
+                );
         }
 
-        /// <summary>The family names (1 and 16) and whether the style (2 and 17) is Regular, of the platform 3 (Windows), UTF-16 big-endian.</summary>
+        /// <summary>The family names (1 and 16) and whether the style (2 and 17) is Regular, Bold or Italic, of the platform 3 (Windows), UTF-16 big-endian.</summary>
         private static FaceNames Parse(byte[] table)
         {
             int count = U16(table, 2);
             int strings = U16(table, 4);
             var families = new List<string>();
             bool regular = true;
+            bool bold = false;
+            bool italic = false;
 
             for (int i = 0; i < count && 6 + 12 * (i + 1) <= table.Length; i++)
             {
@@ -235,13 +258,29 @@ namespace OpenCAD2D
                 {
                     families.Add(text);
                 }
-                else if (!string.Equals(text, "Regular", StringComparison.OrdinalIgnoreCase))
+                else
                 {
-                    regular = false;
+                    if (!string.Equals(text, "Regular", StringComparison.OrdinalIgnoreCase))
+                    {
+                        regular = false;
+                    }
+
+                    if (text.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        bold = true;
+                    }
+
+                    if (
+                        text.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0
+                        || text.IndexOf("Oblique", StringComparison.OrdinalIgnoreCase) >= 0
+                    )
+                    {
+                        italic = true;
+                    }
                 }
             }
 
-            return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular);
+            return families.Count == 0 ? null : new FaceNames(families.ToArray(), regular, bold, italic);
         }
 
         private static byte[] Bytes(Stream stream, long at, int count)
@@ -277,15 +316,21 @@ namespace OpenCAD2D
 
         private sealed class FaceNames
         {
-            public FaceNames(string[] families, bool isRegular)
+            public FaceNames(string[] families, bool isRegular, bool isBold, bool isItalic)
             {
                 Families = families;
                 IsRegular = isRegular;
+                IsBold = isBold;
+                IsItalic = isItalic;
             }
 
             public string[] Families { get; }
 
             public bool IsRegular { get; }
+
+            public bool IsBold { get; }
+
+            public bool IsItalic { get; }
         }
     }
 }

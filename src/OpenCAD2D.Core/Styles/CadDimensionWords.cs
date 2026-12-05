@@ -105,6 +105,9 @@ namespace OpenCAD2D
                 + "|"
                 + font.TypeFace
                 + "|"
+                + (font.Bold ? "1" : "0")
+                + (font.Italic ? "1" : "0")
+                + "|"
                 + xscale.ToString("R", CultureInfo.InvariantCulture)
                 + "|"
                 + oblique.ToString("R", CultureInfo.InvariantCulture)
@@ -139,6 +142,8 @@ namespace OpenCAD2D
                     file,
                     bigFile,
                     font.TypeFace,
+                    font.Bold,
+                    font.Italic,
                     xscale,
                     oblique,
                     words,
@@ -194,6 +199,8 @@ namespace OpenCAD2D
             string file,
             string bigFile,
             string typeface,
+            bool bold,
+            bool italic,
             double xscale,
             double oblique,
             string words,
@@ -210,7 +217,7 @@ namespace OpenCAD2D
 
             try
             {
-                CadFontFace face = fonts.FaceOf(file, bigFile, typeface, folder);
+                CadFontFace face = fonts.FaceOf(file, bigFile, typeface, folder, bold, italic);
 
                 // A face whose letters are not read (an SHX font not found, though another is drawn for it, a TrueType font with no
                 // file) is left to the estimate.
@@ -225,7 +232,7 @@ namespace OpenCAD2D
                     (
                         !trueType
                         && (face.Shx == null || (!CadFonts.IsBuiltIn(file) && fonts.Locate(file, folder) == null))
-                    ) || !CadTextInk.Of(face, false, false).IsRead
+                    ) || !CadTextInk.Of(face, face.Bold, face.Italic).IsRead
                 )
                 {
                     return;

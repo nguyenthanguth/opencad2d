@@ -1987,8 +1987,15 @@ namespace OpenCAD2D
 
                     if (record != null)
                     {
+                        DxfFontDescriptor descriptor = record.Font;
                         font = new TextFont(
-                            Resolve(record.FileName, record.BigFontFileName, record.Font.TypeFace),
+                            Resolve(
+                                record.FileName,
+                                record.BigFontFileName,
+                                descriptor.TypeFace,
+                                descriptor.Bold,
+                                descriptor.Italic
+                            ),
                             record.ObliquingAngle,
                             record.XScale
                         );
@@ -2035,14 +2042,22 @@ namespace OpenCAD2D
         }
 
         /// <summary>The face of a font as the document's fonts find it, a font not found said once on its <see cref="CadDocument.FontMissing"/>.</summary>
-        private CadFontFace Resolve(string fileName, string bigFontFileName, string typeface)
+        private CadFontFace Resolve(
+            string fileName,
+            string bigFontFileName,
+            string typeface,
+            bool bold = false,
+            bool italic = false
+        )
         {
             CadFontFace face = (_document?.Fonts ?? FontsOff).Resolve(
                 fileName,
                 bigFontFileName,
                 typeface,
                 _document?.FontFolder,
-                out string report
+                out string report,
+                bold,
+                italic
             );
 
             if (report != null)
@@ -3758,7 +3773,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, false, false);
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
             double widest = 0.0;
             double line = 0.0;
             int at = 0;
@@ -4009,7 +4024,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            CadTextInk ink = CadTextInk.Of(face, false, false);
+            CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
 
             if (!ink.IsRead)
             {
@@ -4084,7 +4099,7 @@ namespace OpenCAD2D
             {
                 // A TrueType font only where the style names one: an SHX font the display has not, drawn in another, is not
                 // measured by that other, whose letters stand unlike the missing font's.
-                CadTextInk ink = CadTextInk.Of(face, false, false);
+                CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
 
                 if (!ink.IsRead || !NamesTrueType(text.TextStyleName))
                 {
@@ -4293,7 +4308,11 @@ namespace OpenCAD2D
                     face.Name,
                     oblique,
                     backward
-                );
+                )
+                {
+                    IsBold = face.Bold,
+                    IsItalic = face.Italic,
+                };
             }
 
             double factor = widthFactor <= 0.0 ? 1.0 : widthFactor;
@@ -4386,7 +4405,11 @@ namespace OpenCAD2D
                 face.Name,
                 ObliqueOf(styleName),
                 backward
-            );
+            )
+            {
+                IsBold = face.Bold,
+                IsItalic = face.Italic,
+            };
             CadMTextLayout layout = LayoutOf(text);
             whole.SetMeasure(layout.ActualWidth * m.Scale, 0.0);
             whole.SetParts(MTextParts(text, layout, frame, style, handle, layerName));

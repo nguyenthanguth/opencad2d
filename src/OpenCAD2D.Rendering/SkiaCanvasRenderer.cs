@@ -2622,14 +2622,9 @@ namespace OpenCAD2D.Wpf
                         string.IsNullOrEmpty(family) ? "Arial"
                         : Path.HasExtension(family) ? Path.GetFileNameWithoutExtension(family)
                         : family;
-                    face = SKFontManager.Default.MatchFamily(
-                        name,
-                        new SKFontStyle(
-                            bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
-                            SKFontStyleWidth.Normal,
-                            italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
-                        )
-                    ) ?? SKTypeface.Default;
+                    face = ((bold || italic) ? MatchRealFace(name, bold, italic) : null)
+                        ?? SKFontManager.Default.MatchFamily(name)
+                        ?? SKTypeface.Default;
                     Measured[key] = face;
                 }
             }
@@ -2649,22 +2644,86 @@ namespace OpenCAD2D.Wpf
             return width / 100.0;
         }
 
+        /// <summary>The typeface a display text is drawn in (shared by on-screen display, previews, raster and PDF): its font face styled bold or italic where asked.</summary>
+        private SKTypeface TypefaceOf(DisplayText2 text, CanvasOptions options)
+        {
+            SKTypeface regular = Face(text.FontName, options.FontName);
+            return text.IsBold || text.IsItalic ? Styled(regular, text.IsBold, text.IsItalic) : regular;
+        }
+
+        /// <summary>
+        /// The real installed face of <paramref name="family"/> matching <paramref name="bold"/> and
+        /// <paramref name="italic"/>: verified against the font file's own <c>head</c> table (<c>macStyle</c> bits 0 and 1)
+        /// so that a family with no bold or italic file never takes DirectWrite's synthetic bold/italic (which Skia turns
+        /// into Type 3 outlines in PDF) and falls back to its regular face instead. Null where the family has no such face.
+        /// </summary>
+        private static SKTypeface MatchRealFace(string family, bool bold, bool italic)
+        {
+            if (string.IsNullOrEmpty(family))
+            {
+                return null;
+            }
+
+            SKTypeface matched = SKFontManager.Default.MatchFamily(
+                family,
+                new SKFontStyle(
+                    bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
+                    SKFontStyleWidth.Normal,
+                    italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
+                )
+            );
+
+            if (
+                matched == null
+                || !string.Equals(matched.FamilyName, family, StringComparison.OrdinalIgnoreCase)
+                || !HasRealStyle(matched, bold, italic)
+            )
+            {
+                matched?.Dispose();
+                return null;
+            }
+
+            return matched;
+        }
+
+        /// <summary>Whether the underlying font file itself carries the requested bold/italic flags in its <c>head.macStyle</c> field (bit 0 bold, bit 1 italic), rather than DirectWrite synthesizing them.</summary>
+        private static bool HasRealStyle(SKTypeface face, bool bold, bool italic)
+        {
+            const uint HeadTag = 0x68656164; // 'head'
+            byte[] head = face.GetTableData(HeadTag);
+
+            if (head == null || head.Length < 46)
+            {
+                return false;
+            }
+
+            int macStyle = (head[44] << 8) | head[45];
+            bool realBold = (macStyle & 1) != 0;
+            bool realItalic = (macStyle & 2) != 0;
+            return realBold == bold && realItalic == italic;
+        }
+
         /// <summary>The bold or italic face of a typeface's family, the typeface itself where the family has none.</summary>
         private SKTypeface Styled(SKTypeface regular, bool bold, bool italic)
         {
+            if (regular.IsBold == bold && regular.IsItalic == italic)
+            {
+                return regular;
+            }
+
             string key =
                 "\u0001" + regular.FamilyName + "|" + (bold ? "b" : string.Empty) + (italic ? "i" : string.Empty);
 
             if (!_faces.TryGetValue(key, out SKTypeface face))
             {
-                face = SKFontManager.Default.MatchFamily(
-                    regular.FamilyName,
-                    new SKFontStyle(
-                        bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
-                        SKFontStyleWidth.Normal,
-                        italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
-                    )
-                ) ?? regular;
+                SKTypeface matched = MatchRealFace(regular.FamilyName, bold, italic);
+
+                if (matched == null)
+                {
+                    return regular;
+                }
+
+                face = matched;
                 _faces[key] = face;
             }
 
@@ -3082,10 +3141,7 @@ namespace OpenCAD2D.Wpf
             float px = (float)m.X(text.X, text.Y);
             float py = (float)m.Y(text.X, text.Y);
 
-            SKTypeface typeface =
-                text.IsBold || text.IsItalic
-                    ? Styled(Face(text.FontName, options.FontName), text.IsBold, text.IsItalic)
-                    : Face(text.FontName, options.FontName);
+            SKTypeface typeface = TypefaceOf(text, options);
 
             using (var font = new SKFont(typeface, (float)(heightPx / 0.72)))
             {
@@ -3189,10 +3245,7 @@ namespace OpenCAD2D.Wpf
             double height = text.Height;
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
-            SKTypeface typeface =
-                text.IsBold || text.IsItalic
-                    ? Styled(Face(text.FontName, options.FontName), text.IsBold, text.IsItalic)
-                    : Face(text.FontName, options.FontName);
+            SKTypeface typeface = TypefaceOf(text, options);
             string[] lines = text.Text.Split('\n');
             int n = lines.Length;
             double lineStep = height * 1.25;
