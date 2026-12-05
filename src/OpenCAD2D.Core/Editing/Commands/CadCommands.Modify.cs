@@ -497,12 +497,19 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (CadMlineEdit.IsMline(c.Document.FindEntity(handle)))
+            DxfEntity entity = c.Document.FindEntity(handle);
+
+            if (CadMlineEdit.IsMline(entity))
             {
                 return CutMline(c, handle, at, extend, edges, preview);
             }
 
-            var curve = (DxfCurve)c.Document.FindEntity(handle);
+            if (entity is DxfDimension dimension)
+            {
+                return CutDimension(c, dimension, at, extend, edges, preview);
+            }
+
+            var curve = (DxfCurve)entity;
             bool extendEdges = c.Remembered(EdgeKey, 0.0) != 0.0;
             bool quick = c.Remembered(ModeKey, 1.0) != 0.0 && edges == null;
 
@@ -2351,11 +2358,13 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // A multiline is trimmed and extended, as AutoCAD 2021 does it (CadCommands.MlineTrim).
+            // A multiline is trimmed and extended, as AutoCAD 2021 does it (CadCommands.MlineTrim);
+            // an ordinate dimension is extended and a linear/aligned dimension is trimmed (CutDimension).
             if (
                 !(entity is DxfCurve)
                 && done != "erased"
                 && !(CadMlineEdit.IsMline(entity) && (done == "trimmed" || done == "extended"))
+                && !CanCutDimension(entity, done)
             )
             {
                 c.Write(
@@ -2515,5 +2524,444 @@ namespace OpenCAD2D
         /// <summary>How near two points are the same: the session's point tolerance, and never finer than the library's, which splits and meets curves.</summary>
         private static double Slack(CadCommandContext c) =>
             Math.Max(c.Session.Tolerance.EqualPoint, Tolerance.Default.EqualPoint);
+
+        /// <summary>
+        /// Whether a dimension is supported by TRIM or EXTEND here: EXTEND runs an ordinate dimension,
+        /// TRIM trims a linear (rotated or aligned) dimension.
+        /// </summary>
+        private static bool CanCutDimension(DxfEntity entity, string done) =>
+            (done == "extended" && entity is DxfOrdinateDimension)
+            || (done == "trimmed" && (entity is DxfRotatedDimension || entity is DxfAlignedDimension));
+
+        /// <summary>
+        /// Dispatches TRIM or EXTEND for a supported dimension (EXTEND of an ordinate dimension, TRIM of a
+        /// linear/aligned dimension); when <paramref name="preview"/> is given, adds preview geometry without
+        /// modifying the drawing.
+        /// </summary>
+        private static bool CutDimension(
+            CadCommandContext c,
+            DxfDimension dimension,
+            GeoPoint2 at,
+            bool extend,
+            IReadOnlyList<string> edges,
+            List<DxfEntity> preview
+        )
+        {
+            bool extendEdges = c.Remembered(EdgeKey, 0.0) != 0.0;
+            bool quick = c.Remembered(ModeKey, 1.0) != 0.0 && edges == null;
+
+            if (extend && dimension is DxfOrdinateDimension ordinate)
+            {
+                return ExtendOrdinate(c, ordinate, at, edges, extendEdges, preview);
+            }
+
+            if (!extend && (dimension is DxfRotatedDimension || dimension is DxfAlignedDimension))
+            {
+                return TrimLinearDimension(c, dimension, at, edges, extendEdges, quick, preview);
+            }
+
+            c.Write(extend ? "Cannot EXTEND this object." : "Cannot TRIM this object.");
+            return false;
+        }
+
+        /// <summary>Whether a dimension lies in the world XY plane with its own anonymous block that <see cref="CadDimensionPicture.Redraw"/> can rebuild.</summary>
+        private static bool IsPlanRedrawable(DxfDimension dimension) =>
+            dimension.HasFlatNormal
+            && dimension.Normal.Z > 0.0
+            && dimension.DimBlock != null
+            && dimension.DimBlock.IsAnonymous;
+
+        /// <summary>
+        /// EXTEND of a <see cref="DxfOrdinateDimension"/>, matching AutoCAD 2021: extends whichever end of the
+        /// chord between DefiningPoint (13) and LeaderEndPoint (14) lies nearer the pick to the nearest
+        /// boundary intersection ahead; writes "No edge in that direction." when an edge lies only past the
+        /// opposite end, or "Path does not intersect with the bounding edge." when none lies on either side.
+        /// Extending DefiningPoint (13) disassociates an associative ordinate ("Dimension disassociated.");
+        /// extending LeaderEndPoint (14) keeps associativity.
+        /// </summary>
+        private static bool ExtendOrdinate(
+            CadCommandContext c,
+            DxfOrdinateDimension ordinate,
+            GeoPoint2 at,
+            IReadOnlyList<string> edges,
+            bool extendEdges,
+            List<DxfEntity> preview
+        )
+        {
+            if (!IsPlanRedrawable(ordinate))
+            {
+                c.Write("Cannot EXTEND this object.");
+                return false;
+            }
+
+            double eps = Slack(c);
+            GeoPoint3 p1 = ordinate.DefiningPoint;
+            GeoPoint3 p2 = ordinate.LeaderEndPoint;
+            double length = p1.DistanceTo(p2);
+
+            if (length <= eps)
+            {
+                c.Write("Path does not intersect with the bounding edge.");
+                return false;
+            }
+
+            var chord = new DxfLine(p1, p2);
+            var pick = new GeoPoint3(at.X, at.Y, p1.Z);
+            bool atStart = (DistanceOf(chord, chord.GetClosestPointTo(pick, false)) ?? length) < length / 2.0;
+            GeoPoint3 end = atStart ? p1 : p2;
+            GeoPoint3 other = atStart ? p2 : p1;
+            GeoVector3 way = (end - other) / length;
+
+            if (!NearestRayHit(c, end, way, ordinate.Handle, edges, extendEdges, eps, out GeoPoint3 to))
+            {
+                bool behind = NearestRayHit(c, other, -way, ordinate.Handle, edges, extendEdges, eps, out _);
+                c.Write(behind ? "No edge in that direction." : "Path does not intersect with the bounding edge.");
+                return false;
+            }
+
+            if (preview != null)
+            {
+                GeoPoint2 feature = P2(atStart ? to : p1);
+                GeoPoint2 leaderEnd = P2(atStart ? p2 : to);
+                GeoPoint2 origin = P2(ordinate.Origin);
+                double turn = -ordinate.HorizontalRotation;
+                var axis = ordinate.UsingXAxis
+                    ? new GeoVector2(Math.Cos(turn), Math.Sin(turn))
+                    : new GeoVector2(-Math.Sin(turn), Math.Cos(turn));
+                double measured = Math.Abs((feature - origin).X * axis.X + (feature - origin).Y * axis.Y);
+                DxfDimStyleTableRecord style = ordinate.GetDimstyleData();
+                preview.AddRange(
+                    Ordinate(
+                        style,
+                        style.Dimscale,
+                        style.Dimtxt,
+                        origin,
+                        feature,
+                        leaderEnd,
+                        ordinate.UsingXAxis,
+                        turn,
+                        Formatted(ordinate, measured, string.Empty),
+                        !ordinate.UsingDefaultTextPosition && style.Dimtmove == 2
+                    )
+                );
+                return true;
+            }
+
+            string handle = ordinate.Handle;
+            string notice = null;
+            bool ok = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Extend") }, s =>
+            {
+                var changed = (DxfOrdinateDimension)s.Document.FindEntity(handle);
+                OwnPicture(s.Database, changed);
+
+                if (atStart)
+                {
+                    changed.DefiningPoint = to;
+                    notice = DisassociatePoint(changed, 1);
+                }
+                else
+                {
+                    GeoVector3 shift = to - changed.LeaderEndPoint;
+                    changed.LeaderEndPoint = to;
+
+                    if (!changed.UsingDefaultTextPosition)
+                    {
+                        changed.TextPosition = changed.TextPosition + shift;
+                    }
+                }
+
+                Redraw(changed);
+            }).Succeeded;
+
+            if (ok && notice != null)
+            {
+                c.Write(notice);
+            }
+
+            return ok;
+        }
+
+        /// <summary>
+        /// TRIM of a linear (<see cref="DxfRotatedDimension"/> or <see cref="DxfAlignedDimension"/>) dimension,
+        /// matching AutoCAD 2021: intersects cutting edges with the origin chord (13-14), trims the picked side's
+        /// origin to the cutting edge, updates DimLinePoint (10) along the dimension line (honoring oblique
+        /// extension lines), re-measures and redraws. Drops only the trimmed extension's associativity tie
+        /// ("Dimension extension disassociated." if one remains, "Dimension disassociated." if none remains),
+        /// refuses splitting between two cutting edges with "Dimensions may not be split", and erases when
+        /// Quick mode finds no cutting edge.
+        /// </summary>
+        private static bool TrimLinearDimension(
+            CadCommandContext c,
+            DxfDimension dimension,
+            GeoPoint2 at,
+            IReadOnlyList<string> edges,
+            bool extendEdges,
+            bool quick,
+            List<DxfEntity> preview
+        )
+        {
+            if (!IsPlanRedrawable(dimension))
+            {
+                c.Write("Cannot TRIM this object.");
+                return false;
+            }
+
+            GeoPoint3 p1;
+            GeoPoint3 p2;
+            GeoPoint3 dimLine;
+
+            if (dimension is DxfRotatedDimension rotated)
+            {
+                p1 = rotated.XLine1Point;
+                p2 = rotated.XLine2Point;
+                dimLine = rotated.DimLinePoint;
+            }
+            else
+            {
+                var aligned = (DxfAlignedDimension)dimension;
+                p1 = aligned.XLine1Point;
+                p2 = aligned.XLine2Point;
+                dimLine = aligned.DimLinePoint;
+            }
+
+            double eps = Slack(c);
+            double length = p1.DistanceTo(p2);
+            DxfLine chord = length > eps ? new DxfLine(p1, p2) : null;
+            var distances = new List<double>();
+
+            if (chord != null)
+            {
+                DisplayBox box = BoxOf(c, chord);
+                GeoAabb3 extents = dimension.GeometricExtents;
+
+                if (!extents.IsEmpty)
+                {
+                    box = box.Add(extents.Min.X, extents.Min.Y).Add(extents.Max.X, extents.Max.Y).Inflate(eps);
+                }
+
+                foreach (DxfEntity edge in Near(c, box, dimension.Handle, edges))
+                {
+                    foreach (GeoPoint3 point in Meet(chord, edge, extendEdges))
+                    {
+                        double? d = DistanceOf(chord, point);
+
+                        if (d.HasValue && d.Value > eps && d.Value < length - eps)
+                        {
+                            distances.Add(d.Value);
+                        }
+                    }
+                }
+            }
+
+            distances.Sort();
+            var pick = new GeoPoint3(at.X, at.Y, p1.Z);
+            double? pickDist = chord == null ? null : DistanceOf(chord, chord.GetClosestPointTo(pick, false));
+            double? low = null;
+            double? high = null;
+
+            if (pickDist.HasValue)
+            {
+                foreach (double d in distances)
+                {
+                    if (d < pickDist.Value - eps)
+                    {
+                        low = d;
+                    }
+
+                    if (d > pickDist.Value + eps && high == null)
+                    {
+                        high = d;
+                    }
+                }
+            }
+
+            if (low == null && high == null)
+            {
+                if (quick)
+                {
+                    if (preview != null)
+                    {
+                        GeoTransform3 placing = dimension.PicturePlacing(dimension.DimBlock);
+
+                        foreach (DxfEntity part in dimension.DimBlock)
+                        {
+                            if (!part.IsErased)
+                            {
+                                var copy = (DxfEntity)part.Clone();
+                                copy.TransformBy(placing);
+                                preview.Add(copy);
+                            }
+                        }
+
+                        return true;
+                    }
+
+                    EraseAll(c, new[] { dimension.Handle });
+                    return true;
+                }
+
+                c.Write("Does not intersect with the cutting edge.");
+                return false;
+            }
+
+            if (low != null && high != null)
+            {
+                c.Write("Dimensions may not be split");
+                return false;
+            }
+
+            bool trimFirst = high.HasValue;
+            GeoPoint3 hit = chord.GetPointAtDist(trimFirst ? high.Value : low.Value);
+            var newOrigin = new GeoPoint3(hit.X, hit.Y, trimFirst ? p1.Z : p2.Z);
+            GeoPoint2 n1 = P2(trimFirst ? newOrigin : p1);
+            GeoPoint2 n2 = P2(trimFirst ? p2 : newOrigin);
+            double oblique = ObliqueOf(dimension);
+            double angle = LineAngleOf(dimension);
+            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+
+            bool measures =
+                dimension is DxfAlignedDimension
+                    ? (n2 - n1).Length > eps
+                    : Math.Abs((n2 - n1).X * along.X + (n2 - n1).Y * along.Y) > eps;
+
+            if (!measures)
+            {
+                c.Write("Does not intersect with the cutting edge.");
+                return false;
+            }
+
+            GeoPoint2 newLine2 = Foot(n2, P2(dimLine), along, oblique);
+            var newDimLine = new GeoPoint3(newLine2.X, newLine2.Y, dimLine.Z);
+
+            if (preview != null)
+            {
+                GeoPoint2 removedOrigin = P2(trimFirst ? p1 : p2);
+                GeoPoint2 removedFoot = Foot(removedOrigin, P2(dimLine), along, oblique);
+                GeoPoint2 cutFoot = Foot(P2(newOrigin), P2(dimLine), along, oblique);
+                preview.Add(new DxfLine(P3(removedOrigin), P3(removedFoot)));
+                preview.Add(new DxfLine(P3(cutFoot), P3(removedFoot)));
+                return true;
+            }
+
+            string handle = dimension.Handle;
+            string notice = null;
+            bool ok = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Trim") }, s =>
+            {
+                var changed = (DxfDimension)s.Document.FindEntity(handle);
+                OwnPicture(s.Database, changed);
+
+                if (changed is DxfRotatedDimension rot)
+                {
+                    if (trimFirst)
+                    {
+                        rot.XLine1Point = newOrigin;
+                    }
+                    else
+                    {
+                        rot.XLine2Point = newOrigin;
+                    }
+
+                    rot.DimLinePoint = newDimLine;
+                }
+                else
+                {
+                    var al = (DxfAlignedDimension)changed;
+
+                    if (trimFirst)
+                    {
+                        al.XLine1Point = newOrigin;
+                    }
+                    else
+                    {
+                        al.XLine2Point = newOrigin;
+                    }
+
+                    al.DimLinePoint = newDimLine;
+                }
+
+                notice = DisassociatePoint(changed, trimFirst ? 0 : 1);
+                Redraw(changed);
+            }).Succeeded;
+
+            if (ok && notice != null)
+            {
+                c.Write(notice);
+            }
+
+            return ok;
+        }
+
+        /// <summary>Finds the nearest boundary intersection strictly ahead along a ray from <paramref name="origin"/> along <paramref name="way"/>.</summary>
+        private static bool NearestRayHit(
+            CadCommandContext c,
+            GeoPoint3 origin,
+            GeoVector3 way,
+            string except,
+            IReadOnlyList<string> edges,
+            bool extendEdges,
+            double eps,
+            out GeoPoint3 hit
+        )
+        {
+            var ray = new DxfRay { BasePoint = origin, UnitDir = way };
+            double best = double.PositiveInfinity;
+            hit = default;
+            bool found = false;
+
+            foreach (DxfEntity edge in Near(c, BoxOf(c, ray), except, edges))
+            {
+                foreach (GeoPoint3 point in Meet(ray, edge, extendEdges))
+                {
+                    double travel = (point - origin).DotProduct(way);
+
+                    if (travel > eps && travel < best)
+                    {
+                        best = travel;
+                        hit = new GeoPoint3(point.X, point.Y, origin.Z);
+                        found = true;
+                    }
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// Drops one tied point reference from an associative dimension, keeping any other tied points:
+        /// returns "Dimension extension disassociated." if at least one tie stays, "Dimension disassociated."
+        /// if none stays, or null if that point was not tied.
+        /// </summary>
+        private static string DisassociatePoint(DxfDimension dimension, int pointIndex)
+        {
+            if (dimension.DimAssoc == null)
+            {
+                return null;
+            }
+
+            IReadOnlyList<DxfOsnapPointRef> references = dimension.DimAssoc.PointReferences;
+            var kept = new List<DxfOsnapPointRef>(references.Count);
+
+            foreach (DxfOsnapPointRef reference in references)
+            {
+                if (reference.PointIndex != pointIndex)
+                {
+                    kept.Add(reference);
+                }
+            }
+
+            if (kept.Count == references.Count)
+            {
+                return null;
+            }
+
+            if (kept.Count > 0)
+            {
+                dimension.SetDimAssoc(kept);
+                return "Dimension extension disassociated.";
+            }
+
+            dimension.ReleaseDimAssoc();
+            return "Dimension disassociated.";
+        }
     }
 }
