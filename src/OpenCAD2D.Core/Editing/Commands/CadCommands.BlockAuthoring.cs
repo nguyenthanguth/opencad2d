@@ -459,6 +459,8 @@ namespace OpenCAD2D
                             CultureInfo.InvariantCulture,
                             out double value
                         )
+                        || double.IsNaN(value)
+                        || double.IsInfinity(value)
                         || value < 0.0
                     )
                     {
@@ -489,7 +491,17 @@ namespace OpenCAD2D
                     maximum *= Math.PI / 180.0;
                 }
 
-                if (!(increment > 0.0) || !(maximum > minimum) || minimum < 0.0)
+                if (
+                    double.IsNaN(increment)
+                    || double.IsInfinity(increment)
+                    || double.IsNaN(minimum)
+                    || double.IsInfinity(minimum)
+                    || double.IsNaN(maximum)
+                    || double.IsInfinity(maximum)
+                    || !(increment > 0.0)
+                    || !(maximum > minimum)
+                    || minimum < 0.0
+                )
                 {
                     c.Write("Requires numeric nonzero value.");
                     options.Sets[index] = null;
@@ -566,14 +578,37 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint(kind == "Xy" ? "Specify endpoint" : "Specify endpoint", start);
+            GeoPoint2 end;
+            double tol = c.Session.Tolerance.EqualPoint;
 
-            if (!c.Input.IsPoint)
+            while (true)
             {
-                yield break;
+                yield return CadPrompt.ForPoint("Specify endpoint", start);
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                end = c.Input.Point;
+
+                if (kind == "Xy")
+                {
+                    if (Math.Abs(end.X - start.Value.X) <= tol || Math.Abs(end.Y - start.Value.Y) <= tol)
+                    {
+                        c.Write("Points must be distinct in both X and Y.");
+                        continue;
+                    }
+                }
+                else if ((end - start.Value).Length <= tol)
+                {
+                    c.Write("Value must be nonzero.");
+                    continue;
+                }
+
+                break;
             }
 
-            GeoPoint2 end = c.Input.Point;
             yield return CadPrompt.ForPoint("Specify label location", start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
             AddTwoPoint(c, editor, kind, options, start.Value, end, label);
@@ -721,8 +756,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForDistance("Specify radius of parameter", start);
-            double radius = c.Input.Number;
+            double? radius = null;
+
+            foreach (CadPrompt prompt in AskPositiveDistance(c, "Specify radius of parameter", start, v => radius = v))
+            {
+                yield return prompt;
+            }
+
+            if (!radius.HasValue)
+            {
+                yield break;
+            }
+
             yield return CadPrompt.ForAngle("Specify default rotation angle", start, null, "0");
             double angle = c.Input.IsNone ? 0.0 : c.Input.Number;
             yield return CadPrompt.ForPoint("Specify label location", start);
@@ -742,7 +787,7 @@ namespace OpenCAD2D
                             name,
                             options.Descriptions[0] ?? string.Empty,
                             new GeoPoint3(at.X, at.Y, z),
-                            radius,
+                            radius.Value,
                             angle,
                             options.Sets[0]
                         )
@@ -784,14 +829,28 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify endpoint of reflection line", start);
+            GeoPoint2 end;
 
-            if (!c.Input.IsPoint)
+            while (true)
             {
-                yield break;
+                yield return CadPrompt.ForPoint("Specify endpoint of reflection line", start);
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                end = c.Input.Point;
+
+                if ((end - start.Value).Length <= c.Session.Tolerance.EqualPoint)
+                {
+                    c.Write("Value must be nonzero.");
+                    continue;
+                }
+
+                break;
             }
 
-            GeoPoint2 end = c.Input.Point;
             yield return CadPrompt.ForPoint("Specify label location", start);
             GeoPoint2? label = c.Input.IsPoint ? c.Input.Point : (GeoPoint2?)null;
             string blockName = editor.Name;
@@ -959,14 +1018,28 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify alignment direction", start);
+            GeoPoint2 end;
 
-            if (!c.Input.IsPoint)
+            while (true)
             {
-                yield break;
+                yield return CadPrompt.ForPoint("Specify alignment direction", start);
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                end = c.Input.Point;
+
+                if ((end - start.Value).Length <= c.Session.Tolerance.EqualPoint)
+                {
+                    c.Write("Value must be nonzero.");
+                    continue;
+                }
+
+                break;
             }
 
-            GeoPoint2 end = c.Input.Point;
             string blockName = editor.Name;
             double z = block.Origin.Z;
             GeoPoint2 at = start.Value;
@@ -1506,30 +1579,50 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            double rows = 0.0;
+            double? rows = 0.0;
 
             if (pkind == DxfBlockElementKind.XY)
             {
-                yield return CadPrompt.ForDistance("Enter the distance between rows or specify unit cell (---)");
+                rows = null;
 
-                if (c.Input.Kind != CadInputKind.Number)
+                foreach (
+                    CadPrompt prompt in AskPositiveDistance(
+                        c,
+                        "Enter the distance between rows or specify unit cell (---)",
+                        null,
+                        v => rows = v
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
+                if (!rows.HasValue)
                 {
                     yield break;
                 }
-
-                rows = c.Input.Number;
             }
 
-            yield return CadPrompt.ForDistance("Enter the distance between columns (|||)");
+            double? columns = null;
 
-            if (c.Input.Kind != CadInputKind.Number)
+            foreach (
+                CadPrompt prompt in AskPositiveDistance(c, "Enter the distance between columns (|||)", null, v =>
+                    columns = v
+                )
+            )
+            {
+                yield return prompt;
+            }
+
+            if (!columns.HasValue)
             {
                 yield break;
             }
 
-            double columns = c.Input.Number;
             List<DxfEntity> entities = EntitiesOf(c, picked);
             string blockName = editor.Name;
+            double rowDistance = rows.Value;
+            double columnDistance = columns.Value;
 
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Array action", null, null) }, s =>
             {
@@ -1540,11 +1633,11 @@ namespace OpenCAD2D
 
                 if (typed is DxfBlockXYParameter xy)
                 {
-                    block.AddArrayAction(xy, entities, columns, rows);
+                    block.AddArrayAction(xy, entities, columnDistance, rowDistance);
                 }
                 else if (typed is DxfBlockLinearParameter linear)
                 {
-                    block.AddArrayAction(linear, entities, columns);
+                    block.AddArrayAction(linear, entities, columnDistance);
                 }
                 else
                 {
@@ -1553,6 +1646,44 @@ namespace OpenCAD2D
                     );
                 }
             });
+        }
+
+        /// <summary>Asks a strictly positive finite distance above the point tolerance, repeating until one is given or the command is cancelled.</summary>
+        private static IEnumerable<CadPrompt> AskPositiveDistance(
+            CadCommandContext c,
+            string message,
+            GeoPoint2? basePoint,
+            Action<double> got
+        )
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForDistance(message, basePoint);
+
+                if (c.Input.IsNone)
+                {
+                    c.Write("Value must be positive and nonzero.");
+                    continue;
+                }
+
+                if (c.Input.Kind != CadInputKind.Number)
+                {
+                    yield break;
+                }
+
+                if (
+                    double.IsNaN(c.Input.Number)
+                    || double.IsInfinity(c.Input.Number)
+                    || c.Input.Number <= c.Session.Tolerance.EqualPoint
+                )
+                {
+                    c.Write("Value must be positive and nonzero.");
+                    continue;
+                }
+
+                got(c.Input.Number);
+                yield break;
+            }
         }
 
         // ----- BVSTATE, BVHIDE, BVSHOW -----

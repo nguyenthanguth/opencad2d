@@ -660,5 +660,217 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new GeoPoint3(100, 70, 0), document.Database.Insbase);
             UndoesToStart(document, start, "BASE");
         }
+
+        [Fact]
+        public void InsertOfABlockInMicronsOrSurveyFeet_ConvertsToMillimetresAsAutoCadDoes()
+        {
+            var database = CadTemplate.CreateMetric();
+            database.Insunits = DxfUnits.Millimeters;
+            var microns = new DxfBlockTableRecord { Name = "BMIC", Units = DxfUnits.Microns };
+            database.BlockTable.Add(microns);
+            microns.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(1000, 0, 0)));
+            var survey = new DxfBlockTableRecord { Name = "BSF", Units = DxfUnits.USSurveyFeet };
+            database.BlockTable.Add(survey);
+            survey.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(1, 0, 0)));
+            CadDocument document = CadDocument.From(database, "units.dxf");
+
+            CadCommandSession session = Start(document, "-INSERT", "BMIC", P(0, 0), "1", "1", "0");
+            DxfBlockReference first = All<DxfBlockReference>(document.ModelSpace).Single();
+            Assert.Equal(0.001, first.ScaleFactors.X, 9);
+            Assert.Contains("Units: Microns   Conversion:    0.0010", session.History);
+
+            Run(session, "-INSERT", "BSF", P(10, 0), "1", "1", "0");
+            DxfBlockReference second = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(1200.0 / 3937.0 * 1000.0, second.ScaleFactors.X, 6);
+        }
+
+        [Fact]
+        public void WriteBlockAndInsertWithInvalidPathOrDottedStem_DoNotCrashAndKeepStem()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-a9blk-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = WithGridBubble();
+
+                // Invalid path characters must not throw ArgumentException on net48.
+                CadCommandSession session = Start(document, "-WBLOCK", "bad|file", "GB");
+                Assert.False(session.IsRunning);
+                Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+
+                CadCommandSession insertBad = Start(document, "-INSERT", "bad|dir\\foo");
+                Assert.False(insertBad.IsRunning);
+                Assert.DoesNotContain(insertBad.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+
+                // A dotted file stem like plan.v2 gets .dxf appended (matching AutoCAD 2021 appending .dwg).
+                string stem = Path.Combine(folder, "plan.v2");
+                Start(document, "-WBLOCK", stem, "GB");
+                Assert.True(File.Exists(stem + ".dxf"));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void InsertScalePrompts_RefuseZeroScaleAndUniformBlocksOmitAxisScaleOptions()
+        {
+            CadDocument document = WithGridBubble();
+
+            // XYZ with Z = 0 must refuse and re-prompt instead of crashing in c.Apply.
+            CadCommandSession session = Start(
+                document,
+                "-INSERT",
+                "GB",
+                P(0, 0),
+                "XYZ",
+                "1",
+                "1",
+                "0",
+                "2",
+                "0",
+                Enter
+            );
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Contains("Value must be nonzero.", session.History);
+            DxfBlockReference xyz = All<DxfBlockReference>(document.ModelSpace).Single();
+            Assert.Equal(new GeoVector3(1, 1, 2), xyz.ScaleFactors);
+
+            // Y = 0 must refuse and re-prompt instead of silently using X.
+            session = Start(document, "-INSERT", "GB", P(10, 0), "1", "0", "3", "0", Enter);
+            Assert.Contains("Value must be nonzero.", session.History);
+            DxfBlockReference yPrompt = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(new GeoVector3(1, 3, 1), yPrompt.ScaleFactors);
+
+            // Preset X = 0 must refuse and re-prompt.
+            session = Start(document, "-INSERT", "GB", "X", "0", "4", P(20, 0), "0", Enter);
+            Assert.Contains("Value must be nonzero.", session.History);
+            DxfBlockReference preset = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(4.0, preset.ScaleFactors.X, 9);
+
+            // Uniform block must omit X/Y/Z options and refuse zero uniform scale.
+            document.Database.BlockTable["GB"].BlockScaling = DxfBlockScaling.Uniform;
+            session = Start(document, "-INSERT", "GB");
+            Assert.Equal("Specify insertion point or [Basepoint/Scale/Rotate/Explode/REpeat]:", session.PromptText);
+            Run(session, "X");
+            Assert.Equal("Specify insertion point or [Basepoint/Scale/Rotate/Explode/REpeat]:", session.PromptText);
+            Run(session, P(30, 0), "0", "5", "0", Enter);
+            Assert.Contains("Value must be nonzero.", session.History);
+            DxfBlockReference uniform = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(new GeoVector3(5, 5, 5), uniform.ScaleFactors);
+
+            // Dialog with SpecifyScaleOnScreen = false and a zero Z scale must refuse cleanly.
+            session = Session(document);
+            Answer<CadInsertRequest>(session, "INSERT", r =>
+            {
+                r.Name = "GB";
+                r.SpecifyPointOnScreen = false;
+                r.SpecifyScaleOnScreen = false;
+                r.SpecifyRotationOnScreen = false;
+                r.Scale = new GeoVector3(1, 1, 0);
+                r.Action = CadDialogAction.Ok;
+            });
+            Run(session, "INSERT");
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Contains("Value must be nonzero.", session.History);
+        }
+
+        [Fact]
+        public void RedefiningAnAnnotativeBlockAsNonAnnotative_ClearsAnnotativeAndOrientationXData()
+        {
+            CadDocument document = Bubble();
+            string[] handles = Handles(document);
+            CadCommandSession session = Start(document, "-BLOCK", "AN", "A", "Y", "Y", P(0, 0), handles, Enter);
+
+            DxfBlockTableRecord record = document.Database.BlockTable["AN"];
+            Assert.Equal(DxfAnnotativeStates.True, record.Annotative);
+            Assert.Contains(record.XData ?? Array.Empty<DxfTypedValue>(), v =>
+                v.TypeCode == 1001 && v.Value == "AcadAnnoPO"
+            );
+
+            document.Database.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(5, 0, 0)));
+            document.Regen();
+            string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+
+            // Redefine with Annotative = Yes, OrientToLayout = No: keeps Annotative, clears AcadAnnoPO.
+            Run(session, "-BLOCK", "AN", "Y", "A", "Y", "N", P(0, 0), new[] { line }, Enter);
+            record = document.Database.BlockTable["AN"];
+            Assert.Equal(DxfAnnotativeStates.True, record.Annotative);
+            Assert.DoesNotContain(record.XData ?? Array.Empty<DxfTypedValue>(), v =>
+                v.TypeCode == 1001 && v.Value == "AcadAnnoPO"
+            );
+
+            document.Database.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(0, 5, 0)));
+            document.Regen();
+            string second = All<DxfLine>(document.ModelSpace).Single().Handle;
+
+            // Redefine with Annotative = No, OrientToLayout = No: both Annotative and AcadAnnoPO are cleared.
+            Run(session, "-BLOCK", "AN", "Y", "A", "N", "N", P(0, 0), new[] { second }, Enter);
+            record = document.Database.BlockTable["AN"];
+            Assert.Equal(DxfAnnotativeStates.False, record.Annotative);
+            Assert.DoesNotContain(record.XData ?? Array.Empty<DxfTypedValue>(), v =>
+                v.TypeCode == 1001 && v.Value == "AcadAnnoPO"
+            );
+        }
+
+        [Fact]
+        public void BlockAndWriteBlockDuringRefEdit_FilterOutObjectsOutsideTheWorkingSet()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var box = new DxfBlockTableRecord { Name = "BOX", Origin = GeoPoint3.Origin };
+            database.BlockTable.Add(box);
+            box.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(100, 0, 0)));
+            var outside = new DxfLine(new GeoPoint3(0, 500, 0), new GeoPoint3(100, 500, 0));
+            database.ModelSpace.AppendEntity(outside);
+            database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(1000, 0, 0), box));
+            CadDocument document = CadDocument.From(database, "refedit-wblock.dxf");
+            string outsideHandle = outside.Handle;
+            string folder = Path.Combine(Path.GetTempPath(), "gh-refwblk-" + Guid.NewGuid().ToString("N"));
+            string target = Path.Combine(folder, "out.dxf");
+
+            try
+            {
+                CadCommandSession session = Start(document, "REFEDIT", P(1050, 0), Enter);
+                Assert.NotNull(document.RefEdit);
+
+                // Pre-select an entity outside the REFEDIT working set and run WBLOCK Delete via dialog.
+                document.Selection.Set(new[] { outsideHandle });
+                Answer<CadWriteBlockRequest>(session, "WBLOCK", r =>
+                {
+                    r.FileName = target;
+                    r.ObjectAction = CadBlockObjectAction.Delete;
+                    r.Action = CadDialogAction.Ok;
+                });
+                Run(session, "WBLOCK");
+
+                // The outside entity must be filtered out before writing the file.
+                Assert.False(File.Exists(target));
+                Assert.Contains("No objects selected.", session.History);
+                Assert.NotNull(document.FindEntity(outsideHandle));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void TypedInsertOfALayoutBlock_IsRefusedImmediatelyAtTheBlockNamePrompt()
+        {
+            CadDocument document = WithGridBubble();
+
+            CadCommandSession session = Start(document, "-INSERT", "**Paper_Space");
+
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+        }
     }
 }

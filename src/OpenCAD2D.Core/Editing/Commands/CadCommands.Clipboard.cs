@@ -115,6 +115,7 @@ namespace OpenCAD2D
             }
 
             var fragment = new DxfDatabase(document.Database.Version);
+            Keep(() => fragment.Insunits = document.Database.Insunits, fragment.Insunits != document.Database.Insunits);
             DxfBlockTableRecord into = fragment.ModelSpace;
 
             // The viewports of a layout go with what is copied beside them into a layout of the fragment, as model space holds none.
@@ -239,7 +240,7 @@ namespace OpenCAD2D
                     paste = Pasting(c, PasteMode.Original);
                     break;
                 case "TEXT":
-                    CadClipboardData data = c.Session.Clipboard.GetData();
+                    CadClipboardData data = ReadClipboard(c);
 
                     if (data?.Text == null)
                     {
@@ -250,7 +251,7 @@ namespace OpenCAD2D
                     paste = PasteText(c, data.Text);
                     break;
                 case "PICTURE":
-                    CadClipboardData held = c.Session.Clipboard.GetData();
+                    CadClipboardData held = ReadClipboard(c);
 
                     if (held?.Picture == null)
                     {
@@ -277,19 +278,23 @@ namespace OpenCAD2D
             Original,
         }
 
-        private static IEnumerable<CadPrompt> Pasting(CadCommandContext c, PasteMode mode)
+        /// <summary>Reads the session clipboard safely, logging and returning null when another process locks it.</summary>
+        private static CadClipboardData ReadClipboard(CadCommandContext c)
         {
-            CadClipboardData data;
-
             try
             {
-                data = c.Session.Clipboard.GetData();
+                return c.Session.Clipboard.GetData();
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadCommands: " + c.Command.Name + " could not read the Clipboard.", exception);
-                data = null;
+                return null;
             }
+        }
+
+        private static IEnumerable<CadPrompt> Pasting(CadCommandContext c, PasteMode mode)
+        {
+            CadClipboardData data = ReadClipboard(c);
 
             if (data == null)
             {

@@ -20,6 +20,8 @@ namespace OpenCAD2D
     {
         private static readonly string[] InsertKeywords = { "Basepoint", "Scale", "X", "Y", "Z", "Rotate" };
 
+        private static readonly string[] InsertUniformKeywords = { "Basepoint", "Scale", "Rotate" };
+
         private static readonly string[] InsertKeywordsWithExplode =
         {
             "Basepoint",
@@ -27,6 +29,15 @@ namespace OpenCAD2D
             "X",
             "Y",
             "Z",
+            "Rotate",
+            "Explode",
+            "REpeat",
+        };
+
+        private static readonly string[] InsertUniformKeywordsWithExplode =
+        {
+            "Basepoint",
+            "Scale",
             "Rotate",
             "Explode",
             "REpeat",
@@ -107,7 +118,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Block(CadCommandContext c)
         {
-            var request = new CadBlockDefinitionRequest(c.Document) { Objects = Unlocked(c, c.PreSelected) };
+            var request = new CadBlockDefinitionRequest(c.Document) { Objects = c.Unlocked(c.PreSelected) };
             c.ClearsSelection = c.PreSelected.Count > 0;
 
             while (true)
@@ -136,7 +147,7 @@ namespace OpenCAD2D
                 else if (request.Action == CadDialogAction.SelectObjects)
                 {
                     yield return CadPrompt.ForSelection();
-                    request.Objects = Unlocked(c, c.Input.Handles);
+                    request.Objects = c.Unlocked(c.Input.Handles);
                 }
                 else if (request.Action == CadDialogAction.Ok)
                 {
@@ -163,7 +174,7 @@ namespace OpenCAD2D
             if (request.SpecifyObjectsOnScreen)
             {
                 yield return CadPrompt.ForSelection();
-                request.Objects = Unlocked(c, c.Input.Handles);
+                request.Objects = c.Unlocked(c.Input.Handles);
             }
 
             MakeBlock(c, request);
@@ -765,10 +776,39 @@ namespace OpenCAD2D
                     record.BlockScaling != (request.ScaleUniformly ? DxfBlockScaling.Uniform : DxfBlockScaling.Any)
                 );
                 // -BLOCK's Annotative: a drawing older than R2007 holds no annotative blocks, and the block is made all the same.
-                Keep(() => record.Annotative = DxfAnnotativeStates.True, request.Annotative);
+                if (request.Annotative)
+                {
+                    Keep(
+                        () => record.Annotative = DxfAnnotativeStates.True,
+                        record.Annotative != DxfAnnotativeStates.True
+                    );
+                }
+                else
+                {
+                    // GeometryHelper throws NotSupportedException on setting Annotative = False on a block; AutoCAD 2021 clears
+                    // it by setting the second 1070 of AcadAnnotative's AnnotativeData to 0 (and removing AcadAnnoPO below).
+                    Keep(
+                        () =>
+                            record.XData = new[]
+                            {
+                                new DxfTypedValue(1001, "AcadAnnotative"),
+                                new DxfTypedValue(1000, "AnnotativeData"),
+                                new DxfTypedValue(1002, "{"),
+                                new DxfTypedValue(1070, "1"),
+                                new DxfTypedValue(1070, "0"),
+                                new DxfTypedValue(1002, "}"),
+                            },
+                        record.Annotative == DxfAnnotativeStates.True
+                    );
+                }
+
+                bool orient = request.Annotative && request.OrientToLayout;
                 Keep(
-                    () => record.XData = new[] { new DxfTypedValue(1001, "AcadAnnoPO"), new DxfTypedValue(1070, "1") },
-                    request.Annotative && request.OrientToLayout
+                    () =>
+                        record.XData = orient
+                            ? new[] { new DxfTypedValue(1001, "AcadAnnoPO"), new DxfTypedValue(1070, "1") }
+                            : new[] { new DxfTypedValue(1001, "AcadAnnoPO") },
+                    HasBlockOrientXData(record) != orient
                 );
                 List<DxfEntity> entities = handles.Select(h => s.Document.FindEntity(h)).ToList();
 
@@ -871,41 +911,28 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>The handles of entities not on a locked layer, in ordinal order, saying how many were.</summary>
-        private static IReadOnlyList<string> Unlocked(CadCommandContext c, IReadOnlyList<string> handles)
+        /// <summary>Whether the block definition carries the paper-space orientation extended data (<c>AcadAnnoPO</c>).</summary>
+        private static bool HasBlockOrientXData(DxfBlockTableRecord record)
         {
-            var kept = new List<string>();
-            int locked = 0;
+            IReadOnlyList<DxfTypedValue> xdata = record.XData;
 
-            foreach (string handle in handles ?? Array.Empty<string>())
+            if (xdata == null)
             {
-                DxfEntity entity = c.Document.FindEntity(handle);
-
-                if (entity == null)
-                {
-                    continue;
-                }
-
-                if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
-                {
-                    locked++;
-                    continue;
-                }
-
-                kept.Add(handle);
+                return false;
             }
 
-            if (locked > 0)
+            for (int i = 0; i < xdata.Count; i++)
             {
-                c.Write(
-                    locked.ToString(CultureInfo.InvariantCulture)
-                        + (locked == 1 ? " was" : " were")
-                        + " on a locked layer."
-                );
+                if (
+                    xdata[i].TypeCode == 1001
+                    && string.Equals(xdata[i].Value, "AcadAnnoPO", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return true;
+                }
             }
 
-            kept.Sort(StringComparer.OrdinalIgnoreCase);
-            return kept;
+            return false;
         }
 
         /// <summary>
@@ -1033,11 +1060,11 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string file = Path.HasExtension(typed) ? typed : typed + ".dxf";
+                string file = DrawingFileWithDefault(typed);
 
-                if (File.Exists(file))
+                if (TryFullPath(file, out string full) && File.Exists(full))
                 {
-                    request.FileName = Path.GetFullPath(file);
+                    request.FileName = full;
                     request.Source = null;
                 }
                 else
@@ -1161,12 +1188,17 @@ namespace OpenCAD2D
             )
             {
                 file = typed;
-                block = Path.GetFileNameWithoutExtension(typed);
+
+                if (!TryFileStem(typed, out block))
+                {
+                    c.Write("\"" + typed + "\": Invalid file name.");
+                    yield break;
+                }
             }
 
-            if (file != null && !Path.HasExtension(file))
+            if (file != null)
             {
-                file += ".dxf";
+                file = DrawingFileWithDefault(file);
             }
 
             string name = typed;
@@ -1198,7 +1230,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!c.Database.BlockTable.Has(name))
+            if (!c.Database.BlockTable.Has(name) || c.Database.BlockTable[name].IsLayout)
             {
                 c.Write("Block \"" + name + "\" not found.");
                 yield break;
@@ -1369,7 +1401,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string whole = block ?? Path.GetFileNameWithoutExtension(file);
+            string whole = block;
+
+            if (whole == null && !TryFileStem(file, out whole))
+            {
+                c.Write("\"" + file + "\": Invalid file name.");
+                yield break;
+            }
             bool ofFile = block == null || !other.BlockTable.Has(block) || other.BlockTable[block].IsLayout;
             bool redefine = false;
 
@@ -1377,7 +1415,13 @@ namespace OpenCAD2D
             {
                 DxfBlockTableRecord own = c.Database.BlockTable[whole];
 
-                if (own.IsLayout || own.IsFromExternalReference)
+                if (own.IsLayout)
+                {
+                    c.Write("Block \"" + whole + "\" not found.");
+                    yield break;
+                }
+
+                if (own.IsFromExternalReference)
                 {
                     c.Write("Block \"" + whole + "\" already exists: the drawing's own is placed.");
                     brought(own.Name);
@@ -1556,16 +1600,33 @@ namespace OpenCAD2D
                 );
             }
 
+            double nought = c.Session.Tolerance.EqualPoint;
+
+            bool IsNonZeroScale(double value) =>
+                !double.IsNaN(value) && !double.IsInfinity(value) && Math.Abs(value) > nought;
+
+            if (
+                !askScale
+                && (
+                    !IsNonZeroScale(placing.Scale.X)
+                    || !IsNonZeroScale(placing.Scale.Y)
+                    || !IsNonZeroScale(placing.Scale.Z)
+                )
+            )
+            {
+                c.Write("Value must be nonzero.");
+                yield break;
+            }
+
             if (askPoint)
             {
                 while (true)
                 {
+                    string[] insertKeywords = uniform
+                        ? (placing.Wmf || placing.Options ? InsertUniformKeywordsWithExplode : InsertUniformKeywords)
+                        : (placing.Wmf || placing.Options ? InsertKeywordsWithExplode : InsertKeywords);
                     yield return CadPrompt
-                        .ForPoint(
-                            "Specify insertion point",
-                            null,
-                            placing.Wmf || placing.Options ? InsertKeywordsWithExplode : InsertKeywords
-                        )
+                        .ForPoint("Specify insertion point", null, insertKeywords)
                         .Dragging(DragOf(CadBlockDragMode.Point));
 
                     if (c.Input.IsPoint)
@@ -1635,19 +1696,30 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (c.Input.Is("Scale") || c.Input.Is("X") || c.Input.Is("Y") || c.Input.Is("Z"))
+                    if (c.Input.Is("Scale") || (!uniform && (c.Input.Is("X") || c.Input.Is("Y") || c.Input.Is("Z"))))
                     {
                         string axis = c.Input.Is("Scale") ? null : c.Input.Text;
-                        yield return CadPrompt.ForDistance(
-                            axis == null ? "Specify scale factor for XYZ axes" : "Specify " + axis + " scale factor",
-                            null,
-                            null,
-                            Number(1.0)
-                        );
+                        double? preset = null;
 
-                        if (c.Input.Kind == CadInputKind.Number && c.Input.Number != 0.0)
+                        foreach (
+                            CadPrompt prompt in AskNonZeroScale(
+                                c,
+                                axis == null
+                                    ? "Specify scale factor for XYZ axes"
+                                    : "Specify " + axis + " scale factor",
+                                Number(1.0),
+                                null,
+                                null,
+                                v => preset = v
+                            )
+                        )
                         {
-                            double f = c.Input.Number;
+                            yield return prompt;
+                        }
+
+                        if (preset.HasValue)
+                        {
+                            double f = preset.Value;
                             GeoVector3 now = placing.Scale;
                             placing.Scale =
                                 axis == null ? new GeoVector3(f, f, f)
@@ -1668,11 +1740,28 @@ namespace OpenCAD2D
             {
                 if (uniform)
                 {
-                    yield return CadPrompt
-                        .ForDistance("Specify scale factor for XYZ axes", null, null, Length(1.0))
-                        .Dragging(DragOf(CadBlockDragMode.Scale));
-                    double f = c.Input.Kind == CadInputKind.Number && c.Input.Number != 0.0 ? c.Input.Number : 1.0;
-                    placing.Scale = new GeoVector3(f, f, f);
+                    double? factor = null;
+
+                    foreach (
+                        CadPrompt prompt in AskNonZeroScale(
+                            c,
+                            "Specify scale factor for XYZ axes",
+                            Length(1.0),
+                            1.0,
+                            DragOf(CadBlockDragMode.Scale),
+                            v => factor = v
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    if (!factor.HasValue)
+                    {
+                        yield break;
+                    }
+
+                    placing.Scale = new GeoVector3(factor.Value, factor.Value, factor.Value);
                 }
                 else
                 {
@@ -1699,12 +1788,62 @@ namespace OpenCAD2D
                     }
                     else if (c.Input.Is("XYZ"))
                     {
-                        yield return CadPrompt.ForDistance("Specify X scale factor", null, null, Length(1.0));
-                        x = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
-                        yield return CadPrompt.ForDistance("Specify Y scale factor", null, null, "use X scale factor");
-                        y = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
-                        yield return CadPrompt.ForDistance("Specify Z scale factor", null, null, "use X scale factor");
-                        z = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
+                        foreach (
+                            CadPrompt prompt in AskNonZeroScale(
+                                c,
+                                "Specify X scale factor",
+                                Length(1.0),
+                                1.0,
+                                null,
+                                v => x = v
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        if (!x.HasValue)
+                        {
+                            yield break;
+                        }
+
+                        foreach (
+                            CadPrompt prompt in AskNonZeroScale(
+                                c,
+                                "Specify Y scale factor",
+                                "use X scale factor",
+                                x.Value,
+                                null,
+                                v => y = v
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        if (!y.HasValue)
+                        {
+                            yield break;
+                        }
+
+                        foreach (
+                            CadPrompt prompt in AskNonZeroScale(
+                                c,
+                                "Specify Z scale factor",
+                                "use X scale factor",
+                                x.Value,
+                                null,
+                                v => z = v
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        if (!z.HasValue)
+                        {
+                            yield break;
+                        }
                     }
 
                     if (c.Input.IsPoint)
@@ -1722,10 +1861,7 @@ namespace OpenCAD2D
                                 NumberStyles.Float,
                                 CultureInfo.InvariantCulture,
                                 out double typed
-                            )
-                            || typed == 0.0
-                            || double.IsInfinity(typed)
-                            || double.IsNaN(typed)
+                            ) || !IsNonZeroScale(typed)
                         )
                         {
                             c.Write("Requires a nonzero number, a point or an option keyword.");
@@ -1739,20 +1875,36 @@ namespace OpenCAD2D
 
                     if (y == null)
                     {
-                        yield return CadPrompt.ForDistance("Enter Y scale factor", null, null, "use X scale factor");
-                        y = c.Input.Kind == CadInputKind.Number && c.Input.Number != 0.0 ? c.Input.Number : x;
+                        foreach (
+                            CadPrompt prompt in AskNonZeroScale(
+                                c,
+                                "Enter Y scale factor",
+                                "use X scale factor",
+                                x.Value,
+                                null,
+                                v => y = v
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        if (!y.HasValue)
+                        {
+                            yield break;
+                        }
                     }
 
                     // A corner on a UCS axis gives a side of nought to the tolerance, not exactly (a turned UCS leaves 1E-16).
-                    double nought = c.Session.Tolerance.EqualPoint;
+                    double zScale = z ?? Math.Abs(x.Value);
 
-                    if (Math.Abs(x.Value) <= nought || Math.Abs(y.Value) <= nought)
+                    if (!IsNonZeroScale(x.Value) || !IsNonZeroScale(y.Value) || !IsNonZeroScale(zScale))
                     {
                         c.Write("Value must be nonzero.");
                         yield break;
                     }
 
-                    placing.Scale = new GeoVector3(x.Value, y.Value, z ?? Math.Abs(x.Value));
+                    placing.Scale = new GeoVector3(x.Value, y.Value, zScale);
                 }
             }
 
@@ -1871,6 +2023,59 @@ namespace OpenCAD2D
             if (result.Succeeded)
             {
                 c.Session.LastBlock = name;
+            }
+        }
+
+        /// <summary>Asks a finite nonzero scale factor, repeating with "Value must be nonzero." when zero is given; returns <paramref name="defaultValue"/> on Enter when provided.</summary>
+        private static IEnumerable<CadPrompt> AskNonZeroScale(
+            CadCommandContext c,
+            string message,
+            string defaultText,
+            double? defaultValue,
+            CadBlockDrag drag,
+            Action<double> got
+        )
+        {
+            double nought = c.Session.Tolerance.EqualPoint;
+
+            while (true)
+            {
+                CadPrompt prompt = CadPrompt.ForDistance(message, null, null, defaultText);
+
+                if (drag != null)
+                {
+                    prompt = prompt.Dragging(drag);
+                }
+
+                yield return prompt;
+
+                if (c.Input.IsNone)
+                {
+                    if (defaultValue.HasValue)
+                    {
+                        got(defaultValue.Value);
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.Kind != CadInputKind.Number)
+                {
+                    yield break;
+                }
+
+                if (
+                    double.IsNaN(c.Input.Number)
+                    || double.IsInfinity(c.Input.Number)
+                    || Math.Abs(c.Input.Number) <= nought
+                )
+                {
+                    c.Write("Value must be nonzero.");
+                    continue;
+                }
+
+                got(c.Input.Number);
+                yield break;
             }
         }
 
@@ -2014,28 +2219,44 @@ namespace OpenCAD2D
             return from > 0.0 && to > 0.0 ? from / to : 1.0;
         }
 
-        internal static double UnitMillimetres(DxfUnits units)
+        internal static double UnitMillimetres(DxfUnits units) => CadUnitScale.Millimetres(units);
+
+        private static string DrawingFileWithDefault(string path) =>
+            CadDrawingFile.IsDrawingName(path) ? path : path + ".dxf";
+
+        private static bool TryFileStem(string path, out string stem)
         {
-            switch (units)
+            try
             {
-                case DxfUnits.Inches:
-                    return 25.4;
-                case DxfUnits.Feet:
-                    return 304.8;
-                case DxfUnits.Millimeters:
-                    return 1.0;
-                case DxfUnits.Centimeters:
-                    return 10.0;
-                case DxfUnits.Meters:
-                    return 1000.0;
-                case DxfUnits.Decimeters:
-                    return 100.0;
-                case DxfUnits.Kilometers:
-                    return 1E6;
-                case DxfUnits.Yards:
-                    return 914.4;
-                default:
-                    return 0.0;
+                stem = Path.GetFileNameWithoutExtension(path);
+                return !string.IsNullOrEmpty(stem);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                stem = null;
+                return false;
+            }
+        }
+
+        private static bool TryFullPath(string path, out string full)
+        {
+            try
+            {
+                full = Path.GetFullPath(path);
+                return !string.IsNullOrEmpty(full);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                full = null;
+                return false;
             }
         }
 
@@ -2051,7 +2272,7 @@ namespace OpenCAD2D
         {
             var request = new CadWriteBlockRequest(c.Document)
             {
-                Objects = Unlocked(c, c.PreSelected),
+                Objects = c.Unlocked(c.PreSelected),
                 FileDialogs = c.Session.FileDialogs,
             };
             c.ClearsSelection = c.PreSelected.Count > 0;
@@ -2082,7 +2303,7 @@ namespace OpenCAD2D
                 else if (request.Action == CadDialogAction.SelectObjects)
                 {
                     yield return CadPrompt.ForSelection();
-                    request.Objects = Unlocked(c, c.Input.Handles);
+                    request.Objects = c.Unlocked(c.Input.Handles);
                 }
                 else if (request.Action == CadDialogAction.Browse)
                 {
@@ -2091,7 +2312,7 @@ namespace OpenCAD2D
 
                     if (typed.Length > 0)
                     {
-                        request.FileName = Path.HasExtension(typed) ? typed : typed + ".dxf";
+                        request.FileName = DrawingFileWithDefault(typed);
                     }
                 }
                 else if (request.Action == CadDialogAction.Ok)
@@ -2116,17 +2337,20 @@ namespace OpenCAD2D
         {
             yield return CadPrompt.ForString("Enter name of output file");
 
-            if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
+            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
+
+            if (typed.Length == 0)
             {
                 yield break;
             }
 
-            var request = new CadWriteBlockRequest(c.Document) { FileName = c.Input.Text.Trim() };
-
-            if (!Path.HasExtension(request.FileName))
+            if (!TryFullPath(typed, out _))
             {
-                request.FileName += ".dxf";
+                c.Write("\"" + typed + "\": Invalid file name.");
+                yield break;
             }
+
+            var request = new CadWriteBlockRequest(c.Document) { FileName = DrawingFileWithDefault(typed) };
 
             foreach (CadPrompt prompt in WriteBlockSource(c, request))
             {
@@ -2153,7 +2377,21 @@ namespace OpenCAD2D
             else if (answer.Length > 0)
             {
                 request.Source = CadWriteBlockSource.Block;
-                request.BlockName = answer == "=" ? Path.GetFileNameWithoutExtension(request.FileName) : answer;
+
+                if (answer == "=")
+                {
+                    if (!TryFileStem(request.FileName, out string stem))
+                    {
+                        c.Write("\"" + request.FileName + "\": Invalid file name.");
+                        yield break;
+                    }
+
+                    request.BlockName = stem;
+                }
+                else
+                {
+                    request.BlockName = answer;
+                }
             }
             else
             {
@@ -2273,7 +2511,13 @@ namespace OpenCAD2D
 
                 target.Insunits = units;
                 string full = Path.GetFullPath(path);
-                Directory.CreateDirectory(Path.GetDirectoryName(full));
+                string folder = Path.GetDirectoryName(full);
+
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    Directory.CreateDirectory(folder);
+                }
+
                 leftOut = CadDrawingFile.Save(target, full);
                 GeometryHelperLog.Info(
                     "CadCommands: WBLOCK wrote "

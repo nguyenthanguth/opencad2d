@@ -127,7 +127,7 @@ namespace OpenCAD2D
                 }
                 else if (polyline)
                 {
-                    c.Apply(Reshaped(clipped), s =>
+                    c.Apply(null, s =>
                     {
                         foreach (string handle in clipped)
                         {
@@ -425,6 +425,12 @@ namespace OpenCAD2D
                         yield break;
                     }
 
+                    if (IsSelfIntersecting(points, c.Session.Tolerance.EqualPoint))
+                    {
+                        c.Write("Self-intersecting clip boundaries are not acceptable.");
+                        yield break;
+                    }
+
                     foreach (GeoPoint2 point in points)
                     {
                         boundary.Add(ucs.ToUcs(point));
@@ -483,7 +489,17 @@ namespace OpenCAD2D
             GeoTransform3 worldToClip
         )
         {
-            GeoAabb3 box = reference.GeometricExtents;
+            GeoAabb3 box;
+
+            try
+            {
+                box = reference.GeometricExtents;
+            }
+            catch (InvalidOperationException)
+            {
+                box = GeoAabb3.Empty;
+            }
+
             double minX = double.MaxValue,
                 minY = double.MaxValue,
                 maxX = double.MinValue,
@@ -503,10 +519,14 @@ namespace OpenCAD2D
             {
                 GeoPoint3[] corners =
                 {
-                    new GeoPoint3(box.Min.X, box.Min.Y, 0.0),
-                    new GeoPoint3(box.Max.X, box.Min.Y, 0.0),
-                    new GeoPoint3(box.Max.X, box.Max.Y, 0.0),
-                    new GeoPoint3(box.Min.X, box.Max.Y, 0.0),
+                    new GeoPoint3(box.Min.X, box.Min.Y, box.Min.Z),
+                    new GeoPoint3(box.Max.X, box.Min.Y, box.Min.Z),
+                    new GeoPoint3(box.Max.X, box.Max.Y, box.Min.Z),
+                    new GeoPoint3(box.Min.X, box.Max.Y, box.Min.Z),
+                    new GeoPoint3(box.Min.X, box.Min.Y, box.Max.Z),
+                    new GeoPoint3(box.Max.X, box.Min.Y, box.Max.Z),
+                    new GeoPoint3(box.Max.X, box.Max.Y, box.Max.Z),
+                    new GeoPoint3(box.Min.X, box.Max.Y, box.Max.Z),
                 };
 
                 foreach (GeoPoint3 corner in corners)
@@ -636,6 +656,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // Repeating the first point after at least three corners closes the polygon, as AutoCAD 2021 accepts.
+                if (points.Count >= 3 && (next - points[0]).Length <= tolerance)
+                {
+                    yield break;
+                }
+
                 if (Crosses(points, next, tolerance))
                 {
                     c.Write("Invalid point, polygon segments cannot intersect.");
@@ -646,10 +672,15 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether a point added to a chain of points would make its last side or the closing side cross a side that does not touch it.</summary>
+        /// <summary>Whether a point added to a chain of points would make its last side or the closing side cross or touch a side that does not share that corner, or fold back along the previous side.</summary>
         private static bool Crosses(IReadOnlyList<GeoPoint2> points, GeoPoint2 next, double tolerance)
         {
             int n = points.Count;
+
+            if (n >= 2 && SidesOverlapAdjacent(points[n - 2], points[n - 1], next, tolerance))
+            {
+                return true;
+            }
 
             // The side from the last point to the new one against the sides before the last.
             for (int j = 0; j + 2 < n; j++)
@@ -663,6 +694,16 @@ namespace OpenCAD2D
             // The closing side from the new point to the first, against the sides between, once there are three corners.
             if (n >= 2)
             {
+                if (SidesOverlapAdjacent(points[n - 1], next, points[0], tolerance))
+                {
+                    return true;
+                }
+
+                if (SidesOverlapAdjacent(next, points[0], points[1], tolerance))
+                {
+                    return true;
+                }
+
                 for (int j = 1; j + 1 < n; j++)
                 {
                     if (SidesCross(next, points[0], points[j], points[j + 1], tolerance))
@@ -675,15 +716,93 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>Whether two sides cross one another, or one ends on the other.</summary>
+        /// <summary>Whether a closed polygon crosses itself, touches a non-adjacent side, or folds back along an adjacent side.</summary>
+        private static bool IsSelfIntersecting(IReadOnlyList<GeoPoint2> points, double tolerance)
+        {
+            int n = points.Count;
+
+            for (int i = 0; i < n; i++)
+            {
+                GeoPoint2 a = points[i];
+                GeoPoint2 b = points[(i + 1) % n];
+                GeoPoint2 next = points[(i + 2) % n];
+
+                if (SidesOverlapAdjacent(a, b, next, tolerance))
+                {
+                    return true;
+                }
+
+                for (int j = i + 2; j < n; j++)
+                {
+                    if (i == 0 && j == n - 1)
+                    {
+                        continue;
+                    }
+
+                    if (SidesCross(a, b, points[j], points[(j + 1) % n], tolerance))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether two consecutive sides AB and BC fold back onto one another at B.</summary>
+        private static bool SidesOverlapAdjacent(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, double tolerance) =>
+            OnSegment(a, b, c, tolerance) || OnSegment(b, c, a, tolerance);
+
+        /// <summary>Whether two sides cross one another, or one ends on or overlaps the other.</summary>
         private static bool SidesCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolerance)
         {
+            if (
+                Math.Max(a.X, b.X) < Math.Min(c.X, d.X) - tolerance
+                || Math.Max(c.X, d.X) < Math.Min(a.X, b.X) - tolerance
+                || Math.Max(a.Y, b.Y) < Math.Min(c.Y, d.Y) - tolerance
+                || Math.Max(c.Y, d.Y) < Math.Min(a.Y, b.Y) - tolerance
+            )
+            {
+                return false;
+            }
+
             double d1 = Side(a, b, c);
             double d2 = Side(a, b, d);
             double d3 = Side(c, d, a);
             double d4 = Side(c, d, b);
-            return ((d1 > tolerance && d2 < -tolerance) || (d1 < -tolerance && d2 > tolerance))
-                && ((d3 > tolerance && d4 < -tolerance) || (d3 < -tolerance && d4 > tolerance));
+
+            if (
+                ((d1 > tolerance && d2 < -tolerance) || (d1 < -tolerance && d2 > tolerance))
+                && ((d3 > tolerance && d4 < -tolerance) || (d3 < -tolerance && d4 > tolerance))
+            )
+            {
+                return true;
+            }
+
+            return OnSegment(a, b, c, tolerance)
+                || OnSegment(a, b, d, tolerance)
+                || OnSegment(c, d, a, tolerance)
+                || OnSegment(c, d, b, tolerance);
+        }
+
+        /// <summary>Whether point <paramref name="p"/> lies on segment <paramref name="a"/>-<paramref name="b"/> within <paramref name="tolerance"/>.</summary>
+        private static bool OnSegment(GeoPoint2 a, GeoPoint2 b, GeoPoint2 p, double tolerance)
+        {
+            GeoVector2 span = b - a;
+            double length = span.Length;
+
+            if (length <= tolerance)
+            {
+                return (p - a).Length <= tolerance;
+            }
+
+            if (Math.Abs(Side(a, b, p)) > tolerance)
+            {
+                return false;
+            }
+
+            double along = ((p.X - a.X) * span.X + (p.Y - a.Y) * span.Y) / length;
+            return along >= -tolerance && along <= length + tolerance;
         }
 
         private static double Side(GeoPoint2 a, GeoPoint2 b, GeoPoint2 p) =>
@@ -732,17 +851,34 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                double tolerance = c.Session.Tolerance.EqualPoint;
                 var points = new List<GeoPoint2>();
 
                 for (int i = 0; i < count; i++)
                 {
                     GeoPoint3 world = vertex(i);
-                    points.Add(ucs.ToUcs(new GeoPoint2(world.X, world.Y)));
+                    GeoPoint2 point = ucs.ToUcs(new GeoPoint2(world.X, world.Y));
+
+                    if (points.Count == 0 || (point - points[points.Count - 1]).Length > tolerance)
+                    {
+                        points.Add(point);
+                    }
                 }
 
-                if (points.Count < 3 || Math.Abs(Area(points)) <= c.Session.Tolerance.EqualPoint)
+                if (points.Count > 1 && (points[points.Count - 1] - points[0]).Length <= tolerance)
+                {
+                    points.RemoveAt(points.Count - 1);
+                }
+
+                if (points.Count < 3 || Math.Abs(Area(points)) <= tolerance)
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
+                    yield break;
+                }
+
+                if (IsSelfIntersecting(points, tolerance))
+                {
+                    c.Write("Self-intersecting clip boundaries are not acceptable.");
                     yield break;
                 }
 

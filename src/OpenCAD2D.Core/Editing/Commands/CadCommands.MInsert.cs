@@ -51,7 +51,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!c.Database.BlockTable.Has(name))
+            if (name.StartsWith("*", StringComparison.Ordinal))
+            {
+                c.Write("** Error: Cannot explode blocks with the MINSERT command.");
+                yield break;
+            }
+
+            if (!c.Database.BlockTable.Has(name) || c.Database.BlockTable[name].IsLayout)
             {
                 c.Write("Block \"" + name + "\" not found.");
                 yield break;
