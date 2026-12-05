@@ -927,6 +927,63 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, LispUnits.Angtos(radians, mode, precision, dimzin));
         }
 
+        [Theory]
+        // AutoCAD 2021 (accoreconsole, en-US, blank drawing, DIMZIN 0): half-unit rounding across modes 0-4 and
+        // precisions 0-4, plus angles one ULP under a full turn.
+        [InlineData(11.5 * (Math.PI / 180.0), 1, 0, "11d")]
+        [InlineData(5.5 * (Math.PI / 180.0), 1, 0, "6d")]
+        [InlineData(5.5 * (Math.PI / 180.0), 0, 0, "6")]
+        [InlineData(34.5 * (Math.PI / 180.0), 0, 0, "35")]
+        [InlineData(33.5 * (Math.PI / 180.0), 4, 0, "N 57d E")]
+        [InlineData(2.75 * (Math.PI / 180.0), 0, 1, "2.8")]
+        [InlineData((21.5 / 3600.0) * (Math.PI / 180.0), 1, 4, "0d0'22\"")]
+        [InlineData(0.905, 3, 2, "0.90r")]
+        [InlineData(0.955, 3, 2, "0.95r")]
+        [InlineData(255.5 * (Math.PI / 200.0), 2, 0, "256g")]
+        [InlineData(6.275, 3, 1, "6.3r")]
+        // DMS and Surveyor half-minute / half-degree boundaries (degrees + 0.5/60 and HalfPi/ThreeHalfPi in radians).
+        [InlineData((2.5 / 60.0) * (Math.PI / 180.0), 1, 2, "0d2'")]
+        [InlineData((5.5 / 60.0) * (Math.PI / 180.0), 1, 2, "0d5'")]
+        [InlineData((30.5 / 60.0) * (Math.PI / 180.0), 1, 1, "0d30'")]
+        [InlineData((14.5 / 60.0) * (Math.PI / 180.0), 4, 2, "N 89d45' E")]
+        [InlineData((29.5 / 60.0) * (Math.PI / 180.0), 4, 2, "N 89d30' E")]
+        [InlineData(26.5 * (Math.PI / 180.0), 4, 0, "N 63d E")]
+        [InlineData(89.5 * (Math.PI / 180.0), 4, 0, "N 0d E")]
+        [InlineData(90.5 * (Math.PI / 180.0), 4, 0, "N 0d W")]
+        [InlineData(135.5 * (Math.PI / 180.0), 4, 0, "N 45d W")]
+        // One ULP under a full turn (2*pi - 2^-50) across all five modes.
+        [InlineData(2.0 * Math.PI - 8.8817841970012523E-16, 0, 16, "0.000000000000000")]
+        [InlineData(2.0 * Math.PI - 8.8817841970012523E-16, 1, 17, "359d59'59.9999999997954\"")]
+        [InlineData(2.0 * Math.PI - 8.8817841970012523E-16, 2, 0, "400g")]
+        [InlineData(2.0 * Math.PI - 8.8817841970012523E-16, 3, 16, "6.283185307179585r")]
+        [InlineData(2.0 * Math.PI - 8.8817841970012523E-16, 4, 0, "S 90d E")]
+        public void AnAngleAtHalfUnitAndFullTurnBoundaries_MatchesAutoCad2021(
+            double radians,
+            int mode,
+            int precision,
+            string expected
+        )
+        {
+            Assert.Equal(expected, LispUnits.Angtos(radians, mode, precision, 0));
+        }
+
+        [Theory]
+        // AutoCAD 2021 (accoreconsole, en-US, blank drawing): Surveyor precision-0 E/W window around 0.5 deg and 29 min.
+        [InlineData(0.5 * (Math.PI / 180.0), "E")]
+        [InlineData(0.5 * (Math.PI / 180.0) + 1E-14, "N 89d E")]
+        [InlineData(0.5 * (Math.PI / 180.0) + 1E-12, "N 89d E")]
+        [InlineData(0.5 * (Math.PI / 180.0) + 1E-11, "N 89d E")]
+        [InlineData((0.5 - 1.0 / 60.0) * (Math.PI / 180.0), "E")]
+        [InlineData((0.5 - 1.0 / 60.0) * (Math.PI / 180.0) - 1E-15, "N 90d E")]
+        [InlineData(0.0, "N 90d E")]
+        [InlineData(0.5 * Math.PI, "N 0d W")]
+        [InlineData(Math.PI, "S 90d W")]
+        [InlineData(1.5 * Math.PI, "S 0d E")]
+        public void AnAngleInSurveyorsPrecisionZero_MatchesAutoCad2021CardinalWindow(double radians, string expected)
+        {
+            Assert.Equal(expected, LispUnits.Angtos(radians, 4, 0, 0));
+        }
+
         [Fact]
         public void AnAngleOfNegativeZero_ReadsAsPositiveNought()
         {

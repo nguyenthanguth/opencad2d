@@ -201,7 +201,7 @@ namespace OpenCAD2D.Lisp
                 case 1:
                     return Degrees(degrees, precision, SecondPlaces);
                 case 4:
-                    return Surveyor(turn, degrees, precision);
+                    return Surveyor(turn, precision);
                 case 2:
                     return Zeros(Fixed(turn * RadiansToGrads, precision), dimzin) + "g";
                 case 3:
@@ -738,9 +738,10 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Degrees as 29d, 28d39' or 28d38'52.4031": seconds are split sequentially from the fractional degrees and
-        /// formatted through <see cref="Fixed"/> (clamped at <paramref name="maxSecondPlaces"/>, 13 for mode 1 and 9 for
-        /// mode 4) so that high-precision digits and carries from seconds to minutes to degrees match AutoCAD 2021.
+        /// Degrees as 29d, 28d39' or 28d38'52.4031": precision 0 adds 0.5 degrees, precisions 1 and 2 add 0.5/60 degrees
+        /// before splitting degrees and minutes, and precision 3 and above split seconds sequentially from the fractional
+        /// degrees and format through <see cref="Fixed"/> (clamped at <paramref name="maxSecondPlaces"/>, 13 for mode 1 and
+        /// 9 for mode 4) so that half-unit rounding, high-precision digits and carries match AutoCAD 2021.
         /// </summary>
         private static string Degrees(double degrees, int precision, int maxSecondPlaces)
         {
@@ -752,10 +753,19 @@ namespace OpenCAD2D.Lisp
 
             if (precision <= 2)
             {
-                int totalMinutes = (int)Math.Floor(degrees * 60.0 + 0.5) % (360 * 60);
-                return (totalMinutes / 60).ToString(CultureInfo.InvariantCulture)
+                double rounded = degrees + 0.5 / 60.0;
+                int roundedDegrees = (int)rounded;
+                int roundedMinutes = (int)((rounded - roundedDegrees) * 60.0);
+
+                if (roundedMinutes >= 60)
+                {
+                    roundedMinutes = 0;
+                    roundedDegrees++;
+                }
+
+                return (roundedDegrees % 360).ToString(CultureInfo.InvariantCulture)
                     + "d"
-                    + (totalMinutes % 60).ToString(CultureInfo.InvariantCulture)
+                    + roundedMinutes.ToString(CultureInfo.InvariantCulture)
                     + "'";
             }
 
@@ -808,33 +818,30 @@ namespace OpenCAD2D.Lisp
         /// <c>E</c>, 0.4 degrees <c>N 90d E</c>, 0.5042 degrees (0.0088 radians) <c>N 89d E</c>, and the quarters themselves
         /// 0 <c>N 90d E</c>, pi/2 <c>N 0d W</c>, pi <c>S 90d W</c> and 3 pi/2 <c>S 0d E</c>, as measured on a scan of 0 to 360 degrees.
         /// </summary>
-        private static string Surveyor(double turn, double degrees, int precision)
+        private static string Surveyor(double turn, int precision)
         {
             // The side is the raw bearing's own, as AutoCAD's: 3.14159265358979 (a hair under pi) is N 90d W and pi is S 90d W.
             bool north = turn < Math.PI;
             bool east = turn < HalfPi || turn >= ThreeHalfPi;
+            double from = (north ? Math.Abs(HalfPi - turn) : Math.Abs(ThreeHalfPi - turn)) * RadiansToDegrees;
 
             if (precision == 0)
             {
-                // The exact quarters, 1E-9 degrees of rounding allowed, stand on their quarter, counted from the side they are on.
-                double quarters = Math.Round(degrees / 90.0);
+                double rounded = from + 0.5;
+                int wholeDegrees = (int)rounded;
+                int wholeMinutes = (int)((rounded - wholeDegrees) * 60.0);
 
-                if (Math.Abs(degrees - quarters * 90.0) < 1E-9)
-                {
-                    degrees = quarters * 90.0;
-                }
-
-                double fromDegrees = north ? Math.Abs(90.0 - degrees) : Math.Abs(270.0 - degrees);
-
-                if (fromDegrees > 89.5 - 1E-9 && fromDegrees < 89.5 + 1.0 / 60.0)
+                if (wholeDegrees == 90 && wholeMinutes == 0)
                 {
                     return east ? "E" : "W";
                 }
 
-                return (north ? "N " : "S ") + Degrees(fromDegrees, 0, SurveyorSecondPlaces) + (east ? " E" : " W");
+                return (north ? "N " : "S ")
+                    + wholeDegrees.ToString(CultureInfo.InvariantCulture)
+                    + "d"
+                    + (east ? " E" : " W");
             }
 
-            double from = (north ? Math.Abs(HalfPi - turn) : Math.Abs(ThreeHalfPi - turn)) * RadiansToDegrees;
             string bearing = Degrees(from, precision, SurveyorSecondPlaces);
 
             if (!HasDigit(bearing))
