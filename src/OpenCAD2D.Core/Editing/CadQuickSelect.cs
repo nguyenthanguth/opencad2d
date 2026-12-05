@@ -54,7 +54,6 @@ namespace OpenCAD2D
 
         private static readonly HashSet<string> TextProperties = new HashSet<string>(StringComparer.Ordinal)
         {
-            "Color",
             "Layer",
             "Linetype",
             "Lineweight",

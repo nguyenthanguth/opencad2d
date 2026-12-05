@@ -5647,7 +5647,7 @@ selection changes or the dialog closes). **Translate** makes the layers translat
 copied from the standards file where the drawing has none, Continuous where the file has none either), gives the one the
 drawing has the settings of the mapping, puts every object of each layer translated, in model space, the layouts and the
 blocks and the attributes of the references, on the layer it is mapped to, and deletes the layers translated from but layer 0,
-Defpoints and any layer another mapping goes to; the current layer translated away is replaced by the layer it went to. A
+Defpoints and any layer another mapping goes to; the current layer translated away is replaced by the layer it went to (or by layer 0 when that layer is frozen, thawing layer 0 first if needed and logging `Layer 0 thawed.`). A
 drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) and DOOR of a standards file, has the 52 lines
 on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of

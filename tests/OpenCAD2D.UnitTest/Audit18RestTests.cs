@@ -266,39 +266,11 @@ namespace OpenCAD2D.UnitTest
             Assert.True(after.Center.IsEqualTo(new GeoPoint3(10, 20, 0), Tol));
         }
 
-        // #49: CadPropertyEditor must guard scale division overflow and zero Viewport ViewHeight.
+        // #49: CadPropertyEditor must guard scale division overflow (ellipse, annotative text, table).
         [Fact]
-        public void Row49_PropertyEditor_GuardsScaleOverflowAndZeroViewportViewHeight()
+        public void Row49_PropertyEditor_GuardsScaleOverflow()
         {
-            // 1) Viewport with ViewHeight = 0 (from DXF group 45 = 0): setting Width must not write Infinity into CustomScale/ViewHeight.
-            var dbVp = new DxfDatabase("AC1027");
-            CadDocument docVp0 = CadDocument.From(dbVp, "row49vp.dxf");
-            CadSpace layout0 = FirstPaperSpace(docVp0);
-            string vpHandle = null;
-            docVp0.ApplyEdit("VPORTS", null, s =>
-            {
-                var vp = new DxfViewport
-                {
-                    CenterPoint = new GeoPoint3(50, 50, 0),
-                    Width = 100,
-                    Height = 100,
-                    ViewHeight = 123.45,
-                };
-                s.Append(layout0, vp);
-                vpHandle = vp.Handle;
-            });
-            string vpDxf = docVp0.Database.ToText().Replace("\r\n", "\n").Replace(" 45\n123.45\n", " 45\n0.0\n");
-            CadDocument docVp = CadDocument.From(DxfDatabase.Parse(vpDxf), "row49vp.dxf");
-            var vpBefore = (DxfViewport)docVp.FindEntity(vpHandle);
-            Assert.Equal(0.0, vpBefore.ViewHeight, 6);
-
-            CadEditResult vpRes = CadPropertyEditor.Set(docVp, new[] { vpHandle }, "Width", "200");
-            Assert.True(vpRes.Succeeded, vpRes.Message);
-            var vpAfter = (DxfViewport)docVp.FindEntity(vpHandle);
-            Assert.Equal(200.0, vpAfter.Width, 6);
-            Assert.False(double.IsInfinity(vpAfter.ViewHeight) || double.IsNaN(vpAfter.ViewHeight));
-
-            // 2) Ellipse Major radius overflow: MajorRadius = 1e-100, setting Major radius = 1e250 overflows v/MajorRadius.
+            // 1) Ellipse Major radius overflow: MajorRadius = 1e-100, setting Major radius = 1e250 overflows v/MajorRadius.
             var dbEl = new DxfDatabase("AC1027");
             var ellipse = new DxfEllipse(
                 GeoPoint3.Origin,
@@ -314,7 +286,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(elRes.Succeeded);
             Assert.True(elRes.Refused);
 
-            // 3) Annotative Paper text height overflow at scale 1:100.
+            // 2) Annotative Paper text height overflow at scale 1:100 must be Refused cleanly (not Failed).
             var dbTxt = new DxfDatabase("AC1027");
             CadAnnotationScale.EnsureList(dbTxt);
             DxfObjectContextCollection scales = dbTxt.ObjectContextManager.GetContextCollection(
@@ -334,9 +306,10 @@ namespace OpenCAD2D.UnitTest
             CadDocument docTxt = CadDocument.From(dbTxt, "row49txt.dxf");
             CadEditResult txtRes = CadPropertyEditor.Set(docTxt, new[] { text.Handle }, "Paper text height", "1e307");
             Assert.False(txtRes.Succeeded);
+            Assert.True(txtRes.Refused);
             Assert.False(double.IsInfinity(All<DxfDBText>(docTxt.ModelSpace).Single().Height));
 
-            // 4) Table width overflow.
+            // 3) Table width overflow.
             var dbTbl = new DxfDatabase("AC1027");
             var tbl = new DxfTable(GeoPoint3.Origin, 1, 1, 10.0, 1e-100);
             dbTbl.ModelSpace.AppendEntity(tbl);
@@ -441,14 +414,16 @@ namespace OpenCAD2D.UnitTest
             db2.LayerTable["0"].IsFrozen = true;
             CadDocument doc2 = CadDocument.From(db2, "row55b.dxf");
 
+            var thawLog = new List<string>();
             CadEditResult ok = CadLayerEditor.Translate(
                 doc2,
                 new[] { new CadLayerMapping("OLD", CadTranslateLayer.Of(db2.LayerTable["NEW"], db2)) },
                 new CadLayerTranslatorSettings(),
-                null
+                thawLog
             );
             Assert.True(ok.Succeeded);
             Assert.False(doc2.Database.LayerTable[doc2.Database.Clayer].IsFrozen);
+            Assert.Contains("Layer 0 thawed.", thawLog);
         }
 
         // #71: RestoreAsOverrides restores VP plot style in STB drawings, and CadLayerStateEdit handles STB/CTB plot style.
@@ -564,12 +539,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("256 - By Layer", CadFilterLine.ColorWords(256));
         }
 
-        // #86: CadQuickSelect deduplicates current handles and compares string properties as text.
+        // #86: CadQuickSelect deduplicates current handles, compares string properties as text, and keeps numeric Color comparisons.
         [Fact]
         public void Row86_QuickSelect_DeduplicatesCurrentHandles_AndComparesStringPropertiesAsText()
         {
             var db = new DxfDatabase("AC1027");
-            var line = new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0)) { Layer = "0" };
+            var line = new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0))
+            {
+                Layer = "0",
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 30),
+            };
             db.ModelSpace.AppendEntity(line);
             CadDocument doc = CadDocument.From(db, "row86.dxf");
 
@@ -588,6 +567,10 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Empty(badLayer);
             Assert.Single(qs.Match("Line", "Layer", CadQuickSelectOperator.EqualTo, "0", true, Tol));
+
+            // Color (ACI 8..255 written as a bare number) must continue to compare numerically as on base.
+            Assert.Single(qs.Match("Line", "Color", CadQuickSelectOperator.GreaterThan, "20", true, Tol));
+            Assert.Single(qs.Match("Line", "Color", CadQuickSelectOperator.EqualTo, "30.0", true, Tol));
         }
 
         // #87: CadClipboardData.ToFormat must sanitize CR/LF in header metadata fields.

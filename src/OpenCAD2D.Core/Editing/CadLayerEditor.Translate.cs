@@ -288,6 +288,7 @@ namespace OpenCAD2D
                         if (zero.IsFrozen)
                         {
                             zero.IsFrozen = false;
+                            pending?.Add("Layer 0 thawed.");
                         }
 
                         s.Database.Clayer = "0";

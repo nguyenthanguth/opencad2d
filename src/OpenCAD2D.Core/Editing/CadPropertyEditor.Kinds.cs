@@ -1279,7 +1279,7 @@ namespace OpenCAD2D
                     write = e =>
                     {
                         var p = (DxfViewport)e;
-                        double scale = p.Height > 0.0 && p.ViewHeight > 0.0 ? p.CustomScale : 0.0;
+                        double scale = p.Height > 0.0 ? p.CustomScale : 0.0;
 
                         if (height)
                         {
@@ -1290,12 +1290,7 @@ namespace OpenCAD2D
                             p.Width = v;
                         }
 
-                        if (
-                            Guard.IsFinite(scale)
-                            && scale > 0.0
-                            && Guard.IsFinite(p.Height / scale)
-                            && p.Height / scale > 0.0
-                        )
+                        if (scale > 0.0)
                         {
                             p.CustomScale = scale;
                         }
