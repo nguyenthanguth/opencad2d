@@ -153,6 +153,7 @@ namespace OpenCAD2D.Wpf
                 if (Set(ref _operator, value))
                 {
                     Raise(nameof(IsValueShown));
+                    Raise(nameof(IsValueListed));
                 }
             }
         }

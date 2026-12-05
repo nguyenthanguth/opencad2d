@@ -500,9 +500,13 @@ namespace OpenCAD2D.Wpf
                 ),
                 new CadMenuItemViewModel("Size Columns Equally", () => SizeTableEqually(handle, true)),
                 new CadMenuItemViewModel("Size Rows Equally", () => SizeTableEqually(handle, false)),
-                new CadMenuItemViewModel("Remove All Property Overrides", () =>
-                    TableEdit(d => CadTableEditor.RemoveOverrides(d, handle, WholeTable(d, handle)))
-                ),
+                new CadMenuItemViewModel("Remove All Property Overrides", () => TableEdit(d =>
+                    {
+                        DxfCellRange whole = WholeTable(d, handle);
+                        return whole == null
+                            ? CadEditResult.Refuse("The table is no longer in the drawing.")
+                            : CadTableEditor.RemoveOverrides(d, handle, whole);
+                    })),
                 OnSelection("Export...", "TABLEEXPORT"),
                 new CadMenuItemViewModel("Table Indicator Color...", PickTableIndicatorColor),
             };
@@ -512,8 +516,18 @@ namespace OpenCAD2D.Wpf
         {
             TableEdit(d =>
             {
-                var table = (DxfTable)d.FindEntity(handle);
+                if (!(d.FindEntity(handle) is DxfTable table))
+                {
+                    return CadEditResult.Refuse("The table is no longer in the drawing.");
+                }
+
                 int count = columns ? table.NumColumns : table.NumRows;
+
+                if (count <= 0)
+                {
+                    return CadEditResult.Refuse(columns ? "The table has no columns." : "The table has no rows.");
+                }
+
                 double sum = 0.0;
 
                 for (int k = 0; k < count; k++)
@@ -528,12 +542,11 @@ namespace OpenCAD2D.Wpf
             });
         }
 
-        /// <summary>The range of every cell of a table.</summary>
-        private static DxfCellRange WholeTable(CadDocument document, string handle)
-        {
-            var table = (DxfTable)document.FindEntity(handle);
-            return new DxfCellRange(0, 0, table.NumRows - 1, table.NumColumns - 1);
-        }
+        /// <summary>The range of every cell of a table; null where the table is missing or empty.</summary>
+        private static DxfCellRange WholeTable(CadDocument document, string handle) =>
+            document.FindEntity(handle) is DxfTable table && table.NumRows > 0 && table.NumColumns > 0
+                ? new DxfCellRange(0, 0, table.NumRows - 1, table.NumColumns - 1)
+                : null;
 
         /// <summary>An edit of a table from the menu, refused or failed said on the command line.</summary>
         private void TableEdit(Func<CadDocument, CadEditResult> edit)
@@ -561,15 +574,23 @@ namespace OpenCAD2D.Wpf
 
             CadDocument document = _current.Document;
             List<string> layers = document.Database.LayerTable.Select(l => l.Name).ToList();
+            document.BeginGroup("LAYER");
 
-            foreach (string handle in handles)
+            try
             {
-                CadEditResult result = CadViewportLayerEditor.RemoveOverrides(document, layers, handle);
-
-                if (!result.Succeeded)
+                foreach (string handle in handles)
                 {
-                    Say(result.Message);
+                    CadEditResult result = CadViewportLayerEditor.RemoveOverrides(document, layers, handle);
+
+                    if (!result.Succeeded)
+                    {
+                        Say(result.Message);
+                    }
                 }
+            }
+            finally
+            {
+                document.EndGroup();
             }
         }
 

@@ -305,7 +305,20 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            file.ReloadIfChanged();
+            try
+            {
+                file.ReloadIfChanged();
+            }
+            catch (Exception ex)
+                when (ex is System.IO.IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is FormatException
+                    || ex is System.Xml.XmlException
+                )
+            {
+                Say(ex.Message);
+                return;
+            }
             _sheetSetPdfOptions.TryGetValue(file.Path, out CadPublishOptions kept);
             CadPublishOptions options = kept?.Clone();
             var dialog = new SheetSetPublishOptionsViewModel(file, options);
