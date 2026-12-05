@@ -389,7 +389,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                _settings.Save(SettingsPath);
+                _settings.SaveChanged(SettingsPath);
                 SettingsSaveFailed = false;
             }
             catch (Exception ex)

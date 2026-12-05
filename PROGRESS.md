@@ -260,9 +260,16 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - MERGED fix3/int11 into main 2026-12-05: misc21, revtp, misc26, revui1, misc27, big1 (BREAKING `*VARIES*`: the
     next release is 3.0.0), misc28. Full check F3INT11 green: unit 18486, wpf 4421, plugins 149, remote 400, pystubs
     77, mcp 692, python 1814 x2.
-  - Integration fix3/int12 (from int11): uicd, uic2e3, uic2f (with uic2b1). Running or in review: big2 (round 3),
-    misc25 (round 3), uic2a, uic2bc, uic2d, uic2e1, misc29. Design part 2 (uic2 spec, artifact 1796443015-d249) coded as uic2a, uic2b1,
-    uic2bc, uic2e3, uic2f; uicd (UI-04/05/07) under review; D and E1 wait for uicd.
+  - MERGED fix3/int12 into main 2026-12-05: uicd (UI-04/05/07), uic2e3, uic2f (with uic2b1), big2, plus the lead fix
+    1a88fe0b (Layer Translator test laid out at its window size). Full check F3INT12: unit 18503, wpf 4518 + 2 failures
+    (LayerToolsWindowTests Layer Translator: a test artefact, fixed in 1a88fe0b, class 33/33;
+    AutoCadReferencePicturesTests.TheMenuMadeOfTheItems_MarksEachAccessKeyInItsWords: flaky across threads, passes
+    alone), plugins 149 + 122, remote 400, pystubs 77, mcp 692, python 1814 x2, csharpier clean.
+  - Integration fix3/int13 (from int12): misc25, uic2bc, uic2d, uic2a, misc29, uic2e1 (round 2) with the lead fix
+    a8b81d4b (status bar fit counts no tab width when the tabs are docked above). Full check F3INT13 running.
+    Design part 2 (uic2 spec, artifact 1796443015-d249) coded as uic2a, uic2b1, uic2bc, uic2d, uic2e1, uic2e3, uic2f.
+  - Running: misc30 (Gemini G3, from int13): the three parked notes below (big2 review 2 Global Settings key newer on
+    disk; misc25 review 2 transparent 'PICKADD then U; misc25 review 3 DBMOD after U back to the saved point).
   - PARKED (big2 review): UCSVP and UCSFOLLOW are kept per viewport in the drawing by AutoCAD; ours are app-wide "Not saved".
   - PARKED (big2 review): measure whether AutoCAD 2021's ribbon Dimension Style box asks before discarding overrides.
   - PARKED (misc27 review): TRIM Fence/Crossing over a linear dimension writes nothing; AutoCAD writes `Cannot TRIM this object.`; Quick mode erases vs trims unmeasured.

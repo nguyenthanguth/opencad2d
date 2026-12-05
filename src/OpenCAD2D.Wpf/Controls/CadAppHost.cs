@@ -312,52 +312,7 @@ namespace OpenCAD2D.Wpf
             CadWindowPlacer.Restore(window, model.Settings.MainWindow);
             window.Closing += (s, e) => CadWindowPlacer.OnClosing(model, e, () => CadWindowPlacer.Capture(window));
 
-            // DYN switched (F12, the status bar, DYN typed) is kept in the settings file at once, as AutoCAD keeps DYNMODE.
-            model.DynamicInput.PropertyChanged += (s, e) =>
-            {
-                try
-                {
-                    model.Settings.Save(model.SettingsPath);
-                }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    GeometryHelperLog.Warn("Program: the settings could not be saved after DYN was switched.", ex);
-                }
-            };
-
-            // The object snaps ticked in the OSNAP menu or Drafting Settings are kept too, as AutoCAD keeps OSMODE.
-            model.PropertyChanged += (s, e) =>
-            {
-                if (e.PropertyName != nameof(MainViewModel.SnapModes))
-                {
-                    return;
-                }
-
-                try
-                {
-                    model.Settings.Save(model.SettingsPath);
-                }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    GeometryHelperLog.Warn(
-                        "Program: the settings could not be saved after the object snaps changed.",
-                        ex
-                    );
-                }
-            };
-
-            // PICKBOX, APERTURE, POLARANG and LWDISPLAY with no drawing open set on the command line, and the increment of Drafting Settings, too.
-            model.SettingsChanged += (s, e) =>
-            {
-                try
-                {
-                    model.Settings.Save(model.SettingsPath);
-                }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
-                {
-                    GeometryHelperLog.Warn("Program: the settings could not be saved after a setting changed.", ex);
-                }
-            };
+            AttachSettingsPersistence(model);
 
             // The font lists of the Text Style dialog and the MTEXT editor (2 500 font files and the SHX folders on a machine with
             // many fonts) are read once the window has drawn, on threads of their own at below normal priority, so that the first
@@ -2749,6 +2704,60 @@ namespace OpenCAD2D.Wpf
                 workspace.DrawingCanvas.RenderNow();
                 root.UpdateLayout();
             }
+        }
+
+        /// <summary>
+        /// Keeps DYN, OSNAP and <see cref="MainViewModel.SettingsChanged"/> (including <see cref="MainViewModel.SaveCommandUse"/>)
+        /// persisted to <see cref="MainViewModel.SettingsPath"/> by read-modify-writing only the changed keys under a file lock.
+        /// </summary>
+        internal static void AttachSettingsPersistence(MainViewModel model)
+        {
+            // DYN switched (F12, the status bar, DYN typed) is kept in the settings file at once, as AutoCAD keeps DYNMODE.
+            model.DynamicInput.PropertyChanged += (s, e) =>
+            {
+                try
+                {
+                    model.Settings.SaveChanged(model.SettingsPath);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    GeometryHelperLog.Warn("Program: the settings could not be saved after DYN was switched.", ex);
+                }
+            };
+
+            // The object snaps ticked in the OSNAP menu or Drafting Settings are kept too, as AutoCAD keeps OSMODE.
+            model.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName != nameof(MainViewModel.SnapModes))
+                {
+                    return;
+                }
+
+                try
+                {
+                    model.Settings.SaveChanged(model.SettingsPath);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    GeometryHelperLog.Warn(
+                        "Program: the settings could not be saved after the object snaps changed.",
+                        ex
+                    );
+                }
+            };
+
+            // PICKBOX, APERTURE, POLARANG, LWDISPLAY, SaveCommandUse and the increment of Drafting Settings, too.
+            model.SettingsChanged += (s, e) =>
+            {
+                try
+                {
+                    model.Settings.SaveChanged(model.SettingsPath);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    GeometryHelperLog.Warn("Program: the settings could not be saved after a setting changed.", ex);
+                }
+            };
         }
     }
 }

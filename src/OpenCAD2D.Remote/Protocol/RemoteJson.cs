@@ -30,6 +30,35 @@ namespace OpenCAD2D.Remote
             return this;
         }
 
+        /// <summary>Removes a member by exact name; returns whether one was present.</summary>
+        public bool Remove(string name)
+        {
+            for (int i = 0; i < _members.Count; i++)
+            {
+                if (string.Equals(_members[i].Key, name, StringComparison.Ordinal))
+                {
+                    _members.RemoveAt(i);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Returns whether a member of the exact name exists (even when its value is null).</summary>
+        public bool ContainsKey(string name)
+        {
+            for (int i = 0; i < _members.Count; i++)
+            {
+                if (string.Equals(_members[i].Key, name, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>Gets the members in the order they were set.</summary>
         public IReadOnlyList<KeyValuePair<string, object>> Members => _members;
 

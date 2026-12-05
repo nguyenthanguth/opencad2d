@@ -22,7 +22,8 @@
         </ResourceDictionary>
     </Window.Resources>
 
-    <!-- Design QuickProperties: the kind and count of the selection as a list of All and each kind, then Color, Layer and Linetype, edited in place. -->
+    <!-- Design UicQuickPropsKinds: 240 wide, 96-wide label column, 22-high rows, per-kind rows scrolling past 12 rows,
+         collapsing to QuickPropertiesMinRows + a 12-high grip when QuickPropertiesCollapse is on. -->
     <Border
         x:Name="Root"
         Background="{StaticResource GhPanel}"
@@ -34,6 +35,9 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
+        MouseEnter="OnRootMouseEnter"
+        MouseLeave="OnRootMouseLeave"
+        IsKeyboardFocusWithinChanged="OnFocusWithinChanged"
     >
         <StackPanel>
             <Border
@@ -51,46 +55,139 @@
                         ToolTip="Close"
                     />
                     <ComboBox
+                        x:Name="KindBox"
                         Style="{StaticResource GhComboBox}"
                         Margin="0,0,4,0"
                         AutomationProperties.Name="Selected objects"
                         ItemsSource="{Binding SelectionKinds}"
                         SelectedItem="{Binding SelectedKind, Mode=TwoWay}"
+                        DropDownClosed="OnComboDropDownClosed"
                     />
                 </DockPanel>
             </Border>
-            <ItemsControl ItemsSource="{Binding QuickPropertyRows}">
+            <ItemsControl
+                x:Name="RowsList"
+                MaxHeight="264"
+                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            >
+                <ItemsControl.Template>
+                    <ControlTemplate TargetType="ItemsControl">
+                        <ScrollViewer
+                            x:Name="RowsScroll"
+                            Focusable="False"
+                            VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
+                            HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
+                        >
+                            <ItemsPresenter />
+                        </ScrollViewer>
+                    </ControlTemplate>
+                </ItemsControl.Template>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Grid>
+                        <Grid Height="22">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="96" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock
                                 Text="{Binding Label}"
                                 Foreground="{StaticResource GhTextMuted}"
-                                Padding="8,4"
+                                Padding="8,0,4,0"
                                 VerticalAlignment="Center"
+                                TextTrimming="CharacterEllipsis"
+                                ToolTip="{Binding Label}"
                             />
-                            <ComboBox
-                                x:Name="Choice"
-                                Grid.Column="1"
-                                Style="{StaticResource GhComboBox}"
-                                Margin="0,1,1,1"
-                                AutomationProperties.Name="{Binding Label}"
-                                ItemsSource="{Binding Options}"
-                                SelectedItem="{Binding Value, Mode=TwoWay}"
-                                Visibility="{Binding HasOptions, Converter={StaticResource Shown}}"
-                            />
-                            <TextBlock
-                                Grid.Column="1"
-                                Text="{Binding Value}"
-                                Padding="8,4"
-                                Visibility="{Binding IsReadOnly, Converter={StaticResource Shown}}"
-                            />
+                            <Grid Grid.Column="1" Margin="0,1,2,1">
+                                <Border
+                                    x:Name="Cell"
+                                    Background="{StaticResource GhInput}"
+                                    CornerRadius="2"
+                                    Padding="6,0"
+                                >
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border
+                                            Width="12"
+                                            Height="12"
+                                            Margin="0,0,6,0"
+                                            BorderBrush="#0E1013"
+                                            BorderThickness="1"
+                                            VerticalAlignment="Center"
+                                        >
+                                            <Border.Background>
+                                                <MultiBinding Converter="{StaticResource ColorTextSwatch}">
+                                                    <Binding Path="Value" />
+                                                    <Binding />
+                                                </MultiBinding>
+                                            </Border.Background>
+                                            <Border.Visibility>
+                                                <MultiBinding
+                                                    Converter="{StaticResource ColorTextSwatch}"
+                                                    ConverterParameter="Visibility"
+                                                >
+                                                    <Binding Path="Value" />
+                                                    <Binding />
+                                                </MultiBinding>
+                                            </Border.Visibility>
+                                        </Border>
+                                        <TextBlock
+                                            x:Name="Value"
+                                            Grid.Column="1"
+                                            Text="{Binding Value}"
+                                            Foreground="{StaticResource GhTextMuted}"
+                                            VerticalAlignment="Center"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTip="{Binding Value}"
+                                        />
+                                        <TextBox
+                                            x:Name="Editor"
+                                            Grid.Column="1"
+                                            Style="{StaticResource GhTextBox}"
+                                            Visibility="Collapsed"
+                                            Padding="0"
+                                            AutomationProperties.Name="{Binding Label}"
+                                            Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
+                                            local:CommitOnEnter.Enabled="True"
+                                        />
+                                    </Grid>
+                                </Border>
+                                <ComboBox
+                                    x:Name="Choice"
+                                    Style="{StaticResource GhComboBox}"
+                                    Visibility="Collapsed"
+                                    AutomationProperties.Name="{Binding Label}"
+                                    ItemsSource="{Binding Options}"
+                                    SelectedItem="{Binding Value, Mode=TwoWay}"
+                                    DropDownClosed="OnComboDropDownClosed"
+                                />
+                                <CheckBox
+                                    x:Name="Tick"
+                                    Style="{StaticResource GhCheckBox}"
+                                    Visibility="Collapsed"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="{Binding Label}"
+                                    IsChecked="{Binding IsOn, Mode=TwoWay}"
+                                />
+                            </Grid>
                         </Grid>
                         <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding IsCheck}" Value="True">
+                                <Setter TargetName="Cell" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsTyped}" Value="True">
+                                <Setter TargetName="Value" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Editor" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding HasOptions}" Value="True">
+                                <Setter TargetName="Cell" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="Choice" Property="Visibility" Value="Visible" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding IsColor}" Value="True">
                                 <Setter
                                     TargetName="Choice"
@@ -98,10 +195,40 @@
                                     Value="{StaticResource ColorItem}"
                                 />
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding Varies}" Value="True">
+                                <Setter
+                                    TargetName="Editor"
+                                    Property="Foreground"
+                                    Value="{StaticResource GhTextMuted}"
+                                />
+                                <Setter TargetName="Editor" Property="FontStyle" Value="Italic" />
+                                <Setter TargetName="Value" Property="FontStyle" Value="Italic" />
+                            </DataTrigger>
                         </DataTemplate.Triggers>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <Border
+                x:Name="CollapseGrip"
+                Height="12"
+                Background="{StaticResource GhHeader}"
+                BorderBrush="{StaticResource GhBorder}"
+                BorderThickness="0,1,0,0"
+                Visibility="Collapsed"
+                ToolTip="Hover to show all properties"
+                AutomationProperties.Name="Show all properties"
+            >
+                <Path
+                    Data="M0,0 L4,4 L8,0"
+                    Stroke="{StaticResource GhTextMuted}"
+                    StrokeThickness="1.4"
+                    StrokeStartLineCap="Round"
+                    StrokeEndLineCap="Round"
+                    StrokeLineJoin="Round"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                />
+            </Border>
         </StackPanel>
     </Border>
 </Window>

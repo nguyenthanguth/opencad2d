@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -62,7 +63,13 @@
                 </DockPanel>
             </Border>
 
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                BorderThickness="0,1,0,0"
+                local:CadDialogFit.DividerFor="{Binding ScrollableHeight, ElementName=BodyScroll}"
+                Padding="16,10"
+            >
                 <DockPanel>
                     <TextBlock
                         Text="{Binding Message}"
@@ -91,206 +98,218 @@
                 </DockPanel>
             </Border>
 
-            <DockPanel Margin="16,12">
-                <ListBox
-                    DockPanel.Dock="Top"
-                    Height="150"
-                    Margin="0,0,0,12"
-                    Background="{StaticResource GhInput}"
-                    BorderBrush="{StaticResource GhBorder}"
-                    Foreground="{StaticResource GhText}"
-                    FontFamily="{StaticResource GhMonoFont}"
-                    ItemContainerStyle="{StaticResource StyleListItem}"
-                    AutomationProperties.Name="Filter list"
-                    ItemsSource="{Binding Lines}"
-                    SelectedIndex="{Binding SelectedLine, Mode=TwoWay}"
-                />
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <DockPanel Margin="16,12" local:CadDialogFit.MinBodyHeight="480">
+                    <ListBox
+                        DockPanel.Dock="Top"
+                        Height="150"
+                        Margin="0,0,0,12"
+                        Background="{StaticResource GhInput}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        Foreground="{StaticResource GhText}"
+                        FontFamily="{StaticResource GhMonoFont}"
+                        ItemContainerStyle="{StaticResource StyleListItem}"
+                        AutomationProperties.Name="Filter list"
+                        ItemsSource="{Binding Lines}"
+                        SelectedIndex="{Binding SelectedLine, Mode=TwoWay}"
+                    />
 
-                <Border
-                    DockPanel.Dock="Bottom"
-                    BorderBrush="{StaticResource GhBorder}"
-                    BorderThickness="1"
-                    CornerRadius="4"
-                    Padding="10,8"
-                    Margin="0,12,0,0"
-                >
-                    <DockPanel>
-                        <Ellipse
-                            DockPanel.Dock="Left"
-                            Width="8"
-                            Height="8"
-                            Fill="{StaticResource GhAccent}"
-                            VerticalAlignment="Top"
-                            Margin="0,4,8,0"
-                        />
-                        <TextBlock
-                            TextWrapping="Wrap"
-                            Foreground="{StaticResource GhTextMuted}"
-                            Text="Apply closes the dialog and asks &quot;Select objects:&quot;; what passes every line of the list is kept as the Previous set, so the next command takes it with P. The lines all have to hold (AND) unless they are grouped with Begin and End AND, OR, XOR or NOT."
-                        />
-                    </DockPanel>
-                </Border>
-
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="16" />
-                        <ColumnDefinition Width="190" />
-                    </Grid.ColumnDefinitions>
-
-                    <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4" Padding="10">
-                        <StackPanel>
-                            <TextBlock Text="Select Filter" FontWeight="SemiBold" Margin="0,0,0,8" />
-                            <ComboBox
-                                Style="{StaticResource GhComboBox}"
-                                Margin="0,0,0,8"
-                                AutomationProperties.Name="Filter"
-                                DisplayMemberPath="Name"
-                                ItemsSource="{Binding Choices}"
-                                SelectedItem="{Binding Choice, Mode=TwoWay}"
-                            />
-                            <DockPanel
-                                Margin="0,0,0,8"
-                                Visibility="{Binding IsGroup, Converter={StaticResource Hidden}}"
-                            >
-                                <TextBlock
-                                    Text="X:"
-                                    Width="20"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    VerticalAlignment="Center"
-                                />
-                                <ComboBox
-                                    DockPanel.Dock="Left"
-                                    Style="{StaticResource GhComboBox}"
-                                    Width="52"
-                                    Margin="0,0,6,0"
-                                    AutomationProperties.Name="X operator"
-                                    ItemsSource="{Binding Operators}"
-                                    SelectedItem="{Binding OperatorX, Mode=TwoWay}"
-                                    Visibility="{Binding TakesOperators, Converter={StaticResource Shown}}"
-                                />
-                                <ComboBox
-                                    Style="{StaticResource GhComboBox}"
-                                    IsEditable="True"
-                                    AutomationProperties.Name="Value"
-                                    ItemsSource="{Binding Values}"
-                                    Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                />
-                            </DockPanel>
-                            <DockPanel
-                                Margin="0,0,0,8"
-                                Visibility="{Binding IsPoint, Converter={StaticResource Shown}}"
-                            >
-                                <TextBlock
-                                    Text="Y:"
-                                    Width="20"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    VerticalAlignment="Center"
-                                />
-                                <ComboBox
-                                    DockPanel.Dock="Left"
-                                    Style="{StaticResource GhComboBox}"
-                                    Width="52"
-                                    Margin="0,0,6,0"
-                                    AutomationProperties.Name="Y operator"
-                                    ItemsSource="{Binding Operators}"
-                                    SelectedItem="{Binding OperatorY, Mode=TwoWay}"
-                                />
-                                <TextBox
-                                    Style="{StaticResource StyleBox}"
-                                    Padding="6,3"
-                                    AutomationProperties.Name="Y value"
-                                    Text="{Binding ValueY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                />
-                            </DockPanel>
-                            <DockPanel
-                                Margin="0,0,0,8"
-                                Visibility="{Binding IsPoint, Converter={StaticResource Shown}}"
-                            >
-                                <TextBlock
-                                    Text="Z:"
-                                    Width="20"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    VerticalAlignment="Center"
-                                />
-                                <ComboBox
-                                    DockPanel.Dock="Left"
-                                    Style="{StaticResource GhComboBox}"
-                                    Width="52"
-                                    Margin="0,0,6,0"
-                                    AutomationProperties.Name="Z operator"
-                                    ItemsSource="{Binding Operators}"
-                                    SelectedItem="{Binding OperatorZ, Mode=TwoWay}"
-                                />
-                                <TextBox
-                                    Style="{StaticResource StyleBox}"
-                                    Padding="6,3"
-                                    AutomationProperties.Name="Z value"
-                                    Text="{Binding ValueZ, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                />
-                            </DockPanel>
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                                <Button
-                                    Style="{StaticResource StylePrimaryButton}"
-                                    Content="Add to List:"
-                                    Padding="10,4"
-                                    Margin="0,0,6,0"
-                                    Click="OnAddToList"
-                                />
-                                <Button
-                                    Style="{StaticResource GhDialogButton}"
-                                    Content="Substitute"
-                                    Padding="10,4"
-                                    Click="OnSubstitute"
-                                />
-                            </StackPanel>
-                            <Button
-                                Style="{StaticResource GhDialogButton}"
-                                Content="Add Selected Object &lt;"
-                                Padding="10,4"
-                                HorizontalAlignment="Left"
-                                Click="OnAddSelected"
-                            />
-                        </StackPanel>
-                    </Border>
-
-                    <StackPanel Grid.Column="2">
-                        <Button Style="{StaticResource Side}" Content="Edit Item" Click="OnEditItem" />
-                        <Button Style="{StaticResource Side}" Content="Delete" Click="OnDelete" />
-                        <Button Style="{StaticResource Side}" Content="Clear List" Click="OnClearList" />
-                        <TextBlock Text="Named Filters" FontWeight="SemiBold" Margin="0,8,0,6" />
-                        <TextBlock Text="Current:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,4" />
-                        <ComboBox
-                            Style="{StaticResource GhComboBox}"
-                            Margin="0,0,0,6"
-                            AutomationProperties.Name="Current filter"
-                            ItemsSource="{Binding Names}"
-                            SelectedItem="{Binding CurrentName, Mode=TwoWay}"
-                        />
-                        <DockPanel Margin="0,0,0,6">
-                            <Button
+                    <Border
+                        DockPanel.Dock="Bottom"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="10,8"
+                        Margin="0,12,0,0"
+                    >
+                        <DockPanel>
+                            <Ellipse
                                 DockPanel.Dock="Left"
-                                Style="{StaticResource GhDialogButton}"
-                                Content="Save As:"
-                                Padding="8,3"
-                                Margin="0,0,6,0"
-                                Click="OnSaveAs"
+                                Width="8"
+                                Height="8"
+                                Fill="{StaticResource GhAccent}"
+                                VerticalAlignment="Top"
+                                Margin="0,4,8,0"
                             />
-                            <TextBox
-                                Style="{StaticResource StyleBox}"
-                                Padding="6,3"
-                                AutomationProperties.Name="Filter name"
-                                Text="{Binding SaveName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            <TextBlock
+                                TextWrapping="Wrap"
+                                Foreground="{StaticResource GhTextMuted}"
+                                Text="Apply closes the dialog and asks &quot;Select objects:&quot;; what passes every line of the list is kept as the Previous set, so the next command takes it with P. The lines all have to hold (AND) unless they are grouped with Begin and End AND, OR, XOR or NOT."
                             />
                         </DockPanel>
-                        <Button
-                            Style="{StaticResource Side}"
-                            Content="Delete Current Filter List"
-                            Click="OnDeleteFilter"
-                        />
-                    </StackPanel>
-                </Grid>
-            </DockPanel>
+                    </Border>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="190" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Padding="10"
+                        >
+                            <StackPanel>
+                                <TextBlock Text="Select Filter" FontWeight="SemiBold" Margin="0,0,0,8" />
+                                <ComboBox
+                                    Style="{StaticResource GhComboBox}"
+                                    Margin="0,0,0,8"
+                                    AutomationProperties.Name="Filter"
+                                    DisplayMemberPath="Name"
+                                    ItemsSource="{Binding Choices}"
+                                    SelectedItem="{Binding Choice, Mode=TwoWay}"
+                                />
+                                <DockPanel
+                                    Margin="0,0,0,8"
+                                    Visibility="{Binding IsGroup, Converter={StaticResource Hidden}}"
+                                >
+                                    <TextBlock
+                                        Text="X:"
+                                        Width="20"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        VerticalAlignment="Center"
+                                    />
+                                    <ComboBox
+                                        DockPanel.Dock="Left"
+                                        Style="{StaticResource GhComboBox}"
+                                        Width="52"
+                                        Margin="0,0,6,0"
+                                        AutomationProperties.Name="X operator"
+                                        ItemsSource="{Binding Operators}"
+                                        SelectedItem="{Binding OperatorX, Mode=TwoWay}"
+                                        Visibility="{Binding TakesOperators, Converter={StaticResource Shown}}"
+                                    />
+                                    <ComboBox
+                                        Style="{StaticResource GhComboBox}"
+                                        IsEditable="True"
+                                        AutomationProperties.Name="Value"
+                                        ItemsSource="{Binding Values}"
+                                        Text="{Binding Value, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    />
+                                </DockPanel>
+                                <DockPanel
+                                    Margin="0,0,0,8"
+                                    Visibility="{Binding IsPoint, Converter={StaticResource Shown}}"
+                                >
+                                    <TextBlock
+                                        Text="Y:"
+                                        Width="20"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        VerticalAlignment="Center"
+                                    />
+                                    <ComboBox
+                                        DockPanel.Dock="Left"
+                                        Style="{StaticResource GhComboBox}"
+                                        Width="52"
+                                        Margin="0,0,6,0"
+                                        AutomationProperties.Name="Y operator"
+                                        ItemsSource="{Binding Operators}"
+                                        SelectedItem="{Binding OperatorY, Mode=TwoWay}"
+                                    />
+                                    <TextBox
+                                        Style="{StaticResource StyleBox}"
+                                        Padding="6,3"
+                                        AutomationProperties.Name="Y value"
+                                        Text="{Binding ValueY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    />
+                                </DockPanel>
+                                <DockPanel
+                                    Margin="0,0,0,8"
+                                    Visibility="{Binding IsPoint, Converter={StaticResource Shown}}"
+                                >
+                                    <TextBlock
+                                        Text="Z:"
+                                        Width="20"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        VerticalAlignment="Center"
+                                    />
+                                    <ComboBox
+                                        DockPanel.Dock="Left"
+                                        Style="{StaticResource GhComboBox}"
+                                        Width="52"
+                                        Margin="0,0,6,0"
+                                        AutomationProperties.Name="Z operator"
+                                        ItemsSource="{Binding Operators}"
+                                        SelectedItem="{Binding OperatorZ, Mode=TwoWay}"
+                                    />
+                                    <TextBox
+                                        Style="{StaticResource StyleBox}"
+                                        Padding="6,3"
+                                        AutomationProperties.Name="Z value"
+                                        Text="{Binding ValueZ, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    />
+                                </DockPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                    <Button
+                                        Style="{StaticResource StylePrimaryButton}"
+                                        Content="Add to List:"
+                                        Padding="10,4"
+                                        Margin="0,0,6,0"
+                                        Click="OnAddToList"
+                                    />
+                                    <Button
+                                        Style="{StaticResource GhDialogButton}"
+                                        Content="Substitute"
+                                        Padding="10,4"
+                                        Click="OnSubstitute"
+                                    />
+                                </StackPanel>
+                                <Button
+                                    Style="{StaticResource GhDialogButton}"
+                                    Content="Add Selected Object &lt;"
+                                    Padding="10,4"
+                                    HorizontalAlignment="Left"
+                                    Click="OnAddSelected"
+                                />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Column="2">
+                            <Button Style="{StaticResource Side}" Content="Edit Item" Click="OnEditItem" />
+                            <Button Style="{StaticResource Side}" Content="Delete" Click="OnDelete" />
+                            <Button Style="{StaticResource Side}" Content="Clear List" Click="OnClearList" />
+                            <TextBlock Text="Named Filters" FontWeight="SemiBold" Margin="0,8,0,6" />
+                            <TextBlock Text="Current:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,4" />
+                            <ComboBox
+                                Style="{StaticResource GhComboBox}"
+                                Margin="0,0,0,6"
+                                AutomationProperties.Name="Current filter"
+                                ItemsSource="{Binding Names}"
+                                SelectedItem="{Binding CurrentName, Mode=TwoWay}"
+                            />
+                            <DockPanel Margin="0,0,0,6">
+                                <Button
+                                    DockPanel.Dock="Left"
+                                    Style="{StaticResource GhDialogButton}"
+                                    Content="Save As:"
+                                    Padding="8,3"
+                                    Margin="0,0,6,0"
+                                    Click="OnSaveAs"
+                                />
+                                <TextBox
+                                    Style="{StaticResource StyleBox}"
+                                    Padding="6,3"
+                                    AutomationProperties.Name="Filter name"
+                                    Text="{Binding SaveName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                />
+                            </DockPanel>
+                            <Button
+                                Style="{StaticResource Side}"
+                                Content="Delete Current Filter List"
+                                Click="OnDeleteFilter"
+                            />
+                        </StackPanel>
+                    </Grid>
+                </DockPanel>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

@@ -633,6 +633,46 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ReplaceOverload_ReplacesOnlyTheChosenOccurrenceAndAdvancesCursorWithoutBreakingFiveArgReplace()
+        {
+            var db = new DxfDatabase("AC1027");
+            var label = new DxfDBText
+            {
+                TextString = "XX and XX and XX",
+                Position = new GeoPoint3(0, 0, 0),
+                Height = 2.5,
+            };
+            db.ModelSpace.AppendEntity(label);
+            var document = CadDocument.From(db, "find-one.dxf");
+            var options = new CadFindOptions { MatchCase = true };
+
+            // Replace only the second occurrence (from index 4): first and third stay untouched.
+            CadFindResult hit = CadFind.Find(document, "XX", options, CadFindScope.EntireDrawing).Single();
+            Assert.Equal(3, hit.Count);
+            Assert.True(CadFind.Replace(document, hit, "XX", "XXY", options, 4, out int next).Succeeded);
+            Assert.Equal("XX and XXY and XX", Entity<DxfDBText>(document, label.Handle).TextString);
+            Assert.Equal(10, next);
+            Assert.Equal("FIND", document.NextUndo.Name);
+
+            // Continuing from next skips the newly inserted XX inside XXY and replaces the third occurrence.
+            hit = CadFind.Find(document, "XX", options, CadFindScope.EntireDrawing).Single();
+            Assert.True(CadFind.Replace(document, hit, "XX", "XXY", options, next, out int afterThird).Succeeded);
+            Assert.Equal("XX and XXY and XXY", Entity<DxfDBText>(document, label.Handle).TextString);
+            Assert.Equal(18, afterThird);
+
+            // Undo takes back one replacement at a time.
+            Assert.True(document.Undo());
+            Assert.Equal("XX and XXY and XX", Entity<DxfDBText>(document, label.Handle).TextString);
+            Assert.True(document.Undo());
+            Assert.Equal("XX and XX and XX", Entity<DxfDBText>(document, label.Handle).TextString);
+
+            // Original 5-arg Replace still replaces every occurrence in the result.
+            hit = CadFind.Find(document, "XX", options, CadFindScope.EntireDrawing).Single();
+            Assert.True(CadFind.Replace(document, hit, "XX", "ZZ", options).Succeeded);
+            Assert.Equal("ZZ and ZZ and ZZ", Entity<DxfDBText>(document, label.Handle).TextString);
+        }
+
+        [Fact]
         public void SelectionCycling_IsTwoUntilCtrlWTurnsItOff()
         {
             CadDocument document = Walls();
@@ -640,9 +680,24 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, document.SelectionCycling);
             session.ToggleSelectionCycling();
             Assert.Equal("<Selection Cycling off>", session.History.Last());
-            Assert.Equal(0, document.SelectionCycling);
+            Assert.Equal(-2, document.SelectionCycling);
+            session.ToggleSelectionCycling();
+            Assert.Equal("<Selection Cycling on>", session.History.Last());
+            Assert.Equal(2, document.SelectionCycling);
+
             Run(session, "SELECTIONCYCLING", "1");
             Assert.Equal(1, document.SelectionCycling);
+            session.ToggleSelectionCycling();
+            Assert.Equal("<Selection Cycling off>", session.History.Last());
+            Assert.Equal(-1, document.SelectionCycling);
+            session.ToggleSelectionCycling();
+            Assert.Equal("<Selection Cycling on>", session.History.Last());
+            Assert.Equal(1, document.SelectionCycling);
+
+            Run(session, "SELECTIONCYCLING", "0");
+            session.ToggleSelectionCycling();
+            Assert.Equal("<Selection Cycling on>", session.History.Last());
+            Assert.Equal(2, document.SelectionCycling);
         }
 
         [Fact]

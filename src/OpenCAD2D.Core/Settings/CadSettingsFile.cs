@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using GeometryHelper;
 using Microsoft.Win32.SafeHandles;
 
@@ -25,6 +27,144 @@ namespace OpenCAD2D
         private const int ReadTries = 4;
 
         private const int ReadPause = 150;
+
+        /// <summary>How long <see cref="WithLock"/> waits for another thread or process holding the lock file before giving up.</summary>
+        private const int LockWaitMilliseconds = 3000;
+
+        /// <summary>
+        /// Runs <paramref name="work"/> while holding an exclusive lock file (<c>&lt;path&gt;.lock</c>) beside
+        /// <paramref name="path"/>, so concurrent saves from two threads or two copies of the app are serialized and never lose
+        /// each other's changes. The lock file uses <see cref="FileOptions.DeleteOnClose"/> so no stale lock file stays behind.
+        /// Where the folder denies creating new files but <paramref name="path"/> already exists, falls back after a short
+        /// retry to a path-keyed named mutex (<see cref="FallbackMutexName"/>) so saves still serialize without creating a lock
+        /// file in the folder.
+        /// </summary>
+        /// <param name="path">The settings file being updated.</param>
+        /// <param name="work">The work to run under the lock.</param>
+        internal static void WithLock(string path, Action work)
+        {
+            string full = ResolveLink(Path.GetFullPath(path));
+            string folder = Path.GetDirectoryName(full);
+
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
+
+            string lockPath = full + ".lock";
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int pause = 5;
+
+            while (true)
+            {
+                try
+                {
+                    using (
+                        new FileStream(
+                            lockPath,
+                            FileMode.OpenOrCreate,
+                            FileAccess.ReadWrite,
+                            FileShare.None,
+                            1,
+                            FileOptions.DeleteOnClose
+                        )
+                    )
+                    {
+                        work();
+                        return;
+                    }
+                }
+                catch (UnauthorizedAccessException exception)
+                {
+                    // DeleteOnClose briefly leaves the lock file in delete-pending state (ERROR_ACCESS_DENIED) as another holder
+                    // closes it; retry briefly.
+                    if (watch.ElapsedMilliseconds < 150)
+                    {
+                        Thread.Sleep(pause);
+                        pause = Math.Min(pause * 2, 25);
+                        continue;
+                    }
+
+                    // A folder where the file may be changed but no new file may be created (a share's ACL): serialize through a
+                    // path-keyed named mutex instead of failing or running unlocked.
+                    if (!File.Exists(lockPath) && File.Exists(full))
+                    {
+                        GeometryHelperLog.Debug(
+                            "CadSettingsFile: lock file cannot be created beside "
+                                + full
+                                + "; falling back to named mutex: "
+                                + exception.Message
+                        );
+                        WithNamedMutex(full, work);
+                        return;
+                    }
+
+                    throw;
+                }
+                catch (IOException)
+                {
+                    if (watch.ElapsedMilliseconds >= LockWaitMilliseconds)
+                    {
+                        throw;
+                    }
+
+                    Thread.Sleep(pause);
+                    pause = Math.Min(pause * 2, 30);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The named-mutex key used by <see cref="WithLock"/> when the lock file cannot be created in the target folder:
+        /// <c>Local\OpenCAD2D.Settings.&lt;hex SHA-256 of the upper-cased resolved full path&gt;</c>.
+        /// </summary>
+        /// <param name="path">The settings file path.</param>
+        /// <returns>The named-mutex key.</returns>
+        internal static string FallbackMutexName(string path)
+        {
+            string full = ResolveLink(Path.GetFullPath(path));
+
+            using (SHA256 sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(full.ToUpperInvariant()));
+                return "Local\\OpenCAD2D.Settings."
+                    + BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
+            }
+        }
+
+        private static void WithNamedMutex(string full, Action work)
+        {
+            using (var mutex = new Mutex(false, FallbackMutexName(full)))
+            {
+                bool acquired = false;
+
+                try
+                {
+                    try
+                    {
+                        acquired = mutex.WaitOne(LockWaitMilliseconds);
+                    }
+                    catch (AbandonedMutexException)
+                    {
+                        acquired = true;
+                    }
+
+                    if (!acquired)
+                    {
+                        throw new IOException("Timed out waiting for the settings lock for " + full + ".");
+                    }
+
+                    work();
+                }
+                finally
+                {
+                    if (acquired)
+                    {
+                        mutex.ReleaseMutex();
+                    }
+                }
+            }
+        }
 
         /// <summary>
         /// Writes a file in one piece: a temporary file beside it, then the file replaced by it, or moved in where there is none

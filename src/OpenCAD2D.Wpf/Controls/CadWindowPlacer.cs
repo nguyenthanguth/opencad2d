@@ -79,41 +79,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (
-                model.SettingsSaveFailed
-                || string.IsNullOrEmpty(model.SettingsPath)
-                || !File.Exists(model.SettingsPath)
-            )
-            {
-                model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
-                return;
-            }
-
-            model.Settings.MainWindow = placement;
-
-            try
-            {
-                GlobalSettings onDisk = GlobalSettings.Load(model.SettingsPath);
-
-                if (onDisk.DidNotParse)
-                {
-                    // The file is broken (cut off, a hand edit): its defaults are not what the user had, so the settings in use are written.
-                    model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
-                    return;
-                }
-
-                onDisk.MainWindow = placement;
-                onDisk.Save(model.SettingsPath);
-            }
-            catch (Exception ex)
-                when (ex is IOException
-                    || ex is UnauthorizedAccessException
-                    || ex is ArgumentException
-                    || ex is NotSupportedException
-                )
-            {
-                GeometryHelperLog.Warn("CadWindowPlacer: the window's place was not saved.", ex);
-            }
+            model.ChangeSettings(settings => settings.MainWindow = placement, "the window was closed");
         }
 
         /// <summary>

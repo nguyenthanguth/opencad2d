@@ -4,12 +4,65 @@ using System.Linq;
 
 namespace OpenCAD2D.Wpf
 {
+    /// <summary>The user's answer to the "Command Line - Close Window" confirmation box (UI-07).</summary>
+    public enum CommandLineCloseChoice
+    {
+        /// <summary>Do not close the command line (No, Escape, or title close button); keep the setting unchanged.</summary>
+        Cancel,
+
+        /// <summary>Hide the command line and keep asking next time.</summary>
+        Hide,
+
+        /// <summary>Hide the command line and turn <see cref="GlobalSettings.AskBeforeHidingCommandLine"/> off.</summary>
+        HideAndDontAsk,
+    }
+
     /// <summary>
     /// Batch 4 of acad.pgp's commands that are the window's own: QUIT (and EXIT), COMMANDLINE and COMMANDLINEHIDE, HIDEPALETTES
     /// and SHOWPALETTES (Ctrl+Shift+H), and -OSNAP, each in the words of AutoCAD 2021.
     /// </summary>
     public sealed partial class MainViewModel
     {
+        /// <summary>
+        /// Asks whether clicking the command line's close cross hides the command line (UI-07); set by the workspace to
+        /// <see cref="CommandLineCloseWindow.Ask"/>, or replaced by a test without showing a window.
+        /// </summary>
+        public Func<CommandLineCloseChoice> ConfirmHideCommandLine { get; set; }
+
+        /// <summary>
+        /// Handles a click on the command line's close cross (UI-07): asks through <see cref="ConfirmHideCommandLine"/>
+        /// while <see cref="GlobalSettings.AskBeforeHidingCommandLine"/> is on, saves the setting when "Do not show this
+        /// message again" is ticked with Yes, and hides the command line without cancelling any running command.
+        /// </summary>
+        public void CloseCommandLineFromButton()
+        {
+            if (!IsCommandLineShown)
+            {
+                return;
+            }
+
+            if (_settings.AskBeforeHidingCommandLine)
+            {
+                CommandLineCloseChoice choice =
+                    ConfirmHideCommandLine != null ? ConfirmHideCommandLine() : CommandLineCloseChoice.Hide;
+
+                if (choice == CommandLineCloseChoice.Cancel)
+                {
+                    return;
+                }
+
+                if (choice == CommandLineCloseChoice.HideAndDontAsk)
+                {
+                    ChangeSettings(
+                        s => s.AskBeforeHidingCommandLine = false,
+                        "the command line close confirmation was suppressed"
+                    );
+                }
+            }
+
+            IsCommandLineShown = false;
+        }
+
         // The object snaps -OSNAP names in "Current osnap modes", as AutoCAD 2021 writes them (probed: 167 is End,Mid,Cen,Int,Perp; 16383 is End,Mid,Cen,Node,Quad,Int,Ins,Perp,Tan,Near,Gcen,App Int,Ext,Par).
         private static readonly KeyValuePair<CadSnapModes, string>[] SnapShortNames =
         {

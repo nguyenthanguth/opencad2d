@@ -68,6 +68,7 @@ namespace OpenCAD2D.Wpf
         private AppMenuViewModel _appMenu;
         private MainViewModel _model;
         private Window _deactivatedOn;
+        private SpaceTabsPanel _spaceTabsPanel;
 
         /// <summary>The window lost the focus: the AutoComplete list closes.</summary>
         private void OnWindowDeactivated(object sender, EventArgs e) => _model?.CloseSuggestions();
@@ -923,10 +924,13 @@ namespace OpenCAD2D.Wpf
                 _model.AskSaveAll = documents => CadQuestionWindow.AskSave(Window.GetWindow(this), documents);
                 _model.AskPublishInProgress = publish =>
                     CadQuestionWindow.AskPublishInProgress(Window.GetWindow(this), publish);
+                _model.ConfirmDiscardDimStyleOverrides = () =>
+                    CadQuestionWindow.AskDiscardStyleOverrides(Window.GetWindow(this));
                 _model.PickColor = dialog => SelectColorWindow.Pick(Window.GetWindow(this), dialog);
                 _model.ShowLinetypeManager = manager => LinetypeManagerWindow.Show(Window.GetWindow(this), manager);
                 _model.ShowHatchSettings = settings => HatchSettingsWindow.Show(Window.GetWindow(this), settings);
                 _model.ShowMissingShx = dialog => MissingShxWindow.Show(Window.GetWindow(this), dialog);
+                _model.ConfirmHideCommandLine = () => CommandLineCloseWindow.Ask(Window.GetWindow(this));
                 _model.ShowPointStyle = dialog => PointStyleWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowBlockDefinition = dialog => BlockDefinitionWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowInsertTable = dialog =>
@@ -1277,6 +1281,65 @@ namespace OpenCAD2D.Wpf
         /// <summary>The scale of the status bar clicked: the scale list opened over it, as AutoCAD's.</summary>
         private void OnScaleMenu(object sender, RoutedEventArgs e) => ShowMenu(_model?.ScaleMenu(), (UIElement)sender);
 
+        /// <summary>Captures the status bar's <see cref="SpaceTabsPanel"/> and binds the overflow button to its <see cref="SpaceTabsPanel.HasOverflow"/>.</summary>
+        private void OnSpaceTabsPanelInitialized(object sender, EventArgs e)
+        {
+            _spaceTabsPanel = (SpaceTabsPanel)sender;
+            SpaceOverflowButton.SetBinding(
+                VisibilityProperty,
+                new System.Windows.Data.Binding(nameof(SpaceTabsPanel.HasOverflow))
+                {
+                    Source = _spaceTabsPanel,
+                    Converter = (System.Windows.Data.IValueConverter)Resources["Shown"],
+                }
+            );
+        }
+
+        /// <summary>Builds the status bar's layout overflow menu in tab order, ticking the current space and marking unshown tabs "hidden".</summary>
+        internal ContextMenu BuildSpaceOverflowMenu()
+        {
+            if (_model == null || _model.SpaceTabs.Count == 0)
+            {
+                return null;
+            }
+
+            var items = new System.Collections.Generic.List<CadMenuItemViewModel>(_model.SpaceTabs.Count);
+
+            for (int i = 0; i < _model.SpaceTabs.Count; i++)
+            {
+                SpaceTabViewModel tab = _model.SpaceTabs[i];
+                bool isShown = _spaceTabsPanel != null && _spaceTabsPanel.IsIndexShown(i);
+                items.Add(
+                    new CadMenuItemViewModel(
+                        tab.Name,
+                        () => _model.SelectSpaceCommand.Execute(tab),
+                        isChecked: tab.IsActive,
+                        shortcut: isShown ? string.Empty : "hidden"
+                    )
+                );
+            }
+
+            ContextMenu menu = CadMenus.Make(items);
+            menu.MinWidth = 200;
+            menu.MaxHeight = 528;
+            menu.PlacementTarget = SpaceOverflowButton;
+            menu.Placement = PlacementMode.Top;
+            menu.Opened += (s, args) => SpaceOverflowButton.Tag = "Open";
+            menu.Closed += (s, args) => SpaceOverflowButton.Tag = null;
+            return menu;
+        }
+
+        /// <summary>Opens the layout overflow menu upwards from the overflow button.</summary>
+        private void OnSpaceOverflowClick(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = BuildSpaceOverflowMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
+            }
+        }
+
         /// <summary>The arrow of a split button of the ribbon, or the title of Modify: its menu dropped under it, as AutoCAD's ribbon drops one.</summary>
         private void OnRibbonMenu(object sender, RoutedEventArgs e)
         {
@@ -1390,6 +1453,7 @@ namespace OpenCAD2D.Wpf
             CanvasView.GripMultifunctional = settings.GripMultifunctional;
             CanvasView.AperturePixels = settings.AperturePixels;
             CanvasView.SelectByDragging = settings.SelectByDragging;
+            CanvasView.SelectionPreview = settings.SelectionPreview;
             CanvasView.Options.VisibleLineColor = settings.VisibleLines;
             CanvasView.Options.GripColor = settings.Grip;
             CanvasView.Options.CustomGripColor = DxfColor
@@ -1399,6 +1463,10 @@ namespace OpenCAD2D.Wpf
             CanvasView.ShortcutMenu = settings.ShortcutMenu;
             CanvasView.TableIndicatorColor = settings.TableIndicatorColor;
             CanvasView.CrosshairPercent = settings.CrosshairPercent;
+            CanvasView.SelectionCyclingQuadrant = settings.SelectionCyclingQuadrant;
+            CanvasView.SelectionCyclingDistance = settings.SelectionCyclingDistance;
+            CanvasView.SelectionCyclingStatic = settings.SelectionCyclingStatic;
+            CanvasView.SelectionCyclingTitleBar = settings.SelectionCyclingTitleBar;
 
             if (CanvasView.PixelWidth > 0 && CanvasView.PixelHeight > 0)
             {

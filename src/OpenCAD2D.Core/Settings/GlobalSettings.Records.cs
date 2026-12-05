@@ -149,6 +149,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether a misspelling corrected <see cref="AutoCorrectAfter"/> times is offered its command: on by default.</summary>
         public bool AutoCorrect { get; set; } = true;
 
+        /// <summary>
+        /// Gets or sets whether clicking the command line's close cross asks for confirmation before hiding the command
+        /// line (UI-07): on by default; cleared when the user ticks "Do not show this message again" and chooses Yes.
+        /// </summary>
+        public bool AskBeforeHidingCommandLine { get; set; } = true;
+
         /// <summary>Gets or sets whether the list holds system variables as well as commands: on by default.</summary>
         public bool SearchSystemVariables { get; set; } = true;
 
@@ -620,6 +626,7 @@ namespace OpenCAD2D
             w.Value("sortAlphabetically", SortAlphabetically);
             w.Value("separateSystemVariables", SeparateSystemVariables);
             w.Value("autoCorrectMistypes", _autoCorrectMistypes);
+            w.Value("askBeforeHidingCommandLine", AskBeforeHidingCommandLine);
             w.Close();
             w.OpenList("contentTypes");
 

@@ -8,6 +8,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using GeometryHelper;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D
 {
@@ -59,10 +60,20 @@ namespace OpenCAD2D
         /// <summary>The separators of thousands: a space, none, a comma, a point.</summary>
         public static readonly IReadOnlyList<string> ThousandsSeparators = new[] { "Space", "None", "Comma", "Point" };
 
+        /// <summary>The cursor-relative quadrants of Quick Properties and Selection Cycling: Top-Right, Top-Left, Bottom-Right, Bottom-Left.</summary>
+        public static readonly IReadOnlyList<string> CursorQuadrants = new[]
+        {
+            "Top-Right",
+            "Top-Left",
+            "Bottom-Right",
+            "Bottom-Left",
+        };
+
         private const int Format = 1;
 
         // The file Load could not open, where it could not: Save leaves that file alone while it is there.
         private string _notRead;
+        private string _savedJson;
 
         /// <summary>
         /// Gets the path of the file <see cref="Load"/> could not open (for example, held exclusively by another program or on
@@ -109,6 +120,7 @@ namespace OpenCAD2D
         private int _pickboxPixels = 5;
         private int _gripSize = 5;
         private int _gripMultifunctional = 3;
+        private int _selectionPreview = 3;
         private int _defaultLineweight = 25;
         private double _lineweightDisplayScale = 1.0;
         private int _aperturePixels = 10;
@@ -169,6 +181,11 @@ namespace OpenCAD2D
         private string _autosaveFolder = string.Empty;
         private string _exportLayout = "LayoutAndViewports";
         private string _mtextUnsavedChanges = "Ask";
+        private int _quickPropertiesMinRows = 3;
+        private string _quickPropertiesQuadrant = "Top-Right";
+        private int _quickPropertiesDistance = 50;
+        private string _selectionCyclingQuadrant = "Top-Right";
+        private int _selectionCyclingDistance = 25;
         private SortedDictionary<string, string> _aliases = Copy(CadShortcuts.Default.Aliases);
         private SortedDictionary<string, string> _keys = Copy(CadShortcuts.Default.Keys);
 
@@ -566,10 +583,106 @@ namespace OpenCAD2D
         public bool SelectByDragging { get; set; }
 
         /// <summary>
+        /// Gets or sets when selection preview highlights objects under the cursor or inside a selection box, 0 to 3, as
+        /// AutoCAD 2021's SELECTIONPREVIEW (registry variable): bit 1 when no command is active, bit 2 when a command prompts
+        /// for object selection, 3 (default) for both, 0 for off.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
+        public int SelectionPreview
+        {
+            get => _selectionPreview;
+            set => _selectionPreview = (int)Range(value, 0, 3, nameof(SelectionPreview));
+        }
+
+        /// <summary>
         /// Gets or sets whether dynamic input is on (DYN, F12), as AutoCAD's DYNMODE: the prompt of the command running and the
         /// cursor's coordinates, or its distance and angle from the base point, shown beside the cursor. On by default, as in AutoCAD.
         /// </summary>
         public bool DynamicInput { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets whether command prompting and command input are shown near the crosshairs while dynamic input is on,
+        /// as AutoCAD's DYNPROMPT (0 or 1): true (1) by default. Saved as <c>canvas.dynamicPrompt</c>.
+        /// </summary>
+        public bool DynamicPrompt { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the cursor-relative quadrant where the Quick Properties panel opens when QPLOCATION is 0
+        /// (<see cref="CursorQuadrants"/>): <c>Top-Right</c> by default. Saved as <c>panels.quickPropertiesQuadrant</c>.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown when the value is not one of <see cref="CursorQuadrants"/>.</exception>
+        public string QuickPropertiesQuadrant
+        {
+            get => _quickPropertiesQuadrant;
+            set => _quickPropertiesQuadrant = OneOf(value, CursorQuadrants, nameof(QuickPropertiesQuadrant));
+        }
+
+        /// <summary>
+        /// Gets or sets how far from the cursor the Quick Properties panel opens when QPLOCATION is 0, in pixels, 0 to 400:
+        /// 50 by default. Saved as <c>panels.quickPropertiesDistance</c>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not from 0 to 400.</exception>
+        public int QuickPropertiesDistance
+        {
+            get => _quickPropertiesDistance;
+            set => _quickPropertiesDistance = (int)Range(value, 0, 400, nameof(QuickPropertiesDistance));
+        }
+
+        /// <summary>
+        /// Gets or sets whether the Quick Properties panel opens collapsed to the first
+        /// <see cref="QuickPropertiesMinRows"/> rows with a grip at its bottom and unrolls when the mouse enters it, as
+        /// AutoCAD's Drafting Settings › Quick Properties Collapse palette automatically option: true by default. Saved as
+        /// <c>panels.quickPropertiesCollapse</c>.
+        /// </summary>
+        public bool QuickPropertiesCollapse { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets how many rows the Quick Properties panel shows while collapsed (<see cref="QuickPropertiesCollapse"/>),
+        /// 1 to 30: 3 by default, as AutoCAD's Drafting Settings › Quick Properties Minimum number of rows. Saved as
+        /// <c>panels.quickPropertiesMinRows</c>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not from 1 to 30.</exception>
+        public int QuickPropertiesMinRows
+        {
+            get => _quickPropertiesMinRows;
+            set => _quickPropertiesMinRows = (int)Range(value, 1, 30, nameof(QuickPropertiesMinRows));
+        }
+
+        /// <summary>
+        /// Gets or sets the cursor-relative quadrant where the Selection Cycling list box opens when
+        /// <see cref="SelectionCyclingStatic"/> is false (<see cref="CursorQuadrants"/>): <c>Top-Right</c> by default.
+        /// Saved as <c>panels.selectionCyclingQuadrant</c>.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown when the value is not one of <see cref="CursorQuadrants"/>.</exception>
+        public string SelectionCyclingQuadrant
+        {
+            get => _selectionCyclingQuadrant;
+            set => _selectionCyclingQuadrant = OneOf(value, CursorQuadrants, nameof(SelectionCyclingQuadrant));
+        }
+
+        /// <summary>
+        /// Gets or sets how far from the cursor the Selection Cycling list box opens when
+        /// <see cref="SelectionCyclingStatic"/> is false, in pixels, 0 to 400: 25 by default. Saved as
+        /// <c>panels.selectionCyclingDistance</c>.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not from 0 to 400.</exception>
+        public int SelectionCyclingDistance
+        {
+            get => _selectionCyclingDistance;
+            set => _selectionCyclingDistance = (int)Range(value, 0, 400, nameof(SelectionCyclingDistance));
+        }
+
+        /// <summary>
+        /// Gets or sets whether the Selection Cycling list box opens at a static position rather than relative to the cursor:
+        /// false (cursor-dependent) by default. Saved as <c>panels.selectionCyclingStatic</c>.
+        /// </summary>
+        public bool SelectionCyclingStatic { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the Selection Cycling list box shows its "Selection" title bar: true by default. Saved as
+        /// <c>panels.selectionCyclingTitleBar</c>.
+        /// </summary>
+        public bool SelectionCyclingTitleBar { get; set; } = true;
 
         // ---- Drawing defaults (model drawings)
 
@@ -1333,6 +1446,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
+                settings._savedJson = settings.ToJson();
                 return settings;
             }
 
@@ -1383,6 +1497,28 @@ namespace OpenCAD2D
             }
 
             new Reader(root, path, settings).ReadAll();
+            settings._savedJson = settings.ToJson();
+            return settings;
+        }
+
+        /// <summary>Reads settings from a JSON text string, reusing <see cref="Reader"/>.</summary>
+        internal static GlobalSettings FromJson(string json, string path = "")
+        {
+            var settings = new GlobalSettings();
+            byte[] bytes = new UTF8Encoding(false).GetBytes(json);
+
+            using (
+                XmlDictionaryReader reader = JsonReaderWriterFactory.CreateJsonReader(
+                    bytes,
+                    XmlDictionaryReaderQuotas.Max
+                )
+            )
+            {
+                XElement root = XElement.Load(reader);
+                new Reader(root, path ?? string.Empty, settings).ReadAll();
+            }
+
+            settings._savedJson = settings.ToJson();
             return settings;
         }
 
@@ -1412,9 +1548,240 @@ namespace OpenCAD2D
             LastSaveSkipped = false;
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
             Directory.CreateDirectory(folder);
-            CadSettingsFile.Write(path, ToJson(), new UTF8Encoding(false));
+            CadSettingsFile.WithLock(path, () =>
+            {
+                string json = ToJson();
+                CadSettingsFile.Write(path, json, new UTF8Encoding(false));
+                _savedJson = json;
+            });
             _notRead = null;
             GeometryHelperLog.Info("GlobalSettings: saved to " + path + ".");
+        }
+
+        /// <summary>
+        /// Saves only the keys that changed since this instance was last loaded or saved: acquires the settings file lock, reads
+        /// the current file on disk, merges only the changed keys (with additive counts for <c>commandUses</c>), and writes the
+        /// merged file back so another running copy's changes to other keys are never lost.
+        /// </summary>
+        /// <param name="path">The file.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
+        /// <exception cref="IOException">Thrown when the file cannot be written.</exception>
+        /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written.</exception>
+        internal void SaveChanged(string path)
+        {
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
+            if (CadSettingsFile.IsLeftAlone(_notRead, path))
+            {
+                LastSaveSkipped = true;
+                SaveSkipped?.Invoke(this, path);
+                return;
+            }
+
+            LastSaveSkipped = false;
+            string folder = Path.GetDirectoryName(Path.GetFullPath(path));
+            Directory.CreateDirectory(folder);
+            CadSettingsFile.WithLock(path, () =>
+            {
+                string currentJson = ToJson();
+                string outputJson = currentJson;
+
+                if (_savedJson != null && File.Exists(path))
+                {
+                    GlobalSettings onDisk = Load(path);
+
+                    if (!onDisk.DidNotParse && onDisk._notRead == null)
+                    {
+                        var baseline = RemoteJson.Parse(_savedJson) as JsonObject;
+                        var current = RemoteJson.Parse(currentJson) as JsonObject;
+                        var disk = RemoteJson.Parse(onDisk.ToJson()) as JsonObject;
+
+                        if (baseline != null && current != null && disk != null)
+                        {
+                            MergeChanged(baseline, current, disk, additiveCounters: false);
+                            outputJson = FromJson(RemoteJson.Write(disk), path).ToJson();
+                        }
+                    }
+                }
+
+                CadSettingsFile.Write(path, outputJson, new UTF8Encoding(false));
+                _savedJson = currentJson;
+            });
+            _notRead = null;
+            GeometryHelperLog.Info("GlobalSettings: saved changes to " + path + ".");
+        }
+
+        private static readonly string[] RecordBaselineKeys =
+        {
+            "commandUses",
+            "autoCorrections",
+            "recentFiles",
+            "recentCommands",
+            "recentSheetSets",
+            "customPixelSizes",
+        };
+
+        /// <summary>
+        /// Copies only the record and plugin-state entries of <paramref name="other"/>'s <c>_savedJson</c> baseline into
+        /// this copy's baseline without touching any other key, so <see cref="SaveChanged"/> neither double-counts
+        /// <c>commandUses</c> nor treats unchanged pre-dialog keys as edits when records are copied from a live instance.
+        /// </summary>
+        /// <param name="other">The live settings whose record baseline is taken.</param>
+        internal void CopyRecordsBaselineFrom(GlobalSettings other)
+        {
+            if (other == null || _savedJson == null || other._savedJson == null)
+            {
+                return;
+            }
+
+            var target = RemoteJson.Parse(_savedJson) as JsonObject;
+            var source = RemoteJson.Parse(other._savedJson) as JsonObject;
+
+            if (target == null || source == null)
+            {
+                return;
+            }
+
+            foreach (string key in RecordBaselineKeys)
+            {
+                CopyJsonMember(source, target, key);
+            }
+
+            if (source.Get("canvas") is JsonObject sourceCanvas && target.Get("canvas") is JsonObject targetCanvas)
+            {
+                CopyJsonMember(sourceCanvas, targetCanvas, "pluginSettings");
+                CopyJsonMember(sourceCanvas, targetCanvas, "pluginSnaps");
+            }
+
+            _savedJson = RemoteJson.Write(target);
+        }
+
+        private static void CopyJsonMember(JsonObject source, JsonObject target, string key)
+        {
+            if (source.ContainsKey(key))
+            {
+                target.Set(key, source.Get(key));
+            }
+            else
+            {
+                target.Remove(key);
+            }
+        }
+
+        private static void MergeChanged(
+            JsonObject baseline,
+            JsonObject current,
+            JsonObject disk,
+            bool additiveCounters
+        )
+        {
+            foreach (KeyValuePair<string, object> member in current.Members)
+            {
+                string key = member.Key;
+                object curVal = member.Value;
+                bool hadBase = baseline.ContainsKey(key);
+                object baseVal = hadBase ? baseline.Get(key) : null;
+
+                if (hadBase && JsonEquals(baseVal, curVal))
+                {
+                    continue;
+                }
+
+                if (additiveCounters && curVal is long curCount)
+                {
+                    long baseCount = baseVal is long b ? b : 0L;
+                    long delta = curCount - baseCount;
+                    long diskCount = disk.Get(key) is long existing ? existing : 0L;
+                    long merged = Math.Max(0L, diskCount + delta);
+
+                    if (merged > 0L)
+                    {
+                        disk.Set(key, merged);
+                    }
+                    else
+                    {
+                        disk.Remove(key);
+                    }
+
+                    continue;
+                }
+
+                if (curVal is JsonObject curObj && disk.Get(key) is JsonObject diskObj)
+                {
+                    MergeChanged(
+                        baseVal as JsonObject ?? new JsonObject(),
+                        curObj,
+                        diskObj,
+                        string.Equals(key, "commandUses", StringComparison.Ordinal)
+                    );
+                }
+                else
+                {
+                    disk.Set(key, curVal);
+                }
+            }
+
+            foreach (KeyValuePair<string, object> member in baseline.Members)
+            {
+                if (!current.ContainsKey(member.Key))
+                {
+                    disk.Remove(member.Key);
+                }
+            }
+        }
+
+        private static bool JsonEquals(object left, object right)
+        {
+            if (ReferenceEquals(left, right))
+            {
+                return true;
+            }
+
+            if (left == null || right == null)
+            {
+                return false;
+            }
+
+            if (left is JsonObject leftObj && right is JsonObject rightObj)
+            {
+                if (leftObj.Members.Count != rightObj.Members.Count)
+                {
+                    return false;
+                }
+
+                foreach (KeyValuePair<string, object> member in leftObj.Members)
+                {
+                    if (!rightObj.ContainsKey(member.Key) || !JsonEquals(member.Value, rightObj.Get(member.Key)))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (left is JsonArray leftArr && right is JsonArray rightArr)
+            {
+                if (leftArr.Count != rightArr.Count)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < leftArr.Count; i++)
+                {
+                    if (!JsonEquals(leftArr[i], rightArr[i]))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            return left.Equals(right);
         }
 
         /// <summary>Gives the settings as the JSON text <see cref="Save"/> writes.</summary>
@@ -1479,7 +1846,9 @@ namespace OpenCAD2D
             w.Value("snapGridLegacy", SnapGridLegacy);
             w.Value("f3TogglesSnaps", F3TogglesSnaps);
             w.Value("selectByDragging", SelectByDragging);
+            w.Value("selectionPreview", _selectionPreview);
             w.Value("dynamicInput", DynamicInput);
+            w.Value("dynamicPrompt", DynamicPrompt);
             w.Close();
             w.Open("drawingDefaults");
             w.Value("preset", _preset);
@@ -1654,6 +2023,14 @@ namespace OpenCAD2D
             w.Value("fileListOnRight", FileListOnRight);
             w.Value("propertiesOnLeft", PropertiesOnLeft);
             w.Value("drawingsShowOpenOnly", DrawingsShowOpenOnly);
+            w.Value("quickPropertiesCollapse", QuickPropertiesCollapse);
+            w.Value("quickPropertiesMinRows", _quickPropertiesMinRows);
+            w.Value("quickPropertiesQuadrant", _quickPropertiesQuadrant);
+            w.Value("quickPropertiesDistance", _quickPropertiesDistance);
+            w.Value("selectionCyclingQuadrant", _selectionCyclingQuadrant);
+            w.Value("selectionCyclingDistance", _selectionCyclingDistance);
+            w.Value("selectionCyclingStatic", SelectionCyclingStatic);
+            w.Value("selectionCyclingTitleBar", SelectionCyclingTitleBar);
             w.Close();
             WriteMainWindow(w);
             WriteInputAndRecords(w);
@@ -1792,7 +2169,9 @@ namespace OpenCAD2D
                 Flag("canvas", "snapGridLegacy", v => _s.SnapGridLegacy = v);
                 Flag("canvas", "f3TogglesSnaps", v => _s.F3TogglesSnaps = v);
                 Flag("canvas", "selectByDragging", v => _s.SelectByDragging = v);
+                Number("canvas", "selectionPreview", v => _s.SelectionPreview = Whole(v));
                 Flag("canvas", "dynamicInput", v => _s.DynamicInput = v);
+                Flag("canvas", "dynamicPrompt", v => _s.DynamicPrompt = v);
                 Text("drawingDefaults", "preset", v => _s.DefaultPreset = v);
                 Text("drawingDefaults", "sheetSize", v => _s.DefaultSheetSize = v);
                 Text("drawingDefaults", "orientation", v => _s.DefaultOrientation = v);
@@ -1864,6 +2243,14 @@ namespace OpenCAD2D
                 Flag("panels", "fileListOnRight", v => _s.FileListOnRight = v);
                 Flag("panels", "propertiesOnLeft", v => _s.PropertiesOnLeft = v);
                 Flag("panels", "drawingsShowOpenOnly", v => _s.DrawingsShowOpenOnly = v);
+                Flag("panels", "quickPropertiesCollapse", v => _s.QuickPropertiesCollapse = v);
+                Number("panels", "quickPropertiesMinRows", v => _s.QuickPropertiesMinRows = Whole(v));
+                Text("panels", "quickPropertiesQuadrant", v => _s.QuickPropertiesQuadrant = v);
+                Number("panels", "quickPropertiesDistance", v => _s.QuickPropertiesDistance = Whole(v));
+                Text("panels", "selectionCyclingQuadrant", v => _s.SelectionCyclingQuadrant = v);
+                Number("panels", "selectionCyclingDistance", v => _s.SelectionCyclingDistance = Whole(v));
+                Flag("panels", "selectionCyclingStatic", v => _s.SelectionCyclingStatic = v);
+                Flag("panels", "selectionCyclingTitleBar", v => _s.SelectionCyclingTitleBar = v);
                 ReadMainWindow();
                 ReadSystemVariablesWindow();
                 Flag("input", "autoComplete", v => _s.AutoComplete = v);
@@ -1877,6 +2264,7 @@ namespace OpenCAD2D
                 Flag("input", "sortAlphabetically", v => _s.SortAlphabetically = v);
                 Flag("input", "separateSystemVariables", v => _s.SeparateSystemVariables = v);
                 Number("input", "autoCorrectMistypes", v => _s.AutoCorrectMistypes = Whole(v));
+                Flag("input", "askBeforeHidingCommandLine", v => _s.AskBeforeHidingCommandLine = v);
                 ReadShortcuts();
                 _s.ReadRecords(_root, _path);
             }

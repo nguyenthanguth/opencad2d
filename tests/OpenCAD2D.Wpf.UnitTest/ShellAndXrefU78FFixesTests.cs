@@ -295,37 +295,52 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- U78-10: Quick Properties clamped inside the owner's monitor work area
 
         [Fact]
-        public void PlaceQuickProperties_ClampsInsideTheOwnersMonitorWorkArea()
+        public void PlacePopup_ClampsInsideTheOwnersMonitorWorkArea()
         {
             var primary = new Rect(0, 0, 1920, 1040);
             var panel = new Size(240, 120);
 
-            // Middle of the work area keeps the +30, -90 offset.
-            Assert.Equal(new Point(530, 410), CadWorkspace.PlaceQuickProperties(new Point(500, 500), panel, primary));
+            // Middle of the work area keeps the default Top-Right, distance 50 offset (+50, -50 - panel.Height).
+            Assert.Equal(
+                new Point(550, 330),
+                CadWorkspace.PlacePopup(new Point(500, 500), panel, primary, "Top-Right", 50, false, null)
+            );
 
             // Near the top edge: clamped down to workArea.Top.
-            Assert.Equal(new Point(530, 0), CadWorkspace.PlaceQuickProperties(new Point(500, 30), panel, primary));
+            Assert.Equal(
+                new Point(550, 0),
+                CadWorkspace.PlacePopup(new Point(500, 30), panel, primary, "Top-Right", 50, false, null)
+            );
 
             // Near the right edge: clamped left so the right edge stays inside workArea.Right.
-            Assert.Equal(new Point(1680, 410), CadWorkspace.PlaceQuickProperties(new Point(1850, 500), panel, primary));
+            Assert.Equal(
+                new Point(1680, 330),
+                CadWorkspace.PlacePopup(new Point(1850, 500), panel, primary, "Top-Right", 50, false, null)
+            );
 
             // Near the bottom edge: clamped up so the bottom edge stays above the taskbar (workArea.Bottom).
-            Assert.Equal(new Point(530, 920), CadWorkspace.PlaceQuickProperties(new Point(500, 1030), panel, primary));
+            Assert.Equal(
+                new Point(550, 920),
+                CadWorkspace.PlacePopup(new Point(500, 1000), panel, primary, "Bottom-Right", 50, false, null)
+            );
 
             // Near the left edge of a secondary monitor on the left (negative coordinates).
             var leftMonitor = new Rect(-1920, 0, 1920, 1040);
             Assert.Equal(
                 new Point(-1920, 0),
-                CadWorkspace.PlaceQuickProperties(new Point(-1960, 20), panel, leftMonitor)
+                CadWorkspace.PlacePopup(new Point(-1960, 20), panel, leftMonitor, "Top-Left", 50, false, null)
             );
             Assert.Equal(
-                new Point(-240, 410),
-                CadWorkspace.PlaceQuickProperties(new Point(-50, 500), panel, leftMonitor)
+                new Point(-240, 330),
+                CadWorkspace.PlacePopup(new Point(-50, 500), panel, leftMonitor, "Top-Right", 50, false, null)
             );
 
             // Work area narrower or shorter than the panel pins to top-left without flipping.
             var tiny = new Rect(100, 50, 150, 80);
-            Assert.Equal(new Point(100, 50), CadWorkspace.PlaceQuickProperties(new Point(120, 90), panel, tiny));
+            Assert.Equal(
+                new Point(100, 50),
+                CadWorkspace.PlacePopup(new Point(120, 90), panel, tiny, "Top-Right", 50, false, null)
+            );
         }
 
         // ---- U78-17: Reload All References runs as one undo group

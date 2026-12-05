@@ -272,6 +272,41 @@ namespace OpenCAD2D.Wpf
                 || before != document.Selection.Count;
         }
 
+        /// <summary>
+        /// Gets the handles a window (left to right) or crossing (right to left) box selects in <paramref name="space"/>,
+        /// expanding selectable groups when <paramref name="includeGroups"/> is true. Shared by final selection and live
+        /// box-drag selection preview so both follow the exact same geometry test.
+        /// </summary>
+        public static IReadOnlyList<string> BoxHandles(
+            CadDocument document,
+            CadSpace space,
+            DisplayBox box,
+            bool crossing,
+            bool includeGroups
+        )
+        {
+            PickIndex index = document.GetPickIndex(space);
+            IReadOnlyList<string> found = crossing ? index.Crossing(box) : index.Window(box);
+            return includeGroups ? document.WithGroups(found) : found;
+        }
+
+        /// <summary>
+        /// Gets the handles a polygon lasso selects in <paramref name="space"/> (counter-clockwise crossing, clockwise window),
+        /// expanding selectable groups when <paramref name="includeGroups"/> is true. Shared by final selection and live preview.
+        /// </summary>
+        public static IReadOnlyList<string> LassoHandles(
+            CadDocument document,
+            CadSpace space,
+            IReadOnlyList<GeoPoint2> ring,
+            bool includeGroups
+        )
+        {
+            PickIndex index = document.GetPickIndex(space);
+            IReadOnlyList<string> found =
+                SignedArea(ring) > 0.0 ? index.CrossingPolygon(ring) : index.WindowPolygon(ring);
+            return includeGroups ? document.WithGroups(found) : found;
+        }
+
         /// <summary>A window (left to right) or crossing (right to left) box dragged over the drawing.</summary>
         /// <returns>The handles the box took.</returns>
         public static IReadOnlyList<string> BoxDone(
@@ -297,8 +332,7 @@ namespace OpenCAD2D.Wpf
                     session.DragCorners(pressed.Value, released.Value);
                 }
 
-                PickIndex index = document.GetPickIndex(space);
-                IReadOnlyList<string> found = crossing ? index.Crossing(box) : index.Window(box);
+                IReadOnlyList<string> found = BoxHandles(document, space, box, crossing, includeGroups: false);
                 session.FeedSelection(found, box, crossing, shift);
                 return found;
             }
@@ -356,14 +390,7 @@ namespace OpenCAD2D.Wpf
                 return new string[0];
             }
 
-            PickIndex index = document.GetPickIndex(space);
-            IReadOnlyList<string> found =
-                SignedArea(ring) > 0.0 ? index.CrossingPolygon(ring) : index.WindowPolygon(ring);
-
-            if (!running)
-            {
-                found = document.WithGroups(found);
-            }
+            IReadOnlyList<string> found = LassoHandles(document, space, ring, includeGroups: !running);
 
             if (running)
             {
@@ -482,8 +509,7 @@ namespace OpenCAD2D.Wpf
             bool remove
         )
         {
-            PickIndex index = document.GetPickIndex(space);
-            IReadOnlyList<string> found = document.WithGroups(crossing ? index.Crossing(box) : index.Window(box));
+            IReadOnlyList<string> found = BoxHandles(document, space, box, crossing, includeGroups: true);
 
             // With PICKADD 0 the box makes the selection, Shift adding to it.
             if (document.PickAdd == 0 && !remove)

@@ -1407,6 +1407,7 @@ namespace OpenCAD2D.Wpf
             _working.CopyRecordsFrom(live);
             _working.PluginSettings = new List<string>(live.PluginSettings);
             _working.PluginSnaps = new List<string>(live.PluginSnaps);
+            _working.CopyRecordsBaselineFrom(live);
             _model.ApplySettings(_working);
             Notice = "Applied.";
             return true;
@@ -1423,9 +1424,9 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                _working.Save(_model.SettingsPath);
+                _model.Settings.SaveChanged(_model.SettingsPath);
 
-                if (_working.LastSaveSkipped)
+                if (_model.Settings.LastSaveSkipped)
                 {
                     _model.NoteSettingsSaveSkipped(_model.SettingsPath);
                 }
@@ -1606,6 +1607,16 @@ namespace OpenCAD2D.Wpf
                         Info("Crossing, right to left", "On"),
                         Info("Select first, then command", "On"),
                         Toggle("Select by dragging", () => s.SelectByDragging, v => s.SelectByDragging = v),
+                        Toggle(
+                            "Selection preview: when a command is active",
+                            () => (s.SelectionPreview & 2) != 0,
+                            v => s.SelectionPreview = v ? s.SelectionPreview | 2 : s.SelectionPreview & ~2
+                        ),
+                        Toggle(
+                            "Selection preview: when no command is active",
+                            () => (s.SelectionPreview & 1) != 0,
+                            v => s.SelectionPreview = v ? s.SelectionPreview | 1 : s.SelectionPreview & ~1
+                        ),
                     }
                 ),
                 new GlobalSettingSection(

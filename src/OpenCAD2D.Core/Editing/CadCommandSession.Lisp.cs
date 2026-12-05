@@ -267,6 +267,9 @@ namespace OpenCAD2D
             _history.RemoveRange(index, count);
         }
 
+        /// <summary>Gets whether the owner thread is actively running LISP work right now (false while waiting for user input).</summary>
+        internal bool IsPumpingLisp => _lisp != null && _lisp.IsPumping;
+
         /// <summary>Whether the last line of the history is one a routine left open.</summary>
         private bool HasOpenLine => _openLine >= 0 && _openLine == _history.Count - 1;
 

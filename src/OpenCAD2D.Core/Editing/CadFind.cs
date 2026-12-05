@@ -228,9 +228,10 @@ namespace OpenCAD2D
         ) => ReplaceResults(document, results, what, with, options, null);
 
         /// <summary>
-        /// Replaces the text searched for once in a result, as Replace of AutoCAD's dialog does: the first time it is in the
-        /// text from a place on, the text before that left alone, one undo step "FIND". Where the new text holds the old, as
-        /// XX replaced by XXY, the next call starts after the new text, so that it does not replace what it just put.
+        /// Replaces one match of the text searched for in a result, as Replace of AutoCAD's dialog does: the first match from
+        /// <paramref name="from"/> on, leaving earlier and later matches in the same object untouched, in one undo step "FIND".
+        /// Where the new text holds the old (as <c>XX</c> replaced by <c>XXY</c>), <paramref name="next"/> points past the new
+        /// text so a following call does not replace what this call put in.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="result">The result.</param>
@@ -240,7 +241,8 @@ namespace OpenCAD2D
         /// <param name="from">The place in the text, its words as <see cref="CadFindResult.Text"/> gives them, the search starts at.</param>
         /// <param name="next">Where the next call starts: after the text put in; <paramref name="from"/> where nothing was replaced.</param>
         /// <returns>What came of it.</returns>
-        internal static CadEditResult ReplaceOne(
+        /// <exception cref="ArgumentNullException">Thrown when the document or the result is null.</exception>
+        public static CadEditResult Replace(
             CadDocument document,
             CadFindResult result,
             string what,

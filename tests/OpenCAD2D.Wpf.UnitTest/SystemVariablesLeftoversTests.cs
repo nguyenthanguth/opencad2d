@@ -320,5 +320,48 @@ namespace OpenCAD2D.Wpf.UnitTest
             double expectedSurveyor = (90.0 - (22.0 + 34.0 / 60.0 + 56.789 / 3600.0)) * Math.PI / 180.0;
             Assert.Equal(expectedSurveyor, model.Document.Database.Angbase, 12);
         }
+
+        // ---- V7: app-kept system variables set over Remote (CadEditor.SetVariable) raise the same change signal
+
+        [Theory]
+        [InlineData("ARRAYASSOCIATIVITY", 0, "0")]
+        [InlineData("REVCLOUDMINARCLENGTH", 2.5, "2.5000")]
+        [InlineData("OSMODE", 32, "32")]
+        [InlineData("DYNMODE", 1, "1")]
+        public void AppKeptVariable_SetThroughEditor_UpdatesAndFlashesSysvdlgLive(
+            string name,
+            object value,
+            string expected
+        )
+        {
+            MainViewModel model = Opened();
+            var queue = new List<Action>();
+            SystemVariablesViewModel dialog = Shown(model, queue);
+            SystemVariableRow row = Row(dialog, name);
+            Assert.NotEqual(expected, row.Value);
+
+            model.Session.Editor.SetVariable(name, value);
+
+            Assert.Single(queue);
+            RunQueue(queue);
+            Assert.Equal(expected, row.Value);
+            Assert.True(row.IsFlashing);
+        }
+
+        [Fact]
+        public void SetvarAndEditorSetVariable_RaiseTheSameSystemVariableChangedSignal()
+        {
+            MainViewModel model = Opened();
+            var raised = new List<string>();
+            model.Session.SystemVariableChanged += (s, name) => raised.Add(name);
+
+            model.Execute("SETVAR");
+            model.Execute("ARRAYASSOCIATIVITY");
+            model.Execute("0");
+            model.Session.Editor.SetVariable("ARRAYASSOCIATIVITY", 1);
+            model.Session.Editor.SetVariable("OSMODE", 32);
+
+            Assert.Equal(new[] { "ARRAYASSOCIATIVITY", "ARRAYASSOCIATIVITY", "OSMODE" }, raised);
+        }
     }
 }

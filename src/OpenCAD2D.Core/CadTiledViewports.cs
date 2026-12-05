@@ -416,7 +416,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            Change(() =>
+            ChangeSaved(() =>
             {
                 List<CadTiledViewport> tiles = _saved[was];
                 _saved.Remove(was);
@@ -577,7 +577,7 @@ namespace OpenCAD2D
             }
 
             ReadView?.Invoke(Current);
-            Change(() => _saved[name.Trim()] = _tiles.Select(t => t.Copy()).ToList());
+            ChangeSaved(() => _saved[name.Trim()] = _tiles.Select(t => t.Copy()).ToList());
         }
 
         /// <summary>Brings back a configuration saved, the views saved in it, its first tile current, as -VPORTS Restore. One undo step.</summary>
@@ -608,7 +608,7 @@ namespace OpenCAD2D
 
             if (names.Count > 0)
             {
-                Change(() => names.ForEach(n => _saved.Remove(n)));
+                ChangeSaved(() => names.ForEach(n => _saved.Remove(n)));
             }
 
             return names.Count;
@@ -703,13 +703,39 @@ namespace OpenCAD2D
         {
             var text = new StringBuilder();
             Write(text, string.Empty, _tiles);
+            WriteSaved(text);
+            return text.ToString();
+        }
 
+        /// <summary>The saved configurations alone as text, for an undo step that leaves the active tiles as they are.</summary>
+        private string SavedState()
+        {
+            var text = new StringBuilder();
+            WriteSaved(text);
+            return text.ToString();
+        }
+
+        private void WriteSaved(StringBuilder text)
+        {
             foreach (KeyValuePair<string, List<CadTiledViewport>> pair in _saved)
             {
                 Write(text, pair.Key, pair.Value);
             }
+        }
 
-            return text.ToString();
+        private static CadTiledViewport ParseTile(string[] f)
+        {
+            double D(int i) => double.Parse(f[i], CultureInfo.InvariantCulture);
+            return new CadTiledViewport(
+                int.Parse(f[1], CultureInfo.InvariantCulture),
+                D(2),
+                D(3),
+                D(4),
+                D(5),
+                new GeoPoint2(D(6), D(7)),
+                D(8),
+                D(9)
+            );
         }
 
         /// <summary>Puts back the tiles and configurations <see cref="State"/> wrote.</summary>
@@ -721,17 +747,7 @@ namespace OpenCAD2D
             foreach (string line in state.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string[] f = line.Split('|');
-                double D(int i) => double.Parse(f[i], CultureInfo.InvariantCulture);
-                var tile = new CadTiledViewport(
-                    int.Parse(f[1], CultureInfo.InvariantCulture),
-                    D(2),
-                    D(3),
-                    D(4),
-                    D(5),
-                    new GeoPoint2(D(6), D(7)),
-                    D(8),
-                    D(9)
-                );
+                CadTiledViewport tile = ParseTile(f);
 
                 if (f[0].Length == 0)
                 {
@@ -750,6 +766,31 @@ namespace OpenCAD2D
 
             _changed = true;
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>Puts back only the saved configurations <see cref="SavedState"/> wrote, keeping the active tiles and their views untouched.</summary>
+        private void LoadSaved(string state)
+        {
+            _saved.Clear();
+
+            foreach (string line in state.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] f = line.Split('|');
+
+                if (f[0].Length == 0)
+                {
+                    continue;
+                }
+
+                if (!_saved.TryGetValue(f[0], out List<CadTiledViewport> list))
+                {
+                    _saved[f[0]] = list = new List<CadTiledViewport>();
+                }
+
+                list.Add(ParseTile(f));
+            }
+
+            _changed = true;
         }
 
         /// <summary>
@@ -956,6 +997,26 @@ namespace OpenCAD2D
                 false
             );
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>Changes only the saved configurations, keeping the active tiles and every tile's live view untouched.</summary>
+        private void ChangeSaved(Action change)
+        {
+            string before = SavedState();
+            string after = null;
+            _document.ApplySetting(
+                CadDocument.VportsProperty,
+                CadDocument.VportsProperty,
+                SavedState,
+                () =>
+                {
+                    change();
+                    _changed = true;
+                    after = SavedState();
+                },
+                (document, forward) => document.TiledViewports.LoadSaved(forward ? after : before),
+                false
+            );
         }
 
         private void KeepCurrentAlone()

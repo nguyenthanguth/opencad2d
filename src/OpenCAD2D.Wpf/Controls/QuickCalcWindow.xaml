@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -116,106 +117,11 @@
                 </StackPanel>
             </Border>
 
-            <ListBox
-                DockPanel.Dock="Top"
-                Height="150"
-                Background="{StaticResource GhInput}"
-                BorderBrush="{StaticResource GhBorder}"
-                BorderThickness="0,0,0,1"
-                Foreground="{StaticResource GhText}"
-                FontFamily="{StaticResource GhMonoFont}"
-                ItemContainerStyle="{StaticResource StyleListItem}"
-                HorizontalContentAlignment="Stretch"
-                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                AutomationProperties.Name="History"
-                ItemsSource="{Binding History}"
-                MouseDoubleClick="OnRecall"
-            >
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Shown}" Margin="8,0,0,0" />
-                            <TextBlock
-                                Text="{Binding Expression}"
-                                Foreground="{StaticResource GhTextMuted}"
-                                TextTrimming="CharacterEllipsis"
-                            />
-                        </DockPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-
-            <StackPanel DockPanel.Dock="Top" Margin="10,8">
-                <TextBox
-                    x:Name="InputBox"
-                    Style="{StaticResource StyleBox}"
-                    Padding="6,5"
-                    FontFamily="{StaticResource GhMonoFont}"
-                    AutomationProperties.Name="Expression"
-                    Text="{Binding Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    KeyDown="OnInputKey"
-                />
-                <TextBlock
-                    Text="{Binding Result}"
-                    HorizontalAlignment="Right"
-                    FontFamily="{StaticResource GhMonoFont}"
-                    FontSize="16"
-                    FontWeight="SemiBold"
-                    Margin="0,4,0,0"
-                />
-                <TextBlock
-                    Text="{Binding Message}"
-                    Foreground="{StaticResource GhProblem}"
-                    TextWrapping="Wrap"
-                    FontSize="11"
-                />
-            </StackPanel>
-
-            <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}" Padding="10,6">
-                <TextBlock Text="Number Pad" FontWeight="SemiBold" />
-            </Border>
-            <ItemsControl DockPanel.Dock="Top" Margin="8,6" ItemsSource="{Binding PadKeys}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Columns="6" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Button Style="{StaticResource Key}" Content="{Binding}" Click="OnKey" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <Button
-                DockPanel.Dock="Top"
-                Style="{StaticResource StylePrimaryButton}"
-                Content="="
-                Margin="9.5,0,9.5,6"
-                Padding="0,4"
-                Click="OnEquals"
-            />
-
-            <Border DockPanel.Dock="Top" Background="{StaticResource GhHeader}" Padding="10,6">
-                <TextBlock Text="Scientific" FontWeight="SemiBold" />
-            </Border>
-            <ItemsControl DockPanel.Dock="Top" Margin="8,6" ItemsSource="{Binding ScientificKeys}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <UniformGrid Columns="5" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <Button Style="{StaticResource Key}" Content="{Binding}" Click="OnKey" />
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-
             <Border
+                DockPanel.Dock="Bottom"
                 BorderBrush="{StaticResource GhBorder}"
                 BorderThickness="0,1,0,0"
                 Padding="10,6"
-                VerticalAlignment="Bottom"
             >
                 <TextBlock
                     TextWrapping="Wrap"
@@ -224,6 +130,114 @@
                     Text="The point buttons ask in the drawing (&gt;&gt; Enter a point:) and put the value into the input. Enter or = evaluates; a history line double-clicked comes back to the input."
                 />
             </Border>
+
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <Grid local:CadDialogFit.MinBodyHeight="510">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" MinHeight="92" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ListBox
+                        Grid.Row="0"
+                        Background="{StaticResource GhInput}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="0,0,0,1"
+                        Foreground="{StaticResource GhText}"
+                        FontFamily="{StaticResource GhMonoFont}"
+                        ItemContainerStyle="{StaticResource StyleListItem}"
+                        HorizontalContentAlignment="Stretch"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                        AutomationProperties.Name="History"
+                        ItemsSource="{Binding History}"
+                        MouseDoubleClick="OnRecall"
+                    >
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Shown}" Margin="8,0,0,0" />
+                                    <TextBlock
+                                        Text="{Binding Expression}"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        TextTrimming="CharacterEllipsis"
+                                    />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <StackPanel Grid.Row="1">
+                        <StackPanel Margin="10,8">
+                            <TextBox
+                                x:Name="InputBox"
+                                Style="{StaticResource StyleBox}"
+                                Padding="6,5"
+                                FontFamily="{StaticResource GhMonoFont}"
+                                AutomationProperties.Name="Expression"
+                                Text="{Binding Input, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                KeyDown="OnInputKey"
+                            />
+                            <TextBlock
+                                Text="{Binding Result}"
+                                HorizontalAlignment="Right"
+                                FontFamily="{StaticResource GhMonoFont}"
+                                FontSize="16"
+                                FontWeight="SemiBold"
+                                Margin="0,4,0,0"
+                            />
+                            <TextBlock
+                                Text="{Binding Message}"
+                                Foreground="{StaticResource GhProblem}"
+                                TextWrapping="Wrap"
+                                FontSize="11"
+                            />
+                        </StackPanel>
+
+                        <Border Background="{StaticResource GhHeader}" Padding="10,6">
+                            <TextBlock Text="Number Pad" FontWeight="SemiBold" />
+                        </Border>
+                        <ItemsControl Margin="8,6" ItemsSource="{Binding PadKeys}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="6" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Key}" Content="{Binding}" Click="OnKey" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button
+                            Style="{StaticResource StylePrimaryButton}"
+                            Content="="
+                            Margin="9.5,0,9.5,6"
+                            Padding="0,4"
+                            Click="OnEquals"
+                        />
+
+                        <Border Background="{StaticResource GhHeader}" Padding="10,6">
+                            <TextBlock Text="Scientific" FontWeight="SemiBold" />
+                        </Border>
+                        <ItemsControl Margin="8,6" ItemsSource="{Binding ScientificKeys}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="5" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Style="{StaticResource Key}" Content="{Binding}" Click="OnKey" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Grid>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

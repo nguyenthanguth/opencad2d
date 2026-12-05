@@ -273,6 +273,17 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Throws<ArgumentNullException>(() => scene.Drawing.SetVariable("LUNITS", null));
                 Assert.Equal(4, scene.Drawing.GetVariable("LUNITS"));
                 Assert.Equal("SETVAR", scene.OnApp(() => scene.Document.NextUndo.Name));
+
+                // App-kept variables set over Remote raise the same SystemVariableChanged signal as SETVAR.
+                var changed = new List<string>();
+                scene.OnApp(() =>
+                {
+                    scene.Session.SystemVariableChanged += (s, name) => changed.Add(name);
+                    return 0;
+                });
+                scene.Drawing.SetVariable("ARRAYASSOCIATIVITY", 0);
+                scene.Drawing.SetVariable("REVCLOUDMINARCLENGTH", 2.5);
+                Assert.Equal(new[] { "ARRAYASSOCIATIVITY", "REVCLOUDMINARCLENGTH" }, changed);
             }
         }
 

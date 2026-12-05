@@ -244,7 +244,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 model.Session.ToggleSelectionCycling();
                 Assert.Equal("<Selection Cycling off>", model.History.Last());
-                Assert.Equal(0, document.SelectionCycling);
+                Assert.Equal(-2, document.SelectionCycling);
             }
         }
 
@@ -258,7 +258,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.True(model.RunKey("Ctrl+W"));
                 Assert.Equal("<Selection Cycling off>", model.History.Last());
-                Assert.Equal(0, document.SelectionCycling);
+                Assert.Equal(-2, document.SelectionCycling);
                 Assert.Same(document, model.Document);
 
                 Assert.True(model.RunKey("Ctrl+W"));

@@ -438,6 +438,69 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void RibbonDimStyleBox_AsksBeforeDiscardingStyleOverrides_AndCancelKeepsThem()
+        {
+            var model = new MainViewModel();
+            var document = CadDocument.From(CadTemplate.CreateMetric(), "ribbon-overrides.dxf");
+            model.OpenDocument(document);
+            string initial = CadDimStyleEditor.Current(document.Database);
+            double styleText = document.Database.DimStyleTable[initial].Dimtxt;
+            Assert.True(CadDimStyleEditor.Add(document, "OC_25", initial, null).Succeeded);
+
+            // Create a style override (DIMTXT = 7).
+            model.Execute("DIMTXT");
+            model.Execute("7");
+            Assert.NotEmpty(CadDimStyleEditor.Overrides(document.Database));
+            Assert.Equal(7.0, document.Database.Dimtxt);
+
+            // Cancel keeps the current style and its overrides intact.
+            int asked = 0;
+            model.ConfirmDiscardDimStyleOverrides = () =>
+            {
+                asked++;
+                return false;
+            };
+            model.CurrentDimStyle = "OC_25";
+
+            Assert.Equal(1, asked);
+            Assert.Equal(initial, model.CurrentDimStyle);
+            Assert.Equal(7.0, document.Database.Dimtxt);
+            Assert.NotEmpty(CadDimStyleEditor.Overrides(document.Database));
+
+            // Confirming switches to OC_25 and discards overrides (matching AutoCAD -DIMSTYLE Restore).
+            model.ConfirmDiscardDimStyleOverrides = () =>
+            {
+                asked++;
+                return true;
+            };
+            model.CurrentDimStyle = "OC_25";
+
+            Assert.Equal(2, asked);
+            Assert.Equal("OC_25", model.CurrentDimStyle);
+            Assert.Equal(styleText, document.Database.Dimtxt);
+            Assert.Empty(CadDimStyleEditor.Overrides(document.Database));
+
+            // Restyling a selected dimension does not change $DIMSTYLE or ask about overrides.
+            model.Execute("DIMALIGNED");
+            model.Execute("0,0");
+            model.Execute("10,0");
+            model.Execute("5,5");
+            DxfDimension dim = document.ModelSpace.Block.OfType<DxfDimension>().Last();
+            Assert.Equal("OC_25", dim.DimensionStyleName);
+            model.Execute("DIMTXT");
+            model.Execute("9");
+            document.Selection.Set(new[] { dim.Handle });
+            int askedBeforeSelect = asked;
+
+            model.CurrentDimStyle = initial;
+
+            Assert.Equal(askedBeforeSelect, asked);
+            Assert.Equal(initial, dim.DimensionStyleName);
+            Assert.Equal("OC_25", CadDimStyleEditor.Current(document.Database));
+            Assert.Equal(9.0, document.Database.Dimtxt);
+        }
+
+        [Fact]
         public void ADrawingMadeFromTheTemplate_HasNoStyleOverrides_UntilADimensionVariableIsTyped()
         {
             var model = new MainViewModel();
