@@ -52,62 +52,76 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> MLeaderAlign(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select multileaders")))
-            {
-                yield return prompt;
-            }
-
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
             var members = new List<DxfMLeader>();
-            int others = 0;
-            int locked = 0;
 
-            foreach (string handle in c.Input.Handles)
+            while (true)
             {
-                DxfEntity entity = c.Document.FindEntity(handle);
+                bool fromPreSelection = c.HasPreSelection;
 
-                if (entity == null)
+                foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select multileaders")))
                 {
-                    continue;
+                    yield return prompt;
                 }
 
-                if (!(entity is DxfMLeader mleader) || ContentPoint(mleader) == null)
+                if (c.Input.Kind != CadInputKind.Selection)
                 {
-                    others++;
+                    yield break;
                 }
-                else if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+
+                members.Clear();
+                int others = 0;
+                int locked = 0;
+
+                foreach (string handle in c.Input.Handles)
                 {
-                    locked++;
+                    DxfEntity entity = c.Document.FindEntity(handle);
+
+                    if (entity == null)
+                    {
+                        continue;
+                    }
+
+                    if (!(entity is DxfMLeader mleader) || ContentPoint(mleader) == null)
+                    {
+                        others++;
+                    }
+                    else if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                    {
+                        locked++;
+                    }
+                    else
+                    {
+                        members.Add(mleader);
+                    }
                 }
-                else
+
+                if (others > 0)
                 {
-                    members.Add(mleader);
+                    c.Write(
+                        others.ToString(CultureInfo.InvariantCulture)
+                            + (others == 1 ? " was" : " were")
+                            + " filtered out."
+                    );
                 }
-            }
 
-            if (others > 0)
-            {
-                c.Write(
-                    others.ToString(CultureInfo.InvariantCulture) + (others == 1 ? " was" : " were") + " filtered out."
-                );
-            }
+                if (locked > 0)
+                {
+                    c.Write(
+                        locked.ToString(CultureInfo.InvariantCulture)
+                            + (locked == 1 ? " was" : " were")
+                            + " on a locked layer."
+                    );
+                }
 
-            if (locked > 0)
-            {
-                c.Write(
-                    locked.ToString(CultureInfo.InvariantCulture)
-                        + (locked == 1 ? " was" : " were")
-                        + " on a locked layer."
-                );
-            }
+                if (members.Count > 0)
+                {
+                    break;
+                }
 
-            if (members.Count == 0)
-            {
-                yield break;
+                if (!fromPreSelection)
+                {
+                    yield break;
+                }
             }
 
             c.Write(MLeaderAlignMode(c));

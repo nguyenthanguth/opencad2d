@@ -32,44 +32,56 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> XClip(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjects())
-            {
-                yield return prompt;
-            }
-
             var references = new List<string>();
-            int ineligible = 0;
 
-            foreach (string handle in c.Selected)
+            while (true)
             {
-                if (c.Document.FindEntity(handle) is DxfBlockReference)
+                bool fromPreSelection = c.HasPreSelection;
+
+                foreach (CadPrompt prompt in c.SelectObjects())
                 {
-                    references.Add(handle);
+                    yield return prompt;
                 }
-                else
+
+                references.Clear();
+                int ineligible = 0;
+
+                foreach (string handle in c.Selected)
                 {
-                    ineligible++;
+                    if (c.Document.FindEntity(handle) is DxfBlockReference)
+                    {
+                        references.Add(handle);
+                    }
+                    else
+                    {
+                        ineligible++;
+                    }
                 }
-            }
 
-            if (ineligible > 0)
-            {
-                c.Write(
-                    ineligible.ToString(CultureInfo.InvariantCulture)
-                        + (ineligible == 1 ? " was" : " were")
-                        + " ineligible for clipping."
-                );
-            }
+                if (ineligible > 0)
+                {
+                    c.Write(
+                        ineligible.ToString(CultureInfo.InvariantCulture)
+                            + (ineligible == 1 ? " was" : " were")
+                            + " ineligible for clipping."
+                    );
+                }
 
-            if (references.Count == 0)
-            {
-                c.Write("None found.");
-                yield break;
+                if (references.Count > 0)
+                {
+                    break;
+                }
+
+                if (!fromPreSelection)
+                {
+                    c.Write("None found.");
+                    yield break;
+                }
             }
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter clipping option", XClipOptions, "New boundary");
+                yield return CadPrompt.ForKeyword("Enter clipping option", XClipOptions, "New");
 
                 if (c.Input.Is("New boundary") || c.Input.IsNone)
                 {
@@ -340,8 +352,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The boundary-option prompt shared by XCLIP, PDFCLIP and IMAGECLIP, matching AutoCAD 2021's colon and line break
+        /// before the brackets: <c>Specify clipping boundary or select invert option:\n[Select polyline/Polygonal/Rectangular/Invert clip] &lt;Rectangular&gt;:</c>.
+        /// </summary>
+        private static CadPrompt ClipBoundaryPrompt() =>
+            CadPrompt
+                .ForKeyword(
+                    "Specify clipping boundary or select invert option:",
+                    new[] { "Select polyline", "Polygonal", "Rectangular", "Invert clip" },
+                    "Rectangular"
+                )
+                .BreakingBeforeKeywords();
+
+        /// <summary>
         /// New boundary: "Delete old boundary(s)? [Yes/No] &lt;Yes&gt;:" where a reference has one, then "Specify clipping boundary or
-        /// select invert option: [Select polyline/Polygonal/Rectangular/Invert clip] &lt;Rectangular&gt;:", Invert clip turning "Outside
+        /// select invert option:\n[Select polyline/Polygonal/Rectangular/Invert clip] &lt;Rectangular&gt;:", Invert clip turning "Outside
         /// mode - Objects outside boundary will be hidden." to "Inside mode - Objects inside boundary will be hidden." and back.
         /// </summary>
         private static IEnumerable<CadPrompt> XClipNew(CadCommandContext c, IReadOnlyList<string> references)
@@ -370,11 +395,7 @@ namespace OpenCAD2D
 
             while (boundary.Count == 0)
             {
-                yield return CadPrompt.ForKeyword(
-                    "Specify clipping boundary or select invert option",
-                    new[] { "Select polyline", "Polygonal", "Rectangular", "Invert clip" },
-                    "Rectangular"
-                );
+                yield return ClipBoundaryPrompt();
 
                 if (c.Input.Is("Invert clip"))
                 {

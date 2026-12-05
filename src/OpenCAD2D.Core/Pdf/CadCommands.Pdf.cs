@@ -243,7 +243,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForInteger("Enter page number or", new[] { "?" }, "1");
+                yield return CadPrompt.ForInteger("Enter page number", new[] { "?" }, "1");
 
                 if (c.Input.Kind == CadInputKind.Keyword)
                 {
@@ -722,11 +722,7 @@ namespace OpenCAD2D
                         ? "Inside mode - Objects inside boundary will be hidden."
                         : "Outside mode - Objects outside boundary will be hidden."
                 );
-                yield return CadPrompt.ForKeyword(
-                    "Specify clipping boundary or select invert option",
-                    new[] { "Select polyline", "Polygonal", "Rectangular", "Invert clip" },
-                    "Rectangular"
-                );
+                yield return ClipBoundaryPrompt();
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {

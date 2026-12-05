@@ -19,7 +19,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the AutoLISP interpreter of this document, made on first use: what a routine defines is seen by this document
         /// alone. <c>load</c> searches <see cref="CadDocument.SupportFolders"/>, read each time the interpreter is asked for,
-        /// then the program's <c>Lisps</c> folder (<see cref="CadSupportKind.Lisps"/>), and <c>rtos</c> and <c>angtos</c> take the document's LUNITS, LUPREC, AUNITS, AUPREC and DIMZIN.
+        /// then the program's <c>Lisps</c> folder (<see cref="CadSupportKind.Lisps"/>), and <c>rtos</c>, <c>angtos</c> and
+        /// <c>angtof</c> take the document's LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR and DIMZIN.
         /// </summary>
         public LispInterpreter Lisp
         {
@@ -122,6 +123,10 @@ namespace OpenCAD2D
                     return Document.Database.Aunits;
                 case "AUPREC":
                     return Document.Database.Auprec;
+                case "ANGBASE":
+                    return Document.Database.Angbase;
+                case "ANGDIR":
+                    return Document.Database.Angdir ? 1 : 0;
                 case "DIMZIN":
                     return Document.Database.Dimzin;
                 default:

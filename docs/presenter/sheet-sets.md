@@ -441,7 +441,7 @@ SSLOCATE (the set found, and whether to show the palette), and SSMSTATE (answere
 is shown). `CadCommandSession.SheetSetOptions` holds the variables (the app gives every session one), `CadCommandSession.LocateSheetSet`
 is SSLOCATE and `CadCommandSession.SheetSetFound` SSFOUND. `CadSheetSetFile.OpenForEditing` opens a set the way the palette does, taking the
 lock (`CadSheetSetLock`) or opening read-only (`IsReadOnly`, `ReadOnlyReason`, `LockedBy`), and `ReleaseLock` lets it go; `Change` refuses a
-read-only set. `CadSheetSetExamples` lists the examples and `CadSheetListTable` makes and updates the table (`Update` takes new settings, as Edit Sheet List Table Settings gives them, and `ReadSetFile` says which set a table was made from); the window shows the table's dialog through `MainViewModel.ShowSheetListTable`.
+read-only set. `CadSheetSetExamples` lists the examples and `CadSheetListTable` makes and updates the table (`Update` takes new settings, as Edit Sheet List Table Settings gives them, and `ReadSetFile` says which set a table was made from); the window opens the table's dialog from **Insert Sheet List Table…** and **Edit Sheet List Table Settings…**.
 
 The dialogs (New Sheet, Import Layouts as Sheets, Rename & Renumber, Sheet Set / Subset / Sheet Properties — see
 [Sheet set dialogs](sheet-sets-dialogs.md)), the Create Sheet Set wizard, sheet set publishing and eTransmit
