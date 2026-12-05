@@ -12,6 +12,11 @@ namespace OpenCAD2D.Remote
     {
         internal CadRemoteBounds(string[] handles, double[] boxes, int total = -1)
         {
+            if (boxes.Length != 4 * handles.Length)
+            {
+                throw new CadRemoteException("The app sent a bounds answer whose boxes do not match its handles.");
+            }
+
             Handles = handles;
             Boxes = boxes;
             Total = total < 0 ? handles.Length : total;

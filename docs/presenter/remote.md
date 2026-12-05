@@ -58,7 +58,9 @@ and `CommitChanges()` sends the lot:
   the reason: a layer that exists, an object that is gone, a command running in the drawing, or an
   [owner](owners.md) that does not take the change (a dimension of a model drawing, say) with its own words;
 - the handles come back in the order of the `Insert` calls. Until then `Insert` returns a ticket (`~1`, `~2`...) that stands
-  for the object in `Delete`, `GetObject` and `Select` once the commit is done; `HandleOfTicket(ticket)` gives its handle
+  for the object in `Delete`, `GetObject` and `Select` once the commit is done (a ticket whose commit made no single object,
+  such as an MTEXT inserted into an R12 drawing, returns `null` from `HandleOfTicket` and is refused by `Delete`, `GetObject`,
+  `Select` and the other handle calls); `HandleOfTicket(ticket)` gives its handle
   after a commit or an [edit call](#edits-in-one-call) with no request of its own.
 
 A layer the drawing lacks is made when an object on it is inserted, white and continuous; `AddLayer` makes it the way the
@@ -363,7 +365,8 @@ they did and run the same rules on it, adding to a failure for the size of the a
 
 `drawing.Measure(entity)` asks the app what an object would take once added, without adding it, as a `CadRemoteMeasurement`: `Box`
 (four numbers, none where nothing is drawn) and `Frames` (five numbers a word: its first corner, width, height and angle). The
-object travels as a small drawing, as an insert does, and is drawn by the app's own code in the app's own styles and fonts; a
+object travels as a small drawing, as an insert does (including block references made in code or read from the app), and is drawn
+by the app's own code in the app's own styles and fonts without keeping a stale style cache; a
 dimension names the style it is drawn in, and a style the app has not is a `CadRemoteException`. `drawing.MeasureLeader(style, arrowX,
 arrowY, landingX, landingY, words, scale)` is the same for the multileader of words MLEADER would make. `drawing.GetFreeSpace(layout,
 minX, minY, maxX, maxY, kinds, margin, minWidth, minHeight, tolerance)` gives the empty rectangles of a frame, the largest first, as
@@ -655,9 +658,11 @@ belongs to the command:
   program is served meanwhile, and a second question of the same run is refused until the first is answered.
 - `CommitChanges` and the reads of the drawing work as outside a run; the commits are applied in the command's one undo step, and a
   commit into a drawing other than the one the command was typed in is refused.
-- `Write(line)` writes on the command line. `End()` keeps the step. `Fail(line)` writes the line and takes the step back.
+- `Write(line)` writes on the command line. `End()` keeps the step. `Fail(line)` writes the line and takes the step back. Both
+  leave the run even if the run was already cancelled by Esc, so later calls on the connection are not stuck on the ended run.
 - `RunCommand("LINE", "0,0", new GeoPoint2(50, 0), "")` runs a command inside the run, as AutoLISP's `command` does: the answers go
-  to its prompts in turn (text is typed, `""` is Enter, a `GeoPoint2` is a point picked, a list of handles answers "Select
+  to its prompts in turn (text is typed, `""` is Enter, a finite number is typed — `NaN` and `Infinity` are refused with
+  `ArgumentException` — a `GeoPoint2` is a point picked, a list of handles answers "Select
   objects:"), its changes join the run's one undo step, and nothing is written about the run resuming. `CadRemoteRun.Pause`
   (one backslash) leaves a prompt to the user and the call waits for them, holding no lock; Esc then ends the run. A name that is no
   command, a command of a tool, an answer the command refuses and a command still asking after the last answer are refused

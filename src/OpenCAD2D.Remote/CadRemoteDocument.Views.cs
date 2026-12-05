@@ -87,7 +87,7 @@ namespace OpenCAD2D.Remote
         /// taller than a box given to <see cref="SetCurrentView"/> where the shape differs.
         /// </summary>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown.</exception>
-        public CadRemoteExtents CurrentView => ViewOf(Ask(RemoteOps.View));
+        public CadRemoteExtents CurrentView => ExtentsOf(Ask(RemoteOps.View));
 
         /// <summary>Sets the view to show a box, fitted with no margin as ZOOM Window fits one.</summary>
         /// <param name="first">One corner.</param>
@@ -239,18 +239,12 @@ namespace OpenCAD2D.Remote
                 case "real":
                     return answer.GetDouble("value");
                 case "point":
-                    var coordinates = new List<double>();
-
-                    foreach (object item in (JsonArray)got)
+                    if (!(got is JsonArray array))
                     {
-                        coordinates.Add(
-                            item is double real ? real
-                            : item is long number ? number
-                            : 0.0
-                        );
+                        throw new CadRemoteException("The app sent a point variable that is not an array.");
                     }
 
-                    return coordinates.ToArray();
+                    return NumbersOf(array);
                 default:
                     return got as string ?? string.Empty;
             }
@@ -297,10 +291,16 @@ namespace OpenCAD2D.Remote
 
         private static JsonObject Json(GeoPoint2 point) => new JsonObject().Set("x", point.X).Set("y", point.Y);
 
-        private static CadRemoteExtents ViewOf(JsonObject answer)
+        private static CadRemoteExtents ExtentsOf(JsonObject answer)
         {
             JsonObject least = answer.GetObject("min");
             JsonObject greatest = answer.GetObject("max");
+
+            if (least == null || greatest == null)
+            {
+                throw new CadRemoteException("The app sent an incomplete extents answer.");
+            }
+
             return new CadRemoteExtents(
                 new GeoPoint3(least.GetDouble("x"), least.GetDouble("y"), least.GetDouble("z")),
                 new GeoPoint3(greatest.GetDouble("x"), greatest.GetDouble("y"), greatest.GetDouble("z"))

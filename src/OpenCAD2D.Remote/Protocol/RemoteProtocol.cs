@@ -373,17 +373,61 @@ namespace OpenCAD2D.Remote
                             : ProcessStarted.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture)
                     )
             );
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-            string temporary = FilePath + ".tmp";
-            File.WriteAllText(temporary, json, new UTF8Encoding(false));
+            string folder = Path.GetDirectoryName(FilePath);
 
-            if (File.Exists(FilePath))
+            if (!string.IsNullOrEmpty(folder))
             {
-                File.Replace(temporary, FilePath, null);
+                Directory.CreateDirectory(folder);
             }
-            else
+
+            string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            bool moved = false;
+
+            try
             {
-                File.Move(temporary, FilePath);
+                File.WriteAllText(temporary, json, new UTF8Encoding(false));
+
+                if (File.Exists(FilePath))
+                {
+                    try
+                    {
+                        File.Replace(temporary, FilePath, null);
+                    }
+                    catch (FileNotFoundException)
+                    {
+                        File.Move(temporary, FilePath);
+                    }
+                }
+                else
+                {
+                    try
+                    {
+                        File.Move(temporary, FilePath);
+                    }
+                    catch (IOException) when (File.Exists(FilePath))
+                    {
+                        File.Replace(temporary, FilePath, null);
+                    }
+                }
+
+                moved = true;
+            }
+            finally
+            {
+                if (!moved)
+                {
+                    try
+                    {
+                        if (File.Exists(temporary))
+                        {
+                            File.Delete(temporary);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        GeometryHelperLog.Debug("Remote: " + temporary + " could not be deleted: " + ex.Message);
+                    }
+                }
             }
         }
 
