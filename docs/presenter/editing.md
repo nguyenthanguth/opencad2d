@@ -1965,7 +1965,7 @@ lines from 0.0625 to 40.18, not from 0.125 to 40.36), the points of the break ca
 BREAKDATA of its own naming the same objects, the points of a break by hand carried by the move, and is drawn again where it keeps a
 break at an object: copied 100 to the right, away from the line it was broken at, it is whole, the line still named; copied 10 up,
 across the line, it is broken there. An arc length dimension of words of no height draws no arc symbol, which was an arc of no
-radius. DIMBREAK Multiple takes dimensions and multileaders both, then
+radius. DIMBREAK Multiple takes dimensions and multileaders both — at `Select dimensions:`, windows, crossings, picks and `ALL` exclude unlocked objects of other kinds before counting (a window over an unlocked line, linear dimension and multileader reports `2 found`, and a window over only an unlocked line reports `0 found`, while locked-layer objects are still counted and reported as on a locked layer, as measured in AutoCAD 2021) — then
 asks `Select object to break dimensions or [Auto/Remove] <Auto>:`. DIMJOGGED (DJO, JOG) draws a jogged radius of an arc or a
 circle, its line from a centre put in place of one off the drawing: along the radius's parallel, across at DIMJOGANG and
 on to the rim, the jog half way between the two lines. A circle of 50 about the origin, its centre drawn at (0, -100),

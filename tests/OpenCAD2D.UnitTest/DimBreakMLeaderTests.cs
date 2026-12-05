@@ -206,5 +206,126 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(39.875, gap[0], 3);
             Assert.Equal(40.125, gap[2], 3);
         }
+
+        [Fact]
+        public void MultipleWindowSelection_OverLineDimensionAndMultileader_CountsOnlyDimensionsAndMultileaders()
+        {
+            // Measured in AutoCAD 2021 (accoreconsole): at DIMBREAK M -> "Select dimensions:", a window over an unlocked
+            // LINE, DIMLINEAR and MULTILEADER reports "2 found" and breaks both; a window over the LINE and DIMLINEAR
+            // reports "1 found" (Previous holds only the dimension); a window or pick over only the LINE reports "0 found"
+            // and ends on Enter without asking "[Auto/Remove]"; ALL reports "2 found"; Remove window over LINE + DIMLINEAR
+            // reports "2 found, 1 removed, 1 total".
+            CadDocument document = BlankWithMLeaderStyle();
+            DxfMLeaderStyle style = CadMLeaderStyleEditor.Find(document.Database, "Standard");
+            style.BreakSize = 0.125;
+            style.ArrowSize = 0.18;
+            CadCommandSession session = Session(document);
+
+            Line(document, 10, 10, 90, 10);
+            string lineHandle = All<DxfLine>(document.ModelSpace).Single().Handle;
+            Run(session, "DIMLINEAR", P(10, 20), P(90, 20), P(50, 40));
+            DxfDimension dimension = Assert.Single(All<DxfDimension>(document.ModelSpace));
+            Run(session, "MLD", P(10, 60), P(50, 80), "ABC");
+            DxfMLeader mleader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
+            Line(document, 50, -50, 50, 150);
+
+            // Typed window over LINE + DIMLINEAR + MULTILEADER: only the dimension and multileader are gathered.
+            Run(session, "DIMBREAK", "M", "W", P(-10, -10), P(110, 100));
+            Assert.Contains("2 found", session.History);
+            Assert.DoesNotContain("3 found", session.History);
+            Assert.Equal(
+                new[] { dimension.Handle, mleader.Handle }.OrderBy(h => h).ToArray(),
+                session.Gathering.OrderBy(h => h).ToArray()
+            );
+            Run(session, Enter, "A");
+            Assert.Contains("2 objects modified", session.History);
+            Assert.NotEmpty(Breaks(mleader));
+            Assert.NotNull(dimension.ExtensionDictionary);
+
+            // Implied window over all three, then Remove window over LINE + DIMLINEAR ("2 found, 1 removed, 1 total").
+            CadCommandSession implied = Session(document);
+            Run(implied, "DIMBREAK", "M");
+            Assert.True(implied.StartWindow(P(-10, -10)));
+            Run(implied, "110,100");
+            Assert.Contains("2 found", implied.History);
+            Assert.Equal(2, implied.Gathering.Count);
+            Run(implied, "R", "W", P(5, 5), P(95, 50));
+            Assert.Contains("2 found, 1 removed, 1 total", implied.History);
+            Assert.Equal(new[] { mleader.Handle }, implied.Gathering.ToArray());
+            Run(implied, Enter, "R");
+            Assert.Contains("1 object modified", implied.History);
+            Assert.Empty(Breaks(mleader));
+
+            // Window over LINE + DIMLINEAR only: "1 found", Previous holds only the dimension.
+            CadCommandSession oneDim = Session(document);
+            Run(oneDim, "DIMBREAK", "M", "W", P(5, 5), P(95, 50), Enter, "R");
+            Assert.Contains("1 found", oneDim.History);
+            Assert.Contains("1 object modified", oneDim.History);
+            Assert.Equal(new[] { dimension.Handle }, oneDim.PreviousSelection.ToArray());
+
+            // Window over only the unlocked LINE: "0 found", Enter exits without asking "[Auto/Remove]".
+            CadCommandSession lineOnly = Session(document);
+            Run(lineOnly, "DIMBREAK", "M", "W", P(5, 5), P(95, 15));
+            Assert.Contains("0 found", lineOnly.History);
+            Assert.Empty(lineOnly.Gathering);
+            Run(lineOnly, Enter);
+            Assert.False(lineOnly.IsRunning);
+            Assert.DoesNotContain(lineOnly.History, l =>
+                l.IndexOf("Select object to break dimensions", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+
+            // Single pick of unlocked LINE ("0 found") and ALL ("2 found").
+            CadCommandSession pickAndAll = Session(document);
+            Run(pickAndAll, "DIMBREAK", "M", new[] { lineHandle });
+            Assert.Contains("0 found", pickAndAll.History);
+            Assert.Empty(pickAndAll.Gathering);
+            Run(pickAndAll, "ALL");
+            Assert.Contains("2 found", pickAndAll.History);
+            Assert.Equal(
+                new[] { dimension.Handle, mleader.Handle }.OrderBy(h => h).ToArray(),
+                pickAndAll.Gathering.OrderBy(h => h).ToArray()
+            );
+            pickAndAll.Escape();
+        }
+
+        [Fact]
+        public void MultipleWindowSelection_WithLockedLine_ReportsLockedLayerAndSelectsOnlyUnlockedTargets()
+        {
+            // Measured in AutoCAD 2021 (accoreconsole): a locked LINE inside the DIMBREAK M window is counted in
+            // "N found" and reported as "1 was on a locked layer.", while unlocked dimensions and multileaders still break.
+            CadDocument document = BlankWithMLeaderStyle();
+            DxfMLeaderStyle style = CadMLeaderStyleEditor.Find(document.Database, "Standard");
+            style.BreakSize = 0.125;
+            style.ArrowSize = 0.18;
+            CadCommandSession setup = Session(document);
+
+            Assert.True(CadLayerEditor.Add(document, "LOCKED").Succeeded);
+            Assert.True(CadLayerEditor.SetLocked(document, "LOCKED", true).Succeeded);
+            Line(document, 10, 10, 90, 10);
+            DxfLine lockedLine = All<DxfLine>(document.ModelSpace).Single();
+            lockedLine.Layer = "LOCKED";
+            Line(document, 10, 0, 90, 0);
+            Run(setup, "DIMLINEAR", P(10, 20), P(90, 20), P(50, 40));
+            Run(setup, "MLD", P(10, 60), P(50, 80), "ABC");
+            Line(document, 50, -50, 50, 150);
+
+            CadCommandSession mixed = Session(document);
+            Run(mixed, "DIMBREAK", "M", "W", P(-10, -10), P(110, 100));
+            Assert.Contains("3 found", mixed.History);
+            Assert.DoesNotContain("4 found", mixed.History);
+            Assert.Contains("1 was on a locked layer.", mixed.History);
+            Run(mixed, Enter, "A");
+            Assert.Contains("2 objects modified", mixed.History);
+
+            CadCommandSession lockedOnly = Session(document);
+            Run(lockedOnly, "DIMBREAK", "M", "W", P(5, 5), P(95, 15));
+            Assert.Contains("1 found", lockedOnly.History);
+            Assert.Contains("1 was on a locked layer.", lockedOnly.History);
+            Run(lockedOnly, Enter);
+            Assert.False(lockedOnly.IsRunning);
+            Assert.DoesNotContain(lockedOnly.History, l =>
+                l.IndexOf("Select object to break dimensions", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+        }
     }
 }

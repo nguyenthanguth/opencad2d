@@ -892,8 +892,11 @@ namespace OpenCAD2D.Remote.UnitTest
             private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
             private readonly ManualResetEventSlim _release = new ManualResetEventSlim(false);
 
+            public Thread ServeThread { get; private set; }
+
             public void Invoke(Action action)
             {
+                ServeThread = Thread.CurrentThread;
                 _entered.Set();
                 _release.Wait(5000);
                 action();
@@ -950,14 +953,19 @@ namespace OpenCAD2D.Remote.UnitTest
                         client.Connect(2000);
                         RemoteFrames.Write(client, new JsonObject().Set("id", 1L).Set("op", RemoteOps.Documents));
                         Assert.True(dispatcher.WaitEntered(2000));
+                        Assert.NotNull(dispatcher.ServeThread);
 
                         // Stop runs while Serve is inside Answer() (InPipeCall == false): it sets _stopping and disposes the pipe.
                         server.Stop();
 
                         // Let Answer() finish and reach Send(): with the row 15 fix, Send checks _stopping under _gate and
                         // returns without touching the disposed pipe (so no ObjectDisposedException / "connection ended" log).
+                        // Join the Serve thread so the assertions run only after Send() and Serve's catch/finally have completed.
                         dispatcher.Release();
-                        Thread.Sleep(200);
+                        Assert.True(
+                            dispatcher.ServeThread.Join(5000),
+                            "The server's client thread did not finish after Stop."
+                        );
                     }
                 }
                 finally
@@ -968,6 +976,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     GeometryHelperLog.Enable = enabledBefore;
                 }
 
+                Assert.Equal(1L, server.OpCount(RemoteOps.Documents));
                 lock (lines)
                 {
                     Assert.DoesNotContain(lines, l => l.Contains("connection ended"));
