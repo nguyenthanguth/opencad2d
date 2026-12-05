@@ -56,7 +56,15 @@ namespace OpenCAD2D
             IsModel = isModel;
             Block = block;
             Layout = layout;
+            HadSavedSheetView = !isModel && CadCommands.TrySavedLayoutView(this, out _, out _, out _);
         }
+
+        /// <summary>
+        /// Gets whether this layout already carried a valid paper-space viewport 1 when the space was opened or created, so
+        /// a viewport 1 synthesized later in the session (for example by MVIEW or UCSICON) does not change the layout's
+        /// first-read headless view.
+        /// </summary>
+        internal bool HadSavedSheetView { get; }
 
         /// <summary>
         /// Gets or sets the part of the space a named view restored in it shows when the space is next shown, as VIEW Restore

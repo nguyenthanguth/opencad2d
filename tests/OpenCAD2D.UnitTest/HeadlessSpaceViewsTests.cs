@@ -96,6 +96,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(sizeBefore, ViewSize(drawFirst), 6);
             AssertCenter(ctrBefore[0], ctrBefore[1], drawFirst);
 
+            // Running MVIEW (or UCSICON) before the first read synthesizes viewport 1 via Layout.Initialize; the
+            // layout's initial headless view must still match reading before MVIEW (10.0, not viewport 1's 9.9).
+            CadCommandSession mviewFirst = Session(Blank());
+            Run(mviewFirst, "TILEMODE", "0");
+            Run(mviewFirst, "MVIEW", "10,10", "60,30");
+            Assert.Equal(sizeBefore, ViewSize(mviewFirst), 6);
+            AssertCenter(ctrBefore[0], ctrBefore[1], mviewFirst);
+
+            CadCommandSession ucsiconFirst = Session(Blank());
+            Run(ucsiconFirst, "TILEMODE", "0");
+            Run(ucsiconFirst, "UCSICON", "OFF");
+            Assert.Equal(sizeBefore, ViewSize(ucsiconFirst), 6);
+            AssertCenter(ctrBefore[0], ctrBefore[1], ucsiconFirst);
+
             // Configured metric sheet (ISO A3 420x297, PaperBounds (-5,-5)-(415,292)): matches window ZoomTo (297 / 0.9 = 330).
             CadCommandSession metric = Session(CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf"));
             Run(metric, "TILEMODE", "0");

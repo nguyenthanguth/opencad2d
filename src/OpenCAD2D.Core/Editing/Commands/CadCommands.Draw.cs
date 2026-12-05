@@ -1197,7 +1197,7 @@ namespace OpenCAD2D
 
             if (model.IsEmpty)
             {
-                model = CadLimits.BoxOf(c.Document, c.Document.ModelSpace);
+                model = CadLimits.ModelBox(c.Document);
             }
 
             double viewHeight = 1.0;

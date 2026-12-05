@@ -73,26 +73,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the finite, non-empty limits box of <paramref name="space"/> (<c>$LIMMIN</c>..<c>$LIMMAX</c> for model
-        /// space, <see cref="DxfLayout.Limits"/> for a layout), or <see cref="DisplayBox.Empty"/> where none is valid.
+        /// Gets the finite, non-empty limits box of model space (<c>$LIMMIN</c>..<c>$LIMMAX</c>), or
+        /// <see cref="DisplayBox.Empty"/> where none is valid.
         /// </summary>
-        internal static DisplayBox BoxOf(CadDocument document, CadSpace space)
+        internal static DisplayBox ModelBox(CadDocument document)
         {
-            GeoPoint2 min;
-            GeoPoint2 max;
-
-            if (space == null || space.IsModel || space.Layout == null)
-            {
-                min = document.Database.Limmin;
-                max = document.Database.Limmax;
-            }
-            else
-            {
-                DxfExtents2d limits = space.Layout.Limits;
-                min = limits.MinPoint;
-                max = limits.MaxPoint;
-            }
-
+            GeoPoint2 min = document.Database.Limmin;
+            GeoPoint2 max = document.Database.Limmax;
             return
                 Guard.IsFinite(min.X)
                 && Guard.IsFinite(min.Y)

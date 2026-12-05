@@ -69,7 +69,10 @@ namespace OpenCAD2D
 
             if (!space.IsModel && headless)
             {
-                if (CadCommands.TrySavedLayoutView(space, out GeoPoint2 center, out double height, out _))
+                if (
+                    space.HadSavedSheetView
+                    && CadCommands.TrySavedLayoutView(space, out GeoPoint2 center, out double height, out _)
+                )
                 {
                     view.ZoomToHeight(center.X, center.Y, height);
                     return null;
