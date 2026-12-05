@@ -258,6 +258,7 @@ namespace OpenCAD2D
                 c.Write(result.Message);
             }
 
+            c.CloseUndoStep();
             return result.Succeeded;
         }
 

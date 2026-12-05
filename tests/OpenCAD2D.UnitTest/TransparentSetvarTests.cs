@@ -141,7 +141,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LINE", "0,10", "10,10", Enter);
             Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count());
 
-            // AutoCAD 2021: two LINEs, UNDO, 'PICKADD, 0, 1 undoes the last LINE (and rolls PICKADD back).
+            // AutoCAD 2021 (r3_undo_redo Case 1 & r3b_undo_redo_detail D2): two LINEs, UNDO, 'PICKADD, 0, 1 undoes the
+            // last LINE and rolls PICKADD back. Immediate REDO (with no intervening ssget) puts the LINE back and writes
+            // "LINE" / "Everything has been redone"; OpenCAD2D keeps PICKADD at 1 because UNDO cancelled the transparent
+            // change rather than joining it to the undone LINE (in AutoCAD D2, REDO also restores PICKADD to 0).
             Run(session, "UNDO", "'PICKADD", "0", "1");
 
             Assert.Single(All<DxfLine>(document.ModelSpace));
@@ -149,9 +152,10 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Everything has been undone", session.History);
             Assert.True(document.CanRedo);
 
-            // REDO restores the undone LINE cleanly.
             Run(session, "REDO");
             Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count());
+            Assert.Equal(1, document.PickAdd);
+            Assert.Contains("Everything has been redone", session.History);
 
             // UNDO with count 2 after transparent 'PICKADD undoes both LINEs.
             Run(session, "UNDO", "'PICKADD", "0", "2");
@@ -252,6 +256,27 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before.MaxX, view.VisibleBox.MaxX, 4);
             Assert.Equal(before.MinY, view.VisibleBox.MinY, 4);
             Assert.Equal(before.MaxY, view.VisibleBox.MaxY, 4);
+            Assert.Equal("ZOOM", document.NextUndo.Name);
+
+            // Transparent 'ZOOM P (CadZoom.PreviousOfSpace -> session.RecordSpaceView) inside LINE joins LINE's single U.
+            Run(session, "ZOOM", "W", "0,0", "20,20");
+            DisplayBox zoomed = view.VisibleBox;
+            Assert.NotEqual(before.Width, zoomed.Width);
+
+            Run(session, "LINE", "'ZOOM", "P", "0,0", "10,0", Enter);
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(before.MinX, view.VisibleBox.MinX, 4);
+            Assert.Equal(before.MaxX, view.VisibleBox.MaxX, 4);
+            Assert.Equal(before.MinY, view.VisibleBox.MinY, 4);
+            Assert.Equal(before.MaxY, view.VisibleBox.MaxY, 4);
+            Assert.Equal("LINE", document.NextUndo.Name);
+
+            Run(session, "U");
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(zoomed.MinX, view.VisibleBox.MinX, 4);
+            Assert.Equal(zoomed.MaxX, view.VisibleBox.MaxX, 4);
+            Assert.Equal(zoomed.MinY, view.VisibleBox.MinY, 4);
+            Assert.Equal(zoomed.MaxY, view.VisibleBox.MaxY, 4);
             Assert.Equal("ZOOM", document.NextUndo.Name);
         }
     }

@@ -819,8 +819,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Closes every open group and takes its edits back, the drawing read back as it stood before the group began, as a
-        /// command that fails part way changes nothing.
+        /// Closes every open group and takes its edits back, putting the drawing, space views, ZOOM Previous lists and
+        /// recorded settings (including session-only variables) back as they stood before the group began, as a command
+        /// that fails part way changes nothing. A group that changed only views and recorded settings skips reloading
+        /// the drawing.
         /// </summary>
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
         public void CancelGroup()
@@ -843,15 +845,22 @@ namespace OpenCAD2D
 
             if (made)
             {
-                if (!SharesState(records))
+                bool shared = SharesState(records);
+
+                if (shared)
+                {
+                    MoveViews(records, true);
+                    MoveSettings(records, true);
+                }
+                else
                 {
                     Reload(_states[_position].Bytes, null);
-                    MoveUcs(records, true);
                     ReplaySettings();
+                    MoveViews(records, true);
+                    MoveUcs(records, true);
+                    BackToPaper(records);
                 }
 
-                MoveViews(records, true);
-                MoveSettings(records, true);
                 Changed?.Invoke(
                     this,
                     new CadDocumentChangedEventArgs(

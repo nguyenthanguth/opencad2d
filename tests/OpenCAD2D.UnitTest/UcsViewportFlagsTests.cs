@@ -236,5 +236,71 @@ namespace OpenCAD2D.UnitTest
             Assert.False(vpC.UcsFollowModeOn);
             Assert.True(vpC.UcsPerViewport);
         }
+
+        [Fact]
+        public void CancelGroup_AddingLayoutSheetViewport_LeavesNoViewport1_AndRestoresViewsAndSessionVariables()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSpace layout = document.Spaces.Single(s => !s.IsModel);
+            document.CurrentSpace = layout;
+            Assert.Empty(layout.Layout.GetViewports());
+
+            int ucsChanged = 0;
+            document.Ucs.Changed += (_, __) => ucsChanged++;
+
+            // A cancelled group that added paper-space viewport 1 via UCSICON (and also changed UCSFOLLOW and PICKADD)
+            // must leave no viewport 1 behind, restore PICKADD, and not double-replay the UCSICON record.
+            document.BeginGroup("cancel-sheet-viewport");
+            document.Ucs.ChangeIconOn(false);
+            Assert.Single(layout.Layout.GetViewports());
+            document.Ucs.ChangeFollowToPlan(true);
+            Run(session, "PICKADD", "0");
+            Assert.Equal(0, document.PickAdd);
+            ucsChanged = 0;
+
+            document.CancelGroup();
+
+            Assert.Empty(layout.Layout.GetViewports());
+            Assert.True(document.Ucs.IconOn);
+            Assert.False(document.Ucs.FollowToPlan);
+            Assert.Equal(1, document.PickAdd);
+            Assert.False(document.IsModified);
+            Assert.Equal(1, ucsChanged);
+
+            // A cancelled group that changed only a space view, ZOOM Previous list, and a session variable
+            // puts all three back without reloading the drawing.
+            document.CurrentSpace = document.ModelSpace;
+            var view = new CadView(800, 600);
+            session.View = view;
+            Run(session, "ZOOM", "W", "-200,-200", "200,200");
+            DisplayBox earlier = view.VisibleBox;
+            Run(session, "ZOOM", "W", "-100,-100", "100,100");
+            DisplayBox before = view.VisibleBox;
+            DxfDatabase databaseBefore = document.Database;
+
+            document.BeginGroup("cancel-view-and-pickadd");
+            view.ZoomTo(new DisplayBox(0, 0, 20, 20), 0.0);
+            document.RecordSpaceView(document.ModelSpace, view, before, "ZOOM", false);
+            Run(session, "PICKADD", "0");
+            Assert.Equal(0, document.PickAdd);
+            Assert.NotEqual(before.Width, view.VisibleBox.Width);
+
+            document.CancelGroup();
+
+            Assert.Same(databaseBefore, document.Database);
+            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(before.MinX, view.VisibleBox.MinX, 4);
+            Assert.Equal(before.MaxX, view.VisibleBox.MaxX, 4);
+            Assert.Equal(before.MinY, view.VisibleBox.MinY, 4);
+            Assert.Equal(before.MaxY, view.VisibleBox.MaxY, 4);
+
+            // ZOOM Previous still returns to 'earlier', not 'before' (the cancelled group's entry was removed).
+            Run(session, "ZOOM", "P");
+            Assert.Equal(earlier.MinX, view.VisibleBox.MinX, 4);
+            Assert.Equal(earlier.MaxX, view.VisibleBox.MaxX, 4);
+            Assert.Equal(earlier.MinY, view.VisibleBox.MinY, 4);
+            Assert.Equal(earlier.MaxY, view.VisibleBox.MaxY, 4);
+        }
     }
 }
