@@ -403,16 +403,15 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void LayerQuestionMark_AndPurgeRegapps_MatchAutoCadPunctuationOrders()
         {
-            // Measured in AutoCAD 2021 (accoreconsole):
-            // -LAYER ? prints 0, A B, a!, A#B, A-B, A.B, A_B, A0, AB (symbols by ASCII code, then digits, then letters).
-            // -PURGE R prints A-B before A B (Windows en-US SORT_STRINGSORT weights: ' < - < space < !..~ < + < 0..9 < A..Z).
+            // Measured in AutoCAD 2021 (accoreconsole): -LAYER ? prints 0, A B, a!, A#B, A-B, A.B, A_B, A0, AB
+            // (symbols by ASCII code), whereas -PURGE Regapps prints A-B before A B (Windows SORT_STRINGSORT).
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
 
             string[] given = { "A_B", "AB", "A.B", "A0", "A-B", "A#B", "a!", "A B" };
-            string[] expectedLayers = { "A B", "a!", "A#B", "A-B", "A.B", "A_B", "A0", "AB" };
-            string[] expectedRegApps = { "A-B", "A B", "a!", "A#B", "A.B", "A_B", "A0", "AB" };
+            string[] expectedLayer = { "A B", "a!", "A#B", "A-B", "A.B", "A_B", "A0", "AB" };
+            string[] expectedPurge = { "A-B", "A B", "a!", "A#B", "A.B", "A_B", "A0", "AB" };
 
             Run(session, "-LAYER", "N", string.Join(",", given));
             int beforeLayer = session.History.Count;
@@ -423,7 +422,7 @@ namespace OpenCAD2D.UnitTest
                 .TakeWhile(l => l.Length > 0)
                 .Select(l => l.Substring(1, l.IndexOf('"', 1) - 1))
                 .ToList();
-            Assert.Equal(new[] { "0" }.Concat(expectedLayers), layerRows);
+            Assert.Equal(new[] { "0" }.Concat(expectedLayer), layerRows);
             Run(session, Enter);
 
             foreach (string name in given)
@@ -438,7 +437,7 @@ namespace OpenCAD2D.UnitTest
                 .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
                 .ToList();
             Assert.Equal(
-                expectedRegApps
+                expectedPurge
                     .Select(n => "Deleting registered application \"" + n + "\".")
                     .Concat(new[] { "8 registered applications deleted." }),
                 purgedLines
@@ -559,6 +558,201 @@ namespace OpenCAD2D.UnitTest
                     .Concat(new[] { expected.Length + " registered applications deleted." }),
                 purgedLines
             );
+        }
+
+        [Fact]
+        public void PurgeRegapps_OrdersNonAsciiNamesAsAutoCadDoes_WithoutChangingLayerOrVplayer()
+        {
+            // Measured in AutoCAD 2021 (accoreconsole, LISPSYS=1, UTF-8 .lsp): -PURGE R * N sorts non-ASCII Latin
+            // letters with their base ASCII letter (primary pass, then diacritic pass, e.g. ETUDE < ÉTUDE < ETUDF,
+            // Ä_Auml < A_plain, EA < EÁ < ÉA < ÉÁ, ligatures Æ/Œ/ß/Þ expanded as AE/OE/SS/TH) and places non-Latin
+            // scripts (Greek Ω, Cyrillic, CJK) after Latin Z.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            string[] expectedPurge =
+            {
+                "'A",
+                "-A",
+                "!A",
+                "_A",
+                "+A",
+                "0A",
+                "9A",
+                "A'B",
+                "A-B",
+                "A B",
+                "A!B",
+                "Ä_Auml",
+                "A_plain",
+                "A+B",
+                "A0",
+                "A9",
+                "AA",
+                "ÄA",
+                "AB",
+                "ÄB",
+                "AD",
+                "AE",
+                "ÆA",
+                "AF",
+                "D",
+                "Ď",
+                "Đ",
+                "Ð",
+                "Đ_Dstroke",
+                "đ_l",
+                "D_plain",
+                "Đ_u",
+                "DA",
+                "ĐA",
+                "DB",
+                "ĐB",
+                "E",
+                "É",
+                "È",
+                "Ê",
+                "Ë",
+                "Ế",
+                "Ệ",
+                "É_Eacute",
+                "e_l",
+                "é_l",
+                "E_plain",
+                "E_u",
+                "É_u",
+                "EA",
+                "EÁ",
+                "ÉA",
+                "ÉÁ",
+                "EB",
+                "ÉB",
+                "ETUDE",
+                "ÉTUDE",
+                "ETUDF",
+                "EU",
+                "EZ",
+                "ÉZ",
+                "I",
+                "ı",
+                "İ",
+                "N",
+                "NA",
+                "NZ",
+                "Ŋ",
+                "O",
+                "Ó",
+                "Ò",
+                "Ô",
+                "Ö",
+                "Ø",
+                "Ơ",
+                "Ớ",
+                "Ö_Ouml",
+                "O_plain",
+                "OA",
+                "ÖA",
+                "OB",
+                "ÖB",
+                "OD",
+                "OE",
+                "ŒA",
+                "OF",
+                "S",
+                "SA",
+                "SR",
+                "SS",
+                "ßA",
+                "ST",
+                "ſ",
+                "T",
+                "TA",
+                "TG",
+                "TH",
+                "ÞA",
+                "TI",
+                "Ŧ",
+                "U",
+                "Ú",
+                "Ù",
+                "Û",
+                "Ü",
+                "Ư",
+                "Ứ",
+                "ư_l",
+                "U_plain",
+                "Ư_u",
+                "Ư_Uhorn",
+                "UA",
+                "ƯA",
+                "UB",
+                "ƯB",
+                "Z_plain",
+                "ZA",
+                "ZB",
+                "ZEBRA",
+                "Α_gr",
+                "ω_l",
+                "Ω_Omega",
+                "Ω_u",
+                "ΩA",
+                "ΩB",
+                "А_cy",
+                "Я_cy",
+                "中_cj",
+                "日_cj",
+            };
+
+            // Register in reverse order so the output cannot rely on insertion order.
+            for (int i = expectedPurge.Length - 1; i >= 0; i--)
+            {
+                RegisterApp(session, expectedPurge[i]);
+            }
+
+            int beforePurge = session.History.Count;
+            Run(session, "-PURGE", "R", "*", "N");
+            List<string> purgedLines = session
+                .History.Skip(beforePurge)
+                .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                expectedPurge
+                    .Select(n => "Deleting registered application \"" + n + "\".")
+                    .Concat(new[] { expectedPurge.Length + " registered applications deleted." }),
+                purgedLines
+            );
+
+            // -LAYER ? must remain unchanged (CompareListedNames: non-ASCII letters stay after Z by upper code point).
+            string[] layerInput = { "É_Eacute", "Z_plain", "Ä_Auml", "E_plain", "A-B", "A B" };
+            Run(session, "-LAYER", "N", string.Join(",", layerInput));
+            int beforeLayer = session.History.Count;
+            Run(session, "?", Enter);
+            List<string> layerRows = session
+                .History.Skip(beforeLayer)
+                .SkipWhile(l => !l.StartsWith("\"0\"", StringComparison.Ordinal))
+                .TakeWhile(l => l.Length > 0)
+                .Select(l => l.Substring(1, l.IndexOf('"', 1) - 1))
+                .ToList();
+            Assert.Equal(new[] { "0", "A B", "A-B", "E_plain", "Z_plain", "Ä_Auml", "É_Eacute" }, layerRows);
+            Run(session, Enter);
+
+            // VPLAYER Ltype ? must remain unchanged (CompareListedNames).
+            document.Database.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = "É_LT" });
+            document.Database.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = "Z_LT" });
+            document.Database.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = "A-LT" });
+            document.Database.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = "A LT" });
+            document.CurrentSpace = document.Spaces.Single(s => !s.IsModel);
+            int beforeVpLtype = session.History.Count;
+            Run(session, "VPLAYER", "L", "?", Enter, Enter);
+            List<string> ltypeRows = session
+                .History.Skip(beforeVpLtype)
+                .SkipWhile(l => !l.StartsWith("----------------", StringComparison.Ordinal))
+                .Skip(1)
+                .TakeWhile(l => l.StartsWith("\"", StringComparison.Ordinal))
+                .Select(l => l.Substring(1, l.IndexOf('"', 1) - 1))
+                .ToList();
+            Assert.Equal(new[] { "A LT", "A-LT", "Continuous", "Z_LT", "É_LT" }, ltypeRows);
         }
 
         #endregion
