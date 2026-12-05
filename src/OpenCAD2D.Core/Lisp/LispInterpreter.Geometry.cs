@@ -1,6 +1,4 @@
 using System;
-using GeometryHelper;
-using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Lisp
 {
@@ -85,32 +83,13 @@ namespace OpenCAD2D.Lisp
             return angle >= turn ? 0.0 : angle + 0.0;
         }
 
-        /// <summary>Euclidean norm of a 2D/3D vector, scaled by the largest component to avoid overflow and underflow.</summary>
-        private static double Hypot3(double dx, double dy, double dz)
-        {
-            double ax = Math.Abs(dx);
-            double ay = Math.Abs(dy);
-            double az = Math.Abs(dz);
-            double scale = Math.Max(ax, Math.Max(ay, az));
-
-            if (scale == 0.0 || double.IsNaN(scale) || double.IsInfinity(scale))
-            {
-                return scale;
-            }
-
-            double sx = ax / scale;
-            double sy = ay / scale;
-            double sz = az / scale;
-            return scale * Math.Sqrt(sx * sx + sy * sy + sz * sz);
-        }
-
         /// <summary>The distance between two points, in space when both have a Z and in the plane otherwise.</summary>
         private static object DistanceOf(Pt a, Pt b)
         {
             double dx = b.X - a.X;
             double dy = b.Y - a.Y;
             double dz = a.Is3D && b.Is3D ? b.Z - a.Z : 0.0;
-            return Hypot3(dx, dy, dz);
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
 
         // A quarter turn in three pieces of 33 bits each and a tail, so that a multiple of them is exact below a million: the
@@ -173,10 +152,11 @@ namespace OpenCAD2D.Lisp
             return ListOfNumbers(from.X + distance * cosine, from.Y + distance * sine, from.Z, from.Is3D);
         }
 
-        // Tight tolerances measured against AutoCAD 2021 (accoreconsole): parallel sine <= 1e-10, segment parameter slack 1e-12, 3D skew distance 1e-7.
-        private const double ParallelSineTolerance = 1e-10;
+        // AutoCAD 2021 tolerances (accoreconsole): parallel sine <= 1e-8 (nil at 1e-9 across scales, crossing at 5e-8/5e-6),
+        // segment parameter slack < 1e-12 (point at 5e-13, nil at 1e-12), 3D skew gap < 1e-6 (point at 9.99e-7, nil at 1e-6).
+        private const double ParallelSineTolerance = 1e-8;
         private const double SegmentParameterTolerance = 1e-12;
-        private const double SkewDistanceTolerance = 1e-7;
+        private const double SkewDistanceTolerance = 1e-6;
 
         /// <summary>
         /// The point where the line through the first two points crosses the line through the second two: on both segments,
@@ -193,83 +173,33 @@ namespace OpenCAD2D.Lisp
             double sx = d.X - c.X;
             double sy = d.Y - c.Y;
             double sz = space ? d.Z - c.Z : 0.0;
-            double lenR = Hypot3(rx, ry, rz);
-            double lenS = Hypot3(sx, sy, sz);
+            double wx = a.X - c.X;
+            double wy = a.Y - c.Y;
+            double wz = space ? a.Z - c.Z : 0.0;
+            double rr = rx * rx + ry * ry + rz * rz;
+            double ss = sx * sx + sy * sy + sz * sz;
+            double rs = rx * sx + ry * sy + rz * sz;
+            double rw = rx * wx + ry * wy + rz * wz;
+            double sw = sx * wx + sy * wy + sz * wz;
+            double sine = ParallelSineTolerance;
+            double apart = rr * ss - rs * rs;
 
-            // A line with no length or non-finite span has no single crossing.
-            if (!(lenR > 0.0) || !(lenS > 0.0) || !Guard.IsFinite(lenR) || !Guard.IsFinite(lenS))
+            // A line with no length, or two that run the same way, has no single crossing.
+            if (!(rr > 0.0) || !(ss > 0.0) || !(apart > sine * sine * rr * ss))
             {
                 return null;
             }
 
-            double urx = rx / lenR;
-            double ury = ry / lenR;
-            double urz = rz / lenR;
-            double usx = sx / lenS;
-            double usy = sy / lenS;
-            double usz = sz / lenS;
-
-            // Direct cross product |ur x us| = sin(theta), avoiding catastrophic cancellation in rr*ss - rs*rs.
-            double cx = ury * usz - urz * usy;
-            double cy = urz * usx - urx * usz;
-            double cz = urx * usy - ury * usx;
-            double sinTheta = space ? Hypot3(cx, cy, cz) : Math.Abs(cz);
-
-            if (!(sinTheta > ParallelSineTolerance) || !Guard.IsFinite(sinTheta))
-            {
-                return null;
-            }
-
-            double wx = c.X - a.X;
-            double wy = c.Y - a.Y;
-            double wz = space ? c.Z - a.Z : 0.0;
-            double tr;
-            double usParam;
-
-            if (!space)
-            {
-                tr = (wx * usy - wy * usx) / cz;
-                usParam = (wx * ury - wy * urx) / cz;
-            }
-            else
-            {
-                double nx = cx / sinTheta;
-                double ny = cy / sinTheta;
-                double nz = cz / sinTheta;
-                double gap = Math.Abs(wx * nx + wy * ny + wz * nz);
-
-                if (!(gap <= SkewDistanceTolerance))
-                {
-                    return null;
-                }
-
-                // (w x us) . nUnit / sinTheta and (w x ur) . nUnit / sinTheta
-                double wxsX = wy * usz - wz * usy;
-                double wxsY = wz * usx - wx * usz;
-                double wxsZ = wx * usy - wy * usx;
-                tr = (wxsX * nx + wxsY * ny + wxsZ * nz) / sinTheta;
-
-                double wxrX = wy * urz - wz * ury;
-                double wxrY = wz * urx - wx * urz;
-                double wxrZ = wx * ury - wy * urx;
-                usParam = (wxrX * nx + wxrY * ny + wxrZ * nz) / sinTheta;
-            }
-
-            double t = tr / lenR;
-            double u = usParam / lenS;
-
-            if (!Guard.IsFinite(t) || !Guard.IsFinite(u))
-            {
-                return null;
-            }
+            double t = (rs * sw - ss * rw) / apart;
+            double u = (rr * sw - rs * rw) / apart;
 
             if (
                 onSegments
                 && (
-                    t < -SegmentParameterTolerance
-                    || t > 1.0 + SegmentParameterTolerance
-                    || u < -SegmentParameterTolerance
-                    || u > 1.0 + SegmentParameterTolerance
+                    t <= -SegmentParameterTolerance
+                    || t >= 1.0 + SegmentParameterTolerance
+                    || u <= -SegmentParameterTolerance
+                    || u >= 1.0 + SegmentParameterTolerance
                 )
             )
             {
@@ -280,9 +210,16 @@ namespace OpenCAD2D.Lisp
             double py = a.Y + t * ry;
             double pz = space ? a.Z + t * rz : 0.0;
 
-            if (!Guard.IsFinite(px) || !Guard.IsFinite(py) || !Guard.IsFinite(pz))
+            if (space)
             {
-                return null;
+                double gx = px - (c.X + u * sx);
+                double gy = py - (c.Y + u * sy);
+                double gz = pz - (c.Z + u * sz);
+
+                if (Math.Sqrt(gx * gx + gy * gy + gz * gz) >= SkewDistanceTolerance)
+                {
+                    return null;
+                }
             }
 
             return ListOfNumbers(px, py, pz, space);

@@ -1274,7 +1274,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            return LispTextEncoding.DecodeDetected(bytes);
+            return LispTextEncoding.DecodeForLoad(bytes);
         }
 
         #endregion

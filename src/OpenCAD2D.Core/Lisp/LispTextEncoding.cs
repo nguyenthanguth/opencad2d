@@ -75,6 +75,22 @@ namespace OpenCAD2D.Lisp
             }
         }
 
+        /// <summary>
+        /// Decodes a file's bytes for <c>load</c> matching AutoCAD 2021: a UTF-8 BOM file stops at the first invalid UTF-8
+        /// sequence (treating it as end of file), while UTF-16 BOM, valid UTF-8 and ANSI files decode via <see cref="DecodeDetected"/>.
+        /// </summary>
+        /// <param name="bytes">The whole file.</param>
+        /// <returns>The decoded text.</returns>
+        internal static string DecodeForLoad(byte[] bytes)
+        {
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                return DecodeUtf8(bytes, 3, stopOnInvalid: true);
+            }
+
+            return DecodeDetected(bytes);
+        }
+
         /// <summary>Tells whether the bytes are UTF-8 from end to end, plain ASCII included.</summary>
         /// <param name="bytes">The bytes.</param>
         /// <returns>True when every byte belongs to a well-formed UTF-8 sequence.</returns>
@@ -105,7 +121,9 @@ namespace OpenCAD2D.Lisp
         /// <param name="bytes">The bytes.</param>
         /// <param name="start">Where the text begins, after any byte order mark.</param>
         /// <returns>The text.</returns>
-        internal static string DecodeUtf8(byte[] bytes, int start)
+        internal static string DecodeUtf8(byte[] bytes, int start) => DecodeUtf8(bytes, start, stopOnInvalid: false);
+
+        private static string DecodeUtf8(byte[] bytes, int start, bool stopOnInvalid)
         {
             var text = new StringBuilder(bytes.Length - start);
             int i = start;
@@ -147,6 +165,11 @@ namespace OpenCAD2D.Lisp
                 }
                 else
                 {
+                    if (stopOnInvalid)
+                    {
+                        break;
+                    }
+
                     text.Append('?');
                     i++;
                     continue;
@@ -163,6 +186,11 @@ namespace OpenCAD2D.Lisp
 
                 if (!good)
                 {
+                    if (stopOnInvalid)
+                    {
+                        break;
+                    }
+
                     text.Append('?');
                     i++;
                     continue;

@@ -124,6 +124,8 @@ namespace OpenCAD2D
                     return Document.Database.Auprec;
                 case "DIMZIN":
                     return Document.Database.Dimzin;
+                case "UNITMODE":
+                    return Document.Database.Unitmode;
                 default:
                     return null;
             }

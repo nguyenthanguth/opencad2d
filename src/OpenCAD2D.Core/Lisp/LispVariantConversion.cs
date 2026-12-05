@@ -83,6 +83,12 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
+            if (type == Empty || type == Null)
+            {
+                result = Scalar(type, null);
+                return true;
+            }
+
             if (
                 variant.Type == Null
                 || variant.Value is LispSafeArray
@@ -91,12 +97,6 @@ namespace OpenCAD2D.Lisp
             )
             {
                 return false;
-            }
-
-            if (type == Empty || type == Null)
-            {
-                result = Scalar(type, null);
-                return true;
             }
 
             if (!TryConvert(variant.Value, type, out object converted))

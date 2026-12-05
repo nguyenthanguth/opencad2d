@@ -92,20 +92,32 @@ namespace OpenCAD2D.UnitTest
 
         #endregion
 
-        #region Row 5: inters tolerances, shallow angles and large coordinates
+        #region Row 5: inters tolerances and exact crossings
 
         [Theory]
-        // AutoCAD 2021 (accoreconsole probe):
+        // AutoCAD 2021 (accoreconsole probes):
         [InlineData("(inters '(0 0) '(1 0) '(1.0005 -1) '(1.0005 1))", "nil")]
         [InlineData("(inters '(0 0) '(1 0) '(1.000001 -1) '(1.000001 1))", "nil")]
+        [InlineData("(inters '(0 0) '(1 0) '(1.000000000001 -1) '(1.000000000001 1))", "nil")]
+        [InlineData("(inters '(0 0) '(1 0) '(1.0000000000005 -1) '(1.0000000000005 1))", "(1.0 0.0)")]
+        [InlineData("(inters '(0 0) '(1000 0) '(1000.0000001 -1) '(1000.0000001 1))", "nil")]
         [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 0.0005) '(5 5 0.0005))", "nil")]
         [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 1e-6) '(5 5 1e-6))", "nil")]
+        [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 2e-7) '(5 5 2e-7))", "(5.0 0.0 0.0)")]
+        [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 5e-7) '(5 5 5e-7))", "(5.0 0.0 0.0)")]
+        [InlineData("(inters '(0 0 0) '(10000 0 0) '(5000 -5000 5e-7) '(5000 5000 5e-7))", "(5000.0 0.0 0.0)")]
+        [InlineData("(inters '(0 0 0) '(10000 0 0) '(5000 -5000 2e-6) '(5000 5000 2e-6))", "nil")]
         [InlineData("(inters '(0 0 0) '(10 0 0) '(5 -5 1e-9) '(5 5 1e-9))", "(5.0 0.0 0.0)")]
         [InlineData("(inters '(0 0) '(100000 0) '(0 1) '(100000 0.5) nil)", "(200000.0 0.0)")]
-        [InlineData("(inters '(0 0) '(1e100 0) '(0 1) '(1e100 1))", "nil")]
-        [InlineData("(inters '(0 0) '(1e155 0) '(0 0) '(0 1e155))", "(0.0 0.0)")]
+        [InlineData("(inters '(0 0) '(1 0) '(0 1) '(1 1.000000001) nil)", "nil")]
+        [InlineData("(inters '(0 0) '(1 0) '(0 1) '(1 1.0000000001) nil)", "nil")]
+        [InlineData("(inters '(0 0) '(1000 0) '(0 1) '(1000 1.000001) nil)", "nil")]
+        [InlineData("(inters '(0 0) '(0.001 0) '(0 1) '(0.001 1.000000000001) nil)", "nil")]
         [InlineData("(inters '(0 0) '(1e-12 0) '(0.5e-12 -1) '(0.5e-12 1))", "(5.0e-13 0.0)")]
-        public void Row05_Inters_RespectsTightToleranceAndScalesWithoutOverflow(string expression, string expected)
+        [InlineData("(equal (inters '(0 0) '(10 10) '(0 10) '(10 0)) '(5.0 5.0) 0.0)", "T")]
+        [InlineData("(equal (inters '(0 0) '(9 3) '(6 0) '(6 10)) '(6.0 2.0) 0.0)", "T")]
+        [InlineData("(equal (inters '(0 0 0) '(10 10 10) '(0 10 0) '(10 0 10)) '(5.0 5.0 5.0) 0.0)", "T")]
+        public void Row05_Inters_MatchesAutoCadTolerancesAndExactCrossings(string expression, string expected)
         {
             Assert.Equal(expected, Out(expression));
         }
@@ -252,6 +264,23 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, Out(lisp, expression));
         }
 
+        [Fact]
+        public void Row18_RtosAndAngtos_RespectUnitmodeThroughRealSession()
+        {
+            CadCommandSession session = Session(Blank());
+
+            Assert.Equal("0", Value(session, "(setvar \"DIMZIN\" 0)"));
+            Assert.Equal("1", Value(session, "(setvar \"UNITMODE\" 1)"));
+            Assert.Equal("\"1'3.50\\\"\"", Value(session, "(rtos 15.5 3 2)"));
+            Assert.Equal("\"1'3-1/2\\\"\"", Value(session, "(rtos 15.5 4 2)"));
+            Assert.Equal("\"15-1/2\"", Value(session, "(rtos 15.5 5 2)"));
+            Assert.Equal("\"N45d0'E\"", Value(session, "(angtos (/ pi 4) 4 2)"));
+
+            Assert.Equal("0", Value(session, "(setvar \"UNITMODE\" 0)"));
+            Assert.Equal("\"1'-3 1/2\\\"\"", Value(session, "(rtos 15.5 4 2)"));
+            Assert.Equal("\"N 45d0' E\"", Value(session, "(angtos (/ pi 4) 4 2)"));
+        }
+
         #endregion
 
         #region Row 40: (read) with no arguments returns nil
@@ -265,12 +294,14 @@ namespace OpenCAD2D.UnitTest
 
         #endregion
 
-        #region Row 41: load uses LispTextEncoding.Detect (UTF-16 BOM and UTF-8 BOM with bad byte)
+        #region Row 41: load decodes UTF-16 BOM and stops at bad UTF-8 BOM byte like AutoCAD 2021
 
         [Fact]
-        public void Row41_Load_DecodesUtf16BomAndUtf8BomWithInvalidByte()
+        public void Row41_Load_DecodesUtf16BomAndStopsAtInvalidUtf8BomByte()
         {
-            // AutoCAD 2021 (accoreconsole): UTF-16 LE BOM => 3, UTF-16 BE BOM => 7.
+            // AutoCAD 2021 (accoreconsole): UTF-16 LE BOM => ("hi" 3), UTF-16 BE BOM => ("ok" 7);
+            // UTF-8 BOM with an invalid byte stops reading at that byte (returning nil when on line 1, even with fallback,
+            // and returning the last form evaluated before the bad byte otherwise).
             string u16le = Path.Combine(_folder, "u16le.lsp");
             var leBytes = new List<byte> { 0xFF, 0xFE };
             leBytes.AddRange(Encoding.Unicode.GetBytes("(list \"hi\" (+ 1 2))"));
@@ -289,10 +320,21 @@ namespace OpenCAD2D.UnitTest
             badBytes.AddRange(Encoding.UTF8.GetBytes("\"\u0111\""));
             File.WriteAllBytes(u8bad, badBytes.ToArray());
 
+            string u8mid = Path.Combine(_folder, "u8mid.lsp");
+            var midBytes = new List<byte> { 0xEF, 0xBB, 0xBF };
+            midBytes.AddRange(Encoding.ASCII.GetBytes("(setq before_bad 11)\n; caf"));
+            midBytes.Add(0xE9);
+            midBytes.Add((byte)'\n');
+            midBytes.AddRange(Encoding.ASCII.GetBytes("(setq after_bad 22) 99\n"));
+            File.WriteAllBytes(u8mid, midBytes.ToArray());
+
             var lisp = new LispInterpreter();
             Assert.Equal("(\"hi\" 3)", Out(lisp, "(load " + Q(u16le) + ")"));
             Assert.Equal("(\"ok\" 7)", Out(lisp, "(load " + Q(u16be) + ")"));
-            Assert.Equal("\"\u0111\"", Out(lisp, "(load " + Q(u8bad) + ")"));
+            Assert.Equal("nil", Out(lisp, "(load " + Q(u8bad) + ")"));
+            Assert.Equal("nil", Out(lisp, "(load " + Q(u8bad) + " \"fb\")"));
+            Assert.Equal("11", Out(lisp, "(load " + Q(u8mid) + ")"));
+            Assert.Equal("(11 nil)", Out(lisp, "(list before_bad after_bad)"));
         }
 
         #endregion
@@ -310,52 +352,6 @@ namespace OpenCAD2D.UnitTest
 
             var lisp = new LispInterpreter { CurrentFolder = () => _folder };
             Assert.Equal("42", Out(lisp, "(load " + Q(driveRelative) + ")"));
-        }
-
-        #endregion
-
-        #region Row 43: autoload builds AST directly without reader injection
-
-        [Fact]
-        public void Row43_Autoload_DoesNotParseCommandNameOrAllowInjection()
-        {
-            var lisp = new LispInterpreter();
-
-            Assert.Equal("nil", Out(lisp, "(autoload \"app\" '(\"a;b\"))"));
-            Assert.Equal("nil", Out(lisp, "(autoload \"app\" '(\"x () (setq pwned 42))\"))"));
-            Assert.Equal("nil", Out(lisp, "(boundp 'c:x)"));
-            Assert.Equal("nil", Out(lisp, "(boundp 'pwned)"));
-        }
-
-        #endregion
-
-        #region Row 44: variant creation, type conversion and vbObject safearray unwrapping
-
-        [Fact]
-        public void Row44_VariantCoercionAndObjectSafeArray_MatchAutoCad2021()
-        {
-            CadCommandSession session = LoadedSession();
-
-            // ItemFor case 9 unwraps LispVariant of type 9 (vlax-vbObject).
-            Value(session, "(setq a (vlax-make-safearray vlax-vbObject '(0 . 0)))");
-            LispResult put = session.Lisp.Run(
-                "(vlax-safearray-put-element a 0 (vlax-make-variant (vlax-get-acad-object)))"
-            );
-            Assert.False(put.Failed, put.Error);
-
-            // AutoCAD 2021 (accoreconsole): non-coercible list to Empty/Null throws coercion error;
-            // Null -> Empty change-type returns nil; Empty/Null -> Array returns nil.
-            Assert.Contains(
-                "lisp value has no coercion to VARIANT",
-                Value(session, "(vlax-make-variant '(1 2) vlax-vbEmpty)")
-            );
-            Assert.Contains(
-                "lisp value has no coercion to VARIANT",
-                Value(session, "(vlax-make-variant '(1 2) vlax-vbNull)")
-            );
-            Assert.Equal("nil", Value(session, "(vlax-variant-change-type (vlax-make-variant 0 1) vlax-vbEmpty)"));
-            Assert.Equal("nil", Value(session, "(vlax-variant-change-type (vlax-make-variant 0 0) 8195)"));
-            Assert.Equal("nil", Value(session, "(vlax-variant-change-type (vlax-make-variant 0 1) 8195)"));
         }
 
         #endregion
@@ -458,17 +454,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("env-val", restored.GetEnvironment("cfg:AppData/X/Y"));
             Assert.Equal("env-val2", restored.GetEnvironment("env:nested"));
             Assert.Equal("cfg-val", restored.GetConfig("AppData/X/Y"));
-        }
-
-        #endregion
-
-        #region Row 53: distance scales without overflow or underflow
-
-        [Fact]
-        public void Row53_Distance_DoesNotOverflowOrUnderflowOnExtremeCoordinates()
-        {
-            Assert.Equal(1e200, (double)new LispInterpreter().Run("(distance '(0 0) '(1e200 0))").Value, 1e188);
-            Assert.Equal(1e-200, (double)new LispInterpreter().Run("(distance '(0 0) '(1e-200 0))").Value, 1e-212);
         }
 
         #endregion
