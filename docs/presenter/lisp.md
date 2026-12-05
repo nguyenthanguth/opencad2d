@@ -123,7 +123,11 @@ or south, and never one for north or south, and the presenter does the same: `(a
 east), `(angtos 0.0088 4 0)` is `"N 89d E"`, and the quarters themselves are `(angtos 0.0 4 0)` `"N 90d E"`, `(angtos pi 4 0)`
 `"S 90d W"`, `(angtos (/ pi 2) 4 0)` `"N 0d W"` and `(angtos (* 1.5 pi) 4 0)` `"S 0d E"`. The side comes from the angle as given, not from
 the quarter it is rounded to: `(angtos 3.14159265358979 4 0)`, a hair under pi, is `"N 90d W"`, and a hair under a whole turn is
-`"S 90d E"`.
+`"S 90d E"`. At high precision (16 and above), `angtos` shares the 16-digit decimal rounding of `rtos` on the turn-reduced angle,
+writing up to 13 decimal places of seconds in degrees/minutes/seconds (mode 1, precision 17+) and up to 9 in surveyor's units
+(mode 4, precision 13+): `(angtos 1.4 1 16)` is `"80d12'50.728745934866\""`, `(angtos 1.4 1 17)` is `"80d12'50.7287459348663\""`,
+`(angtos 1.4 2 16)` is `"89.12676813146138g"`, and `(angtos 0.1 3 20)` is `"0.09999999999999998r"`; an angle rounding up to a full
+turn wraps to zero in modes 0 and 1 while grads and radians keep `"400g"` and `"6.2832r"`.
 
 ### Errors
 

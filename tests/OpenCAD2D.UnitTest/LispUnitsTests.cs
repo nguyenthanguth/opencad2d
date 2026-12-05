@@ -796,6 +796,137 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        [Theory]
+        // AutoCAD 2021 (accoreconsole, en-US, blank drawing, DIMZIN 0): angtos at high precision (0..20) across modes 0-4.
+        // 0: decimal degrees, DMS (13 second decimals max), grads, radians, surveyor (9 second decimals max).
+        [InlineData(0.0, 0, 15, "0.000000000000000")]
+        [InlineData(0.0, 0, 20, "0.000000000000000")]
+        [InlineData(0.0, 1, 16, "0d0'0.000000000000\"")]
+        [InlineData(0.0, 1, 17, "0d0'0.0000000000000\"")]
+        [InlineData(0.0, 1, 20, "0d0'0.0000000000000\"")]
+        [InlineData(0.0, 2, 20, "0.000000000000000g")]
+        [InlineData(0.0, 3, 20, "0.000000000000000r")]
+        [InlineData(0.0, 4, 20, "E")]
+        // 0.1 radians
+        [InlineData(0.1, 0, 15, "5.729577951308232")]
+        [InlineData(0.1, 0, 20, "5.729577951308232")]
+        [InlineData(0.1, 1, 15, "5d43'46.48062470964\"")]
+        [InlineData(0.1, 1, 16, "5d43'46.480624709635\"")]
+        [InlineData(0.1, 1, 17, "5d43'46.4806247096354\"")]
+        [InlineData(0.1, 1, 20, "5d43'46.4806247096354\"")]
+        [InlineData(0.1, 2, 15, "6.366197723675814g")]
+        [InlineData(0.1, 2, 16, "6.366197723675813g")]
+        [InlineData(0.1, 2, 20, "6.366197723675813g")]
+        [InlineData(0.1, 3, 16, "0.1000000000000000r")]
+        [InlineData(0.1, 3, 17, "0.09999999999999998r")]
+        [InlineData(0.1, 3, 20, "0.09999999999999998r")]
+        [InlineData(0.1, 4, 13, "N 84d16'13.519375290\" E")]
+        [InlineData(0.1, 4, 16, "N 84d16'13.519375290\" E")]
+        [InlineData(0.1, 4, 20, "N 84d16'13.519375290\" E")]
+        // 1.4 radians
+        [InlineData(1.4, 0, 13, "80.2140913183153")]
+        [InlineData(1.4, 0, 14, "80.21409131831523")]
+        [InlineData(1.4, 0, 16, "80.21409131831523")]
+        [InlineData(1.4, 0, 20, "80.21409131831523")]
+        [InlineData(1.4, 1, 15, "80d12'50.72874593487\"")]
+        [InlineData(1.4, 1, 16, "80d12'50.728745934866\"")]
+        [InlineData(1.4, 1, 17, "80d12'50.7287459348663\"")]
+        [InlineData(1.4, 1, 20, "80d12'50.7287459348663\"")]
+        [InlineData(1.4, 2, 14, "89.12676813146138g")]
+        [InlineData(1.4, 2, 16, "89.12676813146138g")]
+        [InlineData(1.4, 2, 20, "89.12676813146138g")]
+        [InlineData(1.4, 3, 15, "1.400000000000000r")]
+        [InlineData(1.4, 3, 16, "1.399999999999999r")]
+        [InlineData(1.4, 3, 20, "1.399999999999999r")]
+        [InlineData(1.4, 4, 13, "N 9d47'9.271254065\" E")]
+        [InlineData(1.4, 4, 20, "N 9d47'9.271254065\" E")]
+        // pi/3 radians
+        [InlineData(Math.PI / 3.0, 0, 16, "60.00000000000000")]
+        [InlineData(Math.PI / 3.0, 1, 14, "60d0'0.0000000000\"")]
+        [InlineData(Math.PI / 3.0, 1, 15, "59d59'59.99999999997\"")]
+        [InlineData(Math.PI / 3.0, 1, 16, "59d59'59.999999999974\"")]
+        [InlineData(Math.PI / 3.0, 1, 17, "59d59'59.9999999999744\"")]
+        [InlineData(Math.PI / 3.0, 1, 20, "59d59'59.9999999999744\"")]
+        [InlineData(Math.PI / 3.0, 2, 16, "66.66666666666666g")]
+        [InlineData(Math.PI / 3.0, 3, 15, "1.047197551196598r")]
+        [InlineData(Math.PI / 3.0, 3, 16, "1.047197551196597r")]
+        [InlineData(Math.PI / 3.0, 4, 16, "N 30d0'0.000000000\" E")]
+        // 2*pi - 1e-12 radians (mode 0 and 1 wrap to 0 at low precision; mode 2 prints 400g and mode 3 prints 6.2832r)
+        [InlineData(2.0 * Math.PI - 1E-12, 0, 8, "0.00000000")]
+        [InlineData(2.0 * Math.PI - 1E-12, 0, 16, "359.9999999999427")]
+        [InlineData(2.0 * Math.PI - 1E-12, 1, 8, "0d0'0.0000\"")]
+        [InlineData(2.0 * Math.PI - 1E-12, 1, 16, "359d59'59.999999793727\"")]
+        [InlineData(2.0 * Math.PI - 1E-12, 1, 17, "359d59'59.9999997937266\"")]
+        [InlineData(2.0 * Math.PI - 1E-12, 2, 0, "400g")]
+        [InlineData(2.0 * Math.PI - 1E-12, 2, 4, "400.0000g")]
+        [InlineData(2.0 * Math.PI - 1E-12, 2, 16, "399.9999999999364g")]
+        [InlineData(2.0 * Math.PI - 1E-12, 3, 4, "6.2832r")]
+        [InlineData(2.0 * Math.PI - 1E-12, 3, 15, "6.283185307178587r")]
+        [InlineData(2.0 * Math.PI - 1E-12, 3, 16, "6.283185307178586r")]
+        [InlineData(2.0 * Math.PI - 1E-12, 4, 8, "E")]
+        [InlineData(2.0 * Math.PI - 1E-12, 4, 13, "S 89d59'59.999999794\" E")]
+        [InlineData(2.0 * Math.PI - 1E-12, 4, 20, "S 89d59'59.999999794\" E")]
+        // -0.5 radians
+        [InlineData(-0.5, 0, 16, "331.3521102434588")]
+        [InlineData(-0.5, 1, 16, "331d21'7.596876451717\"")]
+        [InlineData(-0.5, 1, 17, "331d21'7.5968764517165\"")]
+        [InlineData(-0.5, 1, 20, "331d21'7.5968764517165\"")]
+        [InlineData(-0.5, 2, 16, "368.1690113816209g")]
+        [InlineData(-0.5, 3, 15, "5.783185307179587r")]
+        [InlineData(-0.5, 3, 16, "5.783185307179586r")]
+        [InlineData(-0.5, 4, 16, "S 61d21'7.596876452\" E")]
+        // 100 and -100 radians (multi-turn wrap)
+        [InlineData(100.0, 0, 16, "329.5779513082320")]
+        [InlineData(100.0, 1, 16, "329d34'40.624709635208\"")]
+        [InlineData(100.0, 1, 17, "329d34'40.6247096352081\"")]
+        [InlineData(100.0, 2, 16, "366.1977236758133g")]
+        [InlineData(100.0, 3, 15, "5.752220392306202r")]
+        [InlineData(100.0, 3, 16, "5.752220392306201r")]
+        [InlineData(100.0, 4, 16, "S 59d34'40.624709635\" E")]
+        [InlineData(-100.0, 1, 16, "30d25'19.375290364779\"")]
+        [InlineData(-100.0, 1, 17, "30d25'19.3752903647791\"")]
+        [InlineData(-100.0, 3, 16, "0.5309649148733851r")]
+        [InlineData(-100.0, 3, 17, "0.5309649148733850r")]
+        // Reviewer's misc22 follow-up angles (0.7, 1.0, 1.5, 3.0)
+        [InlineData(0.7, 1, 16, "40d6'25.364372967433\"")]
+        [InlineData(0.7, 1, 20, "40d6'25.3643729674332\"")]
+        [InlineData(0.7, 2, 16, "44.56338406573069g")]
+        [InlineData(1.0, 1, 16, "57d17'44.806247096362\"")]
+        [InlineData(1.0, 1, 20, "57d17'44.8062470963623\"")]
+        [InlineData(1.5, 1, 16, "85d56'37.209370644543\"")]
+        [InlineData(1.5, 1, 20, "85d56'37.2093706445435\"")]
+        [InlineData(3.0, 1, 16, "171d53'14.418741289087\"")]
+        [InlineData(3.0, 1, 20, "171d53'14.4187412890870\"")]
+        public void AnAngleAtHighPrecision_MatchesAutoCad2021AcrossAllModes(
+            double radians,
+            int mode,
+            int precision,
+            string expected
+        )
+        {
+            Assert.Equal(expected, LispUnits.Angtos(radians, mode, precision, 0));
+        }
+
+        [Theory]
+        // AutoCAD 2021 (accoreconsole, DIMZIN 8): trailing zeros dropped on decimal modes at high precision.
+        [InlineData(0.1, 3, 16, 8, "0.1r")]
+        [InlineData(0.1, 3, 20, 8, "0.09999999999999998r")]
+        [InlineData(1.4, 3, 15, 8, "1.4r")]
+        [InlineData(1.4, 3, 16, 8, "1.399999999999999r")]
+        [InlineData(1.4, 2, 20, 8, "89.12676813146138g")]
+        [InlineData(0.0, 0, 20, 8, "0")]
+        [InlineData(Math.PI / 3.0, 0, 20, 8, "60")]
+        public void AnAngleAtHighPrecisionWithDimzin_MatchesAutoCad2021(
+            double radians,
+            int mode,
+            int precision,
+            int dimzin,
+            string expected
+        )
+        {
+            Assert.Equal(expected, LispUnits.Angtos(radians, mode, precision, dimzin));
+        }
+
         [Fact]
         public void AnAngleOfNegativeZero_ReadsAsPositiveNought()
         {

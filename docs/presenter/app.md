@@ -698,7 +698,7 @@ shows its list at the right; a click on the item runs the first entry of its lis
 | Drawing Utilities | Drawing Properties (DWGPROPS), Units (UNITS), Audit (AUDIT), Status (STATUS), Purge (PURGE), Recover (RECOVER), Open the Drawing Recovery Manager (DRAWINGRECOVERY); AutoCAD 2021's Recover with Xrefs has no command here and is left out; its Drawing Standards stands under Save As in AutoCAD and is the Standards keyword of SAVEAS here |
 | Close | Current Drawing (CLOSE), All Drawings |
 
-As AutoCAD's `^C^C` macros, every entry ends the command running first, a LINE waiting at its next point included; so do New › Drawing, Open › Drawing (and the quick access bar's Open) and Save As › Drawing Template, which only show a dialog, and the keys Ctrl+O, Ctrl+Shift+N (New from template, the start screen's button too) and Ctrl+Shift+S.
+As AutoCAD's `^C^C` macros, every entry ends the command running first, a LINE waiting at its next point included; so do New › Drawing, Open › Drawing (and the quick access bar's Open) and Save As › Drawing Template, which only show a dialog, and the keys Ctrl+O, Ctrl+Shift+N (New from template, the start screen's button too) and Ctrl+Shift+S. The six icon-only buttons of the Quick Access Toolbar beside the application menu button expose AutoCAD 2021's UI Automation names (`New`, `Open`, `Save`, `Save As`, `Undo` and `Redo`) via `AutomationProperties.Name`, and every button of the application menu carries visible text or `AutomationProperties.Name`.
 
 With no item under the pointer, the right of the menu shows **Recent Documents**: the pinned files first in the order they
 were pinned, a rule, then the others by the date they were opened, newest first, 9 in all unless more are pinned. A file

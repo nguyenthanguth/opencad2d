@@ -20,8 +20,26 @@ namespace OpenCAD2D.Lisp
         /// <summary>The most places after the point of a scientific mantissa.</summary>
         private const int ScientificPlaces = 15;
 
-        /// <summary>The most places of seconds in degrees, minutes and seconds.</summary>
-        private const int SecondPlaces = 12;
+        /// <summary>The most places of seconds in degrees, minutes and seconds (AUNITS 1, precision 17 and above).</summary>
+        private const int SecondPlaces = 13;
+
+        /// <summary>The most places of seconds in surveyor's units (AUNITS 4, precision 13 and above).</summary>
+        private const int SurveyorSecondPlaces = 9;
+
+        /// <summary>A full turn in radians.</summary>
+        private const double TwoPi = 2.0 * Math.PI;
+
+        /// <summary>A quarter turn in radians.</summary>
+        private const double HalfPi = 0.5 * Math.PI;
+
+        /// <summary>Three quarters of a turn in radians.</summary>
+        private const double ThreeHalfPi = 1.5 * Math.PI;
+
+        /// <summary>Degrees per radian, matching AutoCAD 2021's <c>acdbAngToS</c> scale factor.</summary>
+        private const double RadiansToDegrees = 180.0 / Math.PI;
+
+        /// <summary>Grads per radian, matching AutoCAD 2021's <c>acdbAngToS</c> scale factor.</summary>
+        private const double RadiansToGrads = 200.0 / Math.PI;
 
         /// <summary>The largest power of two a fraction is written over.</summary>
         private const int FractionPower = 40;
@@ -37,6 +55,39 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>The largest magnitude of a two-digit scientific exponent AutoCAD 2021's rtos writes.</summary>
         private const int MaxExponent = 99;
+
+        /// <summary>
+        /// Extra rounding fuzz (<c>6 * DBL_EPSILON</c>) AutoCAD 2021 adds to the half-unit rounding constant when rounding
+        /// to fewer than 16 significant digits.
+        /// </summary>
+        private const double RoundingFuzz = 6.0 * 2.220446049250313E-16;
+
+        /// <summary>
+        /// Fuzz added by AutoCAD 2021's decimal formatter when decimal places are clamped at <c>1 &lt;= exp &lt;= 15</c>
+        /// (so <c>1e15 + 0.75</c> formats as <c>1000000000000001</c> while <c>1e15 + 0.625</c> stays <c>1000000000000000</c>).
+        /// </summary>
+        private const double DecimalClampFuzz = 2.5E-16;
+
+        /// <summary>Exact half-unit rounding terms <c>0.5 * 10^-k</c> for <c>k = 0..15</c>.</summary>
+        private static readonly double[] HalfPowers =
+        {
+            0.5,
+            0.5E-1,
+            0.5E-2,
+            0.5E-3,
+            0.5E-4,
+            0.5E-5,
+            0.5E-6,
+            0.5E-7,
+            0.5E-8,
+            0.5E-9,
+            0.5E-10,
+            0.5E-11,
+            0.5E-12,
+            0.5E-13,
+            0.5E-14,
+            0.5E-15,
+        };
 
         /// <summary>
         /// Writes a length as AutoLISP's rtos: LUNITS 1 scientific, 2 decimal, 3 engineering (inches written as feet and
@@ -142,20 +193,20 @@ namespace OpenCAD2D.Lisp
             }
 
             double turn = Turn(double.IsNaN(radians) || double.IsInfinity(radians) ? 0.0 : radians);
-            double degrees = turn * 180.0 / Math.PI;
+            double degrees = turn * RadiansToDegrees;
 
             switch (mode)
             {
                 case 1:
-                    return Degrees(degrees, precision);
+                    return Degrees(degrees, precision, SecondPlaces);
                 case 4:
-                    return Surveyor(degrees, precision);
+                    return Surveyor(turn, degrees, precision);
                 case 2:
-                    return Decimal(turn * 200.0 / Math.PI, 400.0, precision, dimzin) + "g";
+                    return Zeros(Fixed(turn * RadiansToGrads, precision), dimzin) + "g";
                 case 3:
-                    return Decimal(turn, 2.0 * Math.PI, precision, dimzin) + "r";
+                    return Zeros(Fixed(turn, precision), dimzin) + "r";
                 default:
-                    return Decimal(degrees, 360.0, precision, dimzin);
+                    return Decimal(degrees, precision, dimzin);
             }
         }
 
@@ -221,18 +272,24 @@ namespace OpenCAD2D.Lisp
         private static ArgumentOutOfRangeException Refused(string message) =>
             new ArgumentOutOfRangeException(null, message);
 
-        /// <summary>An angle from nought up to a whole turn; negative zero and a rounding up to the turn are nought.</summary>
+        /// <summary>
+        /// An angle from nought up to a whole turn, matching AutoCAD 2021's <c>acdbAngToS</c> turn reduction
+        /// (<c>|radians| / 2pi</c> modulo 1, reflected from <c>2pi</c> when negative): negative zero and a rounding up to
+        /// the turn are nought.
+        /// </summary>
         private static double Turn(double radians)
         {
-            double full = 2.0 * Math.PI;
-            double turn = radians % full;
+            bool negative = radians < 0.0;
+            double turns = Math.Abs(radians) / TwoPi;
+            turns -= Math.Floor(turns);
+            double turn = turns * TwoPi;
 
-            if (turn < 0.0)
+            if (negative && turn > 0.0)
             {
-                turn += full;
+                turn = TwoPi - turn;
             }
 
-            return turn >= full ? 0.0 : turn + 0.0;
+            return turn >= TwoPi ? 0.0 : turn + 0.0;
         }
 
         private static string Signed(bool negative, string text) => negative && HasDigit(text) ? "-" + text : text;
@@ -251,146 +308,283 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// A positive number as its digits and where the point stands: the number is 0.DIGITS times 10 to the POINT, so
-        /// 123.45 is "12345" and 3, and 0.0004 is "4" and -3. Zero is no digits and a point of 1. The digits are the
-        /// shortest that read back as the same double, which is the decimal value AutoCAD rounds.
+        /// Normalizes a positive finite double into <c>[1, 10)</c> using the same binary power-of-ten multiplication table
+        /// as AutoCAD 2021's <c>acdbRToS</c>, preserving its exact 16th-digit ULP behavior (for example 9999999999999996
+        /// scales to 9.999999999999998 and 9999999999999998 carries to 1.0E+16).
         /// </summary>
-        private static void Decompose(double size, out string digits, out int point)
+        private static double Normalize(double value, out int exponent)
         {
-            if (size == 0.0)
+            double x = value;
+            int exp = 0;
+
+            if (x >= 1E256)
             {
-                digits = string.Empty;
-                point = 1;
-                return;
+                x *= 1E-256;
+                exp += 256;
             }
 
-            string text = size.ToString("R", CultureInfo.InvariantCulture);
-            int exponent = 0;
-            int e = text.IndexOf('E');
-
-            if (e >= 0)
+            if (x >= 1E128)
             {
-                exponent = int.Parse(
-                    text.Substring(e + 1),
-                    NumberStyles.AllowLeadingSign,
-                    CultureInfo.InvariantCulture
-                );
-                text = text.Substring(0, e);
+                x *= 1E-128;
+                exp += 128;
             }
 
-            int dot = text.IndexOf('.');
-            string all = dot < 0 ? text : text.Remove(dot, 1);
-            int whole = dot < 0 ? text.Length : dot;
-            int lead = 0;
-
-            while (lead < all.Length && all[lead] == '0')
+            if (x >= 1E64)
             {
-                lead++;
+                x *= 1E-64;
+                exp += 64;
             }
 
-            digits = all.Substring(lead).TrimEnd('0');
-            point = whole - lead + exponent;
+            if (x >= 1E32)
+            {
+                x *= 1E-32;
+                exp += 32;
+            }
+
+            if (x >= 1E16)
+            {
+                x *= 1E-16;
+                exp += 16;
+            }
+
+            if (x >= 1E8)
+            {
+                x *= 1E-8;
+                exp += 8;
+            }
+
+            if (x >= 1E4)
+            {
+                x *= 1E-4;
+                exp += 4;
+            }
+
+            if (x >= 1E2)
+            {
+                x *= 1E-2;
+                exp += 2;
+            }
+
+            if (x >= 1E1)
+            {
+                x *= 1E-1;
+                exp += 1;
+            }
+
+            if (x < 1E-256)
+            {
+                x *= 1E256;
+                exp -= 256;
+            }
+
+            if (x < 1E-128)
+            {
+                x *= 1E128;
+                exp -= 128;
+            }
+
+            if (x < 1E-64)
+            {
+                x *= 1E64;
+                exp -= 64;
+            }
+
+            if (x < 1E-32)
+            {
+                x *= 1E32;
+                exp -= 32;
+            }
+
+            if (x < 1E-16)
+            {
+                x *= 1E16;
+                exp -= 16;
+            }
+
+            if (x < 1E-8)
+            {
+                x *= 1E8;
+                exp -= 8;
+            }
+
+            if (x < 1E-4)
+            {
+                x *= 1E4;
+                exp -= 4;
+            }
+
+            if (x < 1E-2)
+            {
+                x *= 1E2;
+                exp -= 2;
+            }
+
+            if (x < 1E-1)
+            {
+                x *= 1E1;
+                exp -= 1;
+            }
+
+            if (x < 1.0)
+            {
+                x *= 10.0;
+                exp -= 1;
+            }
+
+            if (x >= 10.0)
+            {
+                x *= 0.1;
+                exp += 1;
+            }
+
+            exponent = exp;
+            return x;
         }
 
-        /// <summary>
-        /// A positive number to a number of places after the point, rounded half away from zero, to at most 16 significant
-        /// digits (counted from the first one that is not zero): 1.5 to 20 places is 1.500000000000000, and 0.00001 to 20
-        /// places is 0.00001000000000000000.
-        /// </summary>
-        private static string Fixed(double size, int places)
+        /// <summary>Extracts <paramref name="count"/> decimal digits from a mantissa in <c>[1, 10)</c> by truncation.</summary>
+        private static string ExtractDigits(double mantissa, int count)
         {
-            Decompose(size, out string digits, out int point);
-            places = Math.Min(places, Math.Max(0, SignificantDigits - point));
+            char[] digits = new char[count];
+            double y = mantissa;
 
-            if (point < -places)
+            for (int i = 0; i < count; i++)
             {
-                return places == 0 ? "0" : "0." + new string('0', places);
-            }
+                int d = (int)y;
 
-            if (point < 0)
-            {
-                digits = new string('0', -point) + digits;
-                point = 0;
-            }
-
-            int keep = point + places;
-            char[] kept = (
-                digits.Length >= keep ? digits.Substring(0, keep) : digits.PadRight(keep, '0')
-            ).ToCharArray();
-            string all = new string(kept);
-
-            if (digits.Length > keep && digits[keep] >= '5')
-            {
-                int i = kept.Length - 1;
-
-                while (i >= 0 && kept[i] == '9')
+                if (d > 9)
                 {
-                    kept[i] = '0';
-                    i--;
+                    d = 9;
+                }
+                else if (d < 0)
+                {
+                    d = 0;
                 }
 
-                if (i >= 0)
-                {
-                    kept[i]++;
-                    all = new string(kept);
-                }
-                else
-                {
-                    all = "1" + new string(kept);
-                    point++;
-                }
+                digits[i] = (char)('0' + d);
+                y = (y - d) * 10.0;
             }
 
-            string integer = point == 0 ? "0" : all.Substring(0, point);
-            return places == 0 ? integer : integer + "." + all.Substring(point);
+            return new string(digits);
         }
 
-        /// <summary>A positive number as a mantissa of 1 digit and PLACES after the point, then E, a sign and two digits.</summary>
-        private static string Scientific(double size, int places)
+        /// <summary>Formats a rounded mantissa and exponent in scientific form with exponents clamped to +-99.</summary>
+        private static string FormatScientific(double mantissa, int exponent, int places)
         {
-            places = Math.Min(places, ScientificPlaces);
-            Decompose(size, out string digits, out int point);
-            int exponent = 0;
-            string mantissa = new string('0', places + 1);
-
-            if (digits.Length > 0)
-            {
-                int keep = places + 1;
-                char[] kept = (
-                    digits.Length >= keep ? digits.Substring(0, keep) : digits.PadRight(keep, '0')
-                ).ToCharArray();
-                exponent = point - 1;
-
-                if (digits.Length > keep && digits[keep] >= '5')
-                {
-                    int i = kept.Length - 1;
-
-                    while (i >= 0 && kept[i] == '9')
-                    {
-                        kept[i] = '0';
-                        i--;
-                    }
-
-                    if (i >= 0)
-                    {
-                        kept[i]++;
-                    }
-                    else
-                    {
-                        kept[0] = '1';
-                        exponent++;
-                    }
-                }
-
-                mantissa = new string(kept);
-            }
-
+            string digits = ExtractDigits(mantissa, places + 1);
             int clamped = Math.Max(-MaxExponent, Math.Min(MaxExponent, exponent));
-            return mantissa.Substring(0, 1)
-                + (places > 0 ? "." + mantissa.Substring(1) : string.Empty)
+            return digits.Substring(0, 1)
+                + (places > 0 ? "." + digits.Substring(1) : string.Empty)
                 + "E"
                 + (clamped < 0 ? "-" : "+")
                 + Math.Abs(clamped).ToString("00", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// A positive number to a number of places after the point, rounded half away from zero on the binary-normalized
+        /// mantissa, to at most 16 significant digits (counted from the first one that is not zero): 1.5 to 20 places is
+        /// 1.500000000000000, and 0.00001 to 20 places is 0.00001000000000000000. Switches to scientific once the normalized
+        /// exponent reaches 16.
+        /// </summary>
+        private static string DecimalOrScientific(double size, int precision, out bool isScientific)
+        {
+            isScientific = false;
+
+            if (size == 0.0)
+            {
+                int zeroPlaces = Math.Min(precision, ScientificPlaces);
+                return zeroPlaces == 0 ? "0" : "0." + new string('0', zeroPlaces);
+            }
+
+            double mantissa = Normalize(size, out int exponent);
+
+            if (exponent >= SignificantDigits)
+            {
+                isScientific = true;
+                return Scientific(size, precision);
+            }
+
+            int k = exponent + precision;
+
+            if (k < 0)
+            {
+                if (k == -1 && mantissa + 5.0 + RoundingFuzz >= 10.0)
+                {
+                    return precision == 0 ? "1" : "0." + new string('0', precision - 1) + "1";
+                }
+
+                return precision == 0 ? "0" : "0." + new string('0', precision);
+            }
+
+            if (k < ScientificPlaces)
+            {
+                mantissa += HalfPowers[k] + RoundingFuzz;
+            }
+            else if (k == ScientificPlaces)
+            {
+                mantissa += HalfPowers[ScientificPlaces];
+            }
+            else if (exponent >= 1)
+            {
+                mantissa += DecimalClampFuzz;
+            }
+
+            if (mantissa >= 10.0)
+            {
+                mantissa *= 0.1;
+                exponent++;
+            }
+
+            if (exponent >= SignificantDigits)
+            {
+                isScientific = true;
+                return FormatScientific(mantissa, exponent, Math.Min(precision, ScientificPlaces));
+            }
+
+            if (exponent >= 0)
+            {
+                int places = Math.Min(precision, Math.Max(0, SignificantDigits - 1 - exponent));
+                string digits = ExtractDigits(mantissa, exponent + 1 + places);
+                return places == 0 ? digits : digits.Substring(0, exponent + 1) + "." + digits.Substring(exponent + 1);
+            }
+
+            int leadingZeros = -exponent - 1;
+            int keptPlaces = Math.Min(precision, SignificantDigits + leadingZeros);
+            string fractional = ExtractDigits(mantissa, keptPlaces - leadingZeros);
+            return "0." + new string('0', leadingZeros) + fractional;
+        }
+
+        /// <summary>A positive number in fixed decimal form, used for engineering inches and angles.</summary>
+        private static string Fixed(double size, int places) =>
+            DecimalOrScientific(double.IsNaN(size) ? 0.0 : size, places, out _);
+
+        /// <summary>A positive number as a mantissa of 1 digit and PLACES after the point, then E, a sign and two digits.</summary>
+        private static string Scientific(double size, int precision)
+        {
+            int places = Math.Min(precision, ScientificPlaces);
+
+            if (size == 0.0)
+            {
+                return (places == 0 ? "0" : "0." + new string('0', places)) + "E+00";
+            }
+
+            double mantissa = Normalize(size, out int exponent);
+
+            if (precision < ScientificPlaces)
+            {
+                mantissa += HalfPowers[precision] + RoundingFuzz;
+            }
+            else if (precision == ScientificPlaces)
+            {
+                mantissa += HalfPowers[ScientificPlaces];
+            }
+
+            if (mantissa >= 10.0)
+            {
+                mantissa *= 0.1;
+                exponent++;
+            }
+
+            return FormatScientific(mantissa, exponent, places);
         }
 
         /// <summary>DIMZIN on a decimal: bit 8 drops the trailing zeros and the point they leave, bit 4 the 0 of 0.5.</summary>
@@ -502,82 +696,73 @@ namespace OpenCAD2D.Lisp
         private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);
 
         /// <summary>
-        /// An angle of a decimal mode, nought where it rounds up to the whole turn: 359.9951 degrees is 0.00, while 6.2831
-        /// radians is 6.28r, as 6.28 is short of a turn.
+        /// Decimal degrees, nought where they round up to a whole turn: 359.9951 degrees is 0.00.
         /// </summary>
-        private static string Decimal(double angle, double turn, int places, int dimzin)
+        private static string Decimal(double degrees, int places, int dimzin)
         {
-            string text = Fixed(angle, places);
-            return Zeros(double.Parse(text, CultureInfo.InvariantCulture) >= turn ? Fixed(0.0, places) : text, dimzin);
+            string text = Fixed(degrees, places);
+            return Zeros(double.Parse(text, CultureInfo.InvariantCulture) >= 360.0 ? Fixed(0.0, places) : text, dimzin);
         }
 
         /// <summary>
-        /// Degrees as 29d, 28d39' or 28d38'52.4031": counted in whole units of the last place, so that a carry from seconds
-        /// to minutes to degrees is exact, and a turn that rounds up is nought.
+        /// Degrees as 29d, 28d39' or 28d38'52.4031": seconds are split sequentially from the fractional degrees and
+        /// formatted through <see cref="Fixed"/> (clamped at <paramref name="maxSecondPlaces"/>, 13 for mode 1 and 9 for
+        /// mode 4) so that high-precision digits and carries from seconds to minutes to degrees match AutoCAD 2021.
         /// </summary>
-        private static string Degrees(double degrees, int precision)
+        private static string Degrees(double degrees, int precision, int maxSecondPlaces)
         {
-            int decimals = Math.Min(Math.Max(precision - 4, 0), SecondPlaces);
-            long scale = 1L;
-
-            for (int i = 0; i < decimals; i++)
-            {
-                scale *= 10L;
-            }
-
-            long perDegree = UnitsPerDegree(precision);
-            long total = (long)Math.Round(degrees * perDegree, MidpointRounding.AwayFromZero) % (360L * perDegree);
-
             if (precision == 0)
             {
-                return total.ToString(CultureInfo.InvariantCulture) + "d";
+                int roundedDegrees = (int)Math.Floor(degrees + 0.5) % 360;
+                return roundedDegrees.ToString(CultureInfo.InvariantCulture) + "d";
             }
 
             if (precision <= 2)
             {
-                return (total / 60L).ToString(CultureInfo.InvariantCulture)
+                int totalMinutes = (int)Math.Floor(degrees * 60.0 + 0.5) % (360 * 60);
+                return (totalMinutes / 60).ToString(CultureInfo.InvariantCulture)
                     + "d"
-                    + (total % 60L).ToString(CultureInfo.InvariantCulture)
+                    + (totalMinutes % 60).ToString(CultureInfo.InvariantCulture)
                     + "'";
             }
 
-            long inDegree = 3600L * scale;
-            long rest = total % inDegree;
-            long seconds = rest % (60L * scale);
-            string fraction =
-                decimals > 0
-                    ? "." + (seconds % scale).ToString(CultureInfo.InvariantCulture).PadLeft(decimals, '0')
-                    : string.Empty;
-            return (total / inDegree).ToString(CultureInfo.InvariantCulture)
+            int decimals = Math.Min(Math.Max(precision - 4, 0), maxSecondPlaces);
+            int wholeDegrees = (int)degrees;
+            double remainingMinutes = (degrees - wholeDegrees) * 60.0;
+            int wholeMinutes = (int)remainingMinutes;
+            double seconds;
+
+            if (wholeMinutes >= 60)
+            {
+                wholeMinutes = 0;
+                wholeDegrees = (wholeDegrees + 1) % 360;
+                seconds = 0.0;
+            }
+            else
+            {
+                seconds = (remainingMinutes - wholeMinutes) * 60.0;
+            }
+
+            string secondText = Fixed(seconds, decimals);
+
+            if (double.Parse(secondText, CultureInfo.InvariantCulture) >= 60.0)
+            {
+                secondText = Fixed(0.0, decimals);
+                wholeMinutes++;
+
+                if (wholeMinutes >= 60)
+                {
+                    wholeMinutes = 0;
+                    wholeDegrees = (wholeDegrees + 1) % 360;
+                }
+            }
+
+            return (wholeDegrees % 360).ToString(CultureInfo.InvariantCulture)
                 + "d"
-                + (rest / (60L * scale)).ToString(CultureInfo.InvariantCulture)
+                + wholeMinutes.ToString(CultureInfo.InvariantCulture)
                 + "'"
-                + (seconds / scale).ToString(CultureInfo.InvariantCulture)
-                + fraction
+                + secondText
                 + "\"";
-        }
-
-        /// <summary>The whole units of the last place a degree holds at a precision: 1 for 0, 60 for 1 and 2 (minutes), 3600 times ten to the places of the seconds beyond.</summary>
-        private static long UnitsPerDegree(int precision)
-        {
-            if (precision == 0)
-            {
-                return 1L;
-            }
-
-            if (precision <= 2)
-            {
-                return 60L;
-            }
-
-            long scale = 1L;
-
-            for (int i = 0; i < Math.Min(precision - 4, SecondPlaces); i++)
-            {
-                scale *= 10L;
-            }
-
-            return 3600L * scale;
         }
 
         /// <summary>
@@ -590,11 +775,11 @@ namespace OpenCAD2D.Lisp
         /// <c>E</c>, 0.4 degrees <c>N 90d E</c>, 0.5042 degrees (0.0088 radians) <c>N 89d E</c>, and the quarters themselves
         /// 0 <c>N 90d E</c>, pi/2 <c>N 0d W</c>, pi <c>S 90d W</c> and 3 pi/2 <c>S 0d E</c>, as measured on a scan of 0 to 360 degrees.
         /// </summary>
-        private static string Surveyor(double degrees, int precision)
+        private static string Surveyor(double turn, double degrees, int precision)
         {
             // The side is the raw bearing's own, as AutoCAD's: 3.14159265358979 (a hair under pi) is N 90d W and pi is S 90d W.
-            bool north = degrees < 180.0;
-            bool east = degrees < 90.0 || degrees >= 270.0;
+            bool north = turn < Math.PI;
+            bool east = turn < HalfPi || turn >= ThreeHalfPi;
 
             if (precision == 0)
             {
@@ -605,31 +790,31 @@ namespace OpenCAD2D.Lisp
                 {
                     degrees = quarters * 90.0;
                 }
-            }
 
-            double from = north ? Math.Abs(90.0 - degrees) : Math.Abs(270.0 - degrees);
+                double fromDegrees = north ? Math.Abs(90.0 - degrees) : Math.Abs(270.0 - degrees);
 
-            if (precision > 0)
-            {
-                long perDegree = UnitsPerDegree(precision);
-                long units = (long)Math.Round(from * perDegree, MidpointRounding.AwayFromZero);
-
-                if (units == 0L)
-                {
-                    return north ? "N" : "S";
-                }
-
-                if (units == 90L * perDegree)
+                if (fromDegrees > 89.5 - 1E-9 && fromDegrees < 89.5 + 1.0 / 60.0)
                 {
                     return east ? "E" : "W";
                 }
+
+                return (north ? "N " : "S ") + Degrees(fromDegrees, 0, SurveyorSecondPlaces) + (east ? " E" : " W");
             }
-            else if (from > 89.5 - 1E-9 && from < 89.5 + 1.0 / 60.0)
+
+            double from = (north ? Math.Abs(HalfPi - turn) : Math.Abs(ThreeHalfPi - turn)) * RadiansToDegrees;
+            string bearing = Degrees(from, precision, SurveyorSecondPlaces);
+
+            if (!HasDigit(bearing))
+            {
+                return north ? "N" : "S";
+            }
+
+            if (bearing.StartsWith("90d", StringComparison.Ordinal) && !HasDigit(bearing.Substring(3)))
             {
                 return east ? "E" : "W";
             }
 
-            return (north ? "N " : "S ") + Degrees(from, precision) + (east ? " E" : " W");
+            return (north ? "N " : "S ") + bearing + (east ? " E" : " W");
         }
     }
 }
