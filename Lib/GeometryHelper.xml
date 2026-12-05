@@ -48708,6 +48708,13 @@
         <member name="M:GeometryHelper.Dwg.DwgDrawing.DecrementWithoutHandle(System.String)">
             <summary>Reduces the count of handleless records of <paramref name="type"/> when one is given a handle.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgDrawing.AttachBlockToRecord(GeometryHelper.Dwg.DwgRecord,System.UInt64,System.Func{System.UInt64})">
+            <summary>
+            Assigns handles to <paramref name="block"/>, its <c>ENDBLK</c> and its entities where missing, sets their
+            owner to <paramref name="blockRecord"/>, registers <see cref="F:GeometryHelper.Dwg.DwgDrawing.BlockEnds"/>, and owns the block's entities
+            under <paramref name="blockRecord"/> so the subsequent orphan pass leaves them out of model space.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgDrawing.EnsureEntityHandlesAndOwners(System.UInt64,System.UInt64,System.Func{System.UInt64})">
             <summary>
             Assigns handles to ownerless ENTITIES records that lack one (and any nested vertices, attributes and
@@ -48935,10 +48942,10 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.EnsureRequiredTables">
             <summary>
-            Ensures the drawing carries the nine symbol tables, <c>VPORT *Active</c>, space blocks, root dictionary
-            and handles/owners for ENTITIES records: missing tables, space blocks and root objects are taken from a
-            <see cref="T:GeometryHelper.Dxf.DxfWriter"/> blank so both writers share one source of defaults; existing tables are not given
-            extra default records, and complete drawings are left untouched.
+            Ensures the drawing carries the nine symbol tables, <c>VPORT *Active</c>, space and user block records,
+            root dictionary and handles/owners for BLOCKS and ENTITIES records: missing tables, block records, space
+            blocks and root objects are taken from a <see cref="T:GeometryHelper.Dxf.DxfWriter"/> blank so both writers share one source of
+            defaults; existing tables are not given extra default records, and complete drawings are left untouched.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.File2007(System.Byte[],System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.UInt64,System.Int64}},System.Int32)">
