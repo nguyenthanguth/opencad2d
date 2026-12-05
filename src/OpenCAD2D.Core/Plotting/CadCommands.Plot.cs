@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -204,7 +205,9 @@ namespace OpenCAD2D
 
             while (!pageSetupOnly)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter a layout name or", new[] { "?" }, space.Name);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter a layout name or", new[] { "?" }, space.Name)
+                    .AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
@@ -630,7 +633,8 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForString("Enter view name", settings.ViewName.Length > 0 ? settings.ViewName : null)
-                        .ShowingEmptyDefault();
+                        .ShowingEmptyDefault()
+                        .AllowingSpaces();
                     string typed =
                         c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : settings.ViewName;
 
@@ -717,7 +721,11 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Kind == CadInputKind.Text)
                 {
-                    if (!TryPair(c.Input.Text, out double x, out double y))
+                    if (
+                        !TryPair(c.Input.Text, out double x, out double y)
+                        || !Guard.IsFinite(x * unit)
+                        || !Guard.IsFinite(y * unit)
+                    )
                     {
                         c.Write("<" + c.Input.Text.Trim() + "> not a valid offset.");
                         continue;
@@ -834,7 +842,12 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Kind == CadInputKind.Text)
                 {
-                    if (!TryRatio(c.Input.Text, out double paper, out double drawing))
+                    if (
+                        !TryRatio(c.Input.Text, out double paper, out double drawing)
+                        || !Guard.IsFinite(paper * unit)
+                        || !(paper * unit / drawing > 0.0)
+                        || !Guard.IsFinite(paper * unit / drawing)
+                    )
                     {
                         c.Write("<" + c.Input.Text.Trim() + "> not a valid scale.");
                         continue;
@@ -873,7 +886,8 @@ namespace OpenCAD2D
                         settings.StyleSheet.Length == 0 ? null : settings.StyleSheet
                     )
                     .WithWordsAfterKeywords(" (enter . for none)")
-                    .ShowingEmptyDefault();
+                    .ShowingEmptyDefault()
+                    .AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
@@ -1016,13 +1030,9 @@ namespace OpenCAD2D
             string folder = document.HasFile
                 ? Path.GetDirectoryName(document.FileName)
                 : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            string name = Path.GetFileNameWithoutExtension(document.Title) + "-" + space.Name;
-
-            foreach (char bad in Path.GetInvalidFileNameChars())
-            {
-                name = name.Replace(bad, '_');
-            }
-
+            string name = CadPublishList.SafeFileName(
+                Path.GetFileNameWithoutExtension(document.Title) + "-" + space.Name
+            );
             return Path.Combine(folder ?? string.Empty, name + ".pdf");
         }
 

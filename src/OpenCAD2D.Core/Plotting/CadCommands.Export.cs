@@ -91,7 +91,7 @@ namespace OpenCAD2D
                             ? c.Input.Text.Trim().Trim('"')
                             : offered;
 
-                    if (file.IndexOfAny(Path.GetInvalidPathChars()) < 0)
+                    if (IsValidOutFilePath(file))
                     {
                         break;
                     }

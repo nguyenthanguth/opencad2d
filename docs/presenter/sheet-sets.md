@@ -96,7 +96,7 @@ the dialogs are shown by the window, and with none (a program driving the palett
 
 ### A set that is read-only
 
-A `.dst` whose file is read-only, or whose `.DBL` lock file (`Example Tower.DBL`) another program holds, opens read-only: a
+A `.dst` whose file is read-only, or whose `.DBL` lock file (`Example Tower.DBL`) another program holds (including an exclusively opened lock file), opens read-only: a
 lock shows before the name in the control, its tooltip says why, and the Status of the set says "Read-only: …". Every item that
 changes the set is grey (New Sheet, New Subset, Import Layout as Sheet, Resave All Sheets, Insert Sheet List Table, and on a
 sheet New Sheet, Rename & Renumber, Remove Sheet and Include for Publish), the rows cannot be dragged, and a change asked of
@@ -214,7 +214,7 @@ drive for example, goes in `Files`, and a path to it that would no longer be rig
 copy of the drawing (an external reference, an image, a PDF underlay) or of the .dst (the drawing of each sheet, the
 templates, the overrides file). Your own files are never changed.
 
-With Update fields in the copies first on, a drawing that holds fields is opened and saved again, and its fields are
+With Update fields in the copies first on, a drawing that holds fields (in text, attributes or tables, including Sheet List Tables) is opened and saved again, and its fields are
 evaluated as its FIELDEVAL says; a drawing the DWG writer would have to leave something out of is copied as it is, and
 the report says so. The fonts Windows has and the ones OpenCAD2D carries are not sent, nor is a plot style table that is
 one of OpenCAD2D's own (`acad.ctb`, `monochrome.ctb` and so on). Two runs over the same files give the same zip, byte

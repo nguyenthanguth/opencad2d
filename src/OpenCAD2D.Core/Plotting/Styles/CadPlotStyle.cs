@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace OpenCAD2D
 {
@@ -195,8 +196,16 @@ namespace OpenCAD2D
                     throw new ArgumentOutOfRangeException(nameof(value), value, "A colour is 0 to 0xFFFFFF.");
                 }
 
-                _color = unchecked((int)(((uint)ColorKind << 24) | (uint)value));
-                _modeColor = _color;
+                int raw = unchecked((int)(((uint)ColorKind << 24) | (uint)value));
+
+                if (raw == ObjectColorValue || raw == ObjectColorValue2)
+                {
+                    // White with kind 0xC3 (or 0xFF) collides with AutoCAD's "Use object color" sentinel; store as RGB true colour (0xC2).
+                    raw = unchecked((int)(0xC2000000u | (uint)value));
+                }
+
+                _color = raw;
+                _modeColor = raw;
             }
         }
 
@@ -347,7 +356,11 @@ namespace OpenCAD2D
                 throw new ArgumentOutOfRangeException(
                     nameof(value),
                     value,
-                    "The value has to be from " + min + " to " + max + "."
+                    "The value has to be from "
+                        + min.ToString(CultureInfo.InvariantCulture)
+                        + " to "
+                        + max.ToString(CultureInfo.InvariantCulture)
+                        + "."
                 );
             }
 

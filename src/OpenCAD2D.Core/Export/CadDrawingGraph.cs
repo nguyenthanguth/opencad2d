@@ -228,7 +228,13 @@ namespace OpenCAD2D
                 switch (entity)
                 {
                     case DxfAttributeReference attribute:
-                        return attribute.IsMTextAttribute ? attribute.MTextAttribute.Text : attribute.TextString;
+                        return attribute.IsMTextAttribute && attribute.MTextAttribute != null
+                            ? attribute.MTextAttribute.Text
+                            : attribute.TextString;
+                    case DxfAttributeDefinition definition:
+                        return definition.IsMTextAttributeDefinition && definition.MTextAttributeDefinition != null
+                            ? definition.MTextAttributeDefinition.Text
+                            : definition.TextString;
                     case DxfDBText text:
                         return text.TextString;
                     case DxfMText mtext:
@@ -418,11 +424,12 @@ namespace OpenCAD2D
                     GeoAabb3 box = flat.Entity.GeometricExtents;
 
                     if (
-                        !double.IsNaN(box.Min.X)
-                        && !double.IsInfinity(box.Min.X)
-                        && !double.IsInfinity(box.Max.X)
-                        && !double.IsInfinity(box.Min.Y)
-                        && !double.IsInfinity(box.Max.Y)
+                        Guard.IsFinite(box.Min.X)
+                        && Guard.IsFinite(box.Min.Y)
+                        && Guard.IsFinite(box.Max.X)
+                        && Guard.IsFinite(box.Max.Y)
+                        && box.Min.X <= box.Max.X
+                        && box.Min.Y <= box.Max.Y
                     )
                     {
                         HasBox = true;
@@ -499,45 +506,35 @@ namespace OpenCAD2D
                     GeoPoint3 from = polyline.GetPoint3dAt(i);
                     outline.Add(new GeoPoint2(from.X, from.Y));
                     double bulge = flip ? -polyline.GetBulgeAt(i) : polyline.GetBulgeAt(i);
-
-                    if (Math.Abs(bulge) > 1E-12)
-                    {
-                        // The arc of the bulge: its centre lies on the chord's left, (c / 2) / tan(angle / 2) from the middle.
-                        GeoPoint3 to = polyline.GetPoint3dAt((i + 1) % count);
-                        double angle = 4.0 * Math.Atan(bulge);
-                        double dx = to.X - from.X;
-                        double dy = to.Y - from.Y;
-                        double chord = Math.Sqrt(dx * dx + dy * dy);
-
-                        if (chord > 0.0)
-                        {
-                            double away = chord / 2.0 / Math.Tan(angle / 2.0);
-                            double centerX = (from.X + to.X) / 2.0 - dy / chord * away;
-                            double centerY = (from.Y + to.Y) / 2.0 + dx / chord * away;
-                            double radius = Math.Sqrt(
-                                (from.X - centerX) * (from.X - centerX) + (from.Y - centerY) * (from.Y - centerY)
-                            );
-                            double a0 = Math.Atan2(from.Y - centerY, from.X - centerX);
-
-                            for (int k = 1; k < ArcChords; k++)
-                            {
-                                double a = a0 + angle * k / ArcChords;
-                                outline.Add(
-                                    new GeoPoint2(centerX + radius * Math.Cos(a), centerY + radius * Math.Sin(a))
-                                );
-                            }
-                        }
-                    }
+                    GeoPoint3 to = polyline.GetPoint3dAt((i + 1) % count);
+                    CadPrimitive.AppendBulgeChords(outline, from.X, from.Y, to.X, to.Y, bulge, ArcChords);
                 }
 
                 return outline.Count >= 3 ? outline : null;
             }
 
-            if (curve is DxfPolyline2d poly2d)
+            if (curve is DxfPolyline2d poly2d && poly2d.PolyType == DxfPoly2dType.SimplePoly)
             {
-                foreach (DxfVertex2d vertex in poly2d.Cast<DxfVertex2d>())
+                bool flip = poly2d.Normal.Z < 0.0;
+                var vertices = new List<DxfVertex2d>();
+
+                foreach (DxfVertex2d vertex in poly2d)
                 {
-                    outline.Add(new GeoPoint2(vertex.Position.X, vertex.Position.Y));
+                    if (vertex.VertexType != DxfVertex2dType.SplineControlVertex)
+                    {
+                        vertices.Add(vertex);
+                    }
+                }
+
+                int count = vertices.Count;
+
+                for (int i = 0; i < count; i++)
+                {
+                    GeoPoint3 from = poly2d.VertexPosition(vertices[i]);
+                    outline.Add(new GeoPoint2(from.X, from.Y));
+                    double bulge = flip ? -vertices[i].Bulge : vertices[i].Bulge;
+                    GeoPoint3 to = poly2d.VertexPosition(vertices[(i + 1) % count]);
+                    CadPrimitive.AppendBulgeChords(outline, from.X, from.Y, to.X, to.Y, bulge, ArcChords);
                 }
 
                 return outline.Count >= 3 ? outline : null;
@@ -933,17 +930,8 @@ namespace OpenCAD2D
                 return inside;
             }
 
-            private static double DistanceToSegment(double x, double y, GeoPoint2 p, GeoPoint2 q)
-            {
-                double dx = q.X - p.X;
-                double dy = q.Y - p.Y;
-                double length2 = dx * dx + dy * dy;
-                double t =
-                    length2 <= 0.0 ? 0.0 : Math.Max(0.0, Math.Min(1.0, ((x - p.X) * dx + (y - p.Y) * dy) / length2));
-                double ex = p.X + t * dx - x;
-                double ey = p.Y + t * dy - y;
-                return Math.Sqrt(ex * ex + ey * ey);
-            }
+            private static double DistanceToSegment(double x, double y, GeoPoint2 p, GeoPoint2 q) =>
+                CadPrimitive.DistanceToSegment(x, y, p.X, p.Y, q.X, q.Y);
 
             private void Contains(int i)
             {
@@ -1137,29 +1125,15 @@ namespace OpenCAD2D
                     }
                     else if (entity is DxfMLeader mleader)
                     {
-                        GeoPoint3 text = mleader.TextLocation;
-
-                        foreach (object shape in mleader.GetGeometry())
+                        foreach (int leaderIndex in mleader.GetLeaderIndexes())
                         {
-                            IReadOnlyList<GeoPoint3> vertices =
-                                shape is GeoPolyline3 polyline ? polyline.Vertices
-                                : shape is GeoLine3 line ? new[] { line.StartPoint, line.EndPoint }
-                                : null;
-
-                            if (vertices == null || vertices.Count < 2)
+                            foreach (int lineIndex in mleader.GetLeaderLineIndexes(leaderIndex))
                             {
-                                continue;
+                                if (mleader.VerticesCount(lineIndex) > 0)
+                                {
+                                    tips.Add(mleader.GetVertex(lineIndex, 0));
+                                }
                             }
-
-                            // The arrow is at the end of the line farthest from the words.
-                            GeoPoint3 first = vertices[0];
-                            GeoPoint3 last = vertices[vertices.Count - 1];
-                            tips.Add(
-                                (first.X - text.X) * (first.X - text.X) + (first.Y - text.Y) * (first.Y - text.Y)
-                                >= (last.X - text.X) * (last.X - text.X) + (last.Y - text.Y) * (last.Y - text.Y)
-                                    ? first
-                                    : last
-                            );
                         }
                     }
                 }

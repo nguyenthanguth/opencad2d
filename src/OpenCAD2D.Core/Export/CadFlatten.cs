@@ -251,16 +251,19 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (!_drawn.TryGetValue(layout, out CadSpatialIndex index))
+            lock (_drawn)
             {
-                CadSpace space = _document.Spaces.FirstOrDefault(s =>
-                    !s.IsBlockEditor && string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
-                );
-                index = space == null ? null : CadSpatialIndex.Of(_document.GetDisplay(space));
-                _drawn.Add(layout, index);
-            }
+                if (!_drawn.TryGetValue(layout, out CadSpatialIndex index))
+                {
+                    CadSpace space = _document.Spaces.FirstOrDefault(s =>
+                        !s.IsBlockEditor && string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
+                    );
+                    index = space == null ? null : CadSpatialIndex.Of(_document.GetDisplay(space));
+                    _drawn.Add(layout, index);
+                }
 
-            return index;
+                return index;
+            }
         }
     }
 
@@ -293,6 +296,9 @@ namespace OpenCAD2D
 
         /// <summary>The bound the library holds the entities exploding makes to, the reader's <c>MaxPlacedEntities</c>.</summary>
         private const long MostEntities = 2000000L;
+
+        /// <summary>The most empty block references walked before further references are refused, so a DAG of empty blocks cannot run exponentially.</summary>
+        private const long MostEmptyInserts = 10000L;
 
         /// <summary>
         /// Walks the spaces of a drawing. The entities come in the order of their handles, hexadecimal numbers taken as numbers
@@ -426,7 +432,10 @@ namespace OpenCAD2D
                 StringComparer.Ordinal
             );
             private readonly HashSet<string> _unitsSaid = new HashSet<string>(StringComparer.Ordinal);
+            private readonly HashSet<string> _active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             private readonly DxfUnits _insunits;
+            private long _visits;
+            private long _emptyInserts;
 
             public Walker(
                 DxfDatabase database,
@@ -575,12 +584,21 @@ namespace OpenCAD2D
                     return;
                 }
 
-                if (_found.Count >= _most)
+                if (_active.Contains(block.Name))
+                {
+                    _report.Refuse(name, "references itself");
+                    Leaf(insert, handle, path, index, look);
+                    return;
+                }
+
+                if (_found.Count >= _most || _visits >= _most || _emptyInserts >= MostEmptyInserts)
                 {
                     _report.Refuse(name, TooMany());
                     Leaf(insert, handle, path, index, look);
                     return;
                 }
+
+                _visits++;
 
                 bool clipped = false;
 
@@ -642,34 +660,47 @@ namespace OpenCAD2D
                 }
 
                 _report.Inserts++;
+                _active.Add(block.Name);
                 path.Add(name);
+                int before = _found.Count;
                 int at = 0;
 
-                foreach (KeyValuePair<DxfEntity, GeoTransform3> pair in parts)
+                try
                 {
-                    index.Add(at++);
-                    Part(pair.Key, pair.Value, handle, path, index, look, clipped, dynamic, depth);
-                    index.RemoveAt(index.Count - 1);
+                    foreach (KeyValuePair<DxfEntity, GeoTransform3> pair in parts)
+                    {
+                        index.Add(at++);
+                        Part(pair.Key, pair.Value, handle, path, index, look, clipped, dynamic, depth);
+                        index.RemoveAt(index.Count - 1);
+                    }
+
+                    foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                    {
+                        index.Add(at++);
+                        Add(
+                            attribute,
+                            insert.BlockTransform,
+                            handle,
+                            path,
+                            index,
+                            look.Of(attribute),
+                            clipped,
+                            dynamic,
+                            false
+                        );
+                        index.RemoveAt(index.Count - 1);
+                    }
+                }
+                finally
+                {
+                    path.RemoveAt(path.Count - 1);
+                    _active.Remove(block.Name);
                 }
 
-                foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                if (_found.Count == before)
                 {
-                    index.Add(at++);
-                    Add(
-                        attribute,
-                        insert.BlockTransform,
-                        handle,
-                        path,
-                        index,
-                        look.Of(attribute),
-                        clipped,
-                        dynamic,
-                        false
-                    );
-                    index.RemoveAt(index.Count - 1);
+                    _emptyInserts++;
                 }
-
-                path.RemoveAt(path.Count - 1);
             }
 
             private void Part(
@@ -770,6 +801,12 @@ namespace OpenCAD2D
 
                 var first = new DxfBlockReference(array.Position, array.BlockTableRecord) { BlockTransform = matrix };
                 IReadOnlyList<DxfEntity> cell = first.Explode();
+
+                if (cell.Count == 0)
+                {
+                    return result;
+                }
+
                 long columns = Math.Max((int)array.Columns, 1);
                 long rows = Math.Max((int)array.Rows, 1);
 

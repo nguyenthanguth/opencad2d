@@ -689,27 +689,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="name">The name typed.</param>
         /// <returns>The reason, in a sentence; null where the name is a good one.</returns>
-        public static string CheckPageSetupName(string name)
-        {
-            string trimmed = (name ?? string.Empty).Trim();
-
-            if (trimmed.Length == 0)
-            {
-                return "A page setup needs a name.";
-            }
-
-            if (trimmed.Length > 255)
-            {
-                return "A page setup's name is 255 letters at most.";
-            }
-
-            if (trimmed.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`' }) >= 0)
-            {
-                return "A page setup's name may not hold any of < > / \\ \" : ; ? * | , = `.";
-            }
-
-            return null;
-        }
+        public static string CheckPageSetupName(string name) => CadPlotStyleSheet.CheckSymbolName(name, "page setup");
 
         /// <summary>
         /// Writes the settings as a named page setup of a layout, as <see cref="SaveAsPageSetup(CadDocument, string, bool)"/>
@@ -1242,8 +1222,8 @@ namespace OpenCAD2D
 
                 settings.Centered = layout.PlotCentered;
                 GeoPoint2 origin = layout.PlotOrigin;
-                settings.OffsetX = origin.X;
-                settings.OffsetY = origin.Y;
+                settings.OffsetX = Guard.IsFinite(origin.X) ? origin.X : 0.0;
+                settings.OffsetY = Guard.IsFinite(origin.Y) ? origin.Y : 0.0;
                 settings.StyleSheet = layout.CurrentStyleSheet ?? string.Empty;
                 settings.PlotWithPlotStyles = layout.PlotPlotStyles;
                 settings.PlotLineweights = layout.PrintLineweights;
