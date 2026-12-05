@@ -4471,15 +4471,16 @@ selected, MOVE asks for objects rather than its base point. PICKADD 0 makes what
 adding to it, at `Select objects:` and on the canvas: a click on line A, then on line B, leaves B alone; 1, the default,
 and 2 add, Shift taking out. ATTREQ 0 makes INSERT give each attribute its default without asking; ATTDIA 1, 0 by
 default, makes it ask them in the Edit Attributes dialog where there is a window. DYNMODE keeps -3 to
-3, negative while DYN is off, so that F12 brings the same value back: bit 1 enables Pointer Input (X, Y coordinate fields at the
-cursor), bit 2 enables Dimension Input where possible (length and angle fields beside the rubber band), 3 enables both, and 0
-turns both off. DYNPROMPT takes 0 or 1 (1 by default, `Requires 0 or 1 only.` for anything else, saved as `canvas.dynamicPrompt`):
-1 shows command prompting and command input near the crosshairs while dynamic input is on, 0 hides them. SELECTIONCYCLING takes
--2 to 2 (`Requires an integer between -2 and 2.` for anything else): 2 (the default) shows the selection cycling list box placed
-by `GlobalSettings.SelectionCyclingQuadrant`, `SelectionCyclingDistance`, `SelectionCyclingStatic` (reusing the position
-of its first static open for the session) and `SelectionCyclingTitleBar`, 1 cycles with Shift+Space without the list box,
-and 0 or negative values turn cycling off (negative values preserving the 1/2 list-box choice, and Ctrl+W toggling the
-sign). GRIPDYNCOLOR, the colour of a dynamic block's custom grips, takes an
+3, negative while DYN is off, so that F12 brings the same value back: bit 1 enables Pointer Input (X, Y coordinate
+fields at the cursor), bit 2 enables Dimension Input where possible (length and angle fields beside the rubber band), 3
+enables both, and 0 turns both off. DYNPROMPT takes 0 or 1 (1 by default, `Requires 0 or 1 only.` for anything else,
+saved as `canvas.dynamicPrompt`): 1 shows command prompting and command input near the crosshairs while dynamic input is
+on, 0 hides them. SELECTIONCYCLING takes -2 to 2 (`Requires an integer between -2 and 2.` for anything else): 2 (the
+default) shows the selection cycling list box placed by `GlobalSettings.SelectionCyclingQuadrant`,
+`SelectionCyclingDistance`, `SelectionCyclingStatic` (reusing the position of its first static open for the session) and
+`SelectionCyclingTitleBar`, 1 cycles with Shift+Space without the list box, and 0 or negative values turn cycling off
+(negative values preserving the 1/2 list-box choice, and Ctrl+W toggling the sign). GRIPDYNCOLOR, the colour of a
+dynamic block's custom grips, takes an
 index of AutoCAD's colours from 1 to 255, 140 (#00BFFF) by default as AutoCAD 2021 starts; AutoCAD keeps it in the
 registry and writes none into a drawing (probe GhDb1), and the window keeps it in the settings file
 (`"gripDynamicColor": 140`). GRIPSIZE, 1 to 255 and 5 by default, is the size of the grips (`"gripSize": 5`): a plain grip is a

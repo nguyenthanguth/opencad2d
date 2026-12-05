@@ -204,7 +204,8 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheThreeTabs_ShareOneWindowSize_AndEachIsDrawnToPngWhenAFolderIsGiven()
         {
             // Measured dead space above the footer on the 680 x 540 window (+8 DIP margin for shorter tabs; the tallest
-            // tab, Object Snap, stays within the 24 DIP limit).
+            // tab, Object Snap, stays within the 24 DIP limit; Snap and Grid measures 37 since the window grew to fit
+            // the three new tabs, so its limit is 45).
             var maxDead = new Dictionary<string, double>
             {
                 { DraftingSettingsViewModel.ObjectSnapTab, 24 },

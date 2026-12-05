@@ -406,6 +406,19 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void SelectionCycling_SwitchedOffInOneDrawing_IsHandedToTheNextDrawingOpened()
+        {
+            // AutoCAD keeps SELECTIONCYCLING in the registry: Ctrl+W in drawing A carries to drawing B.
+            MainViewModel model = OpenDrawing();
+            Assert.True(model.RunKey("Ctrl+W"));
+            Assert.Equal(-2, model.Document.SelectionCycling);
+
+            string path = _folder.Write("next-" + Guid.NewGuid().ToString("N") + ".dxf", CadTemplate.CreateMetric());
+            Assert.True(model.Open(path));
+            Assert.Equal(-2, model.Document.SelectionCycling);
+        }
+
+        [Fact]
         public void CancelAfterChanges_LeavesEveryVariableAndSettingUnchanged()
         {
             MainViewModel model = OpenDrawing();

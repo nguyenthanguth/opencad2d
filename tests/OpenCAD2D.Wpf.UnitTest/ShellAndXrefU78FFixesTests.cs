@@ -295,7 +295,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- U78-10: Quick Properties clamped inside the owner's monitor work area
 
         [Fact]
-        public void PlaceQuickProperties_ClampsInsideTheOwnersMonitorWorkArea()
+        public void PlacePopup_ClampsInsideTheOwnersMonitorWorkArea()
         {
             var primary = new Rect(0, 0, 1920, 1040);
             var panel = new Size(240, 120);
