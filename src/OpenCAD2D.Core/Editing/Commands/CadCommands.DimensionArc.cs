@@ -226,7 +226,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The arc sector measured when the location lies at <paramref name="location"/>: a point outside the arc's
-        /// sweep (and away from <paramref name="center"/>) switches to the rest of the circle, matching AutoCAD 2021.
+        /// sweep switches to the rest of the circle, and a point on <paramref name="center"/> switches to the rest of
+        /// the circle when the sweep is below 180 degrees (keeping sweeps of 180 degrees or more), matching AutoCAD 2021.
         /// Shared by <see cref="DimArc"/>'s text prompt and <see cref="MakeArcLength"/>.
         /// </summary>
         private static void ArcLengthSpanAt(
@@ -237,15 +238,28 @@ namespace OpenCAD2D
             ref double sweep
         )
         {
-            if (location.HasValue && (location.Value - center).Length > equalPoint && sweep < 2.0 * Math.PI)
+            if (!location.HasValue || !(sweep < 2.0 * Math.PI))
             {
-                double toward = Turned(Math.Atan2(location.Value.Y - center.Y, location.Value.X - center.X) - start);
+                return;
+            }
 
-                if (toward > sweep)
+            if ((location.Value - center).Length <= equalPoint)
+            {
+                if (sweep < Math.PI - 1E-9)
                 {
                     start += sweep;
                     sweep = 2.0 * Math.PI - sweep;
                 }
+
+                return;
+            }
+
+            double toward = Turned(Math.Atan2(location.Value.Y - center.Y, location.Value.X - center.X) - start);
+
+            if (toward > sweep)
+            {
+                start += sweep;
+                sweep = 2.0 * Math.PI - sweep;
             }
         }
 
