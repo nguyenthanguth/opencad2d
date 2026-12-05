@@ -916,7 +916,7 @@ Store as default origin; Click to set new origin, by HATCH and by HATCHEDIT, clo
 dialog again with the point as Origin X, Y and Specified origin on, Esc showing it as it was) and Gap tolerance (0 to 5000,
 `Value must be between 0 and 5000.`). A specified origin not stored
 as default lays the hatches of this HATCH alone, the current origin given back when it ends; a corner of the extents is kept
-either way, as -HATCH keeps it.
+either way, as -HATCH keeps it. In the dialog's preview swatch, a custom pattern whose file cannot be read or holds no matching definition is shown as an empty preview frame (pattern name `UNAVAILABLE`) rather than falling back to a solid fill.
 
 HATCHSETORIGIN (Set Origin of a hatch's right-click menu) asks `Select hatch objects:` (hatches selected before it are
 taken, anything else picked is left out, and a hatch on a locked layer is passed over with `1 was on a locked layer.`), then
@@ -925,7 +925,7 @@ no origin of its own: it is in the base points of its pattern lines, so the comm
 the origin moves, found from the pattern the presenter holds (ANSI32 at 30 degrees and scale 2 set to (10, 5) and then to
 (20, 20) has its first line based at (20, 20), not at (30, 25)). A pattern of a file of its own name on the support path
 (ZIGLINE in ZIGLINE.pat) is read from that file, so a hatch of it laid from (10, 5) and set to (0, 0) has its lines moved by (-10, -5);
-a pattern that neither the presenter nor such a file has is taken to have been laid from (0, 0). AutoCAD 2021 takes a hatch selected before the command (`1 found`, then `Select new hatch origin:`). A solid fill and a gradient have no lines and are left as they are; lines made by the user follow the
+a pattern that neither the presenter nor such a file has is reported at (0, 0) and left unchanged when moving its origin, as AutoCAD 2021 leaves it. AutoCAD 2021 takes a hatch selected before the command (`1 found`, then `Select new hatch origin:`). A solid fill and a gradient have no lines and are left as they are; lines made by the user follow the
 hatch's spacing alone in the library, so a user-defined hatch is left as it is too, where AutoCAD moves its base point.
 
 HATCH asks `Pick internal point or [Select objects/Undo/seTtings]:` and takes, besides those words, `remove Boundaries` (the

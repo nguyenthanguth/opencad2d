@@ -24,8 +24,9 @@ namespace OpenCAD2D
         internal static CadGrips.HatchBoundary[] Shapes(DxfHatch hatch)
         {
             var shapes = new CadGrips.HatchBoundary[hatch.NumberOfLoops];
+            GeoVector3 normal = hatch.Normal;
 
-            if (hatch.Normal.Z <= 0.0)
+            if (normal.Z <= 0.0 || Math.Abs(normal.X) > 1E-6 || Math.Abs(normal.Y) > 1E-6)
             {
                 return shapes;
             }
@@ -96,23 +97,23 @@ namespace OpenCAD2D
                 {
                     double bulge = shape.Bulges[i];
 
-                    if (Math.Abs(bulge) < 1E-9 || (bulge > 0.0) != (shape.Bulges[0] > 0.0))
+                    if (!CadBoundaryFinder.IsArcBulge(bulge) || (bulge > 0.0) != (shape.Bulges[0] > 0.0))
                     {
                         return null;
                     }
 
                     GeoPoint2 from = shape.Points[i];
                     GeoPoint2 to = shape.Points[(i + 1) % n];
-                    double dx = to.X - from.X;
-                    double dy = to.Y - from.Y;
-                    double chord = Math.Sqrt(dx * dx + dy * dy);
-                    double half = 2.0 * Math.Atan(bulge);
-                    double along = chord / 2.0 / Math.Tan(half);
-                    turn += Math.Abs(4.0 * Math.Atan(bulge));
-                    centers[i] = new GeoPoint2(
-                        (from.X + to.X) / 2.0 - dy / chord * along,
-                        (from.Y + to.Y) / 2.0 + dx / chord * along
-                    );
+
+                    if (
+                        !CadBoundaryFinder.Arc(from, to, bulge, out GeoPoint2 arcCenter, out _, out _, out double sweep)
+                    )
+                    {
+                        return null;
+                    }
+
+                    turn += Math.Abs(sweep);
+                    centers[i] = arcCenter;
                 }
 
                 if (Math.Abs(turn - 2.0 * Math.PI) > 1E-6)
@@ -136,6 +137,11 @@ namespace OpenCAD2D
                 double ex = shape.Points[0].X - center.X;
                 double ey = shape.Points[0].Y - center.Y;
                 radius = Math.Sqrt(ex * ex + ey * ey);
+
+                if (radius <= tolerance.EqualPoint || double.IsNaN(radius) || double.IsInfinity(radius))
+                {
+                    return null;
+                }
             }
 
             return new DxfCircle(
@@ -155,29 +161,79 @@ namespace OpenCAD2D
         /// <param name="tolerance">The tolerance: corners within its point tolerance are one.</param>
         internal static bool Same(CadGrips.HatchBoundary shape, CadBoundaryLoop loop, Tolerance tolerance)
         {
-            if (shape == null || shape.IsCircle || loop.Curve != null || shape.Points.Count != loop.Vertices.Count)
+            if (shape == null || loop == null || loop.Curve != null)
             {
                 return false;
             }
 
-            foreach (GeoPoint2 corner in loop.Vertices)
+            if (shape.IsCircle)
             {
-                bool met = false;
-
-                foreach (GeoPoint2 point in shape.Points)
-                {
-                    met |=
-                        Math.Abs(point.X - corner.X) <= tolerance.EqualPoint
-                        && Math.Abs(point.Y - corner.Y) <= tolerance.EqualPoint;
-                }
-
-                if (!met)
+                if (loop.Vertices.Count < 2)
                 {
                     return false;
                 }
+
+                var asShape = new CadGrips.HatchBoundary { IsCircle = false };
+
+                for (int i = 0; i < loop.Vertices.Count; i++)
+                {
+                    asShape.Points.Add(loop.Vertices[i]);
+                    asShape.Bulges.Add(loop.Bulges[i]);
+                }
+
+                DxfCircle circle = WholeCircle(asShape, tolerance);
+                return circle != null
+                    && Math.Abs(circle.Center.X - shape.Center.X) <= tolerance.EqualPoint
+                    && Math.Abs(circle.Center.Y - shape.Center.Y) <= tolerance.EqualPoint
+                    && Math.Abs(circle.Radius - shape.Radius) <= tolerance.EqualPoint;
             }
 
-            return true;
+            int n = shape.Points.Count;
+
+            if (n == 0 || n != loop.Vertices.Count)
+            {
+                return false;
+            }
+
+            for (int shift = 0; shift < n; shift++)
+            {
+                bool forward = true;
+                bool reverse = true;
+
+                for (int i = 0; i < n && (forward || reverse); i++)
+                {
+                    GeoPoint2 lp = loop.Vertices[i];
+                    double lb = loop.Bulges[i];
+
+                    if (forward)
+                    {
+                        int si = (shift + i) % n;
+                        GeoPoint2 sp = shape.Points[si];
+                        forward =
+                            Math.Abs(sp.X - lp.X) <= tolerance.EqualPoint
+                            && Math.Abs(sp.Y - lp.Y) <= tolerance.EqualPoint
+                            && Math.Abs(shape.Bulges[si] - lb) <= 1E-6;
+                    }
+
+                    if (reverse)
+                    {
+                        int si = (shift - i + n) % n;
+                        int prev = (si - 1 + n) % n;
+                        GeoPoint2 sp = shape.Points[si];
+                        reverse =
+                            Math.Abs(sp.X - lp.X) <= tolerance.EqualPoint
+                            && Math.Abs(sp.Y - lp.Y) <= tolerance.EqualPoint
+                            && Math.Abs(shape.Bulges[prev] + lb) <= 1E-6;
+                    }
+                }
+
+                if (forward || reverse)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

@@ -199,7 +199,7 @@ namespace OpenCAD2D
             if (hatch.IsGradient)
             {
                 settings.Type = CadHatchType.Gradient;
-                int known = Array.IndexOf(GradientNamesOfDxf, hatch.GradientName.ToUpperInvariant());
+                int known = Array.IndexOf(GradientNamesOfDxf, (hatch.GradientName ?? string.Empty).ToUpperInvariant());
                 settings.GradientName = known >= 0 ? GradientNamesOfAutoCad[known] : GradientNamesOfAutoCad[0];
                 settings.Angle = hatch.GradientAngle * 180.0 / Math.PI;
                 settings.GradientCentered = hatch.GradientShift == 0.0f;
@@ -254,6 +254,12 @@ namespace OpenCAD2D
                 Type == CadHatchType.Pattern ? 25.0 * Scale
                 : Type == CadHatchType.UserDefined ? 10.0 * Spacing
                 : 25.0;
+
+            if (double.IsNaN(side) || double.IsInfinity(side) || side <= 0.0 || side > 1E12)
+            {
+                side = 25.0;
+            }
+
             var hatch = new DxfHatch();
             database.ModelSpace.AppendEntity(hatch);
 
@@ -266,11 +272,14 @@ namespace OpenCAD2D
                     || e is InvalidOperationException
                     || e is System.IO.IOException
                     || e is UnauthorizedAccessException
+                    || e is NotSupportedException
                 )
             {
                 GeometryHelperLog.Debug(
                     "CadHatchSettings: the preview of " + PatternName + " was not hatched (" + e.Message + ")."
                 );
+                // Reset from the default SOLID fill so a broken pattern leaves an unfilled boundary preview.
+                hatch.SetHatchPattern(DxfHatchPatternType.CustomDefined, "UNAVAILABLE");
             }
 
             hatch.AppendLoop(
@@ -370,20 +379,40 @@ namespace OpenCAD2D
                     hatch.PatternAngle = Angle * Math.PI / 180.0;
                     hatch.PatternSpace = Spacing;
                     hatch.PatternDouble = Double;
-                    MoveOrigin(hatch);
                     return null;
             }
 
             string name = (PatternName ?? string.Empty).Trim();
+
+            if (string.Equals(name, "SOLID", StringComparison.OrdinalIgnoreCase))
+            {
+                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+                return null;
+            }
+
             bool own = CadPatternFile.IsBuiltInName(PatternFile);
             CadHatchPattern pattern = null;
 
             // A pattern of a file the user picked is read from it, as a custom pattern.
             if (PatternFile != null && !own)
             {
-                pattern = CadPatternFile
-                    .Read(PatternFile)
-                    .FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+                try
+                {
+                    pattern = CadPatternFile
+                        .Read(PatternFile)
+                        .FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+                }
+                catch (Exception e)
+                    when (e is System.IO.IOException
+                        || e is UnauthorizedAccessException
+                        || e is ArgumentException
+                        || e is NotSupportedException
+                    )
+                {
+                    GeometryHelperLog.Debug(
+                        "CadHatchSettings: pattern file " + PatternFile + " was not read (" + e.Message + ")."
+                    );
+                }
             }
 
             bool custom = pattern != null;
@@ -406,7 +435,7 @@ namespace OpenCAD2D
 
             if (pattern == null && hatch.NumberOfPatternDefinitions > 0)
             {
-                MoveOrigin(hatch);
+                CadHatchOrigin.ShiftLines(hatch, OriginX, OriginY);
                 return null;
             }
 
@@ -417,37 +446,6 @@ namespace OpenCAD2D
 
             hatch.SetPatternDefinitions(pattern.Place(Angle, Scale, OriginX, OriginY));
             return null;
-        }
-
-        /// <summary>
-        /// Lays the lines a hatch holds from the origin: each line's base point moved by it. A pattern made by the user keeps the
-        /// lines of its spacing, laid from the origin of the plane.
-        /// </summary>
-        private void MoveOrigin(DxfHatch hatch)
-        {
-            if ((OriginX == 0.0 && OriginY == 0.0) || hatch.PatternType == DxfHatchPatternType.UserDefined)
-            {
-                return;
-            }
-
-            var lines = new List<DxfPatternDefinition>();
-
-            for (int i = 0; i < hatch.NumberOfPatternDefinitions; i++)
-            {
-                DxfPatternDefinition line = hatch.GetPatternDefinitionAt(i);
-                lines.Add(
-                    new DxfPatternDefinition(
-                        line.Angle,
-                        line.BaseX + OriginX,
-                        line.BaseY + OriginY,
-                        line.OffsetX,
-                        line.OffsetY,
-                        line.GetDashes()
-                    )
-                );
-            }
-
-            hatch.SetPatternDefinitions(lines);
         }
     }
 
