@@ -88,7 +88,13 @@ namespace OpenCAD2D.Mcp
                 if (path[i] == '[')
                 {
                     int close = path.IndexOf(']', i);
-                    index = int.Parse(path.Substring(i + 1, close - i - 1), CultureInfo.InvariantCulture);
+                    string raw = path.Substring(i + 1, close - i - 1);
+
+                    if (!int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out index))
+                    {
+                        throw new ArgumentException("the index " + raw + " is too large for a list.");
+                    }
+
                     name = path.Substring(i, close - i + 1);
                     i = close + 1;
                 }
@@ -99,11 +105,13 @@ namespace OpenCAD2D.Mcp
                     name = path.Substring(i + 1, next - i - 1);
                     i = next;
 
-                    if (
-                        node is JsonArray
-                        && int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-                    )
+                    if (node is JsonArray && name.Length > 0 && name.All(char.IsDigit))
                     {
+                        if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out int number))
+                        {
+                            throw new ArgumentException("the index " + name + " is too large for a list.");
+                        }
+
                         index = number;
                     }
                 }
@@ -186,31 +194,56 @@ namespace OpenCAD2D.Mcp
                 : " (it is " + node.GetValueKind().ToString().ToLowerInvariant() + ")";
         }
 
+        /// <summary>Removes top-level <c>null</c> arguments that are not required by <paramref name="schema"/>, so optional defaults apply.</summary>
+        public static void StripOptionalNulls(JsonElement schema, JsonObject arguments)
+        {
+            foreach (
+                string name in arguments
+                    .Where(m => m.Value == null && !CheckedTool.IsRequired(schema, m.Key))
+                    .Select(m => m.Key)
+                    .ToList()
+            )
+            {
+                arguments.Remove(name);
+            }
+        }
+
         /// <summary>
         /// Checks the arguments of a step against the input schema of its tool: the type of each value, the names that are
-        /// required, the names the tool does not take, enums, items and the limits of numbers. A value that is a reference is
-        /// not looked at, as it is not known until the plan runs.
+        /// required, the names the tool does not take, enums, items and the limits of numbers. When <paramref name="allowReferences"/>
+        /// is true, a value that is a reference is not looked at, as it is not known until the plan runs.
         /// </summary>
         /// <param name="schema">The input schema of the tool.</param>
         /// <param name="arguments">The arguments.</param>
+        /// <param name="allowReferences">Whether <c>$id.path</c> references skip type checks (true only before plan reference filling).</param>
         /// <returns>What is wrong, one text each, in the order of the arguments; none where they are right.</returns>
-        public static List<string> Validate(JsonElement schema, JsonObject arguments)
+        public static List<string> Validate(JsonElement schema, JsonObject arguments, bool allowReferences = false)
         {
             var errors = new List<string>();
-            Check(schema, arguments, string.Empty, errors);
+            Check(schema, arguments, string.Empty, errors, allowReferences);
             return errors;
         }
 
-        private static void Check(JsonElement schema, JsonNode value, string path, List<string> errors)
+        private static void Check(
+            JsonElement schema,
+            JsonNode value,
+            string path,
+            List<string> errors,
+            bool allowReferences
+        )
         {
-            if (schema.ValueKind != JsonValueKind.Object || IsReference(value) || schema.TryGetProperty("$ref", out _))
+            if (
+                schema.ValueKind != JsonValueKind.Object
+                || (allowReferences && IsReference(value))
+                || schema.TryGetProperty("$ref", out _)
+            )
             {
                 return;
             }
 
             if (
-                TryAlternatives(schema, "anyOf", value, path, errors)
-                || TryAlternatives(schema, "oneOf", value, path, errors)
+                TryAlternatives(schema, "anyOf", value, path, errors, allowReferences)
+                || TryAlternatives(schema, "oneOf", value, path, errors, allowReferences)
             )
             {
                 return;
@@ -239,15 +272,19 @@ namespace OpenCAD2D.Mcp
 
             if (value is JsonObject members)
             {
-                CheckMembers(schema, members, path, errors);
+                CheckMembers(schema, members, path, errors, allowReferences);
             }
             else if (value is JsonArray items)
             {
-                CheckItems(schema, items, path, errors);
+                CheckItems(schema, items, path, errors, allowReferences);
             }
             else if (value is JsonValue leaf && leaf.GetValueKind() == JsonValueKind.Number)
             {
-                double number = leaf.GetValue<double>();
+                if (!TryDouble(leaf, out double number))
+                {
+                    errors.Add(Name(path) + " is a number outside the finite range.");
+                    return;
+                }
 
                 if (schema.TryGetProperty("minimum", out JsonElement min) && number < min.GetDouble())
                 {
@@ -275,7 +312,13 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        private static void CheckMembers(JsonElement schema, JsonObject members, string path, List<string> errors)
+        private static void CheckMembers(
+            JsonElement schema,
+            JsonObject members,
+            string path,
+            List<string> errors,
+            bool allowReferences
+        )
         {
             bool has =
                 schema.TryGetProperty("properties", out JsonElement properties)
@@ -299,7 +342,7 @@ namespace OpenCAD2D.Mcp
             {
                 if (has && properties.TryGetProperty(member.Key, out JsonElement known))
                 {
-                    Check(known, member.Value, Join(path, member.Key), errors);
+                    Check(known, member.Value, Join(path, member.Key), errors, allowReferences);
                 }
                 else if (has && IsClosed(schema))
                 {
@@ -321,7 +364,13 @@ namespace OpenCAD2D.Mcp
             !schema.TryGetProperty("additionalProperties", out JsonElement more)
             || more.ValueKind == JsonValueKind.False;
 
-        private static void CheckItems(JsonElement schema, JsonArray items, string path, List<string> errors)
+        private static void CheckItems(
+            JsonElement schema,
+            JsonArray items,
+            string path,
+            List<string> errors,
+            bool allowReferences
+        )
         {
             if (schema.TryGetProperty("minItems", out JsonElement least) && items.Count < least.GetInt32())
             {
@@ -337,7 +386,13 @@ namespace OpenCAD2D.Mcp
             {
                 for (int i = 0; i < items.Count; i++)
                 {
-                    Check(each, items[i], path + "[" + i.ToString(CultureInfo.InvariantCulture) + "]", errors);
+                    Check(
+                        each,
+                        items[i],
+                        path + "[" + i.ToString(CultureInfo.InvariantCulture) + "]",
+                        errors,
+                        allowReferences
+                    );
                 }
             }
         }
@@ -347,7 +402,8 @@ namespace OpenCAD2D.Mcp
             string word,
             JsonNode value,
             string path,
-            List<string> errors
+            List<string> errors,
+            bool allowReferences
         )
         {
             if (
@@ -363,7 +419,7 @@ namespace OpenCAD2D.Mcp
             foreach (JsonElement alternative in alternatives.EnumerateArray())
             {
                 var mine = new List<string>();
-                Check(alternative, value, path, mine);
+                Check(alternative, value, path, mine, allowReferences);
 
                 if (mine.Count == 0)
                 {
@@ -375,6 +431,85 @@ namespace OpenCAD2D.Mcp
 
             errors.Add(Name(path) + " fits none of the forms the tool takes: " + string.Join(" ", found.Take(2)));
             return true;
+        }
+
+        private static bool TryDouble(JsonNode node, out double number)
+        {
+            number = 0.0;
+
+            if (!(node is JsonValue leaf) || leaf.GetValueKind() != JsonValueKind.Number)
+            {
+                return false;
+            }
+
+            if (leaf.TryGetValue<JsonElement>(out JsonElement element))
+            {
+                return element.TryGetDouble(out number) && !double.IsNaN(number) && !double.IsInfinity(number);
+            }
+
+            if (leaf.TryGetValue<double>(out number))
+            {
+                return !double.IsNaN(number) && !double.IsInfinity(number);
+            }
+
+            if (leaf.TryGetValue<long>(out long whole))
+            {
+                number = whole;
+                return true;
+            }
+
+            if (leaf.TryGetValue<int>(out int small))
+            {
+                number = small;
+                return true;
+            }
+
+            if (leaf.TryGetValue<decimal>(out decimal exact))
+            {
+                number = (double)exact;
+                return !double.IsNaN(number) && !double.IsInfinity(number);
+            }
+
+            return false;
+        }
+
+        private static bool IsInt32(JsonNode node)
+        {
+            if (!(node is JsonValue leaf) || leaf.GetValueKind() != JsonValueKind.Number)
+            {
+                return false;
+            }
+
+            if (leaf.TryGetValue<JsonElement>(out JsonElement element))
+            {
+                return element.TryGetInt32(out _);
+            }
+
+            if (leaf.TryGetValue<int>(out _))
+            {
+                return true;
+            }
+
+            if (leaf.TryGetValue<long>(out long whole))
+            {
+                return whole >= int.MinValue && whole <= int.MaxValue;
+            }
+
+            if (leaf.TryGetValue<double>(out double real))
+            {
+                return !double.IsNaN(real)
+                    && !double.IsInfinity(real)
+                    && real >= int.MinValue
+                    && real <= int.MaxValue
+                    && Math.Truncate(real) == real;
+            }
+
+            if (leaf.TryGetValue<decimal>(out decimal exact))
+            {
+                return exact >= int.MinValue && exact <= int.MaxValue && decimal.Truncate(exact) == exact;
+            }
+
+            return false;
         }
 
         private static bool TypeMatches(JsonElement type, JsonNode value)
@@ -396,15 +531,9 @@ namespace OpenCAD2D.Mcp
                 case "string":
                     return kind == JsonValueKind.String;
                 case "number":
-                    return kind == JsonValueKind.Number;
+                    return kind == JsonValueKind.Number && TryDouble(value, out _);
                 case "integer":
-                    if (kind != JsonValueKind.Number)
-                    {
-                        return false;
-                    }
-
-                    double number = value.GetValue<double>();
-                    return Math.Abs(number - Math.Round(number)) < 1e-9;
+                    return kind == JsonValueKind.Number && IsInt32(value);
                 case "boolean":
                     return kind == JsonValueKind.True || kind == JsonValueKind.False;
                 case "array":
@@ -462,8 +591,7 @@ namespace OpenCAD2D.Mcp
                     return value.GetValueKind() == JsonValueKind.String
                         && string.Equals(allowed.GetString(), value.GetValue<string>(), StringComparison.Ordinal);
                 case JsonValueKind.Number:
-                    return value.GetValueKind() == JsonValueKind.Number
-                        && Math.Abs(allowed.GetDouble() - value.GetValue<double>()) < 1e-12;
+                    return TryDouble(value, out double actual) && Math.Abs(allowed.GetDouble() - actual) < 1e-12;
                 case JsonValueKind.True:
                 case JsonValueKind.False:
                     return value.GetValueKind() == allowed.ValueKind;
