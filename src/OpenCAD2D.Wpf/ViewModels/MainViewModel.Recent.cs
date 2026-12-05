@@ -4,6 +4,8 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -19,8 +21,11 @@ namespace OpenCAD2D.Wpf
     public sealed class RecentDocumentViewModel : ObservableObject
     {
         private readonly Func<DateTime> _now;
-        private Task _reading;
+        private readonly object _readLock = new object();
+        private volatile Task _reading;
         private volatile string _versionText;
+        private volatile string _modifiedText;
+        private volatile string _sizeText;
         private volatile ImageSource _thumbnail;
 
         internal RecentDocumentViewModel(
@@ -83,26 +88,29 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets when the file was last written, as "2026-11-10 09:14"; "not found" where the file is gone.</summary>
-        public string ModifiedText =>
-            File.Exists(Path)
-                ? File.GetLastWriteTime(Path).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-                : "not found";
+        /// <summary>
+        /// Gets when the file was last written, as "2026-11-10 09:14"; "not found" where the file is gone. Read on a worker
+        /// thread the first time it is asked for, null until then, and raised as changed once read.
+        /// </summary>
+        public string ModifiedText
+        {
+            get
+            {
+                Read();
+                return _modifiedText;
+            }
+        }
 
-        /// <summary>Gets the size of the file, as "1.2 MB" or "412 KB"; empty where the file is gone.</summary>
+        /// <summary>
+        /// Gets the size of the file, as "1.2 MB" or "412 KB"; empty where the file is gone. Read on a worker thread the first
+        /// time it is asked for, null until then, and raised as changed once read.
+        /// </summary>
         public string SizeText
         {
             get
             {
-                if (!File.Exists(Path))
-                {
-                    return string.Empty;
-                }
-
-                long bytes = new FileInfo(Path).Length;
-                return bytes >= 1024 * 1024
-                    ? (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MB"
-                    : Math.Max(1L, (bytes + 1023) / 1024).ToString(CultureInfo.InvariantCulture) + " KB";
+                Read();
+                return _sizeText;
             }
         }
 
@@ -132,13 +140,62 @@ namespace OpenCAD2D.Wpf
         public override string ToString() => Name;
 
         /// <summary>
-        /// The reading of the file's version and preview, started on a worker thread the first time either is asked for, so
-        /// that a list of files on a slow share does not hold the window; the two are raised as changed once read.
+        /// The reading of the file's version, modified date, size and preview, started on a worker thread the first time any of
+        /// them is asked for, so that a list of files on a slow share does not hold the window; each is cached and raised as
+        /// changed once read.
         /// </summary>
+        internal Func<string, (string Modified, string Size)> DetailsReader { get; set; } = ReadDetails;
+
+        internal Func<byte[], ImageSource> ThumbnailDecoder { get; set; } = DecodeThumbnail;
+
         internal Task WhenRead()
         {
             Read();
             return _reading;
+        }
+
+        private static (string Modified, string Size) ReadDetails(string path)
+        {
+            try
+            {
+                var info = new FileInfo(path);
+
+                if (!info.Exists)
+                {
+                    return ("not found", string.Empty);
+                }
+
+                string modified = info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                long bytes = info.Length;
+                string size =
+                    bytes >= 1024 * 1024
+                        ? (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MB"
+                        : Math.Max(1L, (bytes + 1023) / 1024).ToString(CultureInfo.InvariantCulture) + " KB";
+                return (modified, size);
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is SecurityException
+                )
+            {
+                GeometryHelperLog.Debug(
+                    "RecentDocumentViewModel: the details of " + path + " could not be read: " + exception.Message
+                );
+                return ("not found", string.Empty);
+            }
+        }
+
+        private static ImageSource DecodeThumbnail(byte[] bytes)
+        {
+            using (var stream = new MemoryStream(bytes))
+            {
+                BitmapFrame frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                frame.Freeze();
+                return frame;
+            }
         }
 
         private void Read()
@@ -148,45 +205,54 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _reading = Task.Run(() =>
+            lock (_readLock)
             {
-                CadFileHeader header = CadFileHeader.Read(Path);
-                ImageSource thumbnail = null;
-
-                if (header.Thumbnail != null)
+                if (_reading != null)
                 {
-                    try
-                    {
-                        using (var stream = new MemoryStream(header.Thumbnail))
-                        {
-                            BitmapFrame frame = BitmapFrame.Create(
-                                stream,
-                                BitmapCreateOptions.None,
-                                BitmapCacheOption.OnLoad
-                            );
-                            frame.Freeze();
-                            thumbnail = frame;
-                        }
-                    }
-                    catch (Exception exception)
-                        when (exception is NotSupportedException
-                            || exception is FileFormatException
-                            || exception is ArgumentException
-                            || exception is InvalidOperationException
-                        )
-                    {
-                        GeometryHelperLog.Debug(
-                            "RecentDocumentViewModel: the preview of " + Path + " does not read: " + exception.Message
-                        );
-                    }
+                    return;
                 }
 
-                _versionText = header.VersionText;
-                _thumbnail = thumbnail;
-                Raise(nameof(VersionText));
-                Raise(nameof(Thumbnail));
-                Raise(nameof(HasThumbnail));
-            });
+                _reading = Task.Run(() =>
+                {
+                    (string modifiedText, string sizeText) = DetailsReader(Path);
+                    CadFileHeader header = CadFileHeader.Read(Path);
+                    ImageSource thumbnail = null;
+
+                    if (header.Thumbnail != null)
+                    {
+                        try
+                        {
+                            thumbnail = ThumbnailDecoder(header.Thumbnail);
+                        }
+                        catch (Exception exception)
+                            when (exception is NotSupportedException
+                                || exception is FileFormatException
+                                || exception is ArgumentException
+                                || exception is InvalidOperationException
+                                || exception is COMException
+                                || exception is IOException
+                            )
+                        {
+                            GeometryHelperLog.Debug(
+                                "RecentDocumentViewModel: the preview of "
+                                    + Path
+                                    + " does not read: "
+                                    + exception.Message
+                            );
+                        }
+                    }
+
+                    _versionText = header.VersionText;
+                    _modifiedText = modifiedText;
+                    _sizeText = sizeText;
+                    _thumbnail = thumbnail;
+                    Raise(nameof(VersionText));
+                    Raise(nameof(ModifiedText));
+                    Raise(nameof(SizeText));
+                    Raise(nameof(Thumbnail));
+                    Raise(nameof(HasThumbnail));
+                });
+            }
         }
     }
 

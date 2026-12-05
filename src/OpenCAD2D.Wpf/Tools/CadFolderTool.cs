@@ -583,8 +583,15 @@ namespace OpenCAD2D.Wpf
             _host.Say(Name + ": " + line);
         }
 
+        internal void HandleControl(string line) => Control(null, line);
+
         private void Control(Live live, string line)
         {
+            if (_unloaded)
+            {
+                return;
+            }
+
             if (!(RemoteJson.Parse(line) is JsonObject message))
             {
                 return;
