@@ -40,18 +40,29 @@ namespace OpenCAD2D.Wpf
                     )
                     .KeptIn(CadVariableStorage.App)
             );
-            registry.AddVariable(ToggleVariable("ORTHOMODE", "ORTHO").KeptIn(CadVariableStorage.Drawing));
             registry.AddVariable(
-                CadSystemVariable.Integer("SNAPMODE", 0, 2, SnapMode, SetSnapMode).KeptIn(CadVariableStorage.Drawing)
+                ToggleVariable("ORTHOMODE", "ORTHO").KeptIn(CadVariableStorage.Drawing).WithoutUndo(selfRecorded: true)
             );
-            registry.AddVariable(ToggleVariable("GRIDMODE", "GRID").KeptIn(CadVariableStorage.Drawing));
             registry.AddVariable(
-                CadSystemVariable.Point("SNAPUNIT", SnapUnit, TakeSnapUnit).KeptIn(CadVariableStorage.Drawing)
+                CadSystemVariable
+                    .Integer("SNAPMODE", 0, 2, SnapMode, SetSnapMode)
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
+            );
+            registry.AddVariable(
+                ToggleVariable("GRIDMODE", "GRID").KeptIn(CadVariableStorage.Drawing).WithoutUndo(selfRecorded: true)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Point("SNAPUNIT", SnapUnit, TakeSnapUnit)
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Point("GRIDUNIT", () => new GeoPoint2(Layout.GridX, Layout.GridY), TakeGridUnit)
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -72,6 +83,7 @@ namespace OpenCAD2D.Wpf
                 CadSystemVariable
                     .Integer("GRIDDISPLAY", 0, 15, () => GridDisplay, SetGridDisplay)
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -92,6 +104,7 @@ namespace OpenCAD2D.Wpf
                             )
                     )
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -101,16 +114,19 @@ namespace OpenCAD2D.Wpf
                         v => ChangeDrafting("SNAPANG", s => s.SnapAngle = v, a => a.SnapAngle = v, p => p.SnapAngle = v)
                     )
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Integer("GRIDMAJOR", 1, 100, () => GridMajor, v => SetGridMajor(v))
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Integer("SNAPSTYL", 0, 1, () => Layout.Isometric ? 1 : 0, v => SetIsometricSnap(v != 0))
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -128,6 +144,7 @@ namespace OpenCAD2D.Wpf
                             )
                     )
                     .KeptIn(CadVariableStorage.Drawing)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -144,6 +161,7 @@ namespace OpenCAD2D.Wpf
                     .Text("POLARADDANG", () => _settings.PolarAddedAngles, SetPolarAddedAngles)
                     .KeptIn(CadVariableStorage.App)
                     .AllowingSpaces()
+                    .WithoutUndo()
             );
             registry.AddVariable(CadSystemVariable.Integer("AUTOSNAP", 0, 63, Autosnap, SetAutosnap));
             registry.AddVariable(
@@ -249,6 +267,7 @@ namespace OpenCAD2D.Wpf
                         v => ChangeSettings(s => s.SmallTextAsBars = v)
                     )
                     .KeptIn(CadVariableStorage.App)
+                    .WithoutUndo()
             );
             registry.AddVariable(
                 CadSystemVariable

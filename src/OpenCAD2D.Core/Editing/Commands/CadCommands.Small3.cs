@@ -35,14 +35,16 @@ namespace OpenCAD2D
             registry.AddVariable(TimeVariable("TDINDWG", t => Days(t.Editing)));
             registry.AddVariable(TimeVariable("TDUSRTIMER", t => Days(t.Timer)));
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "USRTIMER",
-                    false,
-                    0,
-                    1,
-                    s => s.Document.Times.TimerRunning ? 1 : 0,
-                    (c, v) => c.Document.Times.SetTimer(v != 0)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "USRTIMER",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.Times.TimerRunning ? 1 : 0,
+                        (c, v) => c.Document.Times.SetTimer(v != 0)
+                    )
+                    .WithoutUndo()
             );
 
             // What SKETCH draws with: the length of a piece, the type, and how closely a spline follows the sketch.

@@ -488,7 +488,7 @@ namespace OpenCAD2D
                 throw new ArgumentException("The system variable " + variable.Name + " is read only.");
             }
 
-            bool taken = variable.IsInDrawing
+            bool taken = variable.RecordsUndo
                 ? InStep("SETVAR", () => variable.SetFromLisp(_session, value))
                 : variable.SetFromLisp(_session, value);
 

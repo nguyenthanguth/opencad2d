@@ -593,17 +593,14 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "TILEMODE",
-                    false,
-                    0,
-                    1,
-                    s => s.Document.CurrentSpace.IsModel ? 1 : 0,
-                    SetTileMode
-                )
+                CadSystemVariable
+                    .Whole("TILEMODE", false, 0, 1, s => s.Document.CurrentSpace.IsModel ? 1 : 0, SetTileMode)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
-                CadSystemVariable.Text("CTAB", false, s => s.Document.CurrentSpace.Name, CurrentLayoutTab)
+                CadSystemVariable
+                    .Text("CTAB", false, s => s.Document.CurrentSpace.Name, CurrentLayoutTab)
+                    .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -611,14 +608,16 @@ namespace OpenCAD2D
                     .AllowingSpaces()
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "ANNOAUTOSCALE",
-                    false,
-                    -4,
-                    4,
-                    s => s.Document.AnnoAutoScale,
-                    (c, v) => c.Document.AnnoAutoScale = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "ANNOAUTOSCALE",
+                        false,
+                        -4,
+                        4,
+                        s => s.Document.AnnoAutoScale,
+                        (c, v) => c.Document.AnnoAutoScale = v
+                    )
+                    .WithoutUndo()
             );
             registry.AddVariable(
                 Flag(

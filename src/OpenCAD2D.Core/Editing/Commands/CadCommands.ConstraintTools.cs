@@ -83,14 +83,16 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "CONSTRAINTSOLVEMODE",
-                    false,
-                    0,
-                    3,
-                    s => s.Constraints.SolveMode,
-                    (c, v) => c.Session.Constraints.SolveMode = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "CONSTRAINTSOLVEMODE",
+                        false,
+                        0,
+                        3,
+                        s => s.Constraints.SolveMode,
+                        (c, v) => c.Session.Constraints.SolveMode = v
+                    )
+                    .WithoutUndo()
             );
             registry.AddVariable(
                 CadSystemVariable.Whole(

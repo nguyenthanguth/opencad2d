@@ -203,7 +203,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void AnAppVariableSet_IsSetAtOnce_WithNoUndoStep()
+        public void AnAppVariableSet_FollowsAutoCadsUndoRule()
         {
             MainViewModel model = Opened();
             SystemVariablesViewModel dialog = Shown(model);
@@ -212,6 +212,14 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(7, model.Settings.PickboxPixels);
             Assert.Equal("7", Row(dialog, "PICKBOX").Value);
+            Assert.True(model.Document.CanUndo);
+            Assert.True(model.Undo());
+            Assert.Equal(5, model.Settings.PickboxPixels);
+            Assert.False(model.Document.CanUndo);
+
+            // POLARADDANG is not undone in AutoCAD 2021.
+            Assert.True(SetTo(dialog, "POLARADDANG", "15"));
+            Assert.Equal("15", model.Settings.PolarAddedAngles);
             Assert.False(model.Document.CanUndo);
         }
 
@@ -357,11 +365,22 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Row(dialog, "PICKBOX");
             Assert.Equal("Kept by the app", dialog.Selected.KeptText);
+            Assert.Equal(
+                "Kept by the app and saved in its settings: setting it is one undo step; U takes it back and the row follows.",
+                dialog.NoteText
+            );
+
+            Row(dialog, "POLARADDANG");
+            Assert.Equal("Kept by the app", dialog.Selected.KeptText);
             Assert.Equal("Kept by the app and saved in its settings: set at once, not an undo step.", dialog.NoteText);
 
             Row(dialog, "CMDECHO");
             Assert.Equal("Not saved", dialog.Selected.KeptText);
-            Assert.StartsWith("Kept for this session only", dialog.NoteText);
+            Assert.StartsWith("Kept for this session only (not saved): setting it is one undo step", dialog.NoteText);
+
+            Row(dialog, "ERRNO");
+            Assert.Equal("Not saved", dialog.Selected.KeptText);
+            Assert.Equal("Kept for this session only: set at once, not an undo step, and not saved.", dialog.NoteText);
         }
 
         // ---- Following the drawing

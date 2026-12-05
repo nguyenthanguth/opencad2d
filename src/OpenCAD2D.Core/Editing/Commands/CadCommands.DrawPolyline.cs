@@ -123,7 +123,7 @@ namespace OpenCAD2D
                 {
                     arcs = false;
 
-                    // The bulge an arc segment left on the last vertex goes, as AutoCAD 2021 clears it at Line.
+                    // The bulge an arc segment left on the last vertex goes, and LINE after this PLINE continues as a line, as AutoCAD 2021 does.
                     if (handle != null && trailing != 0.0)
                     {
                         string growing = handle;
@@ -132,6 +132,12 @@ namespace OpenCAD2D
                             PlineChange(s, growing, p => p.SetBulgeAt(at, 0.0))
                         );
                         trailing = 0.0;
+                    }
+
+                    if (handle != null && arcEnds[arcEnds.Count - 1])
+                    {
+                        arcEnds[arcEnds.Count - 1] = false;
+                        RememberLast(c, last, along, false);
                     }
 
                     continue;
@@ -201,6 +207,7 @@ namespace OpenCAD2D
                 }
 
                 bool close = c.Input.Is("Close") || c.Input.Is("CLose");
+                bool fromLength = false;
                 GeoPoint2 next;
                 double sweep = 0.0;
 
@@ -233,6 +240,7 @@ namespace OpenCAD2D
                     }
 
                     next = last + along * c.Input.Number;
+                    fromLength = true;
                 }
                 else if (arcs && !c.Input.IsNone)
                 {
@@ -257,8 +265,9 @@ namespace OpenCAD2D
                 }
 
                 GeoVector2 span = next - last;
+                bool zeroLine = !arcs && !close && span.Length <= c.Session.Tolerance.EqualPoint;
 
-                if (span.Length <= c.Session.Tolerance.EqualPoint)
+                if (!zeroLine && span.Length <= c.Session.Tolerance.EqualPoint)
                 {
                     c.Write("Invalid point: a segment needs two points apart.");
                     continue;
@@ -270,7 +279,7 @@ namespace OpenCAD2D
                 }
 
                 double bulge = Math.Tan(sweep / 4.0);
-                GeoVector2 leaving = LeavingTangent(span, arcs, sweep);
+                GeoVector2 leaving = zeroLine ? along : LeavingTangent(span, arcs, sweep);
 
                 double w0 = widths[0];
                 double w1 = widths[1];
@@ -281,7 +290,10 @@ namespace OpenCAD2D
                     double turn = sweep;
                     handle = AddedHandle(
                         c.Apply(null, s =>
-                            s.Append(c.Space, OfPlineType(c, PlineSegment(c, start, next, turn, new[] { w0, w1 })))
+                            s.Append(
+                                c.Space,
+                                OfPlineType(c, PlineSegment(c, start, next, turn, new[] { w0, w1 }, zeroLine))
+                            )
                         )
                     );
 
@@ -314,6 +326,12 @@ namespace OpenCAD2D
 
                 widths[0] = w1;
                 trailing = bulge;
+
+                if (fromLength)
+                {
+                    c.Session.LastPoint = next;
+                }
+
                 RememberLast(c, next, leaving, arcs);
 
                 if (close)
@@ -337,10 +355,11 @@ namespace OpenCAD2D
             GeoPoint2 from,
             GeoPoint2 next,
             double sweep,
-            double[] widths
+            double[] widths,
+            bool allowZero = false
         )
         {
-            if ((next - from).Length <= c.Session.Tolerance.EqualPoint || double.IsNaN(sweep))
+            if ((!allowZero && (next - from).Length <= c.Session.Tolerance.EqualPoint) || double.IsNaN(sweep))
             {
                 return null;
             }

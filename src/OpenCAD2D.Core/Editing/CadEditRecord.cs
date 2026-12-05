@@ -101,6 +101,12 @@ namespace OpenCAD2D
         internal Action<CadDocument, bool> Replay { get; set; }
 
         /// <summary>
+        /// Gets or sets whether <see cref="Replay"/> puts back a value kept in memory (a session or app system variable) that no
+        /// reload of the drawing restores, so undo and redo replay it even when the step also changed the drawing.
+        /// </summary>
+        internal bool InMemory { get; set; }
+
+        /// <summary>
         /// Gets or sets what the step of a view did to a ZOOM Previous list, so that U and REDO move the list with the view; null
         /// for every other record.
         /// </summary>

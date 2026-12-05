@@ -1,0 +1,241 @@
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// Every core system variable outside the drawing's header tested against AutoCAD 2021's accoreconsole measurement
+    /// (SETVAR / AutoLISP setvar followed by U and REDO): undone where AutoCAD undoes it, kept out of undo where AutoCAD
+    /// leaves it (CONSTRAINTSOLVEMODE, ERRNO, ANNOAUTOSCALE) or does not define it (USRTIMER).
+    /// </summary>
+    public sealed class SystemVariableUndoTableTests
+    {
+        public static IEnumerable<object[]> CoreVariables()
+        {
+            // Measured in AutoCAD 2021 accoreconsole: (name, newText, lispValue, undoneByAutoCad).
+            yield return new object[] { "CONSTRAINTBARMODE", "1", 1, true };
+            yield return new object[] { "CONSTRAINTBARDISPLAY", "1", 1, true };
+            yield return new object[] { "CONSTRAINTINFER", "1", 1, true };
+            yield return new object[] { "CONSTRAINTNAMEFORMAT", "0", 0, true };
+            yield return new object[] { "CCONSTRAINTFORM", "1", 1, true };
+            yield return new object[] { "DYNCONSTRAINTMODE", "0", 0, true };
+            yield return new object[] { "CONSTRAINTSOLVEMODE", "0", 0, false };
+            yield return new object[] { "PARAMETERCOPYMODE", "0", 0, true };
+            yield return new object[] { "COPYMODE", "1", 1, true };
+            yield return new object[] { "SECURELOAD", "1", 1, true };
+            yield return new object[] { "TRUSTEDPATHS", "C:\\Temp", "C:\\Temp", true };
+            yield return new object[] { "LEGACYCODESEARCH", "1", 1, true };
+            yield return new object[] { "SETBYLAYERMODE", "0", 0, true };
+            yield return new object[] { "CIRCLERAD", "5", 5.0, true };
+            yield return new object[] { "POLYSIDES", "6", 6, true };
+            yield return new object[] { "TRIMEXTENDMODE", "0", 0, true };
+            yield return new object[] { "ARRAYASSOCIATIVITY", "0", 0, true };
+            yield return new object[] { "CMDECHO", "0", 0, true };
+            yield return new object[] { "EXPERT", "1", 1, true };
+            yield return new object[] { "HIGHLIGHT", "0", 0, true };
+            yield return new object[] { "PICKAUTO", "0", 0, true };
+            yield return new object[] { "PICKDRAG", "0", 0, true };
+            yield return new object[] { "OSNAPZ", "1", 1, true };
+            yield return new object[] { "HPDLGMODE", "0", 0, true };
+            yield return new object[] { "HPBOUNDRETAIN", "1", 1, true };
+            yield return new object[] { "HPNAME", "SOLID", "SOLID", true };
+            yield return new object[] { "HPSCALE", "2", 2.0, true };
+            yield return new object[] { "HPANG", "45", 0.7853981633974483, true };
+            yield return new object[] { "HPLAYER", "0", "0", true };
+            yield return new object[] { "HPASSOC", "0", 0, true };
+            yield return new object[] { "HPDOUBLE", "1", 1, true };
+            yield return new object[] { "HPGAPTOL", "1", 1.0, true };
+            yield return new object[] { "HPISLANDDETECTION", "0", 0, true };
+            yield return new object[] { "HPORIGINMODE", "1", 1, true };
+            yield return new object[] { "DIMLAYER", "0", "0", true };
+            yield return new object[] { "TEXTLAYER", "0", "0", true };
+            yield return new object[] { "ERRNO", "7", 7, false };
+            yield return new object[] { "BLIPMODE", "1", 1, true };
+            yield return new object[] { "MENUECHO", "1", 1, true };
+            yield return new object[] { "LASTPOINT", "1,2,0", new[] { 1.0, 2.0, 0.0 }, true };
+            yield return new object[] { "OLEFRAME", "0", 0, true };
+            yield return new object[] { "OLEHIDE", "1", 1, true };
+            yield return new object[] { "OLEQUALITY", "0", 0, true };
+            yield return new object[] { "XFADECTL", "50", 50, true };
+            yield return new object[] { "SELECTSIMILARMODE", "0", 0, true };
+            yield return new object[] { "SSLOCATE", "0", 0, true };
+            yield return new object[] { "SSMAUTOOPEN", "0", 0, true };
+            yield return new object[] { "SSMPOLLTIME", "30", 30, true };
+            yield return new object[] { "SSMSHEETSTATUS", "0", 0, true };
+            yield return new object[] { "USRTIMER", "0", 0, false };
+            yield return new object[] { "SKPOLY", "1", 1, true };
+            yield return new object[] { "SKTOLERANCE", "0.25", 0.25, true };
+            yield return new object[] { "MIRRHATCH", "1", 1, true };
+            yield return new object[] { "NOMUTT", "1", 1, true };
+            yield return new object[] { "OFFSETDIST", "5", 5.0, true };
+            yield return new object[] { "PICKSTYLE", "0", 0, true };
+            yield return new object[] { "SELECTIONCYCLING", "1", 1, true };
+            yield return new object[] { "PICKFIRST", "0", 0, true };
+            yield return new object[] { "PICKADD", "0", 0, true };
+            yield return new object[] { "ATTREQ", "0", 0, true };
+            yield return new object[] { "OBJECTISOLATIONMODE", "1", 1, true };
+            yield return new object[] { "ATTDIA", "1", 1, true };
+            yield return new object[] { "BINDTYPE", "1", 1, true };
+            yield return new object[] { "LWUNITS", "0", 0, true };
+            yield return new object[] { "LWDEFAULT", "30", 30, true };
+            yield return new object[] { "FILEDIA", "0", 0, true };
+            yield return new object[] { "CMDDIA", "0", 0, true };
+            yield return new object[] { "PDFSHX", "1", 1, true };
+            yield return new object[] { "SHOWPAGESETUPFORNEWLAYOUTS", "1", 1, true };
+            yield return new object[] { "PEDITACCEPT", "1", 1, true };
+            yield return new object[] { "PLINETYPE", "0", 0, true };
+            yield return new object[] { "DIMCONTINUEMODE", "0", 0, true };
+            yield return new object[] { "SPLMETHOD", "1", 1, true };
+            yield return new object[] { "SPLKNOTS", "1", 1, true };
+            yield return new object[] { "SPLDEGREE", "2", 2, true };
+            yield return new object[] { "REVCLOUDAPPROXARCLEN", "5", 5.0, true };
+            yield return new object[] { "REVCLOUDARCVARIANCE", "0", 0, true };
+            yield return new object[] { "REVCLOUDCREATEMODE", "0", 0, true };
+            yield return new object[] { "REVCLOUDARCSTYLE", "Calligraphy", "Calligraphy", true };
+            yield return new object[] { "REVCLOUDGRIPS", "0", 0, true };
+            yield return new object[] { "REVCLOUDMINARCLENGTH", "1", 1.0, true };
+            yield return new object[] { "REVCLOUDMAXARCLENGTH", "2", 2.0, true };
+            yield return new object[] { "ANNOAUTOSCALE", "4", 4, false };
+            yield return new object[] { "WMFBKGND", "1", 1, true };
+            yield return new object[] { "WMFFOREGND", "1", 1, true };
+            yield return new object[] { "FIELDDISPLAY", "0", 0, true };
+            yield return new object[] { "TILEMODE", "0", 0, true };
+            yield return new object[] { "CTAB", "Layout1", "Layout1", true };
+        }
+
+        [Theory]
+        [MemberData(nameof(CoreVariables))]
+        public void SetvarThenUndo_MatchesAutoCad2021_ForEveryCoreNonHeaderVariable(
+            string name,
+            string newText,
+            object lispValue,
+            bool undone
+        )
+        {
+            Assert.NotNull(lispValue);
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSystemVariable variable = session.Registry.FindVariable(name);
+            Assert.NotNull(variable);
+
+            string before = variable.GetValue(session);
+            Run(session, "SETVAR", name, newText);
+            string after = variable.GetValue(session);
+            Assert.NotEqual(before, after);
+
+            if (undone)
+            {
+                Assert.True(document.CanUndo, name + " should record an undo step.");
+                Run(session, "U");
+                Assert.Equal(before, variable.GetValue(session));
+                Assert.True(document.Redo());
+                Assert.Equal(after, variable.GetValue(session));
+            }
+            else
+            {
+                Assert.False(document.CanUndo, name + " should not record an undo step.");
+                Assert.Equal(after, variable.GetValue(session));
+            }
+        }
+
+        [Theory]
+        [InlineData("PICKSTYLE", "0", true)]
+        [InlineData("PICKADD", "0", true)]
+        [InlineData("DIMLAYER", "\"0\"", true)]
+        [InlineData("TEXTLAYER", "\"0\"", true)]
+        [InlineData("CCONSTRAINTFORM", "1", true)]
+        [InlineData("ERRNO", "7", false)]
+        [InlineData("ANNOAUTOSCALE", "4", false)]
+        [InlineData("CONSTRAINTSOLVEMODE", "0", false)]
+        public void LispSetvarThenUndo_MatchesAutoCad2021(string name, string lispArg, bool undone)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSystemVariable variable = session.Registry.FindVariable(name);
+            string before = variable.GetValue(session);
+
+            Run(session, "(setvar \"" + name + "\" " + lispArg + ")");
+            string after = variable.GetValue(session);
+            Assert.NotEqual(before, after);
+
+            if (undone)
+            {
+                Assert.True(document.CanUndo);
+                Run(session, "U");
+                Assert.Equal(before, variable.GetValue(session));
+            }
+            else
+            {
+                Assert.False(document.CanUndo);
+            }
+        }
+
+        [Fact]
+        public void InMemoryVariable_UndoneAndRedoneThroughCompoundAndMultiStepEdits()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Assert.Equal(1, document.PickStyle);
+
+            // Step 1: in-memory variable alone.
+            Run(session, "PICKSTYLE", "0");
+            Assert.Equal(0, document.PickStyle);
+
+            // Step 2: LINE with transparent 'PICKADD 0 between segment 1 and segment 2 (joins LINE's undo step).
+            Run(session, "LINE", P(0, 0), P(5, 0), "'PICKADD", "0", P(10, 0), Enter);
+            Assert.Equal(0, document.PickAdd);
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
+
+            // Undo Step 2 restores PICKADD (and removes LINE) while keeping PICKSTYLE 0.
+            Assert.True(document.Undo());
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(0, document.PickStyle);
+
+            // Redo Step 2 restores LINE and PICKADD 0.
+            Assert.True(document.Redo());
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
+            Assert.Equal(0, document.PickAdd);
+            Assert.Equal(0, document.PickStyle);
+
+            // Multi-step UNDO 2 restores both PICKADD and PICKSTYLE together.
+            Run(session, "UNDO", "2");
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(1, document.PickStyle);
+
+            // Redoing both steps brings both variables and the LINE back.
+            Assert.True(document.Redo());
+            Assert.Equal(0, document.PickStyle);
+            Assert.Equal(1, document.PickAdd);
+            Assert.True(document.Redo());
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
+            Assert.Equal(0, document.PickAdd);
+            Assert.Equal(0, document.PickStyle);
+        }
+
+        [Fact]
+        public void EveryNonHeaderWritableCoreVariable_IsCoveredByTheTable()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            var covered = new HashSet<string>(
+                CoreVariables().Select(r => (string)r[0]),
+                System.StringComparer.OrdinalIgnoreCase
+            );
+
+            // Non-header variables that already use AlsoRecording on drawing-flagged definitions (PDFFRAME, PDFOSNAP, FRAME, UCSICON)
+            // are tested separately; every writable IsInDrawing == false variable must be in CoreVariables.
+            string[] missing = session
+                .Registry.Variables.Where(v => !v.IsReadOnly && !v.IsInDrawing && !covered.Contains(v.Name))
+                .Select(v => v.Name)
+                .ToArray();
+            Assert.Empty(missing);
+        }
+    }
+}

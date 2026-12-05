@@ -99,7 +99,7 @@ namespace OpenCAD2D.Lisp
                         return false;
                     }
 
-                    if (variable.IsInDrawing)
+                    if (variable.RecordsUndo)
                     {
                         session.OpenLispStep();
                         session.HoldLispStep();

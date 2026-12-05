@@ -193,7 +193,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, document.PickStyle);
             Assert.Equal(1, document.SelectionCycling);
             Assert.Equal(25.0, session.Remembered["offset.distance"]);
-            Assert.False(document.CanUndo);
+            Assert.True(document.CanUndo);
 
             // OFFSET offers the distance OFFSETDIST gives.
             Run(session, "OFFSET");
@@ -206,11 +206,17 @@ namespace OpenCAD2D.UnitTest
             Run(session, "TILEMODE", "1");
             Assert.True(document.CurrentSpace.IsModel);
 
-            // Unlike the variables above, showing another space is an undo step, as AutoCAD's U takes it, named TILEMODE.
+            // Showing another space is an undo step named TILEMODE; the three variables before it are undone after it.
             Assert.Equal("TILEMODE", document.NextUndo.Name);
             Run(session, "U");
             Run(session, "U");
             Assert.True(document.CurrentSpace.IsModel);
+            Run(session, "U");
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Equal(1, document.PickStyle);
+            Assert.Equal(2, document.SelectionCycling);
+            Assert.Equal(-1.0, session.Remembered["offset.distance"]);
             Assert.False(document.CanUndo);
         }
 
@@ -528,7 +534,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter new value for PICKFIRST <1>:", session.PromptText);
             Run(session, "0");
             Assert.Equal(0, document.PickFirst);
-            Assert.False(document.CanUndo);
+            Assert.True(document.CanUndo);
 
             // PICKFIRST 0: MOVE asks "Select objects:", and moves what is picked there, not the line selected before.
             document.Selection.Set(new[] { "A1" });
@@ -576,11 +582,14 @@ namespace OpenCAD2D.UnitTest
             Run(session, "35");
             Assert.Equal(0.35, document.DefaultLineWeight, 9);
 
-            // 33 hundredths is no lineweight of AutoCAD's list: refused, the default kept.
+            // 33 hundredths is no lineweight of AutoCAD's list: refused, the default kept, no extra undo step.
+            CadUndoStep beforeRefused = document.NextUndo;
             Run(session, "LWDEFAULT", "33");
             Assert.Contains("Cannot set LWDEFAULT to that value.", session.History);
             Assert.Equal(0.35, document.DefaultLineWeight, 9);
-            Assert.Null(document.NextUndo);
+            Assert.Same(beforeRefused, document.NextUndo);
+            Assert.True(document.Undo());
+            Assert.Equal(0.25, document.DefaultLineWeight, 9);
         }
 
         private static string Header(CadDocument document, string name) =>
