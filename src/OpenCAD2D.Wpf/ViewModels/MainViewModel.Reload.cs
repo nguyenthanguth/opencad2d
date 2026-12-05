@@ -134,6 +134,7 @@ namespace OpenCAD2D.Wpf
                 RebuildRows();
             }
 
+            RaiseOpenDocumentsChanged();
             Say("Reloaded " + document.Title + " from its file.");
             return true;
         }

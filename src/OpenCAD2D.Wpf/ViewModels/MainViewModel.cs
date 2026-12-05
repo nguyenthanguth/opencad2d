@@ -959,6 +959,7 @@ namespace OpenCAD2D.Wpf
             _files[full] = known;
             ListFolder(known.Folder);
             Show(known);
+            RaiseOpenDocumentsChanged();
 
             foreach (string line in said ?? Array.Empty<string>())
             {
@@ -1066,6 +1067,7 @@ namespace OpenCAD2D.Wpf
             }
 
             Show(known);
+            RaiseOpenDocumentsChanged();
             Say(
                 "Opened "
                     + document.Title
@@ -2138,12 +2140,10 @@ namespace OpenCAD2D.Wpf
                 file.Path = full;
                 file.Folder = System.IO.Path.GetDirectoryName(full);
 
-                bool replacedOther = false;
                 bool replacedCurrent = false;
 
                 if (_files.TryGetValue(full, out KnownFile other) && other != file && other.Document != null)
                 {
-                    replacedOther = true;
                     replacedCurrent = other == _current;
 
                     if (replacedCurrent)
@@ -2167,15 +2167,12 @@ namespace OpenCAD2D.Wpf
                     Show(file);
                 }
 
-                if (replacedOther)
-                {
-                    RaiseOpenDocumentsChanged();
-                }
                 ListFolder(file.Folder);
 
                 // The file the drawing came from is still on the disk, in the list of all the files, whichever folder it was in.
                 ListFolder(oldFolder);
                 RebuildRows();
+                RaiseOpenDocumentsChanged();
             }
 
             Say("Saved " + full + ".");
@@ -2620,7 +2617,6 @@ namespace OpenCAD2D.Wpf
             document.LayerFilterChanged += OnLayerFilterChanged;
             document.RefEditChanged += OnRefEditChanged;
             WatchReferences(document);
-            RaiseOpenDocumentsChanged();
 
             // acad.lsp, acaddoc.lsp, the files of the Lisps folder, the Startup Suite of the settings and S::STARTUP; what they write waits in the history until the drawing is shown.
             _lispStartup.StartupSuite.Clear();

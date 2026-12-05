@@ -103,6 +103,59 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void DesignCenter_DroppedViewModel_IsGarbageCollected()
+        {
+            var main = new MainViewModel();
+            main.NewDrawing();
+
+            WeakReference weak = CreateDesignCenterOnOpenDrawings(main, _folder.FullPath);
+
+            for (int i = 0; i < 3; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+
+            Assert.False(weak.IsAlive);
+
+            // Firing OpenDocumentsChanged after collection must self-unsubscribe without throwing.
+            main.NewDrawing();
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static WeakReference CreateDesignCenterOnOpenDrawings(MainViewModel main, string root)
+        {
+            var dc = new DesignCenterViewModel(main, new[] { root });
+            dc.Tab = "Open Drawings";
+            Assert.Single(dc.Roots);
+            return new WeakReference(dc);
+        }
+
+        [Fact]
+        public void DesignCenter_OpenDrawingsTab_AddsNewDrawingAndKeepsSortedOrderOnRename()
+        {
+            var main = new MainViewModel();
+            main.NewDrawing();
+
+            var dc = new DesignCenterViewModel(main, new[] { _folder.FullPath });
+            dc.Tab = "Open Drawings";
+            Assert.Single(dc.Roots);
+
+            // Opening/creating a new drawing while DesignCenter is open must add it immediately.
+            main.NewDrawing();
+            Assert.Equal(2, dc.Roots.Count);
+            Assert.Equal(new[] { "Drawing1.dwg", "Drawing2.dwg" }, dc.Roots.Select(r => r.Text).ToArray());
+
+            // Renaming Drawing2 via SaveAs to a name that sorts before Drawing1 must keep Roots in sorted order.
+            string firstPath = Path.Combine(_folder.FullPath, "A_first.dxf");
+            Assert.True(main.SaveAs(firstPath));
+            Assert.Equal(new[] { "A_first.dxf", "Drawing1.dwg" }, dc.Roots.Select(r => r.Text).ToArray());
+            dc.RefreshOpenDrawings();
+            Assert.Equal(new[] { "A_first.dxf", "Drawing1.dwg" }, dc.Roots.Select(r => r.Text).ToArray());
+        }
+
+        [Fact]
         public void MainViewModel_CloseDocumentBeforeHatchOriginRestore_ClearsRestoreAndDoesNotMutateClosedDoc()
         {
             var main = new MainViewModel();

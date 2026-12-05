@@ -336,7 +336,13 @@ namespace OpenCAD2D.Wpf
             BackCommand = new DelegateCommand(_ => Back(), _ => _back.Count > 0);
             ForwardCommand = new DelegateCommand(_ => Forward(), _ => _forward.Count > 0);
             UpCommand = new DelegateCommand(_ => Up(), _ => UpPath() != null);
-            var weak = new WeakReference<DesignCenterViewModel>(this);
+            SubscribeOpenDocuments(_model, this);
+            Refill();
+        }
+
+        private static void SubscribeOpenDocuments(MainViewModel model, DesignCenterViewModel viewModel)
+        {
+            var weak = new WeakReference<DesignCenterViewModel>(viewModel);
             EventHandler onOpenDocumentsChanged = null;
             onOpenDocumentsChanged = (s, e) =>
             {
@@ -346,11 +352,10 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    _model.OpenDocumentsChanged -= onOpenDocumentsChanged;
+                    model.OpenDocumentsChanged -= onOpenDocumentsChanged;
                 }
             };
-            _model.OpenDocumentsChanged += onOpenDocumentsChanged;
-            Refill();
+            model.OpenDocumentsChanged += onOpenDocumentsChanged;
         }
 
         private void SyncOpenDrawings()
@@ -380,13 +385,28 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            var existing = new HashSet<CadDocument>(Roots.Select(r => r.Drawing?.OpenDocument).Where(d => d != null));
-
-            foreach (CadDocument document in open)
+            // Place every open drawing at its sorted index in Roots, keeping existing nodes intact.
+            for (int i = 0; i < open.Count; i++)
             {
-                if (!existing.Contains(document))
+                CadDocument document = open[i];
+                int at = -1;
+
+                for (int j = i; j < Roots.Count; j++)
                 {
-                    Roots.Add(OpenDrawingRoot(document));
+                    if (ReferenceEquals(Roots[j].Drawing?.OpenDocument, document))
+                    {
+                        at = j;
+                        break;
+                    }
+                }
+
+                if (at < 0)
+                {
+                    Roots.Insert(i, OpenDrawingRoot(document));
+                }
+                else if (at != i)
+                {
+                    Roots.Move(at, i);
                 }
             }
 

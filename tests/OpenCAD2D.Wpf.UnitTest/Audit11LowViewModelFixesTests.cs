@@ -64,6 +64,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 actOnContent.Invoke(main, new object[] { "Dim Style", "CustomDimStyle" });
                 Assert.Equal(beforePattern, main.Document.HatchSettings.PatternName);
                 Assert.Equal(beforeDimStyle, CadDimStyleEditor.Current(main.Document.Database));
+                Assert.Contains(main.History, line => line.IndexOf("HATCH", StringComparison.OrdinalIgnoreCase) >= 0);
+                Assert.Contains(main.History, line =>
+                    line.IndexOf("DIMSTYLE", StringComparison.OrdinalIgnoreCase) >= 0
+                );
+                Assert.DoesNotContain(main.History, line =>
+                    line.IndexOf(otherPattern, StringComparison.OrdinalIgnoreCase) >= 0
+                );
+                Assert.DoesNotContain(main.History, line =>
+                    line.IndexOf("CustomDimStyle", StringComparison.OrdinalIgnoreCase) >= 0
+                );
             }
             finally
             {
