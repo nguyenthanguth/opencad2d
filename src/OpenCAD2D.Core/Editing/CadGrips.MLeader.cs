@@ -251,9 +251,19 @@ namespace OpenCAD2D
             GeoPoint2 target
         )
         {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
             if (!(document.FindEntity(handle) is DxfMLeader mleader))
             {
                 return CadEditResult.Refuse("The drawing has no multileader " + handle + ".");
+            }
+
+            if (CadLayerEditor.IsLocked(document.Database, mleader.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
             }
 
             MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
@@ -263,18 +273,22 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The multileader has no grip " + gripIndex + ".");
             }
 
+            if (grip.Role != MLeaderRole.Landing && grip.Role != MLeaderRole.LandingEnd)
+            {
+                return CadEditResult.Refuse("Only a landing grip can be lengthened.");
+            }
+
+            if (!LengthenLandingAt(mleader.Clone(), gripIndex, target))
+            {
+                return CadEditResult.Refuse("The landing length cannot be negative.");
+            }
+
             string was = mleader
                 .GetDoglegLength(grip.Leader)
                 .ToString("R", System.Globalization.CultureInfo.InvariantCulture);
-            bool applied = false;
-            CadEditResult result = Reshape(document, handle, "Landing distance", was, null, () =>
-            {
-                applied = LengthenLandingAt(document.FindEntity(handle), gripIndex, target);
-                return applied;
-            });
-            return !applied && result.Succeeded
-                ? CadEditResult.Refuse("The landing length cannot be negative.")
-                : result;
+            return Reshape(document, handle, "Landing distance", was, null, () =>
+                LengthenLandingAt(document.FindEntity(handle), gripIndex, target)
+            );
         }
 
         /// <summary>

@@ -582,6 +582,11 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            if (!to.IsValid)
+            {
+                return CadEditResult.Refuse("The point is not valid.");
+            }
+
             DxfEntity entity = document.FindEntity(handle);
 
             if (entity == null)
@@ -747,7 +752,12 @@ namespace OpenCAD2D
                     return DragPolyline2d(document, heavy, handle, grip, gripIndex, to, property, was, went);
                 case DxfHatch hatch:
                     return DragHatchBoundary(document, hatch, handle, gripIndex, grip, to, property, was, went);
-                case DxfSpline _:
+                case DxfSpline spline:
+                    if (!SplineStretchAt(spline.Clone(), gripIndex, to))
+                    {
+                        return CadEditResult.Refuse("The spline cannot be stretched there.");
+                    }
+
                     return Reshape(document, handle, property, was, went, () =>
                         SplineStretchAt(document.FindEntity(handle), gripIndex, to)
                     );
@@ -759,7 +769,7 @@ namespace OpenCAD2D
                 {
                     double radius = (to - new GeoPoint2(circle.Center.X, circle.Center.Y)).Length;
 
-                    if (radius <= 0.0)
+                    if (!(radius > Tolerance.Default.EqualPoint))
                     {
                         return CadEditResult.Refuse("A circle needs a radius above nought.");
                     }
@@ -1050,25 +1060,27 @@ namespace OpenCAD2D
             out double radius
         )
         {
-            double d = 2.0 * (a.X * (b.Y - c.Y) + b.X * (c.Y - a.Y) + c.X * (a.Y - b.Y));
+            double bx = b.X - a.X;
+            double by = b.Y - a.Y;
+            double cx = c.X - a.X;
+            double cy = c.Y - a.Y;
+            double d = 2.0 * (bx * cy - by * cx);
             double scale = Math.Max((b - a).Length * (c - a).Length, 1E-300);
 
-            if (Math.Abs(d) <= 1E-12 * scale)
+            if (!(Math.Abs(d) > 1E-12 * scale))
             {
                 center = default;
                 radius = 0.0;
                 return false;
             }
 
-            double a2 = a.X * a.X + a.Y * a.Y;
-            double b2 = b.X * b.X + b.Y * b.Y;
-            double c2 = c.X * c.X + c.Y * c.Y;
-            center = new GeoPoint2(
-                (a2 * (b.Y - c.Y) + b2 * (c.Y - a.Y) + c2 * (a.Y - b.Y)) / d,
-                (a2 * (c.X - b.X) + b2 * (a.X - c.X) + c2 * (b.X - a.X)) / d
-            );
-            radius = (a - center).Length;
-            return radius > 0.0;
+            double b2 = bx * bx + by * by;
+            double c2 = cx * cx + cy * cy;
+            double ux = (b2 * cy - c2 * by) / d;
+            double uy = (c2 * bx - b2 * cx) / d;
+            center = new GeoPoint2(a.X + ux, a.Y + uy);
+            radius = Math.Sqrt(ux * ux + uy * uy);
+            return center.IsValid && radius > 0.0 && !double.IsInfinity(radius);
         }
     }
 }

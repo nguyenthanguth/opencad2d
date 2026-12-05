@@ -384,9 +384,7 @@ namespace OpenCAD2D
                     record.LinetypeName = standards.LinetypeTable[layer.LinetypeName].Name;
                 }
 
-                record.Transparency = new DxfTransparency(
-                    (byte)Math.Floor(255.0 * (100 - Math.Max(0, Math.Min(90, layer.TransparencyPercent))) / 100.0)
-                );
+                record.Transparency = CadLayerEditor.TransparencyFromPercent(layer.TransparencyPercent);
             }
 
             WriteMappings(standards);
@@ -546,13 +544,21 @@ namespace OpenCAD2D
 
             for (int i = 0; i + 6 < data.Count; i += 7)
             {
-                var to = new CadTranslateLayer(data[i + 1].Value.ToString())
+                string fromName = data[i].Value ?? string.Empty;
+                string toName = data[i + 1].Value ?? string.Empty;
+
+                if (fromName.Length == 0 || toName.Length == 0)
                 {
-                    LinetypeName = data[i + 3].Value.ToString(),
-                    PlotStyleName = data[i + 6].Value.ToString(),
+                    continue;
+                }
+
+                var to = new CadTranslateLayer(toName)
+                {
+                    LinetypeName = data[i + 3].Value ?? "Continuous",
+                    PlotStyleName = data[i + 6].Value ?? string.Empty,
                     Source = file,
                 };
-                string color = data[i + 2].Value.ToString();
+                string color = data[i + 2].Value ?? string.Empty;
 
                 if (color.StartsWith("T", StringComparison.Ordinal))
                 {
@@ -585,11 +591,15 @@ namespace OpenCAD2D
 
                 if (
                     int.TryParse(
-                        data[i + 4].Value.ToString(),
+                        data[i + 4].Value ?? string.Empty,
                         NumberStyles.AllowLeadingSign,
                         CultureInfo.InvariantCulture,
                         out int weight
                     )
+                    && Enum.IsDefined(typeof(DxfLineWeight), weight)
+                    && weight != (int)DxfLineWeight.ByLayer
+                    && weight != (int)DxfLineWeight.ByBlock
+                    && weight != (int)DxfLineWeight.ByDIPs
                 )
                 {
                     to.LineWeight = (DxfLineWeight)weight;
@@ -597,7 +607,7 @@ namespace OpenCAD2D
 
                 if (
                     int.TryParse(
-                        data[i + 5].Value.ToString(),
+                        data[i + 5].Value ?? string.Empty,
                         NumberStyles.None,
                         CultureInfo.InvariantCulture,
                         out int percent
@@ -607,7 +617,7 @@ namespace OpenCAD2D
                     to.TransparencyPercent = Math.Max(0, Math.Min(90, percent));
                 }
 
-                yield return new CadLayerMapping(data[i].Value.ToString(), to);
+                yield return new CadLayerMapping(fromName, to);
             }
         }
     }

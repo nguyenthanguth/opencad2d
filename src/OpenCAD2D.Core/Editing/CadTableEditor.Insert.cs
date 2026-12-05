@@ -360,7 +360,18 @@ namespace OpenCAD2D
 
                     if (!SameResult(now, result))
                     {
-                        table.SetFieldValue(cell.TopRow, cell.LeftColumn, result);
+                        DxfDataType kind = table.DataType(cell.TopRow, cell.LeftColumn);
+                        DxfUnitType unit = table.UnitType(cell.TopRow, cell.LeftColumn);
+                        string format = table.Format(cell.TopRow, cell.LeftColumn);
+                        object written =
+                            kind == DxfDataType.Double && result is int whole ? (object)(double)whole : result;
+                        table.SetFieldValue(cell.TopRow, cell.LeftColumn, written);
+
+                        if (written is int || written is double)
+                        {
+                            ApplyCellFormat(table, cell.TopRow, cell.LeftColumn, kind, unit, format);
+                        }
+
                         changed.Add(cell.TopRow * columns + cell.LeftColumn);
                         again = true;
                     }
@@ -558,10 +569,11 @@ namespace OpenCAD2D
         {
             string formula = table.GetFormula(row, column, 0);
 
-            if (formula != null)
+            if (!string.IsNullOrEmpty(formula))
             {
+                string body = formula.StartsWith("=", StringComparison.Ordinal) ? formula.Substring(1) : formula;
                 bool ok = CadTableFormula.TryEvaluate(
-                    formula.Substring(1),
+                    body,
                     (r, c) => NumberOf(table, r, c),
                     (r, c) => r >= 0 && c >= 0 && r < table.NumRows && c < table.NumColumns && !table.IsEmpty(r, c),
                     table.NumRows,

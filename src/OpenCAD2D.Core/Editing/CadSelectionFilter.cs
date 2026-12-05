@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -60,6 +61,7 @@ namespace OpenCAD2D
             string,
             List<CadFilterLine>
         >(StringComparer.OrdinalIgnoreCase);
+        private string _currentName = Unnamed;
 
         /// <summary>
         /// Gets the items of the Select Filter list of AutoCAD 2021's dialog, in its order: the properties to test, the kinds of
@@ -71,7 +73,11 @@ namespace OpenCAD2D
         public IList<CadFilterLine> Lines => _lines;
 
         /// <summary>Gets or sets the name of the current list: <see cref="Unnamed"/>, or one saved.</summary>
-        public string CurrentName { get; set; } = Unnamed;
+        public string CurrentName
+        {
+            get => _currentName;
+            set => _currentName = string.IsNullOrEmpty(value) ? Unnamed : value;
+        }
 
         /// <summary>
         /// Gets or sets the file the named lists are kept in, AutoCAD's <c>filter.nfl</c> form: written whenever a list is saved
@@ -108,7 +114,7 @@ namespace OpenCAD2D
                 return "Invalid Filter name.";
             }
 
-            if (trimmed.IndexOfAny(InvalidNameCharacters) >= 0)
+            if (trimmed.IndexOfAny(InvalidNameCharacters) >= 0 || trimmed.Any(char.IsControl))
             {
                 return "Invalid characters in Filter name.";
             }
@@ -315,7 +321,7 @@ namespace OpenCAD2D
                 }
                 else if (text != null)
                 {
-                    if (text.Length > 0)
+                    if (text.Trim().Length > 0)
                     {
                         lines.Add(new CadFilterLine(property, text));
                     }
@@ -415,6 +421,11 @@ namespace OpenCAD2D
 
             foreach (CadFilterLine line in lines)
             {
+                if (line == null)
+                {
+                    return Head + "Empty clause/bad nesting.";
+                }
+
                 if (line.IsGroupBegin)
                 {
                     if (open.Count >= MaxNesting)

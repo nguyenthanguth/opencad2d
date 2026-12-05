@@ -4,6 +4,22 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `LAYTRANS` now thaws layout viewport freezes on deleted layers inside the same `LAYTRANS` undo step (honouring edit locks and letting one `Undo` restore the viewport freeze), and loading standards files skips invalid or missing mapping lineweights instead of applying `ByLayer`.
+
+- **FIXED.** Grip editing now refuses non-finite target coordinates, degenerate circle or OLE sizes, and failing reshapes (such as collapsing a two-point fit spline onto one point, dragging a multileader's landing length negative or on a locked layer / content grip, adding an invalid polyline vertex, or setting an invalid hatch origin) without recording an empty `GRIP` undo step; dragging arc grips at large world coordinates (such as `(1e9, 1e9)` with radius `10`) now computes the circle centre accurately; and flipping an `XCLIP` arrow on a block reference whose block is empty no longer fails.
+
+- **FIXED.** Selection filters (`FILTER` / `filter.nfl`) now return AutoCAD's syntax-error message instead of crashing on malformed numeric `-4` operator entries, round-trip multiline text values safely, reject control characters in filter names, ignore whitespace-only text values on "Add Selected Object", and keep `*unnamed` when `CurrentName` is cleared.
+
+- **FIXED.** Table row-height fitting now divides merged-cell height needs evenly across zero-height spanned rows instead of producing `NaN`; copying a table range validates cell bounds; pasting a formula or field cell preserves its numeric data type and format string (such as `"%lu2%pr2%ps[$,]"`) across recalculation and clears stale content when a pasted block is missing or unsupported; and dynamic-input column/row resizing rejects infinite sizes.
+
+- **FIXED.** Properties edits now refuse text-only multileader properties (`Contents`, `Text style`, `Rotation`, `Defined width`) on block or none-content multileaders and vertex properties on zero-vertex polylines instead of failing, reject changing major radius on a zero-radius ellipse, clamp ellipse minor radius ratios to `<= 1.0`, and wrap huge rotation angles (such as `1e308`) without producing `NaN`.
+
+- **FIXED.** Layer names, layer filter names and layer state names now reject commas, control characters and names over 255 characters matching AutoCAD 2021; nesting a layer filter under a legacy `ACAD_LAYERFILTERS` parent promotes the parent cleanly, editing an empty filter writes group `301`, selecting a built-in dynamic filter (`All Used Layers`) succeeds without error, and filter expressions reject `AND_...` continuations and preserve escaped commas (``a`,b``).
+
+- **FIXED.** Restoring a layer state no longer sets a frozen layer omitted from the state as `CLAYER` (matching AutoCAD 2021), guards true colours and transparency on R2000 drawings, restores named plot styles, clamps edited layer-state transparency to `0–90%` using consistent rounding, and imports `.las` files with a UTF-8 BOM, standalone CR line endings, trailing blank lines, or layer-level group `301` records cleanly.
+
+- **FIXED.** Renaming a block while it is open in the Block Editor (`BEDIT`) is now refused instead of breaking subsequent Block Editor actions.
+
 - **FIXED.** `XCLIP` Clipdepth and tilted `XCLIP` prism cutting now handle parallel lines, closed curve seams and prism-wall start vertices accurately: a line parallel to a tilted Clipdepth plane wholly past `Front` or `Back` (such as `(0, 0, 0)`–`(100, 100, 0)` with clip normal `(1, -1, 0)/√2` and `Front = -10`) is now dropped; tilted circles and ellipses crossing a Clipdepth plane at parameter `0`/`2π` are now cut in half instead of drawn whole; closed curves outside the slab that only touch a plane at one vertex are dropped; and closed non-flat curves (including `DxfPolyline3d`) whose vertex 0 lies on a tilted prism wall now split cleanly without creating a dash-phase cycle.
 
 - **FIXED.** Non-flat bulged polylines and hatch loops (such as an upright `LWPOLYLINE` with `Normal = (0, 1, 0)` and `bulge = 1` from `(0, 0, 0)` to `(10, 0, 0)`, which projects onto `y = 0`, or a 45°-tilted arc projecting to `y = 3.536` rather than `5.0`) now project their true 3D circular arcs into the plan instead of running a 2D bulge on XY, and flat wide `LWPOLYLINE` entities with inverted normal `(0, 0, -1)` now draw as filled bands in WCS (matching AutoCAD 2021, where OCS `(0, 0)`–`(10, 0)` with `ConstantWidth = 2` spans WCS `[-10, -1, 0, 1]`, and with `bulge = 1` spans `[-11, -6, 1, 0]`).

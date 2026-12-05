@@ -259,7 +259,7 @@ namespace OpenCAD2D
                     + CadFilterLine.Number(n[2]);
             }
 
-            return line.Name + "\t\t" + line.Operators[0] + "\t" + line.Value;
+            return line.Name + "\t\t" + line.Operators[0] + "\t" + line.Value.Replace("\r", " ").Replace("\n", " ");
         }
 
         private static List<CadFilterLine> LinesFrom(List<string> columns, List<Element> elements)
@@ -302,6 +302,11 @@ namespace OpenCAD2D
 
                 if (element.Code == -4 && CadFilterLine.TakesOperators(property))
                 {
+                    if (element.Text == null)
+                    {
+                        throw new FormatException("Expected an operator text.");
+                    }
+
                     operators = element.Text.Split(',');
                     element = Take();
                 }
@@ -314,10 +319,20 @@ namespace OpenCAD2D
                 }
                 else if (property == CadFilterProperty.Transparency)
                 {
+                    if (element.Numbers.Length < 1)
+                    {
+                        throw new FormatException("Expected a transparency value.");
+                    }
+
                     value = CadFilterLine.TransparencyFromValue((int)element.Numbers[0]);
                 }
                 else if (CadFilterLine.IsPoint(property))
                 {
+                    if (element.Numbers.Length < 2)
+                    {
+                        throw new FormatException("Expected point coordinates.");
+                    }
+
                     value = string.Join(
                         ",",
                         Array.ConvertAll(element.Numbers, n => n.ToString("R", CultureInfo.InvariantCulture))
@@ -325,6 +340,11 @@ namespace OpenCAD2D
                 }
                 else if (CadFilterLine.TakesOperators(property))
                 {
+                    if (element.Numbers.Length < 1)
+                    {
+                        throw new FormatException("Expected a numeric value.");
+                    }
+
                     bool angle =
                         property == CadFilterProperty.BlockRotation || property == CadFilterProperty.TextRotation;
                     double number = angle ? element.Numbers[0] * 180.0 / Math.PI : element.Numbers[0];
@@ -332,6 +352,11 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    if (element.Text == null)
+                    {
+                        throw new FormatException("Expected a text value.");
+                    }
+
                     value = element.Text;
                 }
 
@@ -360,7 +385,8 @@ namespace OpenCAD2D
             return text.IndexOfAny(new[] { '.', 'E' }) < 0 ? text + ".0" : text;
         }
 
-        private static string Quote(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"");
+        private static string Quote(string text) =>
+            text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
 
         // One list of the file's AutoLISP lines: its group code, then a text, or numbers.
         private sealed class Element
@@ -445,7 +471,13 @@ namespace OpenCAD2D
 
                     if (c == '\\' && i + 1 < text.Length)
                     {
-                        result.Append(text[++i]);
+                        char next = text[++i];
+                        result.Append(
+                            next == 'n' ? '\n'
+                            : next == 'r' ? '\r'
+                            : next == 't' ? '\t'
+                            : next
+                        );
                     }
                     else if (c == '"')
                     {

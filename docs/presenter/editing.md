@@ -5631,7 +5631,7 @@ drawing has the settings of the mapping, puts every object of each layer transla
 blocks and the attributes of the references, on the layer it is mapped to, and deletes the layers translated from but layer 0,
 Defpoints and any layer another mapping goes to; the current layer translated away is replaced by the layer it went to. A
 drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) and DOOR of a standards file, has the 52 lines
-on WALL and DOOR, WALL green, and neither old layer, in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
+on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of
 R2000 or older has no true colours or transparency, and those of a mapping are left out. The Manage tab's CAD Standards panel
 has Layer Translator (Configure and Check stay parked). Without a window LAYTRANS says it is the window's dialog.
@@ -5694,7 +5694,7 @@ undo step. A filter is an XRECORD of ACLYDICTIONARY in the layer table's extensi
 it (`1 AcLyLayerFilter, 90 1, 300 name, 301 expression`; a group `1 AcLyLayerGroup, 90 1, 300 name` and a 330 for each layer;
 `290 1` on the current one; a nested filter in an ACLYDICTIONARY of its own XRECORD's extension dictionary, the keys `*A1`, `*A2`).
 AutoCAD 2021 read a drawing of ours back with the same tree, in DXF and in DWG of R2010, R2013 and R2018, and read the filters of
-a drawing it wrote and ours changed. A filter only ACAD_LAYERFILTERS keeps (AutoCAD 2004 and earlier) is listed and, when changed,
+a drawing it wrote and ours changed. A filter only ACAD_LAYERFILTERS keeps (AutoCAD 2004 and earlier) is listed and, when changed or given a nested filter,
 moves to ACLYDICTIONARY with its old record taken out; a drawing older than AutoCAD 2000 keeps no filters.
 [`CadLayerExpression`](xref:OpenCAD2D.CadLayerExpression) reads and tests the expressions: it passes the layers
 AutoCAD 2021's `LayerFilter.Filter` passed in its probe (`NAME=="A*"`, `COLOR=="30"`, `LINEWEIGHT=="0.50"`, `TRANSPARENCY=="50"`,

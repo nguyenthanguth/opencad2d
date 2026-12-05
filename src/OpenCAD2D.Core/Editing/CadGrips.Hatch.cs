@@ -145,6 +145,13 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("This hatch has no pattern lines to lay from an origin.");
             }
 
+            CadHatchPattern pattern = HatchPatternOf(hatch, document);
+
+            if (!HatchOriginAt(hatch.Clone(), origin, pattern))
+            {
+                return CadEditResult.Refuse("The hatch origin cannot be set there.");
+            }
+
             GeoPoint2 was = CadHatchOrigin.Of(hatch, document);
             return Reshape(
                 document,
@@ -152,7 +159,7 @@ namespace OpenCAD2D
                 "Hatch origin",
                 CadCommands.Values(was.X, was.Y),
                 CadCommands.Values(origin.X, origin.Y),
-                () => HatchOriginAt(document.FindEntity(handle), origin, document)
+                () => HatchOriginAt(document.FindEntity(handle), origin, pattern)
             );
         }
 

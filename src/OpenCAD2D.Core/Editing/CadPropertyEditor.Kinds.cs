@@ -86,13 +86,19 @@ namespace OpenCAD2D
 
             switch (entity)
             {
-                case DxfPolyline _:
+                case DxfPolyline polyline:
                 {
                     int At(DxfPolyline p) => CadProperties.VertexIndex(vertex, p.NumberOfVertices);
 
                     switch (label)
                     {
                         case "Vertex X":
+                            if (polyline.NumberOfVertices == 0)
+                            {
+                                error = null;
+                                return false;
+                            }
+
                             write = e =>
                             {
                                 var p = (DxfPolyline)e;
@@ -101,6 +107,12 @@ namespace OpenCAD2D
                             error = number ? null : notNumber;
                             return true;
                         case "Vertex Y":
+                            if (polyline.NumberOfVertices == 0)
+                            {
+                                error = null;
+                                return false;
+                            }
+
                             write = e =>
                             {
                                 var p = (DxfPolyline)e;
@@ -109,6 +121,12 @@ namespace OpenCAD2D
                             error = number ? null : notNumber;
                             return true;
                         case "Start segment width":
+                            if (polyline.NumberOfVertices == 0)
+                            {
+                                error = null;
+                                return false;
+                            }
+
                             write = e =>
                             {
                                 var p = (DxfPolyline)e;
@@ -117,6 +135,12 @@ namespace OpenCAD2D
                             error = number && v >= 0.0 ? null : notNegative;
                             return true;
                         case "End segment width":
+                            if (polyline.NumberOfVertices == 0)
+                            {
+                                error = null;
+                                return false;
+                            }
+
                             write = e =>
                             {
                                 var p = (DxfPolyline)e;
@@ -196,16 +220,23 @@ namespace OpenCAD2D
                                     l.EndAngle
                                 );
                             };
-                            error = number && v > 0.0 ? null : notPositive;
+                            error =
+                                !(number && v > 0.0) ? notPositive
+                                : !(((DxfEllipse)entity).MajorRadius > 0.0)
+                                    ? "Major radius cannot be changed on an ellipse of nought major radius."
+                                : null;
                             return true;
                         case "Minor radius":
                             write = e =>
                             {
                                 var l = (DxfEllipse)e;
-                                l.RadiusRatio = v / l.MajorRadius;
+                                l.RadiusRatio = Math.Min(1.0, v / l.MajorRadius);
                             };
                             error =
-                                number && v > 0.0 && v <= ((DxfEllipse)entity).MajorRadius * (1.0 + 1E-12)
+                                number
+                                && v > 0.0
+                                && ((DxfEllipse)entity).MajorRadius > 0.0
+                                && v <= ((DxfEllipse)entity).MajorRadius * (1.0 + 1E-12)
                                     ? null
                                     : "Minor radius is a number above nought and no more than the major radius.";
                             return true;
@@ -908,6 +939,12 @@ namespace OpenCAD2D
                         out error
                     );
                 case "Contents":
+                    if (mleader.ContentType != DxfContentType.MTextContent || mleader.MText == null)
+                    {
+                        error = null;
+                        return false;
+                    }
+
                     write = e =>
                     {
                         var m = (DxfMLeader)e;
@@ -919,6 +956,12 @@ namespace OpenCAD2D
                     return true;
                 case "Text style":
                 {
+                    if (mleader.ContentType != DxfContentType.MTextContent || mleader.MText == null)
+                    {
+                        error = null;
+                        return false;
+                    }
+
                     bool has = text.Length > 0 && db.TextStyleTable.Has(text);
                     string name = has ? db.TextStyleTable[text].Name : null;
                     write = e =>
@@ -947,6 +990,12 @@ namespace OpenCAD2D
                     error = number && v > 0.0 ? null : label + " is a number above nought.";
                     return true;
                 case "Rotation":
+                    if (mleader.ContentType != DxfContentType.MTextContent || mleader.MText == null)
+                    {
+                        error = null;
+                        return false;
+                    }
+
                     write = e =>
                     {
                         var m = (DxfMLeader)e;
@@ -957,6 +1006,12 @@ namespace OpenCAD2D
                     error = number ? null : label + " is a number.";
                     return true;
                 case "Defined width":
+                    if (mleader.ContentType != DxfContentType.MTextContent || mleader.MText == null)
+                    {
+                        error = null;
+                        return false;
+                    }
+
                     write = e =>
                     {
                         var m = (DxfMLeader)e;

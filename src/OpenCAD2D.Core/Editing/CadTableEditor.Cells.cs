@@ -275,6 +275,11 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(range));
             }
 
+            if (!InTable(table, range, out _))
+            {
+                throw new ArgumentOutOfRangeException(nameof(range));
+            }
+
             return Snapshot(table, range, false);
         }
 
@@ -587,9 +592,10 @@ namespace OpenCAD2D
 
             if (cell.IsBlock)
             {
-                DxfBlockTableRecord block = document.Database.BlockTable.Has(cell.BlockName)
-                    ? document.Database.BlockTable[cell.BlockName]
-                    : null;
+                DxfBlockTableRecord block =
+                    table.Item.File.Supports(1021) && document.Database.BlockTable.Has(cell.BlockName)
+                        ? document.Database.BlockTable[cell.BlockName]
+                        : null;
 
                 if (block != null)
                 {
@@ -613,6 +619,15 @@ namespace OpenCAD2D
                             table.SetBlockAttributeValue(row, column, definition, value);
                         }
                     }
+                }
+                else
+                {
+                    if (table.CellType(row, column) == DxfTableCellType.BlockCell)
+                    {
+                        table.SetCellType(row, column, DxfTableCellType.TextCell);
+                    }
+
+                    table.ResetValue(row, column);
                 }
             }
             else
@@ -645,34 +660,19 @@ namespace OpenCAD2D
             {
                 // The references move as the cell moved from the corner of the cells copied to its place.
                 table.SetFormula(row, column, 0, CadTableFormula.Shift(cell.Formula, shiftRows, shiftColumns));
-                table.SetFieldValue(row, column, cell.Text);
+                table.SetFieldValue(row, column, cell.Value ?? cell.Text);
+                ApplyCellFormat(table, row, column, cell);
             }
             else if (cell.FieldCode != null && table.Item.File.Supports(1018))
             {
                 table.SetFieldCode(row, column, 0, "%<" + cell.FieldCode + ">%");
-                table.SetFieldValue(row, column, cell.Text);
+                table.SetFieldValue(row, column, cell.Value ?? cell.Text);
+                ApplyCellFormat(table, row, column, cell);
             }
             else if (cell.Value is int || cell.Value is double)
             {
                 table.SetValue(row, column, cell.Value);
-
-                if (cell.Kind == DxfDataType.Long || cell.Kind == DxfDataType.Double)
-                {
-                    try
-                    {
-                        table.SetDataType(row, column, cell.Kind, cell.Unit);
-                    }
-                    catch (Exception exception)
-                        when (exception is ArgumentException || exception is InvalidOperationException)
-                    {
-                        // A cell that takes no unit keeps its kind.
-                    }
-                }
-
-                if (cell.Format.Length != 0)
-                {
-                    table.SetFormat(row, column, cell.Format);
-                }
+                ApplyCellFormat(table, row, column, cell);
             }
             else if (
                 cell.Kind == DxfDataType.Date
@@ -688,6 +688,37 @@ namespace OpenCAD2D
             else
             {
                 table.SetTextString(row, column, cell.Text);
+            }
+        }
+
+        private static void ApplyCellFormat(DxfTable table, int row, int column, CadTableClipCell cell) =>
+            ApplyCellFormat(table, row, column, cell.Kind, cell.Unit, cell.Format);
+
+        private static void ApplyCellFormat(
+            DxfTable table,
+            int row,
+            int column,
+            DxfDataType kind,
+            DxfUnitType unit,
+            string format
+        )
+        {
+            if (kind == DxfDataType.Long || kind == DxfDataType.Double)
+            {
+                try
+                {
+                    table.SetDataType(row, column, kind, unit);
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException || exception is InvalidOperationException)
+                {
+                    // A cell that takes no unit keeps its kind.
+                }
+            }
+
+            if (!string.IsNullOrEmpty(format))
+            {
+                table.SetFormat(row, column, format);
             }
         }
 

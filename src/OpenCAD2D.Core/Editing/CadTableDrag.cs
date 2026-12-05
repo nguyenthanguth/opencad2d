@@ -373,7 +373,11 @@ namespace OpenCAD2D
         /// <returns>Whether it was taken: false for a stretch, an autofill, or a size not above nought.</returns>
         public bool TypeSize(double size)
         {
-            if ((Kind != CadTableDragKind.ColumnLine && Kind != CadTableDragKind.RowLine) || !(size > 0.0))
+            if (
+                (Kind != CadTableDragKind.ColumnLine && Kind != CadTableDragKind.RowLine)
+                || !(size > 0.0)
+                || double.IsInfinity(size)
+            )
             {
                 return false;
             }
