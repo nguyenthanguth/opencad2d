@@ -113,7 +113,7 @@ namespace OpenCAD2D
                         places == 0 ? 1.0
                         : places <= 2 ? 1.0 / 60.0
                         : 1.0 / (3600.0 * Math.Pow(10.0, decimals));
-                    turned = Math.Round(turned / unit, MidpointRounding.AwayFromZero) * unit % 360.0;
+                    turned = Math.Round(turned / unit) * unit % 360.0;
 
                     if (Math.Abs(turned) < 0.5 * unit || Math.Abs(turned - 360.0) < 0.5 * unit)
                     {
@@ -233,9 +233,9 @@ namespace OpenCAD2D
             )
             {
                 radians =
-                    aunits == 2 ? number * (Math.PI / 200.0)
+                    aunits == 2 ? number * Math.PI / 200.0
                     : aunits == 3 ? number
-                    : number * (Math.PI / 180.0);
+                    : number * Math.PI / 180.0;
 
                 if (double.IsNaN(radians) || double.IsInfinity(radians))
                 {
@@ -262,7 +262,7 @@ namespace OpenCAD2D
                 && !double.IsInfinity(number)
             )
             {
-                radians = char.ToLowerInvariant(typed[typed.Length - 1]) == 'g' ? number * (Math.PI / 200.0) : number;
+                radians = char.ToLowerInvariant(typed[typed.Length - 1]) == 'g' ? number * Math.PI / 200.0 : number;
 
                 if (double.IsNaN(radians) || double.IsInfinity(radians))
                 {
@@ -285,7 +285,7 @@ namespace OpenCAD2D
                 bool north = char.ToUpperInvariant(bearing.Groups["ns"].Value[0]) == 'N';
                 bool east = char.ToUpperInvariant(bearing.Groups["ew"].Value[0]) == 'E';
                 double degrees = north ? (east ? 90.0 - off : 90.0 + off) : (east ? 270.0 + off : 270.0 - off);
-                radians = degrees * (Math.PI / 180.0);
+                radians = degrees * Math.PI / 180.0;
                 return true;
             }
 
@@ -297,7 +297,7 @@ namespace OpenCAD2D
 
             if (TryDegrees(typed, out double read))
             {
-                radians = read * (Math.PI / 180.0);
+                radians = read * Math.PI / 180.0;
 
                 if (double.IsNaN(radians) || double.IsInfinity(radians))
                 {

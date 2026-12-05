@@ -335,8 +335,9 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Overkill_ClosedPolylines_ReversedDuplicateAndCollinearSeam()
+        public void Overkill_ClosedPolylines_KeepShiftedOrReversedDuplicates_AndMergeCollinearSeamLikeAutoCad()
         {
+            // AutoCAD 2021 (-OVERKILL, OptimizePolylines=No, ok3.out) keeps both CCW/CW and cyclic-shifted closed polylines.
             var db = new DxfDatabase("AC1027");
             var ccw = new DxfPolyline { Closed = true };
             ccw.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
@@ -348,14 +349,22 @@ namespace OpenCAD2D.UnitTest
             cw.AddVertexAt(1, new GeoPoint2(0, 10), 0, 0, 0);
             cw.AddVertexAt(2, new GeoPoint2(10, 10), 0, 0, 0);
             cw.AddVertexAt(3, new GeoPoint2(10, 0), 0, 0, 0);
+            var shifted = new DxfPolyline { Closed = true };
+            shifted.AddVertexAt(0, new GeoPoint2(10, 10), 0, 0, 0);
+            shifted.AddVertexAt(1, new GeoPoint2(0, 10), 0, 0, 0);
+            shifted.AddVertexAt(2, new GeoPoint2(0, 0), 0, 0, 0);
+            shifted.AddVertexAt(3, new GeoPoint2(10, 0), 0, 0, 0);
             db.ModelSpace.AppendEntity(ccw);
             db.ModelSpace.AppendEntity(cw);
+            db.ModelSpace.AppendEntity(shifted);
             CadDocument doc = Doc(db);
 
             CadCommandSession s1 = Session(doc);
-            Run(s1, "-OVERKILL", new[] { ccw.Handle, cw.Handle }, Enter, "P", "N", Enter);
-            Assert.Single(doc.ModelSpace.Block.OfType<DxfPolyline>());
+            Run(s1, "-OVERKILL", new[] { ccw.Handle, cw.Handle, shifted.Handle }, Enter, "P", "N", Enter);
+            Assert.Equal(3, doc.ModelSpace.Block.OfType<DxfPolyline>().Count());
 
+            // AutoCAD 2021 (-OVERKILL default, ok.out) turns closed (5,0)(10,0)(10,10)(0,10)(0,0) into
+            // open 5-vertex LWPOLYLINE (10,0)(10,10)(0,10)(0,0)(10,0) (70=0).
             var db2 = new DxfDatabase("AC1027");
             var sq = new DxfPolyline { Closed = true };
             sq.AddVertexAt(0, new GeoPoint2(5, 0), 0, 0, 0);
@@ -370,8 +379,13 @@ namespace OpenCAD2D.UnitTest
             Run(s2, "-OVERKILL", new[] { sq.Handle }, Enter, Enter);
             Assert.Empty(doc2.ModelSpace.Block.OfType<DxfLine>());
             DxfPolyline kept = Assert.Single(doc2.ModelSpace.Block.OfType<DxfPolyline>());
-            Assert.True(kept.Closed);
-            Assert.Equal(4, kept.NumberOfVertices);
+            Assert.False(kept.Closed);
+            Assert.Equal(5, kept.NumberOfVertices);
+            Assert.True(kept.GetPoint2dAt(0).IsEqualTo(new GeoPoint2(10, 0), Tol));
+            Assert.True(kept.GetPoint2dAt(1).IsEqualTo(new GeoPoint2(10, 10), Tol));
+            Assert.True(kept.GetPoint2dAt(2).IsEqualTo(new GeoPoint2(0, 10), Tol));
+            Assert.True(kept.GetPoint2dAt(3).IsEqualTo(new GeoPoint2(0, 0), Tol));
+            Assert.True(kept.GetPoint2dAt(4).IsEqualTo(new GeoPoint2(10, 0), Tol));
         }
 
         // #27, #28: CadFind locked layer, dimension redraw, table formatted text

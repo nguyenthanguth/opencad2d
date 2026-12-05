@@ -100,6 +100,7 @@ namespace OpenCAD2D
         {
             internal Func<double[], double> F;
             internal int[] Vars;
+            internal bool IsAngle;
         }
 
         private struct Pt
@@ -616,8 +617,15 @@ namespace OpenCAD2D
             return vars.ToArray();
         }
 
-        private static void AddRow(Problem problem, int[] vars, Func<double[], double> f) =>
-            problem.Rows.Add(new Row { Vars = vars, F = f });
+        private static void AddRow(Problem problem, int[] vars, Func<double[], double> f, bool isAngle = false) =>
+            problem.Rows.Add(
+                new Row
+                {
+                    Vars = vars,
+                    F = f,
+                    IsAngle = isAngle,
+                }
+            );
 
         private static bool AddGeometric(Problem problem, CadGeoConstraint c)
         {
@@ -895,18 +903,6 @@ namespace OpenCAD2D
             {
                 Mirror(problem, m.C, n.C, axis);
                 AddRow(problem, new[] { m.R, n.R }, v => v[m.R] - v[n.R]);
-
-                if (
-                    TryPoint(problem, c.Refs[0].Of(CadPart.Start), out Pt ms)
-                    && TryPoint(problem, c.Refs[0].Of(CadPart.End), out Pt me)
-                    && TryPoint(problem, c.Refs[1].Of(CadPart.Start), out Pt ns)
-                    && TryPoint(problem, c.Refs[1].Of(CadPart.End), out Pt ne)
-                )
-                {
-                    Mirror(problem, ms, ne, axis);
-                    Mirror(problem, me, ns, axis);
-                }
-
                 return true;
             }
 
@@ -989,30 +985,33 @@ namespace OpenCAD2D
                     double radians = target * Math.PI / 180.0;
                     double cosTarget = Math.Cos(radians);
                     double sinTarget = Math.Sin(radians);
-                    AddRow(problem, VarsOf(a, b), v =>
-                    {
-                        double ux = a.Q.X(v) - a.P.X(v);
-                        double uy = a.Q.Y(v) - a.P.Y(v);
-                        double wx = b.Q.X(v) - b.P.X(v);
-                        double wy = b.Q.Y(v) - b.P.Y(v);
-                        double uLen = Math.Sqrt(ux * ux + uy * uy);
-                        double wLen = Math.Sqrt(wx * wx + wy * wy);
-
-                        if (uLen < 1E-14 || wLen < 1E-14)
+                    AddRow(
+                        problem,
+                        VarsOf(a, b),
+                        v =>
                         {
-                            return 0.0;
-                        }
+                            double ux = a.Q.X(v) - a.P.X(v);
+                            double uy = a.Q.Y(v) - a.P.Y(v);
+                            double wx = b.Q.X(v) - b.P.X(v);
+                            double wy = b.Q.Y(v) - b.P.Y(v);
+                            double uLen = Math.Sqrt(ux * ux + uy * uy);
+                            double wLen = Math.Sqrt(wx * wx + wy * wy);
 
-                        double rx = (ux * cosTarget - uy * sinTarget) / uLen;
-                        double ry = (ux * sinTarget + uy * cosTarget) / uLen;
-                        double qx = wx / wLen;
-                        double qy = wy / wLen;
-                        double cross = rx * qy - ry * qx;
-                        double dot = rx * qx + ry * qy;
+                            if (uLen < 1E-14 || wLen < 1E-14)
+                            {
+                                return 0.0;
+                            }
 
-                        // Smoothly cross +-pi without jumping sign in the central-difference Jacobian.
-                        return dot < -0.999 ? Math.PI - cross : Math.Atan2(cross, dot);
-                    });
+                            double rx = (ux * cosTarget - uy * sinTarget) / uLen;
+                            double ry = (ux * sinTarget + uy * cosTarget) / uLen;
+                            double qx = wx / wLen;
+                            double qy = wy / wLen;
+                            double cross = rx * qy - ry * qx;
+                            double dot = rx * qx + ry * qy;
+                            return Math.Atan2(cross, dot);
+                        },
+                        isAngle: true
+                    );
                     return true;
                 }
 
@@ -1379,7 +1378,21 @@ namespace OpenCAD2D
                     x[v] = old - h;
                     double down = rows[p].F(x);
                     x[v] = old;
-                    double deriv = (up - down) / (2.0 * h);
+                    double delta = up - down;
+
+                    if (rows[p].IsAngle)
+                    {
+                        if (delta > Math.PI)
+                        {
+                            delta -= 2.0 * Math.PI;
+                        }
+                        else if (delta <= -Math.PI)
+                        {
+                            delta += 2.0 * Math.PI;
+                        }
+                    }
+
+                    double deriv = delta / (2.0 * h);
                     j[p, local[v]] = deriv;
                     rowNorm = Math.Max(rowNorm, Math.Abs(deriv));
                 }
@@ -1402,7 +1415,21 @@ namespace OpenCAD2D
                         x[v] = old - h;
                         double down = rows[p].F(x);
                         x[v] = old;
-                        j[p, local[v]] = (up - down) / (2.0 * h);
+                        double delta = up - down;
+
+                        if (rows[p].IsAngle)
+                        {
+                            if (delta > Math.PI)
+                            {
+                                delta -= 2.0 * Math.PI;
+                            }
+                            else if (delta <= -Math.PI)
+                            {
+                                delta += 2.0 * Math.PI;
+                            }
+                        }
+
+                        j[p, local[v]] = delta / (2.0 * h);
                     }
 
                     x[seed] = seedOld;

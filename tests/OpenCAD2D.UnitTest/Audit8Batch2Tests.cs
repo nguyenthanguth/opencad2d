@@ -272,9 +272,10 @@ namespace OpenCAD2D.UnitTest
             Assert.False(CadUnits.TryLength("3-", 5, out _));
             Assert.True(CadUnits.TryAngle(".5d", 1, out double halfDeg));
             Assert.Equal(0.5 * Math.PI / 180.0, halfDeg, 9);
+            Assert.True(CadUnits.TryAngle("3", 0, out double deg3));
+            Assert.Equal(BitConverter.DoubleToInt64Bits(3.0 * Math.PI / 180.0), BitConverter.DoubleToInt64Bits(deg3));
             Assert.False(CadUnits.TryAngle("N 120d E", 4, out _));
-            Assert.True(CadUnits.TryAngle("1e308", 0, out double hugeAngle));
-            Assert.False(double.IsInfinity(hugeAngle) || double.IsNaN(hugeAngle));
+            Assert.False(CadUnits.TryAngle("1e308", 0, out _));
         }
 
         // #43: CadSystemVariable finite point validation, 4-element rejection, small point undo, EditAngle -1e-17
@@ -417,8 +418,20 @@ namespace OpenCAD2D.UnitTest
                     ["A"] = new CadShape("A", CadShapeKind.Line, new[] { 0.0, 0.0, 10.0, 0.0 }),
                     ["B"] = new CadShape("B", CadShapeKind.Line, new[] { 0.0, 0.0, 0.0, 10.0 }),
                 };
-                CadSolveResult res = CadConstraintSolver.Solve(set, shapes, n => 270.0, (h, i) => 1.0);
-                Assert.True(res.Succeeded, "Expected Angular 90->270 to converge");
+                foreach (double targetDeg in new[] { 270.0, 267.44, 272.56 })
+                {
+                    CadSolveResult res = CadConstraintSolver.Solve(set, shapes, n => targetDeg, (h, i) => 1.0);
+                    Assert.True(res.Succeeded, "Expected Angular 90->" + targetDeg + " to converge");
+                    double bx = res.Values["B"][2] - res.Values["B"][0];
+                    double by = res.Values["B"][3] - res.Values["B"][1];
+                    double actualDeg = Math.Atan2(by, bx) * 180.0 / Math.PI;
+                    if (actualDeg < 0.0)
+                    {
+                        actualDeg += 360.0;
+                    }
+
+                    Assert.InRange(actualDeg, targetDeg - 0.01, targetDeg + 0.01);
+                }
             }
 
             // #114: Aligned distance from coincident points (0,0) and (0,0) to target 5
@@ -443,7 +456,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.InRange(Math.Sqrt(dx * dx + dy * dy), 4.999, 5.001);
             }
 
-            // #115: Symmetric between two arcs mirrors endpoints too
+            // #115 (NOT REAL per AutoCAD 2021 sym.out/sym2.out): Symmetric on two arcs mirrors centre and radius, keeping B's 0..90 span
             {
                 var set = new CadConstraintSet();
                 set.Geometric.Add(
@@ -487,16 +500,33 @@ namespace OpenCAD2D.UnitTest
                         }
                     )
                 );
-                var shapes = new Dictionary<string, CadShape>(StringComparer.OrdinalIgnoreCase)
+                // AutoCAD 2021 (sym.out): A2 at (-10, 0) 0..90 deg stays at (-10, 0) with 0..90 deg span (not mirrored to 90..180).
+                var shapesAtMirror = new Dictionary<string, CadShape>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["AX"] = new CadShape("AX", CadShapeKind.Line, new[] { 0.0, 0.0, 0.0, 10.0 }),
                     ["A1"] = new CadShape("A1", CadShapeKind.Arc, new[] { 10.0, 0.0, 5.0, 15.0, 0.0, 10.0, 5.0 }),
                     ["A2"] = new CadShape("A2", CadShapeKind.Arc, new[] { -10.0, 0.0, 5.0, -5.0, 0.0, -10.0, 5.0 }),
                 };
+                CadSolveResult resAtMirror = CadConstraintSolver.Solve(set, shapesAtMirror, null, (h, i) => 1.0);
+                Assert.True(resAtMirror.Succeeded);
+                Assert.InRange(resAtMirror.Values["A2"][0], -10.01, -9.99);
+                Assert.InRange(resAtMirror.Values["A2"][3], -5.01, -4.99);
+                Assert.InRange(resAtMirror.Values["A2"][5], -10.01, -9.99);
+                Assert.InRange(resAtMirror.Values["A2"][6], 4.99, 5.01);
+
+                // AutoCAD 2021 (sym2.out): A2 starting at (-12, 0) moves its centre to (-10, 0) and keeps R=5 without mirroring endpoints.
+                var shapes = new Dictionary<string, CadShape>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["AX"] = new CadShape("AX", CadShapeKind.Line, new[] { 0.0, 0.0, 0.0, 10.0 }),
+                    ["A1"] = new CadShape("A1", CadShapeKind.Arc, new[] { 10.0, 0.0, 5.0, 15.0, 0.0, 10.0, 5.0 }),
+                    ["A2"] = new CadShape("A2", CadShapeKind.Arc, new[] { -12.0, 0.0, 5.0, -7.0, 0.0, -12.0, 5.0 }),
+                };
                 CadSolveResult res = CadConstraintSolver.Solve(set, shapes, null, (h, i) => 1.0);
                 Assert.True(res.Succeeded);
-                // Mirror of A1 Start (15,0) across x=0 is (-15,0) -> A2 End; Mirror of A1 End (10,5) is (-10,5) -> A2 Start.
-                Assert.InRange(res.Values["A2"][5], -15.01, -14.99);
+                Assert.InRange(res.Values["A2"][0], -10.01, -9.99);
+                Assert.InRange(res.Values["A2"][1], -0.01, 0.01);
+                Assert.InRange(res.Values["A2"][2], 4.99, 5.01);
+                Assert.True(res.Values["A2"][3] > -6.0, "Start endpoint must stay on +X side of centre, not mirrored.");
             }
 
             // #121: Internal tangent when smaller circle grows larger than the other

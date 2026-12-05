@@ -582,45 +582,75 @@ namespace OpenCAD2D
             }
             else
             {
-                var order = new int[n];
+                double bin = Math.Max(half * 2.0, 1E-9);
+                var cells = new Dictionary<Tuple<long, long, long>, List<int>>();
+                var overflow = new List<int>();
+
+                bool TryBucket(double value, out long bucket)
+                {
+                    double scaled = value / bin;
+
+                    if (double.IsNaN(scaled) || double.IsInfinity(scaled) || Math.Abs(scaled) > 4.0E18)
+                    {
+                        bucket = 0;
+                        return false;
+                    }
+
+                    bucket = (long)Math.Round(scaled);
+                    return true;
+                }
 
                 for (int i = 0; i < n; i++)
                 {
-                    order[i] = i;
-                }
-
-                Array.Sort(order, (u, v) =>
-                {
-                    int c = pieces[u].Center.X.CompareTo(pieces[v].Center.X);
-
-                    if (c != 0)
-                    {
-                        return c;
-                    }
-
-                    c = pieces[u].Center.Y.CompareTo(pieces[v].Center.Y);
-                    return c != 0 ? c : u.CompareTo(v);
-                });
-
-                for (int a = 0; a < n; a++)
-                {
-                    int i = order[a];
                     Piece p = pieces[i];
 
-                    for (int b = a - 1; b >= 0; b--)
+                    if (
+                        !TryBucket(p.Center.X, out long a)
+                        || !TryBucket(p.Center.Y, out long b)
+                        || !TryBucket(p.Radius, out long z)
+                    )
                     {
-                        int j = order[b];
-
-                        if (p.Center.X - pieces[j].Center.X > eps)
+                        foreach (int j in overflow)
                         {
-                            break;
+                            if (SameCircle(p, pieces[j], half))
+                            {
+                                Union(i, j);
+                            }
                         }
 
-                        if (SameCircle(p, pieces[j], half))
+                        overflow.Add(i);
+                        continue;
+                    }
+
+                    for (int da = -1; da <= 1; da++)
+                    {
+                        for (int db = -1; db <= 1; db++)
                         {
-                            Union(i, j);
+                            for (int dz = -1; dz <= 1; dz++)
+                            {
+                                if (cells.TryGetValue(Tuple.Create(a + da, b + db, z + dz), out List<int> near))
+                                {
+                                    foreach (int j in near)
+                                    {
+                                        if (SameCircle(p, pieces[j], half))
+                                        {
+                                            Union(i, j);
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
+
+                    var own = Tuple.Create(a, b, z);
+
+                    if (!cells.TryGetValue(own, out List<int> list))
+                    {
+                        list = new List<int>();
+                        cells.Add(own, list);
+                    }
+
+                    list.Add(i);
                 }
             }
 
@@ -1038,7 +1068,10 @@ namespace OpenCAD2D
                     consecutive &= inOrder[i].Segment.Index > inOrder[i - 1].Segment.Index;
                 }
 
-                // On a closed polyline, a collinear run may wrap across the seam from the last segment to segment 0.
+                // On a closed polyline, a collinear run may wrap across the seam from the last segment to segment 0;
+                // merging across the seam opens the polyline to match AutoCAD 2021 (-OVERKILL writes 70=0 with closing vertex).
+                bool seamWrap = false;
+
                 if (!consecutive && sameDirection && owner.Closed)
                 {
                     int total = owner.Segments.Count;
@@ -1079,6 +1112,7 @@ namespace OpenCAD2D
 
                         inOrder = rotated;
                         consecutive = true;
+                        seamWrap = true;
                     }
                 }
 
@@ -1091,6 +1125,11 @@ namespace OpenCAD2D
                     for (int i = 1; i < inOrder.Count; i++)
                     {
                         inOrder[i].Segment.Dropped = true;
+                    }
+
+                    if (seamWrap)
+                    {
+                        owner.Closed = false;
                     }
 
                     head.Owner.Touched = true;
@@ -1403,11 +1442,11 @@ namespace OpenCAD2D
                 return false;
             }
 
-            bool Forward(int shift)
+            bool Forward()
             {
                 for (int i = 0; i < n; i++)
                 {
-                    if (!SameSegment(p.Segments[i], q.Segments[(i + shift) % n], false, w))
+                    if (!SameSegment(p.Segments[i], q.Segments[i], false, w))
                     {
                         return false;
                     }
@@ -1416,11 +1455,11 @@ namespace OpenCAD2D
                 return true;
             }
 
-            bool Backward(int shift)
+            bool Backward()
             {
                 for (int i = 0; i < n; i++)
                 {
-                    if (!SameSegment(p.Segments[i], q.Segments[(shift - i + n) % n], true, w))
+                    if (!SameSegment(p.Segments[i], q.Segments[n - 1 - i], true, w))
                     {
                         return false;
                     }
@@ -1429,20 +1468,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (!p.Closed)
-            {
-                return Forward(0) || Backward(n - 1);
-            }
-
-            for (int shift = 0; shift < n; shift++)
-            {
-                if (Forward(shift) || Backward(shift))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return Forward() || (!p.Closed && Backward());
         }
 
         private static bool SameSegment(Segment a, Segment b, bool turned, Work w)
