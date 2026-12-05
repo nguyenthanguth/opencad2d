@@ -200,7 +200,8 @@ namespace OpenCAD2D
                 .Set("lines", lines)
                 .Set("total", (long)history.Count)
                 .Set("running", session.IsRunning)
-                .Set("prompt", session.PromptText);
+                .Set("prompt", session.PromptText)
+                .Set("programRun", session.Current != null && session.Current.IsProgramRun);
         }
 
         private JsonObject Errors(JsonObject request)

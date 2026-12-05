@@ -908,8 +908,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Builds and appends a multileader in <paramref name="space"/> using <paramref name="found"/>, setting block content,
         /// attribute references, scale override, landed words, block matrix and annotative state as <c>MLEADER</c> does,
-        /// preserving the raw <c>CMLEADERSTYLE</c> variable without creating <c>Standard</c>. Used by both <c>MLEADER</c> and
-        /// <see cref="CadMake"/> <c>add_mleader</c>.
+        /// keeping the value of the <c>CMLEADERSTYLE</c> variable without creating <c>Standard</c> (an unset variable can leave an
+        /// empty <c>AcDbVariableDictionary</c> and its <c>DICTIONARYVAR</c> class, which AutoCAD drawings carry anyway). Used by
+        /// both <c>MLEADER</c> and <see cref="CadMake"/> <c>add_mleader</c>.
         /// </summary>
         internal static DxfMLeader BuildMLeader(
             CadEditScope scope,

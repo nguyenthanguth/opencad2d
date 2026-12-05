@@ -335,12 +335,6 @@ namespace OpenCAD2D
                     return UndoOrRedo(Find(request), request, true);
                 case RemoteOps.UndoGroup:
                     return UndoGroupOf(Find(request), request);
-                case RemoteDebugOps.History:
-                {
-                    CadDocument historyDocument = Find(request);
-                    CadCommand current = _host.SessionOf(historyDocument)?.Current;
-                    return History(historyDocument, request).Set("programRun", current != null && current.IsProgramRun);
-                }
                 default:
                     return OtherRequest(op, request);
             }
