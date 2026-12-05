@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Dcl;
@@ -295,6 +296,64 @@ namespace OpenCAD2D.UnitTest
                 Eval(session, "(vla-get-Name (vla-get-PaperSpace (vla-get-ActiveDocument (vlax-get-acad-object))))")
             );
         }
+
+        [Fact]
+        public void Row71_EntnextWithSwappedUnsortedHandlesAcrossSpaces_VisitsAllEntitiesOnceAndTerminates()
+        {
+            // Model LINEs x=1, 2, 3 with unsorted handles 100, 104, 102 and Layout1 LINEs x=10, 11 with unsorted handles 103, 101.
+            CadDocument source = Blank();
+            source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(1, 0, 0), new GeoPoint3(1, 1, 0)));
+            source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(2, 0, 0), new GeoPoint3(2, 1, 0)));
+            source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(3, 0, 0), new GeoPoint3(3, 1, 0)));
+            DxfBlockTableRecord paper = source.ActivePaperSpace().Block;
+            paper.AppendEntity(new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(10, 1, 0)));
+            paper.AppendEntity(new DxfLine(new GeoPoint3(11, 0, 0), new GeoPoint3(11, 1, 0)));
+
+            string hM1 = source.Database.ModelSpace.OfType<DxfLine>().ElementAt(0).Handle;
+            string hM2 = source.Database.ModelSpace.OfType<DxfLine>().ElementAt(1).Handle;
+            string hM3 = source.Database.ModelSpace.OfType<DxfLine>().ElementAt(2).Handle;
+            string hP1 = paper.OfType<DxfLine>().ElementAt(0).Handle;
+            string hP2 = paper.OfType<DxfLine>().ElementAt(1).Handle;
+
+            // Rewrite entity handles via temporary placeholders so replacements never collide (CRLF/LF and whitespace-safe).
+            string dxf = source.Database.ToText();
+            dxf = ReplaceDxfHandle(dxf, hM1, "__M1__");
+            dxf = ReplaceDxfHandle(dxf, hM2, "__M2__");
+            dxf = ReplaceDxfHandle(dxf, hM3, "__M3__");
+            dxf = ReplaceDxfHandle(dxf, hP1, "__P1__");
+            dxf = ReplaceDxfHandle(dxf, hP2, "__P2__");
+            dxf = dxf.Replace("__M1__", "100")
+                .Replace("__M2__", "104")
+                .Replace("__M3__", "102")
+                .Replace("__P1__", "103")
+                .Replace("__P2__", "101");
+            CadDocument parsed = CadDocument.From(DxfDatabase.Parse(dxf), "swapped.dxf");
+            Assert.Equal(
+                new[] { "100", "104", "102" },
+                parsed.Database.ModelSpace.OfType<DxfLine>().Select(l => l.Handle).ToArray()
+            );
+            Assert.Equal(
+                new[] { "103", "101" },
+                parsed.ActivePaperSpace().Block.OfType<DxfLine>().Select(l => l.Handle).ToArray()
+            );
+            CadCommandSession session = Session(parsed);
+
+            // Walk with a 30-step guard; must visit every entity once in rising handle order (100, 101, 102, 103, 104) and end.
+            string walk = Eval(
+                session,
+                "(setq e (entnext) xs nil steps 0) "
+                    + "(while (and e (< steps 30)) "
+                    + "(setq el (entget e) steps (1+ steps)) "
+                    + "(if (= (cdr (assoc 0 el)) \"LINE\") (setq xs (cons (car (cdr (assoc 10 el))) xs))) "
+                    + "(setq e (entnext e))) "
+                    + "(list (null e) (reverse xs) (entnext (entlast)))"
+            );
+
+            Assert.Equal("(T (1.0 11.0 3.0 10.0 2.0) nil)", walk);
+        }
+
+        private static string ReplaceDxfHandle(string dxf, string oldHandle, string placeholder) =>
+            Regex.Replace(dxf, @"(?m)^(\s*5\r?\n)" + Regex.Escape(oldHandle) + @"(\r?\n)", "$1" + placeholder + "$2");
 
         [Fact]
         public void Row78_SsnameWithDoubleIndex_TruncatesToIntegerLikeAutoCad()
@@ -713,15 +772,27 @@ namespace OpenCAD2D.UnitTest
         public void EntnextWalkAndEntlastOver8000Lines_EachFinishUnderHalfASecond()
         {
             CadDocument document = Blank();
+            DxfBlockTableRecord paper = document.ActivePaperSpace().Block;
+            int initialPaperCount = paper.Count();
 
+            // Alternate 4000 Model and 4000 Layout1 lines so the cross-space O(log n) binary search path is directly timed.
             for (int i = 0; i < 8000; i++)
             {
-                document.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i, 10, 0)));
+                var line = new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i, 10, 0));
+
+                if ((i & 1) == 0)
+                {
+                    document.Database.ModelSpace.AppendEntity(line);
+                }
+                else
+                {
+                    paper.AppendEntity(line);
+                }
             }
 
             CadCommandSession session = Session(document);
 
-            // Warm up interpreter and block index once before timing.
+            // Warm up interpreter and block indexes once before timing.
             LispResult warm = session.Lisp.Run("(list (not (null (entnext))) (not (null (entlast))))");
             Assert.False(warm.Failed, warm.Output);
 
@@ -732,10 +803,10 @@ namespace OpenCAD2D.UnitTest
             walkWatch.Stop();
 
             Assert.False(walked.Failed, walked.Output);
-            Assert.Equal("8000", LispInterpreter.Print(walked.Value, true));
+            Assert.Equal((8000 + initialPaperCount).ToString(), LispInterpreter.Print(walked.Value, true));
             Assert.True(
                 walkWatch.ElapsedMilliseconds < 500,
-                "entnext walk over 8000 lines took " + walkWatch.ElapsedMilliseconds + " ms"
+                "entnext walk over 8000 alternating Model+Paper lines took " + walkWatch.ElapsedMilliseconds + " ms"
             );
 
             var lastWatch = Stopwatch.StartNew();
