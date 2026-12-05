@@ -983,10 +983,12 @@ value of 0 (`14` equal to `13`, or a chord point `15` on the centre `10`) gives 
 dimension reading `0` (`R0`, `%%c0`), as AutoCAD 2021 does; one whose picture cannot be drawn (parallel lines in a two-line angular
 dimension, or an arc point on the vertex) gives `nil` and leaves the dimension and the block table as they were; so does one
 whose points are so far apart that their distance overflows (a point at `1e200` and one at `-1e200`), which is OpenCAD2D's own
-choice, not something AutoCAD 2021 was seen to do. An associative radius or diameter dimension put on its centre this way is
-let go of its circle so that it keeps reading 0 (AutoCAD 2021 keeps it tied and reading 0, and moves it with the circle; here a
-tied one would be fitted back to the circle's radius at once); any other change of it, a SCALE of
-the dimension alone about the circle's centre included, leaves it tied and fits it back to the circle, as AutoCAD 2021 does. A group code the list gives twice has the last value, as in AutoCAD: `(entmod (append (entget e) '((62 . 5) (62 . 6))))`
+choice, not something AutoCAD 2021 was seen to do. An associative radius dimension whose chord point (`15`) is put on its
+centre (`10`), or an associative diameter dimension whose `10` and `15` are both put on its circle's centre, stays tied and
+reads 0 (`R0`, `%%c0`), moving whole with the circle on `MOVE` and `SCALE` and untying on `ERASE`, as AutoCAD 2021 does
+(moving a diameter dimension's `15` to its rim point `10` puts its midpoint off the circle's centre and unties it, also as
+AutoCAD 2021 does); any other non-zero change of an associative radius dimension, a `SCALE` of the dimension alone about the
+circle's centre included, leaves it tied and fits it back to the circle, as AutoCAD 2021 does. A group code the list gives twice has the last value, as in AutoCAD: `(entmod (append (entget e) '((62 . 5) (62 . 6))))`
 makes the colour 6 and leaves one group `62`, which is also how `(entmod (append (entget e) '((62 . 6))))` changes the colour of an entity that
 has one; a code the entity has several of, the vertices of a polyline or the knots of a spline, is not collapsed, and a colour
 256 or a linetype ByLayer takes the entity's own group out. A partial list changes only the groups it has: `(entmod (list (cons -1 e) '(10 1.0 1.0 0.0)))` moves

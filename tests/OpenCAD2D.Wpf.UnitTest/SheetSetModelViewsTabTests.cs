@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.SheetSets;
@@ -389,7 +391,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 },
                 Headers(menu)
             );
-            Assert.Equal(new[] { "Place on Sheet", "eTransmit…" }, Off(menu));
+            Assert.Equal(new[] { "Place on Sheet" }, Off(menu));
             Assert.True(Item(menu, "Place on Sheet").IsDefault);
             Assert.True(Item(menu, "Preview/Details Pane").IsChecked);
 
@@ -457,10 +459,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Off(palette.ModelViewsMenuFor(Row(palette, ModelFolder)))
                 );
                 Row(palette, "Tower model.dwg").IsExpanded = true;
-                Assert.Equal(
-                    new[] { "Place on Sheet", "eTransmit…" },
-                    Off(palette.ModelViewsMenuFor(Row(palette, "Roof")))
-                );
+                Assert.Equal(new[] { "Place on Sheet" }, Off(palette.ModelViewsMenuFor(Row(palette, "Roof"))));
                 Assert.False(palette.AddLocation(_folder.FullPath));
                 Assert.False(palette.PlaceOnSheet(Row(palette, "Roof")));
                 Assert.Contains("read-only", model.History.Last(), StringComparison.Ordinal);
@@ -627,6 +626,172 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Null(view);
             Assert.False(SheetSetModelViewDrag.TryRead("nothing", out _, out _));
             Assert.False(SheetSetModelViewDrag.TryRead(null, out _, out _));
+        }
+
+        // ---- eTransmit
+
+        [Fact]
+        public void ETransmit_OnAModelDrawingOrView_PackagesTheDrawingItsXrefAndImage_WithRelativePaths()
+        {
+            SheetSetManagerViewModel palette = Opened(out MainViewModel model);
+            string refDir = Path.Combine(ModelFolder, "Refs");
+            string outside = Path.Combine(_folder.FullPath, "Outside");
+            Directory.CreateDirectory(refDir);
+            Directory.CreateDirectory(outside);
+            Drawing(refDir, "part.dwg", "Sheet");
+            string photo = Path.Combine(outside, "site-photo.jpg");
+            File.WriteAllBytes(photo, Encoding.ASCII.GetBytes("photo bytes"));
+
+            var database = new DxfDatabase("AC1032");
+            database.ViewTable.Add(
+                new DxfViewTableRecord
+                {
+                    Name = "Detail",
+                    CenterPoint = new GeoPoint2(10, 10),
+                    Width = 20,
+                    Height = 10,
+                }
+            );
+            database.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(0, 0, 0), database.AttachXref("Refs\\part.dwg", "part"))
+            );
+            DxfRasterImageDef
+                .CreateImageDictionary(database)
+                .SetAt("photo", new DxfRasterImageDef(photo, new GeoVector2(40, 30)));
+            string packaged = Path.Combine(ModelFolder, "Packaged.dwg");
+            CadDocument.From(database, "Packaged.dwg").SaveAs(packaged);
+            palette.RefreshModelViews();
+
+            string zipPath = Path.Combine(_folder.FullPath, "out", "Packaged.zip");
+            palette.AskTransmittalZip = offered => zipPath;
+
+            SheetSetTabRow drawingRow = Row(palette, "Packaged.dwg");
+            CadMenuItemViewModel onDrawing = Item(palette.ModelViewsMenuFor(drawingRow), "eTransmit…");
+            Assert.True(onDrawing.IsEnabled);
+            Click(onDrawing);
+
+            Assert.True(File.Exists(zipPath));
+            Assert.Contains(model.History, l => l.StartsWith("Transmittal written:", StringComparison.Ordinal));
+            Assert.Contains("Files\\site-photo.jpg", model.History.Last(), StringComparison.Ordinal);
+            using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+            {
+                Assert.Equal(
+                    new[] { "Files/site-photo.jpg", "Packaged.dwg", "Refs/part.dwg", "transmittal.txt" },
+                    archive.Entries.Select(e => e.FullName).ToArray()
+                );
+            }
+
+            // Clicking eTransmit… on a named view row packages its parent drawing as well; Cancel writes nothing.
+            drawingRow.IsExpanded = true;
+            string zipFromView = Path.Combine(_folder.FullPath, "out", "FromView.zip");
+            palette.AskTransmittalZip = offered => zipFromView;
+            Click(Item(palette.ModelViewsMenuFor(Row(palette, "Detail")), "eTransmit…"));
+            Assert.True(File.Exists(zipFromView));
+
+            string canceledZip = Path.Combine(_folder.FullPath, "out", "Canceled.zip");
+            palette.AskTransmittalZip = offered => null;
+            Assert.False(palette.TransmitModelDrawing(drawingRow));
+            Assert.False(File.Exists(canceledZip));
+            Assert.Contains("canceled", model.History.Last(), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void ETransmit_OnAnOpenModifiedModelDrawing_AsksToSaveFirst_SaveUpdatesTheZipDontSaveUsesDiskAndCancelStops()
+        {
+            SheetSetManagerViewModel palette = Opened(out MainViewModel model);
+            string towerPath = Path.Combine(ModelFolder, "Tower model.dwg");
+            Assert.True(model.Open(towerPath));
+            CadDocument towerDoc = model.Document;
+            model.Execute("CIRCLE");
+            model.Execute("0,0");
+            model.Execute("25");
+            Assert.True(towerDoc.IsModified);
+
+            // Switch to another open drawing so Save must save Tower model.dwg and restore the active drawing.
+            string sitePath = Path.Combine(ModelFolder, "Site plan.dwg");
+            Assert.True(model.Open(sitePath));
+            CadDocument siteDoc = model.Document;
+            Assert.Same(siteDoc, model.Document);
+
+            SheetSetTabRow towerRow = Row(palette, "Tower model.dwg");
+
+            // Cancel stops without asking for a zip path or writing a zip.
+            CadDocument asked = null;
+            bool askedZip = false;
+            string cancelZip = Path.Combine(_folder.FullPath, "out", "unsaved-cancel.zip");
+            model.AskSaveChanges = doc =>
+            {
+                asked = doc;
+                return CadSaveChoice.Cancel;
+            };
+            palette.AskTransmittalZip = _ =>
+            {
+                askedZip = true;
+                return cancelZip;
+            };
+
+            Assert.False(palette.TransmitModelDrawing(towerRow));
+            Assert.Same(towerDoc, asked);
+            Assert.False(askedZip);
+            Assert.False(File.Exists(cancelZip));
+            Assert.True(towerDoc.IsModified);
+            Assert.Contains("canceled", model.History.Last(), StringComparison.Ordinal);
+
+            // Don't save (No) leaves the drawing modified and packages the file on disk (no circle).
+            string diskZip = Path.Combine(_folder.FullPath, "out", "unsaved-disk.zip");
+            model.AskSaveChanges = doc =>
+            {
+                asked = doc;
+                return CadSaveChoice.DontSave;
+            };
+            palette.AskTransmittalZip = _ => diskZip;
+
+            Assert.True(palette.TransmitModelDrawing(towerRow));
+            Assert.True(File.Exists(diskZip));
+            Assert.True(towerDoc.IsModified);
+            Assert.Empty(ReadZipDrawing(diskZip, "Tower model.dwg").ModelSpace.OfType<DxfCircle>());
+
+            // Save (Yes) saves the modified drawing first, restores the active drawing, and packages the saved circle.
+            string savedZip = Path.Combine(_folder.FullPath, "out", "unsaved-saved.zip");
+            model.AskSaveChanges = doc =>
+            {
+                asked = doc;
+                return CadSaveChoice.Save;
+            };
+            palette.AskTransmittalZip = _ => savedZip;
+
+            Assert.True(palette.TransmitModelDrawing(towerRow));
+            Assert.True(File.Exists(savedZip));
+            Assert.False(towerDoc.IsModified);
+            Assert.Same(siteDoc, model.Document);
+            Assert.Single(ReadZipDrawing(savedZip, "Tower model.dwg").ModelSpace.OfType<DxfCircle>());
+
+            // Once saved, eTransmit does not ask to save again.
+            int savePrompts = 0;
+            string cleanZip = Path.Combine(_folder.FullPath, "out", "unsaved-clean.zip");
+            model.AskSaveChanges = _ =>
+            {
+                savePrompts++;
+                return CadSaveChoice.Cancel;
+            };
+            palette.AskTransmittalZip = _ => cleanZip;
+
+            Assert.True(palette.TransmitModelDrawing(towerRow));
+            Assert.Equal(0, savePrompts);
+            Assert.True(File.Exists(cleanZip));
+        }
+
+        private DxfDatabase ReadZipDrawing(string zipPath, string entryName)
+        {
+            string copy = Path.Combine(_folder.FullPath, "peek-" + Guid.NewGuid().ToString("N") + ".dwg");
+            using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+            {
+                ZipArchiveEntry entry = archive.GetEntry(entryName);
+                Assert.NotNull(entry);
+                entry.ExtractToFile(copy, true);
+            }
+
+            return CadDrawingFile.Open(copy);
         }
     }
 }

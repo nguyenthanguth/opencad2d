@@ -233,11 +233,12 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void EntmodOfAnAssociativeRadiusToItsCentre_UntiesItAndReadsR0()
+        public void EntmodOfAnAssociativeRadiusOrDiameterToItsCentre_StaysTiedReadsZeroAndFollowsTheCircle()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             Run(session, "CIRCLE", "10,20", "15");
+            DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
             Run(session, "DIMRADIUS", P(25, 20), P(35, 20));
             var radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
             Assert.NotNull(radial.DimAssoc);
@@ -248,24 +249,91 @@ namespace OpenCAD2D.UnitTest
                 Value(session, "(entmod (subst (cons 15 (cdr (assoc 10 dlr))) (assoc 15 dlr) dlr))")
             );
 
-            // The radius of 0 the list says is the radius drawn: the dimension is no longer tied to a circle of 15.
+            // AutoCAD 2021 (accoreconsole): entmod of group 15 to the circle's centre keeps DIMRADIUS tied, reading R0.
             radial = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
-            Assert.Null(radial.DimAssoc);
+            Assert.NotNull(radial.DimAssoc);
             Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dr)))"));
             Assert.Equal("R0", Assert.Single(radial.DimBlock.OfType<DxfMText>()).Contents);
 
+            // DIMDIAMETER with both chord points moved to the circle's centre (10, 20) also stays tied and reads %%c0.
             Run(session, "DIMDIAMETER", P(10, 35), P(10, 45));
-            var diametric = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
-            Assert.NotNull(diametric.DimAssoc);
             Value(session, "(setq dd (entlast) dld (entget dd))");
-
             Assert.NotEqual(
                 "nil",
-                Value(session, "(entmod (subst (cons 15 (cdr (assoc 10 dld))) (assoc 15 dld) dld))")
+                Value(
+                    session,
+                    "(entmod (subst '(10 10.0 20.0 0.0) (assoc 10 dld) (subst '(15 10.0 20.0 0.0) (assoc 15 dld) dld)))"
+                )
             );
+            var diametric = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
+            Assert.NotNull(diametric.DimAssoc);
+            Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dd)))"));
+            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
 
-            diametric = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
+            // Putting DIMDIAMETER's group 15 on group 10 (25, 20 — on the rim, off the centre) unties it, as AutoCAD 2021 does.
+            Run(session, "DIMDIAMETER", P(-5, 20), P(-15, 20));
+            Value(session, "(setq ddoff (entlast) dldoff (entget ddoff))");
+            Assert.NotEqual(
+                "nil",
+                Value(session, "(entmod (subst (cons 15 (cdr (assoc 10 dldoff))) (assoc 15 dldoff) dldoff))")
+            );
+            DxfDiametricDimension offCentre = All<DxfDiametricDimension>(document.ModelSpace)[1];
+            Assert.Null(offCentre.DimAssoc);
+            Assert.Equal("%%c0", Assert.Single(offCentre.DimBlock.OfType<DxfMText>()).Contents);
+
+            // Moving the circle carries both centred dimensions with it whole, staying tied and reading 0; the untied one stays put.
+            document.Selection.Set(new[] { circle.Handle });
+            Run(session, "MOVE", P(0, 0), P(50, 10));
+
+            Assert.NotNull(radial.DimAssoc);
+            Assert.Equal(60.0, radial.Center.X, 6);
+            Assert.Equal(30.0, radial.Center.Y, 6);
+            Assert.Equal(60.0, radial.ChordPoint.X, 6);
+            Assert.Equal(30.0, radial.ChordPoint.Y, 6);
+            Assert.Equal(85.0, radial.TextPosition.X, 6);
+            Assert.Equal(30.0, radial.TextPosition.Y, 6);
+            Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dr)))"));
+            Assert.Equal("R0", Assert.Single(radial.DimBlock.OfType<DxfMText>()).Contents);
+
+            Assert.NotNull(diametric.DimAssoc);
+            Assert.Equal(60.0, diametric.FarChordPoint.X, 6);
+            Assert.Equal(30.0, diametric.FarChordPoint.Y, 6);
+            Assert.Equal(60.0, diametric.ChordPoint.X, 6);
+            Assert.Equal(30.0, diametric.ChordPoint.Y, 6);
+            Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dd)))"));
+            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
+
+            Assert.Equal(25.0, offCentre.FarChordPoint.X, 6);
+            Assert.Equal(20.0, offCentre.FarChordPoint.Y, 6);
+
+            // Scaling the circle about the origin moves its centre and doubles its radius: AutoCAD 2021 moves both zero
+            // dimensions with the centre and keeps them tied at 0 instead of snapping them back to the rim.
+            document.Selection.Set(new[] { circle.Handle });
+            Run(session, "SCALE", P(0, 0), "2");
+
+            Assert.NotNull(radial.DimAssoc);
+            Assert.Equal(120.0, radial.Center.X, 6);
+            Assert.Equal(60.0, radial.Center.Y, 6);
+            Assert.Equal(120.0, radial.ChordPoint.X, 6);
+            Assert.Equal(60.0, radial.ChordPoint.Y, 6);
+            Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dr)))"));
+            Assert.Equal("R0", Assert.Single(radial.DimBlock.OfType<DxfMText>()).Contents);
+
+            Assert.NotNull(diametric.DimAssoc);
+            Assert.Equal(120.0, diametric.FarChordPoint.X, 6);
+            Assert.Equal(60.0, diametric.FarChordPoint.Y, 6);
+            Assert.Equal(120.0, diametric.ChordPoint.X, 6);
+            Assert.Equal(60.0, diametric.ChordPoint.Y, 6);
+            Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dd)))"));
+            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
+
+            // Erasing the circle unties both dimensions while keeping them at 0.
+            document.Selection.Set(new[] { circle.Handle });
+            Run(session, "ERASE");
+
+            Assert.Null(radial.DimAssoc);
             Assert.Null(diametric.DimAssoc);
+            Assert.Equal("R0", Assert.Single(radial.DimBlock.OfType<DxfMText>()).Contents);
             Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
         }
 

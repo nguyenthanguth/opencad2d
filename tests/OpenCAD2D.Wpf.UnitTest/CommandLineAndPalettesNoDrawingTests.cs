@@ -278,9 +278,10 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- U78-21
 
         [Fact]
-        public void ModelViewsMenu_ETransmit_IsDisabledWithTooltip_AndWritesNoNotBuiltOrPackageText()
+        public void ModelViewsMenu_ETransmit_IsEnabledWithNoDrawing_AndWritesNoNotBuiltOrPackageText()
         {
             SheetSetManagerViewModel palette = OpenedSheetSet(out MainViewModel model);
+            Assert.False(model.HasDocument);
             palette.Tab = "Model Views";
             SheetSetTabRow drawingRow = palette.ModelRows.Single(r => r.Text == "Tower model.dwg");
             drawingRow.IsExpanded = true;
@@ -289,18 +290,22 @@ namespace OpenCAD2D.Wpf.UnitTest
             CadMenuItemViewModel onDrawing = palette
                 .ModelViewsMenuFor(drawingRow)
                 .Single(i => i.Header == "eTransmit…");
-            Assert.False(onDrawing.IsEnabled);
-            Assert.False(string.IsNullOrWhiteSpace(onDrawing.ToolTip));
-            Assert.Contains("Sheet List", onDrawing.ToolTip, StringComparison.Ordinal);
+            Assert.True(onDrawing.IsEnabled);
+            Assert.True(string.IsNullOrEmpty(onDrawing.ToolTip));
 
             CadMenuItemViewModel onView = palette.ModelViewsMenuFor(viewRow).Single(i => i.Header == "eTransmit…");
-            Assert.False(onView.IsEnabled);
-            Assert.False(string.IsNullOrWhiteSpace(onView.ToolTip));
+            Assert.True(onView.IsEnabled);
+            Assert.True(string.IsNullOrEmpty(onView.ToolTip));
 
-            int before = model.History.Count;
+            string drawingZip = Path.Combine(_folder.FullPath, "etransmit-drawing.zip");
+            string viewZip = Path.Combine(_folder.FullPath, "etransmit-view.zip");
+            palette.AskTransmittalZip = _ => drawingZip;
             onDrawing.Command.Execute(null);
+            palette.AskTransmittalZip = _ => viewZip;
             onView.Command.Execute(null);
-            Assert.Equal(before, model.History.Count);
+            Assert.True(File.Exists(drawingZip));
+            Assert.True(File.Exists(viewZip));
+            Assert.Contains(model.History, l => l.StartsWith("Transmittal written:", StringComparison.Ordinal));
             Assert.DoesNotContain(model.History, l => l.IndexOf("package", StringComparison.OrdinalIgnoreCase) >= 0);
             Assert.DoesNotContain(model.History, l => l.IndexOf("not built", StringComparison.OrdinalIgnoreCase) >= 0);
         }
