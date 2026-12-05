@@ -173,6 +173,10 @@ namespace OpenCAD2D.Wpf
         private TimeSpan _lastPass;
         private int _gripSize = 5;
         private int _gripsDrawn;
+        private IReadOnlyCollection<string> _cachedSelected;
+        private int _cachedSelectedCount = -1;
+        private int _cachedSelectedVersion = -1;
+        private IReadOnlyList<string> _cachedFirstHandles;
 
         /// <summary>Gets the place of a tile in an area, in device-independent pixels, with a gap between tiles.</summary>
         /// <param name="box">The tile as shares of the area, from (0, 0) at the lower left.</param>
@@ -225,12 +229,24 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e) => ClearPictures();
+        private void OnModelPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (_options != null)
+            {
+                _options.Selected = null;
+            }
+
+            ClearPictures();
+        }
 
         private void ClearPictures()
         {
             _pictures.Clear();
             _settle?.Stop();
+            _cachedSelected = null;
+            _cachedSelectedCount = -1;
+            _cachedSelectedVersion = -1;
+            _cachedFirstHandles = null;
         }
 
         /// <summary>
@@ -416,7 +432,41 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The grips of what is highlighted (the selection), as the canvas finds them for it: the first 100 entities in the order of their handles.</summary>
         private List<KeyValuePair<string, CadGrip>> Grips(double unitsPerPixel) =>
-            CadCanvas.ShownGrips(_model.Document, CadCanvas.FirstHandles(_options.Selected), unitsPerPixel);
+            CadCanvas.ShownGrips(_model.Document, FirstSelectedHandles(), unitsPerPixel);
+
+        /// <summary>The first 100 selected handles, computed once per selection change rather than once per tile or render pass.</summary>
+        private IReadOnlyList<string> FirstSelectedHandles()
+        {
+            IReadOnlyCollection<string> selected = _options?.Selected;
+
+            if (selected == null || selected.Count == 0)
+            {
+                _cachedSelected = selected;
+                _cachedSelectedCount = 0;
+                _cachedSelectedVersion = -1;
+                _cachedFirstHandles = Array.Empty<string>();
+                return _cachedFirstHandles;
+            }
+
+            CadSelection selection = _model?.Document?.Selection;
+            int version = selection != null && ReferenceEquals(selected, selection.Handles) ? selection.Version : -1;
+
+            if (
+                _cachedFirstHandles != null
+                && ReferenceEquals(selected, _cachedSelected)
+                && selected.Count == _cachedSelectedCount
+                && version == _cachedSelectedVersion
+            )
+            {
+                return _cachedFirstHandles;
+            }
+
+            _cachedSelected = selected;
+            _cachedSelectedCount = selected.Count;
+            _cachedSelectedVersion = version;
+            _cachedFirstHandles = CadCanvas.FirstHandles(selected);
+            return _cachedFirstHandles;
+        }
 
         /// <summary>
         /// Draws the grips of the selection in a tile, over its picture and within it: each a square of the grip colour edged in

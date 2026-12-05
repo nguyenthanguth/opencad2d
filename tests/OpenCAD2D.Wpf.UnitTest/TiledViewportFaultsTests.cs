@@ -329,5 +329,220 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Null(failure);
             }
         }
+
+        [Fact]
+        public void DeleteAndRenameOfASavedConfiguration_KeepTheLiveViewOfEveryTile()
+        {
+            using (var folder = new TestFolder())
+            {
+                var model = new MainViewModel();
+                Assert.True(model.Open(folder.Write("saved.dxf", Drawing())));
+                model.SetCanvasSize(AreaWidth, AreaHeight);
+                model.Execute("-VPORTS");
+                model.Execute("2");
+                model.Execute("V");
+                CadTiledViewports tiles = model.ModelTiles;
+                tiles.AreaAspect = AreaWidth / AreaHeight;
+                Lay(model);
+
+                // Save CFG1, then zoom the current tile somewhere else.
+                model.Execute("-VPORTS");
+                model.Execute("S");
+                model.Execute("CFG1");
+                model.View.ZoomToHeight(50, 50, 20);
+                model.NotifyViewChangedByUser();
+                SortedDictionary<int, double[]> beforeDelete = Views(model);
+
+                // Deleting CFG1 must not jump back to the stale view recorded in Current.
+                model.Execute("-VPORTS");
+                model.Execute("D");
+                model.Execute("CFG1");
+                AssertSame(beforeDelete, Views(model));
+
+                // Save CFG2, zoom again, and rename CFG2 to CFG3: live view stays intact.
+                model.Execute("-VPORTS");
+                model.Execute("S");
+                model.Execute("CFG2");
+                model.View.ZoomToHeight(100, 100, 40);
+                model.NotifyViewChangedByUser();
+                SortedDictionary<int, double[]> beforeRename = Views(model);
+
+                model.Execute("-RENAME");
+                model.Execute("VP");
+                model.Execute("CFG2");
+                model.Execute("CFG3");
+                AssertSame(beforeRename, Views(model));
+
+                // Zoom again and undo the rename: CFG2 comes back without moving the live view.
+                model.View.ZoomToHeight(150, 75, 60);
+                model.NotifyViewChangedByUser();
+                SortedDictionary<int, double[]> beforeUndo = Views(model);
+                model.Execute("U");
+                AssertSame(beforeUndo, Views(model));
+                Assert.Contains("CFG2", tiles.Names);
+            }
+        }
+
+        [Fact]
+        public void SwitchingDrawings_DoesNotDrawTheOldDrawingsSelectedHandlesInTheNewDrawingsTiles()
+        {
+            using (var folder = new TestFolder())
+            {
+                Exception failure = null;
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        var model = new MainViewModel();
+                        string fileA = folder.Write("docA.dxf", Drawing());
+                        string fileB = folder.Write("docB.dxf", Drawing());
+                        Assert.True(model.Open(fileA));
+                        model.SetCanvasSize(AreaWidth, AreaHeight);
+
+                        // Drawing B is tiled; drawing A has its first line selected (same handle as drawing B's first line).
+                        Assert.True(model.Open(fileB));
+                        model.Execute("-VPORTS");
+                        model.Execute("2");
+                        model.Execute("V");
+                        model.ModelTiles.AreaAspect = AreaWidth / AreaHeight;
+                        Lay(model);
+
+                        Assert.True(model.Open(fileA));
+                        string handleA = model.Document.ModelSpace.Block.OfType<DxfLine>().First().Handle;
+                        model.Document.Selection.Set(new[] { handleA });
+
+                        var options = new CanvasOptions
+                        {
+                            SelectionColor = 0x0000FF,
+                            GripColor = 0x00FF00,
+                            Selected = model.Document.Selection.Handles,
+                        };
+                        var tilesView = new CadTilesView { GripSize = 5 };
+                        tilesView.Attach(model, options);
+
+                        // Switch to drawing B and render tiles immediately before the canvas runs its own pass.
+                        Assert.True(model.Open(fileB));
+                        Assert.Equal(handleA, model.Document.ModelSpace.Block.OfType<DxfLine>().First().Handle);
+                        Assert.Empty(model.Document.Selection.Handles);
+
+                        var target = new RenderTargetBitmap(
+                            (int)AreaWidth,
+                            (int)AreaHeight,
+                            96,
+                            96,
+                            PixelFormats.Pbgra32
+                        );
+                        tilesView.Refresh();
+                        tilesView.Measure(new Size(AreaWidth, AreaHeight));
+                        tilesView.Arrange(new Rect(0, 0, AreaWidth, AreaHeight));
+                        target.Render(tilesView);
+
+                        Rect other = CadTilesView.Place(BoxOf(model.ModelTiles.Tiles[1]), AreaWidth, AreaHeight, 1.0);
+                        Assert.Equal(0, Pixels(target, other, 0x0000FF));
+                        Assert.Equal(0, Pixels(target, other, 0x00FF00));
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex;
+                    }
+                });
+                thread.SetApartmentState(ApartmentState.STA);
+                thread.Start();
+                thread.Join();
+                Assert.Null(failure);
+            }
+        }
+
+        [Fact]
+        public void CadTilesView_Grips_SortsOncePerSelectionChange_WithFullTieBreak()
+        {
+            // Full tie-break: OrdinalIgnoreCase then Ordinal, independent of input order.
+            IReadOnlyList<string> ab = CadCanvas.FirstHandles(new[] { "a", "A", "b", "B" }, 4);
+            IReadOnlyList<string> ba = CadCanvas.FirstHandles(new[] { "B", "b", "A", "a" }, 4);
+            Assert.Equal(ab, ba);
+            Assert.Equal(new[] { "A", "a", "B", "b" }, ab);
+
+            // Over-limit heap path must also break case-only ties deterministically.
+            IReadOnlyList<string> top1 = CadCanvas.FirstHandles(new[] { "a", "A" }, 1);
+            IReadOnlyList<string> top2 = CadCanvas.FirstHandles(new[] { "A", "a" }, 1);
+            Assert.Equal(new[] { "A" }, top1);
+            Assert.Equal(top1, top2);
+
+            using (var folder = new TestFolder())
+            {
+                Exception failure = null;
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        var model = new MainViewModel();
+                        Assert.True(model.Open(folder.Write("grips.dxf", Drawing())));
+                        string[] handles = model.Document.ModelSpace.Block.Select(e => e.Handle).ToArray();
+                        var counting = new CountingCollection(handles);
+                        var options = new CanvasOptions { Selected = counting };
+                        var tilesView = new CadTilesView();
+                        tilesView.Attach(model, options);
+
+                        var gripsMethod = typeof(CadTilesView).GetMethod(
+                            "Grips",
+                            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+                        );
+                        Assert.NotNull(gripsMethod);
+
+                        // Three calls (e.g. multiple tiles and multiple render passes) with unchanged selection: one sort.
+                        gripsMethod.Invoke(tilesView, new object[] { 1.0 });
+                        gripsMethod.Invoke(tilesView, new object[] { 2.0 });
+                        gripsMethod.Invoke(tilesView, new object[] { 3.0 });
+                        Assert.Equal(1, counting.Enumerations);
+
+                        // Selection replaced: sorted once more.
+                        var next = new CountingCollection(handles.Take(1).ToArray());
+                        options.Selected = next;
+                        gripsMethod.Invoke(tilesView, new object[] { 1.0 });
+                        gripsMethod.Invoke(tilesView, new object[] { 2.0 });
+                        Assert.Equal(1, next.Enumerations);
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex;
+                    }
+                });
+                thread.SetApartmentState(ApartmentState.STA);
+                thread.Start();
+                thread.Join();
+                Assert.Null(failure);
+            }
+        }
+
+        [Fact]
+        public void UntiledModelSpace_ShowsAutoCadsTopViewportLabel()
+        {
+            using (var folder = new TestFolder())
+            {
+                var model = new MainViewModel();
+                Assert.True(model.Open(folder.Write("untiled.dxf", Drawing())));
+                Assert.Equal("[-][Top][2D Wireframe]", MainViewModel.ModelViewportLabel);
+                Assert.Equal("[-][Top][2D Wireframe]", model.ViewportLabel);
+            }
+        }
+
+        private sealed class CountingCollection : IReadOnlyCollection<string>
+        {
+            private readonly IReadOnlyList<string> _items;
+
+            public CountingCollection(IReadOnlyList<string> items) => _items = items;
+
+            public int Enumerations { get; private set; }
+
+            public int Count => _items.Count;
+
+            public IEnumerator<string> GetEnumerator()
+            {
+                Enumerations++;
+                return _items.GetEnumerator();
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
     }
 }

@@ -2400,6 +2400,7 @@ namespace OpenCAD2D.Wpf
             }
 
             canvas.Options.Hover = null;
+            canvas.Options.Selected = null;
             canvas.CancelGesture();
             canvas.RequestRender();
         }
@@ -5740,8 +5741,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The first <paramref name="limit"/> handles of <paramref name="handles"/> ordered by
-        /// <see cref="StringComparer.OrdinalIgnoreCase"/>, kept in a bounded max-heap when the collection exceeds the limit so
-        /// a large selection is neither copied nor sorted whole.
+        /// <see cref="StringComparer.OrdinalIgnoreCase"/> with <see cref="StringComparer.Ordinal"/> as a full tie-break,
+        /// kept in a bounded max-heap when the collection exceeds the limit so a large selection is neither copied nor sorted whole.
         /// </summary>
         internal static IReadOnlyList<string> FirstHandles(IReadOnlyCollection<string> handles, int limit = GripLimit)
         {
@@ -5750,7 +5751,7 @@ namespace OpenCAD2D.Wpf
                 return Array.Empty<string>();
             }
 
-            StringComparer comparer = StringComparer.OrdinalIgnoreCase;
+            IComparer<string> comparer = HandleComparer.Instance;
 
             if (handles.Count <= limit)
             {
@@ -5792,7 +5793,18 @@ namespace OpenCAD2D.Wpf
             return heap;
         }
 
-        private static void SiftDown(string[] heap, int count, int index, StringComparer comparer)
+        private sealed class HandleComparer : IComparer<string>
+        {
+            internal static readonly HandleComparer Instance = new HandleComparer();
+
+            public int Compare(string x, string y)
+            {
+                int cmp = StringComparer.OrdinalIgnoreCase.Compare(x, y);
+                return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(x, y);
+            }
+        }
+
+        private static void SiftDown(string[] heap, int count, int index, IComparer<string> comparer)
         {
             string value = heap[index];
             int half = count >> 1;

@@ -1266,8 +1266,8 @@ the snap and grid, the others and each configuration as copies of it with their 
 22, 40, 41). A drawing never split is saved with its VPORT table as it was. The window lays the canvas over the current
 viewport, framed in the accent, and draws the others beside it with their own views; a click in one makes it current. Each viewport
 keeps its own view whichever is current (a click from tile to tile moves no view: the canvas takes the height of the tile it
-comes to over the tile's own shape, not the zoom of the tile it left), and every tile is labelled `[-][Top][2D Wireframe]`, the
-current one's label included. What is selected is drawn selected in every viewport, in the selection colour, with its grips (the
+comes to over the tile's own shape, not the zoom of the tile it left), and model space (tiled or untiled) is labelled
+`[-][Top][2D Wireframe]`, matching AutoCAD 2021. What is selected is drawn selected in every viewport, in the selection colour, with its grips (the
 first 100 objects, as on the canvas; a polyline segment's middle a bar, every other grip a square, the special grips of a table,
 an MTEXT or a dynamic block squares too); while a command runs the grips are gone from every viewport, as from the canvas. A drawing saved with
 tiles opens with them: the canvas takes the view of the current viewport (its centre and height, 12, 22 and 40, the height kept

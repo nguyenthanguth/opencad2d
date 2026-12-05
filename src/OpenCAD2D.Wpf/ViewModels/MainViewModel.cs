@@ -33,7 +33,7 @@ namespace OpenCAD2D.Wpf
         public const string NewDrawingWelcomeText = "Welcome. Ctrl+O opens a drawing, Ctrl+N starts a new drawing.";
 
         /// <summary>The label at the top left of the canvas in model space.</summary>
-        public const string ModelViewportLabel = "[-][Model][2D Wireframe]";
+        public const string ModelViewportLabel = "[-][Top][2D Wireframe]";
 
         /// <summary>The label at the top left of each tile of model space while it is tiled, the current tile's included: every tile looks down on the plan.</summary>
         public const string TileViewportLabel = "[-][Top][2D Wireframe]";
