@@ -2487,6 +2487,22 @@ namespace OpenCAD2D
                 }
             }
 
+            // Keep layout spaces in tab order (Model stays at index 0), so TABORDER and LAYOUT Copy place tabs immediately.
+            if (_spaces.Count > 2)
+            {
+                _spaces.Sort(
+                    1,
+                    _spaces.Count - 1,
+                    Comparer<CadSpace>.Create(
+                        (a, b) =>
+                        {
+                            int byTab = (a.Layout?.TabOrder ?? 0).CompareTo(b.Layout?.TabOrder ?? 0);
+                            return byTab != 0 ? byTab : string.CompareOrdinal(a.Name, b.Name);
+                        }
+                    )
+                );
+            }
+
             // The tab after the one deleted, else the one before it: chosen last, so that the layout a deleted only sheet leaves is among them.
             if (shownWas >= 0)
             {

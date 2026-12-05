@@ -188,7 +188,7 @@ namespace OpenCAD2D.Wpf
                 }
             });
             ActivateFileCommand = new DelegateCommand(p => Activate(p as FileRowViewModel));
-            SelectSpaceCommand = new DelegateCommand(p => SelectSpace((p as SpaceTabViewModel)?.Space));
+            SelectSpaceCommand = new DelegateCommand(p => ClickSpaceTab(p as SpaceTabViewModel, false, false));
             StartCommandCommand = new DelegateCommand(
                 p => StartButtonCommand(p as string),
                 p => HasDocument || CanRunWithoutDocument(p as string)
@@ -1187,6 +1187,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            CadSpace previous = _current.Document.CurrentSpace;
             _current.Session.Escape();
             if (asStep)
             {
@@ -1197,6 +1198,8 @@ namespace OpenCAD2D.Wpf
                 _current.Document.CurrentSpace = space;
                 _current.Document.Selection.Clear();
             }
+
+            TrackPreviousSpace(previous, space);
 
             foreach (SpaceTabViewModel tab in SpaceTabs)
             {
@@ -3364,16 +3367,18 @@ namespace OpenCAD2D.Wpf
             _current = file;
             ForgetSelectedGeneral();
             LoadDrafting();
+            ResetSpaceTabTracking(file.Document.CurrentSpace);
             SpaceTabs.Clear();
 
             foreach (CadSpace space in TabSpaces(file.Document))
             {
-                SpaceTabs.Add(new SpaceTabViewModel(space) { IsActive = space == file.Document.CurrentSpace });
+                SpaceTabs.Add(new SpaceTabViewModel(space, this) { IsActive = space == file.Document.CurrentSpace });
             }
 
             Layers = SortedLayers(file.Document);
             RebuildRows();
             Raise(nameof(HasDocument));
+            RaiseSpaceTabsLayout();
             ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
@@ -3407,14 +3412,26 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the tab of the space the document shows the active one, where another is: a LAYOUT Set, an undo or a redo of a switch showed another space.</summary>
         private void SyncActiveSpaceTab()
         {
-            if (_current == null || !SpaceTabs.Any(t => t.IsActive != (t.Space == _current.Document.CurrentSpace)))
+            if (_current == null)
+            {
+                return;
+            }
+
+            CadSpace now = _current.Document.CurrentSpace;
+
+            if (now != _lastActiveSpace)
+            {
+                TrackPreviousSpace(_lastActiveSpace, now);
+            }
+
+            if (!SpaceTabs.Any(t => t.IsActive != (t.Space == now)))
             {
                 return;
             }
 
             foreach (SpaceTabViewModel tab in SpaceTabs)
             {
-                tab.IsActive = tab.Space == _current.Document.CurrentSpace;
+                tab.IsActive = tab.Space == now;
             }
 
             RaiseSpace();

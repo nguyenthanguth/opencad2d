@@ -908,6 +908,9 @@ namespace OpenCAD2D.Wpf
                 _model.ShowHatchSettings = settings => HatchSettingsWindow.Show(Window.GetWindow(this), settings);
                 _model.ShowMissingShx = dialog => MissingShxWindow.Show(Window.GetWindow(this), dialog);
                 _model.ConfirmHideCommandLine = () => CommandLineCloseWindow.Ask(Window.GetWindow(this));
+                _model.ConfirmDeleteLayouts = names =>
+                    CadQuestionWindow.ConfirmDeleteLayouts(Window.GetWindow(this), names);
+                _model.ShowMoveCopyLayout = dialog => MoveCopyLayoutWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowPointStyle = dialog => PointStyleWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowBlockDefinition = dialog => BlockDefinitionWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowInsertTable = dialog =>
@@ -1046,6 +1049,7 @@ namespace OpenCAD2D.Wpf
                 _model.WriteClipboardText = CadWindowsClipboard.SetText;
                 _model.PropertyChanged += OnModelPropertyChanged;
                 ApplyPanelLayout();
+                SyncSpaceTabsPlacement();
 
                 if (CanvasView.PixelWidth > 0 && CanvasView.PixelHeight > 0)
                 {
@@ -1832,6 +1836,9 @@ namespace OpenCAD2D.Wpf
                 case nameof(MainViewModel.Document):
                     // A drawing made, opened or switched to (or the last one closed): the canvas takes the keyboard when it can.
                     QueueCanvasFocus(true);
+                    return;
+                case nameof(MainViewModel.AreSpaceTabsAbove):
+                    SyncSpaceTabsPlacement();
                     return;
                 case nameof(MainViewModel.RecentHistory):
                     // Before the first line, the welcome line stands for the history.

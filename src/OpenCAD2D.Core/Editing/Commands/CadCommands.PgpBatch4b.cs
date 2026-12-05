@@ -210,14 +210,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                int copies = 2;
-
-                while (FindLayout(c, from + " (" + copies.ToString(CultureInfo.InvariantCulture) + ")") != null)
-                {
-                    copies++;
-                }
-
-                string proposed = from + " (" + copies.ToString(CultureInfo.InvariantCulture) + ")";
+                string proposed = NextCopyLayoutName(c.Database, from);
                 yield return CadPrompt.ForString("Enter layout name for copy", proposed);
                 string name = Typed(c, proposed);
 
@@ -313,12 +306,34 @@ namespace OpenCAD2D
             return layout;
         }
 
+        /// <summary>The default name AutoCAD 2021 offers for a copy of a layout: <c>Layout1 (2)</c>, then <c>(3)</c> and on.</summary>
+        internal static string NextCopyLayoutName(DxfDatabase database, string sourceName)
+        {
+            int copies = 2;
+
+            while (
+                database.Layouts.Any(l =>
+                    string.Equals(
+                        l.LayoutName,
+                        sourceName + " (" + copies.ToString(CultureInfo.InvariantCulture) + ")",
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+            )
+            {
+                copies++;
+            }
+
+            return sourceName + " (" + copies.ToString(CultureInfo.InvariantCulture) + ")";
+        }
+
         /// <summary>A layout of the name made of another: its page settings, and a copy of every entity of its block, its viewports among them.</summary>
-        private static void CopyLayout(DxfDatabase database, DxfLayout source, string name)
+        internal static DxfLayout CopyLayout(DxfDatabase database, DxfLayout source, string name)
         {
             var layout = new DxfLayout { LayoutName = name };
             layout.AddToLayoutDictionary(database, null);
             CopySheet(database, database, source, layout);
+            return layout;
         }
 
         /// <summary>

@@ -364,6 +364,12 @@ namespace OpenCAD2D
             set => _lineweightDisplayScale = Range(value, 0.5, 2.0, nameof(LineweightDisplayScale));
         }
 
+        /// <summary>Gets or sets whether the Model and layout tabs are shown (LAYOUTTAB): on by default.</summary>
+        public bool ShowLayoutTabs { get; set; } = true;
+
+        /// <summary>Gets or sets whether the Model and layout tabs dock in their own 24-high row above the status bar rather than inline with it: off by default.</summary>
+        public bool LayoutTabsAbove { get; set; }
+
         /// <summary>Gets AutoCAD's 24 lineweights, in hundredths of a millimetre, from 0 to 211.</summary>
         public static IReadOnlyList<int> Lineweights { get; } =
             new[]
@@ -1446,6 +1452,8 @@ namespace OpenCAD2D
             w.Value("lineweightsInInches", LineweightsInInches);
             w.Value("defaultLineweight", _defaultLineweight);
             w.Value("lineweightDisplayScale", _lineweightDisplayScale);
+            w.Value("showLayoutTabs", ShowLayoutTabs);
+            w.Value("layoutTabsAbove", LayoutTabsAbove);
             w.Close();
             w.Open("canvas");
             w.Value("wheelZoomFactor", _wheelZoomFactor);
@@ -1775,6 +1783,8 @@ namespace OpenCAD2D
                 Flag("appearance", "lineweightsInInches", v => _s.LineweightsInInches = v);
                 Number("appearance", "defaultLineweight", v => _s.DefaultLineweight = Whole(v));
                 Number("appearance", "lineweightDisplayScale", v => _s.LineweightDisplayScale = v);
+                Flag("appearance", "showLayoutTabs", v => _s.ShowLayoutTabs = v);
+                Flag("appearance", "layoutTabsAbove", v => _s.LayoutTabsAbove = v);
                 Number("canvas", "wheelZoomFactor", v => _s.WheelZoomFactor = v);
                 Flag("canvas", "wheelZoomReversed", v => _s.WheelZoomReversed = v);
                 Number("canvas", "shortcutMenu", v => _s.ShortcutMenu = Whole(v));

@@ -13,17 +13,16 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed partial class MainViewModel
     {
-        private bool _spaceTabsShown = true;
         private bool _startupRecoveryOffered;
 
         /// <summary>
-        /// Gets whether the Model and layout tabs at the foot of the window are shown: QVLAYOUT shows them, QVLAYOUTCLOSE hides
-        /// them. Not kept between runs.
+        /// Gets whether the Model and layout tabs at the foot of the window are shown: LAYOUTTAB 1/0, QVLAYOUT and
+        /// QVLAYOUTCLOSE show and hide them, persisted in <see cref="GlobalSettings.ShowLayoutTabs"/>.
         /// </summary>
         public bool AreSpaceTabsShown
         {
-            get => _spaceTabsShown;
-            private set => Set(ref _spaceTabsShown, value);
+            get => _settings.ShowLayoutTabs;
+            private set => SetSpaceTabsShown(value);
         }
 
         /// <summary>

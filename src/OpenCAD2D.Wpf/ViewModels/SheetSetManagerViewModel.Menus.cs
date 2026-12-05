@@ -393,6 +393,18 @@ namespace OpenCAD2D.Wpf
                 );
         }
 
+        /// <summary>Opens Import Layouts as Sheets for the current sheet set's root; returns false when no writable set is open.</summary>
+        internal bool RequestImportLayouts()
+        {
+            if (_current == null || _root == null || IsLocked)
+            {
+                return false;
+            }
+
+            Ask(SheetSetDialog.ImportLayouts, _root, "Import Layouts as Sheets");
+            return true;
+        }
+
         /// <summary>Asks the window for a dialog of the next package; says on the command line that there is none where no handler shows it.</summary>
         private void Ask(SheetSetDialog dialog, SheetSetNodeViewModel node, string name)
         {

@@ -760,7 +760,9 @@ namespace OpenCAD2D.Wpf
 
             foreach (CadSpace space in TabSpaces(_current.Document))
             {
-                SpaceTabs.Add(new SpaceTabViewModel(space) { IsActive = space == _current.Document.CurrentSpace });
+                SpaceTabs.Add(
+                    new SpaceTabViewModel(space, this) { IsActive = space == _current.Document.CurrentSpace }
+                );
             }
 
             RaiseSpace();

@@ -383,6 +383,37 @@ namespace OpenCAD2D.Wpf
         public static void ShowMessage(Window owner, string message) =>
             ShowMessage(owner, string.Empty, message, string.Empty);
 
+        /// <summary>Asks before deleting one or more layouts from the layout tab menu; returns true when OK is pressed.</summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="names">The layout names to delete, in tab order.</param>
+        /// <returns><see langword="true"/> when the user confirms deletion.</returns>
+        public static bool ConfirmDeleteLayouts(Window owner, IReadOnlyList<string> names) =>
+            Shown(owner, ForDeleteLayouts(names)) == true;
+
+        /// <summary>Builds the delete-layouts confirmation question (not shown), with OK and Cancel.</summary>
+        /// <param name="names">The layout names to delete, in tab order.</param>
+        /// <returns>The question window.</returns>
+        public static CadQuestionWindow ForDeleteLayouts(IReadOnlyList<string> names)
+        {
+            IReadOnlyList<string> list = names ?? Array.Empty<string>();
+            string title = list.Count == 1 ? "Delete Layout" : "Delete Layouts";
+            string joined = string.Join(", ", list);
+            string text =
+                list.Count == 1
+                    ? "The selected layout (" + joined + ") will be permanently deleted."
+                    : "The selected layouts (" + joined + ") will be permanently deleted.";
+            var dialog = new CadQuestionWindow(
+                title,
+                text,
+                "To delete the selected layouts, click OK. To cancel the deletion, click Cancel.",
+                "OK",
+                "Cancel"
+            );
+            dialog.YesButton.IsDefault = true;
+            dialog.NoButton.IsCancel = true;
+            return dialog;
+        }
+
         /// <summary>Shows a message with OK alone, under a title and with a detail, as AutoCAD's task dialogs with Close alone.</summary>
         /// <param name="owner">The window it is shown over; null for none.</param>
         /// <param name="title">The title, as "Layer - Rename"; empty for none.</param>

@@ -281,6 +281,7 @@ namespace OpenCAD2D.Wpf
 
             Raise(nameof(Settings));
             Raise(nameof(GridStyle));
+            RaiseSpaceTabsLayout();
             SettingsApplied?.Invoke(this, EventArgs.Empty);
 
             if (firstApply)
