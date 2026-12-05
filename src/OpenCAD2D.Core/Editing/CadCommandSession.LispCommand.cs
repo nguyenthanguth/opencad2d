@@ -71,6 +71,16 @@ namespace OpenCAD2D
         /// <summary>Whether a command of a routine runs, as <c>command</c> feeds it: one with a prompt up that is not the wait of a get function.</summary>
         private bool HasLispCommand => Current != null && Prompt != null && !ReferenceEquals(Current, _lispCommand);
 
+        /// <summary>Whether a value is an argument kind accepted by <c>command</c>/<c>vl-cmdf</c> and <see cref="FeedLispArgument"/>.</summary>
+        internal static bool IsLispCommandArgument(object argument) =>
+            argument == null
+            || argument is string
+            || argument is int
+            || argument is double
+            || argument is LispEntityName
+            || argument is LispSelectionSet
+            || (argument is LispCons && LispDrawing.PointOf(argument) != null);
+
         /// <summary>
         /// Gives one argument of <c>command</c> to the command running, or starts the command it names; called on the owner
         /// thread. A string is typed text, a number its text, a list of two or three numbers a point in the UCS, an entity name
@@ -84,17 +94,7 @@ namespace OpenCAD2D
         /// <returns>What came of it.</returns>
         internal LispFeed FeedLispArgument(object argument, bool answersFollow = false)
         {
-            if (
-                !(
-                    argument == null
-                    || argument is string
-                    || argument is int
-                    || argument is double
-                    || argument is LispEntityName
-                    || argument is LispSelectionSet
-                    || (argument is LispCons && LispDrawing.PointOf(argument) != null)
-                )
-            )
+            if (!IsLispCommandArgument(argument))
             {
                 return LispFeed.Bad;
             }

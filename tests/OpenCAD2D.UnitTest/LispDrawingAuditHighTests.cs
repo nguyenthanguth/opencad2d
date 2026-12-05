@@ -137,8 +137,21 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("2", Value(session, "(sslength (ssget \"A\"))"));
             Assert.Equal("1", Value(session, "(sslength (ssget \"_A\" '((0 . \"LINE\"))))"));
             Assert.Equal("error: bad ssget mode string", Eval(session, "(ssget \"BOGUS\")"));
+            Assert.Equal("error: bad ssget mode string", Eval(session, "(ssget \"XY\")"));
             Assert.Equal("error: bad ssget mode string", Eval(session, "(ssget \":FOOL\")"));
             Assert.Equal("error: bad ssget mode string", Eval(session, "(ssget \":PASS\")"));
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \"Q\")"));
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \"Z\")"));
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \":Q\")"));
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \":\")"));
+
+            // Real AutoCAD modes this presenter does not implement yet still give nil (no regression).
+            Assert.Equal("nil", Eval(session, "(ssget \"_+.:E:S\")"));
+            Assert.Equal("nil", Eval(session, "(ssget \"+.\")"));
+            Assert.Equal("nil", Eval(session, "(ssget \"M\")"));
+            Assert.Equal("nil", Eval(session, "(ssget \"B\")"));
+            Assert.Equal("nil", Eval(session, "(ssget \"G\")"));
+            Assert.Equal("nil", Eval(session, "(ssget \":?\")"));
         }
 
         [Fact]
@@ -321,6 +334,26 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("(T (-3 (\"APP67\" (1000 . \"v\"))) nil)", layerRes);
             Assert.Equal("(T (-3 (\"APP67\" (1000 . \"xv\"))) nil)", xrecRes);
             Assert.Equal("error: bad DXF group: (1 . 123)", xrecBad);
+        }
+
+        [Fact]
+        public void Row24_EntmodXrecordWithWrongTypeGroupOrBadNegativeGroup_RejectsWithoutModifying()
+        {
+            CadCommandSession session = Session(Blank());
+            string wrongType = Eval(
+                session,
+                "(setq xr (entmakex '((0 . \"XRECORD\") (100 . \"AcDbXrecord\") (1 . \"a\")))) "
+                    + "(setq res (entmod (list (cons -1 xr) '(0 . \"LINE\") '(100 . \"AcDbXrecord\") '(1 . \"b\")))) "
+                    + "(list res (vl-remove-if-not '(lambda (p) (= (car p) 1)) (entget xr)))"
+            );
+            string badNeg = Eval(
+                session,
+                "(setq xr2 (entmakex '((0 . \"XRECORD\") (100 . \"AcDbXrecord\") (1 . \"a\")))) "
+                    + "(entmod (append (entget xr2) '((-2 . T))))"
+            );
+
+            Assert.Equal("(nil ((1 . \"a\")))", wrongType);
+            Assert.StartsWith("error: bad DXF group:", badNeg);
         }
 
         [Fact]

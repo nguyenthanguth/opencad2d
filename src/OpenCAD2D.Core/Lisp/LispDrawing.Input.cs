@@ -614,7 +614,7 @@ namespace OpenCAD2D.Lisp
                 }
                 else if (item.Car is double real)
                 {
-                    if (!IsFinite(real))
+                    if (!Guard.IsFinite(real))
                     {
                         return null;
                     }

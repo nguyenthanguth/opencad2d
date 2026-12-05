@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper;
 using OpenCAD2D.Dcl;
 
 namespace OpenCAD2D.Lisp
@@ -177,7 +178,7 @@ namespace OpenCAD2D.Lisp
                     return true;
                 }
 
-                if (!(value is double d) || double.IsNaN(d) || double.IsInfinity(d))
+                if (!(value is double d) || !Guard.IsFinite(d))
                 {
                     return false;
                 }

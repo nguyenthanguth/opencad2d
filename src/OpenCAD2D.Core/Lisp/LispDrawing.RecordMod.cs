@@ -73,6 +73,10 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
             }
+            else if (!ValidateRawRecordList(item.Type, list))
+            {
+                return null;
+            }
 
             CadDocument document = session.Document;
 
@@ -139,6 +143,43 @@ namespace OpenCAD2D.Lisp
                 ),
             };
             return session.Apply("ENTMOD", planned, action).Succeeded ? list : null;
+        }
+
+        /// <summary>
+        /// Validates the raw entity list for an early-dispatched record (XRECORD): rejects dotted tails, non-pair items,
+        /// a mismatched group 0 type (returns false -> nil), and invalid negative group codes (throws <c>bad DXF group</c>).
+        /// </summary>
+        private static bool ValidateRawRecordList(string expectedType, object list)
+        {
+            object cell = list;
+
+            while (cell is LispCons cons)
+            {
+                if (!(cons.Car is LispCons group) || !(group.Car is int code))
+                {
+                    return false;
+                }
+
+                if (
+                    code == 0
+                    && !(
+                        group.Cdr is string type
+                        && string.Equals(type, expectedType, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    return false;
+                }
+
+                if (code < 0 && code != -1 && code != -3)
+                {
+                    throw new LispException("bad DXF group: " + LispInterpreter.Print(group, true));
+                }
+
+                cell = cons.Cdr;
+            }
+
+            return cell == null;
         }
 
         private static object LastOf(List<KeyValuePair<int, object>> changes, int code) =>

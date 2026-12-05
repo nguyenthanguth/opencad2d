@@ -340,9 +340,6 @@ namespace OpenCAD2D.Lisp
         private static double Slack(double size) =>
             double.IsInfinity(size) ? CurveFraction : CurveFraction * (1.0 + Math.Abs(size));
 
-        /// <summary>Whether a double is neither NaN nor infinite.</summary>
-        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
-
         /// <summary>
         /// Takes a value to the range [<paramref name="low"/>, <paramref name="high"/>], where it is within the slack of it; false
         /// where it is further out (AutoCAD gives nil past an end, a3 and a4).
@@ -351,7 +348,7 @@ namespace OpenCAD2D.Lisp
         {
             double slack = Slack(high - low);
 
-            if (!IsFinite(value) || value < low - slack || value > high + slack)
+            if (!Guard.IsFinite(value) || value < low - slack || value > high + slack)
             {
                 return false;
             }
@@ -413,7 +410,7 @@ namespace OpenCAD2D.Lisp
                 double start = curve.StartParam;
                 double span = curve.EndParam - start;
 
-                if (span <= 0.0 || !IsFinite(value) || value < start - Slack(span))
+                if (span <= 0.0 || !Guard.IsFinite(value) || value < start - Slack(span))
                 {
                     return null;
                 }
@@ -435,7 +432,7 @@ namespace OpenCAD2D.Lisp
 
             if (curve.IsPeriodic && length > 0.0)
             {
-                return !IsFinite(value) || value < -Slack(length)
+                return !Guard.IsFinite(value) || value < -Slack(length)
                     ? (double?)null
                     : Read(() => curve.GetParameterAtDistance(AroundLength(value, length)));
             }
@@ -449,7 +446,7 @@ namespace OpenCAD2D.Lisp
 
             if (curve.IsPeriodic && length > 0.0)
             {
-                return !IsFinite(value) || value < -Slack(length)
+                return !Guard.IsFinite(value) || value < -Slack(length)
                     ? (GeoPoint3?)null
                     : Read(() => curve.GetPointAtDist(AroundLength(value, length)));
             }
@@ -468,7 +465,7 @@ namespace OpenCAD2D.Lisp
             double start = curve.StartParam;
             double span = curve.EndParam - start;
 
-            if (span <= 0.0 || !IsFinite(value) || value < start - Slack(span))
+            if (span <= 0.0 || !Guard.IsFinite(value) || value < start - Slack(span))
             {
                 return false;
             }
@@ -662,7 +659,7 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static GeoVector3? FirstDeriv(DxfCurve curve, double value)
         {
-            if (!IsFinite(value))
+            if (!Guard.IsFinite(value))
             {
                 return null;
             }
@@ -693,7 +690,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>The second derivative as AutoCAD gives it: on a bulge the radius per square radian, as <see cref="FirstDeriv"/> gives per radian.</summary>
         private static GeoVector3? SecondDeriv(DxfCurve curve, double value)
         {
-            if (!IsFinite(value))
+            if (!Guard.IsFinite(value))
             {
                 return null;
             }

@@ -107,7 +107,7 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(vl-load-com)");
             string result = Eval(
                 session,
-                "(setq c (entmakex '((0 . \"CIRCLE\") (10 1e8 1e8 0.0) (40 . 1.0)))) "
+                "(setq c (entmakex '((0 . \"CIRCLE\") (10 1e10 1e10 0.0) (40 . 1.0)))) "
                     + "(setq p (vlax-curve-getPointAtParam c 1.0)) "
                     + "(not (null (vlax-curve-getParamAtPoint c p)))"
             );

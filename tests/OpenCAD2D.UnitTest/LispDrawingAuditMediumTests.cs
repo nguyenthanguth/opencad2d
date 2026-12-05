@@ -181,10 +181,18 @@ namespace OpenCAD2D.UnitTest
                     + "(setq r1 (entmod (subst '(2 . \"NOSUCH_BLK\") (assoc 2 (entget ins)) (entget ins)))) "
                     + "(setq att (entmakex '((0 . \"ATTDEF\") (10 0 0 0) (40 . 2.5) (1 . \"v\") (2 . \"T\") (3 . \"P\") (70 . 0)))) "
                     + "(setq r2 (entmod (subst '(7 . \"NOSUCH_ST\") (assoc 7 (entget att)) (entget att)))) "
-                    + "(list r1 r2)"
+                    + "(setq r3 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 5.0 5.0 0.0) (11 5.0 5.0 0.0) (70 . 32) (3 . \"NOSUCH_DIM67\") (100 . \"AcDbAlignedDimension\") (13 0.0 0.0 0.0) (14 10.0 0.0 0.0) (100 . \"AcDbRotatedDimension\")))) "
+                    + "(list r1 r2 r3)"
+            );
+            Run(session, "DIMLINEAR", "0,0", "10,0", "5,5");
+            string dimMod = Eval(
+                session,
+                "(setq d (entlast)) (setq dl (entget d)) "
+                    + "(list (entmod (subst '(3 . \"NOSUCH_DIM67\") (assoc 3 dl) dl)) (cdr (assoc 3 (entget d))))"
             );
 
-            Assert.Equal("(nil nil)", result);
+            Assert.Equal("(nil nil nil)", result);
+            Assert.Equal("(nil \"ISO-25\")", dimMod);
         }
 
         [Fact]
@@ -347,12 +355,13 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(vl-load-com)");
             string result = Eval(
                 session,
-                "(setq eL (entmakex '((0 . \"LINE\") (10 0 0 0) (11 1 1 1)))) "
-                    + "(setq p (vlax-curve-getClosestPointToProjection eL '(5 2 0) '(1 1 1) T)) "
-                    + "(< (abs (car p)) 100.0)"
+                "(setq eL (entmakex '((0 . \"LINE\") (10 0 0 0) (11 1.0 2.0 3.0)))) "
+                    + "(setq p (vlax-curve-getClosestPointToProjection eL '(5 2 0) '(1.0 2.0 3.0) T)) "
+                    + "(setq eZ (entmakex '((0 . \"LINE\") (10 3.0 4.0 0.0) (11 3.0 4.0 0.0)))) "
+                    + "(list (< (abs (car p)) 100.0) (vlax-curve-getClosestPointToProjection eZ '(0 0 0) '(0 0 1)))"
             );
 
-            Assert.Equal("T", result);
+            Assert.Equal("(T (3.0 4.0 0.0))", result);
         }
 
         [Fact]
