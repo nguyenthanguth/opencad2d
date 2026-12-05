@@ -401,18 +401,18 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LayerQuestionMark_AndPurgeRegapps_OrderPunctuationByOrdinalClass()
+        public void LayerQuestionMark_AndPurgeRegapps_MatchAutoCadPunctuationOrders()
         {
-            // Measured in AutoCAD 2021 (symbols_order.console.txt): -LAYER ? prints
-            // 0, A B, a!, A#B, A-B, A.B, A_B, A0, AB (symbols by ASCII code, then digits, then letters).
-            // In AutoCAD 2021 -PURGE R prints A-B before A B (Windows NLS hyphen weight); OpenCAD2D uses
-            // one runtime-independent ordinal-class comparer across both commands so .NET 4.8 and .NET 8 agree.
+            // Measured in AutoCAD 2021 (accoreconsole):
+            // -LAYER ? prints 0, A B, a!, A#B, A-B, A.B, A_B, A0, AB (symbols by ASCII code, then digits, then letters).
+            // -PURGE R prints A-B before A B (Windows en-US SORT_STRINGSORT weights: ' < - < space < !..~ < + < 0..9 < A..Z).
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
 
             string[] given = { "A_B", "AB", "A.B", "A0", "A-B", "A#B", "a!", "A B" };
-            string[] expected = { "A B", "a!", "A#B", "A-B", "A.B", "A_B", "A0", "AB" };
+            string[] expectedLayers = { "A B", "a!", "A#B", "A-B", "A.B", "A_B", "A0", "AB" };
+            string[] expectedRegApps = { "A-B", "A B", "a!", "A#B", "A.B", "A_B", "A0", "AB" };
 
             Run(session, "-LAYER", "N", string.Join(",", given));
             int beforeLayer = session.History.Count;
@@ -423,7 +423,7 @@ namespace OpenCAD2D.UnitTest
                 .TakeWhile(l => l.Length > 0)
                 .Select(l => l.Substring(1, l.IndexOf('"', 1) - 1))
                 .ToList();
-            Assert.Equal(new[] { "0" }.Concat(expected), layerRows);
+            Assert.Equal(new[] { "0" }.Concat(expectedLayers), layerRows);
             Run(session, Enter);
 
             foreach (string name in given)
@@ -438,9 +438,125 @@ namespace OpenCAD2D.UnitTest
                 .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
                 .ToList();
             Assert.Equal(
-                expected
+                expectedRegApps
                     .Select(n => "Deleting registered application \"" + n + "\".")
                     .Concat(new[] { "8 registered applications deleted." }),
+                purgedLines
+            );
+        }
+
+        [Fact]
+        public void PurgeRegapps_OrdersHyphensApostrophesSpacesDigitsCaseAndUnderscoresAsAutoCadDoes()
+        {
+            // Measured in AutoCAD 2021 (accoreconsole): exact -PURGE R order across apostrophes, hyphens, spaces,
+            // ASCII punctuation, '+', digits, case, underscores and prefixes.
+            string[] expected =
+            {
+                "'A",
+                "-A",
+                "!A",
+                "#A",
+                "$A",
+                "%A",
+                "&A",
+                "(A",
+                ")A",
+                ".A",
+                "@A",
+                "[A",
+                "]A",
+                "^A",
+                "_A",
+                "{A",
+                "}A",
+                "~A",
+                "+A",
+                "0",
+                "01",
+                "1",
+                "10",
+                "2",
+                "9",
+                "A''B",
+                "A'-B",
+                "A'B",
+                "A-'B",
+                "A--B",
+                "A- B",
+                "A-1",
+                "A-2",
+                "A-A",
+                "a-a1",
+                "A-B",
+                "a-b-c",
+                "a-bc",
+                "A-C",
+                "A -B",
+                "A  B",
+                "A 1",
+                "A A",
+                "a a1",
+                "A B",
+                "a b c",
+                "a bc",
+                "A C",
+                "A$B",
+                "A.B",
+                "A_1",
+                "a_a1",
+                "A_B",
+                "A+B",
+                "A0",
+                "A1",
+                "A10",
+                "A2",
+                "AA",
+                "aa1",
+                "AB",
+                "ab-c",
+                "ab c",
+                "abc",
+                "AC",
+                "b-a",
+                "B A",
+                "BA",
+                "co'op",
+                "co-op",
+                "co op",
+                "co.op",
+                "co_op",
+                "co+op",
+                "coop",
+                "x",
+                "x'",
+                "x-",
+                "x--",
+                "x-a",
+                "x.",
+                "x_",
+                "xa",
+            };
+
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            // Register in reverse order so insertion order can never mask sort bugs.
+            for (int i = expected.Length - 1; i >= 0; i--)
+            {
+                RegisterApp(session, expected[i]);
+            }
+
+            int beforePurge = session.History.Count;
+            Run(session, "-PURGE", "R", "*", "N");
+            List<string> purgedLines = session
+                .History.Skip(beforePurge)
+                .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                expected
+                    .Select(n => "Deleting registered application \"" + n + "\".")
+                    .Concat(new[] { expected.Length + " registered applications deleted." }),
                 purgedLines
             );
         }

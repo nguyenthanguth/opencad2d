@@ -57,8 +57,16 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
             Assert.Equal(before, document.Database.ToText());
 
-            // Quick mode also extends the ordinate to the boundary ahead.
+            // Quick mode, Fence, and Crossing also extend the ordinate to the boundary ahead (AutoCAD 2021 C2).
             Start(document, "EXTEND", P(10, 8), Enter);
+            Near(new GeoPoint3(10, 20, 0), Entity<DxfOrdinateDimension>(document, ordHandle).LeaderEndPoint);
+            Assert.True(document.Undo());
+
+            Start(document, "EXTEND", "O", "S", new[] { boundary }, Enter, "F", P(8, 8), P(12, 8), Enter, Enter);
+            Near(new GeoPoint3(10, 20, 0), Entity<DxfOrdinateDimension>(document, ordHandle).LeaderEndPoint);
+            Assert.True(document.Undo());
+
+            Start(document, "EXTEND", "O", "S", new[] { boundary }, Enter, "C", P(8, 7), P(12, 9), Enter);
             Near(new GeoPoint3(10, 20, 0), Entity<DxfOrdinateDimension>(document, ordHandle).LeaderEndPoint);
 
             // Oblique boundary (0,15)-(20,25) intersects x=10 at (10,20).
@@ -535,14 +543,14 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(10, 10, 0), Entity<DxfOrdinateDimension>(ordDoc, ord).LeaderEndPoint);
             extPrev.Escape();
 
-            // Locked layer refuses both EXTEND of ordinate and TRIM of linear dimension with AutoCAD's message.
+            // Locked layer refuses both EXTEND of ordinate and TRIM of linear dimension with AutoCAD's count wording.
             Assert.True(CadLayerEditor.SetLocked(ordDoc, "0", true).Succeeded);
             CadCommandSession lockedExt = Start(ordDoc, "EXTEND", P(10, 8), Enter);
-            Assert.Contains("Object is on a locked layer.", lockedExt.History);
+            Assert.Contains("1 was on a locked layer.", lockedExt.History);
 
             Assert.True(CadLayerEditor.SetLocked(doc, "0", true).Succeeded);
             CadCommandSession lockedTrim = Start(doc, "TRIM", P(16, 10), Enter);
-            Assert.Contains("Object is on a locked layer.", lockedTrim.History);
+            Assert.Contains("1 was on a locked layer.", lockedTrim.History);
         }
     }
 }

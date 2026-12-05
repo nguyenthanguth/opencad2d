@@ -539,7 +539,7 @@ is not finite, is an error of that entity.
 The tool is not on the path of the mouse: the app never waits for it on the window thread. The first move over an entity finds no
 answer, asks the tool and shows nothing; the answer arrives, the app tracks again at the last cursor position and the point shows
 with no other move. The answer is kept, so each later move over that entity is a lookup. The kept answers of a drawing go on every
-change of it (an edit, an undo, a regen, a table change), and all of a tool's on its process ending, its unload and its reload;
+change of it (an edit, an undo, a regen, a table change), and all of a tool's on its process ending, its unload and its reload (unloading also detaches the tool's change listeners from open drawings and ignores late control lines from its exiting process);
 more than 10 000 kept answers of one tool clear them all. The misses of one snap pass, every keyword of the tool together, go
 in one question.
 

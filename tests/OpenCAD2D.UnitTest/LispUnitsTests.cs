@@ -806,6 +806,375 @@ namespace OpenCAD2D.UnitTest
             Assert.True(BitConverter.DoubleToInt64Bits(read.Value) >= 0L);
         }
 
+        [Theory]
+        // AutoCAD 2021 accoreconsole: rounding at the 16th digit across 1e14..1e17 and both signs.
+        // AutoCAD normalizes with a binary table of negative powers of 10 (1e-256..1e-1), adds half-ULP rounding
+        // (+ 6*eps fuzz below 16 significant digits; + 2.5e-16 when decimal mode clamps places at exp 1..15),
+        // then extracts digits by truncation.
+        [InlineData(1E14 + 0.05, 2, 0, "100000000000000")]
+        [InlineData(1E14 + 0.05, 2, 1, "100000000000000.1")]
+        [InlineData(1E14 + 0.05, 2, 2, "100000000000000.0")]
+        [InlineData(999999999999999.0, 2, 0, "999999999999999")]
+        [InlineData(999999999999999.0, 2, 2, "999999999999999.1")]
+        [InlineData(999999999999999.25, 2, 0, "1000000000000000")]
+        [InlineData(999999999999999.25, 2, 2, "999999999999999.2")]
+        [InlineData(-999999999999999.0, 2, 8, "-999999999999999.1")]
+        [InlineData(-999999999999999.25, 2, 0, "-1000000000000000")]
+        [InlineData(1E15 + 0.25, 2, 0, "1000000000000000")]
+        [InlineData(1E15 + 0.375, 2, 0, "1000000000000001")]
+        [InlineData(1E15 + 0.375, 2, 8, "1000000000000000")]
+        [InlineData(1E15 + 0.5, 2, 0, "1000000000000001")]
+        [InlineData(1E15 + 0.5, 2, 2, "1000000000000000")]
+        [InlineData(1E15 + 0.5, 2, 8, "1000000000000000")]
+        [InlineData(1E15 + 0.625, 2, 8, "1000000000000000")]
+        [InlineData(1E15 + 0.75, 2, 8, "1000000000000001")]
+        [InlineData(1E15 + 1.5, 2, 0, "1000000000000001")]
+        [InlineData(1E15 + 1.5, 2, 8, "1000000000000001")]
+        [InlineData(1E15 + 1.625, 2, 0, "1000000000000002")]
+        [InlineData(1E15 + 1.625, 2, 8, "1000000000000001")]
+        [InlineData(1E15 + 1.75, 2, 8, "1000000000000002")]
+        [InlineData(1E15 + 2.5, 2, 0, "1000000000000003")]
+        [InlineData(1E15 + 2.5, 2, 8, "1000000000000002")]
+        [InlineData(1E15 + 3.5, 2, 0, "1000000000000004")]
+        [InlineData(1E15 + 3.5, 2, 8, "1000000000000003")]
+        [InlineData(-(1E15 + 0.5), 2, 0, "-1000000000000001")]
+        [InlineData(-(1E15 + 0.5), 2, 8, "-1000000000000000")]
+        [InlineData(-(1E15 + 0.75), 2, 8, "-1000000000000001")]
+        [InlineData(-(1E15 + 2.5), 2, 8, "-1000000000000002")]
+        [InlineData(2E15 + 0.5, 2, 8, "2000000000000000")]
+        [InlineData(2E15 + 1.5, 2, 8, "2000000000000002")]
+        [InlineData(3E15 + 0.5, 2, 8, "3000000000000001")]
+        [InlineData(4E15 + 0.5, 2, 0, "4000000000000001")]
+        [InlineData(4E15 + 0.5, 2, 8, "4000000000000000")]
+        [InlineData(5E15 + 0.5, 2, 8, "5000000000000000")]
+        [InlineData(8E15 + 1.0, 2, 8, "8000000000000001")]
+        [InlineData(9007199254740990.0, 2, 8, "9007199254740992")]
+        [InlineData(9007199254740996.0, 2, 8, "9007199254740998")]
+        [InlineData(9999999999999980.0, 2, 8, "9999999999999982")]
+        [InlineData(9999999999999982.0, 2, 8, "9999999999999982")]
+        [InlineData(9999999999999984.0, 2, 8, "9999999999999985")]
+        [InlineData(9999999999999986.0, 2, 8, "9999999999999987")]
+        [InlineData(9999999999999988.0, 2, 8, "9999999999999989")]
+        [InlineData(9999999999999990.0, 2, 8, "9999999999999992")]
+        [InlineData(9999999999999992.0, 2, 8, "9999999999999992")]
+        [InlineData(9999999999999994.0, 2, 8, "9999999999999994")]
+        [InlineData(9999999999999996.0, 2, 8, "9999999999999998")]
+        [InlineData(9999999999999996.0, 1, 15, "9.999999999999998E+15")]
+        [InlineData(-9999999999999984.0, 2, 8, "-9999999999999985")]
+        [InlineData(-9999999999999996.0, 2, 8, "-9999999999999998")]
+        [InlineData(-9999999999999998.0, 2, 8, "-1.00000000E+16")]
+        [InlineData(1E16 + 10.0, 2, 15, "1.000000000000001E+16")]
+        [InlineData(1E16 + 10.0, 2, 16, "1.000000000000000E+16")]
+        [InlineData(1E16 + 12.0, 2, 16, "1.000000000000001E+16")]
+        [InlineData(1E17 + 48.0, 2, 15, "1.000000000000001E+17")]
+        [InlineData(1E17 + 48.0, 2, 16, "1.000000000000000E+17")]
+        [InlineData(-1E17, 2, 8, "-1.00000000E+17")]
+        public void RoundingAtTheSixteenthDigit_MatchesAutoCad2021AcrossMagnitudesAndSigns(
+            double value,
+            int mode,
+            int precision,
+            string expected
+        )
+        {
+            Assert.Equal(expected, LispUnits.Rtos(value, mode, precision, 0));
+        }
+
+        [Theory]
+        // AutoCAD 2021 accoreconsole: rtos mode 5 and mode 4 precision 8..40 (32-bit shift 1 << (prec & 31) and 24-char limit).
+        [InlineData(0.3, 5, 8, "77/256")]
+        [InlineData(0.3, 5, 10, "307/1024")]
+        [InlineData(0.3, 5, 16, "19661/65536")]
+        [InlineData(0.3, 5, 24, "5033165/16777216")]
+        [InlineData(0.3, 5, 30, "322122547/1073741824")]
+        [InlineData(0.3, 5, 31, "-644245093/-2147483648")]
+        [InlineData(0.3, 5, 32, "0")]
+        [InlineData(0.3, 5, 33, "1/2")]
+        [InlineData(0.3, 5, 34, "1/4")]
+        [InlineData(0.3, 5, 36, "5/16")]
+        [InlineData(0.3, 5, 38, "19/64")]
+        [InlineData(0.3, 5, 40, "77/256")]
+        [InlineData(0.3, 5, 63, "-644245093/-2147483648")]
+        [InlineData(0.3, 5, 64, "0")]
+        [InlineData(0.3, 5, 100, "5/16")]
+        [InlineData(0.3, 4, 31, "-644245093/-2147483648\"")]
+        [InlineData(0.3, 4, 32, "0\"")]
+        [InlineData(0.3, 4, 40, "77/256\"")]
+        [InlineData(-0.3, 5, 31, "--644245093/-2147483648")]
+        [InlineData(-0.3, 4, 31, "--644245093/-2147483648\"")]
+        [InlineData(1.0 / 3.0, 5, 8, "85/256")]
+        [InlineData(1.0 / 3.0, 5, 20, "349525/1048576")]
+        [InlineData(1.0 / 3.0, 5, 30, "357913941/1073741824")]
+        [InlineData(1.0 / 3.0, 5, 31, "-357913941/-1073741824")]
+        [InlineData(1.0 / 3.0, 5, 32, "0")]
+        [InlineData(1.0 / 3.0, 5, 33, "1/2")]
+        [InlineData(1.0 / 3.0, 5, 35, "3/8")]
+        [InlineData(1.0 / 3.0, 5, 40, "85/256")]
+        [InlineData(1.0 / 3.0, 4, 31, "-357913941/-1073741824\"")]
+        [InlineData(1.0 / 3.0, 4, 40, "85/256\"")]
+        [InlineData(2.71828, 5, 8, "2 23/32")]
+        [InlineData(2.71828, 5, 11, "2 1471/2048")]
+        [InlineData(2.71828, 5, 15, "2 23537/32768")]
+        [InlineData(2.71828, 5, 30, "2 771247277/1073741824")]
+        [InlineData(2.71828, 5, 31, "2 -771247277/-1073741824")]
+        [InlineData(2.71828, 4, 31, "2.718280000000000E+00")]
+        [InlineData(-2.71828, 5, 31, "-2.718280000000000E+00")]
+        [InlineData(2.71828, 5, 32, "3")]
+        [InlineData(2.71828, 5, 33, "2 1/2")]
+        [InlineData(2.71828, 5, 36, "2 11/16")]
+        [InlineData(2.71828, 5, 40, "2 23/32")]
+        [InlineData(2.71828, 4, 40, "2 23/32\"")]
+        [InlineData(123.3, 5, 30, "123 322122547/1073741824")]
+        [InlineData(1234.3, 5, 30, "1.234300000000000E+03")]
+        [InlineData(12.3, 4, 30, "1.230000000000000E+01")]
+        public void FractionalAndArchitecturalLengthsAtHighPrecision_WrapLikeAutoCad2021(
+            double value,
+            int mode,
+            int precision,
+            string expected
+        )
+        {
+            Assert.Equal(expected, LispUnits.Rtos(value, mode, precision, 0));
+        }
+
+        [Theory]
+        // AutoCAD 2021 accoreconsole: modes 1-5 at precision 0..10 for 1e15, 1e16, -1e15.
+        [InlineData(1E15, 1, 0, "1E+15")]
+        [InlineData(1E15, 1, 8, "1.00000000E+15")]
+        [InlineData(1E15, 1, 10, "1.0000000000E+15")]
+        [InlineData(1E15, 2, 0, "1000000000000000")]
+        [InlineData(1E15, 2, 8, "1000000000000000")]
+        [InlineData(1E15, 2, 10, "1000000000000000")]
+        [InlineData(1E15, 3, 0, "1E+15")]
+        [InlineData(1E15, 3, 4, "1.0000E+15")]
+        [InlineData(1E15, 3, 8, "1.00000000E+15")]
+        [InlineData(1E15, 3, 10, "1.0000000000E+15")]
+        [InlineData(1E15, 4, 0, "1E+15")]
+        [InlineData(1E15, 4, 4, "1.0000E+15")]
+        [InlineData(1E15, 4, 8, "1.00000000E+15")]
+        [InlineData(1E15, 4, 10, "1.0000000000E+15")]
+        [InlineData(1E15, 5, 0, "1E+15")]
+        [InlineData(1E15, 5, 4, "1.0000E+15")]
+        [InlineData(1E15, 5, 8, "1.00000000E+15")]
+        [InlineData(1E15, 5, 10, "1.0000000000E+15")]
+        [InlineData(1E16, 1, 8, "1.00000000E+16")]
+        [InlineData(1E16, 2, 8, "1.00000000E+16")]
+        [InlineData(1E16, 3, 8, "1.00000000E+16")]
+        [InlineData(1E16, 4, 0, "1E+16")]
+        [InlineData(1E16, 4, 8, "1.00000000E+16")]
+        [InlineData(1E16, 4, 10, "1.0000000000E+16")]
+        [InlineData(1E16, 5, 0, "1E+16")]
+        [InlineData(1E16, 5, 8, "1.00000000E+16")]
+        [InlineData(1E16, 5, 10, "1.0000000000E+16")]
+        [InlineData(-1E15, 1, 8, "-1.00000000E+15")]
+        [InlineData(-1E15, 2, 8, "-1000000000000000")]
+        [InlineData(-1E15, 3, 8, "-1.00000000E+15")]
+        [InlineData(-1E15, 4, 0, "-1E+15")]
+        [InlineData(-1E15, 4, 8, "-1.00000000E+15")]
+        [InlineData(-1E15, 4, 10, "-1.0000000000E+15")]
+        [InlineData(-1E15, 5, 0, "-1E+15")]
+        [InlineData(-1E15, 5, 8, "-1.00000000E+15")]
+        [InlineData(-1E15, 5, 10, "-1.0000000000E+15")]
+        // Exact 119999000000 threshold, 24-char engineering fallback, and architectural NaN:
+        [InlineData(119999000000.0, 5, 2, "-2147483648 -1/0")]
+        [InlineData(119999000001.0, 5, 2, "1.20E+11")]
+        [InlineData(25769803775.0, 3, 8, "2147483647'-11.00000000\"")]
+        [InlineData(-25769803775.0, 3, 8, "-2.57698038E+10")]
+        [InlineData(25769803776.0, 3, 2, "2.58E+10")]
+        [InlineData(25769803776.0, 4, 2, "2.58E+10")]
+        [InlineData(double.NaN, 4, 2, "0.00E+00")]
+        public void LargeLengthsInEngineeringArchitecturalAndFractionalModes_SwitchToScientificLikeAutoCad2021(
+            double value,
+            int mode,
+            int precision,
+            string expected
+        )
+        {
+            Assert.Equal(expected, LispUnits.Rtos(value, mode, precision, 0));
+        }
+
+        [Theory]
+        // AutoCAD 2021 accoreconsole: int extremes 2147483647, -2147483648, 2147483648.0 across modes 1-5.
+        [InlineData(2147483647.0, 1, 2, "2.15E+09")]
+        [InlineData(2147483647.0, 2, 2, "2147483647.00")]
+        [InlineData(2147483647.0, 2, 8, "2147483647.000000")]
+        [InlineData(2147483647.0, 3, 2, "178956970'-7.00\"")]
+        [InlineData(2147483647.0, 4, 2, "178956970'-7\"")]
+        [InlineData(2147483647.0, 5, 2, "2147483647")]
+        [InlineData(2147483647.5, 5, 0, "-2147483648")]
+        [InlineData(2147483647.5, 5, 2, "2147483647 1/2")]
+        [InlineData(-2147483648.0, 1, 2, "-2.15E+09")]
+        [InlineData(-2147483648.0, 2, 2, "-2147483648.00")]
+        [InlineData(-2147483648.0, 2, 8, "-2147483648.000000")]
+        [InlineData(-2147483648.0, 3, 2, "-178956970'-8.00\"")]
+        [InlineData(-2147483648.0, 4, 2, "-178956970'-8\"")]
+        [InlineData(-2147483648.0, 5, 0, "--2147483648 -1/0")]
+        [InlineData(-2147483648.0, 5, 2, "--2147483648 -1/0")]
+        [InlineData(-2147483648.0, 5, 8, "--2147483648 -1/0")]
+        [InlineData(2147483648.0, 1, 2, "2.15E+09")]
+        [InlineData(2147483648.0, 2, 2, "2147483648.00")]
+        [InlineData(2147483648.0, 2, 8, "2147483648.000000")]
+        [InlineData(2147483648.0, 3, 2, "178956970'-8.00\"")]
+        [InlineData(2147483648.0, 4, 2, "178956970'-8\"")]
+        [InlineData(2147483648.0, 5, 0, "-2147483648 -1/0")]
+        [InlineData(2147483648.0, 5, 2, "-2147483648 -1/0")]
+        [InlineData(2147483648.0, 5, 8, "-2147483648 -1/0")]
+        [InlineData(-2147483649.0, 3, 2, "-178956970'-9.00\"")]
+        [InlineData(-2147483649.0, 4, 2, "-178956970'-9\"")]
+        [InlineData(-2147483649.0, 5, 2, "--2147483648 -1/0")]
+        public void IntExtremesAcrossAllModes_MatchAutoCad2021(double value, int mode, int precision, string expected)
+        {
+            Assert.Equal(expected, LispUnits.Rtos(value, mode, precision, 0));
+        }
+
+        [Fact]
+        public void FractionalModeAcrossPrecisionsEightToForty_MatchesEveryAutoCad2021Measurement()
+        {
+            // AutoCAD 2021 accoreconsole: (rtos x 5 prec) for prec = 8..40 on 0.3, 1/3, and 2.71828.
+            string[] expectedPointThree =
+            {
+                "77/256",
+                "77/256",
+                "307/1024",
+                "307/1024",
+                "1229/4096",
+                "1229/4096",
+                "4915/16384",
+                "4915/16384",
+                "19661/65536",
+                "19661/65536",
+                "78643/262144",
+                "78643/262144",
+                "314573/1048576",
+                "314573/1048576",
+                "1258291/4194304",
+                "1258291/4194304",
+                "5033165/16777216",
+                "5033165/16777216",
+                "20132659/67108864",
+                "20132659/67108864",
+                "80530637/268435456",
+                "80530637/268435456",
+                "322122547/1073741824",
+                "-644245093/-2147483648",
+                "0",
+                "1/2",
+                "1/4",
+                "1/4",
+                "5/16",
+                "5/16",
+                "19/64",
+                "19/64",
+                "77/256",
+            };
+            string[] expectedOneThird =
+            {
+                "85/256",
+                "171/512",
+                "341/1024",
+                "683/2048",
+                "1365/4096",
+                "2731/8192",
+                "5461/16384",
+                "10923/32768",
+                "21845/65536",
+                "43691/131072",
+                "87381/262144",
+                "174763/524288",
+                "349525/1048576",
+                "699051/2097152",
+                "1398101/4194304",
+                "2796203/8388608",
+                "5592405/16777216",
+                "11184811/33554432",
+                "22369621/67108864",
+                "44739243/134217728",
+                "89478485/268435456",
+                "178956971/536870912",
+                "357913941/1073741824",
+                "-357913941/-1073741824",
+                "0",
+                "1/2",
+                "1/4",
+                "3/8",
+                "5/16",
+                "11/32",
+                "21/64",
+                "43/128",
+                "85/256",
+            };
+            string[] expectedEuler =
+            {
+                "2 23/32",
+                "2 23/32",
+                "2 23/32",
+                "2 1471/2048",
+                "2 1471/2048",
+                "2 1471/2048",
+                "2 1471/2048",
+                "2 23537/32768",
+                "2 47073/65536",
+                "2 47073/65536",
+                "2 188293/262144",
+                "2 188293/262144",
+                "2 753171/1048576",
+                "2 753171/1048576",
+                "2 3012685/4194304",
+                "2 6025369/8388608",
+                "2 12050739/16777216",
+                "2 24101477/33554432",
+                "2 48202955/67108864",
+                "2 48202955/67108864",
+                "2 192811819/268435456",
+                "2 385623639/536870912",
+                "2 771247277/1073741824",
+                "2 -771247277/-1073741824",
+                "3",
+                "2 1/2",
+                "2 3/4",
+                "2 3/4",
+                "2 11/16",
+                "2 23/32",
+                "2 23/32",
+                "2 23/32",
+                "2 23/32",
+            };
+
+            for (int precision = 8; precision <= 40; precision++)
+            {
+                Assert.Equal(expectedPointThree[precision - 8], LispUnits.Rtos(0.3, 5, precision, 0));
+                Assert.Equal(expectedOneThird[precision - 8], LispUnits.Rtos(1.0 / 3.0, 5, precision, 0));
+                Assert.Equal(expectedEuler[precision - 8], LispUnits.Rtos(2.71828, 5, precision, 0));
+            }
+        }
+
+        [Fact]
+        public void ModesOneToFiveAtPrecisionsZeroToTenForLargePowers_MatchAutoCad2021()
+        {
+            // AutoCAD 2021 accoreconsole: (rtos val mode prec) for modes 1..5, prec 0..10 on 1e15, 1e16, and -1e15.
+            double[] values = { 1E15, 1E16, -1E15 };
+
+            foreach (double value in values)
+            {
+                string sign = value < 0.0 ? "-" : string.Empty;
+                int exp = Math.Abs(value) >= 1E16 ? 16 : 15;
+
+                for (int mode = 1; mode <= 5; mode++)
+                {
+                    for (int precision = 0; precision <= 10; precision++)
+                    {
+                        string expected =
+                            mode == 2 && exp == 15
+                                ? sign + "1000000000000000"
+                                : sign
+                                    + (precision == 0 ? "1" : "1." + new string('0', precision))
+                                    + "E+"
+                                    + exp.ToString(CultureInfo.InvariantCulture);
+                        Assert.Equal(expected, LispUnits.Rtos(value, mode, precision, 0));
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// A number as AutoCAD printed it (six significant digits, so within half a unit of the sixth) or "nil" for none.
         /// </summary>

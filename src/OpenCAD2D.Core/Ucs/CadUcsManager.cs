@@ -820,6 +820,7 @@ namespace OpenCAD2D
 
             bool on = (_modelIconBits & 1) != 0;
             bool atOrigin = (_modelIconBits & 2) != 0;
+            bool written = false;
 
             foreach (DxfViewportTableRecord viewport in database.ViewportTable)
             {
@@ -827,7 +828,15 @@ namespace OpenCAD2D
                 {
                     viewport.IconEnabled = on;
                     viewport.IconAtOrigin = atOrigin;
+                    written = true;
                 }
+            }
+
+            if (!written)
+            {
+                DxfViewportTableRecord active = database.ViewportTable.EnsureActive();
+                active.IconEnabled = on;
+                active.IconAtOrigin = atOrigin;
             }
         }
 

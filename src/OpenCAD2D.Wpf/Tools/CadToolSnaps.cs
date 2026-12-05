@@ -52,11 +52,13 @@ namespace OpenCAD2D.Wpf
             public string Keyword;
         }
 
-        /// <summary>What is known of one drawing: its entries, and which generation of the drawing they are of.</summary>
+        /// <summary>What is known of one drawing: its entries, which generation of the drawing they are of, and its change handler.</summary>
         private sealed class Cache
         {
             public readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
             public int Generation;
+            public WeakReference Document;
+            public EventHandler<CadDocumentChangedEventArgs> Handler;
         }
 
         /// <summary>One entity not yet asked about, the entry it fills and what it was when it was asked of.</summary>
@@ -195,6 +197,11 @@ namespace OpenCAD2D.Wpf
 
             lock (_gate)
             {
+                if (_closed)
+                {
+                    return null;
+                }
+
                 epoch = _epoch;
                 Cache cache = CacheOf(document);
 
@@ -694,13 +701,26 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The tool is unloaded: nothing is kept or asked from now on.</summary>
+        /// <summary>The tool is unloaded: nothing is kept or asked from now on, and every drawing's change handler is removed.</summary>
         internal void Close()
         {
+            List<Cache> caches;
+
             lock (_gate)
             {
                 _closed = true;
+                caches = Caches().ToList();
                 Reset();
+                _live.Clear();
+            }
+
+            foreach (Cache cache in caches)
+            {
+                if (cache.Document?.Target is CadDocument document && cache.Handler != null)
+                {
+                    document.Changed -= cache.Handler;
+                    _caches.Remove(document);
+                }
             }
         }
 
@@ -750,10 +770,8 @@ namespace OpenCAD2D.Wpf
                 return cache;
             }
 
-            cache = new Cache();
-            _caches.Add(document, cache);
-            _live.Add(new WeakReference(cache));
-            document.Changed += (sender, e) =>
+            cache = new Cache { Document = new WeakReference(document) };
+            EventHandler<CadDocumentChangedEventArgs> handler = (sender, e) =>
             {
                 lock (_gate)
                 {
@@ -762,6 +780,10 @@ namespace OpenCAD2D.Wpf
                     cache.Generation++;
                 }
             };
+            cache.Handler = handler;
+            _caches.Add(document, cache);
+            _live.Add(new WeakReference(cache));
+            document.Changed += handler;
             return cache;
         }
     }

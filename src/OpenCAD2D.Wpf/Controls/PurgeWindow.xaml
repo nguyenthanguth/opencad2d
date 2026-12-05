@@ -220,6 +220,7 @@
                                     IsEnabled="False"
                                     Margin="0"
                                     ToolTip="Not built: the DXF reader keeps no orphaned data."
+                                    ToolTipService.ShowOnDisabled="True"
                                 />
                             </StackPanel>
                         </HeaderedContentControl>
