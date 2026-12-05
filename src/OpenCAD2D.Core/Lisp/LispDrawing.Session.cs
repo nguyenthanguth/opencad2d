@@ -15,6 +15,16 @@ namespace OpenCAD2D.Lisp
     {
         static partial void RegisterSession(LispInterpreter lisp, CadCommandSession session)
         {
+            // A session with no window has no APERTURE: routines that read or change it around (osnap) need one, 10 px by
+            // default (AutoCAD's default, 2 to 50). A window adds its own, which replaces this.
+            if (session.Registry.FindVariable("APERTURE") == null)
+            {
+                int aperture = 10;
+                session.Registry.AddVariable(
+                    CadSystemVariable.Integer("APERTURE", 2, 50, () => aperture, v => aperture = v)
+                );
+            }
+
             lisp.Define("TRANS", 3, 4, a => Trans(lisp, session, a));
             lisp.Define("OSNAP", 2, 2, a => Osnap(lisp, session, a));
             lisp.Define("ALERT", 1, 1, a => Alert(lisp, session, LispInterpreter.Str(a[0])));
@@ -191,15 +201,15 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// The nearest snap of the modes to a point within the aperture of a snap typed at a prompt (<see cref="CadCommandSession.SnapAperture"/>),
-        /// as a list of three reals in the UCS; nil where no object is there or no mode is known. The modes are the three
-        /// letters AutoCAD takes (<c>end</c>, <c>mid</c>, <c>cen</c>, <c>nod</c>, <c>qua</c>, <c>int</c>, <c>ins</c>, <c>per</c>,
-        /// <c>tan</c>, <c>nea</c>, <c>app</c>), each with or without a leading <c>_</c>, separated by commas; <c>non</c> gives the
-        /// point as it is.
+        /// The nearest snap of the modes to a point within a square box of <c>APERTURE</c> pixels at the current view's scale
+        /// (<see cref="CadCalcSnap.Aperture"/>), as a list of three reals in the UCS; nil where no object enters the box or no
+        /// mode is known. The modes are the three letters AutoCAD takes (<c>end</c>, <c>mid</c>, <c>cen</c>, <c>nod</c>,
+        /// <c>qua</c>, <c>int</c>, <c>ins</c>, <c>per</c>, <c>tan</c>, <c>nea</c>, <c>app</c>), each with or without a leading
+        /// <c>_</c>, separated by commas; <c>non</c> gives the point as it is.
         /// </summary>
         private static object NearestSnap(CadCommandSession session, GeoPoint3 point, string modes)
         {
-            var kinds = new List<CadSnapKind>();
+            CadSnapModes mask = CadSnapModes.None;
 
             foreach (string mode in modes.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries))
             {
@@ -214,57 +224,17 @@ namespace OpenCAD2D.Lisp
 
                 if (kind.HasValue)
                 {
-                    kinds.Add(kind.Value);
+                    mask |= CadCalcSnap.ModeOf(kind.Value);
                 }
             }
 
-            if (kinds.Count == 0)
+            if (mask == CadSnapModes.None)
             {
                 return null;
             }
 
             GeoPoint2 at = session.Ucs.ToWorld(new GeoPoint2(point.X, point.Y));
-            IReadOnlyList<string> near = session
-                .Document.GetPickIndex(session.Document.WorkingSpace)
-                .Pick(at.X, at.Y, Math.Max(session.SnapAperture, 1E-9));
-            GeoPoint2? best = null;
-            double nearest = double.MaxValue;
-            string[] objects = new List<string>(near).GetRange(0, Math.Min(near.Count, 8)).ToArray();
-
-            void Consider(GeoPoint2? found)
-            {
-                if (found.HasValue && (found.Value - at).Length < nearest)
-                {
-                    best = found;
-                    nearest = (found.Value - at).Length;
-                }
-            }
-
-            foreach (CadSnapKind kind in kinds)
-            {
-                if (kind == CadSnapKind.Intersection || kind == CadSnapKind.ApparentIntersection)
-                {
-                    for (int i = 0; i < objects.Length; i++)
-                    {
-                        for (int j = i + 1; j < objects.Length; j++)
-                        {
-                            Consider(CadCalcSnap.Between(session, kind, objects[i], objects[j], at));
-                        }
-                    }
-
-                    continue;
-                }
-
-                GeoPoint2? from =
-                    kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent
-                        ? session.LastPoint
-                        : (GeoPoint2?)null;
-
-                foreach (string handle in near)
-                {
-                    Consider(CadCalcSnap.Snap(session, kind, handle, at, from));
-                }
-            }
+            GeoPoint2? best = CadCalcSnap.SnapAt(session, mask, at, session.LastPoint);
 
             if (!best.HasValue)
             {

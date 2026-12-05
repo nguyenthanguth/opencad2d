@@ -1467,7 +1467,8 @@ class Drawing:
     @property
     def has_window(self) -> bool:
         """Whether the app shows the drawing in a window. False for a drawing of a file and where the app has no window (a test
-        of the app): the view calls then work on a view of 942 by 534 pixels showing 10 units of height about the origin.
+        of the app): the view calls then work on a view of 942 by 534 pixels starting from the drawing's saved active view
+        (10 units of height about the origin when it has none).
 
         Example:
             new_file().has_window                         # False: a drawing of a file has no window

@@ -131,8 +131,9 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(Blank());
             Run(session, "CIRCLE", "20,0", "5");
 
-            Assert.Equal("(20.0 0.0 0.0)", Value(session, "(osnap '(21 1) \"cen\")"));
-            Assert.Equal("(25.0 0.0 0.0)", Value(session, "(osnap '(24.5 0.5) \"qua\")"));
+            // At the default console view (VIEWSIZE 10, 942x534, APERTURE 10 -> 0.187 units), the probe must reach the rim.
+            Assert.Equal("(20.0 0.0 0.0)", Value(session, "(osnap '(25 0.1) \"cen\")"));
+            Assert.Equal("(25.0 0.0 0.0)", Value(session, "(osnap '(24.9 0.1) \"qua\")"));
         }
 
         [Fact]

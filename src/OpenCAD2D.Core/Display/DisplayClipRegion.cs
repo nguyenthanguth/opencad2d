@@ -147,16 +147,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the segment from one point to another passes through a box (Liang and Barsky).</summary>
-        private static bool SegmentMeets(DisplayBox box, double x0, double y0, double x1, double y1)
+        internal static bool SegmentMeets(DisplayBox box, double x0, double y0, double x1, double y1)
         {
             double t0 = 0.0;
             double t1 = 1.0;
-            double dx = x1 - x0;
-            double dy = y1 - y0;
-            return ClipAxis(-dx, x0 - box.MinX, ref t0, ref t1)
-                && ClipAxis(dx, box.MaxX - x0, ref t0, ref t1)
-                && ClipAxis(-dy, y0 - box.MinY, ref t0, ref t1)
-                && ClipAxis(dy, box.MaxY - y0, ref t0, ref t1);
+            return ClipLine(box, x0, y0, x1 - x0, y1 - y0, ref t0, ref t1);
+        }
+
+        /// <summary>
+        /// Clips the parametric line <c>(ox, oy) + t * (dx, dy)</c>, <c>t in [t0, t1]</c>, to <paramref name="box"/>
+        /// (Liang and Barsky), returning whether any part of the interval lies inside or on the box.
+        /// </summary>
+        internal static bool ClipLine(
+            DisplayBox box,
+            double ox,
+            double oy,
+            double dx,
+            double dy,
+            ref double t0,
+            ref double t1
+        )
+        {
+            return ClipAxis(-dx, ox - box.MinX, ref t0, ref t1)
+                && ClipAxis(dx, box.MaxX - ox, ref t0, ref t1)
+                && ClipAxis(-dy, oy - box.MinY, ref t0, ref t1)
+                && ClipAxis(dy, box.MaxY - oy, ref t0, ref t1);
         }
 
         private static bool ClipAxis(double p, double q, ref double t0, ref double t1)
