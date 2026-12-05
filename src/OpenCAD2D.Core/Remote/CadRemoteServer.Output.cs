@@ -280,8 +280,6 @@ namespace OpenCAD2D
             }
         }
 
-        private static readonly char[] InvalidPathChars = new[] { '"', '<', '>', '|', '*', '?' };
-
         private static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 
         private static bool IsSlash(char c) => c == '\\' || c == '/';
@@ -292,79 +290,27 @@ namespace OpenCAD2D
         private static bool IsDevicePrefix(string path) =>
             path.Length >= 4 && IsSlash(path[0]) && IsSlash(path[1]) && path[2] == '.' && IsSlash(path[3]);
 
-        private static bool HasInvalidPathChars(string text, int startIndex, bool allowColon)
+        private static bool IsDeviceDriveOrUnc(string path) =>
+            (path.Length >= 7 && IsAsciiLetter(path[4]) && path[5] == ':' && IsSlash(path[6]))
+            || (
+                path.Length >= 8
+                && string.Equals(path.Substring(4, 3), "UNC", StringComparison.OrdinalIgnoreCase)
+                && IsSlash(path[7])
+            );
+
+        private static bool HasInvalidPathChars(string text, int startIndex)
         {
             for (int i = startIndex; i < text.Length; i++)
             {
                 char c = text[i];
 
-                if (c < 0x20 || Array.IndexOf(InvalidPathChars, c) >= 0 || (!allowColon && c == ':'))
+                if (c < 0x20 || c == ':' || Array.IndexOf(CadLoadSecurity.InvalidPathChars, c) >= 0)
                 {
                     return true;
                 }
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// Strips a Win32 extended-length (<c>\\?\</c>, <c>\\?\UNC\</c>) or device (<c>\\.\</c>, <c>\\.\UNC\</c>) prefix from a
-        /// drive or UNC share path, returning the plain drive or UNC form; other paths are returned unchanged.
-        /// </summary>
-        internal static string StripExtendedPrefix(string path)
-        {
-            if (string.IsNullOrEmpty(path) || (!IsExtendedPrefix(path) && !IsDevicePrefix(path)))
-            {
-                return path;
-            }
-
-            if (
-                path.Length >= 8
-                && string.Equals(path.Substring(4, 3), "UNC", StringComparison.OrdinalIgnoreCase)
-                && IsSlash(path[7])
-            )
-            {
-                return @"\\" + path.Substring(8);
-            }
-
-            if (path.Length >= 7 && IsAsciiLetter(path[4]) && path[5] == ':' && IsSlash(path[6]))
-            {
-                return path.Substring(4);
-            }
-
-            return path;
-        }
-
-        /// <summary>
-        /// Canonical full path used to compare two file paths for equality across plain, extended (<c>\\?\</c>), device
-        /// (<c>\\.\</c>), UNC extended (<c>\\?\UNC\</c>), forward-slash, 8.3 short-name and symlink spellings.
-        /// </summary>
-        internal static string CanonicalPath(string path)
-        {
-            if (string.IsNullOrEmpty(path))
-            {
-                return string.Empty;
-            }
-
-            string work = IsDevicePrefix(path) ? StripExtendedPrefix(path) : path;
-
-            if (!work.StartsWith(@"\\?\", StringComparison.Ordinal))
-            {
-                try
-                {
-                    work = Path.GetFullPath(work);
-                }
-                catch (Exception ex)
-                    when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
-                {
-                    work = work.Replace('/', '\\');
-                }
-            }
-
-            work = CadSettingsFile.ResolveLink(work);
-            work = LongPath(work);
-            work = StripExtendedPrefix(work);
-            return work.Replace('/', '\\');
         }
 
         /// <summary>Validates Win32 extended-length (<c>\\?\</c>) and device (<c>\\.\</c>) path forms before the filesystem is touched.</summary>
@@ -377,27 +323,20 @@ namespace OpenCAD2D
                     throw new Refusal("The extended path " + path + " cannot use forward slashes: use backslashes.");
                 }
 
-                string rest;
-                int minSegments;
+                string plain = CadLoadSecurity.StripExtendedPrefix(path);
 
-                if (path.Length >= 7 && IsAsciiLetter(path[4]) && path[5] == ':' && path[6] == '\\')
-                {
-                    rest = path.Substring(7);
-                    minSegments = 1;
-                }
-                else if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
-                {
-                    rest = path.Substring(8);
-                    minSegments = 3;
-                }
-                else
+                if (ReferenceEquals(plain, path))
                 {
                     throw new Refusal(
                         "Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one."
                     );
                 }
 
-                if (HasInvalidPathChars(rest, 0, false))
+                bool isUnc = plain.StartsWith(@"\\", StringComparison.Ordinal);
+                string rest = isUnc ? plain.Substring(2) : plain.Substring(3);
+                int minSegments = isUnc ? 3 : 1;
+
+                if (HasInvalidPathChars(rest, 0))
                 {
                     throw new Refusal("The path " + path + " contains invalid characters.");
                 }
@@ -424,6 +363,20 @@ namespace OpenCAD2D
                     {
                         throw new Refusal("The extended path " + path + " cannot contain relative segments (. or ..).");
                     }
+
+                    if (
+                        segment.EndsWith(" ", StringComparison.Ordinal)
+                        || segment.EndsWith(".", StringComparison.Ordinal)
+                    )
+                    {
+                        throw new Refusal(
+                            "The extended path "
+                                + path
+                                + " is not valid: the name \""
+                                + segment
+                                + "\" ends in a space or dot."
+                        );
+                    }
                 }
 
                 return;
@@ -431,18 +384,21 @@ namespace OpenCAD2D
 
             if (IsDevicePrefix(path))
             {
-                string stripped = StripExtendedPrefix(path);
-
-                if (ReferenceEquals(stripped, path))
+                if (!IsDeviceDriveOrUnc(path))
                 {
                     throw new Refusal(
                         "Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one."
                     );
                 }
 
-                if (stripped.StartsWith(@"\\", StringComparison.Ordinal))
+                if (
+                    path.Length >= 8
+                    && string.Equals(path.Substring(4, 3), "UNC", StringComparison.OrdinalIgnoreCase)
+                    && IsSlash(path[7])
+                )
                 {
-                    string[] parts = stripped.Substring(2).Split('\\', '/');
+                    string rest = path.Substring(8);
+                    string[] parts = rest.Split('\\', '/');
 
                     if (parts.Length < 3 || parts[0].Length == 0 || parts[1].Length == 0)
                     {
@@ -451,12 +407,12 @@ namespace OpenCAD2D
                         );
                     }
 
-                    if (HasInvalidPathChars(stripped, 2, false))
+                    if (HasInvalidPathChars(rest, 0))
                     {
                         throw new Refusal("The path " + path + " contains invalid characters.");
                     }
                 }
-                else if (HasInvalidPathChars(stripped, 2, false))
+                else if (HasInvalidPathChars(path, 6))
                 {
                     throw new Refusal("The path " + path + " contains invalid characters.");
                 }
@@ -482,7 +438,7 @@ namespace OpenCAD2D
             {
                 int scanStart = path.Length >= 2 && IsAsciiLetter(path[0]) && path[1] == ':' ? 2 : 0;
 
-                if (HasInvalidPathChars(path, scanStart, false))
+                if (HasInvalidPathChars(path, scanStart))
                 {
                     throw new Refusal("The path " + path + " contains invalid characters.");
                 }
@@ -510,48 +466,37 @@ namespace OpenCAD2D
             }
 
             // Guard against a \\.\ path whose relative segments climbed out of its drive or share root.
-            if (IsDevicePrefix(full) && ReferenceEquals(StripExtendedPrefix(full), full))
+            if (IsDevicePrefix(full) && !IsDeviceDriveOrUnc(full))
             {
                 throw new Refusal("Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one.");
             }
+
             if (!string.Equals(Path.GetExtension(full), extension, StringComparison.OrdinalIgnoreCase))
             {
                 throw new Refusal("The file is " + extension + ", not " + Path.GetExtension(full) + ": " + full + ".");
             }
 
-            if (document.HasFile || _host.Documents.Any(d => !ReferenceEquals(d, document) && d.HasFile))
+            if (document.HasFile && CadPaths.SameFile(document.FileName, full))
             {
-                string wanted = CanonicalPath(full);
+                throw new Refusal(
+                    "That is the open drawing's own file, "
+                        + full
+                        + ": no request but save writes it. Give another path."
+                );
+            }
 
-                if (
-                    document.HasFile
-                    && string.Equals(CanonicalPath(document.FileName), wanted, StringComparison.OrdinalIgnoreCase)
-                )
+            // The file of another drawing open in the app is no more to be overwritten than this one's: the app would hold a drawing its file no longer is.
+            foreach (CadDocument other in _host.Documents)
+            {
+                if (!ReferenceEquals(other, document) && other.HasFile && CadPaths.SameFile(other.FileName, full))
                 {
                     throw new Refusal(
-                        "That is the open drawing's own file, "
+                        "That is the file of the drawing "
+                            + other.Title
+                            + ", open in the app, "
                             + full
-                            + ": no request but save writes it. Give another path."
+                            + ": give another path."
                     );
-                }
-
-                // The file of another drawing open in the app is no more to be overwritten than this one's: the app would hold a drawing its file no longer is.
-                foreach (CadDocument other in _host.Documents)
-                {
-                    if (
-                        !ReferenceEquals(other, document)
-                        && other.HasFile
-                        && string.Equals(CanonicalPath(other.FileName), wanted, StringComparison.OrdinalIgnoreCase)
-                    )
-                    {
-                        throw new Refusal(
-                            "That is the file of the drawing "
-                                + other.Title
-                                + ", open in the app, "
-                                + full
-                                + ": give another path."
-                        );
-                    }
                 }
             }
 
@@ -594,10 +539,7 @@ namespace OpenCAD2D
                     )
                 {
                     throw new Refusal(
-                        "The folder for "
-                            + full
-                            + " could not be created: "
-                            + ex.Message.Split('\n')[0].TrimEnd('\r')
+                        "The folder for " + full + " could not be created: " + ex.Message.Split('\n')[0].TrimEnd('\r')
                     );
                 }
             }

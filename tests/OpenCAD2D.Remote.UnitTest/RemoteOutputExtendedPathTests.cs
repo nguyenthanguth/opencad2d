@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -295,8 +296,8 @@ namespace OpenCAD2D.Remote.UnitTest
                     @"\\?\" + harness.Folder.Replace('\\', '/') + "/fwd.dxf",
                     "//?/" + harness.Folder.Replace('\\', '/') + "/fwd.dxf",
                     @"\\?\" + harness.Folder + @"\\double.dxf",
-                    @"\\?\UNC\nosuchsrv\share\x.dxf",
-                    @"\\?\UNC\nosuchsrv\x.dxf",
+                    @"\\?\UNC\localhost\nonexistent_opencad2d_share_misc72\x.dxf",
+                    @"\\?\UNC\localhost\x.dxf",
                     @"\\?\GLOBALROOT\Device\HarddiskVolume1\x.dxf",
                     @"\\.\GLOBALROOT\Device\HarddiskVolume1\x.dxf",
                     @"\\.\PhysicalDrive0.dxf",
@@ -315,9 +316,267 @@ namespace OpenCAD2D.Remote.UnitTest
                 }
 
                 CadRemoteException exportRefused = Assert.Throws<CadRemoteException>(() =>
-                    remote.ExportToFile("json", null, 0.001, @"\\?\UNC\nosuchsrv\share\x.json", true)
+                    remote.ExportToFile(
+                        "json",
+                        null,
+                        0.001,
+                        @"\\?\UNC\localhost\nonexistent_opencad2d_share_misc72\x.json",
+                        true
+                    )
                 );
                 Assert.DoesNotContain("could not do the request", exportRefused.Message);
+            }
+        }
+
+        [Fact]
+        public void ExtendedPathWithTrailingSpaceOrDot_IsRefusedNamingTheReason()
+        {
+            var harness = new Harness();
+            using (harness)
+            {
+                string own = Path.Combine(harness.Folder, "own.dxf");
+                CadDocument.From(SampleDatabase()).SaveAs(own);
+                var host = new TestHost();
+                host.Add(CadDocument.Open(own));
+                harness.Serve(host);
+                CadRemoteDocument remote = harness.Connect().Documents.Single();
+                byte[] before = File.ReadAllBytes(own);
+
+                string[] badPaths =
+                {
+                    @"\\?\" + own + " ",
+                    @"\\?\" + own + ".",
+                    @"\\?\" + Path.Combine(harness.Folder, "bad.", "out.dxf"),
+                    @"\\?\" + Path.Combine(harness.Folder, "bad ", "out.dxf"),
+                };
+
+                foreach (string bad in badPaths)
+                {
+                    AssertRefused(() => remote.SaveCopy(bad, "dxf", null, true), "ends in a space or dot");
+                }
+
+                Assert.Equal(before, File.ReadAllBytes(own));
+            }
+        }
+
+        private static void CreateJunction(string linkPath, string targetPath)
+        {
+            var start = new ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = "/c mklink /J \"" + linkPath + "\" \"" + targetPath + "\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            using (Process process = Process.Start(start))
+            {
+                process.WaitForExit(15000);
+                Assert.Equal(0, process.ExitCode);
+            }
+        }
+
+        [Fact]
+        public void DirectoryJunction_ToOpenDrawingsFolder_IsRefusedForAllRemoteOutputs()
+        {
+            var harness = new Harness();
+            using (harness)
+            {
+                string real = Path.Combine(harness.Folder, "real");
+                string junc = Path.Combine(harness.Folder, "junc");
+                Directory.CreateDirectory(real);
+                CreateJunction(junc, real);
+
+                try
+                {
+                    string ownDxf = Path.Combine(real, "own.dxf");
+                    string otherDxf = Path.Combine(real, "other.dxf");
+                    string ownPdf = Path.Combine(real, "own.pdf");
+                    string ownSvg = Path.Combine(real, "own.svg");
+                    string ownJson = Path.Combine(real, "own.json");
+
+                    CadDocument.From(SampleDatabase()).SaveAs(ownDxf);
+                    CadDocument.From(SampleDatabase()).SaveAs(otherDxf);
+                    CadDocument.From(SampleDatabase()).SaveAs(ownPdf);
+                    CadDocument.From(SampleDatabase()).SaveAs(ownSvg);
+                    CadDocument.From(SampleDatabase()).SaveAs(ownJson);
+
+                    CadDocument ownDoc = CadDocument.Open(ownDxf);
+                    ownDoc.Database.ModelSpace.AppendEntity(
+                        new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(77, 77, 0))
+                    );
+
+                    var host = new OutputStubHost();
+                    host.Add(CadDocument.Open(otherDxf));
+                    host.Add(CadDocument.Open(ownPdf));
+                    host.Add(CadDocument.Open(ownSvg));
+                    host.Add(CadDocument.Open(ownJson));
+                    host.Add(ownDoc);
+
+                    using (ServeWithOutput(harness, host))
+                    {
+                        CadApplication app = harness.Connect();
+                        CadRemoteDocument dxfDoc = app.Documents.Single(d => d.Name == "own.dxf");
+                        CadRemoteDocument pdfDoc = app.Documents.Single(d => d.Name == "own.pdf");
+                        CadRemoteDocument svgDoc = app.Documents.Single(d => d.Name == "own.svg");
+                        CadRemoteDocument jsonDoc = app.Documents.Single(d => d.Name == "own.json");
+
+                        byte[] dxfBefore = File.ReadAllBytes(ownDxf);
+                        byte[] otherBefore = File.ReadAllBytes(otherDxf);
+                        byte[] pdfBefore = File.ReadAllBytes(ownPdf);
+                        byte[] svgBefore = File.ReadAllBytes(ownSvg);
+                        byte[] jsonBefore = File.ReadAllBytes(ownJson);
+
+                        string juncOwn = Path.Combine(junc, "own.dxf");
+                        string juncOther = Path.Combine(junc, "other.dxf");
+
+                        foreach (string prefix in new[] { string.Empty, @"\\?\", @"\\.\" })
+                        {
+                            AssertRefused(() => dxfDoc.SaveCopy(prefix + juncOwn, "dxf", null, true), "own file");
+                            AssertRefused(
+                                () => dxfDoc.SaveCopy(prefix + juncOther, "dxf", null, true),
+                                "open in the app"
+                            );
+                            AssertRefused(
+                                () =>
+                                    pdfDoc.PlotPdf(
+                                        prefix + Path.Combine(junc, "own.pdf"),
+                                        true,
+                                        new CadRemotePlotRequest()
+                                    ),
+                                "own file"
+                            );
+                            AssertRefused(
+                                () =>
+                                    pdfDoc.PublishPdf(
+                                        prefix + Path.Combine(junc, "own.pdf"),
+                                        true,
+                                        new[] { new CadRemotePlotRequest() }
+                                    ),
+                                "own file"
+                            );
+                            AssertRefused(
+                                () =>
+                                    svgDoc.ExportSvg(
+                                        prefix + Path.Combine(junc, "own.svg"),
+                                        true,
+                                        new CadRemoteRenderRequest()
+                                    ),
+                                "own file"
+                            );
+                            AssertRefused(
+                                () =>
+                                    jsonDoc.ExportToFile(
+                                        "json",
+                                        null,
+                                        0.001,
+                                        prefix + Path.Combine(junc, "own.json"),
+                                        true
+                                    ),
+                                "own file"
+                            );
+                        }
+
+                        Assert.Equal(dxfBefore, File.ReadAllBytes(ownDxf));
+                        Assert.Equal(otherBefore, File.ReadAllBytes(otherDxf));
+                        Assert.Equal(pdfBefore, File.ReadAllBytes(ownPdf));
+                        Assert.Equal(svgBefore, File.ReadAllBytes(ownSvg));
+                        Assert.Equal(jsonBefore, File.ReadAllBytes(ownJson));
+                    }
+                }
+                finally
+                {
+                    if (Directory.Exists(junc))
+                    {
+                        Directory.Delete(junc);
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void LocalhostAdminShare_PlainExtendedAndDeviceUnc_IsRefusedForOwnFileAndWritesOtherFile()
+        {
+            var harness = new Harness();
+            using (harness)
+            {
+                string own = Path.Combine(harness.Folder, "own.dxf");
+                CadDocument.From(SampleDatabase()).SaveAs(own);
+
+                Assert.True(own.Length >= 3 && own[1] == ':' && own[2] == '\\');
+                string shareTail = own[0] + @"$\" + own.Substring(3);
+                string adminPlain = @"\\localhost\" + shareTail;
+
+                if (!File.Exists(adminPlain))
+                {
+                    // Skip cleanly only when this machine has administrative shares disabled.
+                    return;
+                }
+
+                string adminExt = @"\\?\UNC\localhost\" + shareTail;
+                string adminDev = @"\\.\UNC\localhost\" + shareTail;
+
+                CadDocument doc = CadDocument.Open(own);
+                doc.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(88, 88, 0)));
+
+                var host = new TestHost();
+                host.Add(doc);
+                harness.Serve(host);
+                CadRemoteDocument remote = harness.Connect().Documents.Single();
+                byte[] before = File.ReadAllBytes(own);
+
+                foreach (string alias in new[] { adminPlain, adminExt, adminDev })
+                {
+                    AssertRefused(() => remote.SaveCopy(alias, "dxf", null, true), "own file");
+                    Assert.Equal(before, File.ReadAllBytes(own));
+                }
+
+                // A legitimate \\?\UNC\localhost\<drive>$\ path to a different file still writes.
+                string other = Path.Combine(harness.Folder, "other-unc.dxf");
+                string otherExt = @"\\?\UNC\localhost\" + other[0] + @"$\" + other.Substring(3);
+                CadRemoteSavedCopy saved = remote.SaveCopy(otherExt, "dxf", null, false);
+                Assert.True(File.Exists(other));
+                Assert.True(saved.Bytes > 0);
+            }
+        }
+
+        [Fact]
+        public void LockedOutputFile_IsRefusedInWords_NeverInternalError()
+        {
+            var harness = new Harness();
+            using (harness)
+            {
+                var host = new OutputStubHost();
+                host.Add(CadDocument.From(SampleDatabase(), "A-101.dxf"));
+
+                using (ServeWithOutput(harness, host))
+                {
+                    CadRemoteDocument remote = harness.Connect().Documents.Single();
+                    string lockedDxf = Path.Combine(harness.Folder, "locked.dxf");
+                    string lockedPdf = Path.Combine(harness.Folder, "locked.pdf");
+                    string lockedJson = Path.Combine(harness.Folder, "locked.json");
+
+                    using (new FileStream(lockedDxf, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                    using (new FileStream(lockedPdf, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                    using (new FileStream(lockedJson, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        CadRemoteException dxfErr = Assert.Throws<CadRemoteException>(() =>
+                            remote.SaveCopy(lockedDxf, "dxf", null, true)
+                        );
+                        CadRemoteException pdfErr = Assert.Throws<CadRemoteException>(() =>
+                            remote.PlotPdf(lockedPdf, true, new CadRemotePlotRequest())
+                        );
+                        CadRemoteException jsonErr = Assert.Throws<CadRemoteException>(() =>
+                            remote.ExportToFile("json", null, 0.001, lockedJson, true)
+                        );
+
+                        Assert.DoesNotContain("could not do the request", dxfErr.Message);
+                        Assert.DoesNotContain("could not do the request", pdfErr.Message);
+                        Assert.DoesNotContain("could not do the request", jsonErr.Message);
+                    }
+                }
             }
         }
 
@@ -365,40 +624,18 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
-        public void CanonicalPath_NormalisesPlainExtendedDeviceAndUncExtendedSpellingsToOneForm()
+        public void StripExtendedPrefix_NormalisesDriveAndUncExtendedStringsWithoutTouchingNetwork()
         {
-            string plainUnc = @"\\server\share\plans\own.dxf";
-            string[] uncVariants =
-            {
-                @"\\?\UNC\server\share\plans\own.dxf",
-                @"\\?\unc\SERVER\SHARE\PLANS\OWN.DXF",
-                @"\\.\UNC\server\share\plans\own.dxf",
-                @"//./unc/server/share/plans/sub/../own.dxf",
-            };
-
-            string expectedUnc = CadRemoteServer.CanonicalPath(plainUnc);
-
-            foreach (string variant in uncVariants)
-            {
-                Assert.Equal(expectedUnc, CadRemoteServer.CanonicalPath(variant), StringComparer.OrdinalIgnoreCase);
-            }
-
-            string plainDrive = @"C:\Plans\own.dxf";
-            string[] driveVariants =
-            {
-                @"\\?\C:\Plans\own.dxf",
-                @"\\?\c:\PLANS\OWN.DXF",
-                @"\\.\C:\Plans\own.dxf",
-                @"\\.\c:/Plans/sub/../own.dxf",
-                @"//./C:/Plans/own.dxf",
-            };
-
-            string expectedDrive = CadRemoteServer.CanonicalPath(plainDrive);
-
-            foreach (string variant in driveVariants)
-            {
-                Assert.Equal(expectedDrive, CadRemoteServer.CanonicalPath(variant), StringComparer.OrdinalIgnoreCase);
-            }
+            Assert.Equal(
+                @"\\host.invalid\share\plans\own.dxf",
+                CadLoadSecurity.StripExtendedPrefix(@"\\?\UNC\host.invalid\share\plans\own.dxf")
+            );
+            Assert.Equal(
+                @"\\HOST.INVALID\SHARE\PLANS\OWN.DXF",
+                CadLoadSecurity.StripExtendedPrefix(@"\\?\unc\HOST.INVALID\SHARE\PLANS\OWN.DXF")
+            );
+            Assert.Equal(@"C:\Plans\own.dxf", CadLoadSecurity.StripExtendedPrefix(@"\\?\C:\Plans\own.dxf"));
+            Assert.Equal(@"C:\Plans\own.dxf", CadLoadSecurity.StripExtendedPrefix(@"C:\Plans\own.dxf"));
         }
     }
 }
