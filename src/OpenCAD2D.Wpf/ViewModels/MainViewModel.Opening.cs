@@ -21,6 +21,14 @@ namespace OpenCAD2D.Wpf
         private readonly Queue<Opening> _waiting = new Queue<Opening>();
         private DelegateCommand _cancelOpeningCommand;
 
+        internal Action<
+            CadDocument,
+            CadSpace,
+            IProgress<double>,
+            CancellationToken
+        > PrepareOpeningDisplay { get; set; } =
+            (document, space, progress, stop) => document.PrepareDisplay(space, progress, stop);
+
         /// <summary>
         /// Gets or sets whether <see cref="Open(string)"/> opens a file in the background, as <see cref="OpenAsync"/> does: false, the
         /// default, opens it before returning, as a test or a screenshot needs; the app's window sets it.
@@ -204,7 +212,11 @@ namespace OpenCAD2D.Wpf
 
             Task.Run(() => CadDocument.Open(full, started.Reading, stop), stop)
                 .ContinueWith(
-                    read => started.Post(() => Read(started, read)),
+                    read =>
+                    {
+                        Observe(read);
+                        started.Post(() => Read(started, read));
+                    },
                     CancellationToken.None,
                     TaskContinuationOptions.None,
                     TaskScheduler.Default
@@ -214,6 +226,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>The file read: stopped, not read (recovered, as Open does), or told to the extensions and drawn.</summary>
         private void Read(Opening opening, Task<CadDocument> read)
         {
+            Observe(read);
+
             if (opening.Cancel.IsCancellationRequested || read.IsCanceled)
             {
                 Stopped(opening);
@@ -262,14 +276,17 @@ namespace OpenCAD2D.Wpf
             opening.Percent = 0;
             RaiseOpening();
 
-            Task.Run(() => document.PrepareDisplay(space, opening, stop), stop)
+            Task.Run(() => PrepareOpeningDisplay(document, space, opening, stop), stop)
                 .ContinueWith(
                     drawn =>
+                    {
+                        Observe(drawn);
                         opening.Post(() =>
                         {
                             document.FontMissing -= keep;
                             Drawn(opening, document, drawn, said);
-                        }),
+                        });
+                    },
                     CancellationToken.None,
                     TaskContinuationOptions.None,
                     TaskScheduler.Default
@@ -279,6 +296,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>The display drawn: stopped, or the drawing shown.</summary>
         private void Drawn(Opening opening, CadDocument document, Task drawn, List<string> said)
         {
+            Observe(drawn);
+
             if (opening.Cancel.IsCancellationRequested || drawn.IsCanceled)
             {
                 TellClosed(document);
@@ -308,6 +327,14 @@ namespace OpenCAD2D.Wpf
             }
 
             Finish(opening, ShowOpened(opening.Path, known, document, said));
+        }
+
+        private static void Observe(Task task)
+        {
+            if (task.IsFaulted)
+            {
+                _ = task.Exception;
+            }
         }
 
         /// <summary>A document read in the background and dropped before it was shown: the extensions told it was opened are told it is closed.</summary>

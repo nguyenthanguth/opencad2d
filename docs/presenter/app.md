@@ -704,9 +704,9 @@ With no item under the pointer, the right of the menu shows **Recent Documents**
 were pinned, a rule, then the others by the date they were opened, newest first, 9 in all unless more are pinned. A file
 opened by any way (the Open dialog, a file dropped on the window, the app's command line, the lists themselves) goes to
 the top; files opened within the same tick of the clock keep the order they were opened in. The pin at the right of a row pins or unpins it and refreshes the list in place while the menu stays open. Resting the pointer on a name shows its preview picture, path,
-version, date and size: only the top of the file (for `$ACADVER`) and its end (for the THUMBNAILIMAGE section) are read,
-and only then, on a worker thread, so a list of large files, or of files on a slow share, shows at once and the picture
-comes when read. A file chosen that is no longer on the disk is taken off the list, the command line saying `Cannot find
+version, date and size: the file's modified date and size, the top of the file (for `$ACADVER`) and its end (for the THUMBNAILIMAGE section) are all read
+together, once per row and cached, on a worker thread, so a list of large files, or of files on a slow share, shows at once and the details and picture
+come when read; a broken preview that Windows Imaging Component cannot decode is logged and skipped so the version, date and size still appear. A file chosen that is no longer on the disk is taken off the list, the command line saying `Cannot find
 D:\plans\gone.dxf: it is taken off the recent files.` The list and its pins are kept in the settings file.
 
 The search box keeps spaces as typed (so multi-word phrases such as `draw circle` or `bevel corner` can be typed word by word, trimming only when searching) and lists, below what is typed, first the commands and system variables whose name holds it, as the command
@@ -1254,7 +1254,7 @@ folder) the message box says so.
 | The window's thread (a click, a key, a command) | The entry is written and a message box says `An error occurred: <message>. Details were written to <path>. The drawing is kept; save your work.`; the app goes on and the drawings stay open |
 | Another thread | The entry is written; the process ends, as .NET ends it |
 | A task nobody awaited | The entry is written and the exception is marked observed, so the app goes on |
-| Out of memory, an access violation or another fault of native code, on the window's thread | The entry is written (once), the box says the app cannot go on, and it closes: after these the process can no longer be trusted to hold the drawings. After out of memory the app first tries to write the [autosave](#autosave) copies of the drawings with changes, and the box says so when it did |
+| Out of memory, an access violation or another fault of native code (directly or inside any inner or aggregate exception), on the window's thread | The entry is written (once), the box says the app cannot go on, and it closes: after these the process can no longer be trusted to hold the drawings. After out of memory (with no native fault) the app first tries to write the [autosave](#autosave) copies of the drawings with changes, and the box says so when it did |
 
 One box is up at a time: a fault that comes back while it is open (a timer raising it every minute, say) is written to the log but gets no box of its own.
 
