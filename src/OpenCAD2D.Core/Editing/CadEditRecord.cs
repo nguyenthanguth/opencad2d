@@ -127,6 +127,7 @@ namespace OpenCAD2D
             Name = name;
             Records = records;
             JoinsPrevious = joinsPrevious;
+            IsInMemoryOnly = AllInMemory(records);
         }
 
         /// <summary>Gets the name of what made the step: a command's name, as MOVE, or "Properties" or "Grip".</summary>
@@ -134,6 +135,27 @@ namespace OpenCAD2D
 
         /// <summary>Gets the edits of the step in the order they were made.</summary>
         public IReadOnlyList<CadEditRecord> Records { get; }
+
+        /// <summary>Gets whether every record of the step is an in-memory variable change that leaves the drawing unmodified.</summary>
+        internal bool IsInMemoryOnly { get; }
+
+        private static bool AllInMemory(IReadOnlyList<CadEditRecord> records)
+        {
+            if (records == null || records.Count == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < records.Count; i++)
+            {
+                if (!records[i].InMemory)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         /// <summary>
         /// Gets whether the step is taken back and put again together with the step before it, as AutoCAD's U takes F7 pressed

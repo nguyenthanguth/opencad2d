@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -132,6 +134,7 @@ namespace OpenCAD2D.UnitTest
             {
                 Assert.True(document.CanUndo, name + " should record an undo step.");
                 Run(session, "U");
+                Assert.False(document.CanUndo, name + " should record exactly one undo step.");
                 Assert.Equal(before, variable.GetValue(session));
                 Assert.True(document.Redo());
                 Assert.Equal(after, variable.GetValue(session));
@@ -236,6 +239,105 @@ namespace OpenCAD2D.UnitTest
                 .Select(v => v.Name)
                 .ToArray();
             Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void InMemoryVariableSteps_LeaveIsModifiedFalse_WhileHeaderVariablesStillMarkModified()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Assert.False(document.IsModified);
+
+            // Session/app variables via SETVAR stay undoable without marking the drawing modified (AutoCAD DBMOD = 0).
+            Run(session, "SETVAR", "PICKSTYLE", "0");
+            Assert.True(document.CanUndo);
+            Assert.False(document.IsModified);
+
+            Run(session, "SETVAR", "CMDECHO", "0");
+            Assert.False(document.IsModified);
+
+            Run(session, "SETVAR", "FILEDIA", "0");
+            Assert.False(document.IsModified);
+
+            // AutoLISP (setvar ...) leaves IsModified false too.
+            Run(session, "(setvar \"CMDECHO\" 1)");
+            Assert.False(document.IsModified);
+
+            // Undoing and redoing in-memory variable steps leaves IsModified false.
+            CadSystemVariable cmdecho = session.Registry.FindVariable("CMDECHO");
+            Run(session, "U");
+            Assert.False(document.IsModified);
+            Assert.Equal("0", cmdecho.GetValue(session));
+
+            Run(session, "U");
+            Assert.False(document.IsModified);
+            Run(session, "U");
+            Assert.False(document.IsModified);
+            Run(session, "U");
+            Assert.False(document.IsModified);
+            Assert.False(document.CanUndo);
+
+            Assert.True(document.Redo());
+            Assert.False(document.IsModified);
+
+            // A drawing-stored header variable (LTSCALE) still marks the drawing modified, as AutoCAD sets DBMOD = 4.
+            Run(session, "SETVAR", "LTSCALE", "2");
+            Assert.True(document.IsModified);
+            Run(session, "U");
+            Assert.False(document.IsModified);
+        }
+
+        [Fact]
+        public void SavedDrawing_InMemoryVariableSetvarAndUndo_LeavesIsModifiedFalse()
+        {
+            string path = Path.Combine(
+                Path.GetTempPath(),
+                "opencad2d-inmemory-save-" + Guid.NewGuid().ToString("N") + ".dxf"
+            );
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+                Assert.True(document.IsModified);
+
+                // Save, then SETVAR CMDECHO, then U: IsModified stays false throughout.
+                document.SaveAs(path);
+                Assert.False(document.IsModified);
+
+                Run(session, "SETVAR", "CMDECHO", "0");
+                Assert.False(document.IsModified);
+                Assert.True(document.CanUndo);
+
+                Run(session, "U");
+                Assert.False(document.IsModified);
+                Assert.Equal("1", session.Registry.FindVariable("CMDECHO").GetValue(session));
+
+                // Saving after an in-memory step, undoing that step, and setting another in-memory variable still keeps IsModified false.
+                Run(session, "SETVAR", "CMDECHO", "0");
+                document.Save();
+                Assert.False(document.IsModified);
+
+                Run(session, "U");
+                Assert.False(document.IsModified);
+
+                Run(session, "SETVAR", "PICKSTYLE", "0");
+                Assert.False(document.IsModified);
+
+                // Undoing past the LINE that was saved still marks the drawing modified.
+                Run(session, "U");
+                Assert.False(document.IsModified);
+                Run(session, "U");
+                Assert.True(document.IsModified);
+            }
+            finally
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
         }
     }
 }

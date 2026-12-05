@@ -243,11 +243,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                 (model, canvas, viewport) =>
                 {
                     CadUndoStep shown = model.Document.NextUndo;
+                    bool wasModified = model.Document.IsModified;
                     model.Execute("ZOOMWHEEL");
                     Assert.Equal("Enter new value for ZOOMWHEEL <0>:", model.Prompt);
                     model.Execute("1");
                     Assert.True(model.Settings.WheelZoomReversed);
+                    Assert.Equal("ZOOMWHEEL", model.Document.NextUndo.Name);
+                    Assert.Equal(wasModified, model.Document.IsModified);
+                    Assert.True(model.Document.Undo());
+                    Assert.False(model.Settings.WheelZoomReversed);
                     Assert.Same(shown, model.Document.NextUndo);
+                    Assert.True(model.Document.Redo());
+                    Assert.True(model.Settings.WheelZoomReversed);
 
                     // The window gives the canvas the settings; forward now zooms out, on the paper and through a viewport.
                     canvas.WheelReversed = model.Settings.WheelZoomReversed;

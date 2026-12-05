@@ -91,9 +91,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             if (undone)
             {
                 Assert.True(model.Document.CanUndo, name + " should record an undo step.");
+                Assert.False(model.Document.IsModified, name + " should not mark the drawing modified.");
                 model.Execute("U");
+                Assert.False(model.Document.CanUndo, name + " should record exactly one undo step.");
+                Assert.False(model.Document.IsModified, name + " undo should not mark the drawing modified.");
                 Assert.Equal(before, variable.GetValue(session));
                 Assert.True(model.Document.Redo());
+                Assert.False(model.Document.IsModified, name + " redo should not mark the drawing modified.");
                 Assert.Equal(after, variable.GetValue(session));
             }
             else

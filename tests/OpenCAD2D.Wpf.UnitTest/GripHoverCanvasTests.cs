@@ -658,7 +658,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(2, model.Settings.GripMultifunctional);
                     Assert.Equal(2, applied);
                     Assert.Equal(10, canvas.GripSize);
-                    Assert.False(model.Document.CanUndo);
+                    Assert.True(model.Document.CanUndo);
+                    Assert.Equal("GRIPMULTIFUNCTIONAL", model.Document.NextUndo.Name);
+                    Assert.False(model.Document.IsModified);
                     Assert.Equal(new Size(25, 25), Extent(Pixels(canvas), At(canvas, 0, 0), Blue, Edge));
                 }
             );

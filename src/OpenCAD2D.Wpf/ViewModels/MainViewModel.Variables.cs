@@ -14,8 +14,9 @@ namespace OpenCAD2D.Wpf
     /// PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL, SHORTCUTMENU, INPUTHISTORYMODE and GRIPDYNCOLOR of Global settings, INPUTSEARCHDELAY and INPUTSEARCHOPTIONFLAGS of the command line's
     /// Input Search Options, and LWDISPLAY. Each is set at once and the status bar and the canvas follow; those of the snap,
     /// the grid and ORTHO written into the drawing (ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT and the rest of
-    /// <see cref="RecordDrafting"/>) are an undo step each, the others (OSMODE, AUTOSNAP, DYNMODE, LWDISPLAY and those of the
-    /// settings file) are not. ORTHOMODE, SNAPMODE, GRIDMODE and LWDISPLAY are written into the drawing shown as well, as
+    /// <see cref="RecordDrafting"/>) record their own drawing undo step each, while the rest (OSMODE, AUTOSNAP, DYNMODE,
+    /// LWDISPLAY and those of the settings file) record a lightweight in-memory undo step that leaves the drawing unmodified,
+    /// matching AutoCAD 2021 (only POLARADDANG and SMALLTEXTBARS have no undo step). ORTHOMODE, SNAPMODE, GRIDMODE and LWDISPLAY are written into the drawing shown as well, as
     /// AutoCAD saves them there. A variable typed does not turn ORTHO or POLAR off as the keys do, as in AutoCAD.
     /// </summary>
     public sealed partial class MainViewModel

@@ -116,6 +116,13 @@ namespace OpenCAD2D
                 if (c.Input.Is("Arc"))
                 {
                     arcs = true;
+
+                    // AutoCAD 2021 decides LINE+Enter continuation by PLINE's ending mode, continuing along the leaving tangent.
+                    if (handle != null)
+                    {
+                        RememberLast(c, last, along, true);
+                    }
+
                     continue;
                 }
 
@@ -123,7 +130,7 @@ namespace OpenCAD2D
                 {
                     arcs = false;
 
-                    // The bulge an arc segment left on the last vertex goes, and LINE after this PLINE continues as a line, as AutoCAD 2021 does.
+                    // The bulge an arc segment left on the last vertex goes, as AutoCAD 2021 does.
                     if (handle != null && trailing != 0.0)
                     {
                         string growing = handle;
@@ -134,9 +141,8 @@ namespace OpenCAD2D
                         trailing = 0.0;
                     }
 
-                    if (handle != null && arcEnds[arcEnds.Count - 1])
+                    if (handle != null)
                     {
-                        arcEnds[arcEnds.Count - 1] = false;
                         RememberLast(c, last, along, false);
                     }
 

@@ -24,10 +24,12 @@ namespace OpenCAD2D
 
     /// <summary>
     /// A system variable, as AutoCAD's: a name SETVAR asks, or typed alone, and the value it reads and sets where the presenter
-    /// keeps it. One kept in the drawing (LTSCALE, $LTSCALE of the header) is changed as one step of undo, as AutoCAD records
-    /// a change of the header; one of the app (OSMODE, PICKBOX) is changed at once, with no step. "Enter new value for OSMODE
-    /// &lt;4133&gt;:" asks a whole number, 32 768 refused with "Requires an integer between 0 and 32767." and asked again;
-    /// Enter keeps the value. A variable read only says its value, "EXTMIN = 0.0000,0.0000,0.0000 (read only)".
+    /// keeps it. One kept in the drawing (LTSCALE, $LTSCALE of the header) is changed as one step of undo that marks the
+    /// drawing modified, as AutoCAD records a change of the header; one of the session or app (OSMODE, PICKBOX, PICKSTYLE)
+    /// records a lightweight in-memory replay undo step that leaves <see cref="CadDocument.IsModified"/> unchanged, matching
+    /// AutoCAD 2021 (unless marked <see cref="WithoutUndo"/>). "Enter new value for OSMODE &lt;4133&gt;:" asks a whole number,
+    /// 32 768 refused with "Requires an integer between 0 and 32767." and asked again; Enter keeps the value. A variable read
+    /// only says its value, "EXTMIN = 0.0000,0.0000,0.0000 (read only)".
     /// </summary>
     public sealed class CadSystemVariable
     {
@@ -179,7 +181,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a whole number the app keeps, as OSMODE: asked "Enter new value for OSMODE &lt;4133&gt;:", a number outside
         /// <paramref name="least"/> to <paramref name="most"/> refused with AutoCAD's "Requires an integer between 0 and 32767."
-        /// and asked again; set at once, no step of undo.
+        /// and asked again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="least">The least value taken.</param>
@@ -199,7 +201,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a real number above nought the app keeps, as POLARANG: asked "Enter new value for POLARANG &lt;90&gt;:", shown
         /// to as few places as it needs; nought or less refused with "Value must be positive and nonzero.", one above
-        /// <paramref name="most"/> with "Value must be at most 360.", and asked again; set at once, no step of undo.
+        /// <paramref name="most"/> with "Value must be at most 360.", and asked again; recorded as a lightweight in-memory undo
+        /// step (leaving the drawing unmodified) unless marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="most">The greatest value taken, 360 for an angle in degrees.</param>
@@ -218,7 +221,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a text the app keeps that may be empty, as POLARADDANG: asked "Enter new value for POLARADDANG, or . for none
         /// &lt;""&gt;:", a period for an empty text; one refused written off with AutoCAD's "Cannot set POLARADDANG to that
-        /// value." and not asked again; set at once, no step of undo.
+        /// value." and not asked again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless
+        /// marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -241,7 +245,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes an angle the app keeps, as SNAPANG: asked "Enter new value for SNAPANG &lt;30&gt;:" in the drawing's angle
         /// units (AUNITS, AUPREC), typed in them or given by two points, and kept from nought up to a whole turn, as AutoCAD
-        /// keeps 400 as 40 and -30 as 330; set at once, no step of undo.
+        /// keeps 400 as 40 and -30 as 330; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless
+        /// marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value, in radians.</param>
@@ -259,7 +264,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a point the app keeps, as SNAPBASE: asked "Enter new value for SNAPBASE &lt;0.0000,0.0000&gt;:", typed or
         /// picked, a number alone the point that far from the last point towards the cursor, as AutoCAD 2021 takes SNAPBASE
-        /// 5; set at once, no step of undo.
+        /// 5; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -280,7 +285,8 @@ namespace OpenCAD2D
         /// (GRIDUNIT 5 with the last point at (10, 20) and the cursor at (13, 24) is 13,24, as AutoCAD 2021 takes it), text
         /// that is no point refused with "Invalid 2D point." and asked again; a
         /// point the take refuses, as 0,5 for a snap spacing, written off with AutoCAD's "Cannot set SNAPUNIT to that value."
-        /// and not asked again; set at once, no step of undo.
+        /// and not asked again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless marked
+        /// <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -309,7 +315,7 @@ namespace OpenCAD2D
         /// Makes a distance the app keeps, of either sign, as POLARDIST: asked "Enter new value for POLARDIST &lt;0.0000&gt;:",
         /// shown to four places, typed or given by two points, 0,0 then 3,4 at "Specify second point:" setting 5 as AutoCAD
         /// 2021 does; text that is no number refused with AutoCAD's "Requires numeric distance or two points." and asked
-        /// again; set at once, no step of undo.
+        /// again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -327,7 +333,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a switch the app keeps, as LWDISPLAY: shown as OFF or ON, asked "Enter new value for LWDISPLAY &lt;OFF&gt;:",
         /// 0, 1, ON or OFF taken in either case, anything else refused with AutoCAD's "Requires 0 or 1 only, or option
-        /// keyword." and asked again; set at once, no step of undo.
+        /// keyword." and asked again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless
+        /// marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -624,7 +631,8 @@ namespace OpenCAD2D
         /// Sets the value AutoLISP's <c>setvar</c> gave, through the variable's own rules, as SETVAR would take it typed: a whole
         /// number may be given as a real that is whole (2.0 for 2), a real as a whole number, an angle in radians; a value out
         /// of the variable's range, of another kind, or for a variable that is read only is refused. The change is made as
-        /// SETVAR makes it, an undo step in the drawing's name for one kept in the drawing, so the caller opens the step the
+        /// SETVAR makes it, an undo step for every variable with <see cref="RecordsUndo"/> (a lightweight in-memory step for
+        /// session and app variables, leaving <see cref="CadDocument.IsModified"/> false), so the caller opens the step the
         /// change joins first.
         /// </summary>
         /// <param name="session">The command line of the document whose variable it is.</param>
@@ -659,8 +667,9 @@ namespace OpenCAD2D
         /// Sets the value from text typed, through the variable's own prompt of SETVAR and the command line's own reading of what
         /// is typed there, so that a value SETVAR takes it takes and one SETVAR refuses it refuses in SETVAR's words, and the
         /// change is made as SETVAR makes it: the sysVarWillChange and sysVarChanged of the reactors, and one undo step named
-        /// SETVAR for a variable of the drawing. Nothing is written to the command line's history and no input is kept for
-        /// Recent Input. Used by the System Variables window, which sets while no command runs.
+        /// SETVAR for every undoable variable (leaving <see cref="CadDocument.IsModified"/> false for session and app variables).
+        /// Nothing is written to the command line's history and no input is kept for Recent Input. Used by the System Variables
+        /// window, which sets while no command runs.
         /// </summary>
         /// <param name="session">The command line of the document whose variable it is.</param>
         /// <param name="text">The text as typed after "Enter new value for OSMODE &lt;4133&gt;:".</param>
