@@ -845,7 +845,7 @@ spline still refuses. AutoCAD's Boundary set is not built for -BOUNDARY.
 REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
 polyline each alone, and lines, arcs, elliptical arcs and open polylines (the old heavy 2D POLYLINE too) whose ends meet two and two (four LINEs round a
 rectangle are one loop). It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
-rectangle, two circles, four lines and a polyline of bulges), the regions made as one undo step on the current layer; a
+rectangle, two circles, four lines and a polyline of bulges), erases the source curves of extracted loops (matching AutoCAD 2021's default `DELOBJ = 3`), and makes the regions as one undo step on the current layer (selecting nothing exits quietly); a
 circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). Lines that meet three at
 a point, a loop out of one plane and a closed spline make none (the spline is said). The data is written for the
 drawing's version, SAT text up to R2010 and SAB in the data store of the file from R2013
@@ -861,8 +861,8 @@ circle) as its stretch points, and one inside the window moves the whole region,
 writer writes no R2000 or R2007 yet), and saved as another version of DXF (`SAVEAS`, `DXFOUT`) a region is written for that
 version, SAT text up to R2010 and the data store from R2013.
 
-UNION (`UNI`) asks `Select objects:` and makes of the regions chosen what any of them covers: the first, in the order of the
-handles, is a REGION still and takes the shape, the others are erased, and the result keeps the first's handle, layer,
+UNION (`UNI`) asks `Select objects:` and makes of the regions chosen what any of them covers: the first, in the order selected,
+is a REGION still and takes the shape, the others are erased, and the result keeps the first's handle, layer,
 linetype and lineweight but is ByLayer in colour, as AutoCAD 2021 leaves it (a box of colour 1 united with a circle of colour
 2 is ByLayer). A box 40 by 30 and a circle of radius 10 on its right edge give one region of area 1 357.08 whose circle is
 still an arc; two far apart give one region of two faces, which EXPLODE breaks into a region each. Objects that are not regions
@@ -3835,7 +3835,7 @@ selection) is never refused. In a layout the limits are those of its sheet, whic
 
 **TIME** shows `Current time:`, the times of the drawing (Created and Last updated from `$TDCREATE` and `$TDUPDATE`, Total editing time
 from `$TDINDWG` and the time since the drawing was opened, the user's Elapsed timer, and Next automatic save in, which is
-`<no modifications yet>` until the drawing has a change not saved and then counts SAVETIME minutes down from it) in AutoCAD's columns,
+`<disabled>` when `SAVETIME = 0`, `<no modifications yet>` until the drawing has a change not saved, and otherwise counts SAVETIME minutes down from it) in AutoCAD's columns,
 a time as `Tuesday, November 17, 2026  8:34:00:000 AM` and a span as `0 days 00:09:59:999`, then asks `Enter option
 [Display/ON/OFF/Reset]:` until Enter or Esc: Display shows it again, OFF and ON stop and start the elapsed timer (`Timer off.`,
 `Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables DATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and

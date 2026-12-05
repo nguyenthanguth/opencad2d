@@ -120,7 +120,22 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                Flag("LIMCHECK", s => s.Document.Database.Limcheck, (c, v) => c.Database.Limcheck = v, "$LIMCHECK")
+                Flag(
+                    "LIMCHECK",
+                    s => s.Document.WorkingSpace.IsModel ? s.Document.Database.Limcheck : s.Document.Database.Plimcheck,
+                    (c, v) =>
+                    {
+                        if (c.Space.IsModel)
+                        {
+                            c.Database.Limcheck = v;
+                        }
+                        else
+                        {
+                            c.Database.Plimcheck = v;
+                        }
+                    },
+                    "$LIMCHECK"
+                )
             );
             registry.AddVariable(
                 Flag("SPLFRAME", s => s.Document.Database.Splframe, (c, v) => c.Database.Splframe = v, "$SPLFRAME")

@@ -93,11 +93,14 @@ namespace OpenCAD2D
                         true,
                         s => s.Document.Database.CenterLayer,
                         (c, typed) =>
-                            typed == "." || CadLayerEditor.IsLayerName(typed)
-                                ? SetCenter(c, "CENTERLAYER", c.Database.CenterLayer, typed, (d, v) =>
+                        {
+                            string value = (typed ?? string.Empty).Trim();
+                            return value == "." || CadLayerEditor.IsLayerName(value)
+                                ? SetCenter(c, "CENTERLAYER", c.Database.CenterLayer, value, (d, v) =>
                                     d.CenterLayer = v
                                 )
-                                : "Cannot set CENTERLAYER to that value."
+                                : "Cannot set CENTERLAYER to that value.";
+                        }
                     )
                     .AllowingSpaces()
             );

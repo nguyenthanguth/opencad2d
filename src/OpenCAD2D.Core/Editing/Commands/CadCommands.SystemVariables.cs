@@ -648,8 +648,18 @@ namespace OpenCAD2D
                 CadSystemVariable.Point(
                     "LIMMIN",
                     false,
-                    s => P3(s.Document.Database.Limmin),
-                    (c, v) => c.Database.Limmin = v,
+                    s => P3(s.Document.WorkingSpace.IsModel ? s.Document.Database.Limmin : s.Document.Database.Plimmin),
+                    (c, v) =>
+                    {
+                        if (c.Space.IsModel)
+                        {
+                            c.Database.Limmin = v;
+                        }
+                        else
+                        {
+                            c.Database.Plimmin = v;
+                        }
+                    },
                     "$LIMMIN"
                 )
             );
@@ -657,8 +667,18 @@ namespace OpenCAD2D
                 CadSystemVariable.Point(
                     "LIMMAX",
                     false,
-                    s => P3(s.Document.Database.Limmax),
-                    (c, v) => c.Database.Limmax = v,
+                    s => P3(s.Document.WorkingSpace.IsModel ? s.Document.Database.Limmax : s.Document.Database.Plimmax),
+                    (c, v) =>
+                    {
+                        if (c.Space.IsModel)
+                        {
+                            c.Database.Limmax = v;
+                        }
+                        else
+                        {
+                            c.Database.Plimmax = v;
+                        }
+                    },
                     "$LIMMAX"
                 )
             );
@@ -766,7 +786,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("CDATE", CadVariableKind.Real, s =>
-                    DateTime.Now.ToString("yyyyMMdd.HHmmssfff", CultureInfo.InvariantCulture)
+                    s.Document.Times.Clock().ToString("yyyyMMdd.HHmmssfff", CultureInfo.InvariantCulture)
                 )
             );
         }
@@ -855,7 +875,7 @@ namespace OpenCAD2D
         {
             foreach (CadSystemVariable variable in c.Session.Registry.Variables)
             {
-                if (WildcardMatches(variable.Name, pattern))
+                if (CadWildcard.IsMatch(variable.Name, pattern, true))
                 {
                     c.Write(
                         variable.Name.PadRight(18)
@@ -1071,16 +1091,25 @@ namespace OpenCAD2D
                 return null;
             }
 
+            DxfAnnotationScale scale = ScaleNamed(c.Database, typed);
+
             // A name the drawing's list does not hold is refused as AutoCAD refuses it, not with the library's exception text.
-            if (ScaleNamed(c.Database, typed) == null)
+            if (scale == null)
             {
                 c.Write("Cannot set CANNOSCALE to that value.");
                 return "*Invalid*";
             }
 
+            string canonical = scale.Name;
+
+            if (string.Equals(old, canonical, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
             CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "CANNOSCALE", old, typed) },
-                s => CadAnnotationScale.Set(s.Database, typed, c.Document.AnnoAutoScale)
+                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "CANNOSCALE", old, canonical) },
+                s => CadAnnotationScale.Set(s.Database, canonical, c.Document.AnnoAutoScale)
             );
             return result.Succeeded ? null : string.Empty;
         }
@@ -1154,10 +1183,23 @@ namespace OpenCAD2D
         /// <summary>The folder of the drawing's file with its separator, as AutoCAD's DWGPREFIX; the user's documents for a drawing not saved yet.</summary>
         private static string Prefix(CadDocument document)
         {
-            string folder =
-                document.HasFile && !string.IsNullOrEmpty(document.FileName)
-                    ? Path.GetDirectoryName(Path.GetFullPath(document.FileName))
-                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string folder;
+
+            if (document.HasFile && !string.IsNullOrEmpty(document.FileName))
+            {
+                string full = Path.GetFullPath(document.FileName);
+                folder = Path.GetDirectoryName(full) ?? Path.GetPathRoot(full);
+            }
+            else
+            {
+                folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            }
+
+            if (string.IsNullOrEmpty(folder))
+            {
+                folder = Directory.GetCurrentDirectory();
+            }
+
             return folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
                 ? folder
                 : folder + Path.DirectorySeparatorChar;
