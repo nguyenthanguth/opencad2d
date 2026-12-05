@@ -98,6 +98,7 @@ namespace OpenCAD2D.UnitTest
 
             var target = new LispInterpreter();
             Assert.Equal("11", Out(target, "(row08fn 10)"));
+            Assert.Equal("EVAL", Out(target, "(vl-bb-ref 'row08bb)"));
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -106,7 +107,34 @@ namespace OpenCAD2D.UnitTest
             var source = new LispInterpreter();
             source.Run("(defun row08fn (x) (+ x 1))");
             source.Run("(vl-propagate 'row08fn)");
-            source.Run("(vl-bb-set 'row08bb '+)");
+            source.Run("(vl-bb-set 'row08bb 'eval)");
+            return new WeakReference(source);
+        }
+
+        [Fact]
+        public void Row08_PropagatedSymbol_DoesNotPinSourceInterpreter()
+        {
+            WeakReference sourceRef = PropagateSymbolFromTemporaryInterpreter();
+
+            for (int i = 0; i < 5 && sourceRef.IsAlive; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+
+            Assert.False(sourceRef.IsAlive);
+
+            var target = new LispInterpreter();
+            Assert.Equal("EVAL", Out(target, "row08p"));
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference PropagateSymbolFromTemporaryInterpreter()
+        {
+            var source = new LispInterpreter();
+            source.Run("(setq row08p 'eval)");
+            source.Run("(vl-propagate 'row08p)");
             return new WeakReference(source);
         }
 
