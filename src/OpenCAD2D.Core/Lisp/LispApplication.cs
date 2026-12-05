@@ -43,11 +43,9 @@ namespace OpenCAD2D.Lisp
         /// <param name="value">The value as the setting interpreter holds it.</param>
         internal static void SetBlackboard(string name, object value)
         {
-            object detached = Detach(value);
-
             lock (s_lock)
             {
-                s_blackboard[name] = detached;
+                s_blackboard[name] = value;
             }
         }
 
@@ -70,7 +68,6 @@ namespace OpenCAD2D.Lisp
         internal static void Propagate(LispInterpreter source, string symbol, object value, bool defined)
         {
             string upper = symbol.ToUpperInvariant();
-            object detached = Detach(value);
 
             lock (s_lock)
             {
@@ -83,7 +80,7 @@ namespace OpenCAD2D.Lisp
                         Sequence = ++s_sequence,
                         SourceId = source.ApplicationId,
                         Symbol = upper,
-                        Value = detached,
+                        Value = value,
                         Defined = defined,
                     }
                 );
@@ -175,87 +172,6 @@ namespace OpenCAD2D.Lisp
             {
                 s_blackboard.Clear();
                 s_propagations.Clear();
-            }
-        }
-
-        /// <summary>
-        /// Detaches a value from its source interpreter before placing it in process-wide storage so that no source
-        /// symbol table, built-in closure or document can be pinned or raced across threads, and rejects mutable or
-        /// document-bound objects as AutoCAD 2021 does.
-        /// </summary>
-        private static object Detach(object value)
-        {
-            switch (value)
-            {
-                case null:
-                case int _:
-                case double _:
-                case string _:
-                case LispEntityName _:
-                case LispCatchAllError _:
-                    return value;
-
-                case LispSafeArray _:
-                case LispVariant _:
-                case LispReactor _:
-                case LispSelectionSet _:
-                case LispFile _:
-                case LispVlaObject _:
-                    throw new LispException(
-                        "Visual LISP: Illegal inter-doc import/export object " + LispPrinter.Print(value, false)
-                    );
-
-                case LispSymbol symbol:
-                    return new LispSymbol(symbol.Name);
-
-                case LispBuiltin builtin:
-                    return new LispBuiltin(builtin.Name.ToUpperInvariant(), 0, 0, null);
-
-                case LispLambda lambda:
-                    LispPrinter.CheckStack();
-                    var parameters = new LispSymbol[lambda.Parameters.Length];
-                    var locals = new LispSymbol[lambda.Bound.Length - parameters.Length];
-
-                    for (int i = 0; i < lambda.Bound.Length; i++)
-                    {
-                        var made = new LispSymbol(lambda.Bound[i].Name.ToUpperInvariant());
-
-                        if (i < parameters.Length)
-                        {
-                            parameters[i] = made;
-                        }
-                        else
-                        {
-                            locals[i - parameters.Length] = made;
-                        }
-                    }
-
-                    return new LispLambda(lambda.Name, parameters, locals, Detach(lambda.Body));
-
-                case LispCons cons:
-                    LispPrinter.CheckStack();
-                    var items = new List<object>();
-                    object cell = cons;
-
-                    while (cell is LispCons c)
-                    {
-                        items.Add(Detach(c.Car));
-                        cell = c.Cdr;
-                    }
-
-                    object list = Detach(cell);
-
-                    for (int i = items.Count - 1; i >= 0; i--)
-                    {
-                        list = new LispCons(items[i], list);
-                    }
-
-                    return list;
-
-                default:
-                    throw new LispException(
-                        "Visual LISP: Illegal inter-doc import/export object " + LispPrinter.Print(value, false)
-                    );
             }
         }
     }
