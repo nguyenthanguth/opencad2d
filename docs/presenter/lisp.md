@@ -1088,7 +1088,8 @@ AutoCAD 2021 does. The extension dictionary of an entity erased stays in the dra
 gives the entity that same dictionary and its data back (`(vlax-ldata-get e "K")` is its value again); the entity has a new handle, which
 its old name reaches. `(entdel d)` of the extension dictionary by itself erases it, and the entity keeps its pointer. `(entnext)`
 gives the first object of the drawing and `(entnext e)` the one after it, the sub-entities of a POLYLINE or an INSERT with
-attributes following their owner, and `nil` after the last. `(entlast)` is the last main object made, `(handent "1A")` the
+attributes following their owner, and `nil` after the last. The walk covers model space and the current layout (the last
+layout shown when model space is current) in handle order, as AutoCAD 2021 walks them, and skips the other layouts. `(entlast)` is the last main object made, `(handent "1A")` the
 name of the object with that handle, or `nil`.
 
 ```text
