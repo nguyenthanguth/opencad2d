@@ -11,6 +11,20 @@ namespace OpenCAD2D
         private const uint FileShareAll = 7;
         private const uint OpenExisting = 3;
         private const uint FileAttributeDirectory = 0x10;
+        private const int ErrorFileNotFound = 2;
+        private const int ErrorPathNotFound = 3;
+        private const int ErrorBadNetPath = 53;
+        private const int ErrorBadNetName = 67;
+        private const int ErrorInvalidName = 123;
+        private const int ErrorBadPathname = 161;
+        private const int ErrorDirectory = 267;
+
+        private enum IdentityLookup
+        {
+            Ok,
+            Missing,
+            Unreadable,
+        }
 
         /// <summary>
         /// Whether two full paths are on one root, a drive or a server and share, the letter case ignored: <c>D:\Plans</c> and
@@ -30,12 +44,13 @@ namespace OpenCAD2D
         /// <summary>
         /// Whether two paths are one file: the same path in either case (plain or with a <c>\\?\</c> / <c>\\?\UNC\</c> prefix),
         /// or two names of an existing file (a short 8.3 name, a hard link, a directory junction, a symbolic link, a subst drive,
-        /// an administrative share, or a <c>\\?\</c> / <c>\\.\</c> spelling), found by the file's Windows volume serial number and
-        /// file index.
+        /// an administrative share, a path over 260 characters, or a <c>\\?\</c> / <c>\\.\</c> spelling), found by the file's
+        /// Windows volume serial number and file index. Fails closed (returns true) when the target exists on disk but either
+        /// file's identity cannot be read.
         /// </summary>
-        /// <param name="a">The first full path.</param>
-        /// <param name="b">The second full path.</param>
-        /// <returns>True where both refer to the same file.</returns>
+        /// <param name="a">The existing file's full path (for example, the open drawing's file).</param>
+        /// <param name="b">The target full path being checked.</param>
+        /// <returns>True where both refer to the same file, or where the target exists and identity cannot be verified.</returns>
         internal static bool SameFile(string a, string b)
         {
             if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
@@ -56,17 +71,39 @@ namespace OpenCAD2D
                 return true;
             }
 
+            string extA = ToExtendedPath(a);
+            string extB = ToExtendedPath(b);
+
             try
             {
-                if (TryIdentityOf(a, out FileIdentity idA) && TryIdentityOf(b, out FileIdentity idB))
+                IdentityLookup resA = LookupIdentity(extA, out FileIdentity idA);
+                IdentityLookup resB = LookupIdentity(extB, out FileIdentity idB);
+
+                if (resA == IdentityLookup.Ok && resB == IdentityLookup.Ok)
                 {
                     return idA.Equals(idB);
                 }
 
-                // Fallback when one path does not exist yet on disk: expand any 8.3 names in existing parent folders.
-                string longA = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(a));
-                string longB = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(b));
-                return string.Equals(longA, longB, StringComparison.OrdinalIgnoreCase);
+                if (resB == IdentityLookup.Missing)
+                {
+                    if (resA != IdentityLookup.Missing)
+                    {
+                        return false;
+                    }
+
+                    // Neither path exists on disk yet: expand any 8.3 names in existing parent folders.
+                    string longA = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(a));
+                    string longB = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(b));
+                    return string.Equals(longA, longB, StringComparison.OrdinalIgnoreCase);
+                }
+
+                if (resA == IdentityLookup.Missing && resB == IdentityLookup.Ok)
+                {
+                    return false;
+                }
+
+                // Target exists (or could not be proved missing) and identity could not be read: fail closed.
+                return true;
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -75,29 +112,136 @@ namespace OpenCAD2D
                     || exception is EntryPointNotFoundException
                 )
             {
-                return false;
+                return File.Exists(extB);
             }
         }
 
-        private static bool TryIdentityOf(string path, out FileIdentity identity)
+        /// <summary>
+        /// Converts a full path to its Win32 <c>\\?\</c> or <c>\\?\UNC\</c> form so <c>CreateFileW</c> works past
+        /// <c>MAX_PATH</c> (260 characters) even in hosts without a <c>longPathAware</c> manifest.
+        /// </summary>
+        internal static string ToExtendedPath(string path)
+        {
+            if (string.IsNullOrEmpty(path) || path.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                return path;
+            }
+
+            string work = path;
+
+            // Unwrap \\.\<drive>:\ or \\.\UNC\ so normalization and \\?\ conversion also cover >260-char device paths.
+            if (
+                work.Length >= 4
+                && CadLoadSecurity.IsSlash(work[0])
+                && CadLoadSecurity.IsSlash(work[1])
+                && work[2] == '.'
+                && CadLoadSecurity.IsSlash(work[3])
+            )
+            {
+                if (
+                    work.Length >= 8
+                    && string.Equals(work.Substring(4, 3), "UNC", StringComparison.OrdinalIgnoreCase)
+                    && CadLoadSecurity.IsSlash(work[7])
+                )
+                {
+                    work = @"\\" + work.Substring(8);
+                }
+                else if (
+                    work.Length >= 7
+                    && CadLoadSecurity.IsAsciiLetter(work[4])
+                    && work[5] == ':'
+                    && CadLoadSecurity.IsSlash(work[6])
+                )
+                {
+                    work = work.Substring(4);
+                }
+                else
+                {
+                    return path;
+                }
+            }
+
+            string normalized;
+
+            try
+            {
+                normalized = Path.GetFullPath(work);
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                normalized = work.Replace('/', '\\');
+            }
+
+            if (normalized.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                return normalized;
+            }
+
+            if (normalized.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                return @"\\?\UNC\" + normalized.Substring(2);
+            }
+
+            if (
+                normalized.Length >= 3
+                && CadLoadSecurity.IsAsciiLetter(normalized[0])
+                && normalized[1] == ':'
+                && normalized[2] == '\\'
+            )
+            {
+                return @"\\?\" + normalized;
+            }
+
+            return normalized;
+        }
+
+        private static bool IsNotFoundError(int error) =>
+            error == ErrorFileNotFound
+            || error == ErrorPathNotFound
+            || error == ErrorBadNetPath
+            || error == ErrorBadNetName
+            || error == ErrorInvalidName
+            || error == ErrorBadPathname
+            || error == ErrorDirectory;
+
+        private static IdentityLookup LookupIdentity(string extendedPath, out FileIdentity identity)
         {
             identity = default;
 
             // Open with zero desired access so metadata can be read even for files locked exclusively by another process,
-            // and use CreateFileW directly so \\.\ and >260-character \\?\ paths work on .NET Framework 4.8 as well as .NET 8.
-            using (SafeFileHandle handle = CreateFile(path, 0, FileShareAll, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
-            {
-                if (
-                    handle.IsInvalid
-                    || !GetFileInformationByHandle(handle, out ByHandleInformation info)
-                    || (info.FileAttributes & FileAttributeDirectory) != 0
+            // using the \\?\ extended form so paths over 260 characters work on hosts without a longPathAware manifest.
+            using (
+                SafeFileHandle handle = CreateFile(
+                    extendedPath,
+                    0,
+                    FileShareAll,
+                    IntPtr.Zero,
+                    OpenExisting,
+                    0,
+                    IntPtr.Zero
                 )
+            )
+            {
+                if (handle.IsInvalid)
                 {
-                    return false;
+                    return IsNotFoundError(Marshal.GetLastWin32Error())
+                        ? IdentityLookup.Missing
+                        : IdentityLookup.Unreadable;
+                }
+
+                if (!GetFileInformationByHandle(handle, out ByHandleInformation info))
+                {
+                    return IdentityLookup.Unreadable;
+                }
+
+                if ((info.FileAttributes & FileAttributeDirectory) != 0)
+                {
+                    return IdentityLookup.Missing;
                 }
 
                 identity = new FileIdentity(info.VolumeSerialNumber, info.FileIndexHigh, info.FileIndexLow);
-                return true;
+                return IdentityLookup.Ok;
             }
         }
 

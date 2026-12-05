@@ -280,22 +280,31 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
-
-        private static bool IsSlash(char c) => c == '\\' || c == '/';
-
         private static bool IsExtendedPrefix(string path) =>
-            path.Length >= 4 && IsSlash(path[0]) && IsSlash(path[1]) && path[2] == '?' && IsSlash(path[3]);
+            path.Length >= 4
+            && CadLoadSecurity.IsSlash(path[0])
+            && CadLoadSecurity.IsSlash(path[1])
+            && path[2] == '?'
+            && CadLoadSecurity.IsSlash(path[3]);
 
         private static bool IsDevicePrefix(string path) =>
-            path.Length >= 4 && IsSlash(path[0]) && IsSlash(path[1]) && path[2] == '.' && IsSlash(path[3]);
+            path.Length >= 4
+            && CadLoadSecurity.IsSlash(path[0])
+            && CadLoadSecurity.IsSlash(path[1])
+            && path[2] == '.'
+            && CadLoadSecurity.IsSlash(path[3]);
 
         private static bool IsDeviceDriveOrUnc(string path) =>
-            (path.Length >= 7 && IsAsciiLetter(path[4]) && path[5] == ':' && IsSlash(path[6]))
+            (
+                path.Length >= 7
+                && CadLoadSecurity.IsAsciiLetter(path[4])
+                && path[5] == ':'
+                && CadLoadSecurity.IsSlash(path[6])
+            )
             || (
                 path.Length >= 8
                 && string.Equals(path.Substring(4, 3), "UNC", StringComparison.OrdinalIgnoreCase)
-                && IsSlash(path[7])
+                && CadLoadSecurity.IsSlash(path[7])
             );
 
         private static bool HasInvalidPathChars(string text, int startIndex)
@@ -394,7 +403,7 @@ namespace OpenCAD2D
                 if (
                     path.Length >= 8
                     && string.Equals(path.Substring(4, 3), "UNC", StringComparison.OrdinalIgnoreCase)
-                    && IsSlash(path[7])
+                    && CadLoadSecurity.IsSlash(path[7])
                 )
                 {
                     string rest = path.Substring(8);
@@ -436,7 +445,7 @@ namespace OpenCAD2D
 
             if (!IsExtendedPrefix(path) && !IsDevicePrefix(path))
             {
-                int scanStart = path.Length >= 2 && IsAsciiLetter(path[0]) && path[1] == ':' ? 2 : 0;
+                int scanStart = path.Length >= 2 && CadLoadSecurity.IsAsciiLetter(path[0]) && path[1] == ':' ? 2 : 0;
 
                 if (HasInvalidPathChars(path, scanStart))
                 {

@@ -8,6 +8,7 @@ using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace OpenCAD2D.Remote.UnitTest
 {
@@ -18,6 +19,13 @@ namespace OpenCAD2D.Remote.UnitTest
     /// </summary>
     public class RemoteOutputExtendedPathTests
     {
+        private readonly ITestOutputHelper _output;
+
+        public RemoteOutputExtendedPathTests(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetShortPathNameW")]
         private static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint size);
 
@@ -511,7 +519,9 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 if (!File.Exists(adminPlain))
                 {
-                    // Skip cleanly only when this machine has administrative shares disabled.
+                    _output.WriteLine(
+                        "SKIPPED: administrative share " + adminPlain + " is not reachable on this machine."
+                    );
                     return;
                 }
 
@@ -548,8 +558,10 @@ namespace OpenCAD2D.Remote.UnitTest
             var harness = new Harness();
             using (harness)
             {
+                string own = Path.Combine(harness.Folder, "own.dxf");
+                CadDocument.From(SampleDatabase()).SaveAs(own);
                 var host = new OutputStubHost();
-                host.Add(CadDocument.From(SampleDatabase(), "A-101.dxf"));
+                host.Add(CadDocument.Open(own));
 
                 using (ServeWithOutput(harness, host))
                 {
@@ -573,8 +585,11 @@ namespace OpenCAD2D.Remote.UnitTest
                         );
 
                         Assert.DoesNotContain("could not do the request", dxfErr.Message);
+                        Assert.DoesNotContain("own file", dxfErr.Message);
                         Assert.DoesNotContain("could not do the request", pdfErr.Message);
+                        Assert.DoesNotContain("own file", pdfErr.Message);
                         Assert.DoesNotContain("could not do the request", jsonErr.Message);
+                        Assert.DoesNotContain("own file", jsonErr.Message);
                     }
                 }
             }
