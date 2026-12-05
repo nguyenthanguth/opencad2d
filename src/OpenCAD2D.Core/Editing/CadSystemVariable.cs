@@ -643,8 +643,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Sets the value AutoLISP's <c>setvar</c> gave, through the variable's own rules, as SETVAR would take it typed: a whole
         /// number may be given as a real that is whole (2.0 for 2), a real as a whole number, an angle in radians; a value out
-        /// of the variable's range, of another kind, or for a variable that is read only is refused. The change is made as
-        /// SETVAR makes it, an undo step for every variable with <see cref="RecordsUndo"/> (a lightweight in-memory step for
+        /// of the variable's range, of another kind, or for a variable that is read only is refused, except a read-only variable
+        /// AutoLISP may write (<see cref="AllowingLispSet"/>, as TEXTJUSTIFY). The change is made as SETVAR makes it, an undo
+        /// step for every variable with <see cref="RecordsLispUndo"/> (a lightweight in-memory step for
         /// session and app variables, leaving <see cref="CadDocument.IsModified"/> false), so the caller opens the step the
         /// change joins first.
         /// </summary>
