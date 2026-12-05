@@ -233,6 +233,8 @@ namespace OpenCAD2D
                     return Dimension(db, label, text, dimension, out write, out error);
                 case DxfTolerance _:
                     return FrameRow(db, label, text, number, v, out write, out error);
+                case DxfDBText dbText:
+                    return AnnotativeTextHeight(db, label, dbText, number, v, true, out write, out error);
                 case DxfMText mtext:
                     return MText(db, label, text, mtext, number, v, out write, out error);
                 case DxfMLeader mleader:
@@ -572,6 +574,62 @@ namespace OpenCAD2D
             frame.SetDimstyleData(data);
         }
 
+        /// <summary>
+        /// Sets Paper text height (and Model text height where AutoCAD 2021 allows it, i.e. TEXT and ATTDEF, not MTEXT)
+        /// of an annotative text entity, scaling its stored height so all scale representations stay consistent.
+        /// </summary>
+        private static bool AnnotativeTextHeight(
+            DxfDatabase db,
+            string label,
+            DxfEntity entity,
+            bool number,
+            double v,
+            bool modelWritable,
+            out Action<DxfEntity> write,
+            out string error
+        )
+        {
+            write = null;
+            error = null;
+
+            if (label != "Paper text height" && label != "Model text height")
+            {
+                return false;
+            }
+
+            if (
+                (label == "Model text height" && !modelWritable)
+                || !CadProperties.TryAnnotativeTextHeights(
+                    db,
+                    entity,
+                    out _,
+                    out _,
+                    out double factor,
+                    out double shownRatio
+                )
+            )
+            {
+                return false;
+            }
+
+            double divisor = label == "Paper text height" ? shownRatio : factor;
+            error = number && v > 0.0 ? null : label + " is a number above nought.";
+            write = e =>
+            {
+                double height = v / divisor;
+
+                if (e is DxfMText m)
+                {
+                    m.TextHeight = height;
+                }
+                else
+                {
+                    ((DxfDBText)e).Height = height;
+                }
+            };
+            return true;
+        }
+
         private static bool MText(
             DxfDatabase db,
             string label,
@@ -583,6 +641,11 @@ namespace OpenCAD2D
             out string error
         )
         {
+            if (AnnotativeTextHeight(db, label, mtext, number, v, false, out write, out error))
+            {
+                return true;
+            }
+
             write = null;
 
             switch (label)

@@ -131,7 +131,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TextNonAnnotative_OmitsAnnotativeOnlyRows_AndAnnotativeMText_IncludesAnnotativeScale()
+        public void TextNonAnnotative_HasNoPaperTextHeight_AndAnnotativeMText_HasPaperAndModelTextHeight()
         {
             using (var folder = new TestFolder())
             {
@@ -143,34 +143,51 @@ namespace OpenCAD2D.Wpf.UnitTest
                     TextString = "Note",
                     Height = 2.5,
                 };
+                var annoText = new DxfDBText
+                {
+                    Position = new GeoPoint3(0, 10, 0),
+                    TextString = "AnnoNote",
+                    Height = 125.0,
+                };
                 var mtext = new DxfMText
                 {
                     Location = new GeoPoint3(0, 20, 0),
                     Contents = "Title",
-                    TextHeight = 5.0,
+                    TextHeight = 125.0,
                 };
                 db.ModelSpace.AppendEntity(text);
+                db.ModelSpace.AppendEntity(annoText);
                 db.ModelSpace.AppendEntity(mtext);
                 MainViewModel model = Open(folder, db);
 
-                string textHandle = model.Document.ModelSpace.Block.OfType<DxfDBText>().Single().Handle;
+                DxfDBText[] texts = model.Document.ModelSpace.Block.OfType<DxfDBText>().ToArray();
+                string textHandle = texts.Single(t => t.TextString == "Note").Handle;
+                string annoTextHandle = texts.Single(t => t.TextString == "AnnoNote").Handle;
                 string mtextHandle = model.Document.ModelSpace.Block.OfType<DxfMText>().Single().Handle;
+                Assert.True(
+                    CadPropertyEditor.Set(model.Document, new[] { annoTextHandle }, "Annotative", "Yes").Succeeded
+                );
                 Assert.True(
                     CadPropertyEditor.Set(model.Document, new[] { mtextHandle }, "Annotative", "Yes").Succeeded
                 );
 
+                // Spec test: Text non-annotative has no Paper text height.
                 model.Document.Selection.Set(new[] { textHandle });
                 string[] textLabels = RowLabels(model);
                 Assert.DoesNotContain("Paper text height", textLabels);
+                Assert.DoesNotContain("Model text height", textLabels);
                 Assert.DoesNotContain("Annotative scale", textLabels);
                 Assert.Equal(
                     new[] { "Layer", "Contents", "Style", "Annotative", "Justify", "Height", "Rotation" },
                     textLabels
                 );
 
+                // Spec test: MText annotative has Paper text height (and Model text height, no Text height).
                 model.Document.Selection.Set(new[] { mtextHandle });
                 string[] mtextLabels = RowLabels(model);
-                Assert.Contains("Annotative scale", mtextLabels);
+                Assert.Contains("Paper text height", mtextLabels);
+                Assert.Contains("Model text height", mtextLabels);
+                Assert.DoesNotContain("Text height", mtextLabels);
                 Assert.Equal(
                     new[]
                     {
@@ -180,10 +197,32 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Annotative",
                         "Annotative scale",
                         "Justify",
-                        "Text height",
+                        "Paper text height",
+                        "Model text height",
                         "Rotation",
                     },
                     mtextLabels
+                );
+                Assert.Equal("2.5000", model.QuickPropertyRows.Single(r => r.Label == "Paper text height").Value);
+                Assert.Equal("125.0000", model.QuickPropertyRows.Single(r => r.Label == "Model text height").Value);
+
+                // Annotative Text also has Paper text height and Model text height, and no plain Height.
+                model.Document.Selection.Set(new[] { annoTextHandle });
+                string[] annoTextLabels = RowLabels(model);
+                Assert.Equal(
+                    new[]
+                    {
+                        "Layer",
+                        "Contents",
+                        "Style",
+                        "Annotative",
+                        "Annotative scale",
+                        "Justify",
+                        "Paper text height",
+                        "Model text height",
+                        "Rotation",
+                    },
+                    annoTextLabels
                 );
             }
         }

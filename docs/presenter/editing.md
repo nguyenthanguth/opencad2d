@@ -5400,7 +5400,7 @@ CadPropertyEditor.Set(document, new[] { handle }, "Radius", "12.5");     // Done
 
 The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or `255,128,0`), Layer, Linetype,
 Linetype scale, Plot style (in named-plot-style drawings; read-only `ByColor` in color-dependent drawings), Lineweight, Transparency (ByLayer, ByBlock, or 0 to 90 per cent), Hyperlink, and Thickness (for lines, circles, arcs, texts, points, 2D solids and 2D/light polylines) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
-circle; the centre, radius and start and end angles of an arc; the contents, style, justify (AutoCAD 2021's 15 justifications, moving the alignment point so the text stays in place), height, rotation, width factor, obliquing
+circle; the centre, radius and start and end angles of an arc; the contents, style, annotative flag, justify (AutoCAD 2021's 15 justifications, moving the alignment point so the text stays in place), height (or, when annotative, `Paper text height` and `Model text height`, where `Model text height` is paper height divided by the active annotation scale — the current space's scale when supported by the text, else its default scale, and 1:1 in paper space — and editing either updates every scale representation in one undo step), rotation, width factor, obliquing
 (degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, a circle its Area and an arc its Total angle and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
@@ -5437,7 +5437,7 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | Ellipse | Center X, Y and Z, Major radius, Minor radius, Radius ratio, Start and End angle | Area |
 | Hatch | Type, Pattern name, Angle, Scale, Spacing, Double, Origin X and Y, Elevation, Island detection, Background color | Associative, Area |
 | Dimension | Dim style; the Lines & Arrows, Text, Fit and Primary Units rows of the Dimension Style dialog's variables; Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Measurement |
-| MTEXT | Contents, Style, Justify, Direction, Text height, Rotation, Line space factor, distance and style, Defined width, Columns, Position | |
+| MTEXT | Contents, Style, Annotative, Justify, Direction, Text height (or `Paper text height` when annotative), Rotation, Line space factor, distance and style, Defined width, Columns, Position | Annotative scale, Model text height (when annotative) |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy) |
 | Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
 | Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead Size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom Attachment; Block: Source block, Attachment (Center Extents or Insertion point), Block color, Block scale, Block rotation | Leader linetype |
@@ -5451,7 +5451,7 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | PDF underlay | Contrast, Fade, Monochrome, Adjust colors for background (Underlay Adjust); Position X, Y and Z, Rotation, Scale (Geometry); Show underlay, Show clipped (Misc) | Width, Height, Name, Path, Page number |
 | Leader | Dim style, Type (Straight or Spline), Arrow, Arrow size | |
 | Table | Table style, Table width, Table height | Direction, Rows, Columns |
-| Attribute definition | Tag, Prompt, Invisible, Constant, and the rows of a text (its Contents is the default value) | |
+| Attribute definition | Tag, Prompt, Invisible, Constant, and the rows of a text (its Contents is the default value; when annotative, `Paper text height` and `Model text height` replace `Height`) | Annotative scale (when annotative) |
 
 A spline's Degree and Closed, a table's rows and columns, and a wipeout's boundary are read here and changed by their own commands
 (SPLINEDIT, TABLE and TABLEDIT, WIPEOUT). A second point set to the base point of an xline or a ray, a direction vector of no length,
