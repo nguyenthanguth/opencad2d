@@ -15,11 +15,41 @@ namespace OpenCAD2D.Lisp
         /// <summary>The last propagation this interpreter has looked at.</summary>
         internal long AppliedSequence;
 
+        private sealed class DetachedSymbol
+        {
+            internal readonly string Name;
+
+            internal DetachedSymbol(string name) => Name = name;
+        }
+
+        private sealed class DetachedBuiltin
+        {
+            internal readonly string Name;
+
+            internal DetachedBuiltin(string name) => Name = name;
+        }
+
+        private sealed class DetachedLambda
+        {
+            internal readonly string Name;
+            internal readonly string[] Parameters;
+            internal readonly string[] Locals;
+            internal readonly object Body;
+
+            internal DetachedLambda(string name, string[] parameters, string[] locals, object body)
+            {
+                Name = name;
+                Parameters = parameters;
+                Locals = locals;
+                Body = body;
+            }
+        }
+
         private void RegisterNamespaces()
         {
             Define("VL-BB-SET", 2, 2, a =>
             {
-                LispApplication.SetBlackboard(NameOfSymbol(a[0]), a[1]);
+                LispApplication.SetBlackboard(NameOfSymbol(a[0]), Detach(a[1]));
                 return a[1];
             });
             Define("VL-BB-REF", 1, 1, a => CopyInto(LispApplication.GetBlackboard(NameOfSymbol(a[0]))));
@@ -43,7 +73,7 @@ namespace OpenCAD2D.Lisp
             });
             Define("VL-LIST-EXPORTED-FUNCTIONS", 0, 1, a =>
             {
-                if (a.Length > 0)
+                if (a.Length > 0 && a[0] != null)
                 {
                     throw ApplicationNotFound(a[0]);
                 }
@@ -100,7 +130,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            LispApplication.Propagate(this, symbol.Name, symbol.Value, IsDefined(symbol));
+            LispApplication.Propagate(this, symbol.Name.ToUpperInvariant(), Detach(symbol.Value), IsDefined(symbol));
             return symbol.Value;
         }
 
@@ -161,10 +191,135 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
+        /// Detaches a value from this interpreter before storing it on the process-wide blackboard or propagation queue so
+        /// that closed interpreters and documents are never pinned and mutable safearrays are not shared across documents.
+        /// </summary>
+        private static object Detach(object value)
+        {
+            switch (value)
+            {
+                case null:
+                case int _:
+                case double _:
+                case string _:
+                case LispEntityName _:
+                case DetachedSymbol _:
+                case DetachedBuiltin _:
+                case DetachedLambda _:
+                    return value;
+
+                case LispSymbol symbol:
+                    return new DetachedSymbol(symbol.Name);
+
+                case LispCons cons:
+                    CheckStack();
+                    var items = new List<object>();
+                    object cell = cons;
+
+                    while (cell is LispCons c)
+                    {
+                        items.Add(Detach(c.Car));
+                        cell = c.Cdr;
+                    }
+
+                    object list = Detach(cell);
+
+                    for (int i = items.Count - 1; i >= 0; i--)
+                    {
+                        list = new LispCons(items[i], list);
+                    }
+
+                    return list;
+
+                case LispLambda lambda:
+                    CheckStack();
+                    var parameters = new string[lambda.Parameters.Length];
+                    var locals = new string[lambda.Bound.Length - parameters.Length];
+
+                    for (int i = 0; i < lambda.Bound.Length; i++)
+                    {
+                        string upper = lambda.Bound[i].Name.ToUpperInvariant();
+
+                        if (i < parameters.Length)
+                        {
+                            parameters[i] = upper;
+                        }
+                        else
+                        {
+                            locals[i - parameters.Length] = upper;
+                        }
+                    }
+
+                    return new DetachedLambda(lambda.Name, parameters, locals, Detach(lambda.Body));
+
+                case LispBuiltin builtin:
+                    return new DetachedBuiltin(builtin.Name);
+
+                case LispSafeArray array:
+                    return CloneSafeArray(array, Detach);
+
+                case LispVariant variant:
+                    if (variant.Type >= 8192 && variant.Value is LispSafeArray wrapped)
+                    {
+                        return LispVariant.OfArray(CloneSafeArray(wrapped, Detach));
+                    }
+
+                    if (variant.Type == 9)
+                    {
+                        throw new LispException(
+                            "Visual LISP: Illegal inter-doc import/export object " + Print(value, true)
+                        );
+                    }
+
+                    return variant;
+
+                case LispReactor _:
+                case LispSelectionSet _:
+                case LispFile _:
+                case LispVlaObject _:
+                    throw new LispException(
+                        "Visual LISP: Illegal inter-doc import/export object " + Print(value, true)
+                    );
+
+                default:
+                    return value;
+            }
+        }
+
+        private static LispSafeArray CloneSafeArray(LispSafeArray source, Func<object, object> transform)
+        {
+            CheckStack();
+            var lower = (int[])source.Lower.Clone();
+            var upper = (int[])source.Upper.Clone();
+            var copy = new LispSafeArray(source.ElementType, lower, upper);
+
+            for (int i = 0; i < source.Items.Length; i++)
+            {
+                object item = source.Items[i];
+                copy.Items[i] = source.ElementType == 12 || source.ElementType == 9 ? transform(item) : item;
+            }
+
+            return copy;
+        }
+
+        private LispSymbol CopySymbolName(string name)
+        {
+            if (name.Length == 0)
+            {
+                return _empty;
+            }
+
+            // The one symbol that is not upper case is the lower-case quote of a function value's wrapper.
+            return name == "quote" ? _quoteLower : Intern(name.ToUpperInvariant());
+        }
+
+        private LispBuiltin CopyBuiltinName(string name) =>
+            _symbols.TryGetValue(name.ToUpperInvariant(), out LispSymbol symbol) ? symbol.Value as LispBuiltin : null;
+
+        /// <summary>
         /// Makes a copy of a value as this interpreter would hold it, for a value that crosses from another: symbols are
         /// interned again by name, lists copied through, a built-in function is this interpreter's own of that name (nil when it
-        /// has none), a function written in AutoLISP is rebuilt from its arguments and body; strings, numbers, entity names and
-        /// selection sets stay as they are.
+        /// has none), a function written in AutoLISP is rebuilt from its arguments and body, and safearrays are cloned.
         /// </summary>
         /// <param name="value">The value, as another interpreter held it.</param>
         /// <returns>The copy.</returns>
@@ -172,14 +327,11 @@ namespace OpenCAD2D.Lisp
         {
             switch (value)
             {
-                case LispSymbol symbol:
-                    if (symbol.Name.Length == 0)
-                    {
-                        return _empty;
-                    }
+                case DetachedSymbol detachedSymbol:
+                    return CopySymbolName(detachedSymbol.Name);
 
-                    // The one symbol that is not upper case is the lower-case quote of a function value's wrapper.
-                    return symbol.Name == "quote" ? _quoteLower : Intern(symbol.Name.ToUpperInvariant());
+                case LispSymbol symbol:
+                    return CopySymbolName(symbol.Name);
 
                 case LispCons cons:
                     CheckStack();
@@ -201,6 +353,28 @@ namespace OpenCAD2D.Lisp
 
                     return list;
 
+                case DetachedLambda detachedLambda:
+                    CheckStack();
+                    var detachedParams = new LispSymbol[detachedLambda.Parameters.Length];
+                    var detachedLocals = new LispSymbol[detachedLambda.Locals.Length];
+
+                    for (int i = 0; i < detachedParams.Length; i++)
+                    {
+                        detachedParams[i] = Intern(detachedLambda.Parameters[i].ToUpperInvariant());
+                    }
+
+                    for (int i = 0; i < detachedLocals.Length; i++)
+                    {
+                        detachedLocals[i] = Intern(detachedLambda.Locals[i].ToUpperInvariant());
+                    }
+
+                    return new LispLambda(
+                        detachedLambda.Name,
+                        detachedParams,
+                        detachedLocals,
+                        CopyInto(detachedLambda.Body)
+                    );
+
                 case LispLambda lambda:
                     CheckStack();
                     var parameters = new LispSymbol[lambda.Parameters.Length];
@@ -208,7 +382,7 @@ namespace OpenCAD2D.Lisp
 
                     for (int i = 0; i < lambda.Bound.Length; i++)
                     {
-                        LispSymbol made = Intern(lambda.Bound[i].Name);
+                        LispSymbol made = Intern(lambda.Bound[i].Name.ToUpperInvariant());
 
                         if (i < parameters.Length)
                         {
@@ -222,8 +396,17 @@ namespace OpenCAD2D.Lisp
 
                     return new LispLambda(lambda.Name, parameters, locals, CopyInto(lambda.Body));
 
+                case DetachedBuiltin detachedBuiltin:
+                    return CopyBuiltinName(detachedBuiltin.Name);
+
                 case LispBuiltin builtin:
-                    return Intern(builtin.Name).Value as LispBuiltin;
+                    return CopyBuiltinName(builtin.Name);
+
+                case LispSafeArray array:
+                    return CloneSafeArray(array, CopyInto);
+
+                case LispVariant variant when variant.Type >= 8192 && variant.Value is LispSafeArray wrapped:
+                    return LispVariant.OfArray(CloneSafeArray(wrapped, CopyInto));
 
                 default:
                     return value;

@@ -119,7 +119,17 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            // Every list but the last is copied; the last is shared, so nothing is copied twice.
+            // Every list but the last is copied; the last is shared after verifying it is a proper list.
+            for (object cell = arguments[last]; cell != null; )
+            {
+                if (!(cell is LispCons tail))
+                {
+                    throw new LispException("bad list: " + Print(cell, true));
+                }
+
+                cell = tail.Cdr;
+            }
+
             result = arguments[last];
 
             for (int i = last - 1; i >= 0; i--)
@@ -142,7 +152,9 @@ namespace OpenCAD2D.Lisp
                 throw TypeError("listp", list);
             }
 
-            for (object cell = list; cell is LispCons c; cell = c.Cdr)
+            object cell = list;
+
+            for (; cell is LispCons c; cell = c.Cdr)
             {
                 if (c.Car == null)
                 {
@@ -158,6 +170,11 @@ namespace OpenCAD2D.Lisp
                 {
                     return entry;
                 }
+            }
+
+            if (cell != null)
+            {
+                throw new LispException("bad association list: " + Print(cell, true));
             }
 
             return null;

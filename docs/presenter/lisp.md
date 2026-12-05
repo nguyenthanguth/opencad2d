@@ -66,7 +66,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | Strings | `strcat`, `substr`, `strlen`, `strcase`, `ascii`, `chr`, `atoi`, `atof`, `itoa`, `wcmatch`, `vl-symbol-name`, `vl-princ-to-string`, `vl-prin1-to-string`, `snvalid`, `acad_strlsort`, `xstrcase` |
 | Output | `princ`, `prin1`, `print`, `prompt`, `terpri` |
 | Errors | `*error*`, `vl-catch-all-apply`, `vl-catch-all-error-p`, `vl-catch-all-error-message`, `exit`, `quit`, `*push-error-using-command*`, `*push-error-using-stack*`, `*pop-error-mode*` |
-| Units | `rtos`, `angtos`, `distof`, `angtof`, which read the drawing's LUNITS, LUPREC, AUNITS, AUPREC and DIMZIN; `cvunit`, which converts between units |
+| Units | `rtos`, `angtos`, `distof`, `angtof`, which read the drawing's LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR and DIMZIN; `cvunit`, which converts between units |
 | Geometry | `angle`, `distance`, `polar`, `inters` |
 | The rest | `type`, `eval`, `read`, `set`, `boundp`, `eq`, `equal`, `load`, `defun-q-list-ref`, `defun-q-list-set`, `vl-symbol-value`, `vl-symbolp`, `vl-consp`, `vl-load-com` (which defines the [ActiveX functions](#activex-objects)), `ver`, `autoload` |
 | Visual LISP lists | `vl-sort`, `vl-sort-i`, `vl-position`, `vl-remove`, `vl-remove-if`, `vl-remove-if-not`, `vl-member-if`, `vl-member-if-not`, `vl-some`, `vl-every`, `vl-list*`, `vl-list-length` |
@@ -121,8 +121,9 @@ with a 32-bit shift at precision 31 and above (`(rtos 0.3 5 31)` is `"-644245093
 `(rtos -2147483648 5 2)` is `"--2147483648 -1/0"`). A mode outside 1 to 5 (such as `6`, `7` or `-1`) raises `bad argument
 value: rtos mode: <n>`, and a negative precision raises `bad argument value: rtos prec: <n>`.
 
-`angtos` formats angles in all five modes across every precision (0 and above) using AutoCAD 2021's turn reduction and
-sharing the 16-digit decimal rounding of `rtos`. At low and half-unit precisions (0 to 4), decimal degrees, grads and radians
+`angtos` formats angles in all five modes across every precision (0 and above) using AutoCAD 2021's turn reduction,
+honouring the drawing's `ANGBASE` and `ANGDIR` (as `angtof` does in reverse), and sharing the 16-digit decimal rounding of
+`rtos`. At low and half-unit precisions (0 to 4), decimal degrees, grads and radians
 follow the shared binary-normalized rounding — `(angtos (* 5.5 (/ pi 180.0)) 0 0)` is `"6"`, `(angtos (* 255.5 (/ pi 200.0)) 2 0)`
 is `"256g"`, `(angtos 0.905 3 2)` is `"0.90r"`, and `(angtos 6.275 3 1)` is `"6.3r"` — while degrees/minutes/seconds (mode 1)
 adds half a degree at precision 0 (`(angtos (* 11.5 (/ pi 180.0)) 1 0)` is `"11d"`), half a minute at precisions 1 and 2
@@ -1572,9 +1573,9 @@ nil
 | `(vl-file-rename from to)` | `T`, replacing a file that is already `to`, as AutoCAD 2021 does; `nil` when `from` is missing |
 | `(vl-file-delete name)` | `T` for a file or an empty folder; `nil` for one that is missing, or a folder with files in it |
 | `(vl-mkdir name)` | `T`, also for a folder that is there; `nil` when its parent is missing |
-| `(vl-directory-files [dir [pattern [flag]]])` | the names in `dir` (the current folder where there is none) that match `pattern` (`*` and `?`, case ignored, `*.*` where there is none); `flag` 1 the files, -1 the folders, `nil` or 0 both |
+| `(vl-directory-files [dir [pattern [flag]]])` | the names in `dir` (the current folder where there is none) that match `pattern` (`*` and `?`, case ignored, `*.*` where there is none); positive `flag` the files, negative `flag` the folders, `nil` or 0 both |
 
-`vl-directory-files` lists `.` and `..` first wherever it lists folders, and the rest by name, case ignored and then
+`vl-directory-files` lists `.` and `..` first wherever it lists folders (except at a drive root), and the rest by name, case ignored and then
 ordinal. For a folder `C:/work/dir` that holds `a.lsp`, `b.txt`, `C.TXT` and a folder `sub1`:
 
 ```text
@@ -1639,16 +1640,19 @@ T
 The key starts with `HKEY_CURRENT_USER`, `HKEY_LOCAL_MACHINE`, `HKEY_CLASSES_ROOT`, `HKEY_USERS` or `HKEY_CURRENT_CONFIG`, in
 capitals; `"HKCU\\Software\\Demo"` is `; error: bad registry key name: "HKCU\\Software\\Demo"`. The names below the root
 are compared in any case, as Windows does. A value is a string or an integer: `(vl-registry-write key "Ratio" 1.5)` is
-`bad argument value: unsupported registry value: "Ratio"`. With no name, or `""`, `write` and `read` use the key's default value.
+`bad argument value: unsupported registry value: "Ratio"`. Passing only the key, omitting the value, or passing `nil` as the
+value creates the key without writing a value and returns `T`; `""` as the name in a three-argument `write` (or omitting the
+name in `read`) uses the key's default value.
 `descendents` gives the names of the sub-keys, or with a second argument of any kind the names of the values, the values newest
 first and the sub-keys in descending order of name. `delete` of a value is `T`; of a key that has sub-keys it is `nil` and removes
 nothing; of a key without them, or a key that is not there, it is `T`.
 
 **The blackboard.** `(vl-bb-set 'cutoff 5)` stores a value under a symbol or a string and gives it back, and `(vl-bb-ref
 'cutoff)` reads it, `nil` for a name that was never set. The blackboard is one for the whole process, and no drawing's
-variable: `(boundp 'cutoff)` stays `nil` after the `vl-bb-set`. What another drawing reads is a copy: symbols again by name,
-lists deeply, a function the routine defined rebuilt from its parameters and body, and numbers, strings, entity names,
-selection sets and files as they are.
+variable: `(boundp 'cutoff)` stays `nil` after the `vl-bb-set`. Values stored on the blackboard or propagated are detached
+from the source drawing so closed drawings are never pinned: symbols are interned again by name, lists are copied deeply,
+safearrays are cloned, functions are rebuilt from their parameters and body, and document-bound objects (selection sets, open
+files, reactors and VLA objects) are refused as in AutoCAD 2021.
 
 **Other drawings.** Each drawing has its own variables (see [below](#each-drawing-its-own-variables)); two functions reach
 across. `(vl-propagate 'ghd)` sets `ghd` in every other open drawing to the value it has here, and in every drawing opened
@@ -3185,8 +3189,8 @@ the drawing's header lacks (`cdate`) leaves the field showing the words it had (
 login.
 `(menugroup "ACAD")` and `(vmon)` give `nil`; a non-string is `bad argument type: stringp`. `(getcname "LINE")` is `"_LINE"` and
 `(getcname "_LINE")` is `"LINE"` (capitals, the dot dropped), `nil` for an alias (`"L"`), a name no command has and a routine's `c:` command.
-`(setfunhelp "c:abc" "x.chm" "topic")` and `(help "x.chm" "topic")` give their first argument, every argument having to be a string; `help` of
-a `.chm`, `.htm`, `.html` or `.pdf` file that is there opens it with the program Windows gives its type, and of anything else opens nothing.
+`(setfunhelp "c:abc" "x.chm" "topic")` and `(help "x.chm" "topic")` give their first argument, every argument having to be a string; `help` looks for
+a `.chm`, `.htm`, `.html` or `.pdf` file in the current, drawing and support folders, opens it on the window thread with the program Windows gives its type, and for any other or invalid path opens nothing.
 `(acdimenableupdate)` gives the flag it had, T or nil, and sets it to T for any argument but nil and to nil for nil; a dimension is
 drawn again at once whatever it says. `(fnsplitl "c:/a/b.lsp")` is `("C:\\a\\" "b" ".lsp")`: the folder as a full path with backslashes and
 the drive in capitals (`"a/b.lsp"` starts from the current folder), the name and the extension from its last dot; a name with no folder

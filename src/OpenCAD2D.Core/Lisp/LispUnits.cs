@@ -181,7 +181,21 @@ namespace OpenCAD2D.Lisp
         /// </param>
         /// <param name="dimzin">DIMZIN: the zero suppression of rtos, for the decimal forms (modes 0, 2 and 3).</param>
         /// <returns>The text.</returns>
-        public static string Angtos(double radians, int mode, int precision, int dimzin)
+        public static string Angtos(double radians, int mode, int precision, int dimzin) =>
+            Angtos(radians, mode, precision, dimzin, 0.0, false);
+
+        /// <summary>
+        /// Writes an angle as AutoLISP's angtos, counted from <paramref name="angbase"/> and clockwise when
+        /// <paramref name="angdir"/> is true (AutoCAD's ANGBASE and ANGDIR).
+        /// </summary>
+        /// <param name="radians">The angle, in radians counter-clockwise from east.</param>
+        /// <param name="mode">0 to 4; any other throws <see cref="ArgumentOutOfRangeException"/> saying "angtos mode: 5".</param>
+        /// <param name="precision">Places after the point (modes 0, 2, 3) or DMS/surveyor precision (modes 1, 4).</param>
+        /// <param name="dimzin">DIMZIN: zero suppression for the decimal forms.</param>
+        /// <param name="angbase">ANGBASE: direction of angle zero, in radians counter-clockwise from east.</param>
+        /// <param name="angdir">ANGDIR: true when angles grow clockwise.</param>
+        /// <returns>The text.</returns>
+        public static string Angtos(double radians, int mode, int precision, int dimzin, double angbase, bool angdir)
         {
             if (mode < 0 || mode > 4)
             {
@@ -193,15 +207,16 @@ namespace OpenCAD2D.Lisp
                 throw Refused("angtos prec: " + precision.ToString(CultureInfo.InvariantCulture));
             }
 
-            double turn = Turn(double.IsNaN(radians) || double.IsInfinity(radians) ? 0.0 : radians);
+            double raw = double.IsNaN(radians) || double.IsInfinity(radians) ? 0.0 : radians;
+            double turn = angbase == 0.0 && !angdir ? Turn(raw) : Turn(CadUnits.FromDirection(raw, angbase, angdir));
             double degrees = turn * RadiansToDegrees;
 
             switch (mode)
             {
                 case 1:
-                    return Degrees(degrees, precision, SecondPlaces);
+                    return Degrees(degrees, ClampPrecision(precision), SecondPlaces);
                 case 4:
-                    return Surveyor(turn, precision);
+                    return Surveyor(turn, ClampPrecision(precision));
                 case 2:
                     return Zeros(Fixed(turn * RadiansToGrads, precision), dimzin) + "g";
                 case 3:
@@ -226,8 +241,7 @@ namespace OpenCAD2D.Lisp
                 throw Refused("distof mode: " + mode.ToString(CultureInfo.InvariantCulture));
             }
 
-            // CadUnits reads feet and inches in its units 3 and 4, and a fraction in 4 and 5.
-            return CadUnits.TryLength(text, mode == 3 || mode == 4 ? 4 : 5, out double value) ? value : (double?)null;
+            return TryDistof(text, mode, out double value) ? value : (double?)null;
         }
 
         /// <summary>
@@ -239,7 +253,18 @@ namespace OpenCAD2D.Lisp
         /// <param name="text">The text.</param>
         /// <param name="mode">0 to 4; any other throws <see cref="ArgumentOutOfRangeException"/> saying "angtof mode: 5".</param>
         /// <returns>The angle in radians, or null where the text does not read (nil).</returns>
-        public static double? Angtof(string text, int mode)
+        public static double? Angtof(string text, int mode) => Angtof(text, mode, 0.0, false);
+
+        /// <summary>
+        /// Reads an angle as AutoLISP's angtof, applying <paramref name="angbase"/> and <paramref name="angdir"/>
+        /// (AutoCAD's ANGBASE and ANGDIR).
+        /// </summary>
+        /// <param name="text">The text.</param>
+        /// <param name="mode">0 to 4; any other throws <see cref="ArgumentOutOfRangeException"/> saying "angtof mode: 5".</param>
+        /// <param name="angbase">ANGBASE: direction of angle zero, in radians counter-clockwise from east.</param>
+        /// <param name="angdir">ANGDIR: true when angles grow clockwise.</param>
+        /// <returns>The angle in radians counter-clockwise from east, or null where the text does not read.</returns>
+        public static double? Angtof(string text, int mode, double angbase, bool angdir)
         {
             if (mode < 0 || mode > 4)
             {
@@ -267,7 +292,221 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            if (angbase != 0.0 || angdir)
+            {
+                radians = CadUnits.ToDirection(radians, angbase, angdir);
+            }
+
             return Turn(radians);
+        }
+
+        /// <summary>
+        /// Parses a distance string for <c>distof</c> matching AutoCAD 2021: optional single leading <c>+</c>/<c>-</c>,
+        /// decimal/scientific number, feet-and-inches in modes 3 and 4, or integer/mixed fraction in any mode.
+        /// </summary>
+        private static bool TryDistof(string text, int mode, out double value)
+        {
+            string typed = (text ?? string.Empty).Trim();
+            value = 0.0;
+
+            if (typed.Length == 0)
+            {
+                return false;
+            }
+
+            if (
+                double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double plain)
+                && !double.IsNaN(plain)
+                && !double.IsInfinity(plain)
+            )
+            {
+                value = plain;
+                return true;
+            }
+
+            double sign = 1.0;
+            string body = typed;
+
+            if (body[0] == '+' || body[0] == '-')
+            {
+                sign = body[0] == '-' ? -1.0 : 1.0;
+                body = body.Substring(1);
+            }
+
+            if (body.Length == 0)
+            {
+                return false;
+            }
+
+            if (mode == 3 || mode == 4)
+            {
+                int footMark = body.IndexOf('\'');
+                bool hasInchMark = body[body.Length - 1] == '"';
+
+                if (footMark >= 0 || hasInchMark)
+                {
+                    double feet = 0.0;
+                    string rest = body;
+
+                    if (footMark >= 0)
+                    {
+                        string feetText = body.Substring(0, footMark);
+
+                        if (!TryUnsignedDecimal(feetText, out feet))
+                        {
+                            return false;
+                        }
+
+                        rest = body.Substring(footMark + 1);
+
+                        if (rest.Length > 0 && rest[0] == '-')
+                        {
+                            rest = rest.Substring(1);
+
+                            if (rest.Length == 0)
+                            {
+                                return false;
+                            }
+                        }
+                    }
+
+                    if (rest.Length > 0 && rest[rest.Length - 1] == '"')
+                    {
+                        rest = rest.Substring(0, rest.Length - 1);
+                    }
+
+                    double inches = 0.0;
+                    string inchText = rest.Trim();
+
+                    if (inchText.Length == 0)
+                    {
+                        if (footMark < 0)
+                        {
+                            return false;
+                        }
+                    }
+                    else if (!TryUnsignedDecimal(inchText, out inches) && !TryUnsignedFraction(inchText, out inches))
+                    {
+                        return false;
+                    }
+
+                    double total = (feet * 12.0 + inches) * sign;
+
+                    if (double.IsNaN(total) || double.IsInfinity(total))
+                    {
+                        return false;
+                    }
+
+                    value = total;
+                    return true;
+                }
+            }
+
+            if (TryUnsignedFraction(body, out double fraction))
+            {
+                double total = fraction * sign;
+
+                if (double.IsNaN(total) || double.IsInfinity(total))
+                {
+                    return false;
+                }
+
+                value = total;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryUnsignedDecimal(string text, out double value)
+        {
+            value = 0.0;
+
+            if (text.Length == 0 || text[0] == '+' || text[0] == '-' || char.IsWhiteSpace(text[0]))
+            {
+                return false;
+            }
+
+            return double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
+                && !double.IsNaN(value)
+                && !double.IsInfinity(value);
+        }
+
+        private static bool TryUnsignedFraction(string text, out double value)
+        {
+            value = 0.0;
+            int slash = text.IndexOf('/');
+
+            if (slash <= 0 || slash == text.Length - 1 || text.IndexOf('/', slash + 1) >= 0)
+            {
+                return false;
+            }
+
+            string left = text.Substring(0, slash);
+            string denText = text.Substring(slash + 1);
+
+            if (!TryUnsignedDigits(denText, out double denominator) || denominator <= 0.0)
+            {
+                return false;
+            }
+
+            int sep = left.LastIndexOfAny(new[] { ' ', '-' });
+            double whole = 0.0;
+            string numText = left;
+
+            if (sep >= 0)
+            {
+                string wholeText = left.Substring(0, sep).TrimEnd();
+                numText = left.Substring(sep + 1).TrimStart();
+
+                if (wholeText.Length == 0 || numText.Length == 0 || !TryUnsignedDigits(wholeText, out whole))
+                {
+                    return false;
+                }
+            }
+
+            if (!TryUnsignedDigits(numText, out double numerator))
+            {
+                return false;
+            }
+
+            double total = whole + numerator / denominator;
+
+            if (double.IsNaN(total) || double.IsInfinity(total))
+            {
+                return false;
+            }
+
+            value = total;
+            return true;
+        }
+
+        private static bool TryUnsignedDigits(string text, out double value)
+        {
+            value = 0.0;
+
+            if (text.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] < '0' || text[i] > '9')
+                {
+                    return false;
+                }
+            }
+
+            return double.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value)
+                && !double.IsInfinity(value);
+        }
+
+        /// <summary>Matches AutoCAD 2021's signed 16-bit precision clamp for decimal, scientific and angle formatting.</summary>
+        private static int ClampPrecision(int precision)
+        {
+            short narrowed = unchecked((short)precision);
+            return narrowed < 0 ? 0 : narrowed;
         }
 
         private static ArgumentOutOfRangeException Refused(string message) =>
@@ -489,6 +728,7 @@ namespace OpenCAD2D.Lisp
         private static string DecimalOrScientific(double size, int precision, out bool isScientific)
         {
             isScientific = false;
+            precision = ClampPrecision(precision);
 
             if (size == 0.0)
             {
@@ -504,10 +744,16 @@ namespace OpenCAD2D.Lisp
                 return Scientific(size, precision);
             }
 
-            int k = exponent + precision;
+            long k = (long)exponent + precision;
 
             if (k < 0)
             {
+                if (precision > MaxCompoundLength - 2)
+                {
+                    isScientific = true;
+                    return Scientific(size, precision);
+                }
+
                 if (k == -1 && mantissa + 5.0 + RoundingFuzz >= 10.0)
                 {
                     return precision == 0 ? "1" : "0." + new string('0', precision - 1) + "1";
@@ -550,6 +796,13 @@ namespace OpenCAD2D.Lisp
 
             int leadingZeros = -exponent - 1;
             int keptPlaces = Math.Min(precision, SignificantDigits + leadingZeros);
+
+            if (keptPlaces > MaxCompoundLength - 2)
+            {
+                isScientific = true;
+                return Scientific(size, precision);
+            }
+
             string fractional = ExtractDigits(mantissa, keptPlaces - leadingZeros);
             return "0." + new string('0', leadingZeros) + fractional;
         }
@@ -561,6 +814,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>A positive number as a mantissa of 1 digit and PLACES after the point, then E, a sign and two digits.</summary>
         private static string Scientific(double size, int precision)
         {
+            precision = ClampPrecision(precision);
             int places = Math.Min(precision, ScientificPlaces);
 
             if (size == 0.0)

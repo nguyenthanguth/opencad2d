@@ -97,7 +97,7 @@ namespace OpenCAD2D.Lisp
                 case double _:
                 case string _:
                     return true;
-                case LispVariant variant when variant.Type < 8192 && variant.Type != 9:
+                case LispVariant variant when variant.Type < 8192 && variant.Type != 9 && variant.Type != 1:
                     scalar = variant.Value;
                     return true;
             }
@@ -193,6 +193,11 @@ namespace OpenCAD2D.Lisp
                 return type == 8192 + array.ElementType ? LispVariant.OfArray(array) : throw NoCoercion(value);
             }
 
+            if (value is LispVariant sourceVariant && sourceVariant.Type == 1)
+            {
+                return type == 1 ? sourceVariant : throw NoCoercion(value);
+            }
+
             if (type == 0 || type == 1)
             {
                 return LispVariantConversion.Scalar(type, null);
@@ -200,6 +205,11 @@ namespace OpenCAD2D.Lisp
 
             if (type == 9)
             {
+                if (value is LispVariant wrapped && wrapped.Type == 9)
+                {
+                    return wrapped;
+                }
+
                 return value is LispVlaObject ? LispVariantConversion.Scalar(9, value) : throw NoCoercion(value);
             }
 
@@ -211,9 +221,31 @@ namespace OpenCAD2D.Lisp
         private object VariantChangeType(object[] a)
         {
             LispVariant variant = Variant(a[0]);
-            return LispVariantConversion.TryChangeType(variant, Int(a[1]), out LispVariant converted)
-                ? converted
-                : null;
+            int target = Int(a[1]);
+
+            if (variant.Type >= 8192)
+            {
+                if (target == 0 || target == 1)
+                {
+                    return null;
+                }
+
+                return LispVariantConversion.TryChangeType(variant, target, out LispVariant convertedArray)
+                    ? convertedArray
+                    : null;
+            }
+
+            if (target == 0 || target == 1)
+            {
+                return LispVariantConversion.Scalar(target, null);
+            }
+
+            if (variant.Type == 1)
+            {
+                return null;
+            }
+
+            return LispVariantConversion.TryChangeType(variant, target, out LispVariant converted) ? converted : null;
         }
 
         #endregion
