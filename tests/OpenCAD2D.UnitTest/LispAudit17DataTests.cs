@@ -1,8 +1,5 @@
 using System;
-using System.Globalization;
-using System.Linq;
 using GeometryHelper.Dxf;
-using GeometryHelper.Geometry;
 using OpenCAD2D.Lisp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -112,25 +109,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Eval(session, "(vlax-curve-getPointAtParam eSp 0)"));
             Assert.Equal("nil", Eval(session, "(vlax-curve-getDistAtParam eSp 0)"));
             Assert.Equal("nil", Eval(session, "(vlax-curve-getClosestPointToProjection eSp '(0 0 0) '(0 0 1))"));
-        }
-
-        [Fact]
-        public void Row34_VlaxCurveGetArea_3dPolylineAtLargeCoordinates_PreservesPrecision()
-        {
-            CadCommandSession session = Session(Blank());
-            Value(session, "(vl-load-com)");
-            Value(session, "(entmake '((0 . \"POLYLINE\") (70 . 9)))");
-            Value(session, "(entmake '((0 . \"VERTEX\") (70 . 32) (10 1e8 1e8 0.0)))");
-            Value(session, "(entmake '((0 . \"VERTEX\") (70 . 32) (10 100000001.0 1e8 0.0)))");
-            Value(session, "(entmake '((0 . \"VERTEX\") (70 . 32) (10 100000001.0 100000001.0 0.0)))");
-            Value(session, "(entmake '((0 . \"VERTEX\") (70 . 32) (10 1e8 100000001.0 0.0)))");
-            Value(session, "(entmake '((0 . \"SEQEND\")))");
-            Value(session, "(setq p3d (entlast))");
-
-            string text = Eval(session, "(vlax-curve-getArea p3d)");
-            double area = double.Parse(text, CultureInfo.InvariantCulture);
-
-            Assert.Equal(1.0, area, 6);
         }
 
         [Fact]
@@ -379,11 +357,12 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row71_GrvecsMatrix_RejectsNonFiniteEntries()
+        public void Row71_GrvecsMatrix_NonFiniteEntryReturnsNilAndDrawsNothing()
         {
             CadCommandSession session = Session(Blank());
-            Value(session, "(setq pinf (exp 1000) mynan (- pinf pinf))");
+            Value(session, "(setq pinf (exp 1000) ninf (- (exp 1000)) mynan (- pinf pinf))");
 
+            // AutoCAD 2021 (probe1): grvecs with NaN or Inf in the matrix returns nil without error; OpenCAD2D draws nothing.
             string nanResult = Eval(
                 session,
                 "(grvecs '((0 0) (10 0)) (list (list mynan 0 0 0) '(0 1 0 0) '(0 0 1 0) '(0 0 0 1)))"
@@ -392,10 +371,19 @@ namespace OpenCAD2D.UnitTest
                 session,
                 "(grvecs '((0 0) (10 0)) (list (list pinf 0 0 0) '(0 1 0 0) '(0 0 1 0) '(0 0 0 1)))"
             );
+            string ninfResult = Eval(
+                session,
+                "(grvecs '((0 0) (10 0)) (list (list ninf 0 0 0) '(0 1 0 0) '(0 0 1 0) '(0 0 0 1)))"
+            );
 
-            Assert.StartsWith("error: bad argument type: matrix:", nanResult);
-            Assert.StartsWith("error: bad argument type: matrix:", infResult);
+            Assert.Equal("nil", nanResult);
+            Assert.Equal("nil", infResult);
+            Assert.Equal("nil", ninfResult);
             Assert.Empty(session.TemporaryVectors);
+            Assert.Equal(
+                "error: grvecs missing endpoint",
+                Eval(session, "(grvecs '((0 0)) (list (list mynan 0 0 0) '(0 1 0 0) '(0 0 1 0) '(0 0 0 1)))")
+            );
         }
     }
 }

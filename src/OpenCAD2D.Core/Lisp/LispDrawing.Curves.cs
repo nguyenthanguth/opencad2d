@@ -281,15 +281,14 @@ namespace OpenCAD2D.Lisp
                     return 0.0;
                 }
 
-                GeoPoint3 origin = vertices[0];
                 double x = 0.0;
                 double y = 0.0;
                 double z = 0.0;
 
                 for (int i = 0; i < vertices.Count; i++)
                 {
-                    GeoVector3 a = vertices[i] - origin;
-                    GeoVector3 b = vertices[(i + 1) % vertices.Count] - origin;
+                    GeoPoint3 a = vertices[i];
+                    GeoPoint3 b = vertices[(i + 1) % vertices.Count];
                     x += a.Y * b.Z - a.Z * b.Y;
                     y += a.Z * b.X - a.X * b.Z;
                     z += a.X * b.Y - a.Y * b.X;

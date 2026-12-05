@@ -1325,7 +1325,7 @@ number before one giving its colour and the colour of those after it, white wher
 highlighted red). The matrix is four rows of four numbers, each point moved by it (the last number of a
 row is the shift, divided by the homogeneous weight of row 4 when non-zero) before it is taken as a point of the UCS: `'((2 0 0 5) (0 2 0 5) (0 0 2 0) (0 0 0 1))` takes `(0 0)` to `(5 5)`.
 A point left with no end is `; error: grvecs missing endpoint`, a list that is none `bad argument type: consp nil`, a matrix of
-three rows, non-finite numbers (`NaN` or `Infinity`), or `nil`, `bad argument type: matrix: ...`, and a colour that is no whole number `bad argument type: fixnump: 1.5`
+three rows, or `nil`, `bad argument type: matrix: nil`, and a colour that is no whole number `bad argument type: fixnump: 1.5` (a matrix containing `NaN` or `Infinity` returns `nil` and draws nothing)
 (AutoCAD 2021, probe g1; its console draws nothing and says `nil`, so the drawing of the canvas is the presenter's own, tested
 against its colours).
 
