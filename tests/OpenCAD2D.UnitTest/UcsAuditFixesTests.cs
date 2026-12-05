@@ -35,7 +35,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void UcsFlags_ModifiedStateMatchesAutoCadAndUndoRestoresWithDrawingEdit()
         {
-            // (1a) UCSVP is stored per viewport in the drawing: UCSMAN marks modified and U restores it.
+            // (1a) UCSVP is stored per viewport in the drawing and undoable, but set alone leaves a clean drawing unmodified (AutoCAD 2021: DBMOD=0).
             CadDocument vpDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp.dxf");
             CadCommandSession vpSession = Session(vpDoc);
             RunUcsman(vpSession, r =>
@@ -44,9 +44,10 @@ namespace OpenCAD2D.UnitTest
                 r.Action = CadDialogAction.Ok;
             });
             Assert.False(vpDoc.Ucs.SaveWithViewport);
-            Assert.True(vpDoc.IsModified);
+            Assert.False(vpDoc.IsModified);
             Run(vpSession, "U");
             Assert.True(vpDoc.Ucs.SaveWithViewport);
+            Assert.False(vpDoc.IsModified);
             Assert.False(vpDoc.CanUndo);
 
             // (1b) UCSSELECTMODE alone leaves a clean drawing unmodified (NotSaved, AutoCAD 2021: DBMOD=0).
@@ -102,7 +103,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void UcsFollow_MarksModifiedAcrossSetvarTransparentSetvarAndLispWithPerViewportStorage()
+        public void UcsViewportFlags_ModifiedStateAndUndoAcrossSetvarTransparentSetvarAndLisp()
         {
             // UCSFOLLOW and UCSVP are kept per viewport in the drawing; UCSSELECTMODE stays NotSaved.
             CadDocument storageDoc = CadDocument.From(CadTemplate.CreateMetric(), "storage.dxf");
@@ -154,23 +155,47 @@ namespace OpenCAD2D.UnitTest
             Assert.False(lispDoc.Ucs.FollowToPlan);
             Assert.False(lispDoc.CanUndo);
 
-            // (4) UCSVP marks a clean drawing modified across SETVAR and AutoLISP and U restores it.
+            // (4) UCSVP set alone leaves a clean drawing unmodified across SETVAR, 'SETVAR and AutoLISP (AutoCAD 2021: DBMOD=0), while U restores it.
             CadDocument vpDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp-vars.dxf");
             CadCommandSession vpSession = Session(vpDoc);
             Run(vpSession, "SETVAR", "UCSVP", "0");
             Assert.False(vpDoc.Ucs.SaveWithViewport);
-            Assert.True(vpDoc.IsModified);
+            Assert.False(vpDoc.IsModified);
             Run(vpSession, "U");
             Assert.True(vpDoc.Ucs.SaveWithViewport);
+            Assert.False(vpDoc.IsModified);
             Assert.False(vpDoc.CanUndo);
+
+            CadDocument vpTransDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp-trans.dxf");
+            CadCommandSession vpTransSession = Session(vpTransDoc);
+            Run(vpTransSession, "LINE", "0,0", "'SETVAR", "UCSVP", "0", Esc);
+            Assert.False(vpTransDoc.Ucs.SaveWithViewport);
+            Assert.False(vpTransDoc.IsModified);
+            Run(vpTransSession, "U");
+            Assert.True(vpTransDoc.Ucs.SaveWithViewport);
+            Assert.False(vpTransDoc.IsModified);
+            Assert.False(vpTransDoc.CanUndo);
+
+            // Completed LINE with transparent 'SETVAR UCSVP 0 inside it: one U undoes both the line and UCSVP.
+            CadDocument vpGroupDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp-group.dxf");
+            CadCommandSession vpGroupSession = Session(vpGroupDoc);
+            Run(vpGroupSession, "LINE", "0,0", "'SETVAR", "UCSVP", "0", "10,0", Enter);
+            Assert.False(vpGroupDoc.Ucs.SaveWithViewport);
+            Assert.True(vpGroupDoc.IsModified);
+            Assert.Single(All<DxfLine>(vpGroupDoc.ModelSpace));
+            Run(vpGroupSession, "U");
+            Assert.True(vpGroupDoc.Ucs.SaveWithViewport);
+            Assert.Empty(All<DxfLine>(vpGroupDoc.ModelSpace));
+            Assert.False(vpGroupDoc.CanUndo);
 
             CadDocument vpLispDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp-lisp.dxf");
             CadCommandSession vpLispSession = Session(vpLispDoc);
             Run(vpLispSession, "(setvar \"UCSVP\" 0)");
             Assert.False(vpLispDoc.Ucs.SaveWithViewport);
-            Assert.True(vpLispDoc.IsModified);
+            Assert.False(vpLispDoc.IsModified);
             Run(vpLispSession, "U");
             Assert.True(vpLispDoc.Ucs.SaveWithViewport);
+            Assert.False(vpLispDoc.IsModified);
             Assert.False(vpLispDoc.CanUndo);
 
             // (5) UCSSELECTMODE leaves a clean drawing unmodified via SETVAR, 'SETVAR, and AutoLISP.

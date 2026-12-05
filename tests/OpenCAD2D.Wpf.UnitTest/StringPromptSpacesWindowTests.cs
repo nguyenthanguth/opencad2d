@@ -144,5 +144,36 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(before + 1, model.Document.ModelSpace.Block.OfType<DxfLine>().Count());
         }
+
+        [Fact]
+        public void Execute_KeepsTypedBlockNamesWithSpacesWhole_WhileSpacebarStillEndsPrompt()
+        {
+            MainViewModel model = Opened();
+
+            model.Execute("-BLOCK");
+            Assert.Contains("Enter block name or", model.Session.Prompt.Text, StringComparison.Ordinal);
+            Assert.False(model.PromptTakesSpaces);
+            model.Execute("Door Frame");
+            model.Execute("0,0");
+            model.Execute("L");
+            model.Execute(string.Empty);
+            Assert.True(model.Document.Database.BlockTable.Has("Door Frame"));
+
+            model.Execute("-INSERT Door Frame");
+            Assert.Contains("Specify insertion point", model.Session.Prompt.Text, StringComparison.Ordinal);
+            model.Execute("5,5");
+            model.Execute("1");
+            model.Execute("1");
+            model.Execute("0");
+            Assert.Contains(model.Document.ModelSpace.Block.OfType<DxfBlockReference>(), r =>
+                r.Name == "Door Frame" && Math.Abs(r.Position.X - 5.0) < 1e-6
+            );
+
+            model.Execute("-BEDIT Door Frame");
+            Assert.NotNull(model.Document.BlockEditor);
+            Assert.Equal("Door Frame", model.Document.BlockEditor.Name);
+            model.Execute("BCLOSE");
+            Assert.Null(model.Document.BlockEditor);
+        }
     }
 }

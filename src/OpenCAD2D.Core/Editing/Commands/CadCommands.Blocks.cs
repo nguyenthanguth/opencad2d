@@ -176,7 +176,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter block name or", new[] { "?" }, null);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter block name or", new[] { "?" }, null)
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {
@@ -434,6 +436,22 @@ namespace OpenCAD2D
                         : string.CompareOrdinal(a.Name, b.Name)
             );
             return blocks;
+        }
+
+        /// <summary>
+        /// Writes AutoCAD 2021's <c>Invalid block name.</c> and returns true when <paramref name="name"/> contains a double
+        /// quote (for example typed <c>-INSERT "My Block" 5,5</c> or <c>MINSERT (strcat "A" "B")</c>), avoiding a doubled-quote
+        /// <c>Block "..." not found.</c> line across <c>-INSERT</c>, <c>MINSERT</c> and <c>LEADER</c>'s Block option.
+        /// </summary>
+        private static bool RejectQuotedBlockName(CadCommandContext c, string name)
+        {
+            if (name.IndexOf('"') < 0)
+            {
+                return false;
+            }
+
+            c.Write("Invalid block name.");
+            return true;
         }
 
         /// <summary>Whether AutoCAD takes a name for a block: 1 to 255 letters, none of &lt;&gt;/\":;?*|,=` and not starting with a space.</summary>
@@ -1091,9 +1109,17 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter block name or", new[] { "?" }, last);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
+                    .KeepingSpacesWhenTyped();
 
-                if (c.Input.Is("?"))
+                if (
+                    c.Input.Is("?")
+                    || (
+                        c.Input.Kind == CadInputKind.Text
+                        && c.Input.Text.TrimStart().StartsWith("?", StringComparison.Ordinal)
+                    )
+                )
                 {
                     foreach (CadPrompt prompt in AskBlockList(c, false))
                     {
@@ -1103,7 +1129,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : last;
+                typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : last;
 
                 if (string.IsNullOrEmpty(typed))
                 {
@@ -1123,6 +1149,11 @@ namespace OpenCAD2D
             {
                 block = typed.Substring(0, equals);
                 file = typed.Substring(equals + 1);
+
+                if (CadCommandSession.IsQuotedToken(file))
+                {
+                    file = file.Substring(1, file.Length - 2);
+                }
             }
             else if (
                 !c.Database.BlockTable.Has(typed)
@@ -1159,6 +1190,11 @@ namespace OpenCAD2D
             if (name.IndexOf('|') > 0 && IsDependentBlock(c, name))
             {
                 c.Write("Cannot insert dependent block.");
+                yield break;
+            }
+
+            if (RejectQuotedBlockName(c, name))
+            {
                 yield break;
             }
 

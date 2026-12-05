@@ -12,12 +12,12 @@ namespace OpenCAD2D.UnitTest
     /// UCSVP and UCSFOLLOW kept per viewport in the drawing, matching AutoCAD 2021:
     /// model space tiled viewports (<c>*Active</c> VPORT group 65 and group 71 bit 8),
     /// layout sheet viewports (id 1) and floating layout viewports (VIEWPORT group 71 and group 90 bit 8),
-    /// saved and read across DXF round-trips, with SETVAR one undo step marking the drawing modified.
+    /// saved and read across DXF round-trips, with SETVAR one undo step where UCSFOLLOW marks the drawing modified and UCSVP alone does not.
     /// </summary>
     public sealed class UcsViewportFlagsTests
     {
         [Fact]
-        public void UcsVpAndUcsFollow_AreStoredInDrawing_AndSetvarMarksModifiedAsOneUndoStep()
+        public void UcsVpAndUcsFollow_AreStoredInDrawing_AndOnlyUcsFollowMarksModified()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -32,11 +32,12 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.IsModified);
             Run(session, "SETVAR", "UCSVP", "0");
             Assert.False(document.Ucs.SaveWithViewport);
-            Assert.True(document.IsModified);
+            Assert.False(document.IsModified);
             Assert.Equal("SETVAR", document.NextUndo.Name);
 
             Run(session, "SETVAR", "UCSFOLLOW", "1");
             Assert.True(document.Ucs.FollowToPlan);
+            Assert.True(document.IsModified);
             Assert.Equal("SETVAR", document.NextUndo.Name);
 
             Run(session, "U");
