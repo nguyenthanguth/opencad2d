@@ -260,12 +260,21 @@ namespace OpenCAD2D.Mcp
                 );
             }
 
-            if (
-                drawing.Path != null
-                && string.Equals(Path.GetFullPath(drawing.Path), full, StringComparison.OrdinalIgnoreCase)
-            )
+            if (drawing.Path != null)
             {
-                throw new ArgumentException("That is the open drawing's own file: a dump never writes it.");
+                CadFileComparison match = CadPaths.CompareFiles(Path.GetFullPath(drawing.Path), full);
+
+                if (match == CadFileComparison.Same)
+                {
+                    throw new ArgumentException("That is the open drawing's own file: a dump never writes it.");
+                }
+
+                if (match == CadFileComparison.Unknown)
+                {
+                    throw new ArgumentException(
+                        "Cannot tell whether " + full + " is the open drawing's own file: give another name."
+                    );
+                }
             }
 
             return full;
@@ -375,7 +384,7 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("runs is from 1 to 20.");
                 }
 
-                string space = Layout(drawing, layout);
+                string space = null;
                 Action once;
                 string note;
                 double[] inApp = null;
@@ -391,6 +400,7 @@ namespace OpenCAD2D.Mcp
                             : () => ((LocalBackend)drawing).Session.Editor.Regen();
                         break;
                     case "render":
+                        space = Layout(drawing, layout);
                         note =
                             "A picture of "
                             + space
@@ -459,7 +469,7 @@ namespace OpenCAD2D.Mcp
                 {
                     What = kind,
                     Mode = drawing.Mode,
-                    Layout = kind == "open" ? null : space,
+                    Layout = kind == "render" ? space : null,
                     Ms = times,
                     MedianMs = Math.Round(median, 2),
                     Entities = kind == "open" ? 0 : CountOf(drawing, space),

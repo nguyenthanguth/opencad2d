@@ -98,6 +98,9 @@ namespace OpenCAD2D
         /// <summary>The drawing listed: the file read, or the drawing the open document holds now (an undo or a reload gives it another).</summary>
         internal DxfDatabase Database => _document?.Database ?? _read;
 
+        /// <summary>The open document this drawing wraps; null when read from a file on disk.</summary>
+        internal CadDocument OpenDocument => _document;
+
         /// <summary>
         /// Reads a drawing file, a DWG, DWS, DWT or DXF, to browse it; the file is not changed and not kept open.
         /// </summary>

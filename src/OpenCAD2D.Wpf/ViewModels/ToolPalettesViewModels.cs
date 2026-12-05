@@ -251,12 +251,31 @@ namespace OpenCAD2D.Wpf
             Items = new ObservableCollection<ToolItemViewModel>();
             Reload();
             model.ToolPalettesChanged += OnPalettesChanged;
+            model.PropertyChanged += OnModelPropertyChanged;
         }
 
         /// <summary>Stops following the model, as the window does when it closes, so that the model does not keep the view model alive.</summary>
-        public void Detach() => _model.ToolPalettesChanged -= OnPalettesChanged;
+        public void Detach()
+        {
+            _model.ToolPalettesChanged -= OnPalettesChanged;
+            _model.PropertyChanged -= OnModelPropertyChanged;
+            ClearPictures();
+        }
 
         private void OnPalettesChanged(object sender, EventArgs e) => Reload();
+
+        private void OnModelPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (
+                (
+                    e.PropertyName == nameof(MainViewModel.Document)
+                    || e.PropertyName == nameof(MainViewModel.HasDocument)
+                ) && !ReferenceEquals(_picturesOf, _model.Document)
+            )
+            {
+                ClearPictures();
+            }
+        }
 
         private void ClearPictures()
         {

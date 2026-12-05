@@ -375,6 +375,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - FOLLOW-UPS (after int19): ConsoleViewOf shares a space's ShownView between two sessions of one document (latent);
     U of -LAYOUT Rename loses the paper ZOOM Previous list (AutoCAD unmeasured); viewport 2 that AutoCAD creates on a
     layout's first visit is not created by us; Quick TRIM header prints Edge=Extend (AutoCAD Edge=None, a9mod nit).
+  - fix3/int20 (from main 4c714f79): a12plug, a9mod, a12view, a10mcpb, a9hat, a9crv, a11vm, a10mcpa; lead fix: CMLSTYLE
+    takes Standard back before the style is made (bb206623). F3INT20: build, unit 19733/19734 (that test, fixed), wpf
+    4766/4767 (AutoCadReferencePicturesTests flake, 9/9 alone), plugins, remote 448, pystubs 77, mcp 757, python 1815
+    (both), csharpier green. MERGED to main.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against
@@ -398,6 +402,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     audit16 DONE (41 rows, GeometryHelper 2D geometry + Tolerance): GH-only fix packages on G3: ghgeoa (Tolerance, arcs,
     edges, circles, splines), ghgeob (polylines, polygons, faces), ghgeoc (transforms, lines, rays, triangles, rectangles).
     audit17 DONE (72 rows + 23 duplicated helpers, AutoLISP second pass): a17ent, a17core, a17sel, a17data running.
+    audit18 DONE (104 rows, Editing second pass): a18ses, a18doc, a18snap, a18rest; audit19 DONE (74 rows: Text, Fields,
+    DataLinks, Xrefs, Hatching, Fonts): a19txt, a19fld, a19xh. a19txt, a19fld, a18rest, a18ses, a18snap done (review queue);
+    a18doc, a19xh running on G3; a17core and a17data in round 2.
   - PARKED (misc60 review): the row-15 Remote stop test waits a fixed 200 ms before asserting.
   - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
     could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).

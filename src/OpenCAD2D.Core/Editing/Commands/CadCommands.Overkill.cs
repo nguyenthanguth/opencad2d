@@ -129,18 +129,29 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("tOlerance"))
                 {
-                    yield return CadPrompt
-                        .ForDistance(
-                            "Specify tolerance for object comparison precision",
-                            null,
-                            null,
-                            settings.Tolerance.ToString("0.000000", CultureInfo.InvariantCulture)
-                        )
-                        .Refusing("Requires numeric value.");
-
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 0.0)
+                    while (true)
                     {
-                        settings.Tolerance = c.Input.Number;
+                        yield return CadPrompt
+                            .ForDistance(
+                                "Specify tolerance for object comparison precision",
+                                null,
+                                null,
+                                settings.Tolerance.ToString("0.000000", CultureInfo.InvariantCulture)
+                            )
+                            .Refusing("Requires numeric value.");
+
+                        if (c.Input.Kind == CadInputKind.Number)
+                        {
+                            if (c.Input.Number < 0.0)
+                            {
+                                c.Write("The tolerance value must be numeric and non-negative.");
+                                continue;
+                            }
+
+                            settings.Tolerance = c.Input.Number;
+                        }
+
+                        break;
                     }
                 }
                 else if (c.Input.Is("optimize Plines"))

@@ -8,6 +8,29 @@ namespace OpenCAD2D.Mcp
     /// <summary>The tools that set the current layer, change a layer's look, rename and delete layers.</summary>
     internal sealed partial class DrawingTools
     {
+        private static LayerRow NewLayerRow(
+            string name,
+            int color = 7,
+            string linetype = "Continuous",
+            int lineWeight = -3,
+            bool on = true,
+            bool frozen = false,
+            bool locked = false,
+            bool plot = true
+        ) =>
+            new LayerRow
+            {
+                Name = name,
+                Color = color,
+                Linetype = linetype,
+                LineWeight = lineWeight,
+                IsOn = on,
+                IsFrozen = frozen,
+                IsLocked = locked,
+                IsPlottable = plot,
+                Description = string.Empty,
+            };
+
         private static LayerInfo Info(LayerRow l) =>
             new LayerInfo
             {

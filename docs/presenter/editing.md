@@ -623,7 +623,7 @@ nearer end on to the nearest edge every element meets. A multiline is a cutting 
 elements. OFFSET says `Cannot offset that object.`, FILLET `Fillet requires 2 lines, arcs, or circles.`, CHAMFER `Chamfer
 requires 2 lines.`, LENGTHEN `Cannot LENGTHEN this object.` and BREAK `Object can't be broken` and asks again, AutoCAD's words.
 FILLET and CHAMFER take a second object picked with Shift held as "shift-select to apply corner": both objects are cut or run
-to their corner whatever FILLETRAD or the chamfer distances say, in the preview too, and the radius and distances stay as set.
+to their corner whatever FILLETRAD or the chamfer distances say, in the preview too, and the radius and distances stay as set. CHAMFER on two adjacent segments of one polyline applies Dist1 (or Length and Angle) to the segment picked first and Dist2 to the segment picked second, and refuses invalid chamfer angles (negative, clockwise under ANGDIR = 1, 180 degrees or more, or angles whose sum with the corner angle reaches 180 degrees) with `Invalid chamfer angle.`, matching AutoCAD 2021. With `Edge = Extend`, TRIM and EXTEND in Standard `<select all>` mode also check non-overlapping objects whose extensions cross the picked object (while Quick mode leaves `Edge = Extend` off, matching AutoCAD 2021).
 LENGTHEN (shortening), TRIM and BREAK keep the handle of a line, an arc, a ray, a LWPOLYLINE, an elliptical arc and a spline: the
 first piece kept is that object (its extension dictionary and extended data stay), and the other pieces are new objects; a
 circle cut to an arc keeps its handle too, as the ARC (the console shows CIRCLE:181 become ARC:181), but an old-style POLYLINE
@@ -692,8 +692,7 @@ most 16) and Delete (one kept). Select Color..., last in the Fill color and Colo
 ByBlock; an index colour outside the list is added to it by its number, and a true colour is kept as its nearest index, all
 an MLINESTYLE record holds. Linetype... shows Select Linetype, BYLAYER and BYBLOCK first, with its Load.... Modify shows the same page, all but the description greyed for STANDARD and a style a
 multiline is drawn by. Each button acts at once, as AutoCAD's do, each an edit of MLSTYLE's one undo step; Set Current is
-taken on OK, so Cancel keeps the styles made but not the style set current. The refusals are those of the typed questions
-below. With no window both ask on the command line.
+taken on OK, so Cancel keeps the styles made but not the style set current. The refusals are those of the typed questions below, and Load and Save resolve relative `.mln` names through the same support, drawing and Documents folders. With no window both ask on the command line.
 
 MLSTYLE has no typed form in AutoCAD 2021 (its console opens the Multiline Styles dialog and waits, and has no -MLSTYLE), so
 with no window the presenter asks its own: `Current multiline style: STANDARD`, then `Enter an option [?/Current/New/Modify/Rename/Delete/Load/Save] <exit>:`. New asks
@@ -947,7 +946,8 @@ left as it is; one undo step. A loop with an ellipse or a spline edge, and a hat
 HATCHSETBOUNDARY asks `Select hatch object:`, `Select objects to be used for the new boundary:` and `Erase selected linework?
 [Yes/No] <N>:` (the three prompts AutoCAD 2021 asks), takes the hatch's loops out and makes them anew from the closed objects
 selected, the outer loops and the islands as HATCH finds them. The hatch follows the new objects where it followed the old
-(probed: it stayed associative), and where the answer is Yes the objects are erased and it follows nothing. A square 100 by 60
+(probed: it stayed associative), and where the answer is Yes the unlocked objects are erased (reporting any on locked layers
+without erasing them) and it follows nothing. A square 100 by 60
 hatched round a circle of radius 10 and given a closed polyline 100 by 60 elsewhere fills 6 000 square units after, one loop.
 Objects that are not closed are counted, `1 object is not closed and cannot be a hatch boundary.`, and where none is closed `Valid
 hatch boundary not found.` and nothing is changed.
@@ -957,18 +957,18 @@ hatch boundary not found.` and nothing is changed.
 Hatches/Origin/ANnotative/hatch COlor/LAyer/Transparency] <Properties>:`, the words of AutoCAD 2021's. Each option is one undo step on
 every hatch selected, except ADd boundaries, Remove boundaries and ASsociate, which work on the first. DIsassociate says `Hatch
 boundary associativity removed.` Style asks Ignore, Outer or Normal. Properties asks the pattern, scale and angle as -HATCH's
-Properties does and lays them on each hatch, which keeps its own origin, association and island style. DRaw order asks the five
+Properties does and lays them on each hatch, which keeps its own origin, association, island style and annotative state. DRaw order asks the five
 orders of -HATCH. ADd boundaries asks `Specify internal point or [Select objects]:` until Enter and adds each area found, or the
 loops of the closed objects selected, to the hatch, which follows their objects too where it followed those it had. Remove
 boundaries asks `Select objects:` and takes out the loops made of the objects selected (for a hatch that follows none, the loop
-with the same corners), an outer loop taking its islands with it. recreate Boundary asks `Enter type of boundary object
+with the same corners), an outer loop taking its nested islands with it while selecting one island leaves sibling islands alone. recreate Boundary asks `Enter type of boundary object
 [Region/Polyline] <Polyline>:` and `Reassociate hatch with new boundary? [Yes/No] <N>:`, and makes on the current layer a closed
 polyline round each loop (a loop that was a circle is a polyline of its arcs, as AutoCAD made it; a region where Region is
 chosen, which the hatch does not follow); with Yes the hatch follows the polylines. ASsociate asks `Specify internal point or
 [Select objects]:` and makes the hatch follow the objects that make the areas found, each loop those of the loop with the same
-corners. separate Hatches makes one hatch of each area (an outer loop and the islands after it), each following its own objects.
+corners. separate Hatches makes one hatch of each area (an outer loop and the islands nested inside it, regardless of loop order), each following its own objects.
 Origin asks `Set new origin` (a point) or `Default to boundary extents` (the corner or the middle of the box round the outer loops).
-ANnotative, hatch COlor (the colour and the background, the drawing's current colour for a dot, no background for a dot at the
+ANnotative (changing only the annotative state while keeping each hatch's own pattern), hatch COlor (the colour and the background, the drawing's current colour for a dot, no background for a dot at the
 second), LAyer and Transparency ask as -HATCH asks them, but change the hatches, not the settings of the next hatch.
 
 The contextual Hatch Creation tab (green, as the Array tab is) is shown while HATCH or GRADIENT runs with HPDLGMODE 2, and the
@@ -1073,7 +1073,7 @@ the spline by a polyline of lines (53 vertices for the spline above at 10) and e
 Fit data asks `Enter a fit data option [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:` (Open for Close
 once it is closed). Add asks `Specify existing fit point on spline <exit>:` and then `Specify new fit point to add <exit>:`
 for each point, put in after the one before it; at the first point it asks `Specify new point or [After/Before] <exit>:`, a
-point typed going before it. Delete takes out the fit point picked, Move is Move vertex on the fit points, and each change
+point typed going before it. Delete takes out the fit point picked down to two points on an open spline or three distinct points on a closed one (at the minimum it writes `Cannot delete beyond this.` and returns to the fit data menu), Add ignores a point coincident with its neighbour, Move is Move vertex on the fit points (collapsing a point moved onto its neighbour, or writing `Cannot reduce to a point.` at the minimum), and each change
 fits the cubic through the points anew, as AutoCAD does; a pick that is no fit point says `Not a fit point.`. Kink asks
 `Specify a point on the spline <exit>:` and puts a knot in at the nearest point of the curve until it stands three times (a
 knot the spline has already counts), the curve kept and a corner allowed there: at the fit point (20, 0) of the spline above
@@ -2191,10 +2191,10 @@ the cursor's path is the window's alone and was not probed.
 AutoCAD 2021's console, run interactively (14 November, its commands read from standard input; a script file runs the older
 REVCLOUD), fixed these. The line `Minimum arc length: ...   Style: ...   Type: ...` is said when the command starts and when
 the type is changed, not after Arc length or Style. Rectangular's first prompt is `Specify first corner point`, Polygonal's
-`Specify start point` and Freehand's `Specify first point`. Rectangular runs from the first corner along the side of its X
-to the Y of the second, so that the corners (0, 0) and (100, 60) at arcs of 10 give 32 vertices up the left side, along the
+`Specify start point` and Freehand's `Specify first point`. Rectangular runs from the first corner along the UCS side of its X
+to the UCS Y of the second (aligning to a rotated UCS as AutoCAD 2021 does), so that in WCS the corners (0, 0) and (100, 60) at arcs of 10 give 32 vertices up the left side, along the
 top and down the right, clockwise, the bulge -0.52056705, and (0, 60) and (100, 0) go down the left side, counter-clockwise,
-the bulge positive. Rectangular and Polygonal end with no message; Object and Freehand say `Revision cloud finished.` Every
+the bulge positive. OpenCAD2D refuses paths whose perimeter exceeds 65,535 minimum arc lengths (AutoCAD 2021 accepted 65,520 and refused 65,580): Rectangular and Polygonal write `Invalid shape to create revision cloud.`, and Object writes `Unable to convert object, object is too large for the cloud's arcs.`. Rectangular and Polygonal end with no message; Object and Freehand say `Revision cloud finished.` Every
 cloud carries the data `RevcloudProps`, a 1070 of 0 and a 1040 of its approximate arc length, which REVCLOUDPROPERTIES
 looks for. While REVCLOUDAPPROXARCLEN is nought the first cloud takes a twentieth of the diagonal of the view in the
 drawing's units (a view 100 high and 942 by 534 pixels: 10.1389, AutoCAD's own 10.1277, a tenth of a per cent less for the
@@ -3220,12 +3220,13 @@ Yes` (or `No`) line follows `ARRAYASSOCIATIVITY` (1 at the start, so arrays are 
 or later, and `ASsociative` updates `ARRAYASSOCIATIVITY` when answered; see below). SCALE asks `Specify scale factor or [Copy/Reference]:` with no
 default shown, and Enter takes the factor used last (1 at first).
 
-DIVIDE and MEASURE put points, or a block with Block (turned along the curve unless `Align block with object? [Yes/No]
+DIVIDE and MEASURE put points, or a block with Block (refusing empty Enter and layout or anonymous block names such as `*Model_Space`
+with `Invalid block name.` and asking again; turned along the curve unless `Align block with object? [Yes/No]
 <Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does:
 DIVIDE asks for 2 to 32767 segments and puts one between each, and on a closed curve one at its start too, so a circle
 of 50 about (400, 0) divided in 4 has points at (450, 0), (400, 50), (350, 0) and (400, -50); MEASURE steps the length
-given from the end nearest the pick, a closed curve from its start, and says `Object isn't that long.` for a length past
-the curve: a line from (0, 0) to (100, 0) measured by 30 from its far end has points at 70, 40 and 10. DIMCENTER draws
+given from the end nearest the pick, a closed curve from its start, says `Object isn't that long.` for a length past
+the curve and `Object is too long.` when the curve would require more than 32 767 segments: a line from (0, 0) to (100, 0) measured by 30 from its far end has points at 70, 40 and 10. DIMCENTER draws
 the centre mark of DIMCEN on a circle or an arc as lines of the current layer, colour, linetype and lineweight (AutoCAD
 2021 gave its lines those of the drawing, and none of DIMCLRD, DIMLTYPE or DIMLWD): a cross DIMCEN long each way, and below
 nought centre lines from twice DIMCEN out to DIMCEN past the rim, only where the radius is over twice DIMCEN (a circle of
@@ -3524,7 +3525,11 @@ array, as AutoCAD 2021 stores it; at 0 they write `Associative = No`, offer `<No
 and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows, or
 100 columns by 1 001 rows in ARRAYEDIT) are
 refused at the count prompt by asking the prompt again with no message, for both associative and non-associative arrays, as
-AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects. The
+AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects;
+it rejects rectangular or polar requests that would create more than `100 000` copies with AutoCAD's four-line `MaxArray`
+message (`Request rejected.` / `This would create approximately N objects,` / `exceeding the limit of 100000 objects imposed` /
+`by the MaxArray setting.`), asks `Angle between items (+=ccw, -=cw):` when a polar array has an item count and a fill angle
+of `0`, and stops with `One-element array, nothing to do.` when a polar angle step implies more than `32 767` items. The
 objects selected are taken into it: model space holds one INSERT of an anonymous block (`*U2`) that holds an INSERT of the source
 block (`*U1`) for each item, and the source block holds the objects as they lie from the base point. A rectangular array of a
 circle of radius 5 at (10, 10), 3 columns 20 apart and 4 rows 30 apart, is one INSERT at (10, 10) over 12 item INSERTs, the second
@@ -3563,7 +3568,7 @@ path by a translation stays an array, its items written again on the path where 
 of its own, with blocks of its own, so that a change of the one leaves the other (a copy of a path array keeps its picture but is
 no longer tied to the path).
 
-ARRAYEDIT asks `Select array:` (any other object says `Object selected is not an associative array.` and `1 was filtered out`,
+ARRAYEDIT asks `Select array:` (objects on locked layers say `1 was on a locked layer.`, any other non-array object says `Object selected is not an associative array.` and `1 was filtered out`,
 and it asks again), then offers the options of the array's kind until eXit or Enter, each change made at once (one undo step, the
 items made again, the INSERT keeping its handle): `Enter an option [Source/REPlace/Base point/Rows/Columns/Levels/RESet/eXit]
 <eXit>:` for a rectangular array, `[Source/REPlace/Base point/Items/Angle between/Fill angle/Rows/Levels/ROTate items/RESet/eXit]`
@@ -3728,7 +3733,7 @@ OVERKILL asks for the objects and then shows the Delete Duplicate Objects dialog
 line: `Current settings: Tolerance=0.000001, Ignore=None, Optimize polylines=Yes, Combine partial overlap=Yes, Combine
 end-to-end=Yes` and `Enter an option to change [Done/Ignore/tOlerance/optimize Plines/combine parTial overlap/combine
 Endtoend/Associativity] <done>:`, each option asking its question (`Specify tolerance for object comparison precision
-<0.000001>:`, `Optimize segments within plines [segment wiDth/Break polyline/Yes/No] <Yes>:`) and showing the settings again.
+<0.000001>:`, where a negative number writes `The tolerance value must be numeric and non-negative.` and asks again, `Optimize segments within plines [segment wiDth/Break polyline/Yes/No] <Yes>:`) and showing the settings again.
 The settings stay with the session ([`CadCommandSession.Overkill`](xref:OpenCAD2D.CadCommandSession.Overkill))
 from one run to the next. The run writes `1 duplicate(s) deleted` and, where overlaps or ends that meet are combined, `2
 overlapping object(s) or segment(s) deleted`. Two lines, arcs, circles or points of the same place and properties are
@@ -3880,7 +3885,7 @@ keeps as that shape.
 **SKETCH** writes `Type = Lines  Increment = 0.1000  Tolerance = 0.5000` and asks `Specify sketch or [Type/Increment/toLerance]:`. Type
 asks `Enter sketch type [Lines/Polyline/Spline] <Lines>:` (SKPOLY 0, 1 or 2), Increment `Specify sketch increment <0.1000>:` (the least length
 of a piece, SKETCHINC; nought or less is `Value must be positive.`), toLerance `Specify spline fit tolerance <0.5000>:` (SKTOLERANCE, 0 to 1;
-others `Requires a value between 0 and 1.`). A point given puts the pen down: the cursor then records a point each time it has moved the
+others `Requires a value between 0 and 1.`). A point given puts the pen down at the current elevation (or snapped Z): the cursor then records a point each time it has moved the
 increment from the last one, and Enter lifts the pen, making the stroke as a LINE for each piece, as one polyline or as one spline through
 the points; Enter with the pen up ends. AutoCAD lifts the pen with a click; here a click feeds a point like a move, so Enter lifts it. The
 tolerance (`SKTOLERANCE`, 0.5 by default) is kept for the session and passed as the spline fit tolerance when fitting the points. The command's strokes are one undo step.
@@ -5023,7 +5028,7 @@ several tiles it keeps the current one alone and the tiles as `*Multiple`; with 
 saying `Regenerating model.` four times where the others say it once; with one tile and some kept it brings them back, the first
 under the number of the tile that was alone. The tile left alone is numbered 3 where the current one was 2 and 2 where it was any
 other (CVPORT), as AutoCAD 2021's console numbers it.
-Each is one undo step, and an undo of VPMAX puts the viewport back (`CadDocument.IsViewportMaximized` and
+Each is one undo step: undoing VPMAX puts the viewport back, and undoing VPMIN restores the maximized state again (`CadDocument.IsViewportMaximized` and
 `MaximizedViewportHandle` say whether one is maximized). The sheet's other objects stay drawn behind the viewport, and a
 drawing saved, copied with DXFOUT, autosaved, plotted, printed, published, previewed or handed out by Remote while a viewport is maximized is written as the layout
 was before VPMAX (the frame and view of the viewport, the others on), the maximizing being a view and not saved; the drawing in

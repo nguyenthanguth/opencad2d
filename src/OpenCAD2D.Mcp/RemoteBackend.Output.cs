@@ -12,7 +12,7 @@ namespace OpenCAD2D.Mcp
         private const string CannotDraw = "cannot draw from outside";
 
         /// <summary>Gets whether the app announced a feature in its hello: a word of <see cref="CadApplication.Features"/>.</summary>
-        public bool AppHas(string feature) => Document.Application.Features.Contains(feature, StringComparer.Ordinal);
+        public bool AppHas(string feature) => Document.AppAnnounces(feature);
 
         /// <summary>
         /// Asks the app to do a job of its own on its drawing, where it announced the feature. Gives false where the app did not, or
@@ -54,22 +54,7 @@ namespace OpenCAD2D.Mcp
         /// large for the pipe the sentence that says to update it is added to what failed.
         /// </summary>
         /// <exception cref="CadRemoteException">Thrown when the copy cannot be read.</exception>
-        public DxfDatabase ReadDatabase()
-        {
-            try
-            {
-                return Document.GetDatabase();
-            }
-            catch (CadRemoteException exception)
-                when (Document.Application.Features.Count == 0
-                    && (
-                        exception.Message.IndexOf("memory", StringComparison.OrdinalIgnoreCase) >= 0
-                        || exception.Message.IndexOf("channel takes", StringComparison.OrdinalIgnoreCase) >= 0
-                    )
-                )
-            {
-                throw new CadRemoteException(exception.Message + " " + McpSession.UpdateHint, exception);
-            }
-        }
+        public DxfDatabase ReadDatabase() =>
+            Document.Application.Features.Count == 0 ? OldApp(() => Document.GetDatabase()) : Document.GetDatabase();
     }
 }

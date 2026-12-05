@@ -408,6 +408,8 @@ namespace OpenCAD2D
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException) { }
         }
 
+        private const uint FileFlagBackupSemantics = 0x02000000;
+
         /// <summary>
         /// Where a symbolic link leads, for the file at the end of any chain of links; the path itself where it is no link, is
         /// missing, or cannot be resolved.
@@ -425,40 +427,82 @@ namespace OpenCAD2D
 
                 using (SafeFileHandle handle = CreateFile(path, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero))
                 {
-                    if (handle.IsInvalid)
-                    {
-                        return path;
-                    }
-
-                    var name = new StringBuilder(1024);
-                    uint length = GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0);
-
-                    // A path longer than the buffer is answered with the size it needs, not with the path.
-                    if (length >= name.Capacity)
-                    {
-                        name = new StringBuilder((int)length + 1);
-                        length = GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0);
-                    }
-
-                    if (length == 0 || length >= name.Capacity)
-                    {
-                        return path;
-                    }
-
-                    // The final path comes in the long form, \\?\C:\folder or \\?\UNC\server\share: the plain form is given back where
-                    // it fits a plain path, as the caller wrote it, and the long form where it does not.
-                    string final = name.ToString();
-                    string plain =
-                        final.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + final.Substring(8)
-                        : final.StartsWith(@"\\?\", StringComparison.Ordinal) ? final.Substring(4)
-                        : final;
-                    return plain.Length + MaxTempSuffix < MaxPlainPath ? plain : final;
+                    return FinalPath(handle, path, reserveTempSuffix: true);
                 }
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
                 return path;
             }
+        }
+
+        /// <summary>
+        /// Resolves a directory path (including junctions and symbolic links) to its canonical target path on disk;
+        /// returns null when the directory cannot be opened or resolved.
+        /// </summary>
+        /// <param name="folder">The directory path.</param>
+        /// <returns>The resolved target directory path, or null.</returns>
+        internal static string ResolveDirectory(string folder)
+        {
+            try
+            {
+                using (
+                    SafeFileHandle handle = CreateFile(
+                        folder,
+                        0,
+                        7,
+                        IntPtr.Zero,
+                        3,
+                        FileFlagBackupSemantics,
+                        IntPtr.Zero
+                    )
+                )
+                {
+                    return FinalPath(handle, null, reserveTempSuffix: false);
+                }
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
+            {
+                return null;
+            }
+        }
+
+        private static string FinalPath(SafeFileHandle handle, string fallback, bool reserveTempSuffix)
+        {
+            if (handle.IsInvalid)
+            {
+                return fallback;
+            }
+
+            var name = new StringBuilder(1024);
+            uint length = GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0);
+
+            // A path longer than the buffer is answered with the size it needs, not with the path.
+            if (length >= name.Capacity)
+            {
+                name = new StringBuilder((int)length + 1);
+                length = GetFinalPathNameByHandle(handle, name, (uint)name.Capacity, 0);
+            }
+
+            if (length == 0 || length >= name.Capacity)
+            {
+                return fallback;
+            }
+
+            // The final path comes in the long form, \\?\C:\folder or \\?\UNC\server\share: the plain form is given back where
+            // it fits a plain path, as the caller wrote it, and the long form where it does not.
+            string final = name.ToString();
+            string plain =
+                final.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + final.Substring(8)
+                : final.StartsWith(@"\\?\", StringComparison.Ordinal) ? final.Substring(4)
+                : final;
+            int margin = reserveTempSuffix ? MaxTempSuffix : 0;
+            return plain.Length + margin < MaxPlainPath ? plain : final;
         }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

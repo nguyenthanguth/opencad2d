@@ -56,10 +56,11 @@ namespace OpenCAD2D.Mcp
                     g["radius"] = R(circle.Radius);
                     break;
                 case DxfArc arc:
+                    ArcAnglesWcs(arc, out double arcStart, out double arcEnd);
                     g["center"] = Point(arc.Center.X, arc.Center.Y);
                     g["radius"] = R(arc.Radius);
-                    g["startAngle"] = R(arc.StartAngle * 180.0 / Math.PI);
-                    g["endAngle"] = R(arc.EndAngle * 180.0 / Math.PI);
+                    g["startAngle"] = arcStart;
+                    g["endAngle"] = arcEnd;
                     break;
                 case DxfPolyline polyline:
                     int count = polyline.NumberOfVertices;
@@ -67,7 +68,7 @@ namespace OpenCAD2D.Mcp
 
                     for (int i = 0; i < count && i < MostVertices; i++)
                     {
-                        var p = polyline.GetPoint2dAt(i);
+                        var p = polyline.GetPoint3dAt(i);
                         corners.Add(Point(p.X, p.Y));
                     }
 
@@ -99,6 +100,20 @@ namespace OpenCAD2D.Mcp
                     g["block"] = insert.Name;
                     g["at"] = Point(insert.Position.X, insert.Position.Y);
                     g["scale"] = R(insert.ScaleFactors.X);
+
+                    if (
+                        Math.Abs(insert.ScaleFactors.X - insert.ScaleFactors.Y) > 1e-9
+                        || Math.Abs(insert.ScaleFactors.X - insert.ScaleFactors.Z) > 1e-9
+                    )
+                    {
+                        g["scaleFactors"] = new[]
+                        {
+                            R(insert.ScaleFactors.X),
+                            R(insert.ScaleFactors.Y),
+                            R(insert.ScaleFactors.Z),
+                        };
+                    }
+
                     g["rotation"] = R(insert.Rotation * 180.0 / Math.PI);
                     break;
                 case DxfHatch hatch:
@@ -128,6 +143,37 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>A number to 0.0001: a tenth of a micrometre, below any tolerance of a drawing in millimetres.</summary>
         public static double R(double value) => Math.Round(value, 4);
+
+        /// <summary>An angle in radians turned into degrees in <c>[0, 360)</c>, rounded to 0.0001.</summary>
+        public static double WrapDegrees(double radians)
+        {
+            double degrees = (radians * 180.0 / Math.PI) % 360.0;
+
+            if (degrees < 0.0)
+            {
+                degrees += 360.0;
+            }
+
+            double rounded = R(degrees);
+            return rounded >= 360.0 ? 0.0 : rounded;
+        }
+
+        /// <summary>
+        /// The start and end angles of an arc in WCS degrees: an arc whose normal points down (<c>Normal.Z &lt; 0</c>) runs
+        /// from <c>180 - end</c> to <c>180 - start</c> when viewed from above, matching AutoCAD's <c>LIST</c> and <c>CadDrawingJson</c>.
+        /// </summary>
+        public static void ArcAnglesWcs(DxfArc arc, out double startDegrees, out double endDegrees)
+        {
+            if (arc.Normal.Z < 0.0)
+            {
+                startDegrees = WrapDegrees(Math.PI - arc.EndAngle);
+                endDegrees = WrapDegrees(Math.PI - arc.StartAngle);
+                return;
+            }
+
+            startDegrees = R(arc.StartAngle * 180.0 / Math.PI);
+            endDegrees = R(arc.EndAngle * 180.0 / Math.PI);
+        }
 
         /// <summary>The colour as <c>get_entity</c> writes it: <c>BYLAYER</c>, <c>BYBLOCK</c>, an index or red, green and blue.</summary>
         public static string ColorAsSet(DxfEntity entity)

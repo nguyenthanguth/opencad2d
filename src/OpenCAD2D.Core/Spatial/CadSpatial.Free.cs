@@ -332,6 +332,22 @@ namespace OpenCAD2D
             var hits = new List<int>();
             index.Tree.Search(around.MinX, around.MinY, around.MaxX, around.MaxY, hits);
 
+            CadTextFrame grown =
+                shrink < 0.0
+                    ? new CadTextFrame
+                    {
+                        X = frame.X,
+                        Y = frame.Y,
+                        Cos = frame.Cos,
+                        Sin = frame.Sin,
+                        X0 = frame.X0 + shrink,
+                        Y0 = frame.Y0 + shrink,
+                        X1 = frame.X1 - shrink,
+                        Y1 = frame.Y1 - shrink,
+                    }
+                    : frame;
+            bool curveUsable = frame.X1 - frame.X0 > 2.0 * shrink && frame.Y1 - frame.Y0 > 2.0 * shrink;
+
             foreach (int leaf in hits)
             {
                 if (!taken[index.LeafHandle[leaf]])
@@ -343,12 +359,22 @@ namespace OpenCAD2D
 
                 if (index.LeafKind[leaf] == CadSpatialIndex.TextLeaf)
                 {
-                    if (CadSpatialShapes.MeetFrames(frame, index.Frames[index.LeafFrame[leaf]], shrink, out meeting))
+                    bool meets =
+                        shrink < 0.0
+                            ? CadSpatialShapes.MeetFrames(grown, index.Frames[index.LeafFrame[leaf]], 0.0, out meeting)
+                            : CadSpatialShapes.MeetFrames(
+                                frame,
+                                index.Frames[index.LeafFrame[leaf]],
+                                shrink,
+                                out meeting
+                            );
+
+                    if (meets)
                     {
                         return false;
                     }
                 }
-                else
+                else if (curveUsable)
                 {
                     MeetCurve(frame, shrink, Math.Max(eps, 1E-6), index.LeafItem[leaf], ref meeting);
 
@@ -595,10 +621,10 @@ namespace OpenCAD2D
             double dy = by - ay;
 
             if (
-                !Limit(-dx, ax - reach.X0, ref t0, ref t1)
-                || !Limit(dx, reach.X1 - ax, ref t0, ref t1)
-                || !Limit(-dy, ay - reach.Y0, ref t0, ref t1)
-                || !Limit(dy, reach.Y1 - ay, ref t0, ref t1)
+                !CadSpatialShapes.Clip(-dx, ax - reach.X0, true, ref t0, ref t1)
+                || !CadSpatialShapes.Clip(dx, reach.X1 - ax, true, ref t0, ref t1)
+                || !CadSpatialShapes.Clip(-dy, ay - reach.Y0, true, ref t0, ref t1)
+                || !CadSpatialShapes.Clip(dy, reach.Y1 - ay, true, ref t0, ref t1)
             )
             {
                 return;
@@ -614,38 +640,6 @@ namespace OpenCAD2D
                 double v = t0 + (t1 - t0) * (i + 1) / count;
                 Add(into, ax + u * dx, ay + u * dy, ax + v * dx, ay + v * dy, reach, margin);
             }
-        }
-
-        // One side of the reach, as Liang and Barsky clip a line: false where the segment is wholly outside it.
-        private static bool Limit(double p, double q, ref double t0, ref double t1)
-        {
-            if (p == 0.0)
-            {
-                return q >= 0.0;
-            }
-
-            double r = q / p;
-
-            if (p < 0.0)
-            {
-                if (r > t1)
-                {
-                    return false;
-                }
-
-                t0 = Math.Max(t0, r);
-            }
-            else
-            {
-                if (r < t0)
-                {
-                    return false;
-                }
-
-                t1 = Math.Min(t1, r);
-            }
-
-            return true;
         }
 
         /// <summary>

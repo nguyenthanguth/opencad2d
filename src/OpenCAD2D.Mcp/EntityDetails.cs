@@ -24,8 +24,8 @@ namespace OpenCAD2D.Mcp
                 case DxfLine line:
                     d["start"] = P(line.StartPoint);
                     d["end"] = P(line.EndPoint);
-                    d["length"] = R(line.Length);
-                    d["angle"] = Degrees(
+                    d["length"] = SafeMeasure(() => line.Length);
+                    d["angle"] = EntityDescriber.WrapDegrees(
                         Math.Atan2(line.EndPoint.Y - line.StartPoint.Y, line.EndPoint.X - line.StartPoint.X)
                     );
                     break;
@@ -33,21 +33,24 @@ namespace OpenCAD2D.Mcp
                     d["center"] = P(circle.Center);
                     d["radius"] = R(circle.Radius);
                     d["diameter"] = R(circle.Diameter);
-                    d["circumference"] = R(circle.Circumference);
-                    d["area"] = R(circle.Area);
+                    d["circumference"] = SafeMeasure(() => circle.Circumference);
+                    d["area"] = SafeMeasure(() => circle.Area);
                     break;
                 case DxfArc arc:
+                    EntityDescriber.ArcAnglesWcs(arc, out double arcStart, out double arcEnd);
                     d["center"] = P(arc.Center);
                     d["radius"] = R(arc.Radius);
-                    d["startAngle"] = Degrees(arc.StartAngle);
-                    d["endAngle"] = Degrees(arc.EndAngle);
-                    d["length"] = R(arc.Length);
+                    d["startAngle"] = arcStart;
+                    d["endAngle"] = arcEnd;
+                    d["length"] = SafeMeasure(() => arc.Length);
                     break;
                 case DxfEllipse ellipse:
                     d["center"] = P(ellipse.Center);
                     d["majorRadius"] = R(ellipse.MajorRadius);
                     d["minorRadius"] = R(ellipse.MinorRadius);
-                    d["majorAxisAngle"] = Degrees(Math.Atan2(ellipse.MajorAxis.Y, ellipse.MajorAxis.X));
+                    d["majorAxisAngle"] = EntityDescriber.WrapDegrees(
+                        Math.Atan2(ellipse.MajorAxis.Y, ellipse.MajorAxis.X)
+                    );
                     d["startAngle"] = Degrees(ellipse.StartAngle);
                     d["endAngle"] = Degrees(ellipse.EndAngle);
                     break;
@@ -127,7 +130,7 @@ namespace OpenCAD2D.Mcp
                     d["angle"] = Degrees(hatch.PatternAngle);
                     d["scale"] = R(hatch.PatternScale);
                     d["associative"] = hatch.Associative;
-                    d["area"] = R(hatch.Area);
+                    d["area"] = SafeMeasure(() => hatch.Area, abs: true);
                     break;
                 case DxfMLeader mleader:
                     d["style"] = mleader.MLeaderStyle;
@@ -135,7 +138,7 @@ namespace OpenCAD2D.Mcp
                         mleader.ContentType == DxfContentType.MTextContent ? "text"
                         : mleader.ContentType == DxfContentType.BlockContent ? "block"
                         : "none";
-                    d["text"] = mleader.ContentType == DxfContentType.MTextContent ? mleader.MText.Text : null;
+                    d["text"] = mleader.ContentType == DxfContentType.MTextContent ? mleader.MText?.Text : null;
                     d["textHeight"] = R(mleader.TextHeight);
                     d["scale"] = R(mleader.Scale);
                     d["leaders"] = mleader.LeaderLineCount;
@@ -147,6 +150,28 @@ namespace OpenCAD2D.Mcp
                     d["closed"] = spline.Closed;
                     d["length"] = CadEntityMeasure.Length(spline) is double length ? R(length) : (double?)null;
                     break;
+                case DxfXline xline:
+                    d["through"] = P(xline.BasePoint);
+                    d["angle"] = EntityDescriber.WrapDegrees(Math.Atan2(xline.UnitDir.Y, xline.UnitDir.X));
+                    break;
+                case DxfRay ray:
+                    d["start"] = P(ray.BasePoint);
+                    d["angle"] = EntityDescriber.WrapDegrees(Math.Atan2(ray.UnitDir.Y, ray.UnitDir.X));
+                    break;
+                case DxfLeader leader:
+                {
+                    var points = new List<double[]>();
+                    int n = Math.Min(leader.NumVertices, MostItems);
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        points.Add(P(leader.VertexAt(i)));
+                    }
+
+                    d["points"] = points;
+                    d["style"] = leader.DimensionStyleName;
+                    break;
+                }
             }
 
             return d;
@@ -155,13 +180,14 @@ namespace OpenCAD2D.Mcp
         private static void Polyline(DxfPolyline polyline, Dictionary<string, object> d)
         {
             int count = polyline.NumberOfVertices;
+            bool flip = polyline.Normal.Z < 0.0;
             var vertices = new List<Dictionary<string, object>>();
 
             for (int i = 0; i < count && i < MostItems; i++)
             {
-                GeoPoint2 p = polyline.GetPoint2dAt(i);
+                GeoPoint3 p = polyline.GetPoint3dAt(i);
                 var vertex = new Dictionary<string, object> { ["at"] = new[] { R(p.X), R(p.Y) } };
-                double bulge = polyline.GetBulgeAt(i);
+                double bulge = flip ? -polyline.GetBulgeAt(i) : polyline.GetBulgeAt(i);
 
                 if (Math.Abs(bulge) > 1e-12)
                 {
@@ -185,11 +211,11 @@ namespace OpenCAD2D.Mcp
             d["vertices"] = vertices;
             d["constantWidth"] = R(polyline.ConstantWidth);
             d["elevation"] = R(polyline.Elevation);
-            d["length"] = R(polyline.Length);
+            d["length"] = SafeMeasure(() => polyline.Length);
 
             if (polyline.Closed)
             {
-                d["area"] = R(Math.Abs(polyline.Area));
+                d["area"] = SafeMeasure(() => polyline.Area, abs: true);
             }
         }
 
@@ -198,7 +224,9 @@ namespace OpenCAD2D.Mcp
             bool angular = IsAngular(dimension);
             d["type"] = TypeOf(dimension);
             d["style"] = dimension.DimensionStyleName;
-            d["measurement"] = angular ? Degrees(dimension.Measurement) : R(dimension.Measurement);
+            d["measurement"] = SafeMeasure(() =>
+                angular ? dimension.Measurement * 180.0 / Math.PI : dimension.Measurement
+            );
             d["unit"] = angular ? "degrees" : "mm";
             d["textOverride"] = dimension.DimensionText ?? string.Empty;
             d["text"] = DrawnText(dimension);
@@ -275,6 +303,12 @@ namespace OpenCAD2D.Mcp
                     points["center"] = P(radial.Center);
                     points["chordPoint"] = P(radial.ChordPoint);
                     break;
+                case DxfRadialDimensionLarge jogged:
+                    points["center"] = P(jogged.Center);
+                    points["chordPoint"] = P(jogged.ChordPoint);
+                    points["overrideCenter"] = P(jogged.OverrideCenter);
+                    points["jogPoint"] = P(jogged.JogPoint);
+                    break;
                 case DxfDiametricDimension diametric:
                     points["chordPoint"] = P(diametric.ChordPoint);
                     points["farChordPoint"] = P(diametric.FarChordPoint);
@@ -317,14 +351,16 @@ namespace OpenCAD2D.Mcp
             d["rows"] = rows;
             d["columns"] = columns;
             var cells = new List<List<string>>();
+            int added = 0;
 
-            for (int r = 0; r < rows && r * Math.Max(columns, 1) < MostItems; r++)
+            for (int r = 0; r < rows && added < MostItems; r++)
             {
                 var line = new List<string>();
 
-                for (int c = 0; c < columns; c++)
+                for (int c = 0; c < columns && added < MostItems; c++)
                 {
                     line.Add(table.TextString(r, c));
+                    added++;
                 }
 
                 cells.Add(line);
@@ -336,6 +372,30 @@ namespace OpenCAD2D.Mcp
         /// <summary>The attributes of a block reference as tag and value, in the order the reference holds them, none erased.</summary>
         public static List<DxfAttributeReference> Attributes(DxfBlockReference insert) =>
             insert.AttributeCollection.Where(a => !a.IsErased).ToList();
+
+        private static double? SafeMeasure(Func<double> read, bool abs = false)
+        {
+            try
+            {
+                double value = read();
+
+                if (double.IsNaN(value) || double.IsInfinity(value))
+                {
+                    return null;
+                }
+
+                return R(abs ? Math.Abs(value) : value);
+            }
+            catch (Exception ex)
+                when (ex is InvalidOperationException
+                    || ex is ArgumentException
+                    || ex is ArithmeticException
+                    || ex is NotSupportedException
+                )
+            {
+                return null;
+            }
+        }
 
         private static double[] P(GeoPoint3 point) => new[] { R(point.X), R(point.Y) };
 

@@ -446,7 +446,7 @@ NUMCIRCLES.` Every load is a line of `Log`, with the full path of the file and w
 ...; PLUGINRELOAD loads it again.`
 
 **The shadow copy.** The manager copies a plugin's files to a folder of its own, `ShadowFolder` (under the temporary
-folder, one for each process, those of processes that have ended deleted at the next start), and loads the copies, so the
+folder, one for each manager instance keyed by process id, those of processes that have ended deleted at the next start), and loads the copies, so the
 .dll its author builds is never locked: build again, and PLUGINRELOAD picks it up.
 
 **What unloading can do** depends on the runtime, and the loader given to the manager is what differs. The window gives

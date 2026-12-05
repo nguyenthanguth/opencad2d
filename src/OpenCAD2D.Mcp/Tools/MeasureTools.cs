@@ -59,17 +59,14 @@ namespace OpenCAD2D.Mcp
         public AreaResult MeasureArea(
             [Description("The corners, [[x, y], ...], three or more.")] double[][] points = null,
             [Description("The handle of a closed shape.")] string handle = null
-        ) => _session.Run("measure_area", false, drawing =>
+        )
+        {
+            bool hasPoints = points != null && points.Length > 0;
+            bool hasHandle = !string.IsNullOrWhiteSpace(handle);
+
+            if (hasPoints && !hasHandle)
             {
-                bool hasPoints = points != null && points.Length > 0;
-                bool hasHandle = !string.IsNullOrWhiteSpace(handle);
-
-                if (hasPoints == hasHandle)
-                {
-                    throw new ArgumentException("Give points or a handle, one of them.");
-                }
-
-                if (hasPoints)
+                return _session.RunWithout(() =>
                 {
                     List<GeoPoint3> corners = Points("points", points);
 
@@ -95,6 +92,14 @@ namespace OpenCAD2D.Mcp
                         Perimeter = EntityDescriber.R(perimeter),
                         Of = "points",
                     };
+                });
+            }
+
+            return _session.Run("measure_area", false, drawing =>
+            {
+                if (hasPoints == hasHandle)
+                {
+                    throw new ArgumentException("Give points or a handle, one of them.");
                 }
 
                 EntityRef item = Found(drawing, handle);
@@ -122,6 +127,7 @@ namespace OpenCAD2D.Mcp
                     Of = item.Entity.DxfName,
                 };
             });
+        }
 
         [McpServerTool(
             Name = "measure_length",

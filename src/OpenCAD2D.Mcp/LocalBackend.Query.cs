@@ -69,8 +69,18 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<TableStyleInfo> TableStyles() => AnnotationStyleReads.TableStyles(Document.Database);
 
-        public object TakeSnapshot() => Document.TakeSnapshot();
+        public object TakeSnapshot()
+        {
+            CadSnapshot snapshot = Document.TakeSnapshot();
+            McpViews.Remember(Document, snapshot);
+            return snapshot;
+        }
 
-        public void ResetTo(object snapshot) => Document.Reset((CadSnapshot)snapshot);
+        public void ResetTo(object snapshot)
+        {
+            CadSnapshot kept = (CadSnapshot)snapshot;
+            Document.Reset(kept);
+            McpViews.Restore(Document, kept);
+        }
     }
 }

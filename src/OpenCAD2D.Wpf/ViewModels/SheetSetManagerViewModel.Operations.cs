@@ -456,6 +456,15 @@ namespace OpenCAD2D.Wpf
                 if (!_main.CloseForSheetSet(open))
                 {
                     _main.Say("The drawing " + drawing + " could not be saved, so the sheet set was not changed.");
+
+                    foreach ((string path, string previousLayout) in closed)
+                    {
+                        if (File.Exists(path))
+                        {
+                            OpenDrawing(path, previousLayout);
+                        }
+                    }
+
                     return false;
                 }
 
