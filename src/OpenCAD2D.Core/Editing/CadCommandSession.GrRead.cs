@@ -143,6 +143,12 @@ namespace OpenCAD2D
                 {
                     GrEvent next = _grQueue[0];
                     _grQueue.RemoveAt(0);
+
+                    if (next.Type == GrMove && !Prompt.ReadsMoves)
+                    {
+                        continue;
+                    }
+
                     _grAnswer = GrAnswerOf(next);
                     Answer(CadInput.Nothing, null, null);
                 }

@@ -795,8 +795,8 @@ Next: @2,0
 | `(getdist [pt] [msg])` | a real: a number, or two points (`0,0` then ` Specify second point: 3,4` gives `5.0`; with `(initget 2)` or `(initget 6)`, coinciding points or `0` at ` Specify second point:` write `Value must be nonzero.` / `Value must be positive and nonzero.` and re-ask ` Specify second point:` clearing the first point, so `1,0`, `1,0`, `4,0`, `4,4` gives `4.0`, while `(initget 4)` alone accepts `0.0` and bit `128` returns arbitrary text at both the first and restarted second-point prompts); with a base point one point is enough (`6,8` from `(0 0)` gives `10.0`) | `Requires numeric distance or two points.` |
 | `(getangle [pt] [msg])` | radians, counted from ANGBASE in the sense of ANGDIR: `45` is `0.785398` (with `(initget 2)` or `(initget 6)`, two points whose angle measures `0` re-ask ` Specify second point:` clearing the first point; bit `128` returns arbitrary text at both second-point prompts; negative angles such as `-45` normalize into `[0, 2π)` as `5.49779`) | `Requires valid numeric angle or two points.` |
 | `(getorient [pt] [msg])` | radians from east, counter-clockwise in `[0, 2π)`, whatever ANGBASE and ANGDIR are (same `(initget)` second-point behaviour as `getangle`) | as `getangle` |
-| `(getint [msg])` | an integer from -32768 to 32767 | `Requires an integer value.` and `Requires an integer between -32768 and 32767.` |
-| `(getreal [msg])` | a real | `Requires numeric value.` |
+| `(getint [msg])` | an integer from -32768 to 32767 (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword, so `(initget "10 20")` with `10` gives the integer `10`) | `Requires an integer value.` and `Requires an integer between -32768 and 32767.` |
+| `(getreal [msg])` | a real (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword) | `Requires numeric value.` |
 | `(getstring [cr] [msg])` | the text; `""` for Enter | none |
 | `(getkword [msg])` | the keyword, as written in `initget` | `Invalid option keyword.` |
 

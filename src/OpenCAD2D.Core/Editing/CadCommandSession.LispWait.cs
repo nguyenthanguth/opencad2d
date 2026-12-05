@@ -465,7 +465,7 @@ namespace OpenCAD2D
                     return anyText ? angle.AcceptingText() : angle;
                 case LispAskKind.Integer:
                 case LispAskKind.Real:
-                    return CadPrompt.ForString(text).AsRaw(endsAtSpace: true);
+                    return CadPrompt.ForKeywordOrText(text, keywords, null).AsRaw(endsAtSpace: true);
                 case LispAskKind.String:
                     return CadPrompt.ForString(text).AsRaw(endsAtSpace: !ask.Spaces);
                 case LispAskKind.Line:
@@ -509,9 +509,18 @@ namespace OpenCAD2D
                 return true;
             }
 
-            // A keyword of initget is the answer whatever kind asked.
+            // A keyword of initget is the answer whatever kind asked, except getint/getreal prefer a valid number over a numeric keyword.
             if (input.Kind == CadInputKind.Keyword)
             {
+                if (
+                    (ask.Kind == LispAskKind.Integer || ask.Kind == LispAskKind.Real)
+                    && TryLispNumber(ask, input.Text, out object number)
+                )
+                {
+                    answer = number;
+                    return !NumberRefused(ask.Flags, Convert.ToDouble(number, CultureInfo.InvariantCulture));
+                }
+
                 answer = input.Text;
                 return true;
             }
@@ -599,6 +608,40 @@ namespace OpenCAD2D
                 }
             );
             return sorted;
+        }
+
+        /// <summary>Parses a typed answer as an integer or real for getint/getreal without writing refusals.</summary>
+        private static bool TryLispNumber(LispAsk ask, string text, out object value)
+        {
+            value = null;
+            string typed = (text ?? string.Empty).Trim();
+
+            if (ask.Kind == LispAskKind.Integer)
+            {
+                if (
+                    int.TryParse(typed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int whole)
+                    && whole >= -32768
+                    && whole <= 32767
+                )
+                {
+                    value = whole;
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (
+                double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double real)
+                && !double.IsNaN(real)
+                && !double.IsInfinity(real)
+            )
+            {
+                value = real;
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>getint and getreal: the text typed read as a number, with the refusals of AutoCAD 2021 for text, for an integer out of range and for the bits of <c>initget</c>.</summary>

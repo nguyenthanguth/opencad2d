@@ -3109,7 +3109,9 @@ in the drawing and saved is the circle about (50, 80) in the block. Discard eras
 block as it was. What was drawn in the drawing and never added stays in it either way. REFEDITNAME holds the name of the
 block ("" with no edit, read only).
 Undo steps through the commands of the session and stops where it opened; once REFCLOSE has run the whole session is one undo
-step, `REFEDIT`, which one undo takes back. BEDIT says `** BEDIT command not allowed during reference editing **`, REFEDIT
+step, `REFEDIT`, which one undo takes back (for a session resumed from a drawing saved mid-edit, undo stops at REFCLOSE so it
+does not reopen the stale edit state; discarding a local reference edit also closes cleanly even if its host reference was
+deleted while outside objects were unlocked). BEDIT says `** BEDIT command not allowed during reference editing **`, REFEDIT
 again `** Command not allowed, BOX already checked out for editing **`, QSAVE and SAVEAS `** Drawing save not allowed during
 reference editing **` (the window's Save button, Ctrl+S and the Save As dialog say the same and write nothing), REFSET and REFCLOSE with no edit open `** Command not allowed unless a reference is checked out with
 REFEDIT command **`, and these commands say `Not allowed in the Block Editor.` inside it. An edit is kept in the drawing, in the XRECORD
