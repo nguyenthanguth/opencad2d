@@ -912,11 +912,18 @@ namespace OpenCAD2D
 
                     double a0 = Math.Atan2(from.Y - center.Y, from.X - center.X);
 
-                    // Counter-clockwise from the start to the way of the end; none for no turn.
+                    // Counter-clockwise from the start to the way of the end; none for no turn or an end at the centre.
                     double Around(GeoPoint2 end)
                     {
+                        if ((end - center).Length <= tolerance.EqualPoint)
+                        {
+                            return double.NaN;
+                        }
+
                         double turn = Turn(Math.Atan2(end.Y - center.Y, end.X - center.X) - a0);
-                        return turn <= tolerance.EqualAngleRad ? double.NaN : turn;
+                        return turn <= tolerance.EqualAngleRad || 2.0 * Math.PI - turn <= tolerance.EqualAngleRad
+                            ? double.NaN
+                            : turn;
                     }
 
                     yield return CadPrompt

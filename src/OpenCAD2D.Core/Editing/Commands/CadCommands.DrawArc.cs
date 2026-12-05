@@ -278,7 +278,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The sweep from the start angle about a centre to the way of an end, counter-clockwise; with Ctrl the other way round
-        /// to it. NaN where the end is the centre.
+        /// to it. NaN where the end is the centre or lies on the ray from the centre through the start.
         /// </summary>
         private static double SweepTo(CadCommandContext c, GeoPoint2 center, double a0, GeoPoint2 end, bool control)
         {
@@ -289,9 +289,12 @@ namespace OpenCAD2D
 
             double sweep = Turn(Math.Atan2(end.Y - center.Y, end.X - center.X) - a0);
 
-            if (sweep <= c.Session.Tolerance.EqualAngleRad)
+            if (
+                sweep <= c.Session.Tolerance.EqualAngleRad
+                || 2.0 * Math.PI - sweep <= c.Session.Tolerance.EqualAngleRad
+            )
             {
-                sweep = 2.0 * Math.PI;
+                return double.NaN;
             }
 
             return control ? sweep - 2.0 * Math.PI : sweep;
@@ -300,15 +303,26 @@ namespace OpenCAD2D
         /// <summary>The sweep a chord's length cuts off a circle, the longer arc for a length below nought; NaN where the chord does not fit.</summary>
         private static double ChordSweep(CadCommandContext c, double radius, double chord, bool control)
         {
+            double absChord = Math.Abs(chord);
+            double halfChord = absChord / 2.0;
+
             if (
-                Math.Abs(chord) <= c.Session.Tolerance.EqualPoint
-                || Math.Abs(chord) > 2.0 * radius + c.Session.Tolerance.EqualPoint
+                absChord <= c.Session.Tolerance.EqualPoint
+                || double.IsInfinity(radius)
+                || halfChord > radius + c.Session.Tolerance.EqualPoint / 2.0
             )
             {
                 return double.NaN;
             }
 
-            double half = Math.Asin(Math.Min(1.0, Math.Abs(chord) / (2.0 * radius)));
+            double ratio = halfChord / radius;
+
+            if (ratio <= c.Session.Tolerance.EqualAngleRad / 2.0)
+            {
+                return double.NaN;
+            }
+
+            double half = Math.Asin(Math.Min(1.0, ratio));
             double sweep = chord > 0.0 ? 2.0 * half : 2.0 * Math.PI - 2.0 * half;
             return control ? -sweep : sweep;
         }
@@ -464,16 +478,26 @@ namespace OpenCAD2D
             return way;
         }
 
-        /// <summary>The sweep of the arc of a radius between two ends a length apart, the longer for a radius below nought; NaN where the radius is too short.</summary>
+        /// <summary>The sweep of the arc of a radius between two ends a length apart, the longer for a radius below nought; NaN where the radius is too short or degenerates the arc.</summary>
         private static double RadiusSweep(CadCommandContext c, double length, double radius, bool control)
         {
             // A radius typed below nought takes the longer of the two arcs, as AutoCAD's.
-            if (Math.Abs(radius) < length / 2.0 - c.Session.Tolerance.EqualPoint)
+            double halfChord = length / 2.0;
+            double absRadius = Math.Abs(radius);
+
+            if (absRadius < halfChord - c.Session.Tolerance.EqualPoint || double.IsInfinity(absRadius))
             {
                 return double.NaN;
             }
 
-            double half = Math.Asin(Math.Min(1.0, length / (2.0 * Math.Abs(radius))));
+            double ratio = halfChord / absRadius;
+
+            if (ratio <= c.Session.Tolerance.EqualAngleRad / 2.0)
+            {
+                return double.NaN;
+            }
+
+            double half = Math.Asin(Math.Min(1.0, ratio));
             double sweep = radius > 0.0 ? 2.0 * half : 2.0 * Math.PI - 2.0 * half;
             return control ? -sweep : sweep;
         }
@@ -497,12 +521,32 @@ namespace OpenCAD2D
                 return null;
             }
 
+            double tan = Math.Tan(sweep / 2.0);
+
+            if (Math.Abs(tan) <= c.Session.Tolerance.EqualAngleRad / 2.0)
+            {
+                return null;
+            }
+
             GeoVector2 chord = end - start;
             double length = chord.Length;
             var middle = new GeoPoint2((start.X + end.X) / 2.0, (start.Y + end.Y) / 2.0);
             var left = new GeoVector2(-chord.Y, chord.X) / length;
-            GeoPoint2 centre = middle + left * (length / 2.0 / Math.Tan(sweep / 2.0));
+            GeoPoint2 centre = middle + left * (length / 2.0 / tan);
             double radius = (start - centre).Length;
+
+            if (
+                double.IsNaN(centre.X)
+                || double.IsInfinity(centre.X)
+                || double.IsNaN(centre.Y)
+                || double.IsInfinity(centre.Y)
+                || double.IsNaN(radius)
+                || double.IsInfinity(radius)
+            )
+            {
+                return null;
+            }
+
             double from = Math.Atan2(start.Y - centre.Y, start.X - centre.X);
 
             if (add)

@@ -161,6 +161,12 @@ namespace OpenCAD2D
             {
                 polyline = own;
                 frame = Pedit3dFrame(polyline);
+
+                if (frame.Count == 0)
+                {
+                    break;
+                }
+
                 at = Math.Max(0, Math.Min(at, frame.Count - 1));
                 yield return CadPrompt
                     .ForKeyword("Enter a vertex editing option", Pedit3dVertexOptions, way)
@@ -190,8 +196,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    // A point picked lies at nought, as AutoCAD's picked in the plan of the world lies at its elevation.
-                    var to = new GeoPoint3(c.Input.Point.X, c.Input.Point.Y, 0.0);
+                    GeoPoint3 to = InputPoint3(c);
 
                     if (insert)
                     {

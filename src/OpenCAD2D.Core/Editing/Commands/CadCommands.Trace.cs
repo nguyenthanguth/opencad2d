@@ -138,8 +138,8 @@ namespace OpenCAD2D
 
             for (int k = from; k < to && k + 1 < points.Count; k++)
             {
-                TraceCorners(points, k, half, out GeoPoint2 startLeft, out GeoPoint2 startRight);
-                TraceCorners(points, k + 1, half, out GeoPoint2 endLeft, out GeoPoint2 endRight);
+                TraceCorners(points, k, half, true, out GeoPoint2 startLeft, out GeoPoint2 startRight);
+                TraceCorners(points, k + 1, half, false, out GeoPoint2 endLeft, out GeoPoint2 endRight);
                 solids.Add(
                     Current(
                         c,
@@ -160,12 +160,13 @@ namespace OpenCAD2D
         /// The two corners of a trace at a point of the path, to the left and to the right of the way it goes: square to the
         /// path at the first and the last point, and at a point between two segments the corners where their edges meet (the
         /// mitre), the edges of the two being the offsets of their lines by half the width; two segments that double back on
-        /// each other are cut square, as there is no mitre.
+        /// each other are cut square to whichever segment is leaving or arriving, as there is no mitre.
         /// </summary>
         private static void TraceCorners(
             IReadOnlyList<GeoPoint2> points,
             int at,
             double half,
+            bool leaving,
             out GeoPoint2 left,
             out GeoPoint2 right
         )
@@ -175,7 +176,7 @@ namespace OpenCAD2D
             var n1 = new GeoVector2(-before.Y, before.X);
             var n2 = new GeoVector2(-after.Y, after.X);
             double along = 1.0 + (n1.X * n2.X + n1.Y * n2.Y);
-            GeoVector2 miter = along > 1E-9 ? (n1 + n2) * (half / along) : n1 * half;
+            GeoVector2 miter = along > 1E-9 ? (n1 + n2) * (half / along) : (leaving ? n2 : n1) * half;
             left = points[at] + miter;
             right = points[at] - miter;
         }
