@@ -42,6 +42,10 @@ namespace OpenCAD2D
             /// <summary>The drawn loops whose polyline has been made.</summary>
             public readonly HashSet<CadBoundaryLoop> Made = new HashSet<CadBoundaryLoop>();
 
+            /// <summary>The world elevation each drawn loop was drawn at (from its first point).</summary>
+            public readonly Dictionary<CadBoundaryLoop, double> DrawnElevation =
+                new Dictionary<CadBoundaryLoop, double>();
+
             /// <summary>Whether a shape drawn closed no area and was left out: said once the hatch is asked for and there is none.</summary>
             public bool Unfilled;
         }
@@ -102,6 +106,7 @@ namespace OpenCAD2D
                 // The bulge of the segment leaving each point, nought for a line; the last stays nought unless Close drew an arc.
                 var bulges = new List<double>();
                 bool closed = false;
+                double elevation = PointElevation(c);
 
                 // The way the shape leaves its first point: east, or the way the line, arc or polyline drawn last left its end,
                 // as AutoCAD 2021 starts a first arc segment along it.
@@ -151,6 +156,7 @@ namespace OpenCAD2D
                 {
                     CadBoundaryLoop loop = CadBoundaryFinder.Corners(points, bulges, Array.Empty<string>());
                     loops.Add(loop);
+                    run.DrawnElevation[loop] = elevation;
 
                     if (!closed)
                     {
@@ -352,6 +358,11 @@ namespace OpenCAD2D
                 }
 
                 DxfPolyline polyline = LoopPolyline(loop);
+
+                if (run.DrawnElevation.TryGetValue(loop, out double elevation) && elevation != 0.0)
+                {
+                    polyline.Elevation = elevation;
+                }
 
                 if (run.Open.Contains(loop))
                 {

@@ -136,6 +136,7 @@ namespace OpenCAD2D
             c.Remember("table.lines", request.RowHeightLines);
             GeoPoint2 corner;
             GeoPoint2? opposite = null;
+            double elevation;
 
             if (request.ByWindow)
             {
@@ -147,6 +148,7 @@ namespace OpenCAD2D
                 }
 
                 corner = c.Input.Point;
+                elevation = PointElevation(c);
                 GeoPoint2 first = corner;
                 yield return CadPrompt
                     .ForPoint("Specify second corner", corner)
@@ -197,6 +199,7 @@ namespace OpenCAD2D
                 }
 
                 corner = c.Input.Point;
+                elevation = PointElevation(c);
             }
 
             string handle = MakeTable(
@@ -207,7 +210,8 @@ namespace OpenCAD2D
                 request.Columns,
                 request.ColumnWidth,
                 request.DataRows,
-                request.RowHeightLines
+                request.RowHeightLines,
+                elevation
             );
 
             if (handle == null)
@@ -397,7 +401,7 @@ namespace OpenCAD2D
             c.Remember("table.width", width);
             c.Remember("table.rows", rows);
             c.Remember("table.lines", lines);
-            MakeTable(c, style, c.Input.Point, null, columns, width, rows, lines);
+            MakeTable(c, style, c.Input.Point, null, columns, width, rows, lines, PointElevation(c));
         }
 
         private static IEnumerable<CadPrompt> TableStyleDialog(CadCommandContext c)
@@ -577,7 +581,8 @@ namespace OpenCAD2D
             int columns,
             double columnWidth,
             int dataRows,
-            int lines
+            int lines,
+            double elevation
         )
         {
             c.Document.EnsureNamedObjectsDictionary();
@@ -608,7 +613,7 @@ namespace OpenCAD2D
                     throw new InvalidOperationException("The window has no width or height to fill.");
                 }
 
-                var table = new DxfTable(P3(top), rows, columns, heights[2], width);
+                var table = new DxfTable(P3(top, elevation), rows, columns, heights[2], width);
                 s.Append(c.Space, Current(c, table));
                 table.TableStyle = style;
 

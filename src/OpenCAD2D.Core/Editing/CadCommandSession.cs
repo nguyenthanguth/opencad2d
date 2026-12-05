@@ -1068,7 +1068,12 @@ namespace OpenCAD2D
 
                     if (TryPoint(typed, out GeoPoint2 point))
                     {
-                        TypedSnapResult snapped = SnapTyped(ref point, echo, out string none);
+                        TypedSnapResult snapped = SnapTyped(
+                            ref point,
+                            echo,
+                            out string none,
+                            out CadSnapResult snapResult
+                        );
 
                         if (snapped == TypedSnapResult.Asking)
                         {
@@ -1086,7 +1091,11 @@ namespace OpenCAD2D
                             );
                         }
 
-                        return Answer(new CadInput(CadInputKind.Point, point, 0.0, typed, null), echo, point);
+                        return Answer(
+                            new CadInput(CadInputKind.Point, point, 0.0, typed, null) { Snap = snapResult },
+                            echo,
+                            point
+                        );
                     }
 
                     // With no base point, SETVAR's point takes a number as a distance from the last point, as AutoCAD 2021's.

@@ -305,7 +305,7 @@ namespace OpenCAD2D
                 );
             }
 
-            return (DxfXline)Aimed(new DxfXline(), base2, line.Way);
+            return (DxfXline)Aimed(new DxfXline(), P3(base2, DrawingElevation(c)), line.Way);
         }
     }
 }

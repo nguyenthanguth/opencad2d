@@ -39,7 +39,9 @@ namespace OpenCAD2D
                     asked.Previewing(CadPreview.MakingOne(c, input =>
                         {
                             DxfEntity under = touching ? TouchedAt(c, input.Point) : null;
-                            return touching && under == null ? null : preview(new Touch(message, input.Point, under));
+                            return touching && under == null
+                                ? null
+                                : preview(new Touch(message, input.Point, under, PointElevation(c, input)));
                         }));
                 }
 
@@ -71,7 +73,7 @@ namespace OpenCAD2D
 
                 if (!tangent)
                 {
-                    touches.Add(new Touch(message, pick, null));
+                    touches.Add(new Touch(message, pick, null, PointElevation(c)));
                     yield break;
                 }
 
@@ -84,7 +86,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                touches.Add(new Touch(message, pick, touched));
+                touches.Add(new Touch(message, pick, touched, DrawingElevation(c)));
                 yield break;
             }
         }
@@ -418,20 +420,206 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>The current construction plane's world Z: the active UCS origin's Z plus the drawing's <c>ELEVATION</c>.</summary>
-        private static double DrawingElevation(CadCommandContext c) => c.Session.Ucs.Origin.Z + c.Database.Elevation;
+        /// <summary>The current construction plane's world Z: the active UCS origin's Z plus model space's <c>$ELEVATION</c> or paper space's <c>$PELEVATION</c>.</summary>
+        private static double DrawingElevation(CadCommandContext c) =>
+            c.Session.Ucs.Origin.Z + (c.Space.IsModel ? c.Database.Elevation : c.Database.Pelevation);
+
+        /// <summary>A point of the plan in space, at the world elevation <paramref name="z"/>.</summary>
+        private static GeoPoint3 P3(GeoPoint2 point, double z) => new GeoPoint3(point.X, point.Y, z);
+
+        /// <summary>
+        /// The world Z of a point answer: the snapped object's world Z at <see cref="CadInput.Point"/> when snapped to an
+        /// object of the current space with <c>OSNAPZ = 0</c>, or <see cref="DrawingElevation"/> otherwise.
+        /// </summary>
+        private static double PointElevation(CadCommandContext c, CadInput input)
+        {
+            if (
+                input?.Snap == null
+                || string.IsNullOrEmpty(input.Snap.Handle)
+                || input.Snap.ViewportHandle != null
+                || c.Remembered("osnapz", 0.0) != 0.0
+            )
+            {
+                return DrawingElevation(c);
+            }
+
+            DxfEntity entity = c.Document.FindEntity(input.Snap.Handle);
+            return entity != null && TryEntityZAt(entity, input.Point, out double z) ? z : DrawingElevation(c);
+        }
+
+        /// <summary><see cref="PointElevation(CadCommandContext, CadInput)"/> for <c>c.Input</c>.</summary>
+        private static double PointElevation(CadCommandContext c) => PointElevation(c, c.Input);
+
+        /// <summary><c>c.Input.Point</c> in world 3D at <see cref="PointElevation(CadCommandContext)"/>.</summary>
+        private static GeoPoint3 InputPoint3(CadCommandContext c) => P3(c.Input.Point, PointElevation(c));
+
+        /// <summary>The world Z of <paramref name="entity"/> at the plan point <paramref name="at"/>, for object-snapped points.</summary>
+        private static bool TryEntityZAt(DxfEntity entity, GeoPoint2 at, out double z)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                {
+                    GeoVector2 span = P2(line.EndPoint) - P2(line.StartPoint);
+                    double len2 = span.X * span.X + span.Y * span.Y;
+
+                    if (len2 > 1E-18)
+                    {
+                        double t = ((at.X - line.StartPoint.X) * span.X + (at.Y - line.StartPoint.Y) * span.Y) / len2;
+                        z = line.StartPoint.Z + t * (line.EndPoint.Z - line.StartPoint.Z);
+                        return true;
+                    }
+
+                    z = line.StartPoint.Z;
+                    return true;
+                }
+                case DxfArc arc:
+                    z = arc.Center.Z;
+                    return true;
+                case DxfCircle circle:
+                    z = circle.Center.Z;
+                    return true;
+                case DxfEllipse ellipse:
+                    z = ellipse.Center.Z;
+                    return true;
+                case DxfPolyline polyline:
+                    z = polyline.NumberOfVertices > 0 ? polyline.GetPoint3dAt(0).Z : polyline.Elevation;
+                    return true;
+                case DxfPolyline2d heavy:
+                    z = heavy.Normal.Z < 0.0 ? -heavy.Elevation : heavy.Elevation;
+                    return true;
+                case DxfPolyline3d poly3d:
+                {
+                    GeoPoint3? prev = null;
+                    double bestDist2 = double.PositiveInfinity;
+                    double bestZ = 0.0;
+
+                    foreach (DxfPolylineVertex3d vertex in poly3d)
+                    {
+                        GeoPoint3 cur = vertex.Position;
+                        double d2 = (cur.X - at.X) * (cur.X - at.X) + (cur.Y - at.Y) * (cur.Y - at.Y);
+
+                        if (d2 < bestDist2)
+                        {
+                            bestDist2 = d2;
+                            bestZ = cur.Z;
+                        }
+
+                        if (prev.HasValue)
+                        {
+                            GeoPoint3 a = prev.Value;
+                            double dx = cur.X - a.X;
+                            double dy = cur.Y - a.Y;
+                            double l2 = dx * dx + dy * dy;
+
+                            if (l2 > 1E-18)
+                            {
+                                double t = Math.Max(0.0, Math.Min(1.0, ((at.X - a.X) * dx + (at.Y - a.Y) * dy) / l2));
+                                double px = a.X + t * dx - at.X;
+                                double py = a.Y + t * dy - at.Y;
+                                double sd2 = px * px + py * py;
+
+                                if (sd2 < bestDist2)
+                                {
+                                    bestDist2 = sd2;
+                                    bestZ = a.Z + t * (cur.Z - a.Z);
+                                }
+                            }
+                        }
+
+                        prev = cur;
+                    }
+
+                    if (!double.IsPositiveInfinity(bestDist2))
+                    {
+                        z = bestZ;
+                        return true;
+                    }
+
+                    break;
+                }
+                case DxfDBPoint pt:
+                    z = pt.Position.Z;
+                    return true;
+                case DxfRay ray:
+                {
+                    double len2 = ray.UnitDir.X * ray.UnitDir.X + ray.UnitDir.Y * ray.UnitDir.Y;
+                    double t =
+                        len2 > 1E-18
+                            ? ((at.X - ray.BasePoint.X) * ray.UnitDir.X + (at.Y - ray.BasePoint.Y) * ray.UnitDir.Y)
+                                / len2
+                            : 0.0;
+                    z = ray.BasePoint.Z + t * ray.UnitDir.Z;
+                    return true;
+                }
+                case DxfXline xline:
+                {
+                    double len2 = xline.UnitDir.X * xline.UnitDir.X + xline.UnitDir.Y * xline.UnitDir.Y;
+                    double t =
+                        len2 > 1E-18
+                            ? (
+                                (at.X - xline.BasePoint.X) * xline.UnitDir.X
+                                + (at.Y - xline.BasePoint.Y) * xline.UnitDir.Y
+                            ) / len2
+                            : 0.0;
+                    z = xline.BasePoint.Z + t * xline.UnitDir.Z;
+                    return true;
+                }
+                case DxfSpline spline:
+                    z = spline.GetClosestPointTo(P3(at), false).Z;
+                    return true;
+                case DxfDBText text:
+                    z = text.Position.Z;
+                    return true;
+                case DxfMText mtext:
+                    z = mtext.Location.Z;
+                    return true;
+                case DxfBlockReference block:
+                    z = block.Position.Z;
+                    return true;
+                case DxfSolid solid:
+                    z = solid.GetPointAt(0).Z;
+                    return true;
+                case DxfLeader leader when leader.NumVertices > 0:
+                    z = leader.VertexAt(0).Z;
+                    return true;
+                case DxfHatch hatch:
+                    z = hatch.Normal.Z < 0.0 ? -hatch.Elevation : hatch.Elevation;
+                    return true;
+                case DxfWipeout wipeout:
+                    wipeout.GetOrientation(out GeoPoint3 origin, out _, out _);
+                    z = origin.Z;
+                    return true;
+                case DxfTolerance tolerance:
+                    z = tolerance.Location.Z;
+                    return true;
+            }
+
+            z = 0.0;
+            return false;
+        }
 
         /// <summary>
         /// The world Z of a circle made by CIRCLE Ttr or 3P, matching AutoCAD 2021: the common elevation of the touched
         /// objects when the first pick is a flat tangent object and every touched object lies at that same elevation
-        /// (within the session's point tolerance), or <see cref="DrawingElevation"/> otherwise (including when 3P starts
-        /// with a plain point or when touched objects differ in elevation).
+        /// (within the session's point tolerance), the first point's elevation when 3P starts with a plain/snapped point,
+        /// or <see cref="DrawingElevation"/> otherwise (including when touched objects differ in elevation).
         /// </summary>
         private static double CircleElevation(CadCommandContext c, List<Touch> touches)
         {
             double fallback = DrawingElevation(c);
 
-            if (touches.Count == 0 || !touches[0].Elevation.HasValue)
+            if (touches.Count == 0)
+            {
+                return fallback;
+            }
+
+            if (!touches[0].IsObject)
+            {
+                return touches[0].PointZ;
+            }
+
+            if (!touches[0].Elevation.HasValue)
             {
                 return fallback;
             }
@@ -461,10 +649,11 @@ namespace OpenCAD2D
             private readonly GeoVector2 _way;
             private readonly double _radius;
 
-            public Touch(string asked, GeoPoint2 pick, DxfEntity entity)
+            public Touch(string asked, GeoPoint2 pick, DxfEntity entity, double pointZ)
             {
                 Asked = asked;
                 Pick = pick;
+                PointZ = pointZ;
 
                 if (entity == null)
                 {
@@ -508,6 +697,9 @@ namespace OpenCAD2D
 
             /// <summary>The world Z of the flat object touched; null for a plain point or a non-flat line.</summary>
             public double? Elevation { get; }
+
+            /// <summary>The world Z of the point pick (snapped object Z or construction plane Z).</summary>
+            public double PointZ { get; }
 
             /// <summary>
             /// The condition of touching and its slopes by x, y and r: a point at the radius from the centre; a line at the radius
