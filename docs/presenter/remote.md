@@ -553,10 +553,11 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
   takes up to 1 000 steps newest first, and a group closed by `EndUndoGroup` counts as one.
 - **A command of the user is never answered for.** While the user has a command running (the LINE they are drawing), `Undo`,
   `Redo`, `BeginUndoGroup`, `CommitChanges`, `Make`, `PickPoint`/`PickObject`/`PickObjects`, `TakeSnapshot`, `Reset`,
-  `CurrentLayout` and `AddLayout`/`SetPageSetup`/`AddViewport` are all refused with a `CadRemoteException` in one shared sentence:
+  `CurrentLayout`, `AddLayout`/`SetPageSetup`/`AddViewport` and `Close` are all refused with a `CadRemoteException` in one shared sentence:
   `The app is busy with a command of the user: LINE. A command is running in the app: end it (answer it or press Esc) and try again. Nothing was undone.`
   (ending with `Nothing was redone.`, `Nothing was grouped.`, `Nothing was changed.`, `Nothing was picked.`, `No snapshot was taken.`,
-  `Nothing was reset.` or `The layout was not switched.`). Where the command is a program's own run it reads
+  `Nothing was reset.`, `The layout was not switched.`, `The layout was not added.`, `The layout was not set up.`,
+  `The viewport was not added.` or `Nothing was closed.`). Where the command is a program's own run it reads
   `The app is busy with a command: NAME.`, and where an edit group is open with no command current,
   `The app is busy: the drawing is in the middle of an edit group.`. Nothing is typed, cancelled or changed, and
   the user's command and selection go on as they were. `EndUndoGroup` is never refused, so that a group a program began is always closed.

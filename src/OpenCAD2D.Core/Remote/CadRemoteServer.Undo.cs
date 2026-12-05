@@ -54,10 +54,6 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Refuses while a command runs in the drawing or a group of edits is open.</summary>
-        private void Busy(CadDocument document, string ignored) =>
-            RefuseIfBusy(document, _host.SessionOf(document), "Nothing was changed.");
-
         /// <summary>
         /// Takes back steps of the drawing, or puts the step taken back forward again, as U and REDO do, with nothing written on the
         /// command line. A group of steps closed by UNDO End counts as one step.

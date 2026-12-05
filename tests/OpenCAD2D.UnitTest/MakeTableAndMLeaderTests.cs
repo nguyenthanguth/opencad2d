@@ -41,7 +41,7 @@ namespace OpenCAD2D.UnitTest
             bool inEntities = false;
             bool capturing = false;
             var result = new List<(int Code, string Value)>();
-            var skipCodes = new HashSet<int> { 2, 5, 330, 340, 342, 343, 344 };
+            var skipCodes = new HashSet<int> { 2, 5, 330, 340, 342, 343, 344, 360 };
 
             for (int i = 0; i < pairs.Count; i++)
             {
@@ -285,6 +285,133 @@ namespace OpenCAD2D.UnitTest
             // One undo removes the multileader cleanly.
             Assert.True(byMake.Undo());
             Assert.DoesNotContain(byMake.Database.ModelSpace.OfType<DxfMLeader>(), m => !m.IsErased);
+        }
+
+        [Fact]
+        public void AddMLeader_OnDrawingWithOnlyCustomStyle_LeavesStyleListAndCurrentStyleUnchanged()
+        {
+            // Third-party DXF shape: ACAD_MLEADERSTYLE has only "Foo" (no "Standard"), CMLEADERSTYLE unset.
+            var db = new DxfDatabase("AC1027");
+            CadDocument document = CadDocument.From(db, "only-foo.dxf");
+            document.EnsureNamedObjectsDictionary();
+            Assert.True(CadMLeaderStyleEditor.Add(document, "Foo", null).Succeeded);
+            Assert.Equal(new[] { "Foo" }, CadMLeaderStyleEditor.Styles(document.Database));
+            Assert.Equal("Standard", document.Database.MLeaderstyle);
+            Assert.False(HasVar(document.Database, "CMLEADERSTYLE"));
+
+            string handle = Assert.Single(
+                CadMake.Run(
+                    document,
+                    "add_mleader",
+                    new CadMakeArgs()
+                        .Set("arrow", new[] { 0.0, 0.0 })
+                        .Set("landing", new[] { 20.0, 20.0 })
+                        .Set("text", "ONLY FOO")
+                        .Set("style", "Foo")
+                )
+            );
+
+            Assert.Equal(new[] { "Foo" }, CadMLeaderStyleEditor.Styles(document.Database));
+            Assert.False(HasVar(document.Database, "CMLEADERSTYLE"));
+            Assert.Equal("Standard", document.Database.MLeaderstyle);
+            Assert.Equal("Foo", ((DxfMLeader)document.FindEntity(handle)).MLeaderStyle);
+
+            // Also when CMLEADERSTYLE explicitly names a missing style, it is restored verbatim without creating Standard.
+            Assert.True(CadMLeaderStyleEditor.Add(document, "MissingStyle", null).Succeeded);
+            document.Database.MLeaderstyle = "MissingStyle";
+            document.Database.MLeaderStyleDictionary.Remove("MissingStyle");
+            Assert.Equal(new[] { "Foo" }, CadMLeaderStyleEditor.Styles(document.Database));
+            Assert.Equal("MissingStyle", document.Database.MLeaderstyle);
+
+            string second = Assert.Single(
+                CadMake.Run(
+                    document,
+                    "add_mleader",
+                    new CadMakeArgs()
+                        .Set("arrow", new[] { 10.0, 0.0 })
+                        .Set("landing", new[] { 30.0, 20.0 })
+                        .Set("text", "STILL FOO")
+                        .Set("style", "Foo")
+                )
+            );
+
+            Assert.Equal(new[] { "Foo" }, CadMLeaderStyleEditor.Styles(document.Database));
+            Assert.Equal("MissingStyle", document.Database.MLeaderstyle);
+            Assert.Equal("Foo", ((DxfMLeader)document.FindEntity(second)).MLeaderStyle);
+        }
+
+        private static bool HasVar(DxfDatabase database, string name)
+        {
+            DxfDBDictionary named = database.NamedObjectsDictionary;
+
+            if (named == null || !named.Contains("AcDbVariableDictionary"))
+            {
+                return false;
+            }
+
+            return named["AcDbVariableDictionary"] is DxfDBDictionary vars && vars.Contains(name);
+        }
+
+        [Fact]
+        public void AddMLeader_WithBlockContentAndAnnotativeStyle_MatchesTypedMLeader()
+        {
+            CadDocument byCommand = Blank();
+            CadDocument byMake = Blank();
+
+            foreach (CadDocument doc in new[] { byCommand, byMake })
+            {
+                doc.EnsureNamedObjectsDictionary();
+                var tagBlock = new DxfBlockTableRecord { Name = "TAG" };
+                doc.Database.BlockTable.Add(tagBlock);
+                tagBlock.AppendEntity(
+                    new DxfCircle(
+                        GeometryHelper.Geometry.GeoPoint3.Origin,
+                        GeometryHelper.Geometry.GeoVector3.ZAxis,
+                        5.0
+                    )
+                );
+                tagBlock.AppendEntity(
+                    new DxfAttributeDefinition(GeometryHelper.Geometry.GeoPoint3.Origin, "A1", "NUM", "TAGNUMBER", null)
+                );
+                Assert.True(CadMLeaderStyleEditor.Add(doc, "BLK", null).Succeeded);
+                CadMLeaderStyleSettings settings = CadMLeaderStyleSettings.Of(
+                    CadMLeaderStyleEditor.Find(doc.Database, "BLK")
+                );
+                settings.ContentType = DxfContentType.BlockContent;
+                settings.BlockName = "TAG";
+                settings.Annotative = true;
+                Assert.True(CadMLeaderStyleEditor.Apply(doc, "BLK", settings).Succeeded);
+            }
+
+            CadMLeaderStyleEditor.SetCurrent(byCommand, "BLK");
+            var session = new CadCommandSession(byCommand, CadCommandRegistry.CreateDefault());
+            foreach (string line in new[] { "MLEADER", "0,0", "30,20", "" })
+            {
+                session.Feed(line);
+            }
+            Assert.False(session.IsRunning);
+            string commandHandle = byCommand.Database.ModelSpace.OfType<DxfMLeader>().Single().Handle;
+
+            string makeHandle = Assert.Single(
+                CadMake.Run(
+                    byMake,
+                    "add_mleader",
+                    new CadMakeArgs()
+                        .Set("arrow", new[] { 0.0, 0.0 })
+                        .Set("landing", new[] { 30.0, 20.0 })
+                        .Set("text", "IGNORED_FOR_BLOCK")
+                        .Set("style", "BLK")
+                )
+            );
+
+            DxfMLeader fromCommand = (DxfMLeader)byCommand.FindEntity(commandHandle);
+            DxfMLeader fromMake = (DxfMLeader)byMake.FindEntity(makeHandle);
+            Assert.Equal(DxfAnnotativeStates.True, fromCommand.Annotative);
+            Assert.Equal(DxfAnnotativeStates.True, fromMake.Annotative);
+            Assert.Equal(
+                EntityDxfGroups(byCommand.Database, "MULTILEADER"),
+                EntityDxfGroups(byMake.Database, "MULTILEADER")
+            );
         }
     }
 }

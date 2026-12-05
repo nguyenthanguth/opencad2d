@@ -1117,24 +1117,19 @@ namespace OpenCAD2D
                 string handle = null;
                 Check(document.ApplyEdit(Step, null, s =>
                     {
-                        CadTableStyleEditor.EnsureStandard(s.Database);
-                        DxfTableStyle style = CadTableStyleEditor.Find(s.Database, styleName)
-                            ?? CadTableStyleEditor.Find(s.Database, "Standard");
-                        double margin = style.VerticalCellMargin;
-                        double RowHeight(DxfRowType kind, int count) =>
-                            count * style.TextHeight(kind) * 4.0 / 3.0 + 2.0 * margin;
-                        int totalRows = dataRows + 2;
-                        double titleHeight = RowHeight(DxfRowType.TitleRow, 1);
-                        double headerHeight = RowHeight(DxfRowType.HeaderRow, 1);
-                        double dataHeight = RowHeight(DxfRowType.DataRow, rowLines);
-                        var table = new DxfTable(at, totalRows, columns, dataHeight, columnWidth);
-                        table.SetDatabaseDefaults(s.Database);
-                        s.Append(space, table);
-                        table.TableStyle = style;
-                        table.SetRowHeight(0, titleHeight);
-                        table.SetRowHeight(1, headerHeight);
-                        CadTableEditor.Redraw(table, s.Document);
-                        handle = table.Handle;
+                        handle = CadCommands
+                            .BuildTable(
+                                s,
+                                space,
+                                styleName,
+                                new GeoPoint2(at.X, at.Y),
+                                null,
+                                columns,
+                                columnWidth,
+                                dataRows,
+                                rowLines
+                            )
+                            .Handle;
                     }));
 
                 if (cells.Count > 0)
@@ -1207,51 +1202,24 @@ namespace OpenCAD2D
             }
 
             DxfMLeaderStyle styleObj = existing ?? CadMLeaderStyleEditor.StandardApart(document.Database);
-            DxfAnnotationScale annotation =
-                styleObj.Annotative == DxfAnnotativeStates.True
-                    ? CadCommands.CurrentScale(document.Database, space.IsModel)
-                    : null;
-            double scale;
-
-            if (givenScale.HasValue)
-            {
-                scale = givenScale.Value;
-            }
-            else if (!string.IsNullOrEmpty(requestedStyle))
-            {
-                double styleScale = CadMLeaderStyleEditor.ScaleOf(styleObj);
-
-                if (styleScale > 0.0 && !double.IsInfinity(styleScale))
-                {
-                    scale = styleScale;
-                }
-                else
-                {
-                    double paper = document.ActiveViewport?.CustomScale ?? 0.0;
-                    scale =
-                        styleObj.Annotative != DxfAnnotativeStates.True
-                        && paper > 0.0
-                        && !double.IsInfinity(1.0 / paper)
-                            ? 1.0 / paper
-                            : 1.0;
-                }
-            }
-            else
-            {
-                scale = CadMLeaderStyleEditor.NewScale(document.Database, styleObj, document.ActiveViewport);
-            }
-
-            if (annotation != null && 1.0 / annotation.Scale > 0.0 && !double.IsInfinity(1.0 / annotation.Scale))
-            {
-                scale = 1.0 / annotation.Scale;
-            }
+            double scale = CadCommands.MLeaderScale(
+                document.Database,
+                styleObj,
+                document.ActiveViewport,
+                space.IsModel,
+                out bool annotative,
+                givenScale,
+                !string.IsNullOrEmpty(requestedStyle)
+            );
 
             return InOneStep(document, Step, () =>
             {
                 if (needsStandard)
                 {
                     document.EnsureNamedObjectsDictionary();
-                    string previous = !string.IsNullOrEmpty(requestedStyle) ? document.Database.MLeaderstyle : null;
+                    string previous = !string.IsNullOrEmpty(requestedStyle)
+                        ? document.Database.Variable("CMLEADERSTYLE")
+                        : null;
                     Check(
                         document.ApplyEdit(
                             Step,
@@ -1269,9 +1237,9 @@ namespace OpenCAD2D
                             {
                                 CadMLeaderStyleEditor.MakeStandard(s.Database);
 
-                                if (!string.IsNullOrEmpty(previous))
+                                if (previous != null)
                                 {
-                                    s.Database.MLeaderstyle = previous;
+                                    s.Database.SetVariable("CMLEADERSTYLE", previous);
                                 }
                             }
                         )
@@ -1282,97 +1250,9 @@ namespace OpenCAD2D
                 Check(document.ApplyEdit(Step, null, s =>
                     {
                         DxfMLeaderStyle found = CadMLeaderStyleEditor.Find(s.Database, styleName);
-                        bool none = found.ContentType == DxfContentType.NoneContent;
-                        string blockName =
-                            found.ContentType == DxfContentType.BlockContent && found.Block != null
-                                ? found.Block.Name
-                                : null;
-                        string words = !none && blockName == null ? text : null;
-                        DxfMLeader mleader = CadMLeaderStyleEditor.Make(found, scale, arrow, landing, words);
-                        mleader.SetDatabaseDefaults(s.Database);
-                        string wasStyle = CadMLeaderStyleEditor.Current(s.Database);
-                        bool restoreStyle = !string.Equals(wasStyle, found.Name, StringComparison.OrdinalIgnoreCase);
-
-                        if (restoreStyle)
-                        {
-                            s.Database.MLeaderstyle = found.Name;
-                        }
-
-                        try
-                        {
-                            s.Append(space, mleader);
-                        }
-                        finally
-                        {
-                            if (restoreStyle)
-                            {
-                                if (CadMLeaderStyleEditor.Find(s.Database, wasStyle) == null)
-                                {
-                                    CadMLeaderStyleEditor.MakeStandard(s.Database);
-                                }
-                                else
-                                {
-                                    s.Database.MLeaderstyle = wasStyle;
-                                }
-                            }
-                        }
-
-                        mleader.MLeaderStyle = found.Name;
-
-                        DxfBlockTableRecord record = blockName == null ? null : s.Database.BlockTable[blockName];
-
-                        if (record != null)
-                        {
-                            mleader.BlockContent = record;
-                        }
-
-                        mleader.SetFromStyle();
-
-                        if (record != null)
-                        {
-                            CadMLeaderStyleEditor.PlaceBlock(mleader, record, arrow, landing);
-                            List<DxfAttributeDefinition> definitions = CadCommands.Definitions(record);
-
-                            for (int i = 0; i < definitions.Count; i++)
-                            {
-                                mleader.SetBlockAttribute(
-                                    definitions[i],
-                                    new DxfAttributeReference
-                                    {
-                                        Tag = definitions[i].Tag,
-                                        TextString = definitions[i].TextString,
-                                    }
-                                );
-                            }
-                        }
-
-                        if (none)
-                        {
-                            mleader.ContentType = DxfContentType.NoneContent;
-                        }
-
-                        if (!scale.Equals(found.Scale))
-                        {
-                            mleader.Scale = scale;
-                        }
-
-                        if (words != null)
-                        {
-                            CadMLeaderStyleEditor.LandWords(mleader, arrow, landing, s.Database);
-                            mleader.AsTheCommandMakesIt(found.Scale, annotation != null);
-                        }
-
-                        if (record != null)
-                        {
-                            mleader.WriteBlockMatrix();
-                        }
-
-                        if (annotation != null)
-                        {
-                            mleader.Annotative = DxfAnnotativeStates.True;
-                        }
-
-                        handle = mleader.Handle;
+                        handle = CadCommands
+                            .BuildMLeader(s, space, found, scale, arrow, landing, text, null, annotative)
+                            .Handle;
                     }));
                 ApplyLook(document, handle, layer, color);
                 return new[] { handle };

@@ -129,8 +129,8 @@ namespace OpenCAD2D.Remote.UnitTest
                 CadRemoteException plain = Assert.Throws<CadRemoteException>(() => remote.Close());
                 CadRemoteException discarded = Assert.Throws<CadRemoteException>(() => remote.Close(discard: true));
 
-                Assert.Contains("busy with the command LINE", plain.Message, StringComparison.Ordinal);
-                Assert.Contains("busy with the command LINE", discarded.Message, StringComparison.Ordinal);
+                Assert.Equal(CadRemoteServer.BusyWords("LINE", "Nothing was closed."), plain.Message);
+                Assert.Equal(CadRemoteServer.BusyWords("LINE", "Nothing was closed."), discarded.Message);
                 Assert.Same(document, Assert.Single(host.Documents));
                 Assert.True(host.SessionOf(document).IsRunning);
             }

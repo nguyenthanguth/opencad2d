@@ -378,8 +378,7 @@ namespace OpenCAD2D.Mcp
                 "The words as rows of texts, [[title], [header, header], [data, data], ...]; an empty text leaves a cell empty."
             )]
                 string[][] cells = null,
-            [Description("The width of a column in millimetres; the table style's where left out.")]
-                double? column_width = null,
+            [Description("The width of a column in millimetres; 63.5 where left out.")] double? column_width = null,
             [Description("The height of a data row in lines of text, 1 or more; 1 where left out.")] int row_lines = 1,
             [Description("A table style of the drawing; the current one where left out.")] string style = null,
             [Description(LayerText)] string layer = null,

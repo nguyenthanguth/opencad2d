@@ -32,6 +32,14 @@ namespace OpenCAD2D.Mcp.UnitTest
 
         public int ProcessId { get; }
 
+        /// <summary>Sends one control line (such as <c>tools</c>, <c>run NAME TOKEN</c>, or <c>escape</c>) to the test app and reads its reply line.</summary>
+        internal string Tell(string line)
+        {
+            _process.StandardInput.WriteLine(line);
+            _process.StandardInput.Flush();
+            return _process.StandardOutput.ReadLine();
+        }
+
         /// <summary>
         /// Opens a drawing file in the app through a server of its own that may write, as the user does with File, Open: a server
         /// attached read-only is refused <c>open_drawing</c> and <c>new_drawing</c>, which replace the drawing the user has open.

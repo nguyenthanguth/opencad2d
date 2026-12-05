@@ -127,5 +127,69 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(before, History(bench));
             await bench.Call("run_command", ("text", "\u001b"));
         }
+
+        [Fact]
+        public async Task Busy_app_with_program_run_refuses_with_program_run_wording_in_MCP_and_server()
+        {
+            using TestApp app = TestApp.Start();
+            string path = Drawings.Plate(TestFolder.Make("program-run-busy"));
+            await app.OpenAsync(path);
+            await using McpHarness harness = await McpHarness.StartAsync(
+                new McpOptions { Attach = true, RemoteFolder = app.Folder }
+            );
+            string handle = (string)
+                (await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 100.0, 0.0 })))[
+                    "handle"
+                ];
+
+            // Start a program's own run ("STAIRSPY") on the app via TestServer's tools/run control lines.
+            string toolsReply = app.Tell("tools");
+            Assert.StartsWith("DONE ", toolsReply);
+            string token = toolsReply.Split(' ')[2];
+            string runReply = app.Tell("run STAIRSPY " + token);
+            Assert.StartsWith("DONE ", runReply);
+
+            try
+            {
+                const string ExpectedPrefix =
+                    "The app is busy with a command: STAIRSPY. A command is running in the app: end it (answer it or press Esc) and try again. ";
+
+                // MCP-side checks (RefuseWhileRunning and PlanTransaction.EnsureIdle) and server-side check (make) must match.
+                string mirrorMsg = await harness.FailAsync(
+                    "mirror",
+                    ("handles", new[] { handle }),
+                    ("line_start", new[] { 0.0, 50.0 }),
+                    ("line_end", new[] { 100.0, 50.0 })
+                );
+                string planMsg = await harness.FailAsync(
+                    "run_plan",
+                    (
+                        "steps",
+                        new object[]
+                        {
+                            new
+                            {
+                                tool = "add_line",
+                                arguments = new { start = new[] { 0.0, 10.0 }, end = new[] { 10.0, 10.0 } },
+                            },
+                        }
+                    )
+                );
+                string tableMsg = await harness.FailAsync(
+                    "add_table",
+                    ("at", new[] { 0.0, 0.0 }),
+                    ("columns", 2),
+                    ("rows", 1)
+                );
+
+                Assert.True(mirrorMsg.Contains(ExpectedPrefix), "mirror said: " + mirrorMsg);
+                Assert.True(planMsg.Contains(ExpectedPrefix), "run_plan said: " + planMsg);
+                Assert.True(tableMsg.Contains(ExpectedPrefix), "add_table said: " + tableMsg);
+            }
+            finally
+            {
+                app.Tell("escape");
+            }
+        }
     }
 }
