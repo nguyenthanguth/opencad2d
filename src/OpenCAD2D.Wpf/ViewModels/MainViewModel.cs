@@ -3662,6 +3662,8 @@ namespace OpenCAD2D.Wpf
                 case "Dim line color":
                 case "Ext line color":
                 case "Text color":
+                case "Leader color":
+                case "Block color":
                     return ColorOptions;
                 case "Fill color":
                     return FillColorOptions;
@@ -3685,6 +3687,7 @@ namespace OpenCAD2D.Wpf
                 case "Lineweight":
                 case "Dim line lineweight":
                 case "Ext line lineweight":
+                case "Leader lineweight":
                     return WeightOptions;
                 case "Standard scale":
                     return CadViewports.StandardScales;

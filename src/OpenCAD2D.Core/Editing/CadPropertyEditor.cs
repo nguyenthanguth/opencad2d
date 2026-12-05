@@ -698,8 +698,11 @@ namespace OpenCAD2D
                 case DxfOle2Frame _ when OleRowLabels.Contains(label):
                     return OleRow(label, text, ref write);
                 case DxfViewport viewport
-                    when label == "Display locked" || label == "Standard scale" || label == "Custom scale":
-                    return ViewportRow(label, text, viewport, ref write);
+                    when label == "Display locked"
+                        || label == "Annotation scale"
+                        || label == "Standard scale"
+                        || label == "Custom scale":
+                    return ViewportRow(db, label, text, viewport, ref write);
             }
 
             if (More(db, label, text, vertex, entity, out write, out string error))
@@ -716,7 +719,13 @@ namespace OpenCAD2D
         /// Custom scale, the paper units to the model unit above nought, each making the view's height the frame's over the
         /// scale about the same centre, as AutoCAD's palette does; a viewport whose display is locked keeps its scale.
         /// </summary>
-        private static string ViewportRow(string label, string text, DxfViewport viewport, ref Action<DxfEntity> write)
+        private static string ViewportRow(
+            DxfDatabase db,
+            string label,
+            string text,
+            DxfViewport viewport,
+            ref Action<DxfEntity> write
+        )
         {
             switch (label)
             {
@@ -733,12 +742,30 @@ namespace OpenCAD2D
                     return null;
                 }
 
+                case "Annotation scale":
                 case "Standard scale":
                 case "Custom scale":
                 {
                     double scale;
 
-                    if (label == "Standard scale")
+                    if (label == "Annotation scale")
+                    {
+                        DxfAnnotationScale named = CadCommands.ScaleNamed(db, text);
+
+                        if (named != null)
+                        {
+                            scale = named.Scale;
+                        }
+                        else if (!CadAnnotationScale.HasScales(db) && CadViewports.TryReadScale(text, out scale))
+                        {
+                            // A pre-R2007 drawing without ACAD_SCALELIST takes a ratio such as 1:50.
+                        }
+                        else
+                        {
+                            return "The drawing has no annotation scale \"" + text + "\".";
+                        }
+                    }
+                    else if (label == "Standard scale")
                     {
                         if (!CadViewports.StandardScales.Contains(text) || !CadViewports.TryReadScale(text, out scale))
                         {

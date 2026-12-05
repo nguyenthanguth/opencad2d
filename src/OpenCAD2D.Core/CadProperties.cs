@@ -641,6 +641,31 @@ namespace OpenCAD2D
         internal static readonly string[] HatchTypeChoices = { "User defined", "Predefined", "Custom" };
         internal static readonly string[] IslandChoices = { "Normal", "Outer", "Ignore" };
         internal static readonly string[] LeaderTypeChoices = { "None", "Straight", "Spline" };
+        internal static readonly string[] ShadePlotChoices =
+        {
+            "As Displayed",
+            "Legacy wireframe",
+            "Legacy hidden",
+            "Rendered",
+        };
+        internal static readonly string[] MLeaderContentTypeChoices = { "Mtext", "Block", "None" };
+        internal static readonly string[] MLeaderAlignmentChoices = { "Left", "Center", "Right" };
+        internal static readonly string[] MLeaderAttachDirectionChoices = { "Horizontal", "Vertical" };
+        internal static readonly string[] MLeaderBlockAttachmentChoices = { "Center extents", "Insertion point" };
+        internal static readonly string[] MLeaderSideAttachmentChoices =
+        {
+            "Top of top line",
+            "Middle of top line",
+            "Middle of multi-line text",
+            "Middle of bottom line",
+            "Bottom of bottom line",
+            "Underline bottom line",
+            "Underline top line",
+            "Bottom of top line",
+            "Underline all text",
+        };
+        internal static readonly string[] MLeaderTopAttachmentChoices = { "Center", "Overline and center" };
+        internal static readonly string[] MLeaderBottomAttachmentChoices = { "Center", "Underline and center" };
         internal static readonly string[] Poly2dFitChoices = { "None", "Curve fit", "Quadratic", "Cubic" };
         internal static readonly string[] Poly3dFitChoices = { "None", "Quadratic", "Cubic" };
         internal static readonly string[] EdgeVisibilityChoices = { "Visible", "Hidden" };
@@ -1461,21 +1486,128 @@ namespace OpenCAD2D
                     AttributesOf(insert, groups);
                     break;
                 case DxfMLeader mleader:
-                    Group("Misc", Pick("Multileader style", () => mleader.MLeaderStyle, MLeaderStyles(f.Database)));
+                    Group(
+                        "Misc",
+                        Pick("Multileader style", () => mleader.MLeaderStyle, MLeaderStyles(f.Database)),
+                        Row("Overall scale", () => Length(mleader.Scale)),
+                        Pick(
+                            "Content type",
+                            () => MLeaderContentTypeText(mleader.ContentType),
+                            MLeaderContentTypeChoices
+                        )
+                    );
                     Group(
                         "Leaders",
                         Pick("Leader type", () => LeaderTypeText(mleader.LeaderLineType), LeaderTypeChoices),
+                        Row("Leader color", () => ColorText(mleader.LeaderLineColor)),
+                        Row("Leader linetype", () => MLeaderLinetypeText(mleader), true),
+                        Row("Leader lineweight", () => LineWeightText(mleader.LeaderLineWeight)),
                         Pick("Arrowhead", () => CadArrowheads.NameOf(mleader.ArrowSymbol), CadArrowheads.Names),
+                        Row("Arrowhead size", () => Length(mleader.ArrowSize)),
                         Pick("Horizontal landing", () => YesNo(mleader.EnableLanding), YesNoChoices),
-                        Row("Landing distance", () => Length(mleader.DoglegLength))
+                        Row("Landing distance", () => Length(mleader.DoglegLength)),
+                        Pick("Extend leader to text", () => YesNo(mleader.ExtendLeaderToText), YesNoChoices)
                     );
-                    if (Read(() => mleader.ContentType == DxfContentType.MTextContent, false))
+
+                    if (Read(() => mleader.ContentType == DxfContentType.MTextContent && mleader.MText != null, false))
                     {
-                        Group(
-                            "Text",
+                        bool vertical = Read(
+                            () => mleader.TextAttachmentDirection == DxfTextAttachmentDirection.AttachmentVertical,
+                            false
+                        );
+                        var textRows = new List<CadPropertyRow>
+                        {
                             Row("Contents", () => mleader.MText.Text),
                             Pick("Text style", () => mleader.MText.TextStyleName, TextStyles(f.Database)),
-                            Row("Text height", () => Length(mleader.TextHeight))
+                            Pick(
+                                "Justify",
+                                () => MLeaderAlignmentText(mleader.TextAlignmentType),
+                                MLeaderAlignmentChoices
+                            ),
+                            Row("Text height", () => Length(mleader.TextHeight)),
+                            Row("Rotation", () => f.Angle(mleader.MText.Rotation)),
+                            Row("Defined width", () => Length(mleader.MText.Width)),
+                            Row("Text color", () => ColorText(mleader.TextColor)),
+                            Pick("Text frame", () => YesNo(mleader.EnableFrameText), YesNoChoices),
+                            Row("Landing gap", () => Length(mleader.LandingGap)),
+                            Pick(
+                                "Attachment type",
+                                () => vertical ? "Vertical" : "Horizontal",
+                                MLeaderAttachDirectionChoices
+                            ),
+                        };
+
+                        if (vertical)
+                        {
+                            textRows.Add(
+                                Pick(
+                                    "Top attachment",
+                                    () =>
+                                        MLeaderVerticalAttachmentText(
+                                            mleader.GetTextAttachmentType(DxfLeaderDirectionType.TopLeader),
+                                            true
+                                        ),
+                                    MLeaderTopAttachmentChoices
+                                )
+                            );
+                            textRows.Add(
+                                Pick(
+                                    "Bottom attachment",
+                                    () =>
+                                        MLeaderVerticalAttachmentText(
+                                            mleader.GetTextAttachmentType(DxfLeaderDirectionType.BottomLeader),
+                                            false
+                                        ),
+                                    MLeaderBottomAttachmentChoices
+                                )
+                            );
+                        }
+                        else
+                        {
+                            textRows.Add(
+                                Pick(
+                                    "Left attachment",
+                                    () =>
+                                        MLeaderAttachmentText(
+                                            mleader.GetTextAttachmentType(DxfLeaderDirectionType.LeftLeader)
+                                        ),
+                                    MLeaderSideAttachmentChoices
+                                )
+                            );
+                            textRows.Add(
+                                Pick(
+                                    "Right attachment",
+                                    () =>
+                                        MLeaderAttachmentText(
+                                            mleader.GetTextAttachmentType(DxfLeaderDirectionType.RightLeader)
+                                        ),
+                                    MLeaderSideAttachmentChoices
+                                )
+                            );
+                        }
+
+                        groups.Add(new CadPropertyGroup("Text", textRows));
+                    }
+                    else if (Read(() => mleader.ContentType == DxfContentType.BlockContent, false))
+                    {
+                        Group(
+                            "Block",
+                            Pick(
+                                "Source block",
+                                () => mleader.BlockContent?.Name ?? string.Empty,
+                                BlockNames(f.Database)
+                            ),
+                            Pick(
+                                "Attachment",
+                                () =>
+                                    mleader.BlockConnectionType == DxfBlockConnectionType.ConnectBase
+                                        ? "Insertion point"
+                                        : "Center extents",
+                                MLeaderBlockAttachmentChoices
+                            ),
+                            Row("Block color", () => ColorText(mleader.BlockColor)),
+                            Row("Block scale", () => Length(mleader.BlockScale.X)),
+                            Row("Block rotation", () => f.Angle(mleader.BlockRotation))
                         );
                     }
 
@@ -1579,9 +1711,16 @@ namespace OpenCAD2D
                         Pick("On", () => YesNo(viewport.On), YesNoChoices),
                         Row("Clipped", () => YesNo(viewport.NonRectClipOn), true),
                         Pick("Display locked", () => YesNo(viewport.Locked), YesNoChoices),
+                        Pick(
+                            "Annotation scale",
+                            () => ViewportAnnotationScaleText(f.Database, viewport),
+                            ViewportAnnotationScaleChoices(f.Database)
+                        ),
                         Pick("Standard scale", () => ScaleText(viewport.StandardScale), ScaleChoices),
                         Row("Custom scale", () => Scale(viewport.CustomScale)),
-                        Row("Visual style", () => "2D Wireframe", true)
+                        Pick("UCS per viewport", () => YesNo(viewport.UcsPerViewport), YesNoChoices),
+                        Row("Visual style", () => "2D Wireframe", true),
+                        Pick("Shade plot", () => ShadePlotText(viewport.ShadePlot), ShadePlotChoices)
                     );
                     break;
             }
@@ -2066,6 +2205,155 @@ namespace OpenCAD2D
             type == DxfLeaderType.InVisibleLeader ? "None"
             : type == DxfLeaderType.SplineLeader ? "Spline"
             : "Straight";
+
+        internal static string ShadePlotText(DxfShadePlotType shadePlot)
+        {
+            switch (shadePlot)
+            {
+                case DxfShadePlotType.Wireframe:
+                    return "Legacy wireframe";
+                case DxfShadePlotType.Hidden:
+                    return "Legacy hidden";
+                case DxfShadePlotType.Rendered:
+                    return "Rendered";
+                case DxfShadePlotType.VisualStyle:
+                    return "Visual style";
+                case DxfShadePlotType.RenderPreset:
+                    return "Render preset";
+                default:
+                    return "As Displayed";
+            }
+        }
+
+        internal static bool TryParseShadePlot(string text, out DxfShadePlotType shadePlot)
+        {
+            if (string.Equals(text, "As Displayed", StringComparison.OrdinalIgnoreCase))
+            {
+                shadePlot = DxfShadePlotType.AsDisplayed;
+                return true;
+            }
+
+            if (
+                string.Equals(text, "Legacy wireframe", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(text, "Wireframe", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                shadePlot = DxfShadePlotType.Wireframe;
+                return true;
+            }
+
+            if (
+                string.Equals(text, "Legacy hidden", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(text, "Hidden", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                shadePlot = DxfShadePlotType.Hidden;
+                return true;
+            }
+
+            if (string.Equals(text, "Rendered", StringComparison.OrdinalIgnoreCase))
+            {
+                shadePlot = DxfShadePlotType.Rendered;
+                return true;
+            }
+
+            shadePlot = DxfShadePlotType.AsDisplayed;
+            return false;
+        }
+
+        private static string ViewportAnnotationScaleText(DxfDatabase database, DxfViewport viewport)
+        {
+            string matched = CadAnnotationScale.MatchScaleName(database, viewport.CustomScale);
+
+            if (matched != null)
+            {
+                return matched;
+            }
+
+            DxfStandardScaleType standard = Read(() => viewport.StandardScale, DxfStandardScaleType.CustomScale);
+
+            if (standard != DxfStandardScaleType.CustomScale && standard != DxfStandardScaleType.ScaleToFit)
+            {
+                return ScaleText(standard);
+            }
+
+            return Read(() => database.Cannoscale, "1:1") ?? "1:1";
+        }
+
+        private static IReadOnlyList<string> ViewportAnnotationScaleChoices(DxfDatabase database) =>
+            CadAnnotationScale.HasScales(database) ? CadCommands.ScaleNames(database) : ScaleChoices;
+
+        internal static string MLeaderContentTypeText(DxfContentType type) =>
+            type == DxfContentType.NoneContent ? "None"
+            : type == DxfContentType.BlockContent ? "Block"
+            : "Mtext";
+
+        internal static string MLeaderAlignmentText(DxfTextAlignmentType alignment) =>
+            alignment == DxfTextAlignmentType.CenterAlignment ? "Center"
+            : alignment == DxfTextAlignmentType.RightAlignment ? "Right"
+            : "Left";
+
+        /// <summary>The label of a multileader text attachment, shared by Properties and the Multileader Style dialog.</summary>
+        internal static string MLeaderAttachmentText(DxfTextAttachmentType type)
+        {
+            switch (type)
+            {
+                case DxfTextAttachmentType.AttachmentTopOfTop:
+                    return "Top of top line";
+                case DxfTextAttachmentType.AttachmentMiddleOfTop:
+                    return "Middle of top line";
+                case DxfTextAttachmentType.AttachmentMiddle:
+                    return "Middle of multi-line text";
+                case DxfTextAttachmentType.AttachmentMiddleOfBottom:
+                    return "Middle of bottom line";
+                case DxfTextAttachmentType.AttachmentBottomOfBottom:
+                    return "Bottom of bottom line";
+                case DxfTextAttachmentType.AttachmentBottomLine:
+                    return "Underline bottom line";
+                case DxfTextAttachmentType.AttachmentBottomOfTopLine:
+                    return "Underline top line";
+                case DxfTextAttachmentType.AttachmentBottomOfTop:
+                    return "Bottom of top line";
+                case DxfTextAttachmentType.AttachmentAllLine:
+                    return "Underline all text";
+                case DxfTextAttachmentType.AttachmentCenter:
+                    return "Center";
+                default:
+                    return "Overline and center";
+            }
+        }
+
+        private static string MLeaderVerticalAttachmentText(DxfTextAttachmentType type, bool top) =>
+            type == DxfTextAttachmentType.AttachmentLinedCenter
+                ? (top ? "Overline and center" : "Underline and center")
+                : "Center";
+
+        private static string MLeaderLinetypeText(DxfMLeader mleader)
+        {
+            var effective = new DxfMLeaderStyle();
+            mleader.GetOverridedMLeaderStyle(effective);
+            return LinetypeText(effective.LeaderLineLinetype?.Name ?? "ByBlock");
+        }
+
+        private static IReadOnlyList<string> BlockNames(DxfDatabase database)
+        {
+            var names = new List<string>();
+
+            foreach (
+                DxfBlockTableRecord block in Read(
+                    () => (IEnumerable<DxfBlockTableRecord>)database.BlockTable,
+                    Array.Empty<DxfBlockTableRecord>()
+                )
+            )
+            {
+                if (!string.IsNullOrEmpty(block.Name) && !block.Name.StartsWith("*", StringComparison.Ordinal))
+                {
+                    names.Add(block.Name);
+                }
+            }
+
+            return names;
+        }
 
         /// <summary>The background colour of a hatch as the palette writes it: None, or a colour as <see cref="ColorText"/> writes one.</summary>
         private static string BackgroundText(DxfColor color) =>
