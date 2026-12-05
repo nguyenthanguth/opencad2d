@@ -692,8 +692,7 @@ most 16) and Delete (one kept). Select Color..., last in the Fill color and Colo
 ByBlock; an index colour outside the list is added to it by its number, and a true colour is kept as its nearest index, all
 an MLINESTYLE record holds. Linetype... shows Select Linetype, BYLAYER and BYBLOCK first, with its Load.... Modify shows the same page, all but the description greyed for STANDARD and a style a
 multiline is drawn by. Each button acts at once, as AutoCAD's do, each an edit of MLSTYLE's one undo step; Set Current is
-taken on OK, so Cancel keeps the styles made but not the style set current. The refusals are those of the typed questions
-below. With no window both ask on the command line.
+taken on OK, so Cancel keeps the styles made but not the style set current. The refusals are those of the typed questions below, and Load and Save resolve relative `.mln` names through the same support, drawing and Documents folders. With no window both ask on the command line.
 
 MLSTYLE has no typed form in AutoCAD 2021 (its console opens the Multiline Styles dialog and waits, and has no -MLSTYLE), so
 with no window the presenter asks its own: `Current multiline style: STANDARD`, then `Enter an option [?/Current/New/Modify/Rename/Delete/Load/Save] <exit>:`. New asks
@@ -1074,7 +1073,7 @@ the spline by a polyline of lines (53 vertices for the spline above at 10) and e
 Fit data asks `Enter a fit data option [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:` (Open for Close
 once it is closed). Add asks `Specify existing fit point on spline <exit>:` and then `Specify new fit point to add <exit>:`
 for each point, put in after the one before it; at the first point it asks `Specify new point or [After/Before] <exit>:`, a
-point typed going before it. Delete takes out the fit point picked, Move is Move vertex on the fit points, and each change
+point typed going before it. Delete takes out the fit point picked down to two points on an open spline or three distinct points on a closed one (at the minimum it writes `Cannot delete beyond this.` and returns to the fit data menu), Add ignores a point coincident with its neighbour, Move is Move vertex on the fit points (collapsing a point moved onto its neighbour, or writing `Cannot reduce to a point.` at the minimum), and each change
 fits the cubic through the points anew, as AutoCAD does; a pick that is no fit point says `Not a fit point.`. Kink asks
 `Specify a point on the spline <exit>:` and puts a knot in at the nearest point of the curve until it stands three times (a
 knot the spline has already counts), the curve kept and a corner allowed there: at the fit point (20, 0) of the spline above
@@ -2192,10 +2191,10 @@ the cursor's path is the window's alone and was not probed.
 AutoCAD 2021's console, run interactively (14 November, its commands read from standard input; a script file runs the older
 REVCLOUD), fixed these. The line `Minimum arc length: ...   Style: ...   Type: ...` is said when the command starts and when
 the type is changed, not after Arc length or Style. Rectangular's first prompt is `Specify first corner point`, Polygonal's
-`Specify start point` and Freehand's `Specify first point`. Rectangular runs from the first corner along the side of its X
-to the Y of the second, so that the corners (0, 0) and (100, 60) at arcs of 10 give 32 vertices up the left side, along the
+`Specify start point` and Freehand's `Specify first point`. Rectangular runs from the first corner along the UCS side of its X
+to the UCS Y of the second (aligning to a rotated UCS as AutoCAD 2021 does), so that in WCS the corners (0, 0) and (100, 60) at arcs of 10 give 32 vertices up the left side, along the
 top and down the right, clockwise, the bulge -0.52056705, and (0, 60) and (100, 0) go down the left side, counter-clockwise,
-the bulge positive. Rectangular and Polygonal end with no message; Object and Freehand say `Revision cloud finished.` Every
+the bulge positive. OpenCAD2D refuses paths whose perimeter exceeds 65,535 minimum arc lengths (AutoCAD 2021 accepted 65,520 and refused 65,580): Rectangular and Polygonal write `Invalid shape to create revision cloud.`, and Object writes `Unable to convert object, object is too large for the cloud's arcs.`. Rectangular and Polygonal end with no message; Object and Freehand say `Revision cloud finished.` Every
 cloud carries the data `RevcloudProps`, a 1070 of 0 and a 1040 of its approximate arc length, which REVCLOUDPROPERTIES
 looks for. While REVCLOUDAPPROXARCLEN is nought the first cloud takes a twentieth of the diagonal of the view in the
 drawing's units (a view 100 high and 942 by 534 pixels: 10.1389, AutoCAD's own 10.1277, a tenth of a per cent less for the
@@ -3886,7 +3885,7 @@ keeps as that shape.
 **SKETCH** writes `Type = Lines  Increment = 0.1000  Tolerance = 0.5000` and asks `Specify sketch or [Type/Increment/toLerance]:`. Type
 asks `Enter sketch type [Lines/Polyline/Spline] <Lines>:` (SKPOLY 0, 1 or 2), Increment `Specify sketch increment <0.1000>:` (the least length
 of a piece, SKETCHINC; nought or less is `Value must be positive.`), toLerance `Specify spline fit tolerance <0.5000>:` (SKTOLERANCE, 0 to 1;
-others `Requires a value between 0 and 1.`). A point given puts the pen down: the cursor then records a point each time it has moved the
+others `Requires a value between 0 and 1.`). A point given puts the pen down at the current elevation (or snapped Z): the cursor then records a point each time it has moved the
 increment from the last one, and Enter lifts the pen, making the stroke as a LINE for each piece, as one polyline or as one spline through
 the points; Enter with the pen up ends. AutoCAD lifts the pen with a click; here a click feeds a point like a move, so Enter lifts it. The
 tolerance (`SKTOLERANCE`, 0.5 by default) is kept for the session and passed as the spline fit tolerance when fitting the points. The command's strokes are one undo step.
