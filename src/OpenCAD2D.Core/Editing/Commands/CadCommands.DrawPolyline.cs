@@ -912,19 +912,8 @@ namespace OpenCAD2D
 
                     double a0 = Math.Atan2(from.Y - center.Y, from.X - center.X);
 
-                    // Counter-clockwise from the start to the way of the end; none for no turn or an end at the centre.
-                    double Around(GeoPoint2 end)
-                    {
-                        if ((end - center).Length <= tolerance.EqualPoint)
-                        {
-                            return double.NaN;
-                        }
-
-                        double turn = Turn(Math.Atan2(end.Y - center.Y, end.X - center.X) - a0);
-                        return turn <= tolerance.EqualAngleRad || 2.0 * Math.PI - turn <= tolerance.EqualAngleRad
-                            ? double.NaN
-                            : turn;
-                    }
+                    // Counter-clockwise from the start to the way of the end; none for an end at the centre or on the start ray.
+                    double Around(GeoPoint2 end) => SweepTo(c, center, a0, end, false);
 
                     yield return CadPrompt
                         .ForPoint("Specify endpoint of arc" + HoldCtrl, center, new[] { "Angle", "Length" })
@@ -939,16 +928,11 @@ namespace OpenCAD2D
 
                     if (c.Input.IsPoint)
                     {
-                        sweep = Around(c.Input.Point);
+                        sweep = SweepTo(c, center, a0, c.Input.Point, c.Input.Control);
 
                         if (NoArc(c, sweep))
                         {
                             yield break;
-                        }
-
-                        if (c.Input.Control)
-                        {
-                            sweep -= 2.0 * Math.PI;
                         }
                     }
                     else if (c.Input.Is("Angle"))

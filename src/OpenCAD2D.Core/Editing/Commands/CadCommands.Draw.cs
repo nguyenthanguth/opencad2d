@@ -193,9 +193,12 @@ namespace OpenCAD2D
                 // is refused and asked again.
                 do
                 {
-                    yield return CadPrompt
-                        .ForDistance("Specify radius of circle", null, null, last > 0.0 ? Length(last) : null)
-                        .Refusing("Requires numeric distance or two points.");
+                    yield return CadPrompt.ForDistance(
+                        "Specify radius of circle",
+                        null,
+                        null,
+                        last > 0.0 ? Length(last) : null
+                    );
                 } while (NotPositive(c, last, "Requires numeric distance or two points."));
 
                 radius = c.Input.Kind == CadInputKind.Number ? c.Input.Number : last;
@@ -634,7 +637,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                bool startTyped = TypedAngle(c.Input, c.Database.Aunits);
+                bool startTyped = c.Session.IsTypedAngle(c.Input);
                 start =
                     byParameter && startTyped
                         ? Turned(c.Input.Number)
@@ -684,7 +687,7 @@ namespace OpenCAD2D
                         );
 
                     // An included angle typed is added to the start where the start is measured: as an angle, or as a parameter.
-                    bool includedTyped = TypedAngle(c.Input, c.Database.Aunits);
+                    bool includedTyped = c.Session.IsTypedAngle(c.Input);
                     reached =
                         c.Input.IsNone ? begin + Math.PI
                         : c.Input.Kind != CadInputKind.Number ? double.NaN
@@ -694,7 +697,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    bool endTyped = TypedAngle(c.Input, c.Database.Aunits);
+                    bool endTyped = c.Session.IsTypedAngle(c.Input);
                     reached =
                         c.Input.Kind != CadInputKind.Number ? double.NaN
                         : byParameter && endTyped ? Turned(c.Input.Number)

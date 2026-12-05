@@ -1295,8 +1295,12 @@ namespace OpenCAD2D
         )
         {
             GeoVector2 chord = to - from;
+            double length = chord.Length;
 
-            if (Math.Abs(bulge) <= Tolerance.Default.EqualVector || chord.Length <= Tolerance.Default.EqualPoint)
+            if (
+                length <= Tolerance.Default.EqualPoint
+                || Math.Abs(bulge) * length / 2.0 <= Tolerance.Default.EqualPoint
+            )
             {
                 center = from;
                 radius = 0.0;

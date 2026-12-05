@@ -2626,6 +2626,12 @@ namespace OpenCAD2D
             CadUnits.TryLength(text, Document.Database.Lunits, out value);
 
         /// <summary>
+        /// Whether <paramref name="input"/> was answered by typing an angle (including unit marks and &lt; overrides) rather
+        /// than picking or typing a point.
+        /// </summary>
+        internal bool IsTypedAngle(CadInput input) => input.Text != null && TryAngle(input.Text, null, false, out _);
+
+        /// <summary>
         /// An angle typed, read in the drawing's AUNITS: grads or radians where they are its units, and any angle with its own
         /// mark. It is counted as the drawing counts angles, from ANGBASE and clockwise with ANGDIR 1, as AutoCAD counts
         /// @100&lt;30: at a prompt for an amount turned (<see cref="CadPrompt.AsksTurn"/>) ANGDIR alone turns it, and at one
@@ -2635,13 +2641,16 @@ namespace OpenCAD2D
         /// <param name="text">The text after the &lt; of a polar point, or the answer to a prompt for an angle.</param>
         /// <param name="prompt">The prompt for an angle answered; null for the angle of a polar point.</param>
         /// <param name="radians">The angle, in radians, counter-clockwise in the UCS.</param>
-        private bool TryAngle(string text, CadPrompt prompt, out double radians)
+        private bool TryAngle(string text, CadPrompt prompt, out double radians) =>
+            TryAngle(text, prompt, prompt == null, out radians);
+
+        private bool TryAngle(string text, CadPrompt prompt, bool polar, out double radians)
         {
             string typed = text.Trim();
             DxfDatabase database = Document.Database;
 
             // A polar point has one < before its angle already; a prompt for an angle takes << and <<< whole.
-            int marks = prompt == null ? 1 : 0;
+            int marks = polar ? 1 : 0;
 
             while (marks < 3 && typed.StartsWith("<", StringComparison.Ordinal))
             {

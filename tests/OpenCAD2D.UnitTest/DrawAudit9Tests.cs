@@ -81,6 +81,65 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row19_76_77_ShallowAndNearFullArcs_AreDrawnMatchingAutoCad2021()
+        {
+            // Measured in AutoCAD 2021 (.claude/tmp/review-a9drw-acad/r1.console.txt):
+            // 1. ARC 0,0 E 10,0 R 1000 -> centre (5, 999.987), R 1000, 50=4.70739, 51=4.71739
+            CadDocument doc1 = Blank();
+            Start(doc1, "ARC", "0,0", "E", "10,0", "R", "1000");
+            DxfArc a1 = Assert.Single(All<DxfArc>(doc1.ModelSpace));
+            Near(new GeoPoint3(5.0, Math.Sqrt(1000.0 * 1000.0 - 25.0), 0.0), a1.Center, 1E-6);
+            Assert.Equal(1000.0, a1.Radius, 6);
+            Assert.Equal(4.70739, a1.StartAngle, 4);
+            Assert.Equal(4.71739, a1.EndAngle, 4);
+
+            // 2. ARC 0,0 E 10,0 R -1000 -> centre (5, -999.987), R 1000, 50=1.5758, 51=1.5658
+            CadDocument doc2 = Blank();
+            Start(doc2, "ARC", "0,0", "E", "10,0", "R", "-1000");
+            DxfArc a2 = Assert.Single(All<DxfArc>(doc2.ModelSpace));
+            Near(new GeoPoint3(5.0, -Math.Sqrt(1000.0 * 1000.0 - 25.0), 0.0), a2.Center, 1E-6);
+            Assert.Equal(1000.0, a2.Radius, 6);
+            Assert.Equal(1.5758, a2.StartAngle, 4);
+            Assert.Equal(1.5658, a2.EndAngle, 4);
+
+            // 3. ARC C 0,0 10,0 L 0.1 -> R 10, 50=0, 51=0.01
+            CadDocument doc3 = Blank();
+            Start(doc3, "ARC", "C", "0,0", "10,0", "L", "0.1");
+            DxfArc a3 = Assert.Single(All<DxfArc>(doc3.ModelSpace));
+            Assert.Equal(10.0, a3.Radius, 6);
+            Assert.Equal(0.0, a3.StartAngle, 6);
+            Assert.Equal(0.01, a3.EndAngle, 4);
+
+            // 4. ARC C 0,0 10,0 10,-0.05 (359.7 deg) -> R 10, 50=0, 51=6.27819
+            CadDocument doc4 = Blank();
+            Start(doc4, "ARC", "C", "0,0", "10,0", "10,-0.05");
+            DxfArc a4 = Assert.Single(All<DxfArc>(doc4.ModelSpace));
+            Assert.Equal(10.0, a4.Radius, 6);
+            Assert.Equal(0.0, a4.StartAngle, 6);
+            Assert.Equal(6.27819, a4.EndAngle, 4);
+
+            // 5. ARC C 0,0 10,0 10,0.05 (0.29 deg small arc, not a full turn) -> R 10, 50=0, 51=0.00499996
+            CadDocument doc5 = Blank();
+            Start(doc5, "ARC", "C", "0,0", "10,0", "10,0.05");
+            DxfArc a5 = Assert.Single(All<DxfArc>(doc5.ModelSpace));
+            Assert.Equal(10.0, a5.Radius, 6);
+            Assert.Equal(0.0, a5.StartAngle, 6);
+            Assert.Equal(Math.Atan2(0.05, 10.0), a5.EndAngle, 6);
+
+            // 6. PLINE 0,10 A CE 0,0 0.05,10 (359.7 deg) -> arc segment with bulge 800.006
+            CadDocument doc6 = Blank();
+            Start(doc6, "PLINE", "0,10", "A", "CE", "0,0", "0.05,10", Enter);
+            DxfPolyline p6 = Assert.Single(All<DxfPolyline>(doc6.ModelSpace));
+            Assert.Equal(800.006, p6.GetBulgeAt(0), 2);
+
+            // 7. PLINE 10,0 A CE 0,0 L 0.1 -> arc segment with bulge 0.00250002
+            CadDocument doc7 = Blank();
+            Start(doc7, "PLINE", "10,0", "A", "CE", "0,0", "L", "0.1", Enter);
+            DxfPolyline p7 = Assert.Single(All<DxfPolyline>(doc7.ModelSpace));
+            Assert.Equal(0.00250002, p7.GetBulgeAt(0), 6);
+        }
+
+        [Fact]
         public void Row21_PeditJoinAndEditVertex_WithZeroVertexPolylines_DoNotCrash()
         {
             CadDocument document = Blank();
@@ -151,25 +210,29 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(All<DxfPolyline>(doc1.ModelSpace));
 
             // (2) Arc cut back to its own start point with tiny negative angle slop (-1e-13 rad -> wraps to 2*pi - 1e-13):
-            // arcPoly runs CCW from (10, 0) to (0, 10); linePoly runs from (11, -1e-12) to (20, -1e-12).
-            // Extending arcPoly's end (0, 10) to meet linePoly hits (10, -1e-12) at angle -1e-13 from start (10, 0),
-            // which must be rejected as degenerate (NaN) rather than producing a ~4e13 bulge.
+            // arcPoly has an earlier segment from (-100, 0) to (10, 0) so its two ends are (-100, 0) and (0, 10).
+            // The last segment is a CCW arc from (10, 0) to (0, 10) (center (0, 0), radius 10).
+            // linePoly runs from (10, -1e-12) to (20, -1e-12), so the closest endpoint pair is atEnd=true (gap 14.14 <= 20).
+            // Extending the arc's end (0, 10) to meet linePoly hits (10, -1e-12) at angle -1e-13 from segment start (10, 0),
+            // which must be rejected as degenerate (NaN) rather than joining with a ~4e13 bulge.
             CadDocument doc2 = Blank();
             doc2.ApplyEdit("Add arc and line meeting just before arc start", null, s =>
             {
                 var arcPoly = new DxfPolyline();
-                arcPoly.AddVertexAt(0, P(10, 0), Math.Tan(Math.PI / 8.0), 0.0, 0.0);
-                arcPoly.AddVertexAt(1, P(0, 10), 0.0, 0.0, 0.0);
+                arcPoly.AddVertexAt(0, P(-100, 0), 0.0, 0.0, 0.0);
+                arcPoly.AddVertexAt(1, P(10, 0), Math.Tan(Math.PI / 8.0), 0.0, 0.0);
+                arcPoly.AddVertexAt(2, P(0, 10), 0.0, 0.0, 0.0);
                 s.Append(doc2.ModelSpace, arcPoly);
 
                 var linePoly = new DxfPolyline();
-                linePoly.AddVertexAt(0, P(11, -1E-12), 0.0, 0.0, 0.0);
+                linePoly.AddVertexAt(0, P(10, -1E-12), 0.0, 0.0, 0.0);
                 linePoly.AddVertexAt(1, P(20, -1E-12), 0.0, 0.0, 0.0);
                 s.Append(doc2.ModelSpace, linePoly);
             });
 
             CadCommandSession session2 = Start(doc2);
             Run(session2, "PEDIT", "M", "ALL", Enter, "J", "J", "E", "20", Enter, Enter);
+            Assert.Equal(2, All<DxfPolyline>(doc2.ModelSpace).Count);
             foreach (DxfPolyline poly in All<DxfPolyline>(doc2.ModelSpace))
             {
                 for (int i = 0; i < poly.NumberOfVertices; i++)
@@ -177,6 +240,31 @@ namespace OpenCAD2D.UnitTest
                     Assert.True(Math.Abs(poly.GetBulgeAt(i)) < 1E6, "Degenerate bulge produced: " + poly.GetBulgeAt(i));
                 }
             }
+
+            // (3) PeditCircle checks sagitta (|bulge| * chord / 2) against EqualPoint rather than bulge against EqualVector:
+            // a 1000 mm chord with bulge 1e-5 has a 0.005 mm sagitta and stays an arc when extended in PEDIT Multiple Join.
+            CadDocument doc3 = Blank();
+            doc3.ApplyEdit("Add shallow 1000mm arc and line", null, s =>
+            {
+                var shallowArc = new DxfPolyline();
+                shallowArc.AddVertexAt(0, P(0, 0), 1E-5, 0.0, 0.0);
+                shallowArc.AddVertexAt(1, P(1000, 0), 0.0, 0.0, 0.0);
+                s.Append(doc3.ModelSpace, shallowArc);
+
+                var linePoly = new DxfPolyline();
+                linePoly.AddVertexAt(0, P(1010, -5), 0.0, 0.0, 0.0);
+                linePoly.AddVertexAt(1, P(1010, -1), 0.0, 0.0, 0.0);
+                s.Append(doc3.ModelSpace, linePoly);
+            });
+
+            CadCommandSession session3 = Start(doc3);
+            Run(session3, "PEDIT", "M", "ALL", Enter, "J", "J", "E", "20", Enter, Enter);
+            DxfPolyline joined = Assert.Single(All<DxfPolyline>(doc3.ModelSpace));
+            Assert.True(
+                joined.GetBulgeAt(0) > 1E-5,
+                "Expected shallow 1000 mm arc (bulge 1e-5) to remain an arc after extend join, got bulge "
+                    + joined.GetBulgeAt(0)
+            );
         }
 
         [Fact]
@@ -410,7 +498,7 @@ namespace OpenCAD2D.UnitTest
             Run(s2, "10");
             Assert.Equal(5.0, Assert.Single(All<DxfCircle>(doc2.ModelSpace)).Radius, 9);
 
-            // (3) Ttr radius prompt on fresh session.
+            // (3) Ttr radius prompt on fresh session (Enter and invalid text each refuse once).
             CadDocument doc3 = Blank();
             CadCommandSession s3 = Start(doc3);
             Run(s3, "LINE", "0,0", "10,0", Enter, "LINE", "0,0", "0,10", Enter);
@@ -418,6 +506,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(s3.IsRunning);
             Assert.StartsWith("Specify radius of circle", s3.PromptText);
             Assert.Equal("Requires numeric distance or two points.", s3.History.Last());
+            Assert.Equal(1, s3.History.Count(l => l == "Requires numeric distance or two points."));
+            Run(s3, "abc");
+            Assert.Equal(2, s3.History.Count(l => l == "Requires numeric distance or two points."));
             Run(s3, "3");
             Assert.Equal(3.0, Assert.Single(All<DxfCircle>(doc3.ModelSpace)).Radius, 9);
         }

@@ -532,29 +532,6 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>
-        /// Whether an angle was typed (including unit marks such as 100g, 90d, 1.5r, N45dE and &lt; overrides), rather than a
-        /// point picked or typed.
-        /// </summary>
-        private static bool TypedAngle(CadInput input, int aunits)
-        {
-            if (input.Text == null)
-            {
-                return false;
-            }
-
-            string typed = input.Text.Trim();
-            int marks = 0;
-
-            while (marks < 3 && typed.StartsWith("<", StringComparison.Ordinal))
-            {
-                typed = typed.Substring(1).TrimStart();
-                marks++;
-            }
-
-            return CadUnits.TryAngle(typed, marks == 2 ? 0 : aunits, out _);
-        }
-
         /// <summary>Whether a length was typed, in the drawing's units (1'6" in architectural ones), rather than a point picked or typed.</summary>
         private static bool TypedLength(CadInput input, int lunits) =>
             input.Text != null && CadUnits.TryLength(input.Text, lunits, out _);

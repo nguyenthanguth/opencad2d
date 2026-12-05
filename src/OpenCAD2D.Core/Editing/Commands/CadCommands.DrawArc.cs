@@ -278,21 +278,32 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The sweep from the start angle about a centre to the way of an end, counter-clockwise; with Ctrl the other way round
-        /// to it. NaN where the end is the centre or lies on the ray from the centre through the start.
+        /// to it. NaN where the end is the centre or lies on the ray from the centre through the start within point tolerance.
         /// </summary>
         private static double SweepTo(CadCommandContext c, GeoPoint2 center, double a0, GeoPoint2 end, bool control)
         {
-            if ((end - center).Length <= c.Session.Tolerance.EqualPoint)
+            GeoVector2 way = end - center;
+            double tol = c.Session.Tolerance.EqualPoint;
+
+            if (way.Length <= tol)
             {
                 return double.NaN;
             }
 
-            double sweep = Turn(Math.Atan2(end.Y - center.Y, end.X - center.X) - a0);
+            // Refuse an end that lies on the ray from the centre through the start, measured as a point distance.
+            double cos = Math.Cos(a0);
+            double sin = Math.Sin(a0);
+            double along = way.X * cos + way.Y * sin;
+            double across = way.X * sin - way.Y * cos;
 
-            if (
-                sweep <= c.Session.Tolerance.EqualAngleRad
-                || 2.0 * Math.PI - sweep <= c.Session.Tolerance.EqualAngleRad
-            )
+            if (along > 0.0 && Math.Abs(across) <= tol)
+            {
+                return double.NaN;
+            }
+
+            double sweep = Turn(Math.Atan2(way.Y, way.X) - a0);
+
+            if (sweep <= 0.0 || sweep >= 2.0 * Math.PI)
             {
                 return double.NaN;
             }
@@ -315,15 +326,20 @@ namespace OpenCAD2D
                 return double.NaN;
             }
 
-            double ratio = halfChord / radius;
+            double half = Math.Asin(Math.Min(1.0, halfChord / radius));
 
-            if (ratio <= c.Session.Tolerance.EqualAngleRad / 2.0)
+            if (half <= 0.0 || double.IsNaN(half))
             {
                 return double.NaN;
             }
 
-            double half = Math.Asin(Math.Min(1.0, ratio));
             double sweep = chord > 0.0 ? 2.0 * half : 2.0 * Math.PI - 2.0 * half;
+
+            if (sweep <= 0.0 || sweep >= 2.0 * Math.PI)
+            {
+                return double.NaN;
+            }
+
             return control ? -sweep : sweep;
         }
 
@@ -490,15 +506,28 @@ namespace OpenCAD2D
                 return double.NaN;
             }
 
-            double ratio = halfChord / absRadius;
+            double half = Math.Asin(Math.Min(1.0, halfChord / absRadius));
 
-            if (ratio <= c.Session.Tolerance.EqualAngleRad / 2.0)
+            if (half <= 0.0 || double.IsNaN(half))
             {
                 return double.NaN;
             }
 
-            double half = Math.Asin(Math.Min(1.0, ratio));
             double sweep = radius > 0.0 ? 2.0 * half : 2.0 * Math.PI - 2.0 * half;
+
+            if (sweep <= 0.0 || sweep >= 2.0 * Math.PI)
+            {
+                return double.NaN;
+            }
+
+            double tan = Math.Tan(sweep / 2.0);
+            double offset = tan == 0.0 ? double.NaN : halfChord / tan;
+
+            if (double.IsNaN(offset) || double.IsInfinity(offset) || double.IsInfinity(offset * offset))
+            {
+                return double.NaN;
+            }
+
             return control ? -sweep : sweep;
         }
 
@@ -516,14 +545,14 @@ namespace OpenCAD2D
             bool add = false
         )
         {
-            if (double.IsNaN(sweep))
+            if (double.IsNaN(sweep) || sweep == 0.0)
             {
                 return null;
             }
 
             double tan = Math.Tan(sweep / 2.0);
 
-            if (Math.Abs(tan) <= c.Session.Tolerance.EqualAngleRad / 2.0)
+            if (tan == 0.0 || double.IsNaN(tan))
             {
                 return null;
             }
@@ -669,14 +698,28 @@ namespace OpenCAD2D
             double elevation
         )
         {
-            if (double.IsNaN(sweep))
+            if (
+                double.IsNaN(sweep)
+                || double.IsNaN(radius)
+                || double.IsInfinity(radius)
+                || double.IsNaN(center.X)
+                || double.IsInfinity(center.X)
+                || double.IsNaN(center.Y)
+                || double.IsInfinity(center.Y)
+            )
             {
                 return null;
             }
 
-            double a0 = sweep >= 0.0 ? from : from + sweep;
-            double a1 = sweep >= 0.0 ? from + sweep : from;
-            return Current(c, new DxfArc(P3(center, elevation), radius, Turn(a0), Turn(a1)));
+            double a0 = Turn(sweep >= 0.0 ? from : from + sweep);
+            double a1 = Turn(sweep >= 0.0 ? from + sweep : from);
+
+            if (a0 == a1)
+            {
+                return null;
+            }
+
+            return Current(c, new DxfArc(P3(center, elevation), radius, a0, a1));
         }
 
         /// <summary>
