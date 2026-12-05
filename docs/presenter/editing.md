@@ -5669,7 +5669,9 @@ and every filter above it. Invert filter lists the layers the filter lets throug
 layers toolbar makes the layer box of the ribbon list only the layers of the filter (the current layer is always in it). The
 filter chosen when the dialog closes is kept in the drawing as the current one, as AutoCAD keeps it (group 290 of its
 XRECORD), one undo step when it changed; Invert filter and Apply to layers toolbar are kept per open drawing, where AutoCAD keeps
-them in its profile.
+them in its profile. While the palette stays open, undoing an unrelated edit (even after renaming a saved filter and switching to
+All) leaves the chosen filter as it is, undoing a change to the drawing's marked current filter follows the restored mark, and
+undoing an edit that removes the chosen filter falls back to All.
 
 A property filter is made with New Property Filter (the Property button above the tree, or its right-click menu), which opens
 Layer Filter Properties: the filter name (Properties Filter1 or the first free), the definition as rows of cells, one cell
