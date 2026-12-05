@@ -764,10 +764,7 @@ namespace OpenCAD2D.Wpf
             {
                 Set(ref _offset, value ?? string.Empty);
 
-                if (
-                    _element != null
-                    && double.TryParse(_offset, NumberStyles.Float, CultureInfo.InvariantCulture, out double offset)
-                )
+                if (_element != null && TryFiniteDouble(_offset, out double offset))
                 {
                     _element.Offset = offset;
                     Sort();

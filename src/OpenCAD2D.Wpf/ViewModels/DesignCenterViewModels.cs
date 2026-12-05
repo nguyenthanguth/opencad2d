@@ -299,6 +299,10 @@ namespace OpenCAD2D.Wpf
         private readonly IReadOnlyList<string> _roots;
         private readonly List<string> _back = new List<string>();
         private readonly List<string> _forward = new List<string>();
+        private readonly Dictionary<
+            (CadDesignCenterDrawing Drawing, int Width, int Height),
+            BlockPictures
+        > _blockPictures = new Dictionary<(CadDesignCenterDrawing Drawing, int Width, int Height), BlockPictures>();
         private string _tab = TabNames[0];
         private DesignCenterNode _selected;
         private bool _showTree = true;
@@ -327,7 +331,30 @@ namespace OpenCAD2D.Wpf
             BackCommand = new DelegateCommand(_ => Back(), _ => _back.Count > 0);
             ForwardCommand = new DelegateCommand(_ => Forward(), _ => _forward.Count > 0);
             UpCommand = new DelegateCommand(_ => Up(), _ => UpPath() != null);
+            System.Collections.Specialized.CollectionChangedEventManager.AddHandler(
+                _model.FileRows,
+                OnModelFilesChanged
+            );
             Refill();
+        }
+
+        private void OnModelFilesChanged(
+            object sender,
+            System.Collections.Specialized.NotifyCollectionChangedEventArgs e
+        )
+        {
+            if (_tab == TabNames[1])
+            {
+                Refill();
+
+                if (_selected != null && !Roots.Any(r => ReferenceEquals(r, _selected)))
+                {
+                    _selected = null;
+                    Items.Clear();
+                    SetSelectedItems(Array.Empty<DesignCenterItemViewModel>());
+                    Raise(nameof(Selected));
+                }
+            }
         }
 
         /// <summary>Raised when the Load button asks for a drawing file; the window shows its file dialog and calls <see cref="Load"/>.</summary>
@@ -463,8 +490,14 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was found in the tree.</returns>
         public bool NavigateTo(string path, CadDesignCenterKind? kind)
         {
-            // The tab shown is looked in first; the Folders tab is where a place that is not in it is found.
+            // The tab shown is looked in first; an unsaved open drawing lives on Open Drawings, others on Folders.
             DesignCenterNode node = Reveal(path);
+
+            if (node == null && !IsRootedSafe(path) && _tab != TabNames[1])
+            {
+                Tab = TabNames[1];
+                node = Reveal(path);
+            }
 
             if (node == null && _tab != TabNames[0])
             {
@@ -632,7 +665,15 @@ namespace OpenCAD2D.Wpf
 
                 if (item.Kind == DesignCenterItemKind.Item && item.ContentKind == CadDesignCenterKind.Blocks)
                 {
-                    return new BlockPictures(item.Drawing.WorkingCopy(), fonts, width, height).Draw(item.Name);
+                    var key = (item.Drawing, width, height);
+
+                    if (!_blockPictures.TryGetValue(key, out BlockPictures pictures))
+                    {
+                        pictures = new BlockPictures(item.Drawing.WorkingCopy(), fonts, width, height);
+                        _blockPictures[key] = pictures;
+                    }
+
+                    return pictures.Draw(item.Name);
                 }
             }
             catch (Exception exception)
@@ -975,6 +1016,7 @@ namespace OpenCAD2D.Wpf
 
         private void Refill()
         {
+            _blockPictures.Clear();
             Roots.Clear();
 
             switch (_tab)
@@ -1141,14 +1183,31 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                var info = new FileInfo(child.Path);
+                string details = string.Empty;
+
+                try
+                {
+                    var info = new FileInfo(child.Path);
+                    details =
+                        (info.Length / 1024).ToString(CultureInfo.InvariantCulture)
+                        + " KB, "
+                        + info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+                }
+                catch (Exception ex)
+                    when (ex is IOException
+                        || ex is UnauthorizedAccessException
+                        || ex is ArgumentException
+                        || ex is NotSupportedException
+                    )
+                {
+                    details = string.Empty;
+                }
+
                 yield return new DesignCenterItemViewModel(
                     this,
                     DesignCenterItemKind.Drawing,
                     child.Text,
-                    (info.Length / 1024).ToString(CultureInfo.InvariantCulture)
-                        + " KB, "
-                        + info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                    details,
                     child.Path
                 )
                 {
@@ -1160,7 +1219,32 @@ namespace OpenCAD2D.Wpf
         /// <summary>Opens the nodes of the Folders tab down to a path: the longest root it is under, then each folder on the way; null where it is not found.</summary>
         private DesignCenterNode Reveal(string path)
         {
-            string full = Path.GetFullPath(path);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return null;
+            }
+
+            DesignCenterNode unsaved = Roots.FirstOrDefault(r =>
+                r.Path == null && string.Equals(r.Text, path, StringComparison.OrdinalIgnoreCase)
+            );
+
+            if (unsaved != null)
+            {
+                return unsaved;
+            }
+
+            string full;
+
+            try
+            {
+                full = Path.GetFullPath(path);
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                return null;
+            }
+
             DesignCenterNode node = Roots
                 .Where(r => Under(r.Path, full))
                 .OrderByDescending(r => r.Path.Length)
@@ -1227,14 +1311,21 @@ namespace OpenCAD2D.Wpf
             {
                 int slash = place.LastIndexOf('\\');
                 string tail = slash >= 0 ? place.Substring(slash + 1) : string.Empty;
+                string head = slash >= 0 ? place.Substring(0, slash) : string.Empty;
 
                 if (
-                    Enum.TryParse(tail, out CadDesignCenterKind kind)
+                    slash >= 0
+                    && Enum.TryParse(tail, out CadDesignCenterKind kind)
                     && Enum.IsDefined(typeof(CadDesignCenterKind), kind)
-                    && File.Exists(place.Substring(0, slash))
+                    && (
+                        File.Exists(head)
+                        || _model.OpenDocuments.Any(d =>
+                            !d.HasFile && string.Equals(d.Title, head, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
                 )
                 {
-                    NavigateTo(place.Substring(0, slash), kind);
+                    NavigateTo(head, kind);
                 }
                 else
                 {
@@ -1258,6 +1349,18 @@ namespace OpenCAD2D.Wpf
             {
                 _model.NoteDesignCenterVisit(path);
                 Raise(nameof(History));
+            }
+        }
+
+        private static bool IsRootedSafe(string path)
+        {
+            try
+            {
+                return !string.IsNullOrEmpty(path) && Path.IsPathRooted(path);
+            }
+            catch (ArgumentException)
+            {
+                return false;
             }
         }
     }

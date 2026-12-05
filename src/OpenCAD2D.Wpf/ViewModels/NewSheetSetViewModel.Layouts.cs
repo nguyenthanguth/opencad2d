@@ -49,7 +49,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                full = Path.GetFullPath(folder).TrimEnd('\\', '/');
+                full = NormalizeFolder(folder);
             }
             catch (Exception ex) when (IsProblem(ex))
             {
@@ -175,6 +175,11 @@ namespace OpenCAD2D.Wpf
                     .ThenBy(f => f, StringComparer.Ordinal)
             )
             {
+                if (IsReparsePoint(below))
+                {
+                    continue;
+                }
+
                 Scan(below, node, Path.GetFileName(below), seen, unreadable);
             }
 
@@ -233,6 +238,26 @@ namespace OpenCAD2D.Wpf
         }
 
         private static void Detach(NewSheetSetLayoutNode node) => node.Parent?.Children.Remove(node);
+
+        private static string NormalizeFolder(string folder)
+        {
+            string full = Path.GetFullPath(folder);
+            string root = Path.GetPathRoot(full) ?? string.Empty;
+            string trimmed = full.TrimEnd('\\', '/');
+            return trimmed.Length < root.Length ? root : trimmed;
+        }
+
+        private static bool IsReparsePoint(string folder)
+        {
+            try
+            {
+                return (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0;
+            }
+            catch (Exception ex) when (IsProblem(ex))
+            {
+                return true;
+            }
+        }
 
         private void OnTicked()
         {

@@ -1347,6 +1347,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void ActOnContent(string kind, string name)
         {
+            if (_current == null || RefusedWhileOpening(name ?? kind))
+            {
+                return;
+            }
+
             switch (kind)
             {
                 case "Layer":

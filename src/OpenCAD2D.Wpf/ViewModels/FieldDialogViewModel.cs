@@ -353,10 +353,7 @@ namespace OpenCAD2D.Wpf
             {
                 _factor = value ?? string.Empty;
 
-                if (
-                    double.TryParse(_factor, NumberStyles.Float, CultureInfo.InvariantCulture, out double factor)
-                    && factor != 0.0
-                )
+                if (TryFiniteDouble(_factor, out double factor) && factor != 0.0)
                 {
                     Request.Factor = factor;
                     Updated();

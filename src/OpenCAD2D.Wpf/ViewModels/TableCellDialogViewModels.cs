@@ -140,13 +140,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets whether the buttons are valid: some line is chosen or No Border is, and a double line has a spacing above nought.</summary>
         public bool IsValid =>
-            (_none || _chosen.Any(c => c))
-            && (
-                !_doubleLine
-                || (
-                    double.TryParse(_spacing, NumberStyles.Float, CultureInfo.InvariantCulture, out double s) && s > 0.0
-                )
-            );
+            (_none || _chosen.Any(c => c)) && (!_doubleLine || (TryFiniteDouble(_spacing, out double s) && s > 0.0));
 
         /// <summary>Gets or sets the border button All: Outside and Inside pressed together.</summary>
         public bool All
@@ -264,8 +258,7 @@ namespace OpenCAD2D.Wpf
         public bool LinesShown => !_none && _visible;
 
         /// <summary>Gets the distance between the lines of a double line.</summary>
-        public double SpacingValue =>
-            double.TryParse(_spacing, NumberStyles.Float, CultureInfo.InvariantCulture, out double s) ? s : 0.0;
+        public double SpacingValue => TryFiniteDouble(_spacing, out double s) ? s : 0.0;
 
         /// <summary>Presses OK.</summary>
         public void Ok()
@@ -590,13 +583,7 @@ namespace OpenCAD2D.Wpf
         public bool HasDate => Has('e');
 
         /// <summary>Gets whether the format is valid: a factor, where offered, is a number.</summary>
-        public bool IsValid =>
-            !HasFactor
-            || (
-                double.TryParse(_factor, NumberStyles.Float, CultureInfo.InvariantCulture, out double f)
-                && !double.IsInfinity(f)
-                && !double.IsNaN(f)
-            );
+        public bool IsValid => !HasFactor || TryFiniteDouble(_factor, out _);
 
         /// <summary>Gets the format string of a cell the options make; empty for none.</summary>
         public string Format
@@ -756,8 +743,7 @@ namespace OpenCAD2D.Wpf
             CloseRequested?.Invoke(this, true);
         }
 
-        private double FactorValue =>
-            double.TryParse(_factor, NumberStyles.Float, CultureInfo.InvariantCulture, out double f) ? f : 1.0;
+        private double FactorValue => TryFiniteDouble(_factor, out double f) ? f : 1.0;
 
         private bool Has(char option) => _kind.Options.IndexOf(option) >= 0;
 

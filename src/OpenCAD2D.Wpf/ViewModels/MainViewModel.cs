@@ -2133,15 +2133,32 @@ namespace OpenCAD2D.Wpf
                 file.Path = full;
                 file.Folder = System.IO.Path.GetDirectoryName(full);
 
-                if (_files.TryGetValue(full, out KnownFile other) && other.Document != null)
+                bool replacedCurrent = false;
+
+                if (_files.TryGetValue(full, out KnownFile other) && other != file && other.Document != null)
                 {
-                    other.Document.Changed -= OnDocumentChanged;
-                    other.Document.ActiveViewportChanged -= OnActiveViewportChanged;
-                    other.Document.LayerFilterChanged -= OnLayerFilterChanged;
-                    other.Document.RefEditChanged -= OnRefEditChanged;
+                    replacedCurrent = other == _current;
+
+                    if (replacedCurrent)
+                    {
+                        other.Document.Selection.Changed -= OnSelectionChanged;
+                    }
+
+                    EndCommands(other.Session);
+                    LetGoOfDocument(other);
+                    other.Document = null;
+                    other.Session = null;
+                    other.OpenOrder = 0;
+                    other.Synced = 0;
+                    other.Views.Clear();
                 }
 
                 _files[full] = file;
+
+                if (replacedCurrent)
+                {
+                    Show(file);
+                }
                 ListFolder(file.Folder);
 
                 // The file the drawing came from is still on the disk, in the list of all the files, whichever folder it was in.
@@ -2584,7 +2601,7 @@ namespace OpenCAD2D.Wpf
             document.SupportFolders = _settings.SupportSearchFolders;
             document.PlotStyleFolder = PlotStyleFolder;
             document.SelectionCycling = _current?.Document?.SelectionCycling ?? _selectionCycling;
-            document.FontMissing += (s, e) => Say(e.Message);
+            document.FontMissing += OnFontMissing;
             document.Changed += OnDocumentChanged;
             document.ConstraintBars.Changed += OnConstraintBarsChanged;
             document.ActiveViewportChanged += OnActiveViewportChanged;
@@ -4162,6 +4179,9 @@ namespace OpenCAD2D.Wpf
             public CadDocument Document { get; set; }
 
             public CadCommandSession Session { get; set; }
+
+            /// <summary>The handler attached to <see cref="CadTiledViewports.Changed"/> for this file; null until attached or after detached.</summary>
+            public EventHandler TilesChangedHandler { get; set; }
 
             /// <summary>Where the drawing came in the order the drawings were opened, from 1; 0 while it is not open. A document read again from its file keeps it.</summary>
             public int OpenOrder { get; set; }

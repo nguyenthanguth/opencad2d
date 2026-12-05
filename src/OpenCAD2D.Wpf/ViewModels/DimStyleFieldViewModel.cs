@@ -215,11 +215,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _set(_text);
                 }
-                else if (
-                    double.TryParse(_text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
-                    && !double.IsNaN(number)
-                    && !double.IsInfinity(number)
-                )
+                else if (TryFiniteDouble(_text, out double number))
                 {
                     _set(Kind == DimFieldKind.Angle ? number * Math.PI / 180.0 : number);
                 }
@@ -234,8 +230,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets whether the text typed reads as a number, for a number or an angle field; true for the others.</summary>
         public bool IsValid =>
-            (Kind != DimFieldKind.Number && Kind != DimFieldKind.Angle)
-            || double.TryParse((_text ?? string.Empty).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+            (Kind != DimFieldKind.Number && Kind != DimFieldKind.Angle) || TryFiniteDouble(_text, out _);
 
         /// <summary>Gets or sets whether a box field is ticked.</summary>
         public bool IsChecked
