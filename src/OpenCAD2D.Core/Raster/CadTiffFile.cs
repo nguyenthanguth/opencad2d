@@ -8,9 +8,9 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// TIFF (.tif, .tiff), the first image of the file, in either byte order: stored plain, packed (PackBits), LZW or Deflate,
-    /// or coded for fax (modified Huffman, Group 3, Group 4); in strips or in tiles; bilevel, 2, 4, 8 or 16 bits of grey or
-    /// palette, RGB with or without alpha, and CMYK, chunky or planar, with the horizontal predictor. A TIFF coded as JPEG, a
-    /// BigTIFF, floating point samples and orientations other than the top left are not read.
+    /// or coded for fax (modified Huffman, Group 3, Group 4); in strips or in tiles; bilevel, 2, 4, 8 or 16 bits of grey,
+    /// palette, RGB and CMYK with or without alpha, chunky or planar, with the horizontal predictor. A TIFF coded as JPEG, a
+    /// BigTIFF, floating point or signed integer samples and orientations other than the top left are not read.
     /// </summary>
     internal static class CadTiffFile
     {
@@ -98,8 +98,14 @@ namespace OpenCAD2D
             int samples = (int)tiff.One(tags, 277, 1);
             int planar = (int)tiff.One(tags, 284, 1);
             int predictor = (int)tiff.One(tags, 317, 1);
-            long format = tiff.One(tags, 339, 1);
+            long[] formats = tiff.Many(tags, 339);
             bool tiled = tags.ContainsKey(322) && tags.ContainsKey(323);
+            bool supportedFormat = true;
+
+            foreach (long f in formats)
+            {
+                supportedFormat &= f == 1 || f == 4;
+            }
             bool supportedCompression =
                 compression == 1
                 || compression == 2
@@ -156,7 +162,7 @@ namespace OpenCAD2D
                 || !supportedBits
                 || (planar != 1 && planar != 2)
                 || (planar == 2 && bits < 8)
-                || (format != 1 && format != 2 && format != 4)
+                || !supportedFormat
                 || (predictor != 1 && predictor != 2)
                 || (predictor == 2 && bits < 8)
                 || ((compression == 2 || compression == 3 || compression == 4) && (bits != 1 || samples != 1))
@@ -170,7 +176,12 @@ namespace OpenCAD2D
 
             long orientation = tiff.One(tags, 274, 1);
 
-            if (orientation != 1 || (double)width * height > CadRasterReader.MostRawPixels * 4.0)
+            if (
+                orientation != 1
+                || width > CadRasterReader.MostRowPixels
+                || height > CadRasterReader.MostRowPixels
+                || (double)width * height > CadRasterReader.MostRawPixels * 4.0
+            )
             {
                 raster = null;
                 return false;
@@ -189,13 +200,16 @@ namespace OpenCAD2D
             long acrossLong = ((long)width + tileWidth - 1) / tileWidth;
             long downLong = ((long)height + tileLength - 1) / tileLength;
             int planes = planar == 2 ? samples : 1;
+            long[] offsets = tiff.Many(tags, tiled ? 324 : 273);
+            const long MostChunks = 1L << 20;
 
             if (
                 acrossLong <= 0
                 || downLong <= 0
-                || acrossLong > int.MaxValue
-                || downLong > int.MaxValue
-                || acrossLong * downLong > int.MaxValue / planes
+                || acrossLong > MostChunks
+                || downLong > MostChunks
+                || offsets.Length == 0
+                || acrossLong * downLong > Math.Min((long)offsets.Length, MostChunks) / planes
             )
             {
                 raster = null;
@@ -215,14 +229,49 @@ namespace OpenCAD2D
             }
 
             int chunkRowBytes = (int)chunkRowBytesLong;
-            long[] offsets = tiff.Many(tags, tiled ? 324 : 273);
             long[] counts = tiff.Many(tags, tiled ? 325 : 279);
             long[] colourMap = tiff.Many(tags, 320);
             long[] extra = tiff.Many(tags, 338);
             int t4 = (int)tiff.One(tags, 292, 0);
             int fillOrder = (int)tiff.One(tags, 266, 1);
-            int alphaKind = extra.Length > 0 ? (int)extra[0] : 0;
-            var convert = new TiffPixels(photometric, samples, bits, tiff.LittleEndian, colourMap, alphaKind, width);
+            int baseSamples =
+                photometric == 2 ? 3
+                : photometric == 5 ? 4
+                : 1;
+            int alphaChannel = -1;
+            int alphaKind = 0;
+
+            if (samples > baseSamples)
+            {
+                if (extra.Length > 0)
+                {
+                    for (int i = 0; i < extra.Length && baseSamples + i < samples; i++)
+                    {
+                        if (extra[i] == 1 || extra[i] == 2)
+                        {
+                            alphaChannel = baseSamples + i;
+                            alphaKind = (int)extra[i];
+                            break;
+                        }
+                    }
+                }
+                else if ((photometric == 2 && samples == 4) || ((photometric == 0 || photometric == 1) && samples == 2))
+                {
+                    alphaChannel = baseSamples;
+                    alphaKind = 2;
+                }
+            }
+
+            var convert = new TiffPixels(
+                photometric,
+                samples,
+                bits,
+                tiff.LittleEndian,
+                colourMap,
+                alphaChannel,
+                alphaKind,
+                width
+            );
             var sink = new CadRasterSink(raster);
             var rowBuffer = new byte[(long)across * chunkRowBytes * (planar == 2 ? samples : 1)];
             var rgbaRow = new byte[width * 4];
@@ -253,6 +302,7 @@ namespace OpenCAD2D
                                 bandRows,
                                 chunkRowBytes,
                                 tileWidth,
+                                bits,
                                 t4,
                                 fillOrder,
                                 photometric
@@ -327,6 +377,7 @@ namespace OpenCAD2D
             int rows,
             int rowBytes,
             int width,
+            int bits,
             int t4,
             int fillOrder,
             int photometric
@@ -343,21 +394,24 @@ namespace OpenCAD2D
 
             try
             {
+                byte[] raw;
+
                 switch (compression)
                 {
                     case 1:
-                    {
-                        var raw = new byte[expected];
+                        raw = new byte[expected];
                         Buffer.BlockCopy(d, start, raw, 0, Math.Min(expected, length));
-                        return raw;
-                    }
+                        break;
                     case 5:
-                        return Lzw(d, start, length, expected);
+                        raw = Lzw(d, start, length, expected);
+                        break;
                     case 8:
                     case 32946:
-                        return Deflate(d, start, length, expected);
+                        raw = Deflate(d, start, length, expected);
+                        break;
                     case 32773:
-                        return PackBits(d, start, length, expected);
+                        raw = PackBits(d, start, length, expected);
+                        break;
                     default:
                     {
                         byte[] source = d;
@@ -375,7 +429,7 @@ namespace OpenCAD2D
                             at = 0;
                         }
 
-                        byte[] raw = CadCcitt.Decode(source, at, length, width, rows, compression, (t4 & 1) != 0);
+                        raw = CadCcitt.Decode(source, at, length, width, rows, compression, (t4 & 1) != 0);
 
                         if (photometric == 1)
                         {
@@ -389,14 +443,18 @@ namespace OpenCAD2D
                         return raw;
                     }
                 }
+
+                if (raw != null && fillOrder == 2 && bits == 1)
+                {
+                    for (int i = 0; i < raw.Length; i++)
+                    {
+                        raw[i] = Reverse(raw[i]);
+                    }
+                }
+
+                return raw;
             }
-            catch (Exception exception)
-                when (exception is InvalidDataException
-                    || exception is IndexOutOfRangeException
-                    || exception is ArgumentException
-                    || exception is IOException
-                    || exception is OverflowException
-                )
+            catch (Exception exception) when (exception is InvalidDataException || exception is IOException)
             {
                 // A strip that cannot be unpacked is left blank; the others are still shown.
                 return null;
@@ -522,12 +580,24 @@ namespace OpenCAD2D
             return result;
         }
 
-        private static byte[] Deflate(byte[] d, int start, int length, int expected)
+        internal static byte[] Deflate(byte[] d, int start, int length, int expected)
         {
+            if (d == null || start < 0 || length <= 0 || start > d.Length - length)
+            {
+                return null;
+            }
+
+            // Skip a valid 2-byte zlib header before the deflate stream; its check sum after it is not read.
+            int skip = length >= 2 && (d[start] & 0x0F) == 8 && ((d[start] << 8) | d[start + 1]) % 31 == 0 ? 2 : 0;
+
+            if (length <= skip)
+            {
+                return null;
+            }
+
             var raw = new byte[expected];
 
-            // The zlib header of two bytes comes before the deflate data; its check sum after it is not read.
-            using (var stream = new MemoryStream(d, start + 2, Math.Max(0, length - 2)))
+            using (var stream = new MemoryStream(d, start + skip, length - skip, false))
             using (var inflate = new DeflateStream(stream, CompressionMode.Decompress))
             {
                 int got = 0;
@@ -825,17 +895,28 @@ namespace OpenCAD2D
             private readonly int _bits;
             private readonly bool _little;
             private readonly long[] _map;
-            private readonly int _alpha;
+            private readonly int _alphaChannel;
+            private readonly int _alphaKind;
             private readonly int _width;
 
-            internal TiffPixels(int photometric, int samples, int bits, bool little, long[] map, int alpha, int width)
+            internal TiffPixels(
+                int photometric,
+                int samples,
+                int bits,
+                bool little,
+                long[] map,
+                int alphaChannel,
+                int alphaKind,
+                int width
+            )
             {
                 _photometric = photometric;
                 _samples = samples;
                 _bits = bits;
                 _little = little;
                 _map = map;
-                _alpha = alpha;
+                _alphaChannel = alphaChannel;
+                _alphaKind = alphaKind;
                 _width = width;
             }
 
@@ -868,11 +949,11 @@ namespace OpenCAD2D
                         g = Sample(row, x, 1);
                         b = Sample(row, x, 2);
 
-                        if (_samples > 3 && (_alpha == 1 || _alpha == 2 || _alpha == 0))
+                        if (_alphaChannel >= 0)
                         {
-                            a = Sample(row, x, 3);
+                            a = Sample(row, x, _alphaChannel);
 
-                            if (_alpha == 1 && a > 0 && a < 255)
+                            if (_alphaKind == 1 && a > 0 && a < 255)
                             {
                                 r = Math.Min(255, r * 255 / a);
                                 g = Math.Min(255, g * 255 / a);
@@ -886,23 +967,27 @@ namespace OpenCAD2D
                         int m = Sample(row, x, 1);
                         int y = Sample(row, x, 2);
                         int k = Sample(row, x, 3);
+
+                        if (_alphaChannel >= 0)
+                        {
+                            a = Sample(row, x, _alphaChannel);
+
+                            if (_alphaKind == 1 && a > 0 && a < 255)
+                            {
+                                c = Math.Min(255, c * 255 / a);
+                                m = Math.Min(255, m * 255 / a);
+                                y = Math.Min(255, y * 255 / a);
+                                k = Math.Min(255, k * 255 / a);
+                            }
+                        }
+
                         r = (255 - c) * (255 - k) / 255;
                         g = (255 - m) * (255 - k) / 255;
                         b = (255 - y) * (255 - k) / 255;
                     }
                     else
                     {
-                        int v;
-
-                        if (_bits < 8)
-                        {
-                            int bit = x * _bits;
-                            v = (row[bit >> 3] >> (8 - _bits - (bit & 7))) & levels;
-                        }
-                        else
-                        {
-                            v = Sample(row, x, 0);
-                        }
+                        int v = _bits < 8 ? CadBmpFile.IndexedPixel(row, 0, x, _bits) : Sample(row, x, 0);
 
                         if (_photometric == 3)
                         {
@@ -927,24 +1012,36 @@ namespace OpenCAD2D
                                 g = fallback;
                                 b = fallback;
                             }
+
+                            if (_alphaChannel >= 0)
+                            {
+                                a = Sample(row, x, _alphaChannel);
+
+                                if (_alphaKind == 1 && a > 0 && a < 255)
+                                {
+                                    r = Math.Min(255, r * 255 / a);
+                                    g = Math.Min(255, g * 255 / a);
+                                    b = Math.Min(255, b * 255 / a);
+                                }
+                            }
                         }
                         else
                         {
                             int level = _bits < 8 ? v * 255 / levels : v;
 
-                            if (_photometric == 0)
+                            if (_alphaChannel >= 0)
                             {
-                                level = 255 - level;
-                            }
+                                a = Sample(row, x, _alphaChannel);
 
-                            if (_samples == 2 && (_alpha == 1 || _alpha == 2 || _alpha == 0))
-                            {
-                                a = Sample(row, x, 1);
-
-                                if (_alpha == 1 && a > 0 && a < 255)
+                                if (_alphaKind == 1 && a > 0 && a < 255)
                                 {
                                     level = Math.Min(255, level * 255 / a);
                                 }
+                            }
+
+                            if (_photometric == 0)
+                            {
+                                level = 255 - level;
                             }
 
                             r = level;

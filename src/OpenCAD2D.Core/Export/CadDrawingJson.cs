@@ -557,7 +557,10 @@ namespace OpenCAD2D
 
                     foreach (DxfPolylineVertex3d vertex in poly3d)
                     {
-                        json.Point(vertex.Position, s);
+                        if (vertex.VertexType != DxfVertex3dType.ControlVertex)
+                        {
+                            json.Point(vertex.Position, s);
+                        }
                     }
 
                     json.EndArray();
@@ -577,14 +580,7 @@ namespace OpenCAD2D
                 case DxfAttributeReference attribute:
                     json.Name("tag").Value(attribute.Tag);
                     json.Name("invisible").Value(attribute.Invisible);
-                    WriteText(
-                        json,
-                        attribute,
-                        s,
-                        attribute.IsMTextAttribute && attribute.MTextAttribute != null
-                            ? attribute.MTextAttribute.Text
-                            : null
-                    );
+                    WriteText(json, attribute, s, AttributeText(attribute));
                     break;
                 case DxfAttributeDefinition definition:
                     json.Name("tag").Value(definition.Tag);
@@ -602,15 +598,22 @@ namespace OpenCAD2D
                     WriteText(json, text, s, null);
                     break;
                 case DxfMText mtext:
+                {
+                    GeoVector3 direction = mtext.Direction;
+                    double rotation =
+                        direction.X * direction.X + direction.Y * direction.Y > 0.0
+                            ? Math.Atan2(direction.Y, direction.X)
+                            : mtext.Rotation;
                     json.Name("position").Point(mtext.Location, s);
                     json.Name("height").Value(mtext.TextHeight * s);
                     json.Name("width").Value(mtext.Width * s);
-                    json.Name("rotation").Value(Degrees(mtext.Rotation));
+                    json.Name("rotation").Value(Degrees(rotation));
                     json.Name("attachment").Value(mtext.Attachment.ToString());
                     json.Name("style").Value(mtext.TextStyleName);
                     json.Name("text").Value(mtext.Text);
                     json.Name("contents").Value(mtext.Contents);
                     break;
+                }
                 case DxfDimension dimension:
                     WriteDimension(json, dimension, s);
                     break;
@@ -655,20 +658,24 @@ namespace OpenCAD2D
 
                     json.EndArray();
                     break;
+                case DxfUnknownEntity trace when trace.DxfName == "TRACE":
+                    WriteTrace(json, trace, s);
+                    break;
                 case DxfBlockReference insert:
                 {
                     GeoVector3 scale = insert.ScaleFactors;
+                    double insertRotation = insert.Normal.Z < 0.0 ? Math.PI - insert.Rotation : insert.Rotation;
                     json.Name("name").Value(insert.Name);
                     json.Name("position").Point(insert.Position, s);
                     json.Name("scale").Pair(scale.X, scale.Y);
-                    json.Name("rotation").Value(Degrees(insert.Rotation));
+                    json.Name("rotation").Value(Degrees(insertRotation));
                     json.Name("attributes").BeginArray();
 
                     foreach (DxfAttributeReference attribute in insert.AttributeCollection)
                     {
                         json.Begin();
                         json.Name("tag").Value(attribute.Tag);
-                        json.Name("text").Value(attribute.TextString);
+                        json.Name("text").Value(AttributeText(attribute) ?? attribute.TextString);
                         json.End();
                     }
 
@@ -702,13 +709,102 @@ namespace OpenCAD2D
             json.EndArray();
         }
 
+        private static string AttributeText(DxfAttributeReference attribute) =>
+            attribute.IsMTextAttribute && attribute.MTextAttribute != null ? attribute.MTextAttribute.Text : null;
+
+        private static void WriteTrace(CadJsonWriter json, DxfUnknownEntity trace, double s)
+        {
+            var xs = new double[4];
+            var ys = new double[4];
+            var zs = new double[4];
+            var hasZ = new bool[4];
+            bool hasFourth = false;
+            double nx = 0.0;
+            double ny = 0.0;
+            double nz = 1.0;
+
+            foreach (DxfTypedValue group in trace.Groups)
+            {
+                if (!double.TryParse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+                {
+                    continue;
+                }
+
+                int code = group.TypeCode;
+
+                if (code >= 10 && code <= 13)
+                {
+                    xs[code - 10] = value;
+
+                    if (code == 13)
+                    {
+                        hasFourth = true;
+                    }
+                }
+                else if (code >= 20 && code <= 23)
+                {
+                    ys[code - 20] = value;
+
+                    if (code == 23)
+                    {
+                        hasFourth = true;
+                    }
+                }
+                else if (code >= 30 && code <= 33)
+                {
+                    zs[code - 30] = value;
+                    hasZ[code - 30] = true;
+                }
+                else if (code == 210)
+                {
+                    nx = value;
+                }
+                else if (code == 220)
+                {
+                    ny = value;
+                }
+                else if (code == 230)
+                {
+                    nz = value;
+                }
+            }
+
+            if (!hasFourth)
+            {
+                xs[3] = xs[2];
+                ys[3] = ys[2];
+                zs[3] = zs[2];
+                hasZ[3] = hasZ[2];
+            }
+
+            GeoVector3 normal = new GeoVector3(nx, ny, nz);
+            double nLen = normal.Length;
+            GeoVector3 n = nLen > 0.0 ? normal.Divide(nLen) : new GeoVector3(0, 0, 1);
+            CadFlatten.OcsAxes(n, out GeoVector3 u, out GeoVector3 v);
+            json.Name("vertices").BeginArray();
+
+            for (int i = 0; i < 4; i++)
+            {
+                double z = hasZ[i] ? zs[i] : zs[0];
+                GeoPoint3 world = new GeoPoint3(
+                    u.X * xs[i] + v.X * ys[i] + n.X * z,
+                    u.Y * xs[i] + v.Y * ys[i] + n.Y * z,
+                    u.Z * xs[i] + v.Z * ys[i] + n.Z * z
+                );
+                json.Point(world, s);
+            }
+
+            json.EndArray();
+        }
+
         private static void WriteText(CadJsonWriter json, DxfDBText text, double s, string plain)
         {
+            double rotation = text.Normal.Z < 0.0 ? Math.PI - text.Rotation : text.Rotation;
             json.Name("position").Point(text.Position, s);
             json.Name("alignmentPoint").Point(text.AlignmentPoint, s);
             json.Name("justify").Value(text.Justify.ToString());
             json.Name("height").Value(text.Height * s);
-            json.Name("rotation").Value(Degrees(text.Rotation));
+            json.Name("rotation").Value(Degrees(rotation));
             json.Name("widthFactor").Value(text.WidthFactor);
             json.Name("style").Value(text.TextStyleName);
             json.Name("text").Value(plain ?? text.TextString);
@@ -746,22 +842,22 @@ namespace OpenCAD2D
             json.Name("closed").Value(whole);
         }
 
-        /// <summary>The parameter t of a point on an ellipse: its offset from the centre, taken in the basis of the two half axes, has cosine and sine t.</summary>
+        /// <summary>The parameter t of a point on an ellipse: its offset from the centre, taken in the orthogonal 3D basis of the two half axes, has cosine and sine t.</summary>
         private static double Parameter(GeoPoint3 center, GeoVector3 major, GeoVector3 minor, GeoPoint3 point)
         {
             double dx = point.X - center.X;
             double dy = point.Y - center.Y;
-            double majorSquared = major.X * major.X + major.Y * major.Y;
-            double minorSquared = minor.X * minor.X + minor.Y * minor.Y;
+            double dz = point.Z - center.Z;
+            double majorSquared = major.X * major.X + major.Y * major.Y + major.Z * major.Z;
+            double minorSquared = minor.X * minor.X + minor.Y * minor.Y + minor.Z * minor.Z;
 
-            // An ellipse standing on edge to the plane has no axis to measure along: its parameter is left at nought.
             if (majorSquared <= 0.0 || minorSquared <= 0.0)
             {
                 return 0.0;
             }
 
-            double cos = (dx * major.X + dy * major.Y) / majorSquared;
-            double sin = (dx * minor.X + dy * minor.Y) / minorSquared;
+            double cos = (dx * major.X + dy * major.Y + dz * major.Z) / majorSquared;
+            double sin = (dx * minor.X + dy * minor.Y + dz * minor.Z) / minorSquared;
             double t = Math.Atan2(sin, cos);
             return t < 0.0 ? t + 2.0 * Math.PI : t;
         }

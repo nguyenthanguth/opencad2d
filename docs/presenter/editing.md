@@ -2874,14 +2874,14 @@ one plane, 1 bit in three or four planes with the palette of the header, 8 bits 
 file, 8 bits in three planes as true colour, its dots an inch as the resolution), TGA (colour-mapped, true colour and grey, plain
 or run-length coded, 15, 16, 24 or 32 bits, from either corner), and TIFF, the first image of the file, in either byte order,
 stored plain, as PackBits, LZW or Deflate, or coded for fax (modified Huffman, Group 3 in one dimension or two, Group 4), in
-strips or in tiles, bilevel, 2 or 4 bits, 8 and 16 bits of grey or palette, RGB with or without alpha, and CMYK, chunky or planar,
+strips or in tiles, bilevel, 2 or 4 bits, 8 and 16 bits of grey, palette, RGB and CMYK with or without alpha, chunky or planar,
 with the horizontal predictor, its resolution read from XResolution, YResolution and ResolutionUnit. The decoders are the
 presenter's own (`CadTgaFile`, `CadPcxFile`, `CadTiffFile`, `CadCcitt`, `CadBmpFile`), with no package behind them; the
 presenter's TIFF reader was checked against files Windows' own encoder wrote with LZW, Deflate, PackBits, Group 3 and Group 4,
 and a bilevel one of 2 700 pixels across with every run length of both tables. A TIFF coded as JPEG, a BigTIFF, floating point
-samples, a TIFF whose orientation is not the top left, and the rest of what Raster Design's object enabler adds are not read: such
-an image is attached but drawn as its frame alone. A picture of more than 16 million pixels is kept as the mean of squares of
-pixels, so that the thin line of a scanned drawing stays a grey line. Select Image File (`IMAGEATTACH`, Browse, Select New Path)
+or signed integer samples, a TIFF whose orientation is not the top left, and the rest of what Raster Design's object enabler adds are not read: such
+an image is attached but drawn as its frame alone. A picture of more than 16 million pixels is kept as the alpha-weighted mean of squares of
+pixels within that pixel budget, so that the thin line of a scanned drawing stays a grey line. Select Image File (`IMAGEATTACH`, Browse, Select New Path)
 lists All image files first, then BMP, RLE and DIB, GIF, JPEG, PCX, PNG, TGA and TIFF each by name. A file of another type is
 refused, `Only BMP, DIB, GIF, JPEG, PCX, PNG, RLE, TGA and TIFF pictures are attached.`
 
