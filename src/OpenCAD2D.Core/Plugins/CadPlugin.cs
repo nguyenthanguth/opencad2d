@@ -242,90 +242,77 @@ namespace OpenCAD2D.Plugins
         internal void LeaveOutClashes(IEnumerable<CadPlugin> loaded)
         {
             var others = new List<CadPlugin>(loaded ?? new CadPlugin[0]);
+            LeaveOutClashes(
+                others,
+                p => p.Host.RibbonTabs,
+                t => t.Id,
+                StringComparer.OrdinalIgnoreCase,
+                t => Host.RemoveTab(t),
+                (id, owner) =>
+                    "The ribbon tab "
+                    + id
+                    + " of the plugin "
+                    + Name
+                    + " is left out: "
+                    + owner
+                    + " has a tab of that id.",
+                "an earlier tab of the plugin"
+            );
+            LeaveOutClashes(
+                others,
+                p => p.Host.ObjectSnaps,
+                s => s.Keyword,
+                StringComparer.Ordinal,
+                s => Host.RemoveSnap(s),
+                (keyword, owner) =>
+                    "The snap "
+                    + keyword
+                    + " of the plugin "
+                    + Name
+                    + " is left out: "
+                    + owner
+                    + " has a snap of that keyword.",
+                "an earlier snap of the plugin"
+            );
+        }
 
-            foreach (CadRibbonTab tab in new List<CadRibbonTab>(Host.RibbonTabs))
+        private void LeaveOutClashes<T>(
+            List<CadPlugin> others,
+            Func<CadPlugin, IReadOnlyList<T>> itemsOf,
+            Func<T, string> keyOf,
+            StringComparer comparer,
+            Action<T> remove,
+            Func<string, string, string> describe,
+            string earlierOwner
+        )
+        {
+            var taken = new Dictionary<string, string>(comparer);
+
+            foreach (CadPlugin other in others)
             {
-                string owner = null;
-
-                foreach (CadPlugin other in others)
+                foreach (T used in itemsOf(other))
                 {
-                    foreach (CadRibbonTab used in other.Host.RibbonTabs)
-                    {
-                        if (owner == null && string.Equals(used.Id, tab.Id, StringComparison.OrdinalIgnoreCase))
-                        {
-                            owner = "the plugin " + other.Name;
-                        }
-                    }
-                }
+                    string key = keyOf(used);
 
-                foreach (CadRibbonTab used in Host.RibbonTabs)
-                {
-                    if (ReferenceEquals(used, tab))
+                    if (!taken.ContainsKey(key))
                     {
-                        break;
+                        taken[key] = "the plugin " + other.Name;
                     }
-
-                    if (owner == null && string.Equals(used.Id, tab.Id, StringComparison.OrdinalIgnoreCase))
-                    {
-                        owner = "an earlier tab of the plugin";
-                    }
-                }
-
-                if (owner != null)
-                {
-                    Host.RemoveTab(tab);
-                    _problems.Add(
-                        "The ribbon tab "
-                            + tab.Id
-                            + " of the plugin "
-                            + Name
-                            + " is left out: "
-                            + owner
-                            + " has a tab of that id."
-                    );
                 }
             }
 
-            foreach (CadCustomSnap snap in new List<CadCustomSnap>(Host.ObjectSnaps))
+            foreach (T item in new List<T>(itemsOf(this)))
             {
-                string owner = null;
+                string key = keyOf(item);
 
-                foreach (CadPlugin other in others)
+                if (taken.TryGetValue(key, out string owner))
                 {
-                    foreach (CadCustomSnap used in other.Host.ObjectSnaps)
-                    {
-                        if (owner == null && string.Equals(used.Keyword, snap.Keyword, StringComparison.Ordinal))
-                        {
-                            owner = "the plugin " + other.Name;
-                        }
-                    }
+                    remove(item);
+                    _problems.Add(describe(key, owner));
                 }
-
-                foreach (CadCustomSnap used in Host.ObjectSnaps)
+                else
                 {
-                    if (ReferenceEquals(used, snap))
-                    {
-                        break;
-                    }
-
-                    if (owner == null && string.Equals(used.Keyword, snap.Keyword, StringComparison.Ordinal))
-                    {
-                        owner = "an earlier snap of the plugin";
-                    }
-                }
-
-                if (owner != null)
-                {
-                    Host.RemoveSnap(snap);
-                    _problems.Add(
-                        "The snap "
-                            + snap.Keyword
-                            + " of the plugin "
-                            + Name
-                            + " is left out: "
-                            + owner
-                            + " has a snap of that keyword."
-                    );
+                    taken[key] = earlierOwner;
                 }
             }
         }
@@ -548,13 +535,14 @@ namespace OpenCAD2D.Plugins
             var found = new List<PendingCommand>();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var settings = new List<CadPluginSetting>();
+            var settingNames = new HashSet<string>(StringComparer.Ordinal);
             var problems = new List<string>();
 
             foreach (Assembly assembly in assemblies)
             {
                 foreach (Type type in TypesOf(assembly, problems))
                 {
-                    ReadType(type, found, names, settings, problems);
+                    ReadType(type, found, names, settings, settingNames, problems);
                 }
             }
 
@@ -601,6 +589,7 @@ namespace OpenCAD2D.Plugins
             List<PendingCommand> found,
             HashSet<string> names,
             List<CadPluginSetting> settings,
+            HashSet<string> settingNames,
             List<string> problems
         )
         {
@@ -733,7 +722,7 @@ namespace OpenCAD2D.Plugins
                     ? null
                     : attribute.Alias.Trim().ToUpperInvariant();
 
-                if (alias != null && (alias.IndexOf(' ') >= 0 || string.Equals(alias, name, StringComparison.Ordinal)))
+                if (alias != null && (HasWhiteSpace(alias) || string.Equals(alias, name, StringComparison.Ordinal)))
                 {
                     problems.Add(
                         "The alias "
@@ -780,12 +769,29 @@ namespace OpenCAD2D.Plugins
                     continue;
                 }
 
+                if (!settingNames.Add(property.Name))
+                {
+                    problems.Add(
+                        "The setting "
+                            + attribute.Label
+                            + " ("
+                            + where
+                            + "."
+                            + property.Name
+                            + ") is left out: the plugin has a setting named "
+                            + property.Name
+                            + " already."
+                    );
+                    continue;
+                }
+
                 try
                 {
                     settings.Add(new CadPluginSetting(property, get.IsStatic ? null : instance, attribute, kind.Value));
                 }
                 catch (Exception exception)
                 {
+                    settingNames.Remove(property.Name);
                     problems.Add(
                         "The setting "
                             + attribute.Label
@@ -806,7 +812,7 @@ namespace OpenCAD2D.Plugins
         {
             string name = attribute.Name.Trim();
 
-            if (name.Length == 0 || name.IndexOf(' ') >= 0)
+            if (name.Length == 0 || HasWhiteSpace(name))
             {
                 return "a command's name is one word.";
             }
@@ -835,6 +841,19 @@ namespace OpenCAD2D.Plugins
             }
 
             return null;
+        }
+
+        private static bool HasWhiteSpace(string text)
+        {
+            foreach (char c in text)
+            {
+                if (char.IsWhiteSpace(c))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Compares two plugin API versions, normalising missing Build and Revision components (-1) to 0 so 1.5 equals 1.5.0 and 1.5.0.0.</summary>
