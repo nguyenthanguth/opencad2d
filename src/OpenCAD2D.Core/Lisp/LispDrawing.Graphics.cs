@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Lisp
@@ -167,6 +168,11 @@ namespace OpenCAD2D.Lisp
                 }
                 else if (item.Car is double real)
                 {
+                    if (!Guard.IsFinite(real))
+                    {
+                        break;
+                    }
+
                     found.Add(real);
                 }
                 else

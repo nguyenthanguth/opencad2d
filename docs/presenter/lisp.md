@@ -1135,10 +1135,10 @@ Command: (xdroom e)
 AutoCAD counts 3 bytes for an application that has data, then for each group its code and value: a text 3 and two for each
 letter (`"café"` is 11, letters beyond ASCII and all), a brace `{` or `}` 2, a layer's name 3, binary data 2 and a byte for each
 two digits, a handle 9, a point, position, displacement or direction 25, a real, distance or scale 9, an integer 3 and a long
-5; an application with no data takes none, and an application there twice is counted once. `xdsize` gives `nil` for an
+5; an application with no data takes none, and when the same application appears more than once (either as separate entries or via nested `1001` groups) its last occurrence stands. `xdsize` counts nested `1001` segments (returning `nil` if any nested application is not registered, and `3` bytes for a non-trailing empty segment), counts unescaped text characters just as `xdroom` does (`"a\nb"` and `"a^b"` both use `12` bytes), and gives `nil` for an
 application that is not registered or a layer that is not in the drawing, and `; error: bad xdata list: ...` with the list for
 a list that is none of extended data (a group of another code, a value of the wrong kind, a point of four numbers) and
-`; error: invalid character in 1004 group` for binary data of other digits than hexadecimal.
+`; error: invalid character in 1004 group` for binary data of other digits than hexadecimal. Group `1070` integers are narrowed to signed 16-bit values (`100000` stores as `-31072`).
 
 `entmod` and `entmake` take a group `-3` as AutoCAD does. An application that is not registered writes `Invalid application
 name in 1001 group` (no line break) and gives `nil`; an `entmake` of it makes nothing. A group that is not extended data of its
@@ -1161,7 +1161,7 @@ lower case (`"10"` before `"9"`, `"_x"` before `"Alpha"`), and a name is found i
 | Form | What it does |
 |---|---|
 | `(dictsearch dict name [setnext])` | the list `entget` gives for the object of the entry; `nil` for none, or for a name that is no dictionary. With `setnext` the walk goes on after this entry |
-| `(dictnext dict [rewind])` | the same for the next entry, each dictionary keeping its own place; `nil` past the last; a second argument that is not `nil` starts again |
+| `(dictnext dict [rewind])` | the same for the next entry, each dictionary keeping its own cursor on the last returned entry across inserts, removals and renames (removing the current entry ends the walk); `nil` past the last; a second argument that is not `nil` starts again |
 | `(dictadd dict name object)` | adds an entry, gives the name of the object; `nil` for a name the dictionary has, a name it refuses, an entity, or the dictionary itself |
 | `(dictremove dict name)` | takes the entry out and gives the name of the object, which is not erased and keeps its owner |
 | `(dictrename dict old new)` | gives the new name; `nil` for no entry of the old name, the same name, a name another entry has or one a dictionary refuses |
@@ -1226,8 +1226,8 @@ entity, a group `40` for each real and `340` for each entity name, and in group 
 prints it, `(&VLO-R . 0)` standing for the first real and `(&VLO-E . 0)` for the first entity name. AutoCAD's object is of a class
 of its own, `VLO-VL_U`, which the DWG writer does not write; the XRECORD is what the presenter writes in its place, so that a
 drawing saved here keeps its data here, and one saved by AutoCAD with the data in it shows the data to AutoCAD only. A selection
-set is held for the session and not kept in the drawing. A function is `; error: Visual LISP: Illegal import/export object`, a
-dictionary name that cannot be made `; error: can't create dictionary: "bad<name"`, and `get`, `delete`, `list` and `test` take
+set is held for the session per stored record (so `U` restores an earlier selection set or `nil` cleanly) and not kept in the drawing. A function is `; error: Visual LISP: Illegal import/export object`, a
+dictionary name that cannot be made or an erased entity passed to `vlax-ldata-put` is `; error: can't create dictionary: ...` (while `get`, `delete` and `list` return the default value or `nil` for invalid or non-dictionary names and erased entities), and `get`, `delete`, `list` and `test` take
 one argument more than their documentation names, as AutoCAD's do.
 
 ## System variables
@@ -1325,7 +1325,7 @@ number before one giving its colour and the colour of those after it, white wher
 highlighted red). The matrix is four rows of four numbers, each point moved by it (the last number of a
 row is the shift, divided by the homogeneous weight of row 4 when non-zero) before it is taken as a point of the UCS: `'((2 0 0 5) (0 2 0 5) (0 0 2 0) (0 0 0 1))` takes `(0 0)` to `(5 5)`.
 A point left with no end is `; error: grvecs missing endpoint`, a list that is none `bad argument type: consp nil`, a matrix of
-three rows, or `nil`, `bad argument type: matrix: nil`, and a colour that is no whole number `bad argument type: fixnump: 1.5`
+three rows, non-finite numbers (`NaN` or `Infinity`), or `nil`, `bad argument type: matrix: ...`, and a colour that is no whole number `bad argument type: fixnump: 1.5`
 (AutoCAD 2021, probe g1; its console draws nothing and says `nil`, so the drawing of the canvas is the presenter's own, tested
 against its colours).
 

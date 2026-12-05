@@ -32,14 +32,24 @@ namespace OpenCAD2D.Lisp
             internal int Code { get; }
         }
 
-        /// <summary>Where <c>dictnext</c> is in each dictionary the interpreter has walked: the index of the entry it gives next, by the handle of the dictionary.</summary>
-        private static readonly ConditionalWeakTable<LispInterpreter, Dictionary<string, int>> Walks =
-            new ConditionalWeakTable<LispInterpreter, Dictionary<string, int>>();
+        /// <summary>The cursor of <c>dictnext</c> in one dictionary: the entry last returned (by name and handle), or none before the first read.</summary>
+        private sealed class DictWalk
+        {
+            internal string LastName { get; set; }
+
+            internal string LastHandle { get; set; }
+
+            internal bool Invalidated { get; set; }
+        }
+
+        /// <summary>Where <c>dictnext</c> is in each dictionary the interpreter has walked, by the handle of the dictionary.</summary>
+        private static readonly ConditionalWeakTable<LispInterpreter, Dictionary<string, DictWalk>> Walks =
+            new ConditionalWeakTable<LispInterpreter, Dictionary<string, DictWalk>>();
 
         static partial void RegisterDictionaries(LispInterpreter lisp, CadCommandSession session)
         {
             DrawingState state = StateOf(lisp);
-            Dictionary<string, int> walk = Walks.GetValue(lisp, _ => new Dictionary<string, int>(
+            Dictionary<string, DictWalk> walk = Walks.GetValue(lisp, _ => new Dictionary<string, DictWalk>(
                 StringComparer.OrdinalIgnoreCase
             ));
 
@@ -75,7 +85,7 @@ namespace OpenCAD2D.Lisp
                 LispEntityName dictionary = NameOf(a[0]);
                 string oldName = LispInterpreter.Str(a[1]);
                 string newName = LispInterpreter.Str(a[2]);
-                return lisp.OnOwner(() => DictRename(session, dictionary, oldName, newName));
+                return lisp.OnOwner(() => DictRename(session, walk, dictionary, oldName, newName));
             });
             RegisterLdata(lisp, session, state);
         }
@@ -98,7 +108,7 @@ namespace OpenCAD2D.Lisp
         private static object DictSearch(
             CadCommandSession session,
             DrawingState state,
-            Dictionary<string, int> walk,
+            Dictionary<string, DictWalk> walk,
             LispEntityName dictionary,
             string key,
             bool setNext
@@ -123,7 +133,7 @@ namespace OpenCAD2D.Lisp
 
             if (setNext)
             {
-                walk[item.Handle] = at + 1;
+                walk[item.Handle] = new DictWalk { LastName = entries[at].Name, LastHandle = entries[at].Handle };
             }
 
             return EntGet(session, state, new LispEntityName(target.Handle), null);
@@ -136,7 +146,7 @@ namespace OpenCAD2D.Lisp
         private static object DictNext(
             CadCommandSession session,
             DrawingState state,
-            Dictionary<string, int> walk,
+            Dictionary<string, DictWalk> walk,
             LispEntityName dictionary,
             bool rewind
         )
@@ -149,26 +159,53 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (rewind)
+            if (rewind || !walk.TryGetValue(item.Handle, out DictWalk cursor))
             {
-                walk[item.Handle] = 0;
+                cursor = new DictWalk();
+                walk[item.Handle] = cursor;
+            }
+
+            if (cursor.Invalidated)
+            {
+                return null;
             }
 
             List<DictEntry> entries = EntriesOf(file, item);
-            int at = walk.TryGetValue(item.Handle, out int next) ? next : 0;
+            int at;
+
+            if (cursor.LastName == null)
+            {
+                at = 0;
+            }
+            else
+            {
+                int current = entries.FindIndex(e =>
+                    string.Equals(e.Name, cursor.LastName, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(e.Handle, cursor.LastHandle, StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (current < 0)
+                {
+                    cursor.Invalidated = true;
+                    return null;
+                }
+
+                at = current + 1;
+            }
 
             while (at < entries.Count)
             {
-                DxfItem target = file.ObjectItem(entries[at++].Handle);
+                DictEntry entry = entries[at++];
+                DxfItem target = file.ObjectItem(entry.Handle);
 
                 if (target != null)
                 {
-                    walk[item.Handle] = at;
+                    cursor.LastName = entry.Name;
+                    cursor.LastHandle = entry.Handle;
                     return EntGet(session, state, new LispEntityName(target.Handle), null);
                 }
             }
 
-            walk[item.Handle] = at;
             return null;
         }
 
@@ -265,6 +302,7 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object DictRename(
             CadCommandSession session,
+            Dictionary<string, DictWalk> walk,
             LispEntityName dictionary,
             string oldName,
             string newName
@@ -309,6 +347,19 @@ namespace OpenCAD2D.Lisp
                 list.Insert(PlaceFor(list, newName), new DictEntry(newName, targetHandle, entries[at].Code));
                 WriteEntries(f, inside, list);
             });
+
+            if (
+                result.Succeeded
+                && walk.TryGetValue(dictionaryHandle, out DictWalk cursor)
+                && !cursor.Invalidated
+                && cursor.LastName != null
+                && string.Equals(cursor.LastName, was, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(cursor.LastHandle, targetHandle, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                cursor.LastName = newName;
+            }
+
             return result.Succeeded ? newName : null;
         }
 
@@ -381,12 +432,19 @@ namespace OpenCAD2D.Lisp
 
             if (first < 0)
             {
-                // No entry yet: they go after the flags that open the dictionary, before any default/subclass/XDATA groups.
-                first = tail.FindLastIndex(g => g.TypeCode == 280 || g.TypeCode == 281) + 1;
+                // No entry yet: they go after the AcDbDictionary subclass marker and any 280/281 flags, before default/subclass/XDATA groups.
+                int subclass = tail.FindIndex(g =>
+                    g.TypeCode == 100 && string.Equals(g.Value.Trim(), "AcDbDictionary", StringComparison.Ordinal)
+                );
+                int afterSubclass = subclass >= 0 ? subclass + 1 : 0;
+                int flag = tail.FindLastIndex(g => g.TypeCode == 280 || g.TypeCode == 281);
+                first = flag >= afterSubclass ? flag + 1 : 0;
 
                 if (first == 0)
                 {
-                    int limit = tail.FindIndex(g => g.TypeCode == 100 || g.TypeCode == 340 || g.TypeCode >= 1000);
+                    int limit = tail.FindIndex(afterSubclass, g =>
+                        g.TypeCode == 100 || g.TypeCode == 340 || g.TypeCode >= 1000
+                    );
                     first = limit < 0 ? tail.Count : limit;
                 }
 
