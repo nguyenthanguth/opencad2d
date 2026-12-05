@@ -2764,8 +2764,9 @@ class Drawing:
         """Plot a layout, or model space, to a PDF file of one page, as EXPORTPDF does: the page setup of the layout (its sheet,
         scale and plot style), lines at the lineweights of the plot, text as text, and for model space the extents. What is queued
         is committed first. An A3 sheet on its side is 1 190.55 by 841.89 points. A space that was never given a sheet (a drawing
-        made in code) is fitted to ISO A3. ``layout`` is as in ``render_png``. A space with nothing to plot raises the .NET
-        ``InvalidOperationException``. A drawing of the app is read into this process and plotted here, as in ``render_png``.
+        made in code) is fitted to ISO A3. ``layout`` is as in ``render_png``. An empty space plotted by Extents or Display
+        writes a one-page blank PDF of the chosen sheet, matching AutoCAD 2021 (an invalid saved Window still raises the .NET
+        ``InvalidOperationException``). A drawing of the app is read into this process and plotted here, as in ``render_png``.
 
         Example:
             drawing.render_pdf("plan.pdf")                # one A3 page of the line and circle, fitted to the sheet
@@ -4141,8 +4142,9 @@ class Layout(str):
         ``scale`` and ``fit`` change the setup for this plot only and are not written into the drawing: ``paper`` is a sheet as
         in the property (the plot is then fitted to it unless a ``scale`` is given), ``scale`` as ``'1:10'`` or ``0.1``, ``fit``
         fills the sheet; ``ValueError`` for a ``scale`` with ``fit``. A drawing of the app is read as a copy and plotted in this
-        process, as the renders do. What is queued is committed first. ``RuntimeError`` where there is nothing to plot (model
-        space with nothing in it). An A3 sheet on its side is 1 190.55 by 841.89 points.
+        process, as the renders do. What is queued is committed first. An empty space plotted by Extents or Display writes a
+        one-page blank PDF of the chosen sheet, matching AutoCAD 2021 (``RuntimeError`` where a saved Window is invalid). An A3
+        sheet on its side is 1 190.55 by 841.89 points.
 
         Example:
             sheet = drawing.layouts["Layout1"]

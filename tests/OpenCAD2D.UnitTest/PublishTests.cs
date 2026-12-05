@@ -333,6 +333,13 @@ namespace OpenCAD2D.UnitTest
         {
             DxfDatabase empty = CadTemplate.CreateMetric();
             CadDocument bare = CadDocument.From(empty, Path.Combine(_folder, "bare.dxf"));
+            CadLayouts.Add(bare, "BadWindow", "ISO A3", true);
+            CadSpace badWindowSpace = bare.Spaces.Single(s => s.Name == "BadWindow");
+            CadPlotSettings badWindow = CadPlotSettings.Read(bare, badWindowSpace);
+            badWindow.Area = CadPlotArea.Window;
+            badWindow.Window = new DisplayBox(0, 0, 0, 0);
+            Assert.True(badWindow.ApplyTo(bare, badWindowSpace).Succeeded);
+
             var list = new CadPublishList(bare);
             list.AddCurrentDrawing();
             string dsd = Path.Combine(_folder, "gone.dsd");
@@ -346,15 +353,24 @@ namespace OpenCAD2D.UnitTest
 
             IReadOnlyList<CadPublishStep> steps = list.Plan(null);
 
-            Assert.Equal("Nothing to plot: the plot area is empty.", steps[0].Skipped);
-            Assert.Equal("Drawing not found", steps.Last().Skipped);
-            Assert.Equal(new[] { "bare-Model", "bare-Layout1", "gone-Model" }, steps.Select(s => s.Sheet.Name));
+            Assert.Equal(
+                new[] { "bare-Model", "bare-Layout1", "bare-BadWindow", "gone-Model" },
+                steps.Select(s => s.Sheet.Name)
+            );
 
-            // Layout1 of the new drawing is a sheet of A3 (the plot area is the layout), a blank page as AutoCAD publishes it.
+            // Empty Model (Display) and empty Layout1 (Layout) of a new drawing both publish as blank A3 pages, matching AutoCAD 2021.
+            Assert.Null(steps[0].Skipped);
+            Assert.NotNull(steps[0].Settings);
+            Assert.NotNull(steps[0].File);
             Assert.Null(steps[1].Skipped);
             Assert.NotNull(steps[1].Settings);
-            Assert.All(new[] { steps[0], steps[2] }, s => Assert.Null(s.File));
-            Assert.All(new[] { steps[0], steps[2] }, s => Assert.Null(s.Settings));
+            Assert.NotNull(steps[1].File);
+
+            // An invalid saved Window area and a missing drawing file are passed over.
+            Assert.Equal("Nothing to plot: the plot area is empty.", steps[2].Skipped);
+            Assert.Equal("Drawing not found", steps[3].Skipped);
+            Assert.All(new[] { steps[2], steps[3] }, s => Assert.Null(s.File));
+            Assert.All(new[] { steps[2], steps[3] }, s => Assert.Null(s.Settings));
         }
 
         [Fact]

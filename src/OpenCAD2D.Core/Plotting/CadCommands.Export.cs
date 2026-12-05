@@ -491,7 +491,7 @@ namespace OpenCAD2D
                     output(settings);
                 }
 
-                DisplayBox display = ExportDisplayOf(c, layout, settings);
+                DisplayBox display = DisplayOf(c, layout);
 
                 if (!CadPlotPage.Compute(c.Document, layout, settings, display).IsEmpty)
                 {
@@ -592,19 +592,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The display box for a PDF export: the live or saved view from <see cref="DisplayOf(CadCommandContext, CadSpace)"/>,
-        /// or <see cref="CadPlotPage.BlankArea"/> for a headless <see cref="CadPlotArea.Display"/> export with no live view so
-        /// an empty space exports a blank page of the chosen sheet, matching AutoCAD 2021.
-        /// </summary>
-        private static DisplayBox ExportDisplayOf(CadCommandContext c, CadSpace space, CadPlotSettings settings)
-        {
-            DisplayBox display = DisplayOf(c, space);
-            return settings.Area == CadPlotArea.Display && display.IsEmpty
-                ? CadPlotPage.BlankArea(c.Document, space, settings)
-                : display;
-        }
-
-        /// <summary>
         /// The PDF of a plot handed to the window's writer, and what became of it said on the command line. Gives the file
         /// written, null where none was.
         /// </summary>
@@ -621,7 +608,7 @@ namespace OpenCAD2D
                 file += ".pdf";
             }
 
-            DisplayBox display = ExportDisplayOf(c, space, settings);
+            DisplayBox display = DisplayOf(c, space);
             CadPlotPage page = CadPlotPage.Compute(c.Document, space, settings, display);
 
             if (page.IsEmpty)

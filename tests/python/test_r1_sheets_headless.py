@@ -496,13 +496,14 @@ def test_a_plot_is_refused_in_words(tmp_path: Path) -> None:
     assert not (tmp_path / "x.pdf").exists()
 
 
-def test_a_space_with_nothing_to_plot_is_a_runtime_error_and_an_empty_sheet_is_a_blank_page(tmp_path: Path) -> None:
+def test_an_empty_model_and_an_empty_sheet_both_plot_a_blank_page(tmp_path: Path) -> None:
     drawing = new_file()
 
-    with pytest.raises(RuntimeError, match="Nothing to plot: the plot area of Model is empty"):
-        drawing.layouts["Model"].plot_pdf(tmp_path / "none.pdf")
-    blank = drawing.layouts["Layout1"].plot_pdf(tmp_path / "blank.pdf")
-    assert blank.sheet == (420.0, 297.0) and (tmp_path / "blank.pdf").read_bytes().startswith(b"%PDF-")
+    blank_model = drawing.layouts["Model"].plot_pdf(tmp_path / "blank_model.pdf")
+    blank_layout = drawing.layouts["Layout1"].plot_pdf(tmp_path / "blank_layout.pdf")
+
+    assert blank_model.sheet == (420.0, 297.0) and (tmp_path / "blank_model.pdf").read_bytes().startswith(b"%PDF-")
+    assert blank_layout.sheet == (420.0, 297.0) and (tmp_path / "blank_layout.pdf").read_bytes().startswith(b"%PDF-")
 
 
 def test_model_space_plots_to_a_pdf_too(tmp_path: Path) -> None:

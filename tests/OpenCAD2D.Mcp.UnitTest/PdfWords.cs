@@ -23,6 +23,12 @@ namespace OpenCAD2D.Mcp.UnitTest
             foreach (Match stream in Regex.Matches(text, "stream\r?\n(.*?)endstream", RegexOptions.Singleline))
             {
                 byte[] bytes = latin.GetBytes(stream.Groups[1].Value);
+
+                if (bytes.Length <= 2)
+                {
+                    continue;
+                }
+
                 string inflated;
 
                 try

@@ -252,7 +252,9 @@ namespace OpenCAD2D.Mcp
                 layout,
                 new[] { page.SheetWidth, page.SheetHeight },
                 CadLayouts.ScaleText(page.Scale),
-                page.Area.IsEmpty ? null : new[] { page.Area.MinX, page.Area.MinY, page.Area.MaxX, page.Area.MaxY }
+                page.Area.IsEmpty || page.IsBlank
+                    ? null
+                    : new[] { page.Area.MinX, page.Area.MinY, page.Area.MaxX, page.Area.MaxY }
             );
     }
 }

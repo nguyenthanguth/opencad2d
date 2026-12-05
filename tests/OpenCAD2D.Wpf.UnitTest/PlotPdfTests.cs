@@ -207,21 +207,17 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             var document = CadDocument.From(new DxfDatabase("AC1027"), "empty.dxf");
             var invalidWindow = new CadPlotSettings { Area = CadPlotArea.Window, Window = new DisplayBox(0, 0, 0, 0) };
-            var emptyDisplay = new CadPlotSettings { Area = CadPlotArea.Display };
 
             Assert.Throws<InvalidOperationException>(() =>
                 CadPdfWriter.Write(new MemoryStream(), document, document.ModelSpace, invalidWindow, DisplayBox.Empty)
             );
-            Assert.Throws<InvalidOperationException>(() =>
-                CadPdfWriter.Write(new MemoryStream(), document, document.ModelSpace, emptyDisplay, DisplayBox.Empty)
-            );
         }
 
         [Fact]
-        public void EmptyModelByExtentsAndLiveDisplay_WritesOnePageBlankPdfOfChosenSheet_AsAutoCad()
+        public void EmptyModelByExtentsAndDisplay_WritesOnePageBlankPdfOfChosenSheet_AsAutoCad()
         {
             // AutoCAD 2021 (accoreconsole): plotting/exporting an empty Model by Extents (Fit or 1:1) or by Display
-            // writes a one-page blank PDF of the chosen sheet.
+            // (even with no live view) writes a one-page blank PDF of the chosen sheet.
             CadDocument metric = CadDocument.From(CadTemplate.CreateMetric(), "empty-metric.dxf");
             CadDocument bare = CadDocument.From(new DxfDatabase("AC1027"), "empty-bare.dxf");
 
@@ -251,14 +247,14 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Contains("/Count 1", bareLatin);
             Assert.Contains("/MediaBox [0 0 1190.5512 841.8898]", bareLatin);
 
-            // Display with a live view box on an empty Model also writes a one-page blank PDF.
+            // Display with no live view on an empty Model also writes a one-page blank PDF of the chosen sheet.
             var displayStream = new MemoryStream();
             CadPlotPage displayPage = CadPdfWriter.Write(
                 displayStream,
                 metric,
                 metric.ModelSpace,
                 new CadPlotSettings { Area = CadPlotArea.Display, FitToPaper = true },
-                new DisplayBox(0, 0, 420, 297)
+                DisplayBox.Empty
             );
             Assert.False(displayPage.IsEmpty);
             string displayLatin = Latin(displayStream.ToArray());

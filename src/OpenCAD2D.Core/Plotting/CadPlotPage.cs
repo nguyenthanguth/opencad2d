@@ -29,7 +29,8 @@ namespace OpenCAD2D
             double scale,
             double offsetX,
             double offsetY,
-            Affine2 drawingToSheet
+            Affine2 drawingToSheet,
+            bool isBlank
         )
         {
             SheetWidth = width;
@@ -40,6 +41,7 @@ namespace OpenCAD2D
             OffsetX = offsetX;
             OffsetY = offsetY;
             DrawingToSheet = drawingToSheet;
+            IsBlank = isBlank;
         }
 
         /// <summary>Gets the width of the sheet as it lies, in millimetres: 420 for ISO A3 on its side, 297 upright.</summary>
@@ -76,6 +78,12 @@ namespace OpenCAD2D
         public bool IsEmpty => Area.IsEmpty || !(Scale > 0.0);
 
         /// <summary>
+        /// Gets whether this page was laid out from the blank-sheet fallback for an empty space plotted by Extents or
+        /// Display (so callers such as Remote and MCP report no drawing area box instead of the synthetic fallback box).
+        /// </summary>
+        internal bool IsBlank { get; }
+
+        /// <summary>
         /// Gets the transform from the drawing to the points of a PDF page, its Y downward from the top as a canvas draws: the
         /// sheet's transform then millimetres to points, turned over.
         /// </summary>
@@ -86,7 +94,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Lays a plot of a space on its sheet, as AutoCAD's plot places it. The sheet lies on its side where the settings are
-        /// landscape, its margins turning with it; the area is what the view shows (<paramref name="display"/>), the extents
+        /// landscape, its margins turning with it; the area is what the view shows (<paramref name="display"/>, or the extents,
+        /// or a blank page of the chosen sheet when both are empty, as AutoCAD 2021 plots empty Display), the extents
         /// of the space's display list (or a blank page of the chosen sheet when the space has nothing drawn, as AutoCAD 2021
         /// plots empty Extents), the limits (LIMMIN and LIMMAX of model space, a layout's own), the window, the window of a named view, or a layout's
         /// sheet; a viewport VPMAX has maximized is laid as it was before. Fitted, the scale is the larger that keeps the area in the printable area; else the settings' own. The plot
@@ -139,7 +148,7 @@ namespace OpenCAD2D
         {
             DisplayBox printable = PrintableOf(settings, out double width, out double height);
             bool layout = settings.Area == CadPlotArea.Layout && !space.IsModel;
-            DisplayBox area = AreaOf(document, space, settings, display, printable, width, height);
+            DisplayBox area = AreaOf(document, space, settings, display, printable, width, height, out bool isBlank);
             double scale = settings.Scale;
 
             if (settings.FitToPaper)
@@ -177,7 +186,7 @@ namespace OpenCAD2D
             Affine2 toSheet = settings.UpsideDown
                 ? new Affine2(-scale, 0.0, 0.0, -scale, width - e, height - f)
                 : new Affine2(scale, 0.0, 0.0, scale, e, f);
-            return new CadPlotPage(width, height, printable, area, scale, offsetX, offsetY, toSheet);
+            return new CadPlotPage(width, height, printable, area, scale, offsetX, offsetY, toSheet, isBlank);
         }
 
         private static DisplayBox PrintableOf(CadPlotSettings settings, out double width, out double height)
@@ -197,16 +206,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The fallback plot area for an empty space plotted by Extents (or a headless -EXPORT Display with no live view):
-        /// Model's drawing limits when valid (positive width and height), a layout's paper bounds when valid, else the
-        /// sheet's printable size (or full sheet size) so a blank page of the chosen sheet is laid out, matching AutoCAD 2021.
+        /// The fallback plot area for an empty space plotted by Extents or Display: Model's drawing limits when valid
+        /// (positive width and height), a layout's paper bounds when valid, else the sheet's printable size (or full sheet
+        /// size) so a blank page of the chosen sheet is laid out, matching AutoCAD 2021.
         /// </summary>
-        internal static DisplayBox BlankArea(CadDocument document, CadSpace space, CadPlotSettings settings)
-        {
-            DisplayBox printable = PrintableOf(settings, out double width, out double height);
-            return BlankAreaForSheet(document, space, printable, width, height);
-        }
-
         private static DisplayBox BlankAreaForSheet(
             CadDocument document,
             CadSpace space,
@@ -268,33 +271,55 @@ namespace OpenCAD2D
             DisplayBox display,
             DisplayBox printable,
             double sheetWidth,
-            double sheetHeight
+            double sheetHeight,
+            out bool isBlank
         )
         {
+            isBlank = false;
             DisplayBox extents = document.GetDisplay(space).Bounds;
 
             switch (settings.Area)
             {
                 case CadPlotArea.Display:
-                    return display.IsEmpty ? extents : display;
+                    if (!display.IsEmpty)
+                    {
+                        return display;
+                    }
+
+                    if (!extents.IsEmpty)
+                    {
+                        return extents;
+                    }
+
+                    isBlank = true;
+                    return BlankAreaForSheet(document, space, printable, sheetWidth, sheetHeight);
                 case CadPlotArea.Window:
                     return settings.HasValidWindow ? settings.Window : DisplayBox.Empty;
                 case CadPlotArea.Layout:
-                    return space.IsModel
-                        ? (
-                            extents.IsEmpty
-                                ? BlankAreaForSheet(document, space, printable, sheetWidth, sheetHeight)
-                                : extents
-                        )
-                        : space.PaperBounds;
+                    if (!space.IsModel)
+                    {
+                        return space.PaperBounds;
+                    }
+
+                    if (!extents.IsEmpty)
+                    {
+                        return extents;
+                    }
+
+                    isBlank = true;
+                    return BlankAreaForSheet(document, space, printable, sheetWidth, sheetHeight);
                 case CadPlotArea.View:
                     return ViewWindow(document, space, settings.ViewName) ?? extents;
                 case CadPlotArea.Limits:
                     return LimitsOf(document, space);
                 default:
-                    return extents.IsEmpty
-                        ? BlankAreaForSheet(document, space, printable, sheetWidth, sheetHeight)
-                        : extents;
+                    if (!extents.IsEmpty)
+                    {
+                        return extents;
+                    }
+
+                    isBlank = true;
+                    return BlankAreaForSheet(document, space, printable, sheetWidth, sheetHeight);
             }
         }
 

@@ -560,19 +560,39 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.DoesNotContain("AFTER", text);
 
                 // Even when a caller hands CadPublishList with Session still attached directly to the progress worker
-                // path (CaptureDisplays -> Task.Run -> CadPublisher.Publish(..., displays)), changing the session after
-                // capture does not change the published PDF and never reads Session.ViewOfSpace on the worker thread.
+                // path (CaptureDisplays -> Task.Run -> CadPublisher.PublishWithDisplays), switch away from Layout1 so
+                // CaptureDisplays must read Session.ViewOfSpace (not Session.View). Mutating Layout1 afterwards and
+                // making ViewOfSpace throw on the worker proves the worker never reads Session.ViewOfSpace or View.
+                CadSpace layoutSpace = model.Document.Spaces.Single(s => s.Name == "Layout1");
+                model.SelectSpace(layoutSpace);
                 model.View.ZoomTo(new DisplayBox(0, 0, 150, 100), 0.0);
+                model.SelectSpace(model.Document.ModelSpace);
+
                 var directList = new CadPublishList(model.Document) { Session = model.Session };
                 directList.Options.IncludeModel = false;
                 directList.AddCurrentDrawing();
                 string directPdf = Path.Combine(folder.FullPath, "DirectCapture.pdf");
                 directList.Options.FileName = directPdf;
 
-                IReadOnlyDictionary<CadPublishSheet, DisplayBox> displays = directList.CaptureDisplays();
-                model.View.ZoomTo(new DisplayBox(250, 0, 400, 100), 0.0);
                 Func<CadSpace, CadView> previousLookup = model.Session.ViewOfSpace;
+                CadView previousView = model.Session.View;
+                int viewOfSpaceCalls = 0;
+                model.Session.ViewOfSpace = s =>
+                {
+                    viewOfSpaceCalls++;
+                    return previousLookup?.Invoke(s);
+                };
+
+                IReadOnlyDictionary<CadPublishSheet, DisplayBox> displays = directList.CaptureDisplays();
+                Assert.True(viewOfSpaceCalls > 0);
+
+                model.Session.ViewOfSpace = previousLookup;
+                model.SelectSpace(layoutSpace);
+                model.View.ZoomTo(new DisplayBox(250, 0, 400, 100), 0.0);
+                model.SelectSpace(model.Document.ModelSpace);
+
                 model.Session.ViewOfSpace = _ => throw new InvalidOperationException("Worker must not read session.");
+                model.Session.View = null;
 
                 try
                 {
@@ -585,6 +605,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 finally
                 {
                     model.Session.ViewOfSpace = previousLookup;
+                    model.Session.View = previousView;
                 }
 
                 string directText = Pdf.Text(File.ReadAllBytes(directPdf));

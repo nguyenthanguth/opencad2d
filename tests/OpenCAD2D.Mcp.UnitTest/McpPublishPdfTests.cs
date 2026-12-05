@@ -239,10 +239,11 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.False(File.Exists(path));
         }
 
-        [Fact]
-        public async Task A_space_with_nothing_to_plot_refuses_the_call_by_its_place_and_makes_no_file_or_folder()
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task An_empty_model_space_publishes_a_blank_page_with_null_area(string mode)
         {
-            await using Bench bench = await Bench.Start("file");
+            await using Bench bench = await Bench.Start(mode);
             await bench.Call("create_layout", ("name", "Full"));
             await bench.Add(
                 "add_text",
@@ -251,20 +252,32 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ("height", 5.0),
                 ("layout", "Full")
             );
-            string folder = Path.Combine(TestFolder.Make("publishempty"), "never");
-            string path = Path.Combine(folder, "empty.pdf");
+            string path = Path.Combine(TestFolder.Make("publishempty"), "empty.pdf");
 
-            // The model space holds nothing: the second sheet, with no box, has nothing to plot.
-            string refused = await bench.Fail(
+            // The model space holds nothing: the second sheet, with no box, publishes a blank A3 page with null area.
+            JsonNode answer = await bench.Call(
                 "publish_pdf",
                 ("path", path),
                 ("sheets", Sheets(new JsonObject { ["layout"] = "Full" }, new JsonObject()))
             );
 
-            Assert.Contains("Sheet 2", refused);
-            Assert.Contains("Nothing to plot", refused);
-            Assert.False(File.Exists(path));
-            Assert.False(Directory.Exists(folder));
+            Assert.True(File.Exists(path));
+            JsonArray pages = answer["pages"].AsArray();
+            Assert.Equal(2, pages.Count);
+            Assert.Equal("Full", (string)pages[0]["layout"]);
+            Assert.NotNull(pages[0]["area"]);
+            Assert.Equal("Model", (string)pages[1]["layout"]);
+            Assert.Equal(420.0, (double)pages[1]["sheet"][0], 3);
+            Assert.Equal(297.0, (double)pages[1]["sheet"][1], 3);
+            Assert.Null(pages[1]["area"]);
+
+            List<(double Width, double Height)> sizes = PageSizes(path);
+            Assert.Equal(2, sizes.Count);
+            Assert.Equal(1190.55, sizes[1].Width, 0);
+            Assert.Equal(841.89, sizes[1].Height, 0);
+
+            IReadOnlyList<string> words = PdfWords.Pages(File.ReadAllBytes(path));
+            Assert.Contains("ONFULL", Assert.Single(words));
         }
 
         [Fact]

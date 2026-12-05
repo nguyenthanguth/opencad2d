@@ -1157,11 +1157,9 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("Plot written to " + plotExtents + ".", emptySession.History.Last());
 
-            // 4. -PLOT Display on empty Model with a live view -> writes blank page job.
+            // 4. -PLOT Display on empty Model with no window/view -> writes blank page job and prints Effective plotting area.
             written.Clear();
-            var view = new CadView(800, 600);
-            view.ZoomTo(new DisplayBox(0, 0, 420, 297), 0.0);
-            emptySession.View = view;
+            Assert.Null(emptySession.View);
             string plotDisplay = Path.Combine(_folder, "plot-display.pdf");
             Run(
                 emptySession,
@@ -1189,7 +1187,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadPlotArea.Display, plotDisplayJob.Settings.Area);
             Assert.Equal("Plot written to " + plotDisplay + ".", emptySession.History.Last());
 
-            // 5. PUBLISH on empty Model saved as Extents -> planned as a blank page, not skipped.
+            // 5. PUBLISH on empty Model (default Display, and saved Extents) -> planned as blank pages, not skipped.
+            var displayList = new CadPublishList(empty);
+            displayList.AddCurrentDrawing();
+            CadPublishStep modelDisplayStep = displayList.Plan(null).Single(s => s.Sheet.Space.IsModel);
+            Assert.Null(modelDisplayStep.Skipped);
+            Assert.NotNull(modelDisplayStep.File);
+
             DxfLayout modelLayout = empty.Database.Layouts.Single(l => l.ModelType);
             modelLayout.PlotType = DxfPlotType.Extents;
             var list = new CadPublishList(empty);
