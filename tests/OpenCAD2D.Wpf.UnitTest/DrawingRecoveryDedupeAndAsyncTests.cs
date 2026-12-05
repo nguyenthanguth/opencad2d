@@ -713,7 +713,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             settings.NoteFileOpened(plan, start.AddMinutes(2));
 
             // Use the default folder reader (BackupFolderReader == null).
-            var paletteModel = new MainViewModel();
+            var paletteModel = new MainViewModel { RecoveryInitialWait = TimeSpan.FromSeconds(5) };
             paletteModel.ApplySettings(settings);
             DrawingRecoveryViewModel palette = null;
             paletteModel.ShowDrawingRecovery = vm => palette = vm;
@@ -726,7 +726,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Contains(unreadablePath, palette.Message);
             Assert.DoesNotContain(missingFolder, palette.Message);
 
-            var cliModel = new MainViewModel();
+            var cliModel = new MainViewModel { RecoveryInitialWait = TimeSpan.FromSeconds(5) };
             cliModel.ApplySettings(settings);
             cliModel.Execute("DRAWINGRECOVERY");
             Assert.Contains(cliModel.History, l => l.Contains("Could not read backup folder: " + unreadablePath));
@@ -742,6 +742,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             var shareModel = new MainViewModel
             {
+                RecoveryInitialWait = TimeSpan.FromSeconds(5),
                 BackupFolderReader = folder =>
                 {
                     if (string.Equals(folder, deniedShare, StringComparison.OrdinalIgnoreCase))
@@ -805,6 +806,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 var errModel = new MainViewModel
                 {
+                    RecoveryInitialWait = TimeSpan.FromSeconds(5),
                     BackupFolderReader = folder =>
                     {
                         if (string.Equals(folder, longFolder, StringComparison.OrdinalIgnoreCase))
@@ -903,6 +905,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             var driveCalls = new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var model = new MainViewModel
             {
+                RecoveryInitialWait = TimeSpan.FromSeconds(5),
                 MappedDriveResolver = drive =>
                 {
                     driveCalls.AddOrUpdate(drive, 1, (_, count) => count + 1);
