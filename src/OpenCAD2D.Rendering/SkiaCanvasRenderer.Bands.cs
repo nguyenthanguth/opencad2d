@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using GeometryHelper;
 using SkiaSharp;
@@ -35,6 +36,20 @@ namespace OpenCAD2D.Wpf
         /// does; a larger number is that many (never more than the picture has rows). A test sets it to compare the two.
         /// </summary>
         internal int ForceBands { get; set; }
+
+        /// <summary>Gets how many bands the scene last drawn by <see cref="RenderSceneBanded"/> was drawn in: 1 where it was drawn by one thread, as a band that failed leaves it.</summary>
+        internal int LastBands { get; private set; } = 1;
+
+        /// <summary>
+        /// The most a text's letters are slanted for a band to know where they reach, in radians (about 86 degrees): the lean of
+        /// a letter is its height times the tangent of the slant, which has no end towards 90 degrees, and a text slanted
+        /// further is drawn by every band.
+        /// </summary>
+        private const double MostOblique = 1.5;
+
+        /// <summary>The texts of a display list and the boxes of their letters: the items a band must look at whatever the pick index says of their boxes.</summary>
+        private static readonly ConditionalWeakTable<DisplayList2, TextInks> TextsOf =
+            new ConditionalWeakTable<DisplayList2, TextInks>();
 
         /// <summary>
         /// How many bands a frame is drawn in: one for a frame that shows few items, where the threads would cost more than they
@@ -85,14 +100,16 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Draws a space as <see cref="RenderScene"/> does into the pixels of a picture, in as many bands of rows as
-        /// <see cref="BandsFor"/> says, each on a thread of its own. Every band
-        /// is drawn on the whole picture's pixels with the canvas clipped to its rows, so that each pixel is drawn by one thread
-        /// and by the same strokes, in the order of the drawing, as it would be alone: the picture is the one a single thread
-        /// draws, but for an item a band's edge cuts, which Skia clips and may flatten or round in another way, so that it
-        /// comes out a shade or a pixel different (0.2 to 0.5 per cent of the pixels of a busy frame). A band looks only at the items whose
-        /// boxes, grown by the reach of a stroke, can touch its rows. What the bands share is made before they start (the
-        /// display list and pick index of the space, and of model space for a layout), and a band that fails stops the picture
-        /// being made in bands: it is drawn again by this thread alone.
+        /// <see cref="BandsFor"/> says, each on a thread of its own. Every band is drawn on the whole picture's pixels with the
+        /// canvas clipped to its rows, so that each pixel is drawn by one thread and by the same strokes, in the order of the
+        /// drawing, as it would be alone. The picture is the one a single thread draws but for the items a band's edge cuts, which
+        /// Skia clips and may shade or round in another way: they come out a shade or a pixel different, 0.0 to 0.8 per cent of the
+        /// pixels of a busy frame (none by more than half the range of a colour, 101 of 255 at the most measured), the same on every run for the
+        /// frame and the band count, and not the same for another band count, the seams lying elsewhere. A band looks at the
+        /// items whose boxes, grown by the reach of a stroke, can touch its rows, and at each text whose letters may (a text's
+        /// letters are not held by its box: they reach below the baseline and lean over with the slant). What the bands share is
+        /// made before they start (the display list and pick index of the space, and of model space for a layout), and a band that
+        /// fails stops the picture being made in bands: it is drawn again by this thread alone.
         /// </summary>
         /// <param name="info">The size and format of the picture.</param>
         /// <param name="pixels">The address of its pixels.</param>
@@ -114,10 +131,20 @@ namespace OpenCAD2D.Wpf
             options = options ?? new CanvasOptions();
             int bands = BandsFor(document, space, view, info.Height);
 
+            // The renderers of the bands this frame does not use have no frame of their own: their pictures' passes go on, so that
+            // none holds the pictures of an earlier frame pinned past the cache's cap.
+            for (int k = Math.Max(0, bands - 1); k < _bandHelpers.Count; k++)
+            {
+                CadImageCache.BeginPass(_bandHelpers[k]._scene);
+            }
+
             if (bands > 1 && DrawBands(bands, info, pixels, rowBytes, document, space, view, options))
             {
+                LastBands = bands;
                 return;
             }
+
+            LastBands = 1;
 
             using (SKSurface surface = SKSurface.Create(info, pixels, rowBytes))
             {
@@ -142,10 +169,13 @@ namespace OpenCAD2D.Wpf
             // thread: a band only reads it, the indexes from this snapshot.
             _ = space.PaperBounds;
             var indexes = new Dictionary<CadSpace, PickIndex> { [space] = document.GetPickIndex(space) };
+            TextsOf.GetValue(indexes[space].List, MakeTexts);
 
             if (!space.IsModel)
             {
+                // The viewports of a layout draw model space (the Block Editor's space, like model space's, has none).
                 indexes[document.ModelSpace] = document.GetPickIndex(document.ModelSpace);
+                TextsOf.GetValue(indexes[document.ModelSpace].List, MakeTexts);
             }
 
             while (_bandHelpers.Count < bands - 1)
@@ -268,24 +298,11 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// How far, in pixels, what an item draws can lie from its box on the canvas: its stroke, half its width and four times
-        /// over at a mitred corner, and the shade of its edge; and for a text a half of its height, as its letters may reach
-        /// past its box.
-        /// </summary>
-        private static double Reach(DisplayItem2 item, double zoom, CanvasOptions options)
-        {
-            double width = Math.Max(
-                options.MinimumLineWidth,
-                options.ShowLineWeights ? item.Style.LineWeight * 96.0 / 25.4 * options.LineweightScale : 1.0
-            );
-            double reach = 2.0 * width + 3.0;
-            return item is DisplayText2 text ? reach + 0.5 * text.Height * zoom : reach;
-        }
-
-        /// <summary>
         /// The box of the drawing that holds whatever can touch the rows of a clip, taken back through <paramref name="m"/> and
-        /// grown by the reach of a stroke of the widest lineweight and of a text's letters, and within <paramref name="visible"/>;
-        /// <paramref name="visible"/> itself where the view cannot be turned back.
+        /// grown by the reach of a stroke of the widest lineweight, and within <paramref name="visible"/>;
+        /// <paramref name="visible"/> itself where the view cannot be turned back. The texts are not found by it (see
+        /// <see cref="WithTexts"/>): the letters of a text reach as far from its box as its height and slant say, which no
+        /// margin of a stroke's holds.
         /// </summary>
         private static DisplayBox NarrowToRows(DisplayBox visible, SKRectI rows, Affine2 m, CanvasOptions options)
         {
@@ -296,26 +313,15 @@ namespace OpenCAD2D.Wpf
                 return visible;
             }
 
-            double widest = options.ShowLineWeights
-                ? Math.Max(options.MinimumLineWidth, 2.11 * 96.0 / 25.4 * options.LineweightScale)
-                : options.MinimumLineWidth;
-            double margin = 2.0 * widest + 3.0 + 16.0;
-            DisplayBox box = DisplayBox.Empty;
-
-            foreach (
-                double[] corner in new[]
-                {
-                    new[] { rows.Left - margin, rows.Top - margin },
-                    new[] { rows.Right + margin, rows.Top - margin },
-                    new[] { rows.Right + margin, rows.Bottom + margin },
-                    new[] { rows.Left - margin, rows.Bottom + margin },
-                }
-            )
-            {
-                double sx = corner[0] - m.E;
-                double sy = corner[1] - m.F;
-                box = box.Add((m.D * sx - m.C * sy) / det, (m.A * sy - m.B * sx) / det);
-            }
+            // 2.11 millimetres is the widest lineweight; 16 pixels more for a dash that starts before its item's box.
+            double margin = StrokeReach(2.11, options, options.MinimumLineWidth) + 16.0;
+            DisplayBox box = DrawingBoxOf(
+                m,
+                rows.Left - margin,
+                rows.Top - margin,
+                rows.Right + margin,
+                rows.Bottom + margin
+            );
 
             return new DisplayBox(
                 Math.Max(visible.MinX, box.MinX),
@@ -325,8 +331,135 @@ namespace OpenCAD2D.Wpf
             );
         }
 
-        /// <summary>Whether an item may draw a pixel in the rows of a clip: its box on the canvas grown by its <see cref="Reach"/> meets them. A ray, whose box has no end, and an item with no box always do.</summary>
-        private static bool ReachesRows(DisplayItem2 item, Affine2 m, double zoom, CanvasOptions options, SKRectI rows)
+        /// <summary>
+        /// The texts of a display list and what each can draw: the places of the texts in order and, for each, the box in the
+        /// drawing that holds its letters (<see cref="InkOf"/>), four numbers, minimum X, minimum Y, maximum X and maximum Y,
+        /// the minimum X not a number for a text whose letters cannot be bounded. Made once for a list, on first use, so that a
+        /// band finds the texts that may reach its rows by four numbers each and not by laying each text out again.
+        /// </summary>
+        private sealed class TextInks
+        {
+            /// <summary>The places of the texts in the list's items, ascending.</summary>
+            public int[] Places;
+
+            /// <summary>Four numbers for each text: the box of its letters.</summary>
+            public double[] Boxes;
+        }
+
+        /// <summary>The texts of a list and the boxes of their letters.</summary>
+        private static TextInks MakeTexts(DisplayList2 list)
+        {
+            IReadOnlyList<DisplayItem2> items = list.Items;
+            var places = new List<int>();
+            var boxes = new List<double>();
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (items[i] is DisplayText2 text)
+                {
+                    DisplayBox ink = DisplayBox.Empty;
+                    bool bounded = InkOf(text, ref ink);
+                    places.Add(i);
+                    boxes.Add(bounded ? ink.MinX : double.NaN);
+                    boxes.Add(ink.MinY);
+                    boxes.Add(ink.MaxX);
+                    boxes.Add(ink.MaxY);
+                }
+            }
+
+            return new TextInks { Places = places.ToArray(), Boxes = boxes.ToArray() };
+        }
+
+        /// <summary>
+        /// The places a band draws: those the pick index gave for its rows and, in order and each once, those of the texts of
+        /// the list whose letters may touch the rows and that the whole view shows, as a single thread draws them: a text whose
+        /// box lies outside the rows' may draw its letters in them (<see cref="InkOf"/>), and the index finds it by its box
+        /// alone. A text is taken as reaching a stroke of the widest lineweight beyond its letters; the band tests it again by its
+        /// own (<see cref="ReachesRows"/>).
+        /// </summary>
+        private static IReadOnlyList<int> WithTexts(
+            IReadOnlyList<int> shown,
+            DisplayList2 list,
+            IReadOnlyList<DisplayItem2> items,
+            DisplayBox visible,
+            Affine2 m,
+            CanvasOptions options,
+            SKRectI rows
+        )
+        {
+            TextInks texts = TextsOf.GetValue(list, MakeTexts);
+            double reach = StrokeReach(2.11, options, options.MinimumLineWidth);
+            List<int> more = null;
+
+            for (int k = 0; k < texts.Places.Length; k++)
+            {
+                double x0 = texts.Boxes[4 * k];
+
+                if (!double.IsNaN(x0))
+                {
+                    DisplayBox box = m.Transform(
+                        new DisplayBox(x0, texts.Boxes[4 * k + 1], texts.Boxes[4 * k + 2], texts.Boxes[4 * k + 3])
+                    );
+
+                    if (
+                        box.MaxY + reach < rows.Top
+                        || box.MinY - reach > rows.Bottom
+                        || box.MaxX + reach < rows.Left
+                        || box.MinX - reach > rows.Right
+                    )
+                    {
+                        continue;
+                    }
+                }
+
+                DisplayItem2 text = items[texts.Places[k]];
+
+                if ((text.BlockClip == null ? text.Bounds : text.VisibleBounds).Intersects(visible))
+                {
+                    if (more == null)
+                    {
+                        more = new List<int>();
+                    }
+
+                    more.Add(texts.Places[k]);
+                }
+            }
+
+            if (more == null)
+            {
+                return shown;
+            }
+
+            var all = new List<int>(shown.Count + more.Count);
+            int a = 0;
+            int b = 0;
+
+            while (a < shown.Count || b < more.Count)
+            {
+                if (b == more.Count || (a < shown.Count && shown[a] < more[b]))
+                {
+                    all.Add(shown[a++]);
+                }
+                else
+                {
+                    if (a < shown.Count && shown[a] == more[b])
+                    {
+                        a++;
+                    }
+
+                    all.Add(more[b++]);
+                }
+            }
+
+            return all;
+        }
+
+        /// <summary>
+        /// Whether an item may draw a pixel in the rows of a clip: what it draws, its box on the canvas grown by its stroke's
+        /// reach (<see cref="StrokeReach"/>), meets them. What a text draws is bounded by <see cref="InkOf"/>. A ray, whose box has
+        /// no end, and an item with no box always do.
+        /// </summary>
+        private static bool ReachesRows(DisplayItem2 item, Affine2 m, CanvasOptions options, SKRectI rows)
         {
             DisplayBox bounds = item.Bounds;
 
@@ -335,12 +468,127 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            DisplayBox box = m.Transform(bounds);
-            double reach = Reach(item, zoom, options);
+            DisplayBox box = bounds;
+
+            if (item is DisplayText2 text)
+            {
+                box = DisplayBox.Empty;
+
+                if (!InkOf(text, ref box))
+                {
+                    return true;
+                }
+            }
+
+            box = m.Transform(box);
+            double reach = StrokeReach(item.Style.LineWeight, options, options.MinimumLineWidth);
             return box.MaxY + reach >= rows.Top
                 && box.MinY - reach <= rows.Bottom
                 && box.MaxX + reach >= rows.Left
                 && box.MinX - reach <= rows.Right;
+        }
+
+        /// <summary>
+        /// Grows a box of the drawing to hold everything a text can draw, which its own box does not: the letters of a font
+        /// reach below the baseline (a g, j, p, q or y by about 0.3 of the height, a letter of another font more), above the
+        /// capitals, past the width the display list estimates (a letter is up to 1.7 of the height wide, and the box counts 0.6
+        /// of it) and, slanted, lean over by the tangent of the slant times their height. So that no letter is left out the text
+        /// is taken to fill a frame of the estimated width and up to 1.7 times it (its alignment as drawn), 1.5 heights above
+        /// and below its lines, and a slant's lean of twice the height each side, turned and placed as the text is. The strokes
+        /// of an SHX font and the box a quick text shows lie within the text's box, and an MTEXT's parts, each with its own
+        /// height and slant, are taken one by one.
+        /// </summary>
+        /// <returns>False where the letters cannot be bounded: a slant of more than 1.5 radians, or a height that is no
+        /// number above nought, which every band must draw.</returns>
+        private static bool InkOf(DisplayText2 text, ref DisplayBox box)
+        {
+            if (text.IsQuick || (text.Parts == null && text.Strokes != null))
+            {
+                box = box.Union(text.Bounds);
+                return true;
+            }
+
+            if (text.Parts != null)
+            {
+                // The ground of a field and the mask of an MTEXT lie in the box of its parts.
+                box = box.Union(text.Bounds);
+
+                foreach (DisplayItem2 part in text.Parts)
+                {
+                    if (part is DisplayText2 run)
+                    {
+                        if (!InkOf(run, ref box))
+                        {
+                            return false;
+                        }
+                    }
+                    else if (part is DisplayRay2)
+                    {
+                        return false;
+                    }
+                    else
+                    {
+                        box = box.Union(part.Bounds);
+                    }
+                }
+
+                return true;
+            }
+
+            double height = text.Height;
+
+            if (!(height > 0.0) || double.IsInfinity(height) || !(Math.Abs(text.Oblique) <= MostOblique))
+            {
+                return false;
+            }
+
+            // The letters of the longest line, each at the most 1.7 heights wide whatever the font.
+            int longest = 0;
+            int length = 0;
+
+            foreach (char c in text.Text)
+            {
+                if (c == '\n')
+                {
+                    longest = Math.Max(longest, length);
+                    length = 0;
+                }
+                else
+                {
+                    length++;
+                }
+            }
+
+            longest = Math.Max(longest, length);
+            double wide = Math.Max(text.EstimatedWidth * 1.25, longest * 1.7 * height * text.WidthFactor);
+            double x0 =
+                text.Horizontal == 0 ? 0.0
+                : text.Horizontal == 1 ? -wide / 2.0
+                : -wide;
+            double x1 = x0 + wide;
+
+            if (text.IsBackward)
+            {
+                double left = -x1;
+                x1 = -x0;
+                x0 = left;
+            }
+
+            text.GetFrame(out _, out double y0, out _, out double y1);
+            y0 -= 1.5 * height;
+            y1 += 1.5 * height;
+            double lean = Math.Abs(Math.Tan(text.Oblique)) * 2.0 * height;
+            x0 -= lean;
+            x1 += lean;
+            double cos = Math.Cos(text.Rotation);
+            double sin = Math.Sin(text.Rotation);
+            DisplayBox ink = DisplayBox.Empty;
+            ink = ink.Add(text.X + x0 * cos - y0 * sin, text.Y + x0 * sin + y0 * cos);
+            ink = ink.Add(text.X + x1 * cos - y0 * sin, text.Y + x1 * sin + y0 * cos);
+            ink = ink.Add(text.X + x1 * cos - y1 * sin, text.Y + x1 * sin + y1 * cos);
+            ink = ink.Add(text.X + x0 * cos - y1 * sin, text.Y + x0 * sin + y1 * cos);
+            box = box.Union(ink);
+            return true;
         }
 
         /// <summary>Whether the dot of an item (<see cref="AddDot"/>), at the middle of its box, falls within a pixel or two of the rows of a clip.</summary>

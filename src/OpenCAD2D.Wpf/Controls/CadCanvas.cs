@@ -1098,6 +1098,12 @@ namespace OpenCAD2D.Wpf
                 StopQueue();
             }
 
+            DrawFrame(width, height, scale);
+        }
+
+        /// <summary>The frame of the canvas drawn, as <see cref="RenderNow"/> does once the view is committed and the size known: the drawing, the marks over it and the bitmap the window shows.</summary>
+        private void DrawFrame(int width, int height, double scale)
+        {
             // With no window there is no render pass to copy a drawn bitmap to the screen's side, so a screenshot or a test
             // would see the bitmap as first drawn: there each drawing takes a bitmap of its own.
             bool fresh =
@@ -1232,6 +1238,42 @@ namespace OpenCAD2D.Wpf
             {
                 _bitmap.Unlock();
             }
+        }
+
+        /// <summary>
+        /// <see cref="BitmapPng"/> of a drawing drawn by one thread: where the canvas drew the drawing in bands (a frame of 2 500
+        /// items or more), the frame is drawn again with one band first, so that a picture sent to a program (Remote, MCP) is the
+        /// one <c>CadRender</c> and a screenshot give, byte for byte, not the live picture whose bands differ from it beside their
+        /// seams. The view is not committed and nothing is drawn where a frame is already waiting to be drawn (the picture is
+        /// then as last drawn), as a request to look must change nothing.
+        /// </summary>
+        internal byte[] BitmapPngOfOneBand()
+        {
+            if (
+                _bitmap != null
+                && _renderer.LastBands > 1
+                && !_renderQueued
+                && !IsSettling
+                && Document != null
+                && Space != null
+                && View != null
+            )
+            {
+                int bands = SceneBands;
+                SceneBands = 1;
+                _sceneKey = null;
+
+                try
+                {
+                    DrawFrame(PixelWidth, PixelHeight, PixelScale);
+                }
+                finally
+                {
+                    SceneBands = bands;
+                }
+            }
+
+            return BitmapPng();
         }
 
         /// <summary>The drawing and its grid, into the kept picture, where what it shows has changed since it was last drawn.</summary>

@@ -135,13 +135,17 @@ its neighbours and the threads gain nothing.
 
 The picture of the drawing itself is drawn in the same way when a frame shows 2 500 items or more: the canvas is cut
 into up to 8 horizontal bands (one for every 600 items shown, none under 48 rows tall, and never more than there are
-processors), and a thread draws each band onto the one picture with the canvas clipped to its rows, looking only at
-the items that can reach them and drawing them in the order of the drawing. A drawing of 450 000 items, at 1920 by 1080
-with the whole of it in view, is drawn in 132 ms rather than 568 on .NET 8 (332 rather than 611 under .NET Framework
-4.8). The band count depends on the frame and the processors only, so the picture is the same on every run; it differs
-from the one a single thread draws only where the edge of a band cuts an item (up to 0.8 per cent of the pixels, and
-under 0.01 per cent of them by more than half the range of a colour). A band that fails leaves the frame drawn again by
-one thread. Plots, PDF, `CadRender` and `--screenshot` are always drawn by one thread.
+processors), and a thread draws each band onto the one picture with the canvas clipped to its rows, looking only at the
+items that can reach them, and at every text whose letters can (the descenders and the slant of letters lie outside a
+text's box), and drawing them in the order of the drawing. At 1920 by 1080 a drawing of 450 000 items seen whole is
+redrawn in 329 ms rather than 611 on .NET Framework 4.8 (158 rather than 568 on .NET 8), and the gain in the cases
+measured is 1.7 to 3.6 times; a frame of fewer than 2 500 items is drawn by one thread as before, and a few small frames
+come out no faster or a little slower. The band count depends on the frame and the processors only, so the picture is the
+same on every run of a machine; it differs from the one a single thread draws only along the items a band's edge cuts
+(0.0 to 0.8 per cent of the pixels, none by more than half the range of a colour), and a machine
+with another number of processors cuts the picture elsewhere. A band that fails leaves the frame drawn again by one
+thread. The picture a screenshot (`--screenshot`, `--canvas`) writes, the one Remote and MCP send of the canvas, a plot, a
+PDF and `CadRender` are drawn by one thread, so they are as they were, byte for byte.
 
 ## See also
 

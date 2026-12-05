@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Windows;
 using GeometryHelper.Dxf;
@@ -468,6 +470,200 @@ namespace OpenCAD2D.Wpf.UnitTest
                 },
                 "Layout1"
             );
+        }
+
+        [Fact]
+        public void ACanvasPictureSentToAProgramIsTheOneBandPictureOfABusyFrame()
+        {
+            // A frame drawn in bands is the live picture; what Remote and MCP send is the picture of one thread, as CadRender's.
+            OnCanvas(Mixed(6000), (canvas, view) =>
+            {
+                byte[] single = Drawn(canvas, 1);
+                byte[] banded = Drawn(canvas, 4);
+                Compare(single, banded, out int differ, out _);
+                Assert.True(differ > 0, "the frame is cut by seams, or the test shows nothing");
+
+                byte[] sent = canvas.BitmapPngOfOneBand();
+
+                Assert.True(single.SequenceEqual(sent), "the picture sent differs from the one band picture");
+                Assert.Equal(4, canvas.SceneBands);
+
+                // Drawn by one thread already, nothing is drawn again and the picture is the same.
+                Assert.True(single.SequenceEqual(canvas.BitmapPngOfOneBand()));
+            });
+        }
+
+        [Fact]
+        public void AScreenshotOfABusyFrameIsTheOneBandPictureByteForByte()
+        {
+            // 6 000 entities in view: the canvas would draw them in bands, the screenshot with one thread, as CadRender does.
+            string folder = Path.Combine(Path.GetTempPath(), "gk", "bands-screenshot-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string file = Path.Combine(folder, "busy.dxf");
+                string window = Path.Combine(folder, "window.png");
+                string canvas = Path.Combine(folder, "canvas.png");
+                Mixed(6000).SaveAs(file);
+                (int code, string output) = AppHostTests.RunApp(
+                    "--screenshot",
+                    window,
+                    file,
+                    "--size",
+                    "1600",
+                    "960",
+                    "--run",
+                    "UCSICON;OFF;GRIDMODE;0;ZOOM;E",
+                    "--canvas",
+                    canvas
+                );
+                Assert.True(code == 0, output);
+
+                using (SKBitmap shot = SKBitmap.Decode(canvas))
+                {
+                    CadRenderImage drawn = CadRender.Draw(
+                        CadDocument.Open(file),
+                        new CadRenderOptions { Width = shot.Width, Height = shot.Height }
+                    );
+                    Assert.Equal(shot.Width, drawn.Width);
+                    Assert.Equal(shot.Height, drawn.Height);
+                    int different = 0;
+
+                    for (int y = 0; y < shot.Height; y++)
+                    {
+                        for (int x = 0; x < shot.Width; x++)
+                        {
+                            SKColor c = shot.GetPixel(x, y);
+                            int at = 3 * (y * shot.Width + x);
+                            different +=
+                                c.Red != drawn.Rgb[at] || c.Green != drawn.Rgb[at + 1] || c.Blue != drawn.Rgb[at + 2]
+                                    ? 1
+                                    : 0;
+                        }
+                    }
+
+                    Assert.True(different == 0, different + " pixels of the screenshot differ from CadRender's.");
+                }
+            }
+            finally
+            {
+                try
+                {
+                    Directory.Delete(folder, true);
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+        }
+
+        [Fact]
+        public void BandsThatAFrameDoesNotUseKeepTheirPicturePassesGoingSoNoPictureStaysPinned()
+        {
+            CadDocument document = Mixed(6000);
+            var view = new CadView(Width, Height);
+            view.ZoomTo(document.GetDisplay(document.ModelSpace).Bounds);
+            var bitmap = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                void Frame(int bands)
+                {
+                    renderer.ForceBands = bands;
+                    renderer.RenderSceneBanded(
+                        bitmap.Info,
+                        bitmap.GetPixels(),
+                        bitmap.RowBytes,
+                        document,
+                        document.ModelSpace,
+                        view,
+                        new CanvasOptions()
+                    );
+                }
+
+                long[] Passes() =>
+                    (
+                        (List<SkiaCanvasRenderer>)
+                            typeof(SkiaCanvasRenderer)
+                                .GetField("_bandHelpers", BindingFlags.NonPublic | BindingFlags.Instance)
+                                .GetValue(renderer)
+                    )
+                        .Select(h =>
+                            (
+                                (CadImageCache.Scene)
+                                    typeof(SkiaCanvasRenderer)
+                                        .GetField("_scene", BindingFlags.NonPublic | BindingFlags.Instance)
+                                        .GetValue(h)
+                            ).Pass
+                        )
+                        .ToArray();
+
+                Frame(4);
+                long[] banded = Passes();
+                Assert.Equal(3, banded.Length);
+
+                // Two frames in two bands: the third renderer draws nothing and its pass goes on with the others'.
+                Frame(2);
+                long[] two = Passes();
+                Assert.Equal(banded[0] + 1, two[0]);
+                Assert.Equal(banded[1] + 1, two[1]);
+                Assert.Equal(banded[2] + 1, two[2]);
+
+                // And in one band all three go on, a frame at a time.
+                Frame(1);
+                Frame(1);
+                long[] one = Passes();
+                Assert.Equal(two[0] + 2, one[0]);
+                Assert.Equal(two[1] + 2, one[1]);
+                Assert.Equal(two[2] + 2, one[2]);
+            }
+        }
+
+        [Fact]
+        public void ABlockEditorFrameDrawnInBandsMakesNoPickIndexBeyondItsOwn()
+        {
+            // The Block Editor's space has no viewports, as model space has none: only a layout draws model space through its own.
+            var db = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "PART" };
+            db.BlockTable.Add(block);
+
+            for (int i = 0; i < 3000; i++)
+            {
+                block.AppendEntity(
+                    new DxfLine(
+                        new GeoPoint3(i % 60 * 10.0, i / 60 * 10.0, 0),
+                        new GeoPoint3(i % 60 * 10.0 + 8.0, i / 60 * 10.0 + 4.0, 0)
+                    )
+                );
+            }
+
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0)));
+            CadDocument document = CadDocument.From(db, "part.dxf");
+            Assert.True(document.OpenBlockEditor("PART").Succeeded);
+            CadSpace space = document.BlockEditor.Space;
+            Assert.True(space.IsBlockEditor);
+            Assert.Null(document.PeekPickIndex(document.ModelSpace));
+
+            var view = new CadView(Width, Height);
+            view.ZoomTo(document.GetDisplay(space).Bounds);
+            var bitmap = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+
+            using (var renderer = new SkiaCanvasRenderer { ForceBands = 4 })
+            {
+                renderer.RenderSceneBanded(
+                    bitmap.Info,
+                    bitmap.GetPixels(),
+                    bitmap.RowBytes,
+                    document,
+                    space,
+                    view,
+                    new CanvasOptions()
+                );
+                Assert.Equal(4, renderer.LastBands);
+            }
+
+            Assert.NotNull(document.PeekPickIndex(space));
+            Assert.Null(document.PeekPickIndex(document.ModelSpace));
         }
 
         [Fact]
