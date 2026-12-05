@@ -633,8 +633,8 @@ LENGTHEN lengthens an old-style or a 3D polyline too, in place with the handle k
 of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416)). EXTEND runs an open old-style 2D polyline or
 a 3D polyline on as well, as AutoCAD 2021 does (checked in its console): the end of (0, 0), (10, 0), (10, 10) picked at (10, 9)
 goes to (10, 30) on a line at y 30, the handle kept; a curve-fit old-style 2D polyline moves its end vertex and updates its
-end bulge along the end arc or line segment, keeping its fit, and a spline-fit old-style 2D polyline adds the intersection
-along the end control-frame segment and refits by the drawing's `SPLINETYPE` and `SPLINESEGS`. When the run-on path misses
+end bulge along the end arc or line segment, keeping its fit, and a spline-fit old-style 2D polyline or 3D polyline adds the intersection
+along the end control-frame segment and refits by the drawing's `SPLINETYPE` and `SPLINESEGS` (for example, a cubic spline-fit 3D polyline through `(0, 0, 0)`, `(10, 5, 0)`, `(20, 0, 0)`, `(30, 0, 0)` at `SPLINESEGS 8` extended to `x = 50` gains control vertex `(50, 0, 0)` and 17 spline vertices ending at `(50, 0, 0)`). EXTEND also extends linear, rotated and aligned dimensions (`DIMLINEAR`, `DIMROTATED`, `DIMALIGNED`, including via `Fence`, `Crossing`, `Edge=Extend` and hover preview, and Shift-select in `TRIM`) by treating the segment between the two extension-line origins (groups 13 and 14) as the extended line, moving the origin nearer the pick along that line to the nearest boundary, updating group 10 when the second origin moves, keeping any custom text position, untying only the moved origin on an associative dimension (writing `Dimension extension disassociated.` while keeping the unmoved origin tied to its object), and redrawing and re-measuring in one undo step (writing `No edge in that direction.` when a boundary lies only behind the picked end or `Path does not intersect with the bounding edge.` otherwise). When the run-on path misses
 every bounding edge, `LINE`, `ARC`, `LWPOLYLINE`, old-style 2D polylines and 3D polylines write `Path does not intersect with
 the bounding edge.`, while elliptical arcs, rays, open splines and zero-length end segments write `Object does not intersect an edge.`. EXTEND
 also runs a ray's start end back to the nearest boundary behind its base point (a ray from (0, 0) along (1, 0) picked at
@@ -647,10 +647,10 @@ through (0, 0), (5, 10), (15, 10) and (20, 0) over [0, 1] extended to x = 22 goe
 (22, -5.504) with end knot 1.15841 — or writing `Object does not intersect an edge.` when the path misses every boundary or when extending a degree-1 spline with 3 or more control points at its end). For objects that cannot be extended, EXTEND uses AutoCAD
 2021's wording per kind, without the library's exception words: `Cannot EXTEND this object.` in capitals for a circle, a
 construction line, a closed lightweight polyline, a closed ellipse, a closed spline, and non-curve objects (text, MTEXT,
-block reference, hatch, point, solid, leader, wipeout, attribute definition, radial/diameter dimension), and `Cannot extend
-a closed polyline.` for a closed old-style 2D polyline or a closed 3D polyline (keeping `Object is on a locked layer.` on
-locked layers; a spline-fit 3D polyline, which AutoCAD 2021 extends, is not extended yet and is refused with `Cannot EXTEND
-this object.`).
+block reference, hatch, point, solid, leader, wipeout, attribute definition, radial/diameter/angular dimension), and `Cannot extend
+a closed polyline.` for a closed old-style 2D polyline or a closed 3D polyline. On locked layers, both EXTEND and TRIM report
+`1 was on a locked layer.` for a single locked object or `<N> were on a locked layer.` once per `Fence`, `Crossing` or `eRase`
+selection batch, matching AutoCAD 2021.
 LENGTHEN Percent and Total say `Value must be positive and nonzero.` for 0 or less and ask the value again, as AutoCAD 2021
 does, not the first question. LENGTHEN Total Angle requires an angle strictly between 0 and 360 degrees: 0 or less, 360 or more,
 and a positive turn when ANGDIR is 1 say `Value must be greater than 0 and less than 360.` and ask `Specify total angle` again.
