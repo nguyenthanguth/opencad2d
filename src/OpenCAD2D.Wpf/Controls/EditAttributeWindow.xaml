@@ -118,6 +118,7 @@
                         IsEnabled="False"
                         VerticalAlignment="Center"
                         ToolTip="Not built: the INSERTs show a change once it is applied, or synchronized."
+                        ToolTipService.ShowOnDisabled="True"
                     />
                 </DockPanel>
             </Border>

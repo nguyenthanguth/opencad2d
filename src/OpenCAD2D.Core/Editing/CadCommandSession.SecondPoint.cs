@@ -51,9 +51,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Refuses a non-positive distance at " Specify second point:" as AutoCAD 2021's <c>acedGetDist</c> does: writes the
-        /// reason and re-asks " Specify second point:" with the first point cleared, so a following point starts a new pair
-        /// while a positive number or Enter answers the outer prompt directly.
+        /// Refuses a zero or negative distance or angle at " Specify second point:" as AutoCAD 2021's <c>acedGetDist</c> and
+        /// <c>acedGetAngle</c> do: writes the reason and re-asks " Specify second point:" with the first point cleared, so a
+        /// following point starts a new pair while a valid number, arbitrary text (with bit 128) or Enter answers the outer
+        /// prompt directly.
         /// </summary>
         private bool RestartSecondPoint(string reason, string echo)
         {
@@ -66,27 +67,37 @@ namespace OpenCAD2D
         private static CadPrompt SecondPointPrompt(CadPrompt outer, GeoPoint2? first)
         {
             string[] hidden = outer.Keywords.ToArray();
+            string refusal =
+                outer.Kind == CadPromptKind.Angle ? "Requires valid numeric angle or two points." : Refused(outer);
 
             if (!first.HasValue)
             {
-                CadPrompt restarted = CadPrompt
-                    .ForDistance(" Specify second point")
+                CadPrompt restarted = (
+                    outer.Kind == CadPromptKind.Angle
+                        ? CadPrompt.ForAngle(" Specify second point")
+                        : CadPrompt.ForDistance(" Specify second point")
+                )
                     .Hiding(hidden)
-                    .Refusing(Refused(outer))
-                    .PositiveOnly();
+                    .Refusing(refusal)
+                    .RefusingNumbers(outer.NumberFlags);
+
+                if (outer.Kind == CadPromptKind.Angle && outer.AsksPlainAngle)
+                {
+                    restarted = restarted.Plain();
+                }
+
                 return outer.AcceptsText ? restarted.AcceptingText() : restarted;
             }
 
             CadPrompt second = CadPrompt
                 .ForPoint(" Specify second point", first.Value)
                 .Hiding(hidden)
-                .Refusing(
-                    outer.Kind == CadPromptKind.Angle ? "Requires valid numeric angle or two points." : Refused(outer)
-                );
+                .Refusing(refusal)
+                .RefusingNumbers(outer.NumberFlags);
 
-            if (outer.Kind == CadPromptKind.Distance && outer.RequiresPositive)
+            if (outer.AcceptsText)
             {
-                second = second.PositiveOnly();
+                second = second.AcceptingText();
             }
 
             if (outer.SecondPointPreview != null)
