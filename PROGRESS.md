@@ -240,6 +240,31 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - misc18 review 2 (MERGE): fuzz seed 119 (EXTRA=2) differs from the 9807379f oracle after LAYOUT Copy reuses an
     undone layout's handle: an oracle artefact (CadDocument.IsModified is true there); LayoutKeysByBlockHandle()
     (CadUcsManager.cs:1070) might reuse CadDocument.FindSpace.
+  - Wave 3 leftovers RUNNING 2026-12-05 (new account, from main d2b2d31e): misc20 (EXTEND of a DIMLINEAR and a
+    spline-fit 3D polyline, `1 was on a locked layer.`; G1), misc21 (-EXPORT `<Window>` default, PlotPdf Display,
+    zero-width Model window and AutoCAD's width limit, EXPORTPDF Current layout; G2), misc22 (LispUnits 16th digit,
+    rtos fractions at precision 31+, modes 4/5 of 1e15, int extremes; G4), misc23 (DIMARC on the centre, ARRAYPOLAR
+    prompts, -PURGE Regapps order, ARRAYPATH Measure count; G5), ghvp round 4 (fresh session: BLOCK_RECORD per block;
+    other1), misc24 (initget 134/2/4 restarts (misc17 r3), IsModified LayoutKey (misc14 r2), SOLID at FILLMODE 0,
+    box docs; 1997flowersshopp). The start screen "Open DXF" wording was already fixed. Parked for a GUI: DIM on two
+    diagonal origins, misc15 remembered-value scope.
+  - Five review streams checked 2026-12-05 against main d2b2d31e: everything FIXED except (headless, queued as
+    packages, prompts in .claude/tmp/lead/): revui1 (UI-09 QAT Undo canExecute, UI-08 user shortcuts win over the
+    built-in keys (DECIDED: as AutoCAD's CUI), UI-12 Plot Style combo), revui2 (UI-10 owner's monitor, UI-12
+    ShowOnDisabled, UI-14 caption automation names), revrb (R10, R11b, R9, R8), revtp (R13 tests, PY-1 keyword-only
+    justify/rotation). Not headless: UI-04, UI-05, UI-07 (design first), CMD-12, CMD-19 (GUI check), R12
+    (maintainer's installer), SPD-06 (not worth it).
+  - MERGED fix3/int10 into main 2026-12-05: misc20, misc22, misc23, misc24, ghvp (round 4, GH 4a9268ad, Lib), revrb,
+    revui2. Full check F3INT10 green: unit 18308, wpf 4407, plugins 149, remote 400, pystubs 77, mcp 692, python 1789 x2.
+    The ghvp PARKED note below is done.
+  - Integration fix3/int11 (from int10): misc21, revtp, misc26, revui1, misc27, big1 (BREAKING `*VARIES*`: the next
+    release is 3.0.0); misc28 MERGE ready. Design part 2 (uic2 spec, artifact 1796443015-d249) coded as uic2a, uic2b1,
+    uic2bc, uic2e3, uic2f; uicd (UI-04/05/07) under review; D and E1 wait for uicd.
+  - PARKED (big2 review): UCSVP and UCSFOLLOW are kept per viewport in the drawing by AutoCAD; ours are app-wide "Not saved".
+  - PARKED (big2 review): measure whether AutoCAD 2021's ribbon Dimension Style box asks before discarding overrides.
+  - PARKED (misc27 review): TRIM Fence/Crossing over a linear dimension writes nothing; AutoCAD writes `Cannot TRIM this object.`; Quick mode erases vs trims unmeasured.
+  - PARKED (big1 review): Add Vertex / Remove Vertex on multileader grips (acdb24res lists them).
+  - PARKED (misc26 review): Ș/Ț, decomposed accents, ΆA, fullwidth forms in -PURGE Regapps order.
   - PARKED fix3/ghvp (three rounds; branches kept: GH fix3/ghvp 842ebb4a, OpenCAD2D fix3/ghvp 7b10769c; reviews in
     .reports/gemini/fix3-ghvp/REVIEW*.md): DWG writer fills missing tables (VPORT/*Active, LAYER/STYLE by name),
     handles for ownerless entities, 72 = 1000, corpus byte-equal. Blocker left: a DXF with user blocks but no

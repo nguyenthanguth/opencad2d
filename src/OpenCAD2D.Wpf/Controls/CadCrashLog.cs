@@ -40,9 +40,63 @@ namespace OpenCAD2D.Wpf
                 "crash.log"
             );
 
-        /// <summary>Says whether the process cannot be trusted to go on after the exception: out of memory or a fault of native code.</summary>
+        /// <summary>
+        /// Says whether the process cannot be trusted to go on after the exception: out of memory or a fault of native code,
+        /// either on the outer exception or anywhere inside its <see cref="Exception.InnerException"/> chain and
+        /// <see cref="AggregateException.InnerExceptions"/>.
+        /// </summary>
         internal static bool IsFatal(Exception exception) =>
-            exception is OutOfMemoryException || exception is AccessViolationException || exception is SEHException;
+            Contains(exception, ex =>
+                ex is OutOfMemoryException || ex is AccessViolationException || ex is SEHException
+            );
+
+        private static bool IsNativeFault(Exception exception) =>
+            Contains(exception, ex => ex is AccessViolationException || ex is SEHException);
+
+        private static bool Contains(Exception root, Func<Exception, bool> match)
+        {
+            if (root == null)
+            {
+                return false;
+            }
+
+            var pending = new Stack<Exception>();
+            var seen = new HashSet<Exception>();
+            pending.Push(root);
+
+            while (pending.Count > 0)
+            {
+                Exception current = pending.Pop();
+
+                if (current == null || !seen.Add(current))
+                {
+                    continue;
+                }
+
+                if (match(current))
+                {
+                    return true;
+                }
+
+                if (current is AggregateException aggregate && aggregate.InnerExceptions != null)
+                {
+                    foreach (Exception inner in aggregate.InnerExceptions)
+                    {
+                        if (inner != null)
+                        {
+                            pending.Push(inner);
+                        }
+                    }
+                }
+
+                if (current.InnerException != null)
+                {
+                    pending.Push(current.InnerException);
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>Writes one entry: the exception with its inner ones, where it was caught, the app's version and the time.</summary>
         internal static string Format(Exception exception, string source, string lastCommand, DateTime time)
@@ -248,7 +302,7 @@ namespace OpenCAD2D.Wpf
             {
                 int copies = 0;
 
-                if (exception is OutOfMemoryException && autosave != null)
+                if (fatal && !IsNativeFault(exception) && autosave != null)
                 {
                     try
                     {

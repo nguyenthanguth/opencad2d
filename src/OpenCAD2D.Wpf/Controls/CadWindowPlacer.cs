@@ -129,6 +129,59 @@ namespace OpenCAD2D.Wpf
                 && (placement.Flags & RestoreToMaximized) != 0;
         }
 
+        /// <summary>
+        /// Gives the rectangle a dialog or preview uses over its owner: the owner's own where it is not maximised, else
+        /// the work area of the monitor the owner is on.
+        /// </summary>
+        /// <param name="restored">The owner's rectangle, in device-independent units.</param>
+        /// <param name="state">The owner's window state.</param>
+        /// <param name="monitorWorkArea">The work area of the owner's monitor, in the same units.</param>
+        /// <returns>The rectangle to cover or centre over.</returns>
+        internal static Rect Around(Rect restored, WindowState state, Rect monitorWorkArea) =>
+            state == WindowState.Maximized ? monitorWorkArea : restored;
+
+        /// <summary>
+        /// Gets the work area (the monitor less the taskbar) of the monitor a window is on, in device-independent units;
+        /// the primary monitor's where the window is null, has no handle, or the monitor cannot be read.
+        /// </summary>
+        /// <param name="window">The window whose monitor is queried, or null for the primary monitor.</param>
+        /// <param name="dpi">The DPI scale used to convert physical pixels to device-independent units.</param>
+        /// <returns>The monitor work area in device-independent units.</returns>
+        internal static Rect MonitorWorkArea(Window window, DpiScale dpi)
+        {
+            if (window == null)
+            {
+                return SystemParameters.WorkArea;
+            }
+
+            IntPtr handle = new WindowInteropHelper(window).Handle;
+            var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
+
+            if (handle == IntPtr.Zero || !GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref info))
+            {
+                return SystemParameters.WorkArea;
+            }
+
+            double scaleX = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
+            double scaleY = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
+            return new Rect(
+                info.Work.Left / scaleX,
+                info.Work.Top / scaleY,
+                (info.Work.Right - info.Work.Left) / scaleX,
+                (info.Work.Bottom - info.Work.Top) / scaleY
+            );
+        }
+
+        /// <summary>
+        /// Gets the work area (the monitor less the taskbar) of the monitor a window is on, in device-independent units,
+        /// using the window's DPI scale; the primary monitor's where the window is null, has no handle, or the monitor
+        /// cannot be read.
+        /// </summary>
+        /// <param name="window">The window whose monitor is queried, or null for the primary monitor.</param>
+        /// <returns>The monitor work area in device-independent units.</returns>
+        internal static Rect MonitorWorkArea(Window window) =>
+            window == null ? SystemParameters.WorkArea : MonitorWorkArea(window, VisualTreeHelper.GetDpi(window));
+
         /// <summary>The work area of every monitor, in pixels of the virtual screen, in the order Windows lists them.</summary>
         /// <returns>The work areas; none where Windows lists none.</returns>
         internal static IReadOnlyList<CadScreenArea> Monitors()
@@ -159,6 +212,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private const int PrimaryMonitor = 1;
+        private const int MonitorDefaultToNearest = 2;
         private const int RestoreToMaximized = 2;
 
         private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr dc, ref NativeRect rect, IntPtr data);
@@ -202,6 +256,9 @@ namespace OpenCAD2D.Wpf
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnumProc callback, IntPtr data);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr MonitorFromWindow(IntPtr hWnd, int flags);
 
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]

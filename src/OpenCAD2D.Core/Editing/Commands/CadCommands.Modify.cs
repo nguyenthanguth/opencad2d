@@ -125,18 +125,40 @@ namespace OpenCAD2D
                 {
                     var picks = new List<KeyValuePair<string, GeoPoint2>>();
 
-                    foreach (CadPrompt prompt in c.Input.Is("Fence") ? Fence(c, picks) : Crossing(c, picks))
+                    foreach (
+                        CadPrompt prompt in c.Input.Is("Fence") ? Fence(c, picks, extend) : Crossing(c, picks, extend)
+                    )
                     {
                         yield return prompt;
                     }
 
                     CadGroupMark mark = c.Document.MarkGroup();
                     bool any = false;
+                    var locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                     foreach (KeyValuePair<string, GeoPoint2> pick in picks)
                     {
                         string handle = Repick(c, pick.Key, pick.Value);
-                        any |= handle != null && Cut(c, handle, pick.Value, extend, edges.Value);
+
+                        if (handle == null)
+                        {
+                            continue;
+                        }
+
+                        DxfEntity target = c.Document.FindEntity(handle);
+
+                        if (target != null && CadLayerEditor.IsLocked(c.Database, target.Layer))
+                        {
+                            locked.Add(handle);
+                            continue;
+                        }
+
+                        any |= Cut(c, handle, pick.Value, extend, edges.Value);
+                    }
+
+                    if (locked.Count > 0)
+                    {
+                        c.Write(CadCommandContext.LockedLine(locked.Count));
                     }
 
                     if (any)
@@ -207,10 +229,10 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("eRase"))
                 {
-                    yield return CadPrompt.ForSelection("Select objects to erase or <exit>");
+                    yield return CadPrompt.ForSelection("Select objects to erase or <exit>").WhenFound(c.ReportLocked);
                     var erased = new List<string>();
 
-                    foreach (string handle in c.Input.Handles)
+                    foreach (string handle in c.Unlocked(c.Input.Handles))
                     {
                         if (CanChange(c, handle, "erased"))
                         {
@@ -286,7 +308,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>Asks the points of a fence and gives each crossing of it with an object, along the fence.</summary>
-        private static IEnumerable<CadPrompt> Fence(CadCommandContext c, List<KeyValuePair<string, GeoPoint2>> picks)
+        private static IEnumerable<CadPrompt> Fence(
+            CadCommandContext c,
+            List<KeyValuePair<string, GeoPoint2>> picks,
+            bool extend
+        )
         {
             var points = new List<GeoPoint2>();
             yield return CadPrompt.ForPoint("Specify first fence point");
@@ -348,6 +374,20 @@ namespace OpenCAD2D
                     )
                 )
                 {
+                    if (extend && IsExtendableDimension(entity))
+                    {
+                        foreach (DxfCurve part in DimensionEdges((DxfDimension)entity))
+                        {
+                            foreach (GeoPoint3 point in Meet(part, segment, false))
+                            {
+                                var flat = new GeoPoint2(point.X, point.Y);
+                                found.Add(Tuple.Create(along + (flat - a).Length, entity.Handle, flat));
+                            }
+                        }
+
+                        continue;
+                    }
+
                     foreach (GeoPoint3 point in Meet(entity, segment, false))
                     {
                         var flat = new GeoPoint2(point.X, point.Y);
@@ -356,6 +396,19 @@ namespace OpenCAD2D
                 }
 
                 along += (b - a).Length;
+            }
+
+            if (along > 0.0)
+            {
+                foreach (string handle in c.Document.GetPickIndex(c.Space).Fence(points))
+                {
+                    DxfEntity entity = c.Document.FindEntity(handle);
+
+                    if (entity != null && CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                    {
+                        found.Add(Tuple.Create(0.0, handle, points[0]));
+                    }
+                }
             }
 
             found.Sort(
@@ -368,7 +421,11 @@ namespace OpenCAD2D
         /// Asks the corners of a crossing box and gives each object it takes, picked where it comes nearest the first corner
         /// within the box, the nearest first.
         /// </summary>
-        private static IEnumerable<CadPrompt> Crossing(CadCommandContext c, List<KeyValuePair<string, GeoPoint2>> picks)
+        private static IEnumerable<CadPrompt> Crossing(
+            CadCommandContext c,
+            List<KeyValuePair<string, GeoPoint2>> picks,
+            bool extend
+        )
         {
             yield return CadPrompt.ForPoint("Specify first corner");
 
@@ -406,34 +463,45 @@ namespace OpenCAD2D
 
             foreach (string handle in c.Document.GetPickIndex(c.Space).Crossing(box))
             {
-                if (!(c.Document.FindEntity(handle) is DxfCurve curve))
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
                 {
                     continue;
                 }
 
-                GeoPoint3 near = curve.GetClosestPointTo(P3(first), false);
-                GeoPoint2? pick = box.Inflate(eps).Contains(near.X, near.Y)
-                    ? new GeoPoint2(near.X, near.Y)
-                    : (GeoPoint2?)null;
-
-                for (int i = 0; i < 4 && pick == null; i++)
+                if (entity is DxfCurve curve)
                 {
-                    foreach (
-                        GeoPoint3 point in Meet(curve, new DxfLine(P3(corners[i]), P3(corners[(i + 1) % 4])), false)
-                    )
-                    {
-                        var flat = new GeoPoint2(point.X, point.Y);
+                    GeoPoint2? pick = NearestInBox(curve, first, box, corners, eps);
 
-                        if (pick == null || (flat - first).Length < (pick.Value - first).Length)
-                        {
-                            pick = flat;
-                        }
+                    if (pick != null)
+                    {
+                        found.Add(Tuple.Create((pick.Value - first).Length, handle, pick.Value));
                     }
                 }
-
-                if (pick != null)
+                else if (extend && IsExtendableDimension(entity))
                 {
-                    found.Add(Tuple.Create((pick.Value - first).Length, handle, pick.Value));
+                    GeoPoint2? pick = null;
+
+                    foreach (DxfCurve part in DimensionEdges((DxfDimension)entity))
+                    {
+                        GeoPoint2? candidate = NearestInBox(part, first, box, corners, eps);
+
+                        if (
+                            candidate != null
+                            && (pick == null || (candidate.Value - first).Length < (pick.Value - first).Length)
+                        )
+                        {
+                            pick = candidate;
+                        }
+                    }
+
+                    GeoPoint2 chosen = pick ?? first;
+                    found.Add(Tuple.Create((chosen - first).Length, handle, chosen));
+                }
+                else if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                {
+                    found.Add(Tuple.Create(0.0, handle, first));
                 }
             }
 
@@ -441,6 +509,35 @@ namespace OpenCAD2D
                 (x, y) => x.Item1 != y.Item1 ? x.Item1.CompareTo(y.Item1) : string.CompareOrdinal(x.Item2, y.Item2)
             );
             picks.AddRange(found.Select(f => new KeyValuePair<string, GeoPoint2>(f.Item2, f.Item3)));
+        }
+
+        private static GeoPoint2? NearestInBox(
+            DxfCurve curve,
+            GeoPoint2 first,
+            DisplayBox box,
+            GeoPoint2[] corners,
+            double eps
+        )
+        {
+            GeoPoint3 near = curve.GetClosestPointTo(P3(first), false);
+            GeoPoint2? pick = box.Inflate(eps).Contains(near.X, near.Y)
+                ? new GeoPoint2(near.X, near.Y)
+                : (GeoPoint2?)null;
+
+            for (int i = 0; i < 4 && pick == null; i++)
+            {
+                foreach (GeoPoint3 point in Meet(curve, new DxfLine(P3(corners[i]), P3(corners[(i + 1) % 4])), false))
+                {
+                    var flat = new GeoPoint2(point.X, point.Y);
+
+                    if (pick == null || (flat - first).Length < (pick.Value - first).Length)
+                    {
+                        pick = flat;
+                    }
+                }
+            }
+
+            return pick;
         }
 
         /// <summary>The object a fence or crossing found at a point, or what took its place there after an earlier cut; null where none is.</summary>
@@ -500,6 +597,11 @@ namespace OpenCAD2D
             if (CadMlineEdit.IsMline(c.Document.FindEntity(handle)))
             {
                 return CutMline(c, handle, at, extend, edges, preview);
+            }
+
+            if (extend && IsExtendableDimension(c.Document.FindEntity(handle)))
+            {
+                return ExtendDimension(c, handle, at, edges, preview);
             }
 
             var curve = (DxfCurve)c.Document.FindEntity(handle);
@@ -903,11 +1005,34 @@ namespace OpenCAD2D
         /// <summary>
         /// Extends a curve at one end to a point on its run-on shape. An open fitted old-style 2D polyline is extended as
         /// AutoCAD 2021 extends it (checked in accoreconsole): a curve-fit polyline moves its end vertex along its end arc or
-        /// line segment and updates that segment's bulge, keeping its fit; a spline-fit polyline adds the point to its control
-        /// frame along the end frame segment and refits by the drawing's SPLINETYPE and SPLINESEGS.
+        /// line segment and updates that segment's bulge, keeping its fit; a spline-fit 2D or 3D polyline adds the point to
+        /// its control frame along the end frame segment and refits by the drawing's SPLINETYPE and SPLINESEGS.
         /// </summary>
         private static void ExtendCurve(DxfCurve curve, bool atStart, GeoPoint3 to)
         {
+            if (curve is DxfPolyline3d three && three.PolyType != DxfPoly3dType.SimplePoly)
+            {
+                List<GeoPoint3> frame3d = Pedit3dFrame(three);
+
+                if (frame3d.Count < 2)
+                {
+                    throw new InvalidOperationException("Polyline has fewer than two control vertices.");
+                }
+
+                if (atStart)
+                {
+                    frame3d.Insert(0, to);
+                }
+                else
+                {
+                    frame3d.Add(to);
+                }
+
+                Pedit3dWrite(three, frame3d, false, DxfPoly3dType.SimplePoly);
+                three.SplineFit();
+                return;
+            }
+
             if (!(curve is DxfPolyline2d heavy) || heavy.PolyType == DxfPoly2dType.SimplePoly)
             {
                 curve.Extend(atStart, to);
@@ -1032,6 +1157,32 @@ namespace OpenCAD2D
             out double sweep
         )
         {
+            // A spline-fit 3D polyline runs on along its end control-frame segment, as AutoCAD 2021 extends it.
+            if (curve is DxfPolyline3d spline3d && spline3d.PolyType != DxfPoly3dType.SimplePoly)
+            {
+                List<GeoPoint3> frame = Pedit3dFrame(spline3d);
+                sweep = 0.0;
+
+                if (frame.Count < 2)
+                {
+                    way = default;
+                    return null;
+                }
+
+                GeoPoint3 endPoint = frame[atStart ? 0 : frame.Count - 1];
+                GeoPoint3 innerPoint = frame[atStart ? 1 : frame.Count - 2];
+                GeoVector3 direction = innerPoint.GetVectorTo(endPoint);
+
+                if (!(direction.Length > Slack(c)))
+                {
+                    way = default;
+                    return null;
+                }
+
+                way = direction.Normalize();
+                return new DxfRay { BasePoint = endPoint, UnitDir = way };
+            }
+
             // A spline-fit old-style 2D polyline runs on along its end control-frame segment, as AutoCAD 2021 extends it.
             if (
                 curve is DxfPolyline2d spline
@@ -2335,7 +2486,11 @@ namespace OpenCAD2D
 
             if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
             {
-                c.Write("Object is on a locked layer.");
+                c.Write(
+                    done == "extended" || done == "trimmed"
+                        ? CadCommandContext.LockedLine(1)
+                        : "Object is on a locked layer."
+                );
                 return false;
             }
 
@@ -2351,11 +2506,13 @@ namespace OpenCAD2D
                 return false;
             }
 
-            // A multiline is trimmed and extended, as AutoCAD 2021 does it (CadCommands.MlineTrim).
+            // A multiline is trimmed and extended (CadCommands.MlineTrim), and a linear or aligned dimension is
+            // extended by moving the extension line origin nearer the pick along the line through both origins.
             if (
                 !(entity is DxfCurve)
                 && done != "erased"
                 && !(CadMlineEdit.IsMline(entity) && (done == "trimmed" || done == "extended"))
+                && !(IsExtendableDimension(entity) && done == "extended")
             )
             {
                 c.Write(
@@ -2367,6 +2524,302 @@ namespace OpenCAD2D
             }
 
             return true;
+        }
+
+        /// <summary>Whether an entity is a plan linear/rotated or aligned dimension that EXTEND can extend.</summary>
+        private static bool IsExtendableDimension(DxfEntity entity) =>
+            (entity is DxfRotatedDimension || entity is DxfAlignedDimension)
+            && entity is DxfDimension dimension
+            && dimension.Normal.IsEqualTo(GeoVector3.ZAxis, Tolerance.Default);
+
+        /// <summary>
+        /// Extends a linear, rotated or aligned dimension as AutoCAD 2021 does (measured in accoreconsole): treats the
+        /// segment between <c>XLine1Point</c> (group 13) and <c>XLine2Point</c> (group 14) as the extended line, moves
+        /// the origin nearer the pick along that line to the nearest boundary, updates <c>DimLinePoint</c> (group 10)
+        /// when <c>XLine2Point</c> moves, and redraws and re-measures the dimension in one undo step.
+        /// </summary>
+        private static bool ExtendDimension(
+            CadCommandContext c,
+            string handle,
+            GeoPoint2 at,
+            IReadOnlyList<string> edges,
+            List<DxfEntity> preview
+        )
+        {
+            var dimension = (DxfDimension)c.Document.FindEntity(handle);
+            LinearDimensionGeometry(dimension, out GeoPoint3 p1, out GeoPoint3 p2, out _, out _);
+            GeoVector3 span = p1.GetVectorTo(p2);
+            double eps = Slack(c);
+
+            if (!(span.Length > eps))
+            {
+                c.Write("Path does not intersect with the bounding edge.");
+                return false;
+            }
+
+            bool atStart = p1.GetVectorTo(P3(at)).DotProduct(span) < 0.5 * span.DotProduct(span);
+            GeoPoint3 end = atStart ? p1 : p2;
+            GeoVector3 way = (atStart ? span.Negate() : span).Normalize();
+            var run = new DxfRay { BasePoint = end, UnitDir = way };
+            bool extendEdges = c.Remembered(EdgeKey, 0.0) != 0.0;
+            List<DxfEntity> near = Near(c, BoxOf(c, run), handle, edges);
+            double best = double.PositiveInfinity;
+            bool found = false;
+            GeoPoint3 to = default;
+
+            foreach (DxfEntity edge in near)
+            {
+                foreach (GeoPoint3 point in Meet(run, edge, extendEdges))
+                {
+                    double travel = end.GetVectorTo(point).DotProduct(way);
+
+                    if (travel > eps && travel < best)
+                    {
+                        best = travel;
+                        to = point;
+                        found = true;
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                var backward = new DxfRay { BasePoint = end, UnitDir = way.Negate() };
+                bool edgeBehind = false;
+
+                foreach (DxfEntity edge in near)
+                {
+                    foreach (GeoPoint3 point in Meet(backward, edge, extendEdges))
+                    {
+                        if (end.GetVectorTo(point).DotProduct(backward.UnitDir) > eps)
+                        {
+                            edgeBehind = true;
+                            break;
+                        }
+                    }
+
+                    if (edgeBehind)
+                    {
+                        break;
+                    }
+                }
+
+                c.Write(edgeBehind ? "No edge in that direction." : "Path does not intersect with the bounding edge.");
+                return false;
+            }
+
+            if (preview != null)
+            {
+                LinearDimensionExtended(
+                    dimension,
+                    atStart,
+                    to,
+                    out GeoPoint2 n1,
+                    out GeoPoint2 n2,
+                    out GeoPoint2 line,
+                    out double angle
+                );
+                DxfDimStyleTableRecord style = dimension.GetDimstyleData();
+                List<DxfEntity> picture = LinearPicture(dimension, style, style.Dimtxt, n1, n2, line, angle);
+
+                if (picture == null)
+                {
+                    return false;
+                }
+
+                preview.AddRange(picture);
+                return true;
+            }
+
+            bool disassociated = false;
+            bool succeeded = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Extend") }, s =>
+            {
+                var changed = (DxfDimension)s.Document.FindEntity(handle);
+                MoveLinearDimensionOrigin(changed, atStart, to);
+                disassociated = UntieMovedOrigin(changed, atStart ? 0 : 1);
+
+                if (!Redraw(changed, s.Database))
+                {
+                    double measured = changed.RecordedMeasurement;
+
+                    if (!double.IsNaN(measured) && !double.IsInfinity(measured))
+                    {
+                        changed.WriteMeasurement(measured);
+                    }
+                }
+            }).Succeeded;
+
+            if (succeeded && disassociated)
+            {
+                c.Write("Dimension extension disassociated.");
+            }
+
+            return succeeded;
+        }
+
+        private static bool UntieMovedOrigin(DxfDimension dimension, int movedIndex)
+        {
+            DxfDimAssoc assoc = dimension.DimAssoc;
+
+            if (assoc == null)
+            {
+                return false;
+            }
+
+            var kept = new List<DxfOsnapPointRef>(assoc.PointReferences.Count);
+            bool dropped = false;
+
+            foreach (DxfOsnapPointRef reference in assoc.PointReferences)
+            {
+                if (reference.PointIndex == movedIndex)
+                {
+                    dropped = true;
+                }
+                else
+                {
+                    kept.Add(reference);
+                }
+            }
+
+            if (!dropped)
+            {
+                return false;
+            }
+
+            if (kept.Count == 0)
+            {
+                dimension.ReleaseDimAssoc();
+            }
+            else
+            {
+                dimension.SetDimAssoc(kept);
+            }
+
+            return true;
+        }
+
+        private static bool LinearDimensionGeometry(
+            DxfDimension dimension,
+            out GeoPoint3 p1,
+            out GeoPoint3 p2,
+            out GeoPoint2 onLine,
+            out double angle
+        )
+        {
+            if (dimension is DxfRotatedDimension rotated)
+            {
+                p1 = rotated.XLine1Point;
+                p2 = rotated.XLine2Point;
+                onLine = P2(rotated.DimLinePoint);
+                angle = rotated.Rotation;
+                return true;
+            }
+
+            if (dimension is DxfAlignedDimension aligned)
+            {
+                p1 = aligned.XLine1Point;
+                p2 = aligned.XLine2Point;
+                onLine = P2(aligned.DimLinePoint);
+                angle = Math.Atan2(p2.Y - p1.Y, p2.X - p1.X);
+                return true;
+            }
+
+            p1 = default;
+            p2 = default;
+            onLine = default;
+            angle = 0.0;
+            return false;
+        }
+
+        private static void LinearDimensionExtended(
+            DxfDimension dimension,
+            bool atStart,
+            GeoPoint3 to,
+            out GeoPoint2 n1,
+            out GeoPoint2 n2,
+            out GeoPoint2 line,
+            out double angle
+        )
+        {
+            LinearDimensionGeometry(dimension, out GeoPoint3 p1, out GeoPoint3 p2, out GeoPoint2 onLine, out angle);
+            n1 = atStart ? new GeoPoint2(to.X, to.Y) : P2(p1);
+            n2 = atStart ? P2(p2) : new GeoPoint2(to.X, to.Y);
+
+            if (dimension is DxfAlignedDimension)
+            {
+                angle = Math.Atan2(n2.Y - n1.Y, n2.X - n1.X);
+            }
+
+            line = atStart
+                ? onLine
+                : Foot(n2, onLine, new GeoVector2(Math.Cos(angle), Math.Sin(angle)), ObliqueOf(dimension));
+        }
+
+        private static void MoveLinearDimensionOrigin(DxfDimension dimension, bool atStart, GeoPoint3 to)
+        {
+            LinearDimensionExtended(
+                dimension,
+                atStart,
+                to,
+                out GeoPoint2 n1,
+                out GeoPoint2 n2,
+                out GeoPoint2 line,
+                out _
+            );
+
+            if (dimension is DxfRotatedDimension rotated)
+            {
+                rotated.XLine1Point = new GeoPoint3(n1.X, n1.Y, rotated.XLine1Point.Z);
+                rotated.XLine2Point = new GeoPoint3(n2.X, n2.Y, rotated.XLine2Point.Z);
+                rotated.DimLinePoint = new GeoPoint3(line.X, line.Y, rotated.DimLinePoint.Z);
+            }
+            else
+            {
+                var aligned = (DxfAlignedDimension)dimension;
+                aligned.XLine1Point = new GeoPoint3(n1.X, n1.Y, aligned.XLine1Point.Z);
+                aligned.XLine2Point = new GeoPoint3(n2.X, n2.Y, aligned.XLine2Point.Z);
+                aligned.DimLinePoint = new GeoPoint3(line.X, line.Y, aligned.DimLinePoint.Z);
+            }
+        }
+
+        /// <summary>The extension lines and dimension line of a linear or aligned dimension, for Fence and Crossing hit-testing.</summary>
+        private static IEnumerable<DxfCurve> DimensionEdges(DxfDimension dimension)
+        {
+            if (
+                !LinearDimensionGeometry(
+                    dimension,
+                    out GeoPoint3 p1,
+                    out GeoPoint3 p2,
+                    out GeoPoint2 onLine,
+                    out double angle
+                )
+            )
+            {
+                yield break;
+            }
+
+            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+            double oblique = ObliqueOf(dimension);
+            GeoPoint2 a1 = P2(p1);
+            GeoPoint2 a2 = P2(p2);
+            GeoPoint2 q1 = Foot(a1, onLine, along, oblique);
+            GeoPoint2 q2 = Foot(a2, onLine, along, oblique);
+            double eps = Tolerance.Default.EqualPoint;
+
+            if ((q2 - q1).Length > eps)
+            {
+                yield return new DxfLine(P3(q1), P3(q2));
+            }
+
+            if ((q1 - a1).Length > eps)
+            {
+                yield return new DxfLine(P3(a1), P3(q1));
+            }
+
+            if ((q2 - a2).Length > eps)
+            {
+                yield return new DxfLine(P3(a2), P3(q2));
+            }
         }
 
         /// <summary>The objects near a box that may be edges, in ordinal order of their handles: those the pick index draws there, and every xline and ray; or of a list given.</summary>

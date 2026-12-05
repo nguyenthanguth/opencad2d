@@ -97,18 +97,49 @@ namespace OpenCAD2D
         internal bool FromLastPoint { get; private set; }
 
         /// <summary>
-        /// Whether a distance asked by this prompt must be strictly above zero: zero or negative values (typed, measured
-        /// from <see cref="BasePoint"/>, or given by two coinciding points) write "Value must be positive and nonzero." and
-        /// ask again; at " Specify second point:" the first point is cleared as AutoCAD 2021's <c>acedGetDist</c> does, so
-        /// a following point starts a new pair while a positive number or Enter answers directly.
+        /// The numeric refusal bits in force for a distance or angle prompt, matching AutoLISP <c>initget</c>: bit 2 refuses
+        /// zero (<c>"Value must be nonzero."</c>), bit 4 refuses negative (<c>"Value must be positive."</c>), and both
+        /// together (<c>6</c>) refuse zero or negative (<c>"Value must be positive and nonzero."</c>). At
+        /// <c>" Specify second point:"</c> a refused pair clears the first point as AutoCAD 2021's <c>acedGetDist</c> and
+        /// <c>acedGetAngle</c> do, so a following point starts a new pair while a valid number or Enter answers directly.
         /// </summary>
-        internal bool RequiresPositive { get; private set; }
+        internal int NumberFlags { get; private set; }
 
-        /// <summary>Refuses zero and negative distances with "Value must be positive and nonzero." (<see cref="RequiresPositive"/>).</summary>
-        internal CadPrompt PositiveOnly()
+        /// <summary>Applies <c>initget</c> numeric refusal bits (2 = nonzero, 4 = non-negative) to this prompt (<see cref="NumberFlags"/>).</summary>
+        internal CadPrompt RefusingNumbers(int flags)
         {
-            RequiresPositive = true;
+            NumberFlags = flags & 6;
             return this;
+        }
+
+        /// <summary>Refuses zero and negative values with "Value must be positive and nonzero." (<see cref="NumberFlags"/> = 6).</summary>
+        internal CadPrompt PositiveOnly() => RefusingNumbers(6);
+
+        /// <summary>
+        /// AutoCAD 2021's refusal text when <paramref name="value"/> violates <paramref name="flags"/> (bit 2 = no zero,
+        /// bit 4 = no negative), or null when accepted.
+        /// </summary>
+        internal static string NumberRefusal(int flags, double value)
+        {
+            bool zero = (flags & 2) != 0 && Math.Abs(value) < 1E-12;
+            bool negative = (flags & 4) != 0 && value < 0.0;
+
+            if ((flags & 6) == 6)
+            {
+                return zero || negative ? "Value must be positive and nonzero." : null;
+            }
+
+            if (zero)
+            {
+                return "Value must be nonzero.";
+            }
+
+            if (negative)
+            {
+                return "Value must be positive.";
+            }
+
+            return null;
         }
 
         /// <summary>

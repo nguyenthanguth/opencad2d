@@ -186,6 +186,7 @@
                             SelectedIndex="0"
                             AutomationProperties.Name="Vector quality"
                             ToolTip="Lines are written as exact vectors"
+                            ToolTipService.ShowOnDisabled="True"
                         >
                             <ComboBoxItem Content="Exact vectors" />
                         </ComboBox>
@@ -203,6 +204,7 @@
                             SelectedIndex="0"
                             AutomationProperties.Name="Raster image quality"
                             ToolTip="Raster images are kept at their own resolution"
+                            ToolTipService.ShowOnDisabled="True"
                         >
                             <ComboBoxItem Content="As embedded" />
                         </ComboBox>
@@ -232,6 +234,7 @@
                             Content="Include layer information"
                             IsEnabled="False"
                             ToolTip="The PDF writer keeps no layers"
+                            ToolTipService.ShowOnDisabled="True"
                         />
                         <CheckBox
                             Style="{StaticResource BlockCheck}"
@@ -254,6 +257,7 @@
                             IsChecked="True"
                             IsEnabled="False"
                             ToolTip="TrueType fonts are always embedded"
+                            ToolTipService.ShowOnDisabled="True"
                         />
                         <CheckBox
                             Style="{StaticResource StyleCheck}"
