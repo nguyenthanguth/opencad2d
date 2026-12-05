@@ -193,5 +193,43 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadTrueTypeFonts.MeasureWidth = was;
             }
         }
+
+        [Fact]
+        public void CadTextInk_TtcSecondFaceMsPGothic_MeasuresProportionallyViaCanvasMeasure()
+        {
+            string fontsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+
+            if (!System.IO.File.Exists(System.IO.Path.Combine(fontsFolder, "msgothic.ttc")))
+            {
+                return;
+            }
+
+            Func<string, bool, bool, string, double> was = CadTrueTypeFonts.MeasureWidth;
+
+            try
+            {
+                CadTrueTypeFonts.MeasureWidth = SkiaCanvasRenderer.MeasureWidth;
+                CadTextInk ink = CadTextInk.Of(new CadFontFace("MS PGothic", null, null, null), false, false);
+                int a = 0;
+                int b = 0;
+                int c = 0;
+                double wi = ink.Next("i", ref a).Advance;
+                double w0 = ink.Next("0", ref b).Advance;
+                double ww = ink.Next("W", ref c).Advance;
+
+                Assert.False(
+                    ink.IsRead,
+                    $"Expected MS PGothic (ttc face 1) to use canvas measure instead of MS Gothic face 0 (i={wi:F4}, 0={w0:F4}, W={ww:F4})."
+                );
+                Assert.True(
+                    wi < w0 && w0 < ww,
+                    $"Expected proportional MS PGothic advances i < 0 < W, got i={wi:F4}, 0={w0:F4}, W={ww:F4}."
+                );
+            }
+            finally
+            {
+                CadTrueTypeFonts.MeasureWidth = was;
+            }
+        }
     }
 }

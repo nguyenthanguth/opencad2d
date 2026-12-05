@@ -4345,9 +4345,12 @@ the current style is; an existing one offers its own font file, `<txt.shx>`, and
 = Arial` for a TrueType font). A font typed without a `.shx`, `.ttf`, `.ttc` or `.otf` extension is the SHX file of
 AutoCAD's own names (`romans` is `romans.shx`, `txt` is `txt.shx`; the TrueType files of the same names that Windows may
 hold are not taken), else an installed TrueType family of that exact name (`Arial`, including every face of a `.ttc`
-collection such as `MS PGothic` or `Cambria Math`), else an SHX file of the name typed (`nosuch` is `nosuch.shx` and `my.1`
-is `my.1.shx`, drawn in the presenter's own font where the drawing's font folders hold none); invalid path characters (such as
-`bad|name`) write `Font not available.` and end the command without creating a style. Annotative at the height asks `Create annotative text style [Yes/No]
+collection such as `MS PGothic` or `Cambria Math`, written as `<family>.ttf` for faces after the first as AutoCAD 2021
+does), else an SHX file of the name typed (`nosuch` is `nosuch.shx` and `my.1` is `my.1.shx`, drawn in the presenter's
+own font where the drawing's font folders hold none; AutoCAD 2021's console refuses unknown names with `Font not
+available.` and creates no style). Typing a TrueType file name (such as `arialbd.ttf` or `arialbi.ttf`) records its
+family (`Arial`) and bold/italic flags as AutoCAD 2021 does; invalid path characters (such as `bad|name`) write `Font not
+available.` and end the command without creating a style. Annotative at the height asks `Create annotative text style [Yes/No]
 <Yes>:`, for Yes `Match text orientation to layout? [Yes/No] <No>:` (asked, not kept), and then the height again; the style
 has the extended data AcadAnnotative, and No adds nothing.
 

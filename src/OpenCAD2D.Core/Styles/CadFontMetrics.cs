@@ -67,7 +67,7 @@ namespace OpenCAD2D
         /// <param name="path">The file.</param>
         /// <param name="family">The optional family name to pick within a .ttc collection.</param>
         /// <returns>The metrics, or null.</returns>
-        public static CadFontMetrics Of(string path, string family)
+        internal static CadFontMetrics Of(string path, string family)
         {
             if (string.IsNullOrEmpty(path))
             {

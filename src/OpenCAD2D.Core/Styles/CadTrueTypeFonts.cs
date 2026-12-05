@@ -55,8 +55,9 @@ namespace OpenCAD2D
         public static IReadOnlyList<string> Families => Catalog.Value.Files.Keys.ToList();
 
         /// <summary>
-        /// Gets the file a style of a family is written with: the regular face's file name, as arial.ttf for Arial; the family's
-        /// name with .ttf where no file of it is found.
+        /// Gets the file a style of a family is written with: the regular face's file name, as arial.ttf for Arial; for a face
+        /// after the first in a TrueType collection (.ttc), <c>&lt;family&gt;.ttf</c> as AutoCAD 2021 writes it (MS PGothic.ttf);
+        /// otherwise the family's name without spaces plus .ttf where no file of it is found.
         /// </summary>
         /// <param name="family">The family, as Arial.</param>
         /// <returns>The file name, without its folder.</returns>
@@ -119,17 +120,44 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the path of the font file a face is read from, for measuring its letters: a file by its path, or in the Fonts
         /// folders by its name; a family by the file of its bold, italic or regular face as asked, the regular one where it has
-        /// no such face; Arial for no name. Null where no file is found.
+        /// no such face; Arial for no name. Returns null where no file is found or where the family lives only at a face index
+        /// after 0 in a TrueType collection (.ttc), since the outline reader reads face 0 only.
         /// </summary>
         internal static string PathOf(string name, bool bold, bool italic) => PathIn(Catalog.Value, name, bold, italic);
 
-        private static string FamilyIn(FontCatalog catalog, string fileName)
+        /// <summary>
+        /// Gets the family and Bold/Italic style flags of a scanned TrueType font file (as <c>arialbd.ttf</c> gives Arial,
+        /// bold, not italic); false where no scanned file matches <paramref name="fileName"/>.
+        /// </summary>
+        internal static bool TryFaceOf(string fileName, out string family, out bool bold, out bool italic) =>
+            TryFaceIn(Catalog.Value, fileName, out family, out bold, out italic);
+
+        private static bool TryFaceIn(
+            FontCatalog catalog,
+            string fileName,
+            out string family,
+            out bool bold,
+            out bool italic
+        )
         {
             string file = SafeFileName(fileName);
-            return !string.IsNullOrEmpty(file) && catalog.FamiliesByFile.TryGetValue(file, out string family)
-                ? family
-                : null;
+
+            if (!string.IsNullOrEmpty(file) && catalog.FilesByName.TryGetValue(file, out FileFace face))
+            {
+                family = face.Family;
+                bold = face.Bold;
+                italic = face.Italic;
+                return true;
+            }
+
+            family = null;
+            bold = false;
+            italic = false;
+            return false;
         }
+
+        private static string FamilyIn(FontCatalog catalog, string fileName) =>
+            TryFaceIn(catalog, fileName, out string family, out _, out _) ? family : null;
 
         private static string PathIn(FontCatalog catalog, string name, bool bold, bool italic)
         {
@@ -174,7 +202,8 @@ namespace OpenCAD2D
             }
 
             return
-                catalog.Files.TryGetValue(family, out string regular)
+                catalog.PrimaryFamilies.Contains(family)
+                && catalog.Files.TryGetValue(family, out string regular)
                 && catalog.Paths.TryGetValue("/" + regular, out found)
                 ? found
                 : null;
@@ -208,7 +237,8 @@ namespace OpenCAD2D
             var best = new SortedDictionary<string, KeyValuePair<int, string>>(StringComparer.OrdinalIgnoreCase);
             var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var ranks = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            var familiesByFile = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var filesByName = new Dictionary<string, FileFace>(StringComparer.OrdinalIgnoreCase);
+            var primaryFamilies = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var others = new Dictionary<string, List<KeyValuePair<int, string>>>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string folder in folders.Where(f => !string.IsNullOrEmpty(f) && Directory.Exists(f)))
@@ -255,11 +285,6 @@ namespace OpenCAD2D
                         paths["/" + file] = path;
                     }
 
-                    if (!familiesByFile.ContainsKey(file))
-                    {
-                        familiesByFile[file] = faces[0].Family;
-                    }
-
                     foreach (FaceInfo info in faces)
                     {
                         string family = info.Family;
@@ -276,36 +301,54 @@ namespace OpenCAD2D
                         bool italic =
                             styleName.IndexOf("Italic", StringComparison.OrdinalIgnoreCase) >= 0
                             || styleName.IndexOf("Oblique", StringComparison.OrdinalIgnoreCase) >= 0;
-                        string styled = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
-                        bool plain =
-                            styleName.Length == 0
-                            || new[] { "Regular", "Bold", "Italic", "Bold Italic", "Oblique", "Bold Oblique" }.Contains(
-                                styleName,
-                                StringComparer.OrdinalIgnoreCase
-                            );
-                        int faceRank = (plain ? 0 : 1000) + file.Length;
 
-                        if (
-                            !ranks.TryGetValue(styled, out int keptRank)
-                            || faceRank < keptRank
-                            || (faceRank == keptRank && string.CompareOrdinal(path, paths[styled]) < 0)
-                        )
+                        if (info.Index == 0 && !filesByName.ContainsKey(file))
                         {
-                            ranks[styled] = faceRank;
-                            paths[styled] = path;
+                            filesByName[file] = new FileFace(family, bold, italic);
                         }
 
+                        if (info.Index == 0)
+                        {
+                            primaryFamilies.Add(family);
+                            string styled = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
+                            bool plain =
+                                styleName.Length == 0
+                                || new[]
+                                {
+                                    "Regular",
+                                    "Bold",
+                                    "Italic",
+                                    "Bold Italic",
+                                    "Oblique",
+                                    "Bold Oblique",
+                                }.Contains(styleName, StringComparer.OrdinalIgnoreCase);
+                            int faceRank = (plain ? 0 : 1000) + file.Length;
+
+                            if (
+                                !ranks.TryGetValue(styled, out int keptRank)
+                                || faceRank < keptRank
+                                || (faceRank == keptRank && string.CompareOrdinal(path, paths[styled]) < 0)
+                            )
+                            {
+                                ranks[styled] = faceRank;
+                                paths[styled] = path;
+                            }
+                        }
+
+                        // AutoCAD 2021 writes "<family>.ttf" (e.g. "MS PGothic.ttf") for faces after index 0 in a .ttc.
+                        string listedFile = info.Index == 0 ? file : family + ".ttf";
                         int rank =
-                            (string.Equals(face, "Regular", StringComparison.OrdinalIgnoreCase) ? 0 : 1000)
-                            + file.Length;
+                            (info.Index == 0 ? 0 : 10000)
+                            + (string.Equals(face, "Regular", StringComparison.OrdinalIgnoreCase) ? 0 : 1000)
+                            + listedFile.Length;
 
                         if (
                             !best.TryGetValue(family, out KeyValuePair<int, string> kept)
                             || rank < kept.Key
-                            || (rank == kept.Key && string.CompareOrdinal(file, kept.Value) < 0)
+                            || (rank == kept.Key && string.CompareOrdinal(listedFile, kept.Value) < 0)
                         )
                         {
-                            best[family] = new KeyValuePair<int, string>(rank, file);
+                            best[family] = new KeyValuePair<int, string>(rank, listedFile);
                         }
                     }
                 }
@@ -318,7 +361,7 @@ namespace OpenCAD2D
                 files[pair.Key] = pair.Value.Value;
             }
 
-            return new FontCatalog(files, paths, familiesByFile, OtherNames(others));
+            return new FontCatalog(files, paths, filesByName, primaryFamilies, OtherNames(others));
         }
 
         /// <summary>An immutable snapshot of the machine's TrueType families, face paths and local names, published once by <see cref="Catalog"/>.</summary>
@@ -327,13 +370,15 @@ namespace OpenCAD2D
             internal FontCatalog(
                 SortedDictionary<string, string> files,
                 Dictionary<string, string> paths,
-                Dictionary<string, string> familiesByFile,
+                Dictionary<string, FileFace> filesByName,
+                HashSet<string> primaryFamilies,
                 Dictionary<string, string[]> others
             )
             {
                 Files = files;
                 Paths = paths;
-                FamiliesByFile = familiesByFile;
+                FilesByName = filesByName;
+                PrimaryFamilies = primaryFamilies;
                 Others = others;
             }
 
@@ -341,7 +386,9 @@ namespace OpenCAD2D
 
             internal Dictionary<string, string> Paths { get; }
 
-            internal Dictionary<string, string> FamiliesByFile { get; }
+            internal Dictionary<string, FileFace> FilesByName { get; }
+
+            internal HashSet<string> PrimaryFamilies { get; }
 
             internal Dictionary<string, string[]> Others { get; }
 
@@ -349,16 +396,38 @@ namespace OpenCAD2D
 
             internal string PathOf(string name, bool bold, bool italic) =>
                 CadTrueTypeFonts.PathIn(this, name, bold, italic);
+
+            internal bool TryFaceOf(string fileName, out string family, out bool bold, out bool italic) =>
+                CadTrueTypeFonts.TryFaceIn(this, fileName, out family, out bold, out italic);
+        }
+
+        internal sealed class FileFace
+        {
+            internal FileFace(string family, bool bold, bool italic)
+            {
+                Family = family;
+                Bold = bold;
+                Italic = italic;
+            }
+
+            internal string Family { get; }
+
+            internal bool Bold { get; }
+
+            internal bool Italic { get; }
         }
 
         private sealed class FaceInfo
         {
-            internal FaceInfo(string family, string face, List<KeyValuePair<int, string>> named)
+            internal FaceInfo(int index, string family, string face, List<KeyValuePair<int, string>> named)
             {
+                Index = index;
                 Family = family;
                 Face = face;
                 Named = named;
             }
+
+            internal int Index { get; }
 
             internal string Family { get; }
 
@@ -417,9 +486,11 @@ namespace OpenCAD2D
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
                 using (var reader = new BinaryReader(stream))
                 {
-                    foreach (long faceOffset in ReadSfntFaceOffsets(stream, reader))
+                    long[] faceOffsets = ReadSfntFaceOffsets(stream, reader);
+
+                    for (int i = 0; i < faceOffsets.Length; i++)
                     {
-                        Dictionary<string, long[]> tables = ReadSfntTables(stream, reader, faceOffset);
+                        Dictionary<string, long[]> tables = ReadSfntTables(stream, reader, faceOffsets[i]);
 
                         if (
                             tables.TryGetValue("name", out long[] nameTable)
@@ -433,7 +504,7 @@ namespace OpenCAD2D
                             )
                         )
                         {
-                            faces.Add(new FaceInfo(family, face, named));
+                            faces.Add(new FaceInfo(i, family, face, named));
                         }
                     }
                 }

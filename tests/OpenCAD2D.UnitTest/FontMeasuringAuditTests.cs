@@ -82,10 +82,33 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             Run(session, "-STYLE", "OC_ARIALBD", "arialbd.ttf", "0", "1", "0", "N", "N");
+            Run(session, "-STYLE", "OC_ARIALI", "ariali.ttf", "0", "1", "0", "N", "N");
+            Run(session, "-STYLE", "OC_ARIALBI", "arialbi.ttf", "0", "1", "0", "N", "N");
 
-            DxfTextStyleTableRecord style = document.Database.TextStyleTable["OC_ARIALBD"];
-            Assert.Equal("arialbd.ttf", style.FileName);
-            Assert.Equal("Arial", style.Font.TypeFace);
+            DxfTextStyleTableRecord styleBold = document.Database.TextStyleTable["OC_ARIALBD"];
+            Assert.Equal("arialbd.ttf", styleBold.FileName);
+            Assert.Equal("Arial", styleBold.Font.TypeFace);
+            Assert.True(styleBold.Font.Bold);
+            Assert.False(styleBold.Font.Italic);
+
+            DxfTextStyleTableRecord styleItalic = document.Database.TextStyleTable["OC_ARIALI"];
+            Assert.Equal("ariali.ttf", styleItalic.FileName);
+            Assert.Equal("Arial", styleItalic.Font.TypeFace);
+            Assert.False(styleItalic.Font.Bold);
+            Assert.True(styleItalic.Font.Italic);
+
+            DxfTextStyleTableRecord styleBoldItalic = document.Database.TextStyleTable["OC_ARIALBI"];
+            Assert.Equal("arialbi.ttf", styleBoldItalic.FileName);
+            Assert.Equal("Arial", styleBoldItalic.Font.TypeFace);
+            Assert.True(styleBoldItalic.Font.Bold);
+            Assert.True(styleBoldItalic.Font.Italic);
+
+            // AutoCAD 2021 (-STYLE) writes 1071 = 33554466 (0x02000022) for arialbd.ttf and 50331682 (0x03000022) for arialbi.ttf.
+            string dxf = document.Database.ToText();
+            Assert.Contains("1001\nACAD\n1000\nArial\n1071\n33554466\n", dxf, StringComparison.Ordinal);
+            Assert.Contains("1001\nACAD\n1000\nArial\n1071\n16777250\n", dxf, StringComparison.Ordinal);
+            Assert.Contains("1001\nACAD\n1000\nArial\n1071\n50331682\n", dxf, StringComparison.Ordinal);
+            AssertReopens(document);
         }
 
         [Fact]
@@ -96,22 +119,55 @@ namespace OpenCAD2D.UnitTest
             if (File.Exists(Path.Combine(fontsFolder, "msgothic.ttc")))
             {
                 Assert.Contains("MS PGothic", CadTrueTypeFonts.Families, StringComparer.OrdinalIgnoreCase);
-                Assert.Equal("msgothic.ttc", CadTrueTypeFonts.FileOf("MS PGothic"), ignoreCase: true);
-                string path = CadTrueTypeFonts.PathOf("MS PGothic", false, false);
-                Assert.NotNull(path);
-                Assert.Equal("msgothic.ttc", Path.GetFileName(path), ignoreCase: true);
+                Assert.Equal("MS PGothic.ttf", CadTrueTypeFonts.FileOf("MS PGothic"), ignoreCase: true);
+                Assert.Null(CadTrueTypeFonts.PathOf("MS PGothic", false, false));
+                Assert.False(CadTextInk.Of(new CadFontFace("MS PGothic", null, null, null), false, false).IsRead);
+
+                // Face 0 of the same collection still resolves to msgothic.ttc.
+                string face0Path = CadTrueTypeFonts.PathOf("MS Gothic", false, false);
+                Assert.NotNull(face0Path);
+                Assert.Equal("msgothic.ttc", Path.GetFileName(face0Path), ignoreCase: true);
+
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "-STYLE", "OC_MSPG", "MS PGothic", "0", "1", "0", "N", "N");
+                DxfTextStyleTableRecord style = document.Database.TextStyleTable["OC_MSPG"];
+                Assert.Equal("MS PGothic.ttf", style.FileName);
+                Assert.Equal("MS PGothic", style.Font.TypeFace);
+                AssertReopens(document);
             }
 
             if (File.Exists(Path.Combine(fontsFolder, "simsun.ttc")))
             {
                 Assert.Contains("NSimSun", CadTrueTypeFonts.Families, StringComparer.OrdinalIgnoreCase);
-                Assert.Equal("simsun.ttc", CadTrueTypeFonts.FileOf("NSimSun"), ignoreCase: true);
+                Assert.Equal("NSimSun.ttf", CadTrueTypeFonts.FileOf("NSimSun"), ignoreCase: true);
+                Assert.Null(CadTrueTypeFonts.PathOf("NSimSun", false, false));
             }
 
             if (File.Exists(Path.Combine(fontsFolder, "cambria.ttc")))
             {
                 Assert.Contains("Cambria Math", CadTrueTypeFonts.Families, StringComparer.OrdinalIgnoreCase);
-                Assert.Equal("cambria.ttc", CadTrueTypeFonts.FileOf("Cambria Math"), ignoreCase: true);
+                Assert.Equal("Cambria Math.ttf", CadTrueTypeFonts.FileOf("Cambria Math"), ignoreCase: true);
+                Assert.Null(CadTrueTypeFonts.PathOf("Cambria Math", false, false));
+
+                // WMF import of Cambria Math falls back to the base Arial metrics (ascent 362 for em 400 -> Height 0.362),
+                // rather than reading face 0 (Cambria, ascent 380 -> Height 0.380).
+                CadDocument document = Blank();
+                document.Database.Insunits = DxfUnits.Millimeters;
+                string wmfPath = new WmfBytes()
+                    .WindowExt(4000, 4000)
+                    .Font(-400, 400, false, 0, "Cambria Math")
+                    .Select(0)
+                    .TextOut(500, 1000, "Hi")
+                    .Save(_folder.FullPath, "cambria-math.wmf");
+                CadCommandSession session = Session(document);
+                Run(session, "FILEDIA", "0");
+                Run(session, "WMFIN", wmfPath, P(0, 0), Enter, Enter, Enter);
+                Assert.False(session.IsRunning);
+
+                DxfDBText text = document.Database.BlockTable["WMF0"].OfType<DxfDBText>().Single();
+                Assert.Equal(0.8 * 362.0 * 0.00125, text.Height, 6);
+                Assert.Equal(-1.25 - (362.0 * 0.00125), text.Position.Y, 6);
             }
         }
 
@@ -183,14 +239,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadDimensionWords.TryMeasure(regular, "100.0000", 2.5, out double regAgain, out _));
 
             Assert.Equal(regWidth, regAgain, 9);
-            Assert.True(
-                boldWidth > regWidth + 0.05,
-                $"Expected Arial Bold width ({boldWidth:F4}) to exceed Arial Regular ({regWidth:F4}) by > 0.05."
-            );
-            Assert.True(
-                italWidth > regWidth + 0.02,
-                $"Expected Arial Italic width ({italWidth:F4}) to exceed Arial Regular ({regWidth:F4}) by > 0.02."
-            );
+            Assert.Equal(14.0194, regWidth, 4);
+            Assert.Equal(14.1183, boldWidth, 4);
+            Assert.Equal(14.0825, italWidth, 4);
         }
 
         [Fact]
@@ -222,6 +273,51 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void CadTrueTypeFonts_TwoFaceCollection_SecondFaceDoesNotMeasureWithFirstFaceGlyphs()
+        {
+            var firstLetters = TrueTypeFile.Letters();
+            firstLetters[2] = new TrueTypeFile.Letter('A', 400, 0, 0, 400, 700);
+            var secondLetters = TrueTypeFile.Letters();
+            secondLetters[2] = new TrueTypeFile.Letter('A', 900, 0, 0, 900, 700);
+
+            string ttcPath = _folder.Write(
+                "two-face.ttc",
+                TwoFaceCollection(
+                    TrueTypeFile.Font(firstLetters, "GH First"),
+                    TrueTypeFile.Font(secondLetters, "GH Second")
+                )
+            );
+
+            CadTrueTypeFonts.FontCatalog catalog = CadTrueTypeFonts.ScanFolders(new[] { _folder.FullPath });
+
+            Assert.Equal("two-face.ttc", catalog.Files["GH First"], ignoreCase: true);
+            Assert.Equal("GH Second.ttf", catalog.Files["GH Second"], ignoreCase: true);
+
+            string firstPath = catalog.PathOf("GH First", false, false);
+            string secondPath = catalog.PathOf("GH Second", false, false);
+            Assert.Equal(ttcPath, firstPath);
+            Assert.Null(secondPath);
+
+            // Feeding the catalog-resolved path for each face into CadTextInk: GH First reads face 0 (400/700),
+            // while GH Second does not open the collection path and never reports GH First's 400/700 advance.
+            CadTextInk firstInk = CadTextInk.Of(new CadFontFace(firstPath, null, null, null), false, false);
+            CadTextInk secondInk = CadTextInk.Of(
+                new CadFontFace(secondPath ?? "GH Second", null, null, null),
+                false,
+                false
+            );
+            int i = 0;
+            int j = 0;
+            double firstAdvance = firstInk.Next("A", ref i).Advance;
+            double secondAdvance = secondInk.Next("A", ref j).Advance;
+
+            Assert.True(firstInk.IsRead);
+            Assert.Equal(400.0 / 700.0, firstAdvance, 6);
+            Assert.False(secondInk.IsRead);
+            Assert.NotEqual(400.0 / 700.0, secondAdvance, 4);
+        }
+
+        [Fact]
         public void CadTrueTypeFonts_ScanFolders_ResolvesAllTtcFacesAndMultipleFilesPerFamily()
         {
             string ttcPath = _folder.Write("pair.ttc", TrueTypeFile.Collection(TrueTypeFile.Letters()));
@@ -229,8 +325,9 @@ namespace OpenCAD2D.UnitTest
 
             CadTrueTypeFonts.FontCatalog catalog = CadTrueTypeFonts.ScanFolders(new[] { _folder.FullPath });
 
-            Assert.Equal("pair.ttc", catalog.Files["GH Other"], ignoreCase: true);
-            Assert.Equal(ttcPath, catalog.PathOf("GH Other", false, false));
+            Assert.Equal("GH Other.ttf", catalog.Files["GH Other"], ignoreCase: true);
+            Assert.Null(catalog.PathOf("GH Other", false, false));
+            Assert.Equal(ttcPath, catalog.PathOf("GH Test", false, false));
             Assert.Equal("GH Test", catalog.FamilyOf("pair.ttc"));
             Assert.Equal("GH Test", catalog.FamilyOf(Path.GetFileName(extraPath)));
         }
