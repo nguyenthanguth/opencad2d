@@ -10,7 +10,7 @@ namespace OpenCAD2D
     public static partial class CadGrips
     {
         /// <summary>What a grip of a multileader stands for.</summary>
-        private enum MLeaderRole
+        internal enum MLeaderRole
         {
             /// <summary>A vertex of a leader line of its own, the first the arrowhead's: moves it.</summary>
             Vertex,
@@ -25,13 +25,14 @@ namespace OpenCAD2D
             Content,
         }
 
-        private sealed class MLeaderGrip
+        internal sealed class MLeaderGrip
         {
-            internal MLeaderGrip(CadGripKind kind, GeoPoint3 point, MLeaderRole role, int line, int vertex)
+            internal MLeaderGrip(CadGripKind kind, GeoPoint3 point, MLeaderRole role, int leader, int line, int vertex)
             {
                 Kind = kind;
                 Point = point;
                 Role = role;
+                Leader = leader;
                 Line = line;
                 Vertex = vertex;
             }
@@ -41,6 +42,9 @@ namespace OpenCAD2D
             internal GeoPoint3 Point { get; }
 
             internal MLeaderRole Role { get; }
+
+            /// <summary>The index of the leader (90) a vertex or landing belongs to; -1 for the content.</summary>
+            internal int Leader { get; }
 
             /// <summary>The index of the leader line (91) a vertex or a landing is read and moved through.</summary>
             internal int Line { get; }
@@ -80,6 +84,7 @@ namespace OpenCAD2D
                                     CadGripKind.Vertex,
                                     mleader.GetVertex(line, v),
                                     MLeaderRole.Vertex,
+                                    leader,
                                     line,
                                     v
                                 )
@@ -96,7 +101,9 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint3 landing = mleader.GetVertex(first, count - 1);
-                    list.Add(new MLeaderGrip(CadGripKind.Vertex, landing, MLeaderRole.Landing, first, count - 1));
+                    list.Add(
+                        new MLeaderGrip(CadGripKind.Vertex, landing, MLeaderRole.Landing, leader, first, count - 1)
+                    );
 
                     // The dogleg runs from the landing to the content, as long as it is drawn.
                     double length = mleader.EnableDogleg ? mleader.GetDoglegLength(leader) * mleader.Scale : 0.0;
@@ -105,7 +112,9 @@ namespace OpenCAD2D
                     if (length > Tolerance.Default.EqualPoint && way.Length > 0.0)
                     {
                         GeoPoint3 end = landing.Add(way.Normalize().Multiply(length));
-                        list.Add(new MLeaderGrip(CadGripKind.End, end, MLeaderRole.LandingEnd, first, count - 1));
+                        list.Add(
+                            new MLeaderGrip(CadGripKind.End, end, MLeaderRole.LandingEnd, leader, first, count - 1)
+                        );
                     }
                 }
 
@@ -113,12 +122,26 @@ namespace OpenCAD2D
                 {
                     case DxfContentType.MTextContent:
                         list.Add(
-                            new MLeaderGrip(CadGripKind.Insertion, mleader.TextLocation, MLeaderRole.Content, -1, -1)
+                            new MLeaderGrip(
+                                CadGripKind.Insertion,
+                                mleader.TextLocation,
+                                MLeaderRole.Content,
+                                -1,
+                                -1,
+                                -1
+                            )
                         );
                         break;
                     case DxfContentType.BlockContent:
                         list.Add(
-                            new MLeaderGrip(CadGripKind.Insertion, mleader.BlockPosition, MLeaderRole.Content, -1, -1)
+                            new MLeaderGrip(
+                                CadGripKind.Insertion,
+                                mleader.BlockPosition,
+                                MLeaderRole.Content,
+                                -1,
+                                -1,
+                                -1
+                            )
                         );
                         break;
                 }
@@ -130,6 +153,128 @@ namespace OpenCAD2D
             catch (InvalidOperationException) { }
 
             return list;
+        }
+
+        /// <summary>The multileader grip at <paramref name="gripIndex"/>, or null where there is none.</summary>
+        internal static MLeaderGrip MLeaderGripAt(DxfMLeader mleader, int gripIndex)
+        {
+            List<MLeaderGrip> list = MLeaderGripList(mleader);
+            return gripIndex >= 0 && gripIndex < list.Count ? list[gripIndex] : null;
+        }
+
+        /// <summary>
+        /// Sets the length of a multileader's landing dogleg from <paramref name="gripIndex"/> to <paramref name="target"/>
+        /// (projected along the dogleg direction): dragging the landing start keeps the content where it stands, while dragging
+        /// the landing end keeps the landing start where it stands. False where the grip has no dogleg or the length is below nought.
+        /// </summary>
+        internal static bool LengthenLandingAt(DxfEntity entity, int gripIndex, GeoPoint2 target)
+        {
+            if (!(entity is DxfMLeader mleader))
+            {
+                return false;
+            }
+
+            MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
+
+            if (grip == null || (grip.Role != MLeaderRole.Landing && grip.Role != MLeaderRole.LandingEnd))
+            {
+                return false;
+            }
+
+            double scale = mleader.Scale;
+
+            if (
+                !mleader.EnableLanding
+                || !mleader.EnableDogleg
+                || mleader.LeaderLineType == DxfLeaderType.SplineLeader
+                || !(scale > 0.0)
+            )
+            {
+                return false;
+            }
+
+            GeoVector3 way = mleader.GetDogleg(grip.Leader);
+
+            if (way.Length <= Tolerance.Default.EqualVector)
+            {
+                return false;
+            }
+
+            GeoVector3 unit = way.Normalize();
+            double oldDrawn = mleader.GetDoglegLength(grip.Leader) * scale;
+            GeoPoint3 landing = mleader.GetVertex(grip.Line, grip.Vertex);
+            GeoPoint3 end = landing.Add(unit.Multiply(oldDrawn));
+            double newDrawn =
+                grip.Role == MLeaderRole.Landing
+                    ? (end.X - target.X) * unit.X + (end.Y - target.Y) * unit.Y
+                    : (target.X - landing.X) * unit.X + (target.Y - landing.Y) * unit.Y;
+
+            if (double.IsNaN(newDrawn) || double.IsInfinity(newDrawn) || newDrawn < 0.0)
+            {
+                return false;
+            }
+
+            GeoPoint3 contentBefore =
+                mleader.ContentType == DxfContentType.BlockContent ? mleader.BlockPosition : mleader.TextLocation;
+            mleader.SetDoglegLength(grip.Leader, newDrawn / scale);
+
+            if (grip.Role == MLeaderRole.Landing)
+            {
+                GeoPoint3 contentAfter =
+                    mleader.ContentType == DxfContentType.BlockContent ? mleader.BlockPosition : mleader.TextLocation;
+                GeoVector3 shift = contentBefore - contentAfter;
+
+                if (shift.Length > Tolerance.Default.EqualPoint)
+                {
+                    mleader.MoveMLeader(shift, DxfMoveType.MoveContentAndDoglegPoints);
+                }
+            }
+            else
+            {
+                GeoPoint3 landingAfter = mleader.GetVertex(grip.Line, grip.Vertex);
+                GeoVector3 shift = landing - landingAfter;
+
+                if (shift.Length > Tolerance.Default.EqualPoint)
+                {
+                    mleader.MoveMLeader(shift, DxfMoveType.MoveContentAndDoglegPoints);
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Commits Lengthen Landing on a multileader's landing grip as one undo step.</summary>
+        internal static CadEditResult LengthenLanding(
+            CadDocument document,
+            string handle,
+            int gripIndex,
+            GeoPoint2 target
+        )
+        {
+            if (!(document.FindEntity(handle) is DxfMLeader mleader))
+            {
+                return CadEditResult.Refuse("The drawing has no multileader " + handle + ".");
+            }
+
+            MLeaderGrip grip = MLeaderGripAt(mleader, gripIndex);
+
+            if (grip == null)
+            {
+                return CadEditResult.Refuse("The multileader has no grip " + gripIndex + ".");
+            }
+
+            string was = mleader
+                .GetDoglegLength(grip.Leader)
+                .ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+            bool applied = false;
+            CadEditResult result = Reshape(document, handle, "Landing distance", was, null, () =>
+            {
+                applied = LengthenLandingAt(document.FindEntity(handle), gripIndex, target);
+                return applied;
+            });
+            return !applied && result.Succeeded
+                ? CadEditResult.Refuse("The landing length cannot be negative.")
+                : result;
         }
 
         private static void MLeaderGrips(DxfMLeader mleader, Action<CadGripKind, double, double> add)

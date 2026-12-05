@@ -85,6 +85,15 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case CadGripAction.LengthenLanding:
+                case CadGripAction.AddLeader:
+                case CadGripAction.RemoveLeader:
+                    foreach (CadPrompt prompt in GripMLeader(c, handle, gripIndex, action))
+                    {
+                        yield return prompt;
+                    }
+
+                    break;
                 case CadGripAction.RemoveVertex:
                     GripRemoveVertex(c, handle, gripIndex);
                     break;
@@ -563,6 +572,128 @@ namespace OpenCAD2D
                 }
 
                 c.Write(result.Message);
+            }
+        }
+
+        /// <summary>
+        /// The items of a multileader grip's hover menu, with AutoCAD 2021's <c>acdb24res.dll</c> wording:
+        /// Lengthen Landing ("** LENGTHEN LEADER LANDING **" / "Specify leader landing endpoint:"),
+        /// Add Leader ("** ADD LEADER **" / "Specify leader arrowhead location:"), and
+        /// Remove Leader ("** REMOVE LEADER **" / "Pick to remove leader:"), reusing MLEADEREDIT's leader helpers.
+        /// </summary>
+        private static IEnumerable<CadPrompt> GripMLeader(
+            CadCommandContext c,
+            string handle,
+            int gripIndex,
+            CadGripAction action
+        )
+        {
+            if (!(c.Document.FindEntity(handle) is DxfMLeader mleader))
+            {
+                yield break;
+            }
+
+            CadGrips.MLeaderGrip grip = CadGrips.MLeaderGripAt(mleader, gripIndex);
+
+            if (grip == null)
+            {
+                yield break;
+            }
+
+            if (action == CadGripAction.LengthenLanding)
+            {
+                foreach (
+                    CadPrompt prompt in GripAskPoint(
+                        c,
+                        handle,
+                        "** LENGTHEN LEADER LANDING **",
+                        "Specify leader landing endpoint",
+                        new GeoPoint2(grip.Point.X, grip.Point.Y),
+                        (e, target) => CadGrips.LengthenLandingAt(e, gripIndex, target),
+                        (edited, target) => CadGrips.LengthenLanding(c.Document, edited, gripIndex, target),
+                        false
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
+                yield break;
+            }
+
+            if (action == CadGripAction.AddLeader)
+            {
+                GeoPoint3 landing3 =
+                    grip.Line >= 0 && mleader.VerticesCount(grip.Line) > 0
+                        ? mleader.GetVertex(grip.Line, mleader.VerticesCount(grip.Line) - 1)
+                        : grip.Point;
+                var landing = new GeoPoint2(landing3.X, landing3.Y);
+                c.Write("** ADD LEADER **");
+
+                while (true)
+                {
+                    yield return CadPrompt.ForPoint("Specify leader arrowhead location", landing);
+
+                    if (!c.Input.IsPoint)
+                    {
+                        yield break;
+                    }
+
+                    GeoPoint2 point = c.Input.Point;
+                    c.OpenUndoStep();
+                    ChangeLeaderLines(c, handle, "Leader line added", point, m => m.AddLeaderLine(P3(point)), true);
+                }
+            }
+
+            // Remove Leader.
+            c.Write("** REMOVE LEADER **");
+
+            while (true)
+            {
+                yield return CadPrompt.ForPoint("Pick to remove leader");
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                var current = c.Document.FindEntity(handle) as DxfMLeader;
+
+                if (current == null || current.LeaderLineCount <= 1)
+                {
+                    c.Write("A multileader keeps at least one leader line.");
+                    yield break;
+                }
+
+                GeoPoint2 point = c.Input.Point;
+                int line = NearestLeaderLine(current, point, c.Session.PickAperture);
+
+                if (line < 0)
+                {
+                    if (grip.Role == CadGrips.MLeaderRole.Vertex && grip.Line >= 0)
+                    {
+                        line = grip.Line;
+                    }
+                    else if (grip.Leader >= 0)
+                    {
+                        IReadOnlyList<int> leaderLines = current.GetLeaderLineIndexes(grip.Leader);
+
+                        if (leaderLines.Count == 1)
+                        {
+                            line = leaderLines[0];
+                        }
+                    }
+                }
+
+                if (line < 0)
+                {
+                    c.Write("No leader line there.");
+                    continue;
+                }
+
+                c.OpenUndoStep();
+                ChangeLeaderLines(c, handle, "Leader line removed", point, m => m.RemoveLeaderLine(line));
+                yield break;
             }
         }
     }
