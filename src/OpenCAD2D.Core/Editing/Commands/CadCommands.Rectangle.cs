@@ -113,7 +113,7 @@ namespace OpenCAD2D
         /// takes its chamfer back along the side that comes to it by the first distance and forward along the side that leaves
         /// it by the second, a negative distance cutting outwards, and a fillet is the arc of a quarter between the same points.
         /// </summary>
-        private static DxfPolyline BuildRectangle(CadCommandContext c, GeoPoint2[] corners)
+        private static DxfPolyline BuildRectangle(CadCommandContext c, GeoPoint2[] corners, double defaultElevation)
         {
             CadUcs ucs = c.Session.Ucs;
             double first = c.Remembered(RectangleFirstChamferKey, 0.0);
@@ -158,7 +158,8 @@ namespace OpenCAD2D
                 rectangle.Plinegen = true;
             }
 
-            double elevation = c.Remembered(RectangleElevationKey, 0.0);
+            double modeElevation = c.Remembered(RectangleElevationKey, 0.0);
+            double elevation = modeElevation != 0.0 ? modeElevation : defaultElevation;
             double thickness = c.Remembered(RectangleThicknessKey, 0.0);
 
             if (elevation != 0.0)
@@ -318,6 +319,7 @@ namespace OpenCAD2D
             // The sides run along the axes of the UCS, turned by the rotation, as AutoCAD draws them.
             CadUcs ucs = c.Session.Ucs;
             GeoPoint2 pick = c.Input.Point;
+            double defaultElevation = PointElevation(c);
             GeoPoint2 a = ucs.ToUcs(pick);
             double tolerance = c.Session.Tolerance.EqualPoint;
 
@@ -355,7 +357,7 @@ namespace OpenCAD2D
             DxfPolyline Make(GeoPoint2 other)
             {
                 GeoPoint2[] corners = Corners(other);
-                return corners == null ? null : BuildRectangle(c, corners);
+                return corners == null ? null : BuildRectangle(c, corners, defaultElevation);
             }
 
             GeoPoint2 corner;
@@ -368,7 +370,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Area"))
                 {
-                    foreach (CadPrompt prompt in RectangleByArea(c, a))
+                    foreach (CadPrompt prompt in RectangleByArea(c, a, defaultElevation))
                     {
                         yield return prompt;
                     }
@@ -498,7 +500,7 @@ namespace OpenCAD2D
         /// once, to the side of the first corner the cursor is on (up and to the right where there is no cursor). The
         /// length and width become those Dimensions offers next, the area that Area offers.
         /// </summary>
-        private static IEnumerable<CadPrompt> RectangleByArea(CadCommandContext c, GeoPoint2 a)
+        private static IEnumerable<CadPrompt> RectangleByArea(CadCommandContext c, GeoPoint2 a, double defaultElevation)
         {
             double area;
 
@@ -608,7 +610,7 @@ namespace OpenCAD2D
                 ly = dy < 0.0 ? -ly : ly;
             }
 
-            DxfPolyline made = BuildRectangle(c, RectangleCorners(a, rotation, lx, ly));
+            DxfPolyline made = BuildRectangle(c, RectangleCorners(a, rotation, lx, ly), defaultElevation);
             c.Apply(null, s => s.Append(c.Space, made));
         }
     }

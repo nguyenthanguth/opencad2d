@@ -44,6 +44,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 first = c.Input.Point;
+            double elevation = PointElevation(c);
             yield return CadPrompt.ForPoint("Specify second point", first);
 
             if (!c.Input.IsPoint)
@@ -59,7 +60,9 @@ namespace OpenCAD2D
                 GeoPoint2 two = second;
                 yield return CadPrompt
                     .ForPoint("Specify third point", two)
-                    .Previewing(CadPreview.MakingOne(c, input => SolidOf(c, one, two, input.Point, input.Point)));
+                    .Previewing(
+                        CadPreview.MakingOne(c, input => SolidOf(c, one, two, input.Point, input.Point, elevation))
+                    );
 
                 if (!c.Input.IsPoint)
                 {
@@ -69,11 +72,11 @@ namespace OpenCAD2D
                 GeoPoint2 third = c.Input.Point;
                 yield return CadPrompt
                     .ForPoint("Specify fourth point or <exit>", third)
-                    .Previewing(CadPreview.MakingOne(c, input => SolidOf(c, one, two, third, input.Point)));
+                    .Previewing(CadPreview.MakingOne(c, input => SolidOf(c, one, two, third, input.Point, elevation)));
 
                 // Enter is a triangle: the third corner is the fourth too.
                 GeoPoint2 fourth = c.Input.IsPoint ? c.Input.Point : third;
-                c.Apply(null, s => s.Append(c.Space, SolidOf(c, one, two, third, fourth)));
+                c.Apply(null, s => s.Append(c.Space, SolidOf(c, one, two, third, fourth, elevation)));
                 first = third;
                 second = fourth;
             }
@@ -84,8 +87,9 @@ namespace OpenCAD2D
             GeoPoint2 a,
             GeoPoint2 b,
             GeoPoint2 third,
-            GeoPoint2 fourth
-        ) => Current(c, new DxfSolid(P3(a), P3(b), P3(third), P3(fourth)));
+            GeoPoint2 fourth,
+            double elevation
+        ) => Current(c, new DxfSolid(P3(a, elevation), P3(b, elevation), P3(third, elevation), P3(fourth, elevation)));
 
         /// <summary>
         /// GRADIENT: HATCH with the type set to a gradient, as AutoCAD's GRADIENT sets the Hatch Type of the ribbon: the same

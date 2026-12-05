@@ -105,6 +105,9 @@ namespace OpenCAD2D
                 + "|"
                 + font.TypeFace
                 + "|"
+                + (font.Bold ? "1" : "0")
+                + (font.Italic ? "1" : "0")
+                + "|"
                 + xscale.ToString("R", CultureInfo.InvariantCulture)
                 + "|"
                 + oblique.ToString("R", CultureInfo.InvariantCulture)
@@ -139,6 +142,8 @@ namespace OpenCAD2D
                     file,
                     bigFile,
                     font.TypeFace,
+                    font.Bold,
+                    font.Italic,
                     xscale,
                     oblique,
                     words,
@@ -194,6 +199,8 @@ namespace OpenCAD2D
             string file,
             string bigFile,
             string typeface,
+            bool fontBold,
+            bool fontItalic,
             double xscale,
             double oblique,
             string words,
@@ -214,18 +221,15 @@ namespace OpenCAD2D
 
                 // A face whose letters are not read (an SHX font not found, though another is drawn for it, a TrueType font with no
                 // file) is left to the estimate.
-                string extension = System.IO.Path.GetExtension(file).ToLowerInvariant();
-                bool trueType =
-                    extension == ".ttf"
-                    || extension == ".ttc"
-                    || extension == ".otf"
-                    || (file.Length == 0 && typeface.Length > 0);
+                bool trueType = CadTrueTypeFonts.IsTrueTypePath(file) || (file.Length == 0 && typeface.Length > 0);
+                bool bold = face.Shx == null && fontBold;
+                bool italic = face.Shx == null && fontItalic;
 
                 if (
                     (
                         !trueType
                         && (face.Shx == null || (!CadFonts.IsBuiltIn(file) && fonts.Locate(file, folder) == null))
-                    ) || !CadTextInk.Of(face, false, false).IsRead
+                    ) || !CadTextInk.Of(face, bold, italic).IsRead
                 )
                 {
                     return;
@@ -239,6 +243,12 @@ namespace OpenCAD2D
                     Contents = words,
                 };
                 CadMTextContent content = CadMTextContent.Parse(words, height, factor);
+
+                if (bold || italic)
+                {
+                    content = WithStyleWeight(content, bold, italic);
+                }
+
                 CadMTextLayout layout = CadMTextLayout.Of(
                     text,
                     content,
@@ -271,6 +281,31 @@ namespace OpenCAD2D
                         + ")."
                 );
             }
+        }
+
+        private static CadMTextContent WithStyleWeight(CadMTextContent content, bool bold, bool italic)
+        {
+            var paragraphs = new List<CadMTextParagraph>(content.Paragraphs.Count);
+
+            foreach (CadMTextParagraph paragraph in content.Paragraphs)
+            {
+                var runs = new List<CadMTextRun>(paragraph.Runs.Count);
+
+                foreach (CadMTextRun run in paragraph.Runs)
+                {
+                    CadMTextLook look = run.Look.Font == null ? run.Look.WithTrueType(null, bold, italic) : run.Look;
+                    runs.Add(new CadMTextRun(run.Text, look, run.Code));
+                }
+
+                paragraphs.Add(
+                    new CadMTextParagraph(runs, paragraph.Alignment, paragraph.Codes)
+                    {
+                        StartsColumn = paragraph.StartsColumn,
+                    }
+                );
+            }
+
+            return CadMTextContent.Of(paragraphs);
         }
     }
 }

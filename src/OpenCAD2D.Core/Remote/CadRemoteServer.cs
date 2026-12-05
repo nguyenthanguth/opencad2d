@@ -45,7 +45,9 @@ namespace OpenCAD2D
         private readonly List<Connection> _connections = new List<Connection>();
         private Thread _listener;
         private RemoteInstance _announced;
+        private volatile bool _listening;
         private volatile bool _stopping;
+        private volatile string _title = string.Empty;
 
         /// <summary>Makes a server for an app; nothing listens until <see cref="Start"/>.</summary>
         /// <param name="host">The app's drawings and their commands.</param>
@@ -99,7 +101,7 @@ namespace OpenCAD2D
         public string PipeName { get; }
 
         /// <summary>Gets whether the server is listening.</summary>
-        public bool IsRunning => _listener != null && !_stopping;
+        public bool IsRunning => _listening && !_stopping;
 
         /// <summary>
         /// Opens the pipe, writes the instance file and starts listening. Call it on the thread of the drawings: it reads the
@@ -117,6 +119,7 @@ namespace OpenCAD2D
                 }
 
                 NamedPipeServerStream first = CadRemotePipe.Create(PipeName, true);
+                _listening = true;
                 _listener = new Thread(() => Listen(first))
                 {
                     IsBackground = true,
@@ -175,13 +178,15 @@ namespace OpenCAD2D
 
         private void Announce(bool activated = true)
         {
+            _title = _host.Title ?? string.Empty;
+
             // The channel of the tools is announced nowhere: a tool is given its pipe's name.
             if (_announced == null)
             {
                 return;
             }
 
-            _announced.Title = _host.Title;
+            _announced.Title = _title;
 
             if (activated)
             {
@@ -293,6 +298,10 @@ namespace OpenCAD2D
             {
                 // A thread of the pipe must never take the app down with it.
                 GeometryHelperLog.Warn("CadRemoteServer: listening stopped.", ex);
+            }
+            finally
+            {
+                _listening = false;
             }
         }
 
@@ -482,9 +491,17 @@ namespace OpenCAD2D
             }
         }
 
-        private static void Send(Connection connection, JsonObject message)
+        private void Send(Connection connection, JsonObject message)
         {
-            connection.InPipeCall = true;
+            lock (_gate)
+            {
+                if (_stopping)
+                {
+                    return;
+                }
+
+                connection.InPipeCall = true;
+            }
 
             try
             {

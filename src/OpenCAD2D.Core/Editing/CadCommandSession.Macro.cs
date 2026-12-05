@@ -61,7 +61,7 @@ namespace OpenCAD2D
         /// <param name="type">Types a word or, for an empty one, Enter, and says whether it was taken.</param>
         internal void RunMacro(string macro, string owner, Func<string, bool> type)
         {
-            _macroTokens = null;
+            ClearMacro();
 
             if (!TryMacroTokens(macro, out List<MacroToken> tokens, out string refused))
             {
@@ -69,13 +69,19 @@ namespace OpenCAD2D
                 return;
             }
 
-            _macroType = type;
-            ContinueMacro(tokens, 0);
+            ContinueMacro(tokens, 0, type);
         }
 
-        private void ContinueMacro(List<MacroToken> tokens, int from)
+        private void ClearMacro()
         {
             _macroTokens = null;
+            _macroCommand = null;
+            _macroType = null;
+        }
+
+        private void ContinueMacro(List<MacroToken> tokens, int from, Func<string, bool> type)
+        {
+            ClearMacro();
             _macroFeeding = true;
 
             try
@@ -90,7 +96,7 @@ namespace OpenCAD2D
                             EscapeAll();
                             break;
                         case MacroKind.Enter:
-                            _macroType(string.Empty);
+                            type(string.Empty);
                             break;
                         case MacroKind.Pause:
                             if (!IsRunning)
@@ -104,11 +110,12 @@ namespace OpenCAD2D
                                 _macroTokens = tokens;
                                 _macroNext = i + 1;
                                 _macroCommand = Current;
+                                _macroType = type;
                             }
 
                             return;
                         default:
-                            if (!_macroType(token.Text))
+                            if (!type(token.Text))
                             {
                                 Write("Macro stopped at " + token.Text + ".");
                                 return;
@@ -128,7 +135,7 @@ namespace OpenCAD2D
         private bool MacroWaitsAt(CadCommand command) =>
             _macroTokens != null && !_macroFeeding && ReferenceEquals(command, _macroCommand);
 
-        private void ResumeMacro() => ContinueMacro(_macroTokens, _macroNext);
+        private void ResumeMacro() => ContinueMacro(_macroTokens, _macroNext, _macroType);
 
         /// <summary>The command a <c>\</c> waited at ended: the macro goes on where it was completed, and is dropped where Esc or an error ended it.</summary>
         private void MacroCommandEnded(CadCommand ended, CadCommandOutcome outcome)
@@ -144,7 +151,7 @@ namespace OpenCAD2D
             }
             else
             {
-                _macroTokens = null;
+                ClearMacro();
             }
         }
 
@@ -235,10 +242,19 @@ namespace OpenCAD2D
                     made.Add(new MacroToken(MacroKind.Text, macro.Substring(i, end - i)));
                     i = end - 1;
 
-                    // The blank after an expression only parts it from what follows.
-                    if (end < macro.Length && macro[end] == ' ')
+                    // One terminator (space, tab, semicolon or ^M) after a LISP expression submits it rather than emitting an extra Enter.
+                    if (end < macro.Length)
                     {
-                        i = end;
+                        char after = macro[end];
+
+                        if (after == ' ' || after == ';' || after == '\t')
+                        {
+                            i = end;
+                        }
+                        else if (after == '^' && end + 1 < macro.Length && char.ToUpperInvariant(macro[end + 1]) == 'M')
+                        {
+                            i = end + 1;
+                        }
                     }
                 }
                 else if (

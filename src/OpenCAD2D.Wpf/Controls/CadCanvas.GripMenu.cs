@@ -42,29 +42,6 @@ namespace OpenCAD2D.Wpf
         internal IReadOnlyList<CadGripMenuItem> GripMenuItems =>
             _menu ?? (IReadOnlyList<CadGripMenuItem>)Array.Empty<CadGripMenuItem>();
 
-        /// <summary>
-        /// The way a segment middle's bar lies on the screen: along the segment (the chord of an arc segment, which is the
-        /// tangent at its middle) as the view shows it, so that a rotated view turns the bar with it. A unit vector; across for
-        /// a grip with no direction is not asked.
-        /// </summary>
-        private Vector BarAxis(CadView view, double scale, CadGrip grip, Point at)
-        {
-            Point ahead = ToScreen(
-                view,
-                new GeoPoint2(grip.Point.X + grip.Direction.X, grip.Point.Y + grip.Direction.Y),
-                scale
-            );
-            Vector axis = ahead - at;
-
-            if (axis.Length < 1E-12)
-            {
-                return new Vector(1.0, 0.0);
-            }
-
-            axis.Normalize();
-            return axis;
-        }
-
         /// <summary>Whether a point of the canvas is on a grip: in its square, or in the bar's length along its segment by the square's side across.</summary>
         private bool OnGrip(CadView view, double scale, GripAt grip, Point p)
         {
@@ -77,7 +54,7 @@ namespace OpenCAD2D.Wpf
                 return Math.Abs(d.X) <= half && Math.Abs(d.Y) <= half;
             }
 
-            Vector axis = BarAxis(view, scale, grip.Grip, at);
+            Vector axis = GripShapes.BarAxis(view, scale, default, grip.Grip, at);
             double along = d.X * axis.X + d.Y * axis.Y;
             double across = d.Y * axis.X - d.X * axis.Y;
             return Math.Abs(along) <= GripShapes.BarLength(_gripSize) / 2.0 && Math.Abs(across) <= half;
@@ -114,25 +91,6 @@ namespace OpenCAD2D.Wpf
             }
 
             return nearest;
-        }
-
-        /// <summary>
-        /// A plain grip: a square, or for the middle of a polyline segment a bar along it. The grip colour edged in dark; under
-        /// the cursor or clicked, its colour and no edge. Placed on whole pixels where it is square to the screen.
-        /// </summary>
-        private void DrawPlainGrip(
-            DrawingContext dc,
-            CadView view,
-            double scale,
-            CadGrip grip,
-            Point at,
-            Brush fill,
-            bool edged
-        )
-        {
-            bool bar = grip.Kind == CadGripKind.SegmentMiddle;
-            Vector axis = bar ? BarAxis(view, scale, grip, at) : new Vector(1.0, 0.0);
-            GripShapes.DrawPlain(dc, _gripSize, bar, axis, at, fill, edged ? GripContour : null);
         }
 
         /// <summary>Starts the wait before the menu of the grip under the cursor opens (400 milliseconds).</summary>

@@ -87,6 +87,8 @@ namespace OpenCAD2D.SheetSets
         private const string ReportName = "transmittal.txt";
 
         private readonly CadSheetSetFile _file;
+        private readonly string _drawingPath;
+        private readonly string _rootFolder;
         private readonly string _plotStyleFolder;
         private readonly List<string> _fontFolders;
 
@@ -109,14 +111,43 @@ namespace OpenCAD2D.SheetSets
         public CadTransmittal(CadSheetSetFile file, string plotStyleFolder, IEnumerable<string> fontFolders)
         {
             _file = file ?? throw new ArgumentNullException(nameof(file));
+            _rootFolder = _file.Folder;
             _plotStyleFolder = plotStyleFolder;
             _fontFolders = (fontFolders ?? Enumerable.Empty<string>())
                 .Where(f => !string.IsNullOrWhiteSpace(f))
                 .ToList();
         }
 
-        /// <summary>Gets the sheet set's file.</summary>
+        /// <summary>Makes the transmittal of a single drawing file, with no sheet set.</summary>
+        /// <param name="drawingPath">The path of the drawing file (DWG or DXF).</param>
+        /// <param name="plotStyleFolder">The folder the plot style tables are looked for in by name (<see cref="CadDocument.PlotStyleFolder"/>); null or empty for none.</param>
+        /// <param name="fontFolders">The folders besides those of the drawings that font files are looked for in (the support folders); null for none.</param>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="drawingPath"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="drawingPath"/> is empty or blank.</exception>
+        public CadTransmittal(string drawingPath, string plotStyleFolder, IEnumerable<string> fontFolders)
+        {
+            if (drawingPath == null)
+            {
+                throw new ArgumentNullException(nameof(drawingPath));
+            }
+
+            Guard.Argument(drawingPath.Trim().Length > 0, nameof(drawingPath), "A transmittal needs a drawing path.");
+            _drawingPath = IoPath.GetFullPath(drawingPath);
+            _rootFolder = IoPath.GetDirectoryName(_drawingPath);
+            _plotStyleFolder = plotStyleFolder;
+            _fontFolders = (fontFolders ?? Enumerable.Empty<string>())
+                .Where(f => !string.IsNullOrWhiteSpace(f))
+                .ToList();
+        }
+
+        /// <summary>The UTC clock used for standalone drawing transmittals; tests may set it for deterministic zips.</summary>
+        internal Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+
+        /// <summary>Gets the sheet set's file; null for a single drawing transmittal.</summary>
         public CadSheetSetFile SheetSetFile => _file;
+
+        /// <summary>Gets the full path of the single drawing file; null for a sheet set transmittal.</summary>
+        public string DrawingPath => _drawingPath;
 
         /// <summary>Gets or sets the notes that go in the report, what the box of the dialog holds; empty for none.</summary>
         public string Notes { get; set; } = string.Empty;
@@ -128,25 +159,33 @@ namespace OpenCAD2D.SheetSets
         /// </summary>
         public bool UpdateFields { get; set; } = true;
 
-        /// <summary>Gets the zip the dialog offers: <c>Transmittals\&lt;set name&gt;.zip</c> in the folder of the .dst, the name with each character a file cannot hold made an underscore.</summary>
+        /// <summary>Gets the zip the dialog offers: <c>Transmittals\&lt;set or drawing name&gt;.zip</c> in the folder of the .dst or drawing, the name with each character a file cannot hold made an underscore.</summary>
         public string DefaultZipPath
         {
             get
             {
-                string name = CadSheetSetDrawings.AsFileName(_file.SheetSet.Name);
-                return IoPath.Combine(_file.Folder, "Transmittals", (name.Length == 0 ? "Transmittal" : name) + ".zip");
+                string raw = _file != null ? _file.SheetSet.Name : IoPath.GetFileNameWithoutExtension(_drawingPath);
+                string name = CadSheetSetDrawings.AsFileName(raw);
+                return IoPath.Combine(_rootFolder, "Transmittals", (name.Length == 0 ? "Transmittal" : name) + ".zip");
             }
         }
 
         /// <summary>
         /// Lists the files the sheets under a selection need, the .dst and the set's templates and overrides file among them.
         /// A drawing is read once, however often a list is asked for. A sheet with no layout sends nothing; a sheet whose drawing
-        /// is not found is listed by that drawing's path, not found.
+        /// is not found is listed by that drawing's path, not found. For a single drawing transmittal, <paramref name="selection"/>
+        /// is ignored (pass null) and the drawing itself plus what it references (external references recursively, images, PDF
+        /// underlays, data links, layout plot style tables and text style fonts) are listed.
         /// </summary>
-        /// <param name="selection">The selected sheets, subsets and the set; null or empty for the whole set.</param>
-        /// <returns>The files, those found first, in order of kind and then of path; the report's sheet list is that of this call.</returns>
+        /// <param name="selection">The selected sheets, subsets and the set; null or empty for the whole set, and ignored for a single drawing transmittal.</param>
+        /// <returns>The files, those found first, in order of kind and then of path; for a sheet set, the report's sheet list is that of this call.</returns>
         public IReadOnlyList<CadTransmittalFile> Gather(IEnumerable<CadSheetComponent> selection)
         {
+            if (_file == null)
+            {
+                return GatherSingleDrawing();
+            }
+
             _file.ReloadIfChanged();
             CadSheetSet set = _file.SheetSet;
             string folder = _file.Folder;
@@ -268,6 +307,40 @@ namespace OpenCAD2D.SheetSets
             return gathering.Finish(IoPath.GetFullPath(folder));
         }
 
+        /// <summary>Lists a single drawing and everything it references (xrefs, images, PDF underlays, data links, fonts and layout plot styles), reusing <see cref="Visit"/>.</summary>
+        private IReadOnlyList<CadTransmittalFile> GatherSingleDrawing()
+        {
+            var gathering = new Gathering();
+            if (!IoFile.Exists(_drawingPath))
+            {
+                gathering.Add(CadTransmittalFileKind.Sheet, null, _drawingPath, null);
+            }
+            else
+            {
+                CadTransmittalFile entry = gathering.Add(
+                    CadTransmittalFileKind.Sheet,
+                    _drawingPath,
+                    _drawingPath,
+                    null
+                );
+                Visit(gathering, entry);
+                CadTransmittalScan scan = ScanOf(entry);
+                if (scan != null)
+                {
+                    foreach (CadTransmittalScan.ScannedLayout layout in scan.Layouts)
+                    {
+                        if (!string.IsNullOrWhiteSpace(layout.StyleTable))
+                        {
+                            AddPlotStyle(gathering, layout.StyleTable.Trim(), entry.Name);
+                        }
+                    }
+                }
+            }
+
+            _sheetNames = new List<string>();
+            return gathering.Finish(IoPath.GetFullPath(_rootFolder));
+        }
+
         /// <summary>
         /// Makes the report as it would be written now: the sheet set, the package, the notes, the sheets, the files that go, those
         /// left out and those not found, and the paths that are to be written again. The fields updated are not known until the
@@ -287,7 +360,11 @@ namespace OpenCAD2D.SheetSets
                 changes.AddRange(Repoints(file, byPath).Select(r => Describe(file, r)));
             }
 
-            changes.AddRange(DstRewrites(byPath).Select(r => IoPath.GetFileName(_file.Path) + ": " + r.Say));
+            if (_file != null)
+            {
+                changes.AddRange(DstRewrites(byPath).Select(r => IoPath.GetFileName(_file.Path) + ": " + r.Say));
+            }
+
             return BuildReport(files, IoPath.GetFullPath(zipPath), changes, null);
         }
 
@@ -342,12 +419,13 @@ namespace OpenCAD2D.SheetSets
                         }
                     }
 
-                    report = BuildReport(files, full, changes, _file.Clock());
+                    DateTime now = NowUtc();
+                    report = BuildReport(files, full, changes, now);
                     ZipArchiveEntry reportEntry = zip.CreateEntry(
                         UniqueName(ReportName, included),
                         CompressionLevel.Optimal
                     );
-                    reportEntry.LastWriteTime = EntryTime(_file.Clock().ToLocalTime());
+                    reportEntry.LastWriteTime = EntryTime(now.ToLocalTime());
                     byte[] text = new UTF8Encoding(false).GetBytes(report);
                     using (Stream target = reportEntry.Open())
                     {
@@ -606,8 +684,11 @@ namespace OpenCAD2D.SheetSets
                 {
                     IoPath.IsPathRooted(text) ? text : IoPath.Combine(drawingFolder, text),
                     IoPath.Combine(drawingFolder, name),
-                    IoPath.Combine(_file.Folder, name),
                 };
+                if (!string.IsNullOrEmpty(_rootFolder))
+                {
+                    candidates.Add(IoPath.Combine(_rootFolder, name));
+                }
 
                 foreach (string candidate in candidates)
                 {
@@ -628,7 +709,12 @@ namespace OpenCAD2D.SheetSets
         /// <summary>Finds a font file by its name beside the drawing, beside the .dst or in a support folder; null where it is in none (Windows or the program has it).</summary>
         private string FindFont(string name, string drawingFolder)
         {
-            var folders = new List<string> { drawingFolder, _file.Folder };
+            var folders = new List<string> { drawingFolder };
+            if (!string.IsNullOrEmpty(_rootFolder))
+            {
+                folders.Add(_rootFolder);
+            }
+
             folders.AddRange(_fontFolders);
             foreach (string folder in folders)
             {
@@ -776,6 +862,8 @@ namespace OpenCAD2D.SheetSets
             }
         }
 
+        private DateTime NowUtc() => _file != null ? _file.Clock() : Clock();
+
         /// <summary>The file to read into the zip for a file: itself, or a copy with its paths and fields written again.</summary>
         private string Prepare(
             CadTransmittalFile file,
@@ -785,7 +873,7 @@ namespace OpenCAD2D.SheetSets
             ref int copies
         )
         {
-            if (file.Kind == CadTransmittalFileKind.SheetSet)
+            if (file.Kind == CadTransmittalFileKind.SheetSet && _file != null)
             {
                 return PrepareSet(file, byPath, changes, work, ref copies);
             }
@@ -948,8 +1036,8 @@ namespace OpenCAD2D.SheetSets
             return repoints;
         }
 
-        /// <summary>A place in the zip as a path under the folder of the .dst, so that the relative path between two places is worked out as it is on disk.</summary>
-        private string Virtual(string pathInZip) => IoPath.Combine(IoPath.GetFullPath(_file.Folder), pathInZip);
+        /// <summary>A place in the zip as a path under the transmittal root folder, so that the relative path between two places is worked out as it is on disk.</summary>
+        private string Virtual(string pathInZip) => IoPath.Combine(IoPath.GetFullPath(_rootFolder), pathInZip);
 
         private static void Apply(DxfDatabase database, Repoint repoint)
         {
@@ -1171,15 +1259,23 @@ namespace OpenCAD2D.SheetSets
             var text = new StringBuilder();
             void Line(string line = "") => text.Append(line).Append("\r\n");
 
-            CadSheetSet set = _file.SheetSet;
             List<CadTransmittalFile> sent = files.Where(f => f.IsIncluded).ToList();
             long size = sent.Sum(f => f.Size);
 
             Line("Transmittal report");
             Line("==================");
             Line();
-            Line("Sheet set:   " + set.Name);
-            Line("Data file:   " + _file.Path);
+            if (_file != null)
+            {
+                CadSheetSet set = _file.SheetSet;
+                Line("Sheet set:   " + set.Name);
+                Line("Data file:   " + _file.Path);
+            }
+            else
+            {
+                Line("Drawing:     " + _drawingPath);
+            }
+
             Line("Package:     " + zipPath);
             Line(
                 "Date:        "
@@ -1196,17 +1292,20 @@ namespace OpenCAD2D.SheetSets
             Line(
                 string.IsNullOrWhiteSpace(Notes) ? "(none)" : Notes.Trim().Replace("\r\n", "\n").Replace("\n", "\r\n")
             );
-            Line();
-            Line("Sheets");
-            Line("------");
-            if (_sheetNames.Count == 0)
+            if (_file != null)
             {
-                Line("(none)");
-            }
+                Line();
+                Line("Sheets");
+                Line("------");
+                if (_sheetNames.Count == 0)
+                {
+                    Line("(none)");
+                }
 
-            foreach (string name in _sheetNames)
-            {
-                Line(name);
+                foreach (string name in _sheetNames)
+                {
+                    Line(name);
+                }
             }
 
             Line();
@@ -1275,7 +1374,9 @@ namespace OpenCAD2D.SheetSets
 
             Line();
             Line(
-                "Fonts: only font files found beside the drawings, beside the data file or in the support folders are sent;"
+                _file != null
+                    ? "Fonts: only font files found beside the drawings, beside the data file or in the support folders are sent;"
+                    : "Fonts: only font files found beside the drawings or in the support folders are sent;"
             );
             Line("the fonts Windows has and the ones OpenCAD2D carries are not.");
             Line(
@@ -1284,14 +1385,14 @@ namespace OpenCAD2D.SheetSets
             return text.ToString();
         }
 
-        private static string KindWords(CadTransmittalFileKind kind)
+        private string KindWords(CadTransmittalFileKind kind)
         {
             switch (kind)
             {
                 case CadTransmittalFileKind.SheetSet:
                     return "sheet set data file";
                 case CadTransmittalFileKind.Sheet:
-                    return "drawing of a sheet";
+                    return _file != null ? "drawing of a sheet" : "drawing";
                 case CadTransmittalFileKind.ExternalReference:
                     return "external reference";
                 case CadTransmittalFileKind.Template:

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using OpenCAD2D.SheetSets;
 
@@ -41,13 +42,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                string styles = Document?.PlotStyleFolder;
-                if (string.IsNullOrWhiteSpace(styles))
-                {
-                    styles = CadPlotStyleFolder.Resolve(_settings.PlotStyleFolder, SettingsPath);
-                }
-
-                var transmittal = new CadTransmittal(file, styles, Document?.SupportFolders);
+                var transmittal = new CadTransmittal(file, TransmittalPlotStyleFolder(), Document?.SupportFolders);
                 var dialog = new TransmittalViewModel(transmittal, selection);
 
                 if (!ShowTransmittal(dialog) || dialog.Result == null)
@@ -56,27 +51,91 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                CadTransmittalResult result = dialog.Result;
-                Say(
-                    "Transmittal written: "
-                        + result.ZipPath
-                        + " ("
-                        + result.FileCount.ToString(CultureInfo.InvariantCulture)
-                        + (result.FileCount == 1 ? " file, " : " files, ")
-                        + CadTransmittalFile.SizeOf(result.ZipSize)
-                        + ")."
-                );
-
-                foreach (string change in result.Changes)
-                {
-                    Say(change);
-                }
+                SayTransmittalResult(dialog.Result);
             }
             catch (Exception exception) when (IsSheetSetPublishFailure(exception))
             {
                 GeometryHelperLog.Warn("MainViewModel: the sheet set transmittal was not made.", exception);
                 Say("The transmittal failed: " + exception.Message);
             }
+        }
+
+        /// <summary>Gets the plot style folder used by eTransmit: the open document's folder, else the resolved global settings folder.</summary>
+        internal string TransmittalPlotStyleFolder()
+        {
+            string styles = Document?.PlotStyleFolder;
+            if (string.IsNullOrWhiteSpace(styles))
+            {
+                styles = CadPlotStyleFolder.Resolve(_settings.PlotStyleFolder, SettingsPath);
+            }
+
+            return styles;
+        }
+
+        /// <summary>Says on the command line what an eTransmit wrote and each path or field change made in the copies.</summary>
+        /// <param name="result">The written transmittal result.</param>
+        internal void SayTransmittalResult(CadTransmittalResult result)
+        {
+            Say(
+                "Transmittal written: "
+                    + result.ZipPath
+                    + " ("
+                    + result.FileCount.ToString(CultureInfo.InvariantCulture)
+                    + (result.FileCount == 1 ? " file, " : " files, ")
+                    + CadTransmittalFile.SizeOf(result.ZipSize)
+                    + ")."
+            );
+
+            foreach (string change in result.Changes)
+            {
+                Say(change);
+            }
+        }
+
+        /// <summary>
+        /// Where <paramref name="path"/> is open in this session with unsaved changes, asks <see cref="AskSaveChanges"/> whether
+        /// to save it first before eTransmit packages it: Save saves the file (restoring the previously shown drawing), DontSave
+        /// packages the file on disk as it is, and Cancel stops the transmittal.
+        /// </summary>
+        /// <param name="path">The drawing file path.</param>
+        /// <returns>Whether eTransmit should continue.</returns>
+        internal bool ConfirmSaveBeforeTransmittal(string path)
+        {
+            CadDocument open = OpenDocumentOf(path);
+            if (open == null || !open.IsModified)
+            {
+                return true;
+            }
+
+            CadSaveChoice choice = AskSaveChanges?.Invoke(open) ?? CadSaveChoice.Cancel;
+            if (choice == CadSaveChoice.Cancel)
+            {
+                Say("The transmittal was canceled.");
+                return false;
+            }
+
+            if (choice == CadSaveChoice.DontSave)
+            {
+                return true;
+            }
+
+            KnownFile file = _files.Values.FirstOrDefault(f => f.Document == open);
+            if (file == null)
+            {
+                return true;
+            }
+
+            KnownFile shown = _current;
+            bool saved = SaveFile(file);
+            ShowAgain(shown, file);
+
+            if (!saved)
+            {
+                Say("The transmittal was canceled.");
+                return false;
+            }
+
+            return true;
         }
     }
 }

@@ -290,12 +290,15 @@ namespace OpenCAD2D.UnitTest
         [InlineData("EXTMIN", CadSystemVariable.ReadOnlyRule, "Point", "Drawing")]
         [InlineData("DWGNAME", CadSystemVariable.ReadOnlyRule, "Text", "NotSaved")]
         [InlineData("VIEWCTR", CadSystemVariable.ReadOnlyRule, "Point", "Drawing")]
+        [InlineData("VIEWSIZE", CadSystemVariable.ReadOnlyRule, "Real number", "Drawing")]
         [InlineData("LASTPOINT", "A point: x,y,z.", "Point", "NotSaved")]
         [InlineData("REVCLOUDMINARCLENGTH", "A real number.", "Real number", "App")]
         [InlineData("FRAME", "A whole number from 0 to 2.", "Whole number", "NotSaved")]
         [InlineData("PDFFRAME", "A whole number from 0 to 2.", "Whole number", "NotSaved")]
         [InlineData("PDFOSNAP", "0 or 1.", "Whole number", "NotSaved")]
         [InlineData("UCSICON", "A whole number from 0 to 3.", "Whole number", "Drawing")]
+        [InlineData("UCSVP", "0 or 1.", "Whole number", "Drawing")]
+        [InlineData("UCSFOLLOW", "0 or 1.", "Whole number", "Drawing")]
         [InlineData("REVCLOUDMAXARCLENGTH", "A real number.", "Real number", "App")]
         public void TheRuleTheKindAndWhereItIsKept_AreThoseOfTheVariable(
             string name,

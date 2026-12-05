@@ -293,5 +293,238 @@ namespace OpenCAD2D.UnitTest
             index.ByDrawOrder = false;
             Assert.Equal(new[] { "A1", "B2" }, index.Pick(0.0, 0.0, 1.0));
         }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void MovingOneObjectFiftyTimesAmongAHundredThousandItems_UpdatesPickIndexInPlaceAndAnswersPickFast()
+        {
+            const int ItemCount = 100000;
+            const int Moves = 50;
+            const int Columns = 400;
+
+            var db = new DxfDatabase("AC1027");
+            string movedHandle = null;
+
+            for (int i = 0; i < ItemCount; i++)
+            {
+                double x = (i % Columns) * 20.0;
+                double y = (i / Columns) * 20.0;
+                var line = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 10.0, y, 0));
+                db.ModelSpace.AppendEntity(line);
+
+                if (i == ItemCount / 2)
+                {
+                    movedHandle = line.Handle;
+                }
+            }
+
+            CadDocument doc = CadDocument.From(db, "move-50-100k.dxf");
+            DisplayList2 initialList = doc.GetDisplay(doc.ModelSpace);
+            PickIndex initialIndex = doc.GetPickIndex(doc.ModelSpace);
+            Assert.Equal(ItemCount, initialList.Count);
+
+            // Warm JIT on one move before timing the 50 moves.
+            double baseX = ((ItemCount / 2) % Columns) * 20.0;
+            double baseY = ((ItemCount / 2) / Columns) * 20.0;
+            double currentX = baseX;
+            double currentY = baseY;
+
+            Assert.True(
+                doc.ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, movedHandle) }, s =>
+                    s.Document.FindEntity(movedHandle)
+                        .TransformBy(GeoTransform3.Translation(new GeoVector3(1.0, 0.0, 0.0)))
+                ).Succeeded
+            );
+            currentX += 1.0;
+            PickIndex warmed = doc.GetPickIndex(doc.ModelSpace);
+            Assert.Same(initialIndex, warmed);
+            Assert.Contains(movedHandle, warmed.Pick(currentX + 5.0, currentY, 1.0));
+
+            // Measure fresh rebuild baseline once for comparison.
+            var rebuildWatch = Stopwatch.StartNew();
+
+            for (int r = 0; r < 5; r++)
+            {
+                var fresh = new PickIndex(initialList);
+                fresh.Pick(currentX + 5.0, currentY, 1.0);
+            }
+
+            rebuildWatch.Stop();
+            double freshRebuildPerMoveMs = rebuildWatch.Elapsed.TotalMilliseconds / 5.0;
+
+            double editToPickTotalMs = 0.0;
+            int inPlaceUpdates = 0;
+
+            for (int step = 0; step < Moves; step++)
+            {
+                double dx = step % 2 == 0 ? 3.0 : -3.0;
+                double dy = step % 2 == 0 ? 2.0 : -2.0;
+                currentX += dx;
+                currentY += dy;
+
+                Assert.True(
+                    doc.ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, movedHandle) }, s =>
+                        s.Document.FindEntity(movedHandle)
+                            .TransformBy(GeoTransform3.Translation(new GeoVector3(dx, dy, 0)))
+                    ).Succeeded
+                );
+
+                // Time from right after the edit to the next pick answered (includes GetDisplay + in-place PickIndex update + Pick).
+                var totalWatch = Stopwatch.StartNew();
+                PickIndex updated = doc.GetPickIndex(doc.ModelSpace);
+                IReadOnlyList<string> hits = updated.Pick(currentX + 5.0, currentY, 1.0);
+                totalWatch.Stop();
+
+                editToPickTotalMs += totalWatch.Elapsed.TotalMilliseconds;
+
+                if (ReferenceEquals(initialIndex, updated))
+                {
+                    inPlaceUpdates++;
+                }
+
+                Assert.Contains(movedHandle, hits);
+            }
+
+            double avgEditToPickMs = editToPickTotalMs / Moves;
+            _output.WriteLine(
+                "100k items x 50 moves: total edit-to-pick "
+                    + editToPickTotalMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms (avg "
+                    + avgEditToPickMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms/move), fresh PickIndex+Pick avg "
+                    + freshRebuildPerMoveMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms, in-place "
+                    + inPlaceUpdates
+                    + "/"
+                    + Moves
+            );
+
+            Assert.Equal(Moves, inPlaceUpdates);
+            Assert.True(
+                avgEditToPickMs < 100.0,
+                "Edit-to-pick avg ("
+                    + avgEditToPickMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms) exceeded 100 ms hang bound."
+            );
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void MovingTwoAdjacentLinesAndOneFarLineAmongAHundredThousand_UpdatesInPlaceAndIsNotSlowerThanFreshRebuild()
+        {
+            const int ItemCount = 100000;
+            const int Columns = 400;
+            const int Moves = 20;
+
+            var db = new DxfDatabase("AC1027");
+            var handles = new List<string>(ItemCount);
+
+            for (int i = 0; i < ItemCount; i++)
+            {
+                double x = (i % Columns) * 20.0;
+                double y = (i / Columns) * 20.0;
+                var line = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 10.0, y, 0));
+                db.ModelSpace.AppendEntity(line);
+                handles.Add(line.Handle);
+            }
+
+            CadDocument doc = CadDocument.From(db, "speed-100k-far.dxf");
+            string[] chosen = { handles[10], handles[11], handles[ItemCount - 10] };
+            CadEditRecord[] records = chosen.Select(h => new CadEditRecord(CadEditRecordKind.Transformed, h)).ToArray();
+
+            // Measure fresh-rebuild baseline (GetDisplay + new PickIndex + Pick) before the document caches a PickIndex.
+            doc.GetDisplay(doc.ModelSpace);
+            var baselineTimes = new List<double>(7);
+
+            for (int r = 0; r < 7; r++)
+            {
+                double dx = r % 2 == 0 ? 3.0 : -3.0;
+                Assert.True(doc.ApplyEdit("MOVE", records, s =>
+                    {
+                        foreach (string h in chosen)
+                        {
+                            s.Document.FindEntity(h)
+                                .TransformBy(GeoTransform3.Translation(new GeoVector3(dx, 0.0, 0.0)));
+                        }
+                    }).Succeeded);
+
+                var sw = Stopwatch.StartNew();
+                DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
+                var fresh = new PickIndex(list);
+                fresh.Pick(100.0, 0.0, 1.0);
+                sw.Stop();
+
+                if (r > 0)
+                {
+                    baselineTimes.Add(sw.Elapsed.TotalMilliseconds);
+                }
+            }
+
+            // Now build and warm the in-place PickIndex once, then measure 20 moves of {hs[10], hs[11], hs[N-10]}.
+            PickIndex first = doc.GetPickIndex(doc.ModelSpace);
+            Assert.True(doc.ApplyEdit("MOVE", records, s =>
+                {
+                    foreach (string h in chosen)
+                    {
+                        s.Document.FindEntity(h).TransformBy(GeoTransform3.Translation(new GeoVector3(1.0, 0.0, 0.0)));
+                    }
+                }).Succeeded);
+            PickIndex warmed = doc.GetPickIndex(doc.ModelSpace);
+            Assert.Same(first, warmed);
+
+            var inPlaceTimes = new List<double>(Moves);
+            int inPlaceCount = 0;
+
+            for (int step = 0; step < Moves; step++)
+            {
+                double dx = step % 2 == 0 ? 3.0 : -3.0;
+                Assert.True(doc.ApplyEdit("MOVE", records, s =>
+                    {
+                        foreach (string h in chosen)
+                        {
+                            s.Document.FindEntity(h)
+                                .TransformBy(GeoTransform3.Translation(new GeoVector3(dx, 0.0, 0.0)));
+                        }
+                    }).Succeeded);
+
+                var sw = Stopwatch.StartNew();
+                PickIndex updated = doc.GetPickIndex(doc.ModelSpace);
+                updated.Pick(100.0, 0.0, 1.0);
+                sw.Stop();
+
+                inPlaceTimes.Add(sw.Elapsed.TotalMilliseconds);
+
+                if (ReferenceEquals(updated, first))
+                {
+                    inPlaceCount++;
+                }
+            }
+
+            baselineTimes.Sort();
+            inPlaceTimes.Sort();
+            double freshMedianMs = baselineTimes[baselineTimes.Count / 2];
+            double inPlaceMedianMs = inPlaceTimes[inPlaceTimes.Count / 2];
+
+            _output.WriteLine(
+                "100k far move {10,11,99990} x 20: in-place median "
+                    + inPlaceMedianMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms vs fresh rebuild median "
+                    + freshMedianMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms, in-place "
+                    + inPlaceCount
+                    + "/"
+                    + Moves
+            );
+
+            Assert.Equal(Moves, inPlaceCount);
+            Assert.True(
+                inPlaceMedianMs <= freshMedianMs,
+                "In-place edit-to-pick median ("
+                    + inPlaceMedianMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms) was slower than fresh rebuild median ("
+                    + freshMedianMs.ToString("0.00", CultureInfo.InvariantCulture)
+                    + " ms)."
+            );
+        }
     }
 }

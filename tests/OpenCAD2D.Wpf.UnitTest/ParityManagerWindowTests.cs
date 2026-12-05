@@ -250,38 +250,49 @@ namespace OpenCAD2D.Wpf.UnitTest
                             return true;
                         };
                         model.Execute("LAYERSTATE");
-                        var windows = new List<Window> { new LayerStatesWindow((LayerStatesViewModel)shown) };
-                        model.ShowViewManager = d =>
-                        {
-                            shown = d;
-                            return true;
-                        };
-                        model.Execute("VIEW");
-                        windows.Add(new ViewManagerWindow((ViewManagerViewModel)shown));
-                        windows.Add(new NewViewWindow(new NewViewViewModel(((ViewManagerViewModel)shown).Request)));
-                        model.ShowDrawingUnits = d =>
-                        {
-                            shown = d;
-                            return true;
-                        };
-                        model.Execute("UNITS");
-                        windows.Add(new DrawingUnitsWindow((DrawingUnitsViewModel)shown));
-                        windows.Add(
-                            new DirectionControlWindow(
-                                new DirectionControlViewModel(((DrawingUnitsViewModel)shown).Request)
-                            )
-                        );
+                        var windows = new List<Window>();
 
-                        foreach (Window window in windows)
+                        try
                         {
-                            var body = (FrameworkElement)window.Content;
-                            window.Content = null;
-                            body.DataContext = window.DataContext;
-                            body.Measure(new Size(window.Width, window.Height));
-                            body.Arrange(new Rect(0, 0, window.Width, window.Height));
-                            body.UpdateLayout();
-                            Assert.True(body.ActualWidth > 0, window.Title);
-                            window.Close();
+                            windows.Add(new LayerStatesWindow((LayerStatesViewModel)shown));
+                            model.ShowViewManager = d =>
+                            {
+                                shown = d;
+                                return true;
+                            };
+                            model.Execute("VIEW");
+                            windows.Add(new ViewManagerWindow((ViewManagerViewModel)shown));
+                            windows.Add(new NewViewWindow(new NewViewViewModel(((ViewManagerViewModel)shown).Request)));
+                            model.ShowDrawingUnits = d =>
+                            {
+                                shown = d;
+                                return true;
+                            };
+                            model.Execute("UNITS");
+                            windows.Add(new DrawingUnitsWindow((DrawingUnitsViewModel)shown));
+                            windows.Add(
+                                new DirectionControlWindow(
+                                    new DirectionControlViewModel(((DrawingUnitsViewModel)shown).Request)
+                                )
+                            );
+
+                            foreach (Window window in windows)
+                            {
+                                var body = (FrameworkElement)window.Content;
+                                window.Content = null;
+                                body.DataContext = window.DataContext;
+                                body.Measure(new Size(window.Width, window.Height));
+                                body.Arrange(new Rect(0, 0, window.Width, window.Height));
+                                body.UpdateLayout();
+                                Assert.True(body.ActualWidth > 0, window.Title);
+                            }
+                        }
+                        finally
+                        {
+                            foreach (Window window in windows)
+                            {
+                                window.Close();
+                            }
                         }
                     }
                     catch (Exception ex)

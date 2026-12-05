@@ -114,39 +114,52 @@ namespace OpenCAD2D
                 return new CadLinetypeLoad(CadEditResult.Done(Array.Empty<CadEditRecord>()), loaded, present, refused);
             }
 
-            CadEditResult result = document.ApplyEdit(stepName ?? "LINETYPE", null, s =>
-            {
-                foreach (CadLinetypeDefinition linetype in wanted)
-                {
-                    try
-                    {
-                        if (own || CadLinetypeFile.BuiltIn.Contains(linetype))
-                        {
-                            Add(s.Database, linetype);
-                        }
-                        else
-                        {
-                            s.Database.LoadLineTypeFile(linetype.Name, path);
-                        }
+            // Group the edit so EndGroup skips committing when every linetype is refused, while ApplyEdit still catches
+            // any file-read or database exception and returns a failed CadEditResult instead of throwing.
+            string step = stepName ?? "LINETYPE";
+            CadEditResult result;
+            document.BeginGroup(step);
 
-                        loaded.Add(linetype.Name);
-                        s.Record(
-                            new CadEditRecord(
-                                CadEditRecordKind.TableChanged,
-                                null,
-                                "Load linetype",
-                                null,
-                                linetype.Name
-                            )
-                        );
-                    }
-                    catch (ArgumentException e)
+            try
+            {
+                result = document.ApplyEdit(step, null, s =>
+                {
+                    foreach (CadLinetypeDefinition linetype in wanted)
                     {
-                        // The library adds nothing of a linetype it refuses, a style of shapes included.
-                        refused.Add(e.Message);
+                        try
+                        {
+                            if (own || CadLinetypeFile.BuiltIn.Contains(linetype))
+                            {
+                                Add(s.Database, linetype);
+                            }
+                            else
+                            {
+                                s.Database.LoadLineTypeFile(linetype.Name, path);
+                            }
+
+                            loaded.Add(linetype.Name);
+                            s.Record(
+                                new CadEditRecord(
+                                    CadEditRecordKind.TableChanged,
+                                    null,
+                                    "Load linetype",
+                                    null,
+                                    linetype.Name
+                                )
+                            );
+                        }
+                        catch (ArgumentException e)
+                        {
+                            // The library adds nothing of a linetype it refuses, a style of shapes included.
+                            refused.Add(e.Message);
+                        }
                     }
-                }
-            });
+                });
+            }
+            finally
+            {
+                document.EndGroup();
+            }
 
             if (!result.Succeeded)
             {

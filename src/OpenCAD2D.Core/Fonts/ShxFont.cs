@@ -458,7 +458,12 @@ namespace OpenCAD2D
 
                     if (!skip && factor != 0)
                     {
-                        pen.Scale = code == 3 ? pen.Scale / factor : pen.Scale * factor;
+                        double next = code == 3 ? pen.Scale / factor : pen.Scale * factor;
+
+                        if (!double.IsNaN(next) && !double.IsInfinity(next))
+                        {
+                            pen.Scale = next;
+                        }
                     }
                 }
                 else if (code == 5)
@@ -747,6 +752,12 @@ namespace OpenCAD2D
             /// <summary>Moves the pen to a point, inking the way there where it is down: the stroke drawn goes on, else one begins where the pen stood.</summary>
             internal void To(double x, double y)
             {
+                if (double.IsNaN(x) || double.IsInfinity(x) || double.IsNaN(y) || double.IsInfinity(y))
+                {
+                    Lift();
+                    return;
+                }
+
                 if (Down)
                 {
                     if (_stroke == null)
@@ -843,15 +854,32 @@ namespace OpenCAD2D
                     return;
                 }
 
-                double sweep = 4.0 * Math.Atan(bulge);
-                double r = chord / (2.0 * Math.Sin(Math.Abs(sweep) / 2.0));
-                double h = r * Math.Cos(sweep / 2.0) * (sweep > 0.0 ? 1.0 : -1.0);
-
-                // The centre from the chord's middle, along its left normal for an arc counter-clockwise.
-                double cx = (ux / 2.0) - (uy / chord * h);
-                double cy = (uy / 2.0) + (ux / chord * h);
-                Arc(r, Math.Atan2(-cy, -cx), sweep, false);
+                BulgeArc(ux, uy, bulge, out _, out _, out double r, out double start, out double sweep);
+                Arc(r, start, sweep, false);
             }
+        }
+
+        /// <summary>The centre relative to the chord's start, radius, starting angle and sweep of an arc given by a chord and its bulge.</summary>
+        internal static void BulgeArc(
+            double dx,
+            double dy,
+            double bulge,
+            out double cx,
+            out double cy,
+            out double radius,
+            out double start,
+            out double sweep
+        )
+        {
+            double chord = Math.Sqrt((dx * dx) + (dy * dy));
+            sweep = 4.0 * Math.Atan(bulge);
+            radius = chord / (2.0 * Math.Sin(Math.Abs(sweep) / 2.0));
+            double h = radius * Math.Cos(sweep / 2.0) * (sweep > 0.0 ? 1.0 : -1.0);
+
+            // The centre from the chord's middle, along its left normal for an arc counter-clockwise.
+            cx = (dx / 2.0) - (dy / chord * h);
+            cy = (dy / 2.0) + (dx / chord * h);
+            start = Math.Atan2(-cy, -cx);
         }
     }
 }

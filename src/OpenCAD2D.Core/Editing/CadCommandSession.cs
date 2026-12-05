@@ -127,6 +127,7 @@ namespace OpenCAD2D
         // A point a modifier gave is picking at "Select objects:": its line is written already, so the pick writes none of its own.
         private bool _quietPick;
         private CadCommand _gripCommand;
+        private IReadOnlyList<KeyValuePair<string, int>> _hotGrips = Array.Empty<KeyValuePair<string, int>>();
 
         // The grip whose options Ctrl cycles through while its grip command runs (its handle, its index and the place of the option
         // now on in the enabled items of its menu); null for none, as for several hot grips or a grip with one option.
@@ -594,6 +595,7 @@ namespace OpenCAD2D
 
             // One hot grip with a menu of two or more items can be cycled with Ctrl, from its Stretch, the first item.
             _gripCommand = new CadCommand("GRIP", c => CadCommands.GripEdit(c, hot));
+            _hotGrips = hot;
             _cycleHandle = null;
 
             if (hot.Count == 1 && EnabledGripItems(hot[0].Key, hot[0].Value).Count >= 2)
@@ -642,6 +644,10 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the command running is a grip edit (<see cref="StartGripEdit"/>), whose hot grips the canvas keeps showing.</summary>
         public bool IsGripEditing => Current != null && ReferenceEquals(Current, _gripCommand);
+
+        /// <summary>Gets the hot grips of the running grip edit (empty while no grip edit runs).</summary>
+        internal IReadOnlyList<KeyValuePair<string, int>> HotGrips =>
+            IsGripEditing ? _hotGrips : Array.Empty<KeyValuePair<string, int>>();
 
         /// <summary>
         /// Ctrl cycling of a multi-functional grip, as AutoCAD 2021's help describes it: with the grip hot and the first point not
@@ -696,6 +702,7 @@ namespace OpenCAD2D
         private bool StartGripOption(string handle, int gripIndex, CadGripAction action, int at, bool cycled)
         {
             _gripCommand = new CadCommand("GRIP", c => CadCommands.GripAction(c, handle, gripIndex, action, cycled));
+            _hotGrips = new[] { new KeyValuePair<string, int>(handle, gripIndex) };
             _cycleHandle = handle;
             _cycleGrip = gripIndex;
             _cycleAt = at;
@@ -1087,7 +1094,12 @@ namespace OpenCAD2D
 
                     if (TryPoint(typed, out GeoPoint2 point))
                     {
-                        TypedSnapResult snapped = SnapTyped(ref point, echo, out string none);
+                        TypedSnapResult snapped = SnapTyped(
+                            ref point,
+                            echo,
+                            out string none,
+                            out CadSnapResult snapResult
+                        );
 
                         if (snapped == TypedSnapResult.Asking)
                         {
@@ -1105,7 +1117,11 @@ namespace OpenCAD2D
                             );
                         }
 
-                        return Answer(new CadInput(CadInputKind.Point, point, 0.0, typed, null), echo, point);
+                        return Answer(
+                            new CadInput(CadInputKind.Point, point, 0.0, typed, null) { Snap = snapResult },
+                            echo,
+                            point
+                        );
                     }
 
                     // With no base point, SETVAR's point takes a number as a distance from the last point, as AutoCAD 2021's.
@@ -1574,7 +1590,7 @@ namespace OpenCAD2D
         {
             if (!_grouped)
             {
-                Document.BeginGroup(name);
+                Document.BeginGroup(JoinOuterTransparentGroup(name));
                 _grouped = true;
             }
         }
@@ -1587,6 +1603,38 @@ namespace OpenCAD2D
                 Document.EndGroup();
                 _grouped = false;
             }
+        }
+
+        /// <summary>Cancels the command's open undo step, rolling back any edits made in it so far.</summary>
+        internal void CancelGroup()
+        {
+            if (_grouped)
+            {
+                Document.CancelGroup();
+                _grouped = false;
+            }
+        }
+
+        /// <summary>
+        /// Records a view move of <paramref name="space"/>; when the view actually moved inside a running command
+        /// (including a transparent <c>'ZOOM</c> or <c>'PAN</c>), opens the command's undo step lazily so the view move
+        /// joins it, as AutoCAD 2021 undoes a transparent zoom or pan together with the command it ran in.
+        /// </summary>
+        internal CadEditResult RecordSpaceView(
+            CadSpace space,
+            CadView view,
+            DisplayBox before,
+            string name,
+            bool realTime,
+            DisplayBox? taken = null
+        )
+        {
+            if (IsRunning && !before.IsEmpty && !CadDocument.IsSameViewBox(before, view.VisibleBox))
+            {
+                EnsureGroup(name);
+            }
+
+            return Document.RecordSpaceView(space, view, before, name, realTime, taken);
         }
 
         internal CadEditResult Apply(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)

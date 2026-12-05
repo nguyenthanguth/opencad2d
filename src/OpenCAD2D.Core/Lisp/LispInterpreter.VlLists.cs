@@ -79,6 +79,11 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static bool IsDuplicate(object before, object item)
         {
+            if (before == null)
+            {
+                return item == null;
+            }
+
             if (before is double x)
             {
                 // Zero is exactly zero here: this is the identity of one object, not a closeness of two lengths.

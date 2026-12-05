@@ -26,6 +26,7 @@ namespace OpenCAD2D
             double plinewid = c.Database.Plinewid;
             var widths = new[] { plinewid, plinewid };
             c.Write("Current line-width is " + Length(plinewid));
+            double elevation = PointElevation(c);
             var points = new List<GeoPoint2> { c.Input.Point };
 
             // The way the polyline leaves its last vertex, which an arc segment drawn next starts along: at the first vertex the
@@ -95,7 +96,8 @@ namespace OpenCAD2D
                                     last,
                                     input.Point,
                                     SweepLeaving(c.Session.Tolerance, along, input.Point - last),
-                                    drawn
+                                    drawn,
+                                    elevation
                                 )
                             )
                         );
@@ -110,7 +112,9 @@ namespace OpenCAD2D
                                 ? new[] { "Arc", "Close", "Halfwidth", "Length", "Undo", "Width" }
                                 : new[] { "Arc", "Halfwidth", "Length", "Undo", "Width" }
                         )
-                        .Previewing(CadPreview.MakingOne(c, input => PlineSegment(c, last, input.Point, 0.0, drawn)));
+                        .Previewing(
+                            CadPreview.MakingOne(c, input => PlineSegment(c, last, input.Point, 0.0, drawn, elevation))
+                        );
                 }
 
                 if (c.Input.Is("Arc"))
@@ -120,7 +124,7 @@ namespace OpenCAD2D
                     // AutoCAD 2021 decides LINE+Enter continuation by PLINE's ending mode, continuing along the leaving tangent.
                     if (handle != null)
                     {
-                        RememberLast(c, last, along, true);
+                        RememberLast(c, last, along, true, elevation);
                     }
 
                     continue;
@@ -143,7 +147,7 @@ namespace OpenCAD2D
 
                     if (handle != null)
                     {
-                        RememberLast(c, last, along, false);
+                        RememberLast(c, last, along, false, elevation);
                     }
 
                     continue;
@@ -201,7 +205,8 @@ namespace OpenCAD2D
                             c,
                             points[points.Count - 1],
                             tangents[tangents.Count - 1],
-                            arcEnds[arcEnds.Count - 1]
+                            arcEnds[arcEnds.Count - 1],
+                            elevation
                         );
                     }
                     else
@@ -298,7 +303,10 @@ namespace OpenCAD2D
                         c.Apply(null, s =>
                             s.Append(
                                 c.Space,
-                                OfPlineType(c, PlineSegment(c, start, next, turn, new[] { w0, w1 }, zeroLine))
+                                OfPlineType(
+                                    c,
+                                    PlineSegment(c, start, next, turn, new[] { w0, w1 }, elevation, zeroLine)
+                                )
                             )
                         )
                     );
@@ -338,7 +346,7 @@ namespace OpenCAD2D
                     c.Session.LastPoint = next;
                 }
 
-                RememberLast(c, next, leaving, arcs);
+                RememberLast(c, next, leaving, arcs, elevation);
 
                 if (close)
                 {
@@ -362,6 +370,7 @@ namespace OpenCAD2D
             GeoPoint2 next,
             double sweep,
             double[] widths,
+            double elevation = 0.0,
             bool allowZero = false
         )
         {
@@ -373,6 +382,11 @@ namespace OpenCAD2D
             var made = new DxfPolyline();
             made.AddVertexAt(0, from, Math.Tan(sweep / 4.0), widths[0], widths[1]);
             made.AddVertexAt(1, next, Math.Tan(sweep / 4.0), widths[1], widths[1]);
+
+            if (elevation != 0.0)
+            {
+                made.Elevation = elevation;
+            }
 
             // PLINEGEN: the linetype runs on through the vertices as one pattern.
             if (c.Database.Plinegen)

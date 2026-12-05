@@ -27,7 +27,9 @@ namespace OpenCAD2D.Lisp
                         ToDouble(Number(a[0])),
                         a.Length > 1 ? Int(a[1]) : Setting("AUNITS", 0),
                         a.Length > 2 ? Int(a[2]) : Setting("AUPREC", 0),
-                        Setting("DIMZIN", 0)
+                        Setting("DIMZIN", 0),
+                        RealSetting("ANGBASE", 0.0),
+                        Setting("ANGDIR", 0) != 0
                     )
                 )
             );
@@ -35,7 +37,14 @@ namespace OpenCAD2D.Lisp
                 Units(() => LispUnits.Distof(Str(a[0]), a.Length > 1 ? Int(a[1]) : Setting("LUNITS", 2)))
             );
             Define("ANGTOF", 1, 2, a =>
-                Units(() => LispUnits.Angtof(Str(a[0]), a.Length > 1 ? Int(a[1]) : Setting("AUNITS", 0)))
+                Units(() =>
+                    LispUnits.Angtof(
+                        Str(a[0]),
+                        a.Length > 1 ? Int(a[1]) : Setting("AUNITS", 0),
+                        RealSetting("ANGBASE", 0.0),
+                        Setting("ANGDIR", 0) != 0
+                    )
+                )
             );
             RegisterGeometry();
         }
@@ -46,6 +55,15 @@ namespace OpenCAD2D.Lisp
             object value = Variable?.Invoke(name);
             return value is int whole ? whole
                 : value is double real ? (int)real
+                : fallback;
+        }
+
+        /// <summary>The drawing's real-number setting <paramref name="name"/>, or <paramref name="fallback"/> where <see cref="Variable"/> gives none.</summary>
+        private double RealSetting(string name, double fallback)
+        {
+            object value = Variable?.Invoke(name);
+            return value is double real ? real
+                : value is int whole ? whole
                 : fallback;
         }
 

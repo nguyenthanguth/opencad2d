@@ -116,6 +116,7 @@ namespace OpenCAD2D
             ForgetRedo();
             ForgetUndoMarks();
             LimitUndo();
+            _modifiedSinceSave = HasModifiedSteps();
             IReadOnlyList<CadEditRecord> records = RecordsOf(steps);
             Move(steps, records, undo);
             Announce(undo ? CadChangeKind.Undo : CadChangeKind.Redo, "RESET", records);

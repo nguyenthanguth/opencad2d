@@ -347,6 +347,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(0, written);
 
+            model.AskSaveAll = _ => CadSaveChoice.DontSave;
+            model.AskSaveChanges = _ => CadSaveChoice.DontSave;
             Assert.True(model.ConfirmExit());
 
             Assert.Equal(1, written);

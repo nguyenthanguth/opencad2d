@@ -17,9 +17,6 @@ namespace OpenCAD2D
         /// <summary>The one backslash that hands a prompt of a fed command to the user, as AutoLISP's <c>pause</c> does.</summary>
         private const string Pause = "\\";
 
-        // The commands made by CreateRunCommand: a tool's command is not fed from a tool, whose process would wait for itself.
-        private readonly HashSet<CadCommand> _runCommands = new HashSet<CadCommand>();
-
         /// <summary>Where a feed has got to: the answers given so far, and the prompt the user has been left at.</summary>
         private sealed class FeedState
         {
@@ -110,14 +107,11 @@ namespace OpenCAD2D
                 throw new Refusal(((string)answers[0]).Trim() + " is not a command.");
             }
 
-            lock (_gate)
+            if (command.IsProgramRun)
             {
-                if (_runCommands.Contains(command))
-                {
-                    throw new Refusal(
-                        command.Name + " is the command of a tool: a tool does not run a tool's command with cmd."
-                    );
-                }
+                throw new Refusal(
+                    command.Name + " is the command of a tool: a tool does not run a tool's command with cmd."
+                );
             }
 
             session.Write("Command: " + typed);

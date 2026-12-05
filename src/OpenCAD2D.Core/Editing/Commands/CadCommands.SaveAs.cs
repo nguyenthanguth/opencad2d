@@ -251,7 +251,9 @@ namespace OpenCAD2D
 
             try
             {
-                c.Document.SaveAs(choice.File, choice.Version, null, KeepsBackup(c), VariableLookup(c.Session));
+                c.Document.SavingInGroup(() =>
+                    c.Document.SaveAs(choice.File, choice.Version, null, KeepsBackup(c), VariableLookup(c.Session))
+                );
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -314,7 +316,9 @@ namespace OpenCAD2D
 
             try
             {
-                c.Document.SaveAsTemplate(file, description, metric, null, KeepsBackup(c));
+                c.Document.SavingInGroup(() =>
+                    c.Document.SaveAsTemplate(file, description, metric, null, KeepsBackup(c))
+                );
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -403,7 +407,10 @@ namespace OpenCAD2D
         {
             try
             {
-                foreach (string sentence in c.Document.SaveCopy(choice.File, choice.Version))
+                IReadOnlyList<string> said = null;
+                c.Document.SavingInGroup(() => said = c.Document.SaveCopy(choice.File, choice.Version));
+
+                foreach (string sentence in said)
                 {
                     c.Write(sentence);
                 }

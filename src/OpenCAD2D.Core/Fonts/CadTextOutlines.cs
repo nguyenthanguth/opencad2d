@@ -70,13 +70,8 @@ namespace OpenCAD2D
 
             for (int i = 0; i < words.Length; i++)
             {
-                int number = words[i];
-
-                if (char.IsHighSurrogate(words[i]) && i + 1 < words.Length && char.IsLowSurrogate(words[i + 1]))
-                {
-                    number = char.ConvertToUtf32(words[i], words[i + 1]);
-                    i++;
-                }
+                int number = CadTextInk.CodePointAt(words, i, out int units);
+                i += units - 1;
 
                 if (number < 32)
                 {

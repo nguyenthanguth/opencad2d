@@ -32,14 +32,15 @@ namespace OpenCAD2D
                 }
 
                 var from = new GeoPoint2(c.Remembered("draw.last.x", 0.0), c.Remembered("draw.last.y", 0.0));
+                double fromZ = c.Remembered("draw.last.z", DrawingElevation(c));
                 GeoVector2 way = going.Value;
                 yield return CadPrompt
                     .ForPoint("Specify end point of arc" + HoldCtrl, from)
-                    .Previewing(CadPreview.MakingOne(c, input => ArcLeavingOf(c, from, way, input.Point)));
+                    .Previewing(CadPreview.MakingOne(c, input => ArcLeavingOf(c, from, way, input.Point, fromZ)));
 
                 if (c.Input.IsPoint)
                 {
-                    ArcLeaving(c, from, c.Input.Control ? way * -1.0 : way, c.Input.Point);
+                    ArcLeaving(c, from, c.Input.Control ? way * -1.0 : way, c.Input.Point, fromZ);
                 }
 
                 yield break;
@@ -47,6 +48,7 @@ namespace OpenCAD2D
 
             GeoPoint2 start;
             GeoPoint2 center;
+            double elevation;
 
             if (c.Input.Is("Center"))
             {
@@ -58,6 +60,7 @@ namespace OpenCAD2D
                 }
 
                 center = c.Input.Point;
+                elevation = PointElevation(c);
                 yield return CadPrompt.ForPoint("Specify start point of arc", center);
 
                 if (!c.Input.IsPoint)
@@ -70,11 +73,12 @@ namespace OpenCAD2D
             else if (c.Input.IsPoint)
             {
                 start = c.Input.Point;
+                elevation = PointElevation(c);
                 yield return CadPrompt.ForPoint("Specify second point of arc", start, new[] { "Center", "End" });
 
                 if (c.Input.Is("End"))
                 {
-                    foreach (CadPrompt prompt in ArcByEnds(c, start))
+                    foreach (CadPrompt prompt in ArcByEnds(c, start, elevation))
                     {
                         yield return prompt;
                     }
@@ -91,7 +95,9 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForPoint("Specify end point of arc", second)
-                            .Previewing(CadPreview.MakingOne(c, input => ArcThrough(c, first, second, input.Point)));
+                            .Previewing(
+                                CadPreview.MakingOne(c, input => ArcThrough(c, first, second, input.Point, elevation))
+                            );
 
                         if (!c.Input.IsPoint)
                         {
@@ -113,8 +119,9 @@ namespace OpenCAD2D
                         )
                         {
                             if (
-                                AddedHandle(c.Apply(null, s => s.Append(c.Space, ArcThrough(c, first, second, last))))
-                                != null
+                                AddedHandle(
+                                    c.Apply(null, s => s.Append(c.Space, ArcThrough(c, first, second, last, elevation)))
+                                ) != null
                             )
                             {
                                 // Drawn counter-clockwise where the second point lies left of the way from the start to the end.
@@ -124,7 +131,8 @@ namespace OpenCAD2D
                                     c,
                                     last,
                                     ccw ? new GeoVector2(-outward.Y, outward.X) : new GeoVector2(outward.Y, -outward.X),
-                                    true
+                                    true,
+                                    elevation
                                 );
                             }
 
@@ -154,14 +162,20 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (CadPrompt prompt in ArcByCenter(c, start, center))
+            foreach (CadPrompt prompt in ArcByCenter(c, start, center, elevation))
             {
                 yield return prompt;
             }
         }
 
         /// <summary>The arc through three points, as ARC makes it; null where they lie in a line.</summary>
-        private static DxfArc ArcThrough(CadCommandContext c, GeoPoint2 start, GeoPoint2 second, GeoPoint2 last) =>
+        private static DxfArc ArcThrough(
+            CadCommandContext c,
+            GeoPoint2 start,
+            GeoPoint2 second,
+            GeoPoint2 last,
+            double elevation
+        ) =>
             CadGrips.ArcThrough(
                 start,
                 second,
@@ -171,11 +185,16 @@ namespace OpenCAD2D
                 out double a0,
                 out double a1
             )
-                ? Current(c, new DxfArc(P3(through), radius, a0, a1))
+                ? Current(c, new DxfArc(P3(through, elevation), radius, a0, a1))
                 : null;
 
         /// <summary>The arc of a start and a centre known: to the way of an end point, through an included angle, or to a chord's length.</summary>
-        private static IEnumerable<CadPrompt> ArcByCenter(CadCommandContext c, GeoPoint2 start, GeoPoint2 center)
+        private static IEnumerable<CadPrompt> ArcByCenter(
+            CadCommandContext c,
+            GeoPoint2 start,
+            GeoPoint2 center,
+            double elevation
+        )
         {
             double radius = (start - center).Length;
 
@@ -191,7 +210,7 @@ namespace OpenCAD2D
                 .Previewing(
                     CadPreview.MakingOne(
                         c,
-                        input => MakeArc(c, center, radius, a0, SweepTo(c, center, a0, input.Point, false)),
+                        input => MakeArc(c, center, radius, a0, SweepTo(c, center, a0, input.Point, false), elevation),
                         true
                     )
                 );
@@ -214,7 +233,7 @@ namespace OpenCAD2D
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
-                            input => MakeArc(c, center, radius, a0, Included(c, input.Number, false)),
+                            input => MakeArc(c, center, radius, a0, Included(c, input.Number, false), elevation),
                             true
                         )
                     );
@@ -231,7 +250,8 @@ namespace OpenCAD2D
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
-                            input => MakeArc(c, center, radius, a0, ChordSweep(c, radius, input.Number, false)),
+                            input =>
+                                MakeArc(c, center, radius, a0, ChordSweep(c, radius, input.Number, false), elevation),
                             true
                         )
                     );
@@ -253,7 +273,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            AddArc(c, center, radius, a0, sweep);
+            AddArc(c, center, radius, a0, sweep, elevation);
         }
 
         /// <summary>
@@ -294,7 +314,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The arc of a start and an end known: about a centre picked, through an included angle, leaving the start a way, or of a radius.</summary>
-        private static IEnumerable<CadPrompt> ArcByEnds(CadCommandContext c, GeoPoint2 start)
+        private static IEnumerable<CadPrompt> ArcByEnds(CadCommandContext c, GeoPoint2 start, double elevation)
         {
             yield return CadPrompt.ForPoint("Specify end point of arc", start);
 
@@ -315,13 +335,15 @@ namespace OpenCAD2D
 
             yield return CadPrompt
                 .ForPoint("Specify center point of arc" + HoldCtrl, end, new[] { "Angle", "Direction", "Radius" })
-                .Previewing(CadPreview.MakingOne(c, input => ArcAbout(c, start, end, input.Point, false), true));
+                .Previewing(
+                    CadPreview.MakingOne(c, input => ArcAbout(c, start, end, input.Point, false, elevation), true)
+                );
             double sweep;
 
             if (c.Input.IsPoint)
             {
                 // About the centre picked, from the start to the way of the end, as with the centre second.
-                DxfArc about = ArcAbout(c, start, end, c.Input.Point, c.Input.Control);
+                DxfArc about = ArcAbout(c, start, end, c.Input.Point, c.Input.Control, elevation);
 
                 if (about == null)
                 {
@@ -331,7 +353,7 @@ namespace OpenCAD2D
 
                 GeoPoint2 center = c.Input.Point;
                 double a0 = Math.Atan2(start.Y - center.Y, start.X - center.X);
-                AddArc(c, center, (start - center).Length, a0, SweepTo(c, center, a0, end, c.Input.Control));
+                AddArc(c, center, (start - center).Length, a0, SweepTo(c, center, a0, end, c.Input.Control), elevation);
                 yield break;
             }
 
@@ -343,7 +365,7 @@ namespace OpenCAD2D
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
-                            input => ArcOfEnds(c, start, end, Included(c, input.Number, false)),
+                            input => ArcOfEnds(c, start, end, Included(c, input.Number, false), elevation),
                             true
                         )
                     );
@@ -360,7 +382,7 @@ namespace OpenCAD2D
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
-                            input => ArcLeavingOf(c, start, Direction(c, input.Number, chord, false), end),
+                            input => ArcLeavingOf(c, start, Direction(c, input.Number, chord, false), end, elevation),
                             true
                         )
                     );
@@ -370,7 +392,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                ArcLeaving(c, start, Direction(c, c.Input.Number, chord, c.Input.Control), end);
+                ArcLeaving(c, start, Direction(c, c.Input.Number, chord, c.Input.Control), end, elevation);
                 yield break;
             }
             else if (c.Input.Is("Radius"))
@@ -380,7 +402,7 @@ namespace OpenCAD2D
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
-                            input => ArcOfEnds(c, start, end, RadiusSweep(c, length, input.Number, false)),
+                            input => ArcOfEnds(c, start, end, RadiusSweep(c, length, input.Number, false), elevation),
                             true
                         )
                     );
@@ -402,7 +424,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            ArcOfEnds(c, start, end, sweep, true);
+            ArcOfEnds(c, start, end, sweep, elevation, true);
         }
 
         /// <summary>The arc of a start and an end about a centre picked, as ARC makes it; null where the centre is either end.</summary>
@@ -411,7 +433,8 @@ namespace OpenCAD2D
             GeoPoint2 start,
             GeoPoint2 end,
             GeoPoint2 center,
-            bool control
+            bool control,
+            double elevation
         )
         {
             double radius = (start - center).Length;
@@ -422,7 +445,7 @@ namespace OpenCAD2D
             }
 
             double a0 = Math.Atan2(start.Y - center.Y, start.X - center.X);
-            return MakeArc(c, center, radius, a0, SweepTo(c, center, a0, end, control));
+            return MakeArc(c, center, radius, a0, SweepTo(c, center, a0, end, control), elevation);
         }
 
         /// <summary>The way an arc leaves its start at an angle answered, mirrored over the chord where Ctrl was held.</summary>
@@ -465,6 +488,7 @@ namespace OpenCAD2D
             GeoPoint2 start,
             GeoPoint2 end,
             double sweep,
+            double elevation,
             bool add = false
         )
         {
@@ -483,11 +507,11 @@ namespace OpenCAD2D
 
             if (add)
             {
-                AddArc(c, centre, radius, from, sweep);
+                AddArc(c, centre, radius, from, sweep, elevation);
                 return null;
             }
 
-            return MakeArc(c, centre, radius, from, sweep);
+            return MakeArc(c, centre, radius, from, sweep, elevation);
         }
 
         /// <summary>
@@ -524,7 +548,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>The arc that leaves a point a way and ends at another, as ARC goes on from the last line; said so where the end lies on that way.</summary>
-        private static void ArcLeaving(CadCommandContext c, GeoPoint2 start, GeoVector2 way, GeoPoint2 end)
+        private static void ArcLeaving(
+            CadCommandContext c,
+            GeoPoint2 start,
+            GeoVector2 way,
+            GeoPoint2 end,
+            double elevation
+        )
         {
             if (!Leaving(c, start, way, end, out GeoPoint2 center, out double radius, out double sweep))
             {
@@ -532,13 +562,19 @@ namespace OpenCAD2D
                 return;
             }
 
-            AddArc(c, center, radius, Math.Atan2(start.Y - center.Y, start.X - center.X), sweep);
+            AddArc(c, center, radius, Math.Atan2(start.Y - center.Y, start.X - center.X), sweep, elevation);
         }
 
         /// <summary>The arc that leaves a point a way and ends at another, as <see cref="ArcLeaving"/> makes it; null where the end lies on that way.</summary>
-        private static DxfArc ArcLeavingOf(CadCommandContext c, GeoPoint2 start, GeoVector2 way, GeoPoint2 end) =>
+        private static DxfArc ArcLeavingOf(
+            CadCommandContext c,
+            GeoPoint2 start,
+            GeoVector2 way,
+            GeoPoint2 end,
+            double elevation
+        ) =>
             Leaving(c, start, way, end, out GeoPoint2 center, out double radius, out double sweep)
-                ? MakeArc(c, center, radius, Math.Atan2(start.Y - center.Y, start.X - center.X), sweep)
+                ? MakeArc(c, center, radius, Math.Atan2(start.Y - center.Y, start.X - center.X), sweep, elevation)
                 : null;
 
         /// <summary>The centre, radius and sweep of the arc that leaves a point a way and ends at another; false where the end lies on that way.</summary>
@@ -580,7 +616,14 @@ namespace OpenCAD2D
         /// The arc of a centre and radius from an angle through a sweep, counter-clockwise where above nought, as the DXF holds
         /// every arc counter-clockwise, in the current layer and colour, as ARC makes and previews it; null for a sweep of NaN.
         /// </summary>
-        private static DxfArc MakeArc(CadCommandContext c, GeoPoint2 center, double radius, double from, double sweep)
+        private static DxfArc MakeArc(
+            CadCommandContext c,
+            GeoPoint2 center,
+            double radius,
+            double from,
+            double sweep,
+            double elevation
+        )
         {
             if (double.IsNaN(sweep))
             {
@@ -589,16 +632,25 @@ namespace OpenCAD2D
 
             double a0 = sweep >= 0.0 ? from : from + sweep;
             double a1 = sweep >= 0.0 ? from + sweep : from;
-            return Current(c, new DxfArc(P3(center), radius, Turn(a0), Turn(a1)));
+            return Current(c, new DxfArc(P3(center, elevation), radius, Turn(a0), Turn(a1)));
         }
 
         /// <summary>
         /// Adds the arc of a centre and radius from an angle through a sweep (<see cref="MakeArc"/>);
         /// the end it was drawn to is kept for an arc or a line to go on from.
         /// </summary>
-        private static void AddArc(CadCommandContext c, GeoPoint2 center, double radius, double from, double sweep)
+        private static void AddArc(
+            CadCommandContext c,
+            GeoPoint2 center,
+            double radius,
+            double from,
+            double sweep,
+            double elevation
+        )
         {
-            string handle = AddedHandle(c.Apply(null, s => s.Append(c.Space, MakeArc(c, center, radius, from, sweep))));
+            string handle = AddedHandle(
+                c.Apply(null, s => s.Append(c.Space, MakeArc(c, center, radius, from, sweep, elevation)))
+            );
 
             if (handle != null)
             {
@@ -608,7 +660,7 @@ namespace OpenCAD2D
                     sweep >= 0.0
                         ? new GeoVector2(-Math.Sin(at), Math.Cos(at))
                         : new GeoVector2(Math.Sin(at), -Math.Cos(at));
-                RememberLast(c, point, way, true);
+                RememberLast(c, point, way, true, elevation);
             }
         }
 
@@ -617,7 +669,7 @@ namespace OpenCAD2D
         /// and the first arc segment of PLINE starts along, as AutoCAD 2021 starts it; and whether it was an arc, after which LINE
         /// asks the length of the line it goes on with along it.
         /// </summary>
-        private static void RememberLast(CadCommandContext c, GeoPoint2 end, GeoVector2 way, bool arc)
+        private static void RememberLast(CadCommandContext c, GeoPoint2 end, GeoVector2 way, bool arc, double z)
         {
             double length = way.Length;
 
@@ -629,6 +681,7 @@ namespace OpenCAD2D
             c.Remember("draw.last", 1.0);
             c.Remember("draw.last.x", end.X);
             c.Remember("draw.last.y", end.Y);
+            c.Remember("draw.last.z", z);
             c.Remember("draw.last.dx", way.X / length);
             c.Remember("draw.last.dy", way.Y / length);
             c.Remember("draw.last.arc", arc ? 1.0 : 0.0);
@@ -639,6 +692,7 @@ namespace OpenCAD2D
             "draw.last",
             "draw.last.x",
             "draw.last.y",
+            "draw.last.z",
             "draw.last.dx",
             "draw.last.dy",
             "draw.last.arc",

@@ -56,6 +56,24 @@ namespace OpenCAD2D.Lisp
 
         private static bool IsDelimiter(char c) => IsSpace(c) || Delimiters.IndexOf(c) >= 0;
 
+        private static readonly char[] LineEnds = { '\r', '\n' };
+
+        /// <summary>
+        /// Advances past a comment starting at <paramref name="start"/> (which points at <c>;</c>): a block comment
+        /// <c>;| ... |;</c> or a line comment ending at CR or LF.
+        /// </summary>
+        internal static int SkipComment(string text, int start)
+        {
+            if (start + 1 < text.Length && text[start + 1] == '|')
+            {
+                int end = text.IndexOf("|;", start + 2, StringComparison.Ordinal);
+                return end < 0 ? text.Length : end + 2;
+            }
+
+            int lineEnd = text.IndexOfAny(LineEnds, start);
+            return lineEnd < 0 ? text.Length : lineEnd + 1;
+        }
+
         private void SkipSpace()
         {
             while (_position < _text.Length)
@@ -68,16 +86,7 @@ namespace OpenCAD2D.Lisp
                 }
                 else if (c == ';')
                 {
-                    if (_position + 1 < _text.Length && _text[_position + 1] == '|')
-                    {
-                        int end = _text.IndexOf("|;", _position + 2, StringComparison.Ordinal);
-                        _position = end < 0 ? _text.Length : end + 2;
-                    }
-                    else
-                    {
-                        int end = _text.IndexOf('\n', _position);
-                        _position = end < 0 ? _text.Length : end + 1;
-                    }
+                    _position = SkipComment(_text, _position);
                 }
                 else
                 {
@@ -248,6 +257,12 @@ namespace OpenCAD2D.Lisp
 
                 if (c != '\\')
                 {
+                    if (c == '\0')
+                    {
+                        ended = true;
+                        continue;
+                    }
+
                     if (!ended)
                     {
                         builder.Append(c);

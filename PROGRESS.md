@@ -327,6 +327,20 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     filtered UnitTest 1962/1962 and 699/699, Wpf 414/414, Remote 403/403. F3INT15 full check green at 770fce15 (unit 18727,
     plugins, remote 403, pystubs 77, mcp 700, python 1815 coreclr+netfx, csharpier; Wpf 4627/4630 with 2 skipped, the
     1 failure the AutoCadReferencePicturesTests menu load flake, 9/9 alone). MERGED to main.
+  - fix3/int16 (worktree .claude/worktrees/fix3-int16, from main 19c76120): misc30, misc46, misc49, misc52, misc53,
+    misc54, misc55 (elevation threaded through the shared BuildTable/BuildMLeader at the merge), misc56, misc68, then
+    misc43, misc51, misc57, misc60 (their nits by the lead, 26eb03e0), misc63 (Attext nit 634f92a3; TABLE merge keeps
+    misc55's elevation), misc64. The other reviewers' nits in fix3/nits16 (G3; build clean, filtered UnitTest 269, Wpf
+    50, PyStubs 77, csharpier). F3INT16 full check at 2a7b3d3d: build, unit 19051, plugins 155, remote 421, pystubs 77,
+    mcp 700, python 1815/1814 (coreclr/netfx), csharpier green; Wpf 4642/4648 with 4 failures: the menu load flake and
+    3 tests on old assumptions (refused style name now AutoCAD's "Invalid text style name."; DotumChe is installed via
+    gulim.ttc now that .ttc faces are indexed), fixed in 608f4eb1, 70/70 alone. MERGED to main.
+  - Approved for int17: misc58, misc65 (lead fix 198c8fab), misc69, misc73, misc75 (notes in the lead's merge-notes).
+  - Changes requested, round decisions written, launched after the machine restart: misc61 r4 (UCSFOLLOW via SETVAR),
+    misc66, misc67, misc74. Waiting for review: misc59 r2, misc62 r2, misc70 r2, misc71 r2, misc72 r3, misc76, misc77.
+  - PARKED (misc63 review): DIMBREAK Multiple's window filter to dimensions/multileaders is unmeasured.
+  - PAUSED 2026-12-05 ~20:30 at the maintainer's request (machine lag): no new jobs until his restart.
+  - PARKED (misc60 review): the row-15 Remote stop test waits a fixed 200 ms before asserting.
   - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
     could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).
   - NOTE (int15 merge): Liang-Barsky ClipAxis is now in DisplayClipRegion (misc41, ClipLine/SegmentMeets) and in

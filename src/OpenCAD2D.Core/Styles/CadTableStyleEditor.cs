@@ -81,8 +81,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        internal static bool Same(DxfColor a, DxfColor b) =>
-            a == null ? b == null : b != null && a.ColorMethod == b.ColorMethod && a.ColorIndex == b.ColorIndex;
+        internal static bool Same(DxfColor a, DxfColor b) => CadMLeaderStyleSettings.SameColor(a, b);
     }
 
     /// <summary>
@@ -236,13 +235,7 @@ namespace OpenCAD2D
                 }
             }
 
-            names.Sort(
-                (a, b) =>
-                {
-                    int byCase = string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
-                    return byCase != 0 ? byCase : string.CompareOrdinal(a, b);
-                }
-            );
+            CadMLeaderStyleEditor.SortStyleNames(names);
             return names;
         }
 
@@ -250,32 +243,34 @@ namespace OpenCAD2D
         /// <param name="database">The drawing.</param>
         /// <param name="name">The name, letters of either case the same.</param>
         /// <returns>The style, or null.</returns>
-        public static DxfTableStyle Find(DxfDatabase database, string name)
+        public static DxfTableStyle Find(DxfDatabase database, string name) =>
+            CadMLeaderStyleEditor.FindInDictionary<DxfTableStyle>(database?.TableStyleDictionary, name);
+
+        private static string RawCurrent(DxfDatabase database)
         {
-            DxfDBDictionary styles = database?.TableStyleDictionary;
-            return styles != null && name != null && styles.Contains(name.Trim())
-                ? styles[name.Trim()] as DxfTableStyle
-                : null;
+            try
+            {
+                return database.Tablestyle;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                return null;
+            }
         }
 
         /// <summary>Gets the name of the current table style (CTABLESTYLE), as the dictionary spells it; Standard where the drawing names none it has.</summary>
         /// <param name="database">The drawing.</param>
         /// <returns>The name.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
         public static string Current(DxfDatabase database)
         {
-            string name;
-
-            try
+            if (database == null)
             {
-                name = database.Tablestyle;
-            }
-            catch (Exception)
-            {
-                name = null;
+                throw new ArgumentNullException(nameof(database));
             }
 
-            DxfDBDictionary styles = database.TableStyleDictionary;
-            return name != null && styles != null && styles.Contains(name) ? styles.NameAt(styles[name]) : "Standard";
+            DxfTableStyle style = Find(database, RawCurrent(database));
+            return style != null ? style.Name : "Standard";
         }
 
         /// <summary>
@@ -293,21 +288,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(database));
             }
 
-            int count = 0;
-
-            foreach (DxfBlockTableRecord block in database.BlockTable)
-            {
-                foreach (DxfEntity entity in block)
-                {
-                    count +=
-                        entity is DxfTable table
-                        && string.Equals(table.TableStyleName, name, StringComparison.OrdinalIgnoreCase)
-                            ? 1
-                            : 0;
-                }
-            }
-
-            return count;
+            return Tables(database, name).Count;
         }
 
         /// <summary>
@@ -332,9 +313,10 @@ namespace OpenCAD2D
             }
 
             string set = style.Name;
+            string raw = RawCurrent(document.Database);
             string old = Current(document.Database);
 
-            if (string.Equals(old, set, StringComparison.Ordinal))
+            if (string.Equals(raw, set, StringComparison.Ordinal))
             {
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
@@ -353,22 +335,13 @@ namespace OpenCAD2D
         /// <param name="database">The drawing.</param>
         /// <param name="name">The name.</param>
         /// <returns>The reason, or null.</returns>
-        internal static string WhyNotNew(DxfDatabase database, string name)
-        {
-            string trimmed = (name ?? string.Empty).Trim();
-
-            if (trimmed.Length == 0)
-            {
-                return "A table style needs a name.";
-            }
-
-            if (trimmed.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`' }) >= 0)
-            {
-                return "The name \"" + trimmed + "\" has a letter AutoCAD does not take in a name.";
-            }
-
-            return Find(database, trimmed) != null ? "Table style \"" + trimmed + "\" already exists." : null;
-        }
+        internal static string WhyNotNew(DxfDatabase database, string name) =>
+            CadMLeaderStyleEditor.WhyNotNewStyleName(
+                name,
+                "table",
+                "Table",
+                Find(database, (name ?? string.Empty).Trim()) != null
+            );
 
         /// <summary>
         /// Adds a style, as New of the Table Style dialog: a copy of the settings of another (Start With), under a name no style
@@ -398,6 +371,12 @@ namespace OpenCAD2D
             CadTableStyleSettings settings =
                 source == null ? Standard(document.Database) : CadTableStyleSettings.Of(source);
             document.EnsureNamedObjectsDictionary();
+
+            if (document.Database.NamedObjectsDictionary == null)
+            {
+                return CadEditResult.Refuse("This drawing format does not support table styles.");
+            }
+
             return document.ApplyEdit(
                 "TABLESTYLE",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New table style", null, trimmed) },
@@ -459,6 +438,17 @@ namespace OpenCAD2D
                 if (!document.Database.TextStyleTable.Has(cell.TextStyle ?? string.Empty))
                 {
                     return CadEditResult.Refuse("The drawing has no text style \"" + cell.TextStyle + "\".");
+                }
+
+                if (
+                    !IsIndexColor(cell.TextColor)
+                    || !IsIndexColor(cell.FillColor)
+                    || cell.LineColors.Any(c => !IsIndexColor(c))
+                )
+                {
+                    return CadEditResult.Refuse(
+                        "Table style colours must be AutoCAD index colours, ByLayer or ByBlock."
+                    );
                 }
             }
 
@@ -649,6 +639,12 @@ namespace OpenCAD2D
             }
 
             document.EnsureNamedObjectsDictionary();
+
+            if (document.Database.NamedObjectsDictionary == null)
+            {
+                return CadEditResult.Refuse("This drawing format does not support table styles.");
+            }
+
             return document.ApplyEdit(
                 "TABLESTYLE",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New table style", null, "Standard") },
@@ -683,7 +679,7 @@ namespace OpenCAD2D
         /// <summary>Adds Standard, of the drawing's units, where the drawing has no table style of that name; within an edit.</summary>
         internal static void EnsureStandard(DxfDatabase database)
         {
-            if (Find(database, "Standard") != null)
+            if (Find(database, "Standard") != null || database.NamedObjectsDictionary == null)
             {
                 return;
             }
@@ -710,21 +706,31 @@ namespace OpenCAD2D
             return style;
         }
 
-        /// <summary>The dictionary of table styles, made where the drawing has none.</summary>
-        private static DxfDBDictionary Dictionary(DxfDatabase database)
-        {
-            if (database.TableStyleDictionary == null)
-            {
-                database.NamedObjectsDictionary.SetAt("ACAD_TABLESTYLE", new DxfDBDictionary());
-            }
+        private static bool IsIndexColor(DxfColor color) =>
+            color == null
+            || color.ColorMethod == DxfColorMethod.ByAci
+            || color.ColorMethod == DxfColorMethod.ByLayer
+            || color.ColorMethod == DxfColorMethod.ByBlock
+            || color.ColorMethod == DxfColorMethod.Foreground;
 
-            return database.TableStyleDictionary;
-        }
+        /// <summary>The dictionary of table styles, made where the drawing has none.</summary>
+        private static DxfDBDictionary Dictionary(DxfDatabase database) =>
+            CadMLeaderStyleEditor.EnsureStyleDictionary(
+                database,
+                "ACAD_TABLESTYLE",
+                db => db.TableStyleDictionary,
+                "table"
+            );
 
         /// <summary>The handles of the tables written in a style, in the order of the blocks and their entities.</summary>
         private static List<string> Tables(DxfDatabase database, string name)
         {
             var handles = new List<string>();
+
+            if (string.IsNullOrEmpty(name))
+            {
+                return handles;
+            }
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
@@ -732,6 +738,7 @@ namespace OpenCAD2D
                 {
                     if (
                         entity is DxfTable table
+                        && table.TableStyleName != null
                         && string.Equals(table.TableStyleName, name, StringComparison.OrdinalIgnoreCase)
                     )
                     {

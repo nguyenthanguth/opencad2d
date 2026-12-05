@@ -247,6 +247,7 @@ namespace OpenCAD2D
                 }
             }
 
+            c.Session.CloseGroup();
             CadEditResult result = document.OpenRefEdit(levels[level].Chain, objects);
 
             if (!result.Succeeded)

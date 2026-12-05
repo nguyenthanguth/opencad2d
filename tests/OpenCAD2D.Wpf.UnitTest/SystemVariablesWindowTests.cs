@@ -456,7 +456,11 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.All(
                 dialog.Rows.Where(r =>
-                    r.Name == "DATE" || r.Name == "CDATE" || r.Name == "TDINDWG" || r.Name == "VIEWCTR"
+                    r.Name == "DATE"
+                    || r.Name == "CDATE"
+                    || r.Name == "TDINDWG"
+                    || r.Name == "VIEWCTR"
+                    || r.Name == "VIEWSIZE"
                 ),
                 r => Assert.False(r.IsFlashing)
             );
