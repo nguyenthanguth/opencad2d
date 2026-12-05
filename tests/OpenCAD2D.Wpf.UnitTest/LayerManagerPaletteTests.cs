@@ -410,5 +410,303 @@ namespace OpenCAD2D.Wpf.UnitTest
                 });
             }
         }
+
+        [Fact]
+        public void LayerpWhilePaletteIsOpen_RestoresMinusLayerChange()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = OpenTwo(folder, out CadDocument first, out _);
+                first.Database.Clayer = "0";
+                model.Execute("LAYER");
+                Assert.True(model.IsLayerManagerShown);
+
+                model.Execute("-LAYER");
+                model.Execute("OFF");
+                model.Execute("WALLS");
+                model.Execute("");
+                Assert.True(first.Database.LayerTable["WALLS"].IsOff);
+
+                model.Execute("LAYERP");
+
+                Assert.Contains("Restored previous layer status.", model.History);
+                Assert.False(first.Database.LayerTable["WALLS"].IsOff);
+            }
+        }
+
+        [Fact]
+        public void LayerpWhilePaletteIsOpen_UndoesOnlyTheLastPaletteEdit()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = OpenTwo(folder, out CadDocument first, out _);
+                model.Execute("LAYER");
+                LayerManagerViewModel manager = model.LayerManager;
+
+                manager.Rows.Single(r => r.Name == "WALLS").IsOn = false;
+                manager.Rows.Single(r => r.Name == "COLUMNS").IsLocked = true;
+
+                Assert.True(first.Database.LayerTable["WALLS"].IsOff);
+                Assert.True(first.Database.LayerTable["COLUMNS"].IsLocked);
+
+                model.Execute("LAYERP");
+
+                Assert.Contains("Restored previous layer status.", model.History);
+                Assert.False(first.Database.LayerTable["COLUMNS"].IsLocked);
+                Assert.True(first.Database.LayerTable["WALLS"].IsOff);
+
+                model.Execute("LAYERP");
+
+                Assert.False(first.Database.LayerTable["WALLS"].IsOff);
+            }
+        }
+
+        [Fact]
+        public void RibbonLayerToggleRefusedWhileOpening_ClearsLayerManagerOpenedFromRibbon()
+        {
+            using (var folder = new TestFolder())
+            {
+                string other = folder.Write("other.dxf", TestFiles.Room(out _, out _));
+                string room = folder.Write("room.dxf", TestFiles.Room(out _, out _));
+
+                TextWindowTextBoxTests.OnSta(() =>
+                {
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    Assert.True(model.Open(other));
+
+                    System.Threading.Tasks.Task<bool> opening = model.OpenAsync(room);
+                    Assert.True(model.IsOpening);
+
+                    model.LayerManagerCommand.Execute(null);
+
+                    Assert.False(model.IsLayerManagerShown);
+                    Assert.False(model.LayerManagerOpenedFromRibbon);
+
+                    model.CancelOpening();
+                    var frame = new System.Windows.Threading.DispatcherFrame();
+                    var timer = new System.Windows.Threading.DispatcherTimer
+                    {
+                        Interval = TimeSpan.FromMilliseconds(20),
+                    };
+                    timer.Tick += (s, e) =>
+                    {
+                        if (opening.IsCompleted)
+                        {
+                            timer.Stop();
+                            frame.Continue = false;
+                        }
+                    };
+                    timer.Start();
+                    System.Windows.Threading.Dispatcher.PushFrame(frame);
+
+                    bool? seenFromRibbon = null;
+                    model.LayerManagerRequested += (s, e) => seenFromRibbon = model.LayerManagerOpenedFromRibbon;
+                    model.Execute("LAYER");
+
+                    Assert.Equal(false, seenFromRibbon);
+                });
+            }
+        }
+
+        [Fact]
+        public void LayerManagerOpenAndBounds_RaiseSettingsChangedWithoutFullSettingsApplied()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = OpenTwo(folder, out _, out _);
+                int applied = 0;
+                int changed = 0;
+                model.SettingsApplied += (s, e) => applied++;
+                model.SettingsChanged += (s, e) => changed++;
+
+                model.Execute("LAYER");
+                model.KeepLayerManagerBounds(new CadWindowPlacement(80, 90, 880, 500, false, 1.0));
+                model.Execute("LAYERCLOSE");
+
+                Assert.Equal(0, applied);
+                Assert.Equal(3, changed);
+            }
+        }
+
+        [Fact]
+        public void HostWindowClosing_KeepsLayerManagerOpenTrue_WhileUserCloseClearsIt()
+        {
+            using (var folder = new TestFolder())
+            {
+                string settingsPath = Path.Combine(folder.FullPath, "settings.json");
+
+                TextWindowTextBoxTests.OnSta(() =>
+                {
+                    MainViewModel model = OpenTwo(folder, out _, out _);
+                    model.SettingsPath = settingsPath;
+                    model.SettingsChanged += (s, e) => model.Settings.Save(settingsPath);
+                    var workspace = new CadWorkspace { DataContext = model };
+
+                    try
+                    {
+                        model.Execute("LAYER");
+                        Assert.True(model.IsLayerManagerShown);
+                        Assert.True(model.Settings.LayerManagerOpen);
+                        Assert.True(GlobalSettings.Load(settingsPath).LayerManagerOpen);
+
+                        LayerManagerWindow floating = workspace.CreateFloatingLayerManager(null, fromRibbon: false);
+
+                        // A cancelled host close leaves the palette open.
+                        var cancelled = new System.ComponentModel.CancelEventArgs(cancel: true);
+                        workspace.OnHostWindowClosing(cancelled);
+                        Assert.True(model.IsLayerManagerShown);
+                        Assert.True(model.Settings.LayerManagerOpen);
+
+                        // A non-cancelled host close closes the floating window with CloseWithoutNotify,
+                        // keeping LayerManagerOpen true on disk so it reopens next start-up.
+                        var closing = new System.ComponentModel.CancelEventArgs(cancel: false);
+                        workspace.OnHostWindowClosing(closing);
+                        Assert.True(model.IsLayerManagerShown);
+                        Assert.True(model.Settings.LayerManagerOpen);
+                        Assert.True(GlobalSettings.Load(settingsPath).LayerManagerOpen);
+
+                        // By contrast, a user closing the floating palette itself clears LayerManagerOpen.
+                        LayerManagerWindow userClosing = workspace.CreateFloatingLayerManager(null, fromRibbon: false);
+                        userClosing.Close();
+                        Assert.False(model.IsLayerManagerShown);
+                        Assert.False(model.Settings.LayerManagerOpen);
+                        Assert.False(GlobalSettings.Load(settingsPath).LayerManagerOpen);
+
+                        GC.KeepAlive(floating);
+                    }
+                    finally
+                    {
+                        workspace.DrawingCanvas.Dispose();
+                    }
+                });
+            }
+        }
+
+        [Fact]
+        public void FloatingPaletteSizeChangedBurst_SavesBoundsOnceAfterDebounce()
+        {
+            using (var folder = new TestFolder())
+            {
+                TextWindowTextBoxTests.OnSta(() =>
+                {
+                    MainViewModel model = OpenTwo(folder, out _, out _);
+
+                    using (LayerManagerViewModel manager = model.CreateLayerManager())
+                    {
+                        var window = new LayerManagerWindow(manager)
+                        {
+                            BoundsSaveDelay = TimeSpan.FromMilliseconds(30),
+                        };
+                        var saved = new List<CadWindowPlacement>();
+                        int sizeChangedCount = 0;
+                        window.SizeChanged += (s, e) => sizeChangedCount++;
+                        window.CaptureBounds = () =>
+                            new CadWindowPlacement(
+                                100,
+                                120,
+                                Math.Max(
+                                    1,
+                                    (int)Math.Round(window.ActualWidth > 0 ? window.ActualWidth : window.Width)
+                                ),
+                                Math.Max(
+                                    1,
+                                    (int)Math.Round(window.ActualHeight > 0 ? window.ActualHeight : window.Height)
+                                ),
+                                false,
+                                1.0
+                            );
+                        window.BoundsSaved = saved.Add;
+                        window.EnableBoundsTracking();
+
+                        try
+                        {
+                            double previousWidth = window.Width;
+
+                            foreach (double width in new[] { 700.0, 740.0, 780.0, 820.0, 900.0 })
+                            {
+                                window.Width = width;
+                                window.NotifyRenderSizeChanged(new Size(previousWidth, 480.0));
+                                previousWidth = width;
+                            }
+
+                            Assert.Equal(5, sizeChangedCount);
+                            Assert.Empty(saved);
+
+                            var frame = new System.Windows.Threading.DispatcherFrame();
+                            var wait = new System.Windows.Threading.DispatcherTimer
+                            {
+                                Interval = TimeSpan.FromMilliseconds(120),
+                            };
+                            wait.Tick += (s, e) =>
+                            {
+                                wait.Stop();
+                                frame.Continue = false;
+                            };
+                            wait.Start();
+                            System.Windows.Threading.Dispatcher.PushFrame(frame);
+
+                            Assert.Single(saved);
+                            Assert.Equal(900, saved[0].Width);
+
+                            // Another resize followed immediately by CloseWithoutNotify flushes once on close.
+                            window.Width = 960.0;
+                            window.NotifyRenderSizeChanged(new Size(900.0, 480.0));
+                            Assert.Single(saved);
+
+                            window.CloseWithoutNotify();
+                            Assert.Equal(2, saved.Count);
+                            Assert.Equal(960, saved[1].Width);
+                        }
+                        finally
+                        {
+                            if (window.IsLoaded)
+                            {
+                                window.CloseWithoutNotify();
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        [Fact]
+        public void DockSideAt_AppliesOneSharedRuleForLeftRightAndOutside()
+        {
+            using (var folder = new TestFolder())
+            {
+                TextWindowTextBoxTests.OnSta(() =>
+                {
+                    MainViewModel model = OpenTwo(folder, out _, out _);
+                    var workspace = new CadWorkspace { DataContext = model };
+
+                    try
+                    {
+                        workspace.Measure(new Size(1400, 900));
+                        workspace.Arrange(new Rect(0, 0, 1400, 900));
+                        workspace.UpdateLayout();
+
+                        double width = workspace.DockArea.ActualWidth;
+                        double midY = workspace.DockArea.ActualHeight / 2.0;
+
+                        Assert.Equal("Left", workspace.DockSideAt(new Point(0, midY)));
+                        Assert.Equal("Left", workspace.DockSideAt(new Point(-20, midY)));
+                        Assert.Equal("Left", workspace.DockSideAt(new Point(40, midY)));
+                        Assert.Null(workspace.DockSideAt(new Point(-21, midY)));
+                        Assert.Null(workspace.DockSideAt(new Point(width / 2.0, midY)));
+                        Assert.Equal("Right", workspace.DockSideAt(new Point(width - 40, midY)));
+                        Assert.Equal("Right", workspace.DockSideAt(new Point(width + 20, midY)));
+                        Assert.Null(workspace.DockSideAt(new Point(width + 21, midY)));
+                        Assert.Null(workspace.DockSideAt(new Point(10, -1)));
+
+                        model.LayerManagerAllowDocking = false;
+                        Assert.Null(workspace.DockSideAt(new Point(10, midY)));
+                    }
+                    finally
+                    {
+                        workspace.DrawingCanvas.Dispose();
+                    }
+                });
+            }
+        }
     }
 }

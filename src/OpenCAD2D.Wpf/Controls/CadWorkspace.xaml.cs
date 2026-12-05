@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -225,10 +226,12 @@ namespace OpenCAD2D.Wpf
                     {
                         _deactivatedOn.Deactivated -= OnWindowDeactivated;
                         _deactivatedOn.Activated -= OnWindowActivated;
+                        _deactivatedOn.Closing -= OnHostWindowClosing;
                     }
 
                     window.Deactivated += OnWindowDeactivated;
                     window.Activated += OnWindowActivated;
+                    window.Closing += OnHostWindowClosing;
                     _deactivatedOn = window;
                 }
             };
@@ -351,11 +354,23 @@ namespace OpenCAD2D.Wpf
             }
 
             bool fromRibbon = _model.LayerManagerOpenedFromRibbon;
-            var palette = new LayerManagerWindow(_model.LayerManager)
+            LayerManagerWindow palette = CreateFloatingLayerManager(Window.GetWindow(this), fromRibbon);
+            palette.Place(_model.Settings.LayerManagerBounds, CanvasTopLeftOnScreen());
+            palette.Show();
+
+            if (fromRibbon)
             {
-                Owner = Window.GetWindow(this),
-                ShowActivated = !fromRibbon,
-            };
+                CanvasView.Focus();
+            }
+        }
+
+        /// <summary>
+        /// Builds and attaches the floating <see cref="LayerManagerWindow"/> to this workspace without calling
+        /// <see cref="Window.Show"/> (shared with window-free closing tests).
+        /// </summary>
+        internal LayerManagerWindow CreateFloatingLayerManager(Window owner, bool fromRibbon)
+        {
+            var palette = new LayerManagerWindow(_model.LayerManager) { Owner = owner, ShowActivated = !fromRibbon };
             palette.AttachWorkspace(_model.LayerManagerAllowDocking, _model.LayerManagerRememberPosition);
             palette.EscapeRequested += (s, e) =>
             {
@@ -385,14 +400,24 @@ namespace OpenCAD2D.Wpf
                     _model.LayerManagerRememberPosition = remember;
                 }
             };
-            palette.Place(_model.Settings.LayerManagerBounds, CanvasTopLeftOnScreen());
             _layerManagerWindow = palette;
-            palette.Show();
+            return palette;
+        }
 
-            if (fromRibbon)
+        private void OnHostWindowClosing(object sender, CancelEventArgs e) => OnHostWindowClosing(e);
+
+        /// <summary>
+        /// Host window is closing: when the close is not cancelled, closes the floating Layer Properties Manager without
+        /// notifying <see cref="MainViewModel.CloseLayerManager"/> so <see cref="GlobalSettings.LayerManagerOpen"/> stays true.
+        /// </summary>
+        internal void OnHostWindowClosing(CancelEventArgs e)
+        {
+            if (e != null && e.Cancel)
             {
-                CanvasView.Focus();
+                return;
             }
+
+            CloseFloatingLayerManager();
         }
 
         /// <summary>Closes the modeless Layer Properties Manager palette (floating or docked).</summary>
@@ -421,11 +446,7 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            Point px = CanvasView.PointToScreen(new Point(0, 0));
-            DpiScale dpi = VisualTreeHelper.GetDpi(CanvasView);
-            double sx = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
-            double sy = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
-            return new Point(px.X / sx, px.Y / sy);
+            return CadWindowPlacer.PointToScreenDip(CanvasView, new Point(0, 0));
         }
 
         /// <summary>Shows Global settings as a dialog over the window, on a category; null for the first.</summary>

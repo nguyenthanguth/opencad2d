@@ -106,7 +106,7 @@ namespace OpenCAD2D.Wpf
                 Change(
                     _owner.IsEditable
                         && !string.Equals(value ?? string.Empty, _description, StringComparison.Ordinal)
-                        && _owner.Done(CadLayerEditor.SetDescription(_owner.Document, Name, value)),
+                        && _owner.RunLayerEdit(() => CadLayerEditor.SetDescription(_owner.Document, Name, value)),
                     nameof(Description)
                 );
         }

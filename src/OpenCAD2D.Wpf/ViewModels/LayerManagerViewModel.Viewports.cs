@@ -111,7 +111,9 @@ namespace OpenCAD2D.Wpf
                     {
                         if (IsEditable)
                         {
-                            Done(CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), true));
+                            RunLayerEdit(() =>
+                                CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), true)
+                            );
                         }
                     },
                     _ => IsEditable && HasChosen()
@@ -135,7 +137,9 @@ namespace OpenCAD2D.Wpf
                     {
                         if (IsEditable)
                         {
-                            Done(CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), false));
+                            RunLayerEdit(() =>
+                                CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), false)
+                            );
                         }
                     },
                     _ => IsEditable && HasChosen()
@@ -187,7 +191,7 @@ namespace OpenCAD2D.Wpf
 
             string name = "Layer" + n.ToString(CultureInfo.InvariantCulture);
 
-            if (!Done(CadViewportLayerEditor.AddFrozenInAllViewports(Document, name)))
+            if (!RunLayerEdit(() => CadViewportLayerEditor.AddFrozenInAllViewports(Document, name)))
             {
                 return null;
             }
@@ -211,25 +215,34 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Document.BeginGroup("LAYER");
+            Document.BeginLayerSet();
 
             try
             {
-                foreach (string name in Document.Database.LayerTable.Select(l => l.Name).ToList())
+                Document.BeginGroup("LAYER");
+
+                try
                 {
-                    if (
-                        !kept.Contains(name)
-                        && !Document.Database.LayerTable[name].IsOff
-                        && !Done(CadLayerEditor.SetOn(Document, name, false))
-                    )
+                    foreach (string name in Document.Database.LayerTable.Select(l => l.Name).ToList())
                     {
-                        break;
+                        if (
+                            !kept.Contains(name)
+                            && !Document.Database.LayerTable[name].IsOff
+                            && !Done(CadLayerEditor.SetOn(Document, name, false))
+                        )
+                        {
+                            break;
+                        }
                     }
+                }
+                finally
+                {
+                    Document.EndGroup();
                 }
             }
             finally
             {
-                Document.EndGroup();
+                Document.EndLayerSet();
             }
         }
 
@@ -321,7 +334,9 @@ namespace OpenCAD2D.Wpf
             }
 
             List<string> layers = selected ? ChosenNames() : Rows.Select(r => r.Name).ToList();
-            Done(CadViewportLayerEditor.RemoveOverrides(Document, layers, current ? _target.Handle : null));
+            RunLayerEdit(() =>
+                CadViewportLayerEditor.RemoveOverrides(Document, layers, current ? _target.Handle : null)
+            );
         }
 
         private void Choose(Func<LayerRowViewModel, bool> chosen)

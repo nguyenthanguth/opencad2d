@@ -116,8 +116,6 @@ namespace OpenCAD2D.Wpf
                 _session.PromptChanged += OnSessionPromptChanged;
             }
 
-            // Everything changed while the dialog is open is one set for LAYERP, as AutoCAD's Layer Properties Manager makes one.
-            Document.BeginLayerSet();
             Refresh();
         }
 
@@ -301,7 +299,7 @@ namespace OpenCAD2D.Wpf
 
             string name = "Layer" + n.ToString(CultureInfo.InvariantCulture);
 
-            if (!Done(CadLayerEditor.Add(Document, name)))
+            if (!RunLayerEdit(() => CadLayerEditor.Add(Document, name)))
             {
                 return null;
             }
@@ -338,22 +336,31 @@ namespace OpenCAD2D.Wpf
 
             if (names.Count < 2)
             {
-                return Done(change(row.Name));
+                return RunLayerEdit(() => change(row.Name));
             }
 
             bool all = true;
-            Document.BeginGroup("LAYER");
+            Document.BeginLayerSet();
 
             try
             {
-                foreach (string name in names)
+                Document.BeginGroup("LAYER");
+
+                try
                 {
-                    all &= Done(change(name));
+                    foreach (string name in names)
+                    {
+                        all &= Done(change(name));
+                    }
+                }
+                finally
+                {
+                    Document.EndGroup();
                 }
             }
             finally
             {
-                Document.EndGroup();
+                Document.EndLayerSet();
             }
 
             return all;
@@ -429,7 +436,17 @@ namespace OpenCAD2D.Wpf
 
             string wanted = (row.EditName ?? string.Empty).Trim();
             string old = row.Name;
-            CadEditResult result = CadLayerEditor.Rename(Document, old, wanted);
+            CadEditResult result;
+            Document.BeginLayerSet();
+
+            try
+            {
+                result = CadLayerEditor.Rename(Document, old, wanted);
+            }
+            finally
+            {
+                Document.EndLayerSet();
+            }
 
             if (!result.Succeeded)
             {
@@ -460,7 +477,7 @@ namespace OpenCAD2D.Wpf
         {
             if (IsEditable && _selected != null)
             {
-                Done(CadLayerEditor.SetCurrent(Document, _selected.Name));
+                RunLayerEdit(() => CadLayerEditor.SetCurrent(Document, _selected.Name));
             }
         }
 
@@ -482,7 +499,6 @@ namespace OpenCAD2D.Wpf
 
                 // The filter chosen is kept in the drawing as the current one, as AutoCAD keeps it, one undo step where it changed.
                 Document.KeepLayerFilter();
-                Document.EndLayerSet();
             }
         }
 
@@ -677,6 +693,21 @@ namespace OpenCAD2D.Wpf
             )
             {
                 Each(row, name => CadLayerEditor.SetLinetype(Document, name, dialog.Linetype));
+            }
+        }
+
+        /// <summary>Runs one palette edit inside its own LAYERP set so each edit is one LAYERP step without blocking command-line changes.</summary>
+        internal bool RunLayerEdit(Func<CadEditResult> edit)
+        {
+            Document.BeginLayerSet();
+
+            try
+            {
+                return Done(edit());
+            }
+            finally
+            {
+                Document.EndLayerSet();
             }
         }
 

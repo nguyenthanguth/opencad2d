@@ -1,10 +1,12 @@
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
@@ -32,15 +34,23 @@ namespace OpenCAD2D.Wpf
         internal const string LayerNamesFormat = LayerManagerPanel.LayerNamesFormat;
 
         private const int WmSysCommand = 0x0112;
+        private const int WmEnterSizeMove = 0x0231;
+        private const int WmExitSizeMove = 0x0232;
         private const int ScMove = 0xF010;
         private const int ScSize = 0xF000;
 
+        private readonly DispatcherTimer _boundsSaveTimer;
+        private HwndSource _hwndSource;
         private bool _ownedByWorkspace;
         private bool _closingProgrammatically;
+        private bool _readyToSaveBounds;
+        private bool _inSizeMove;
         private bool _dragging;
         private Point _dragOffset;
         private bool _allowDocking = true;
         private bool _rememberPosition = true;
+        private CadWindowPlacement _pendingBounds;
+        private CadWindowPlacement _lastSavedBounds;
 
         /// <summary>Makes the floating Layer Properties Manager palette over its view model.</summary>
         /// <param name="model">The view model; disposed on close when not owned by a workspace.</param>
@@ -55,6 +65,14 @@ namespace OpenCAD2D.Wpf
             DataContext = model;
             Panel.WireDialogs(model);
             Panel.EscapeRequested += (s, e) => EscapeRequested?.Invoke(this, EventArgs.Empty);
+            _boundsSaveTimer = new DispatcherTimer(DispatcherPriority.Background)
+            {
+                Interval = TimeSpan.FromMilliseconds(250),
+            };
+            _boundsSaveTimer.Tick += (s, e) => FlushBounds();
+            CaptureBounds = () => CadWindowPlacer.Capture(this);
+            Loaded += (s, e) => _readyToSaveBounds = true;
+            Closing += OnWindowClosing;
             Closed += OnWindowClosed;
             SizeChanged += OnBoundsChanged;
             LocationChanged += OnBoundsChanged;
@@ -72,8 +90,25 @@ namespace OpenCAD2D.Wpf
         /// <summary>Raised when the user closes the floating palette (cross, Alt+F4 or menu Close).</summary>
         internal event EventHandler UserClosed;
 
-        /// <summary>Called when the floating palette moves or resizes, to persist its bounds.</summary>
+        /// <summary>Called when the floating palette finishes moving or resizing, closes, or docks, to persist its bounds once.</summary>
         internal Action<CadWindowPlacement> BoundsSaved { get; set; }
+
+        /// <summary>Reads the floating palette's current rectangle; defaults to <see cref="CadWindowPlacer.Capture"/>.</summary>
+        internal Func<CadWindowPlacement> CaptureBounds { get; set; }
+
+        /// <summary>Delay before a burst of SizeChanged/LocationChanged events flushes once to <see cref="BoundsSaved"/>.</summary>
+        internal TimeSpan BoundsSaveDelay
+        {
+            get => _boundsSaveTimer.Interval;
+            set => _boundsSaveTimer.Interval = value;
+        }
+
+        /// <summary>Enables bounds-change tracking before <see cref="FrameworkElement.Loaded"/> (for window-free tests).</summary>
+        internal void EnableBoundsTracking() => _readyToSaveBounds = true;
+
+        /// <summary>Raises WPF's <see cref="FrameworkElement.SizeChanged"/> event without showing a window (for tests).</summary>
+        internal void NotifyRenderSizeChanged(Size previousSize) =>
+            OnRenderSizeChanged(new SizeChangedInfo(this, previousSize, widthChanged: true, heightChanged: false));
 
         /// <summary>Called while dragging the upright title bar with screen coordinates (DIP), so the workspace can show a dock hint.</summary>
         internal Action<Point> DragDockPreview { get; set; }
@@ -118,6 +153,7 @@ namespace OpenCAD2D.Wpf
         internal void CloseWithoutNotify()
         {
             _closingProgrammatically = true;
+            SaveBoundsIfNeeded();
             Close();
         }
 
@@ -128,30 +164,9 @@ namespace OpenCAD2D.Wpf
         internal void Place(CadWindowPlacement saved, Point? canvasTopLeft, Func<Window, Rect> workAreaOf = null)
         {
             Rect workArea = (workAreaOf ?? CadWindowPlacer.MonitorWorkArea)(Owner ?? this);
-            double scale = VisualTreeHelper.GetDpi(Owner ?? this).DpiScaleX;
 
-            if (scale <= 0.0)
+            if (CadWindowPlacer.Restore(this, saved))
             {
-                scale = 1.0;
-            }
-
-            if (
-                saved != null
-                && CadWindowFit.TryFit(
-                    saved,
-                    CadWindowPlacer.Monitors(),
-                    scale,
-                    (int)Math.Ceiling(MinPaletteWidth * scale),
-                    (int)Math.Ceiling(MinPaletteHeight * scale),
-                    out CadFittedWindow fitted
-                )
-            )
-            {
-                WindowStartupLocation = WindowStartupLocation.Manual;
-                Left = fitted.Left / scale;
-                Top = fitted.Top / scale;
-                Width = Math.Max(MinPaletteWidth, fitted.Width / scale);
-                Height = Math.Max(MinPaletteHeight, fitted.Height / scale);
                 WindowState = WindowState.Normal;
                 FitToWorkArea(workArea);
                 return;
@@ -170,6 +185,8 @@ namespace OpenCAD2D.Wpf
         {
             base.OnSourceInitialized(e);
             FitToOwnerMonitor();
+            _hwndSource = PresentationSource.FromVisual(this) as HwndSource;
+            _hwndSource?.AddHook(WndProc);
         }
 
         /// <summary>
@@ -300,30 +317,122 @@ namespace OpenCAD2D.Wpf
 
         private void OnClose(object sender, RoutedEventArgs e) => Close();
 
+        private void OnWindowClosing(object sender, CancelEventArgs e)
+        {
+            if (!e.Cancel)
+            {
+                SaveBoundsIfNeeded();
+            }
+        }
+
         private void OnWindowClosed(object sender, EventArgs e)
         {
+            _boundsSaveTimer.Stop();
+
+            if (_hwndSource != null)
+            {
+                _hwndSource.RemoveHook(WndProc);
+                _hwndSource = null;
+            }
+
             if (!_ownedByWorkspace)
             {
                 Model?.Dispose();
             }
-            else if (!_closingProgrammatically)
+            else if (!_closingProgrammatically && !Dispatcher.HasShutdownStarted)
             {
                 UserClosed?.Invoke(this, EventArgs.Empty);
             }
         }
 
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == WmEnterSizeMove)
+            {
+                _inSizeMove = true;
+                _boundsSaveTimer.Stop();
+            }
+            else if (msg == WmExitSizeMove)
+            {
+                _inSizeMove = false;
+                SaveBoundsIfNeeded();
+            }
+
+            return IntPtr.Zero;
+        }
+
         private void OnBoundsChanged(object sender, EventArgs e)
         {
-            if (IsLoaded && IsVisible && !_dragging && !_closingProgrammatically && _rememberPosition)
+            if (_readyToSaveBounds)
             {
-                CadWindowPlacement captured = CadWindowPlacer.Capture(this);
-
-                if (captured != null)
-                {
-                    BoundsSaved?.Invoke(captured);
-                }
+                NoteBoundsChanged();
             }
         }
+
+        internal void NoteBoundsChanged()
+        {
+            if (!_rememberPosition || _closingProgrammatically || _dragging)
+            {
+                return;
+            }
+
+            CadWindowPlacement captured = CaptureBounds?.Invoke();
+
+            if (captured == null)
+            {
+                return;
+            }
+
+            _pendingBounds = captured;
+
+            if (_inSizeMove)
+            {
+                return;
+            }
+
+            _boundsSaveTimer.Stop();
+            _boundsSaveTimer.Start();
+        }
+
+        private void SaveBoundsIfNeeded()
+        {
+            if (!_rememberPosition)
+            {
+                _boundsSaveTimer.Stop();
+                _pendingBounds = null;
+                return;
+            }
+
+            if (_pendingBounds == null && _readyToSaveBounds)
+            {
+                _pendingBounds = CaptureBounds?.Invoke();
+            }
+
+            FlushBounds();
+        }
+
+        internal void FlushBounds()
+        {
+            _boundsSaveTimer.Stop();
+            CadWindowPlacement toSave = _pendingBounds;
+            _pendingBounds = null;
+
+            if (toSave != null && _rememberPosition && !SameBounds(toSave, _lastSavedBounds))
+            {
+                _lastSavedBounds = toSave;
+                BoundsSaved?.Invoke(toSave);
+            }
+        }
+
+        private static bool SameBounds(CadWindowPlacement a, CadWindowPlacement b) =>
+            a != null
+            && b != null
+            && a.Left == b.Left
+            && a.Top == b.Top
+            && a.Width == b.Width
+            && a.Height == b.Height
+            && a.IsMaximized == b.IsMaximized
+            && Math.Abs(a.DpiScale - b.DpiScale) < 1e-6;
 
         private void OnTitleBarDown(object sender, MouseButtonEventArgs e)
         {
@@ -347,7 +456,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Point screen = ScreenDip(e.GetPosition(this));
+            Point screen = CadWindowPlacer.PointToScreenDip(this, e.GetPosition(this));
             Left = screen.X - _dragOffset.X;
             Top = screen.Y - _dragOffset.Y;
 
@@ -364,7 +473,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Point screen = ScreenDip(e.GetPosition(this));
+            Point screen = CadWindowPlacer.PointToScreenDip(this, e.GetPosition(this));
             _dragging = false;
             TitleBar.ReleaseMouseCapture();
             e.Handled = true;
@@ -376,12 +485,8 @@ namespace OpenCAD2D.Wpf
 
             if (_rememberPosition)
             {
-                CadWindowPlacement captured = CadWindowPlacer.Capture(this);
-
-                if (captured != null)
-                {
-                    BoundsSaved?.Invoke(captured);
-                }
+                _pendingBounds = CaptureBounds?.Invoke();
+                FlushBounds();
             }
         }
 
@@ -422,7 +527,11 @@ namespace OpenCAD2D.Wpf
                     _allowDocking = allow;
                     AllowDockingChanged?.Invoke(allow);
                 },
-                onDock: side => DockRequested?.Invoke(side),
+                onDock: side =>
+                {
+                    SaveBoundsIfNeeded();
+                    DockRequested?.Invoke(side);
+                },
                 onRememberPosition: remember =>
                 {
                     _rememberPosition = remember;
@@ -443,16 +552,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private Point ScreenDip(Point inWindow)
-        {
-            Point px = PointToScreen(inWindow);
-            DpiScale dpi = VisualTreeHelper.GetDpi(this);
-            double sx = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
-            double sy = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
-            return new Point(px.X / sx, px.Y / sy);
-        }
-
-        private static bool IsInsideButton(DependencyObject element)
+        /// <summary>Returns whether <paramref name="element"/> lies inside a <see cref="Button"/> in the visual tree.</summary>
+        internal static bool IsInsideButton(DependencyObject element)
         {
             for (DependencyObject at = element; at != null; at = VisualTreeHelper.GetParent(at))
             {

@@ -105,7 +105,7 @@ namespace OpenCAD2D.Wpf
 
             if (!_settings.LayerManagerOpen)
             {
-                ChangeSettings(s => s.LayerManagerOpen = true);
+                PersistSettings(s => s.LayerManagerOpen = true);
             }
 
             LayerManagerRequested?.Invoke(this, EventArgs.Empty);
@@ -121,7 +121,7 @@ namespace OpenCAD2D.Wpf
 
             if (_settings.LayerManagerOpen)
             {
-                ChangeSettings(s => s.LayerManagerOpen = false);
+                PersistSettings(s => s.LayerManagerOpen = false);
             }
 
             LayerManagerClosed?.Invoke(this, EventArgs.Empty);
@@ -148,7 +148,15 @@ namespace OpenCAD2D.Wpf
             else
             {
                 LayerManagerOpenedFromRibbon = true;
-                StartCommand("LAYER");
+
+                try
+                {
+                    StartCommand("LAYER");
+                }
+                finally
+                {
+                    LayerManagerOpenedFromRibbon = false;
+                }
             }
 
             return true;
@@ -235,12 +243,20 @@ namespace OpenCAD2D.Wpf
         {
             if (_layerManagerRememberPosition && bounds != null)
             {
-                ChangeSettings(s => s.LayerManagerBounds = bounds);
+                PersistSettings(s => s.LayerManagerBounds = bounds);
             }
         }
 
         /// <summary>Saves the docked Layer Properties Manager palette's width.</summary>
-        internal void KeepLayerManagerWidth(double width) => ChangeSettings(s => s.LayerManagerWidth = width);
+        internal void KeepLayerManagerWidth(double width) => PersistSettings(s => s.LayerManagerWidth = width);
+
+        /// <summary>Updates a remembered palette setting and saves settings.json without re-applying all canvas options.</summary>
+        private void PersistSettings(Action<GlobalSettings> change)
+        {
+            change(_settings);
+            Raise(nameof(Settings));
+            SettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
 
         private void RebuildLayerManager()
         {

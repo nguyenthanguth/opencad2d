@@ -131,7 +131,7 @@ namespace OpenCAD2D.Wpf
         {
             var title = (FrameworkElement)sender;
 
-            if (e.OriginalSource is DependencyObject source && IsInsidePanelButton(source))
+            if (e.OriginalSource is DependencyObject source && LayerManagerWindow.IsInsideButton(source))
             {
                 return;
             }
@@ -200,19 +200,7 @@ namespace OpenCAD2D.Wpf
 
             if (Equals(title.Tag, "LayerManager"))
             {
-                if (at.X <= DockEdgeZone && _model.LayerManagerAllowDocking)
-                {
-                    _model.SetLayerManagerDock("Left");
-                }
-                else if (at.X >= DockArea.ActualWidth - DockEdgeZone && _model.LayerManagerAllowDocking)
-                {
-                    _model.SetLayerManagerDock("Right");
-                }
-                else
-                {
-                    _model.SetLayerManagerDock("Float");
-                }
-
+                _model.SetLayerManagerDock(DockSideAt(at) ?? "Float");
                 return;
             }
 
@@ -281,55 +269,60 @@ namespace OpenCAD2D.Wpf
         {
             DockHint.Visibility = Visibility.Collapsed;
 
-            if (_model == null || !_model.LayerManagerAllowDocking || !TryDockAreaPoint(screenDip, out Point at))
+            if (!TryDockAreaPoint(screenDip, out Point at))
             {
                 return false;
             }
 
-            if (at.Y < 0.0 || at.Y > DockArea.ActualHeight)
+            string side = DockSideAt(at);
+
+            if (side == null)
             {
                 return false;
             }
 
-            if (at.X >= -20.0 && at.X <= DockEdgeZone)
-            {
-                _model.SetLayerManagerDock("Left");
-                return true;
-            }
-
-            if (at.X >= DockArea.ActualWidth - DockEdgeZone && at.X <= DockArea.ActualWidth + 20.0)
-            {
-                _model.SetLayerManagerDock("Right");
-                return true;
-            }
-
-            return false;
+            _model.SetLayerManagerDock(side);
+            return true;
         }
 
         private void ShowLayerManagerDockHint(Point at)
         {
-            if (_model == null || !_model.LayerManagerAllowDocking || at.Y < 0.0 || at.Y > DockArea.ActualHeight)
+            string side = DockSideAt(at);
+
+            if (side == null)
             {
                 DockHint.Visibility = Visibility.Collapsed;
                 return;
             }
 
+            DockHint.Width = LayerManagerPanelBorder.Width;
+            DockHint.HorizontalAlignment = side == "Left" ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            DockHint.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>
+        /// Returns "Left" or "Right" when <paramref name="at"/> lies inside a 40-DIP dock edge zone of
+        /// <see cref="DockArea"/> and docking is allowed; otherwise null. Shared by the hint and both floating and
+        /// docked title-bar drops.
+        /// </summary>
+        internal string DockSideAt(Point at)
+        {
+            if (_model == null || !_model.LayerManagerAllowDocking || at.Y < 0.0 || at.Y > DockArea.ActualHeight)
+            {
+                return null;
+            }
+
             if (at.X >= -20.0 && at.X <= DockEdgeZone)
             {
-                DockHint.Width = LayerManagerPanelBorder.Width;
-                DockHint.HorizontalAlignment = HorizontalAlignment.Left;
-                DockHint.Visibility = Visibility.Visible;
+                return "Left";
             }
-            else if (at.X >= DockArea.ActualWidth - DockEdgeZone && at.X <= DockArea.ActualWidth + 20.0)
+
+            if (at.X >= DockArea.ActualWidth - DockEdgeZone && at.X <= DockArea.ActualWidth + 20.0)
             {
-                DockHint.Width = LayerManagerPanelBorder.Width;
-                DockHint.HorizontalAlignment = HorizontalAlignment.Right;
-                DockHint.Visibility = Visibility.Visible;
+                return "Right";
             }
-            else
-            {
-                DockHint.Visibility = Visibility.Collapsed;
-            }
+
+            return null;
         }
 
         private bool TryDockAreaPoint(Point screenDip, out Point at)
@@ -341,24 +334,8 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            DpiScale dpi = System.Windows.Media.VisualTreeHelper.GetDpi(DockArea);
-            double sx = dpi.DpiScaleX > 0.0 ? dpi.DpiScaleX : 1.0;
-            double sy = dpi.DpiScaleY > 0.0 ? dpi.DpiScaleY : 1.0;
-            at = DockArea.PointFromScreen(new Point(screenDip.X * sx, screenDip.Y * sy));
+            at = CadWindowPlacer.PointFromScreenDip(DockArea, screenDip);
             return true;
-        }
-
-        private static bool IsInsidePanelButton(DependencyObject element)
-        {
-            for (DependencyObject at = element; at != null; at = System.Windows.Media.VisualTreeHelper.GetParent(at))
-            {
-                if (at is Button)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         private void OnPanelTitleLost(object sender, MouseEventArgs e)
