@@ -7,8 +7,9 @@ using System.Windows.Input;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// AutoCAD's Drafting Settings (DSETTINGS): Snap and Grid, Polar Tracking and Object Snap, dark as the window's other
-    /// dialogs. Its logic is <see cref="DraftingSettingsViewModel"/>.
+    /// AutoCAD's Drafting Settings (DSETTINGS): Snap and Grid, Polar Tracking, Object Snap, Dynamic Input, Quick
+    /// Properties and Selection Cycling, dark as the window's other dialogs. Its logic is
+    /// <see cref="DraftingSettingsViewModel"/>.
     /// </summary>
     public partial class DraftingSettingsWindow : Window
     {
@@ -35,7 +36,14 @@ namespace OpenCAD2D.Wpf
                     DialogResult = ok;
                 }
             };
+            model.OptionsRequested += OnOptionsRequested;
             model.PropertyChanged += OnModelChanged;
+        }
+
+        private void OnOptionsRequested(object sender, EventArgs e)
+        {
+            var dialog = new GlobalSettingsWindow(Model.CreateOptions()) { Owner = IsLoaded ? this : Owner };
+            dialog.ShowDialog();
         }
 
         /// <summary>Gets the view model.</summary>

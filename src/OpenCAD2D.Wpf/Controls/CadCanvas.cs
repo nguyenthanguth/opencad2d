@@ -5394,11 +5394,45 @@ namespace OpenCAD2D.Wpf
             InvalidateVisual();
         }
 
+        private Point? _cycleListStaticPosition;
+
+        /// <summary>Gets or sets the cursor-relative quadrant for the Selection Cycling list box (<see cref="GlobalSettings.SelectionCyclingQuadrant"/>).</summary>
+        public string SelectionCyclingQuadrant { get; set; } = "Top-Right";
+
+        /// <summary>Gets or sets the cursor distance in pixels (0–400) for the Selection Cycling list box (<see cref="GlobalSettings.SelectionCyclingDistance"/>).</summary>
+        public int SelectionCyclingDistance { get; set; } = 25;
+
+        /// <summary>Gets or sets whether the Selection Cycling list box opens at a static position (<see cref="GlobalSettings.SelectionCyclingStatic"/>).</summary>
+        public bool SelectionCyclingStatic { get; set; }
+
+        /// <summary>Gets or sets whether the Selection Cycling list box shows its "Selection" title bar (<see cref="GlobalSettings.SelectionCyclingTitleBar"/>).</summary>
+        public bool SelectionCyclingTitleBar { get; set; } = true;
+
         /// <summary>
-        /// The Selection list of SELECTIONCYCLING 2 near the cursor: a row for each object under the pick, "Line · WALLS",
-        /// the nearest first; the row chosen is taken as a click on that object alone.
+        /// The Selection list of SELECTIONCYCLING 2: a row for each object under the pick, "Line · WALLS", the nearest
+        /// first, placed by quadrant/distance or static position and optionally headed by a "Selection" title bar.
         /// </summary>
         private void ShowCycleList(CadDocument document, IReadOnlyList<string> handles, bool shift)
+        {
+            Point cursor = PointToScreen(Mouse.GetPosition(this));
+            PresentationSource source = PresentationSource.FromVisual(this);
+            Matrix toDip = source?.CompositionTarget?.TransformFromDevice ?? Matrix.Identity;
+            Point cursorDip = toDip.Transform(cursor);
+            Window owner = Window.GetWindow(this);
+            Rect workArea = owner != null ? CadWindowPlacer.MonitorWorkArea(owner) : SystemParameters.WorkArea;
+            System.Windows.Controls.ContextMenu menu = BuildCycleMenu(document, handles, shift, cursorDip, workArea);
+            menu.PlacementTarget = this;
+            menu.IsOpen = true;
+        }
+
+        /// <summary>Builds and places the Selection Cycling context menu using the current quadrant, distance, static and title-bar settings.</summary>
+        internal System.Windows.Controls.ContextMenu BuildCycleMenu(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            bool shift,
+            Point cursorDip,
+            Rect workArea
+        )
         {
             var items = new List<CadMenuItemViewModel>();
 
@@ -5414,9 +5448,73 @@ namespace OpenCAD2D.Wpf
             }
 
             System.Windows.Controls.ContextMenu menu = CadMenus.Make(items);
-            menu.PlacementTarget = this;
-            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-            menu.IsOpen = true;
+
+            if (SelectionCyclingTitleBar)
+            {
+                var borderFactory = new FrameworkElementFactory(typeof(System.Windows.Controls.Border));
+                borderFactory.SetValue(
+                    System.Windows.Controls.Border.BackgroundProperty,
+                    new SolidColorBrush(Color.FromRgb(0x2E, 0x34, 0x3D))
+                );
+                borderFactory.SetValue(
+                    System.Windows.Controls.Border.BorderBrushProperty,
+                    new SolidColorBrush(Color.FromRgb(0x3A, 0x41, 0x4C))
+                );
+                borderFactory.SetValue(
+                    System.Windows.Controls.Border.BorderThicknessProperty,
+                    new Thickness(0, 0, 0, 1)
+                );
+                borderFactory.SetValue(System.Windows.Controls.Border.PaddingProperty, new Thickness(10, 4, 10, 4));
+                var presenterFactory = new FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
+                presenterFactory.SetValue(System.Windows.Controls.ContentPresenter.ContentSourceProperty, "Header");
+                borderFactory.AppendChild(presenterFactory);
+
+                var header = new System.Windows.Controls.MenuItem
+                {
+                    Tag = "CycleListTitleBar",
+                    Focusable = false,
+                    IsHitTestVisible = false,
+                    StaysOpenOnClick = true,
+                    Template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.MenuItem))
+                    {
+                        VisualTree = borderFactory,
+                    },
+                    Header = new System.Windows.Controls.TextBlock
+                    {
+                        Text = "Selection",
+                        FontSize = 11,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0xA4, 0xB1)),
+                    },
+                };
+                menu.Items.Insert(0, header);
+            }
+
+            menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double width = menu.DesiredSize.Width > 0 ? menu.DesiredSize.Width : 180.0;
+            double height =
+                menu.DesiredSize.Height > 0
+                    ? menu.DesiredSize.Height
+                    : handles.Count * 24.0 + (SelectionCyclingTitleBar ? 24.0 : 0.0);
+            Point placed = CadWorkspace.PlacePopup(
+                cursorDip,
+                new Size(width, height),
+                workArea,
+                SelectionCyclingQuadrant,
+                SelectionCyclingDistance,
+                SelectionCyclingStatic,
+                _cycleListStaticPosition
+            );
+
+            if (SelectionCyclingStatic && !_cycleListStaticPosition.HasValue)
+            {
+                _cycleListStaticPosition = placed;
+            }
+
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.AbsolutePoint;
+            menu.HorizontalOffset = placed.X;
+            menu.VerticalOffset = placed.Y;
+            return menu;
         }
 
         /// <summary>Arms selection cycling, as Shift+Space does in AutoCAD: each click at one place then takes the next object there.</summary>

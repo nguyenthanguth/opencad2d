@@ -2518,6 +2518,7 @@ namespace OpenCAD2D.Wpf
             document.Fonts = _settings.ToFonts(SkiaCanvasRenderer.HasFamily);
             document.SupportFolders = _settings.SupportSearchFolders;
             document.PlotStyleFolder = PlotStyleFolder;
+            document.SelectionCycling = _current?.Document?.SelectionCycling ?? _selectionCycling;
             document.FontMissing += (s, e) => Say(e.Message);
             document.Changed += OnDocumentChanged;
             document.ConstraintBars.Changed += OnConstraintBarsChanged;

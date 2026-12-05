@@ -640,9 +640,24 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, document.SelectionCycling);
             session.ToggleSelectionCycling();
             Assert.Equal("<Selection Cycling off>", session.History.Last());
-            Assert.Equal(0, document.SelectionCycling);
+            Assert.Equal(-2, document.SelectionCycling);
+            session.ToggleSelectionCycling();
+            Assert.Equal("<Selection Cycling on>", session.History.Last());
+            Assert.Equal(2, document.SelectionCycling);
+
             Run(session, "SELECTIONCYCLING", "1");
             Assert.Equal(1, document.SelectionCycling);
+            session.ToggleSelectionCycling();
+            Assert.Equal("<Selection Cycling off>", session.History.Last());
+            Assert.Equal(-1, document.SelectionCycling);
+            session.ToggleSelectionCycling();
+            Assert.Equal("<Selection Cycling on>", session.History.Last());
+            Assert.Equal(1, document.SelectionCycling);
+
+            Run(session, "SELECTIONCYCLING", "0");
+            session.ToggleSelectionCycling();
+            Assert.Equal("<Selection Cycling on>", session.History.Last());
+            Assert.Equal(2, document.SelectionCycling);
         }
 
         [Fact]

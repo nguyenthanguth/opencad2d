@@ -1367,12 +1367,27 @@ rotated lies on the axis of rotation`). `xof`, `yof` and `zof` keep one coordina
 `xyof` two, and `rxof`, `ryof` and `rzof` give one as a real number; each says `Function Xof requires one argument` or
 `requires vector argument` as AutoCAD's does. Units Conversion, Variables and feet and inches are not built.
 
-QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the objects selected (asking `Select objects:`
-where none are): the kind and count, then Color, Layer and Linetype, edited as in Properties, one undo step each. QPMODE starts
-at -1, as AutoCAD 2021's does; above nought the panel comes up whenever objects are picked with no command running, and
-Ctrl+Shift+P switches its sign, saying `<Quick Properties panel on>` or `<Quick Properties panel off>`. QPLOCATION starts at 0 and takes 0 or 1 (`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does, but is only kept: the panel is always
-placed by the cursor and clamped inside the work area of the monitor the window is on so it stays clear of the monitor edges and taskbar. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
-session.
+QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the objects selected (asking
+`Select objects:` where none are): the kind and count in its title drop-down, then the properties of that kind in the
+order of AutoCAD 2021's CUIX lists (for example Color, Layer, Linetype and Length for a line; 9 rows for a circle; Dim
+style, Annotative, Measurement and Text override for a dimension, with no Color or Layer except 3-point angular
+dimensions (which include Color and Layer as in AutoCAD's CUIX); Layer, Name, Rotation, Annotative scale, dynamic
+properties and then attributes in block order for a block reference; Color and Layer for a mixed selection or an
+unknown kind, switching to a kind's own list when chosen in the title drop-down), edited in place (drop-downs, typed
+boxes and check boxes) as in Properties, one undo step each. At most 12 rows show at once before the list scrolls.
+When `GlobalSettings.QuickPropertiesCollapse` is on (the default, `panels.quickPropertiesCollapse`), a panel with more
+rows than `GlobalSettings.QuickPropertiesMinRows` (1 to 30, 3 by default, `panels.quickPropertiesMinRows`) opens
+collapsed to the first N rows with a grip at the bottom, unrolls when the mouse enters it and rolls back up 1 s after
+the mouse leaves. QPMODE starts at -1, as AutoCAD 2021's does; 1 shows the panel for every selection with no command
+running, 2 shows it only for kinds that have their own quick-property list (not the General fallback), 0 and below keep
+it off, and Ctrl+Shift+P switches its sign, saying `<Quick Properties panel on>` or `<Quick Properties panel off>`.
+QPLOCATION starts at 0 and takes 0 or 1 (`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does: 0 places the
+panel by the cursor using `GlobalSettings.QuickPropertiesQuadrant` (`Top-Right`, `Top-Left`, `Bottom-Right`,
+`Bottom-Left`, default `Top-Right`) and `GlobalSettings.QuickPropertiesDistance` (0 to 400 px, default 50), and 1 keeps
+it at its static position (updated when dragged); either way it clamps inside the work area of the monitor the window
+is on so it stays clear of the monitor edges and taskbar. The lists cannot be edited (no CUI); QPMODE and QPLOCATION
+last for the session, and Drafting Settings › Quick Properties edits them alongside the placement and collapse
+settings.
 
 A dimension's picture is laid out from its style as AutoCAD 2021 lays it out: DIMTAD puts the words on the line, which
 is broken about them by DIMGAP (0), above it (1, and JIS, 3), on the side away from the points measured (2) or below it
@@ -2739,8 +2754,8 @@ AutoCAD's does while SORTENTS holds its bit 1 (its default 127 does): of all the
 in the draw order wins, however much nearer the others lie, so a line sent to the back with DRAWORDER is no longer the one
 picked. Under SORTENTS without that bit the one drawn first wins. AutoCAD 2021's `(ssget pt)` on two level lines, one
 through the point and one drawn later 0.9 of the pickbox above it, picks the later one; 1.1 of the pickbox above, outside
-the box, the other; under SORTENTS 0, the one drawn first. Ctrl+W
-switches cycling between 0 and 2, as in AutoCAD.
+the box, the other; under SORTENTS 0, the one drawn first. Ctrl+W negates SELECTIONCYCLING (2 ↔ -2, 1 ↔ -1, and 0 → 2),
+preserving the list-box choice as in AutoCAD 2021.
 
 XATTACH and -XREF Attach or Overlay attach a DXF as an external reference: a block flagged 4 (12 overlaid) naming the
 file, and an INSERT of it, one undo step. The presenter reads the file and draws its model space under the INSERT, its
@@ -4394,7 +4409,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 |---|---|---|
 | the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE, PSLTSCALE, MSLTSCALE, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE, FILLETRAD, CHAMFERA, CHAMFERB, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, IMAGEFRAME, WIPEOUTFRAME, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX | one undo step |
 | the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDAPPROXARCLEN, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEFRAME, OLEHIDE, OLEQUALITY | at once, no undo step |
-| the window: the status bar, the snaps and Global settings | OSMODE, POLARANG, POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | at once, no undo step; kept in the settings file |
+| the window: the status bar, the snaps and Global settings | OSMODE, POLARANG, POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | at once, no undo step; kept in the settings file |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle | LWDISPLAY | at once, no undo step; written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
@@ -4456,8 +4471,16 @@ selected, MOVE asks for objects rather than its base point. PICKADD 0 makes what
 adding to it, at `Select objects:` and on the canvas: a click on line A, then on line B, leaves B alone; 1, the default,
 and 2 add, Shift taking out. ATTREQ 0 makes INSERT give each attribute its default without asking; ATTDIA 1, 0 by
 default, makes it ask them in the Edit Attributes dialog where there is a window. DYNMODE keeps -3 to
-3, negative while DYN is off, so that F12 brings the same value back; the one box of dynamic input shows both pointer and
-dimensional input whichever of 1 to 3 is set. GRIPDYNCOLOR, the colour of a dynamic block's custom grips, takes an
+3, negative while DYN is off, so that F12 brings the same value back: bit 1 enables Pointer Input (X, Y coordinate
+fields at the cursor), bit 2 enables Dimension Input where possible (length and angle fields beside the rubber band), 3
+enables both, and 0 turns both off. DYNPROMPT takes 0 or 1 (1 by default, `Requires 0 or 1 only.` for anything else,
+saved as `canvas.dynamicPrompt`): 1 shows command prompting and command input near the crosshairs while dynamic input is
+on, 0 hides them. SELECTIONCYCLING takes -2 to 2 (`Requires an integer between -2 and 2.` for anything else): 2 (the
+default) shows the selection cycling list box placed by `GlobalSettings.SelectionCyclingQuadrant`,
+`SelectionCyclingDistance`, `SelectionCyclingStatic` (reusing the position of its first static open for the session) and
+`SelectionCyclingTitleBar`, 1 cycles with Shift+Space without the list box, and 0 or negative values turn cycling off
+(negative values preserving the 1/2 list-box choice, and Ctrl+W toggling the sign). GRIPDYNCOLOR, the colour of a
+dynamic block's custom grips, takes an
 index of AutoCAD's colours from 1 to 255, 140 (#00BFFF) by default as AutoCAD 2021 starts; AutoCAD keeps it in the
 registry and writes none into a drawing (probe GhDb1), and the window keeps it in the settings file
 (`"gripDynamicColor": 140`). GRIPSIZE, 1 to 255 and 5 by default, is the size of the grips (`"gripSize": 5`): a plain grip is a
