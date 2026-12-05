@@ -1288,7 +1288,7 @@ box with a number that is not finite and a layout the drawing does not have.
   sheet, which is model space of a drawing made in code and any layout of one the library made with no page setup, is fitted to
   ISO A3, as AutoCAD fits a page setup it has not been given; one that has a sheet is plotted at the scale it records, the
   Layout1 of `new_file()` at 1:1 on its A3 sheet. An empty space plotted by Extents or Display writes a one-page blank PDF of
-  the chosen sheet, matching AutoCAD 2021 (an invalid saved Window still raises the .NET `InvalidOperationException`).
+  the chosen sheet, matching AutoCAD 2021 (an invalid saved Window, a zero-size Limits area or a named view missing on an empty space still raises the .NET `InvalidOperationException`).
 
 ### Where it works
 
