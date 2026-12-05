@@ -6336,11 +6336,7 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        private Point ToScreen(CadView view, GeoPoint2 point, double scale)
-        {
-            view.DrawingToPixel(point.X, point.Y, out double px, out double py);
-            return new Point(px / scale, py / scale);
-        }
+        private Point ToScreen(CadView view, GeoPoint2 point, double scale) => GripShapes.ToScreen(view, point, scale);
 
         /// <summary>The point of the drawing under a point of the canvas; the origin with no view.</summary>
         private GeoPoint2 DrawingAt(Point p)

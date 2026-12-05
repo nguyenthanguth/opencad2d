@@ -599,7 +599,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void CanvasGripsRender_CoversAllShapesHotAndHover()
+        public void TheCanvasDrawsHoverPinkHotRedAndColdBlue_AtThreeSampledPixels()
         {
             OnSta(() =>
             {
