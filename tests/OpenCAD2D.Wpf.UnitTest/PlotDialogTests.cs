@@ -86,7 +86,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             PlotDialogViewModel dialog = Dialog(PlotPdfTests.Plan(), PlotPdfTests.AtOneToTwenty());
 
             Assert.Equal("ISO A3 (420.00 x 297.00 MM)", dialog.Paper.Label);
-            Assert.Equal(10, dialog.Papers.Count);
+            Assert.Equal(CadPaper.Standard.Count, dialog.Papers.Count);
             Assert.Equal("420 MM", dialog.SheetWidthText);
             Assert.Equal("297", dialog.SheetHeightText);
             Assert.Equal(92.0, dialog.SheetPictureWidth, 9);
@@ -128,7 +128,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.OffsetXText = "3";
             Assert.Equal(3.0, dialog.Settings.OffsetX);
 
-            dialog.Paper = dialog.Papers.Single(p => p.Name == "ISO A4");
+            dialog.Paper = dialog.Papers.Single(p => p.IsSameAs(CadPaper.Standard[4]));
             dialog.Portrait = true;
             Assert.Equal("210 MM", dialog.SheetWidthText);
             Assert.Equal("297", dialog.SheetHeightText);

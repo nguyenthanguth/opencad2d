@@ -55,8 +55,13 @@ The page setups of the drawing's ACAD_PLOTSETTINGS are listed by
 
 ## The sheet
 
-[`CadPaper.Standard`](xref:OpenCAD2D.CadPaper) lists the sheets of OpenCAD2D PDF: ISO A0 to A4 and
-ANSI A to E, each on its side, with margins of 5 all round. [`CadPlotPage.Compute`](xref:OpenCAD2D.CadPlotPage)
+[`CadPaper.Standard`](xref:OpenCAD2D.CadPaper) lists the 99 sheets of OpenCAD2D PDF: first OpenCAD2D's original 10
+landscape sheets (ISO A0 to A4 and ANSI A to E, with margins of 5 mm all round, keeping `ISO A3` as `CadPaper.Default`),
+followed by the remaining 89 media of AutoCAD 2021's `DWG To PDF.pc3` in AutoCAD's order — ISO, ARCH and ANSI full bleed
+with 0 mm margins (such as `ISO full bleed B5 (250.00 x 176.00 MM)` and `ARCH full bleed D (36.00 x 24.00 Inches)`), ISO,
+ARCH and ANSI expand with 5 mm side and 10 mm top/bottom margins, and portrait ISO plus ARCH and ANSI standard sheets with
+5 mm side and 17 mm top/bottom margins (all writing AutoCAD's exact canonical name to DXF group 4 and reading back the
+matching sheet). [`CadPlotPage.Compute`](xref:OpenCAD2D.CadPlotPage)
 lays a plot on its sheet:
 
 ```csharp
@@ -609,7 +614,7 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
   writes one PDF of a page for each layout in the order of the tabs. Window < closes the dialog; `Specify first corner:` and
   `Specify opposite corner:` are then asked and the window is written.
 - **Page setup** Current writes each space by its own page setup. Override writes it by the one Page Setup Override… sets:
-  the paper size (the sheets of the PDF plotter, ISO A0 to A4 and ANSI A to E, keeping any non-standard sheet already set),
+  the paper size (the 99 sheets of the PDF plotter — ISO A0 to A4 and ANSI A to E followed by AutoCAD 2021's remaining 89 `DWG To PDF.pc3` media — keeping any non-standard sheet already set),
   the plot style table (None and the tables of the drawing's plot style folder of its kind, keeping any table already set
   such as `company.ctb`), portrait or landscape, Fit to paper or a scale of millimetres to drawing units, and Scale
   lineweights. A scale not above nought is refused with `Enter a scale above nought.`; Override and its settings are kept

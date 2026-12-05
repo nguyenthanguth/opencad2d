@@ -1389,13 +1389,13 @@ namespace OpenCAD2D
                 )
             )
             {
-                layout.CanonicalMediaName = paper.CanonicalName;
+                WritePaper(layout, paper);
                 layout.PlotPaperMargins = margins;
             }
             else
             {
                 layout.PlotPaperMargins = margins;
-                layout.CanonicalMediaName = paper.CanonicalName;
+                WritePaper(layout, paper);
             }
 
             layout.PlotRotation = (DxfPlotRotation)((turned ? 1 : 0) + (UpsideDown ? 2 : 0));
@@ -1484,6 +1484,35 @@ namespace OpenCAD2D
             }
 
             return DxfStdScaleType.ScaleToFit;
+        }
+
+        /// <summary>
+        /// Writes the sheet's size (groups 44 and 45), layout limits and canonical name (group 4) to plot settings:
+        /// <see cref="DxfPlotSettings.CanonicalMediaName"/> only accepts names ending in <c>_MM)</c>, so an inch sheet
+        /// (such as <c>ARCH_full_bleed_D_(36.00_x_24.00_Inches)</c>) writes its millimetre size through the setter first
+        /// and then updates group 4 of <c>AcDbPlotSettings</c> to AutoCAD's canonical name.
+        /// </summary>
+        private static void WritePaper(DxfPlotSettings layout, CadPaper paper)
+        {
+            string mmCanonical = paper.MmCanonicalName;
+            layout.CanonicalMediaName = mmCanonical;
+
+            if (string.Equals(paper.CanonicalName, mmCanonical, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            DxfItem item = layout.Item;
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+
+            foreach (int i in CadLayouts.SubclassGroups(groups, "AcDbPlotSettings", out _))
+            {
+                if (groups[i].TypeCode == 4)
+                {
+                    item.File.SetValueAt(item, i, paper.CanonicalName);
+                    return;
+                }
+            }
         }
 
         private static double Positive(double value)
