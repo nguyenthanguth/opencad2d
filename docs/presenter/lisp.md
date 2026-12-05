@@ -3150,8 +3150,8 @@ A DIESEL call that cannot be worked out gives AutoCAD's words, with a space each
 variable that does not exist `$(getvar,nosuch)` is `" $(GETVAR,??) "`, a division by nought `$(/,6,0)` is `" $(/,??) "`; `$(upper)` and `$(substr)` with no
 argument are empty. A number is the longest one at the start of the text (`1abc` is 1) and an exponent has two digits (`1e400` is 1e40, so
 `$(+,1e400,1)` is `"1.00000000E+40"`); `and`, `or` and `xor` work bit by bit (`$(and,6,3)` is 2). Arithmetic results format through
-the shared `rtos` formatter (decimal, 8 places, trailing zeros dropped): 16-digit values up to `9999999999999996` stay fixed
-with AutoCAD 2021's 16th-digit binary-normalized rounding (`$(+,1e15,0.5)` is `"1000000000000000"`, `$(+,9999999999999996,0)`
+the shared `rtos` formatter (decimal, 8 places, trailing zeros dropped): 16-digit values up to `9999999999999996` are written in
+full (not in scientific form), rounded at the 16th digit as AutoCAD 2021 rounds them (`$(+,1e15,0.5)` is `"1000000000000000"`, `$(+,9999999999999996,0)`
 is `"9999999999999998"`, `$(+,1234567890123456,0)` is `"1234567890123456"`), from `9999999999999998` (`1E+16 - 2`) up they
 use scientific form with eight places (`$(+,9999999999999998,0)`
 is `"1.00000000E+16"`, `$(*,1e9,1e9)` is `"1.00000000E+18"`), exponents clamp at `E+99` (`$(*,1e99,1e99)` is `"1.00000000E+99"`),
