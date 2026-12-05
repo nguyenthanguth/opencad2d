@@ -1107,7 +1107,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : last;
+                typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : last;
 
                 if (string.IsNullOrEmpty(typed))
                 {
@@ -1127,6 +1127,11 @@ namespace OpenCAD2D
             {
                 block = typed.Substring(0, equals);
                 file = typed.Substring(equals + 1);
+
+                if (CadCommandSession.IsQuotedToken(file))
+                {
+                    file = file.Substring(1, file.Length - 2);
+                }
             }
             else if (
                 !c.Database.BlockTable.Has(typed)
@@ -1163,6 +1168,12 @@ namespace OpenCAD2D
             if (name.IndexOf('|') > 0 && IsDependentBlock(c, name))
             {
                 c.Write("Cannot insert dependent block.");
+                yield break;
+            }
+
+            if (name.IndexOf('"') >= 0)
+            {
+                c.Write("Invalid block name.");
                 yield break;
             }
 

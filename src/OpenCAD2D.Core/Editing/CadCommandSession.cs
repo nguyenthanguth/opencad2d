@@ -942,9 +942,16 @@ namespace OpenCAD2D
                 return asked;
             }
 
-            // AutoLISP: a line that starts with ( or !, or goes on one that waited for its closing parenthesis, but at a prompt for text.
-            // An argument of command is text to the prompt, never AutoLISP.
-            if (!_refeeding && !_lispFeeding && IsLispInput(text) && Prompt?.Kind != CadPromptKind.String)
+            // AutoLISP: a line that starts with ( or !, or goes on one that waited for its closing parenthesis, except at a
+            // prompt for text or a typed name prompt that keeps spaces (matching AutoCAD 2021 where -INSERT takes
+            // "(strcat \"A\" \"B\")" and "!blk" as literal text). An argument of command is text to the prompt, never AutoLISP.
+            if (
+                !_refeeding
+                && !_lispFeeding
+                && IsLispInput(text)
+                && Prompt?.Kind != CadPromptKind.String
+                && !(Prompt?.KeepsSpacesWhenTyped ?? false)
+            )
             {
                 return FeedLisp(text);
             }
@@ -2376,11 +2383,12 @@ namespace OpenCAD2D
         /// prompt that takes spaces (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -TEXT, -MTEXT, an attribute value, a
         /// <c>getstring</c> with spaces), at <c>grread</c>, or at a name prompt that keeps spaces when typed
         /// (<see cref="CadPrompt.KeepsSpacesWhenTyped"/>: non-raw String prompts such as <c>-LAYER</c>, <c>-RENAME</c>,
-        /// <c>SETVAR</c>, <c>-VIEW</c>, <c>LAYOUT</c>, and the block-name prompts of <c>-INSERT</c>, <c>-BLOCK</c> and
-        /// <c>-BEDIT</c>) the rest of the line is taken whole with its blanks, as AutoCAD 2021 does when typed; raw prompts
-        /// that end at a space (<c>getstring</c> without its first argument, <c>getint</c>/<c>getreal</c>) split at spaces. A
-        /// blank or whitespace-only line runs <see cref="Enter"/>; blanks between the words of other prompts, before the first
-        /// word and after the last are passed over, not Enter, and a word the session refuses does not stop the words after it.
+        /// <c>SETVAR</c>, <c>-VIEW</c>, <c>LAYOUT</c>, and the block-name prompts of <c>-INSERT</c>, <c>-BLOCK</c>,
+        /// <c>-BEDIT</c>, <c>MINSERT</c> and <c>LEADER</c>'s Block option) the rest of the line is taken whole with its blanks,
+        /// as AutoCAD 2021 does when typed; raw prompts that end at a space (<c>getstring</c> without its first argument,
+        /// <c>getint</c>/<c>getreal</c>) split at spaces. A blank or whitespace-only line runs <see cref="Enter"/>; blanks
+        /// between the words of other prompts, before the first word and after the last are passed over, not Enter, and a word
+        /// the session refuses does not stop the words after it.
         /// </summary>
         /// <param name="line">One line, without its end of line.</param>
         /// <returns>Whether every word was taken.</returns>
@@ -2432,7 +2440,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>True when <paramref name="text"/> is one double-quoted token (<c>"..."</c> with no inner quote).</summary>
-        private static bool IsQuotedToken(string text) =>
+        internal static bool IsQuotedToken(string text) =>
             text.Length >= 2
             && text[0] == '"'
             && text[text.Length - 1] == '"'

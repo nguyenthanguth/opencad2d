@@ -652,7 +652,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeywordOrText("Enter block name or", new[] { "?" }, c.Session.LastBlock);
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter block name or", new[] { "?" }, c.Session.LastBlock)
+                    .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
                 {

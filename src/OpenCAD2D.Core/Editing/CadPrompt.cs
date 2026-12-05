@@ -471,8 +471,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets whether typed input on the command line keeps the rest of the line whole (with spaces) at this prompt while
         /// scripts still split at spaces: true for non-raw <see cref="CadPromptKind.String"/> prompts and for keyword-or-text
-        /// prompts marked with <see cref="KeepingSpacesWhenTyped"/> (such as <c>-INSERT</c>, <c>-BLOCK</c> and <c>-BEDIT</c>'s
-        /// block-name prompt).
+        /// prompts marked with <see cref="KeepingSpacesWhenTyped"/> (such as the block-name prompts of <c>-INSERT</c>,
+        /// <c>-BLOCK</c>, <c>-BEDIT</c>, <c>MINSERT</c> and <c>LEADER</c>'s Block option).
         /// </summary>
         internal bool KeepsSpacesWhenTyped =>
             (Kind == CadPromptKind.String && !EndsAtSpaceWhenTyped)

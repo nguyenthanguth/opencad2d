@@ -103,7 +103,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void UcsFollow_MarksModifiedAcrossSetvarTransparentSetvarAndLispWithPerViewportStorage()
+        public void UcsViewportFlags_ModifiedStateAndUndoAcrossSetvarTransparentSetvarAndLisp()
         {
             // UCSFOLLOW and UCSVP are kept per viewport in the drawing; UCSSELECTMODE stays NotSaved.
             CadDocument storageDoc = CadDocument.From(CadTemplate.CreateMetric(), "storage.dxf");
@@ -175,6 +175,18 @@ namespace OpenCAD2D.UnitTest
             Assert.True(vpTransDoc.Ucs.SaveWithViewport);
             Assert.False(vpTransDoc.IsModified);
             Assert.False(vpTransDoc.CanUndo);
+
+            // Completed LINE with transparent 'SETVAR UCSVP 0 inside it: one U undoes both the line and UCSVP.
+            CadDocument vpGroupDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp-group.dxf");
+            CadCommandSession vpGroupSession = Session(vpGroupDoc);
+            Run(vpGroupSession, "LINE", "0,0", "'SETVAR", "UCSVP", "0", "10,0", Enter);
+            Assert.False(vpGroupDoc.Ucs.SaveWithViewport);
+            Assert.True(vpGroupDoc.IsModified);
+            Assert.Single(All<DxfLine>(vpGroupDoc.ModelSpace));
+            Run(vpGroupSession, "U");
+            Assert.True(vpGroupDoc.Ucs.SaveWithViewport);
+            Assert.Empty(All<DxfLine>(vpGroupDoc.ModelSpace));
+            Assert.False(vpGroupDoc.CanUndo);
 
             CadDocument vpLispDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp-lisp.dxf");
             CadCommandSession vpLispSession = Session(vpLispDoc);
