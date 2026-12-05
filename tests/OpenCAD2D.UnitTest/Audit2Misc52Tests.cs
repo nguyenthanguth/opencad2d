@@ -344,6 +344,27 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1.0 + (1.5 * eps), only.Y1, 9);
         }
 
+        [Fact]
+        public void ReviewFinding2_MergePieces_InteriorABCaseWithEps1e3_DropsHeldPieceAAndKeepsB()
+        {
+            // Interior variant (not on the exact tolerance boundary): eps = 1e-3,
+            // A = [-0.9eps, 1+0.9eps]x[0, 1] (area 1+1.8eps), B = [0, 1]x[0, 1+1.5eps] (area 1+1.5eps).
+            // A still sorts first, B holds A with 0.1eps to spare, and A misses holding B by 0.5eps.
+            const double eps = 1E-3;
+            var a = new CadSpatial.Rect(-0.9 * eps, 0.0, 1.0 + (0.9 * eps), 1.0);
+            var b = new CadSpatial.Rect(0.0, 0.0, 1.0, 1.0 + (1.5 * eps));
+            var kept = new List<CadSpatial.Rect>();
+            var pieces = new List<CadSpatial.Rect> { a, b };
+
+            CadSpatial.MergePieces(kept, pieces, eps);
+
+            CadSpatial.Rect only = Assert.Single(kept);
+            Assert.Equal(0.0, only.X0, 9);
+            Assert.Equal(0.0, only.Y0, 9);
+            Assert.Equal(1.0, only.X1, 9);
+            Assert.Equal(1.0 + (1.5 * eps), only.Y1, 9);
+        }
+
         // ---- Row 52: TryAngle overflow to Infinity in CadLinetypeFile ------------------------------------------------
 
         [Fact]

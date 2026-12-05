@@ -19,8 +19,8 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// The words of a command tool's line: a leading <c>^C^C</c>, apostrophe and <c>_</c>/<c>.</c> prefixes left off;
-        /// blanks separate words and collapse, while a semicolon ends a word and a semicolon after a word or another
-        /// semicolon yields an empty word (Enter).
+        /// blanks separate words and collapse, while a semicolon ends the word before it, a semicolon with no word before
+        /// it (after a blank or another semicolon) yields an empty word (Enter), and a leading semicolon is dropped.
         /// </summary>
         internal static IReadOnlyList<string> Words(string command) => Words(command, out _);
 
