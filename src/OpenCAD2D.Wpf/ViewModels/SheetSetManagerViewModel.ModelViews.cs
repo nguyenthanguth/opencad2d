@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.SheetSets;
@@ -74,6 +75,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets how the palette asks for a folder, Add New Location's dialog; it gives the folder's path, or null for Cancel. Null: the folder is not asked.</summary>
         public Func<string> AskFolder { get; set; }
+
+        /// <summary>Gets or sets how eTransmit… on the Model Views tab asks for the zip path, given the default zip path; null for Cancel. When unset, <see cref="MainViewModel.AskGetFile"/> is used, or the default zip path when no dialog host is attached.</summary>
+        public Func<string, string> AskTransmittalZip { get; set; }
 
         /// <summary>Gets or sets whether the pane under the tree is shown (the Preview/Details Pane item of the Model Views menu); shown at first.</summary>
         public bool PaneShown
@@ -440,6 +444,96 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
+        // ---- eTransmit
+
+        /// <summary>
+        /// Packages the drawing of a row of the Model Views tab with what it references (external references, images, PDF
+        /// underlays, data links, fonts and plot style tables) into a transmittal zip, as eTransmit… on the Model Views tab does.
+        /// </summary>
+        /// <param name="row">The row of a drawing or one of its views.</param>
+        /// <returns>Whether the zip was written; cancellation or failure is said on the command line.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="row"/> is null.</exception>
+        public bool TransmitModelDrawing(SheetSetTabRow row)
+        {
+            if (row == null)
+            {
+                throw new ArgumentNullException(nameof(row));
+            }
+
+            if (row.Path == null || row.Kind == SheetSetTabRowKind.Location)
+            {
+                return false;
+            }
+
+            if (!File.Exists(row.Path))
+            {
+                _main.Say("The drawing " + row.Path + " is not found.");
+                return false;
+            }
+
+            try
+            {
+                string styles = _main.Document?.PlotStyleFolder;
+                if (string.IsNullOrWhiteSpace(styles))
+                {
+                    styles = CadPlotStyleFolder.Resolve(_main.Settings.PlotStyleFolder, _main.SettingsPath);
+                }
+
+                var transmittal = new CadTransmittal(row.Path, styles, _main.Document?.SupportFolders);
+                string offered = transmittal.DefaultZipPath;
+                string zipPath;
+
+                if (AskTransmittalZip != null)
+                {
+                    zipPath = AskTransmittalZip(offered);
+                }
+                else if (_main.AskGetFile != null)
+                {
+                    string folder = Path.GetDirectoryName(offered);
+                    string start =
+                        !string.IsNullOrEmpty(folder) && Directory.Exists(folder)
+                            ? offered
+                            : Path.Combine(Path.GetDirectoryName(row.Path), Path.GetFileName(offered));
+                    zipPath = _main.AskGetFile(new CadGetFileRequest("Specify Zip File", start, "zip", 1));
+                }
+                else
+                {
+                    zipPath = offered;
+                }
+
+                if (string.IsNullOrWhiteSpace(zipPath))
+                {
+                    _main.Say("The transmittal was canceled.");
+                    return false;
+                }
+
+                IReadOnlyList<CadTransmittalFile> files = transmittal.GatherDrawing();
+                CadTransmittalResult result = transmittal.Write(files, zipPath);
+                _main.Say(
+                    "Transmittal written: "
+                        + result.ZipPath
+                        + " ("
+                        + result.FileCount.ToString(CultureInfo.InvariantCulture)
+                        + (result.FileCount == 1 ? " file, " : " files, ")
+                        + CadTransmittalFile.SizeOf(result.ZipSize)
+                        + ")."
+                );
+
+                foreach (string change in result.Changes)
+                {
+                    _main.Say(change);
+                }
+
+                return true;
+            }
+            catch (Exception ex) when (IsFileProblem(ex))
+            {
+                GeometryHelperLog.Warn("SheetSetManagerViewModel: the model drawing transmittal was not made.", ex);
+                _main.Say("The transmittal failed: " + ex.Message);
+                return false;
+            }
+        }
+
         // ---- Place on Sheet
 
         /// <summary>The sheet the layout current in the app is: its row of the Sheet List; null where the layout is Model or is not a sheet of the set.</summary>
@@ -648,8 +742,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Makes the right-click menu of a row of the Model Views tab: on a view or a drawing Place on Sheet (greyed where the layout
-        /// current is not a sheet of the set), Open, Open Read-Only, See Model Space Views (a drawing), eTransmit… (greyed: eTransmit
-        /// acts on sheets from the Sheet List tab), the Preview/Details Pane tick, Expand and Collapse; on a location Add New
+        /// current is not a sheet of the set), Open, Open Read-Only, See Model Space Views (a drawing), eTransmit… (packages the
+        /// drawing with what it references), the Preview/Details Pane tick, Expand and Collapse; on a location Add New
         /// Location…, Remove Location, the pane tick, Expand and Collapse; on no row Add New Location… and the pane tick. Changes are
         /// greyed in a locked set.
         /// </summary>
@@ -709,14 +803,7 @@ namespace OpenCAD2D.Wpf
             }
 
             menu.Add(CadMenuItemViewModel.Separator());
-            menu.Add(
-                new CadMenuItemViewModel(
-                    "eTransmit…",
-                    () => { },
-                    false,
-                    "eTransmit is available from the Sheet List tab for sheets of the set, not for a single model drawing."
-                )
-            );
+            menu.Add(Item("eTransmit…", () => TransmitModelDrawing(row)));
             menu.Add(CadMenuItemViewModel.Separator());
             menu.AddRange(expand);
             return menu;

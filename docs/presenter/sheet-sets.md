@@ -145,7 +145,7 @@ Details pane gives a view's drawing, folder, size in the drawing's unit ("32 000
 **Add New Location…** asks for a folder and adds it with its relative path, so a set folder that moves keeps its locations;
 a folder that is not there or is listed already is refused. **Remove Location** takes the folder out of the set and touches no
 file. **Open** opens the drawing in the app; the presenter has no read-only drawings, so Open Read-Only opens it for editing and
-says so. **See Model Space Views** of a drawing opens it in the tree, **eTransmit…** on a drawing or a view is grey (eTransmit packages sheets from the Sheet List tab, not a single model drawing), and **Expand**, **Collapse** and **Preview/Details Pane**
+says so. **See Model Space Views** of a drawing opens it in the tree, **eTransmit…** on a drawing or a view packages that single drawing with what it references (external references, images, PDF underlays, data links, fonts and layout plot style tables) into a zip — enabled even with no drawing open or in a read-only set — and **Expand**, **Collapse** and **Preview/Details Pane**
 (the tick shows or hides the pane under the tree) are on every menu.
 
 ### Place on Sheet
@@ -195,7 +195,7 @@ OpenCAD2D asks whether to wait for the publish to finish, cancel it, or keep ope
 
 ## eTransmit
 
-eTransmit… on the set, a subset or a sheet in the Sheet List sends the sheets under it as one zip. It opens Create
+eTransmit… on the set, a subset or a sheet in the Sheet List sends the sheets under it as one zip. On a drawing or named view in the Model Views tab, eTransmit… packages that single drawing file with its references (external references recursively, images, PDF underlays, data links, fonts and layout plot style tables) into a standalone zip rooted at the drawing's folder (no `.dst`), offering `Transmittals\<drawing name>.zip` beside the drawing and writing the same relative paths and `transmittal.txt` report (`CadTransmittal(string, ...)` and `GatherDrawing()`). On the Sheet List it opens Create
 Transmittal. The Sheets tab shows the set, its subsets and its sheets with a box each; the ones you right-clicked are
 ticked, and a sheet whose drawing is not found is red and cannot be ticked. The Files Table lists everything the ticked
 sheets need, with where each file goes in the zip and its size; untick a file to leave it out. A file that was not found

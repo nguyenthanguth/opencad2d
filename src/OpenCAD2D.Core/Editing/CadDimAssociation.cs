@@ -1952,6 +1952,15 @@ namespace OpenCAD2D
                         ((DxfDiametricDimension)dimension).ChordPoint,
                         ((DxfDiametricDimension)dimension).FarChordPoint
                     ) / 2.0;
+
+                // A radius or diameter dimension whose chord points meet at the centre (measured 0) has no outward
+                // direction to fit back to the rim: AutoCAD 2021 keeps it tied and reading 0, moving it whole with the
+                // circle's centre (on MOVE and on SCALE alike).
+                if (oldRadius.Value <= least)
+                {
+                    radius = null;
+                }
+
                 moved |= radius.HasValue && Math.Abs(radius.Value - oldRadius.Value) > least;
             }
 
