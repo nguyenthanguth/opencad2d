@@ -1426,6 +1426,7 @@ namespace OpenCAD2D
                     break;
                 }
                 case DxfDBText text:
+                {
                     var words = new List<CadPropertyRow>();
 
                     if (text is DxfAttributeDefinition definition)
@@ -1436,8 +1437,28 @@ namespace OpenCAD2D
 
                     words.Add(Row("Contents", () => text.TextString));
                     words.Add(Pick("Style", () => text.TextStyleName, TextStyles(f.Database)));
+                    words.AddRange(AnnotativeRows(text));
                     words.Add(Pick("Justify", () => TextJustifyText(text.Justify), TextJustifyChoices));
-                    words.Add(Row("Height", () => Length(text.Height)));
+
+                    if (
+                        TryAnnotativeTextHeights(
+                            f.Database,
+                            text,
+                            out double paperHeight,
+                            out double modelHeight,
+                            out _,
+                            out _
+                        )
+                    )
+                    {
+                        words.Add(Row("Paper text height", () => Length(paperHeight)));
+                        words.Add(Row("Model text height", () => Length(modelHeight)));
+                    }
+                    else
+                    {
+                        words.Add(Row("Height", () => Length(text.Height)));
+                    }
+
                     words.Add(Row("Rotation", () => f.Angle(text.Rotation)));
                     words.Add(Row("Width factor", () => Length(text.WidthFactor)));
                     words.Add(Row("Obliquing", () => f.Degrees(text.Oblique)));
@@ -1459,25 +1480,50 @@ namespace OpenCAD2D
                     }
 
                     break;
+                }
                 case DxfMText mtext:
-                    Group(
-                        "Text",
+                {
+                    var words = new List<CadPropertyRow>
+                    {
                         Row("Contents", () => mtext.Text),
                         Pick("Style", () => mtext.TextStyleName, TextStyles(f.Database)),
-                        Pick("Justify", () => JustifyText(mtext.Attachment), JustifyChoices),
-                        Pick("Direction", () => DirectionText(mtext.FlowDirection), DirectionChoices),
-                        Row("Text height", () => Length(mtext.TextHeight)),
-                        Row("Rotation", () => f.Angle(mtext.Rotation)),
-                        Row("Line space factor", () => Length(mtext.LineSpacingFactor)),
-                        Row("Line space distance", () => Length(mtext.LineSpaceDistance)),
+                    };
+                    words.AddRange(AnnotativeRows(mtext));
+                    words.Add(Pick("Justify", () => JustifyText(mtext.Attachment), JustifyChoices));
+                    words.Add(Pick("Direction", () => DirectionText(mtext.FlowDirection), DirectionChoices));
+
+                    if (
+                        TryAnnotativeTextHeights(
+                            f.Database,
+                            mtext,
+                            out double paperHeight,
+                            out double modelHeight,
+                            out _,
+                            out _
+                        )
+                    )
+                    {
+                        words.Add(Row("Paper text height", () => Length(paperHeight)));
+                        words.Add(Row("Model text height", () => Length(modelHeight), true));
+                    }
+                    else
+                    {
+                        words.Add(Row("Text height", () => Length(mtext.TextHeight)));
+                    }
+
+                    words.Add(Row("Rotation", () => f.Angle(mtext.Rotation)));
+                    words.Add(Row("Line space factor", () => Length(mtext.LineSpacingFactor)));
+                    words.Add(Row("Line space distance", () => Length(mtext.LineSpaceDistance)));
+                    words.Add(
                         Pick(
                             "Line space style",
                             () => mtext.LineSpacingStyle == DxfLineSpacingStyle.Exactly ? "Exactly" : "At least",
                             LineSpaceChoices
-                        ),
-                        Row("Defined width", () => Length(mtext.Width)),
-                        Pick("Columns", () => ColumnsText(mtext.ColumnType), ColumnChoices)
+                        )
                     );
+                    words.Add(Row("Defined width", () => Length(mtext.Width)));
+                    words.Add(Pick("Columns", () => ColumnsText(mtext.ColumnType), ColumnChoices));
+                    groups.Add(new CadPropertyGroup("Text", words));
                     Group(
                         "Geometry",
                         Row("Position X", () => Length(mtext.Location.X)),
@@ -1485,6 +1531,7 @@ namespace OpenCAD2D
                         Row("Position Z", () => Length(mtext.Location.Z))
                     );
                     break;
+                }
                 case DxfBlockReference insert:
                     Group(
                         "Geometry",
@@ -1760,24 +1807,22 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The rows of an annotative object, as AutoCAD's palette gives them in Misc: Annotative, Yes or No (read only for a kind the
-        /// presenter does not make annotative), and Annotative scale, the scales the object is shown at, comma apart. An object
-        /// that can never be annotative gives none.
+        /// The Annotative and (when annotative) Annotative scale rows of an entity, empty when the kind is never annotative.
         /// </summary>
-        private static void AddAnnotative(DxfEntity entity, List<CadPropertyGroup> groups)
+        private static List<CadPropertyRow> AnnotativeRows(DxfEntity entity)
         {
+            var rows = new List<CadPropertyRow>();
             DxfAnnotativeStates state = Read(() => entity.Annotative, DxfAnnotativeStates.NotApplicable);
 
             if (state == DxfAnnotativeStates.NotApplicable)
             {
-                return;
+                return rows;
             }
 
             bool yes = state == DxfAnnotativeStates.True;
-            var rows = new List<CadPropertyRow>
-            {
-                new CadPropertyRow("Annotative", YesNo(yes), !CadCommands.CanMakeAnnotative(entity), YesNoChoices),
-            };
+            rows.Add(
+                new CadPropertyRow("Annotative", YesNo(yes), !CadCommands.CanMakeAnnotative(entity), YesNoChoices)
+            );
 
             if (yes)
             {
@@ -1790,17 +1835,192 @@ namespace OpenCAD2D
                 );
             }
 
-            // As AutoCAD heads them: with the words of a text and an MTEXT, in Misc for the rest.
-            string title = entity is DxfDBText || entity is DxfMText ? "Text" : "Misc";
-            int at = groups.FindIndex(g => g.Title == title);
+            return rows;
+        }
 
-            if (at < 0)
+        /// <summary>
+        /// Computes the Paper text height, Model text height, read-to-model scale factor and shown-context ratio of an
+        /// annotative TEXT, ATTDEF or MTEXT at the active scale (the space's current annotation scale when supported by
+        /// the entity, else the entity's default context scale, matching AutoCAD 2021). Returns false when not annotative.
+        /// </summary>
+        internal static bool TryAnnotativeTextHeights(
+            DxfDatabase database,
+            DxfEntity entity,
+            out double paperHeight,
+            out double modelHeight,
+            out double factor,
+            out double shownRatio
+        )
+        {
+            paperHeight = 0.0;
+            modelHeight = 0.0;
+            factor = 1.0;
+            shownRatio = 1.0;
+
+            if (
+                database == null
+                || entity == null
+                || Read(() => entity.Annotative, DxfAnnotativeStates.NotApplicable) != DxfAnnotativeStates.True
+            )
             {
-                groups.Add(new CadPropertyGroup(title, rows));
+                return false;
+            }
+
+            double rawHeight;
+
+            if (entity is DxfMText mtext)
+            {
+                rawHeight = Read(() => mtext.TextHeight, 2.5);
+            }
+            else if (entity is DxfDBText text)
+            {
+                rawHeight = Read(() => text.Height, 2.5);
+            }
+            else
+            {
+                return false;
+            }
+
+            bool isModel = !Read(() => entity.BlockName, string.Empty)
+                .StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase);
+            DxfAnnotationScale current = Read(
+                () => CadCommands.ScaleNamed(database, isModel ? database.Cannoscale : "1:1"),
+                null
+            );
+            DxfAnnotationScale active =
+                current != null && Read(() => entity.HasContext(current), false)
+                    ? current
+                    : DefaultContextScale(entity);
+
+            if (active != null && active.Scale > 0.0 && Read(() => entity.HasContext(active), false))
+            {
+                entity.TryFactorAt(active, true, out double scaleFactor);
+                factor = scaleFactor > 0.0 && !double.IsInfinity(scaleFactor) ? scaleFactor : 1.0;
+                modelHeight = rawHeight * factor;
+                shownRatio = factor * active.Scale;
+                paperHeight = modelHeight * active.Scale;
+                return true;
+            }
+
+            double fallbackScale = current != null && current.Scale > 0.0 ? current.Scale : 1.0;
+            factor = 1.0;
+            shownRatio = fallbackScale;
+            modelHeight = rawHeight;
+            paperHeight = rawHeight * fallbackScale;
+            return true;
+        }
+
+        private static DxfAnnotationScale DefaultContextScale(DxfEntity entity)
+        {
+            IReadOnlyList<DxfObjectContext> contexts = Read(
+                () => entity.GetContexts(),
+                Array.Empty<DxfObjectContext>()
+            );
+            DxfAnnotationScale first = null;
+            string defaultHandle = DefaultScaleHandle(entity);
+
+            foreach (DxfObjectContext context in contexts)
+            {
+                if (context is DxfAnnotationScale scale && scale.Scale > 0.0)
+                {
+                    first = first ?? scale;
+
+                    if (
+                        defaultHandle != null
+                        && string.Equals(scale.Handle, defaultHandle, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        return scale;
+                    }
+                }
+            }
+
+            return first;
+        }
+
+        private static string DefaultScaleHandle(DxfEntity entity)
+        {
+            DxfDBDictionary xd = Read(() => entity.ExtensionDictionary, null);
+            DxfDBDictionary manager =
+                xd != null && xd.Contains("AcDbContextDataManager")
+                    ? Read(() => xd.GetAt("AcDbContextDataManager") as DxfDBDictionary, null)
+                    : null;
+            DxfDBDictionary scales =
+                manager != null && manager.Contains("ACDB_ANNOTATIONSCALES")
+                    ? Read(() => manager.GetAt("ACDB_ANNOTATIONSCALES") as DxfDBDictionary, null)
+                    : null;
+
+            if (scales == null)
+            {
+                return null;
+            }
+
+            foreach (DxfDBDictionaryEntry entry in scales)
+            {
+                DxfItem item = entry.Value?.Item;
+
+                if (item == null)
+                {
+                    continue;
+                }
+
+                string marker = null;
+                bool isDefault = false;
+                string scale = null;
+
+                foreach (DxfTypedValue group in item.File.ObjectGroupsOf(item))
+                {
+                    if (group.TypeCode == 100)
+                    {
+                        marker = group.Value.Trim();
+                    }
+                    else if (group.TypeCode == 290 && marker == "AcDbObjectContextData")
+                    {
+                        isDefault = group.Value.Trim() == "1";
+                    }
+                    else if (group.TypeCode == 340 && marker == "AcDbAnnotScaleObjectContextData" && scale == null)
+                    {
+                        scale = group.Value.Trim();
+                    }
+                }
+
+                if (isDefault && scale != null)
+                {
+                    return scale;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The rows of an annotative object, as AutoCAD's palette gives them in Misc: Annotative, Yes or No (read only for a kind the
+        /// presenter does not make annotative), and Annotative scale, the scales the object is shown at, comma apart. TEXT, ATTDEF
+        /// and MTEXT emit their annotative rows inline in the Text group; an object that can never be annotative gives none.
+        /// </summary>
+        private static void AddAnnotative(DxfEntity entity, List<CadPropertyGroup> groups)
+        {
+            if (entity is DxfDBText || entity is DxfMText)
+            {
                 return;
             }
 
-            groups[at] = new CadPropertyGroup(title, groups[at].Rows.Concat(rows).ToList());
+            List<CadPropertyRow> rows = AnnotativeRows(entity);
+
+            if (rows.Count == 0)
+            {
+                return;
+            }
+
+            int at = groups.FindIndex(g => g.Title == "Misc");
+
+            if (at < 0)
+            {
+                groups.Add(new CadPropertyGroup("Misc", rows));
+                return;
+            }
+
+            groups[at] = new CadPropertyGroup("Misc", groups[at].Rows.Concat(rows).ToList());
         }
 
         /// <summary>The groups two sets share, by title and label, in the order of the first; a value that differs varies.</summary>
