@@ -1281,8 +1281,6 @@ namespace OpenCAD2D
                 return false;
             }
 
-            Dictionary<string, string> layoutKeysByBlockHandle = null;
-
             foreach (KeyValuePair<string, SavedIcon> entry in _savedIcons)
             {
                 if (!_document.TryPeekKept(entry.Key, out DxfItem item))
@@ -1297,16 +1295,18 @@ namespace OpenCAD2D
 
                 if (viewport != null)
                 {
-                    if (layoutKeysByBlockHandle == null)
-                    {
-                        layoutKeysByBlockHandle = LayoutKeysByBlockHandle();
-                    }
+                    CadSpace ownerSpace = _document.FindSpace(entry.Key);
 
                     if (
                         (viewport.Id == 1) != entry.Value.FallbackToLayout
-                        || string.IsNullOrEmpty(viewport.OwnerHandle)
-                        || !layoutKeysByBlockHandle.TryGetValue(viewport.OwnerHandle, out string ownerLayoutKey)
-                        || !string.Equals(ownerLayoutKey, entry.Value.LayoutKey, StringComparison.OrdinalIgnoreCase)
+                        || ownerSpace == null
+                        || ownerSpace.IsModel
+                        || ownerSpace.Layout == null
+                        || !string.Equals(
+                            LayoutKey(ownerSpace.Layout),
+                            entry.Value.LayoutKey,
+                            StringComparison.OrdinalIgnoreCase
+                        )
                     )
                     {
                         viewport = null;
@@ -1340,29 +1340,6 @@ namespace OpenCAD2D
             {
                 _touchedDefaultLayouts.Add(layoutKey);
             }
-        }
-
-        private Dictionary<string, string> LayoutKeysByBlockHandle()
-        {
-            var map = new Dictionary<string, string>(_document.Spaces.Count, StringComparer.OrdinalIgnoreCase);
-
-            foreach (CadSpace space in _document.Spaces)
-            {
-                if (space.IsModel || space.Layout == null)
-                {
-                    continue;
-                }
-
-                DxfBlockTableRecord block =
-                    space.Block != null && !space.Block.IsErased ? space.Block : space.Layout.BlockTableRecord;
-
-                if (block != null && !string.IsNullOrEmpty(block.Handle))
-                {
-                    map[block.Handle] = LayoutKey(space.Layout);
-                }
-            }
-
-            return map;
         }
 
         private bool IsIconModifiedByLayout()

@@ -77,8 +77,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets whether new dimensional constraints are dynamic (CCONSTRAINTFORM 0, the Dynamic Constraint Mode of the
-        /// slide-out of Dimensional): true while that is the form in force. Setting true puts it in force; setting false changes
-        /// nothing, one of the two modes always being in force.
+        /// slide-out of Dimensional): true while that is the form in force. Setting true puts it in force as one undo step
+        /// through SETVAR (matching typing CCONSTRAINTFORM); setting false changes nothing, one of the two modes always being in force.
         /// </summary>
         public bool IsDynamicMode
         {
@@ -88,8 +88,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets whether new dimensional constraints are annotational (CCONSTRAINTFORM 1, the Annotational Constraint Mode
-        /// of the slide-out of Dimensional): true while that is the form in force. Setting true puts it in force; setting false
-        /// changes nothing, one of the two modes always being in force.
+        /// of the slide-out of Dimensional): true while that is the form in force. Setting true puts it in force as one undo step
+        /// through SETVAR (matching typing CCONSTRAINTFORM); setting false changes nothing, one of the two modes always being in force.
         /// </summary>
         public bool IsAnnotationalMode
         {
@@ -99,9 +99,9 @@ namespace OpenCAD2D.Wpf
 
         private void SetForm(int form, bool on)
         {
-            if (on && Model.Session != null)
+            if (on && Model.Session != null && Model.Session.Constraints.Form != form)
             {
-                Model.Session.Constraints.Form = form;
+                Model.SetRibbonVariable("CCONSTRAINTFORM", form);
             }
 
             Raise(nameof(IsDynamicMode));
