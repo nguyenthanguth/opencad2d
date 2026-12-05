@@ -398,6 +398,19 @@ namespace OpenCAD2D
                 along += (b - a).Length;
             }
 
+            if (along > 0.0)
+            {
+                foreach (string handle in c.Document.GetPickIndex(c.Space).Fence(points))
+                {
+                    DxfEntity entity = c.Document.FindEntity(handle);
+
+                    if (entity != null && CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                    {
+                        found.Add(Tuple.Create(0.0, handle, points[0]));
+                    }
+                }
+            }
+
             found.Sort(
                 (x, y) => x.Item1 != y.Item1 ? x.Item1.CompareTo(y.Item1) : string.CompareOrdinal(x.Item2, y.Item2)
             );
@@ -2618,10 +2631,12 @@ namespace OpenCAD2D
                 return true;
             }
 
-            return c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Extend") }, s =>
+            bool disassociated = false;
+            bool succeeded = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Extend") }, s =>
             {
                 var changed = (DxfDimension)s.Document.FindEntity(handle);
                 MoveLinearDimensionOrigin(changed, atStart, to);
+                disassociated = UntieMovedOrigin(changed, atStart ? 0 : 1);
 
                 if (!Redraw(changed, s.Database))
                 {
@@ -2633,6 +2648,54 @@ namespace OpenCAD2D
                     }
                 }
             }).Succeeded;
+
+            if (succeeded && disassociated)
+            {
+                c.Write("Dimension extension disassociated.");
+            }
+
+            return succeeded;
+        }
+
+        private static bool UntieMovedOrigin(DxfDimension dimension, int movedIndex)
+        {
+            DxfDimAssoc assoc = dimension.DimAssoc;
+
+            if (assoc == null)
+            {
+                return false;
+            }
+
+            var kept = new List<DxfOsnapPointRef>(assoc.PointReferences.Count);
+            bool dropped = false;
+
+            foreach (DxfOsnapPointRef reference in assoc.PointReferences)
+            {
+                if (reference.PointIndex == movedIndex)
+                {
+                    dropped = true;
+                }
+                else
+                {
+                    kept.Add(reference);
+                }
+            }
+
+            if (!dropped)
+            {
+                return false;
+            }
+
+            if (kept.Count == 0)
+            {
+                dimension.ReleaseDimAssoc();
+            }
+            else
+            {
+                dimension.SetDimAssoc(kept);
+            }
+
+            return true;
         }
 
         private static bool LinearDimensionGeometry(

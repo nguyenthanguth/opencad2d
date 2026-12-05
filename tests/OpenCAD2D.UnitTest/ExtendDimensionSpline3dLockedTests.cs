@@ -506,5 +506,235 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(before, document.Database.ToText());
         }
+
+        [Fact]
+        public void ExtendAssociativeLinearDimension_UntiesOnlyMovedOriginAndWritesMessage_AtBothEnds()
+        {
+            // AutoCAD 2021 (accoreconsole r1.out, DIMASSOC 2):
+            // Case A: LINE (0,0)-(10,0), DIMLINEAR snapped to both ends, dimline (5,20), boundary x=25, EXTEND pick (10,12):
+            //   writes "Dimension extension disassociated.", 14->(25,0), 42=25.0, only 14 untied.
+            //   MOVE line by (0,3) -> 13=(0,3), 14=(25,0), 10=(25,23).
+            // Case B: LINE (0,60)-(10,60), DIMLINEAR snapped to both ends, dimline (5,80), boundary x=-15, EXTEND pick (0,70):
+            //   writes "Dimension extension disassociated.", 13->(-15,60), 42=25.0, only 13 untied.
+            //   MOVE line by (0,3) -> 13=(-15,60), 14=(10,63), 10=(10,83).
+            var snaps = new ObjectSnap(Tolerance.Default) { Modes = CadSnapModes.Endpoint };
+            Action<CadCommandSession, GeoPoint2> snap = (s, cursor) =>
+            {
+                CadSnapResult hit = snaps.Snap(s.Document.GetPickIndex(s.Document.ModelSpace), cursor, 2.0);
+                Assert.NotEqual(CadSnapKind.None, hit.Kind);
+                Assert.True(s.Feed(hit, false));
+            };
+
+            // Case A: extend XLine2 (PointIndex 1), keeping XLine1 (PointIndex 0) tied.
+            var right = new DxfLine(new GeoPoint3(25, -20, 0), new GeoPoint3(25, 40, 0));
+            var farRight = new DxfLine(new GeoPoint3(35, -20, 0), new GeoPoint3(35, 40, 0));
+            var farLeft = new DxfLine(new GeoPoint3(-15, -20, 0), new GeoPoint3(-15, 40, 0));
+            CadDocument docA = Drawing(right, farRight, farLeft);
+            CadCommandSession setupA = Start(docA, "LINE", P(0, 0), P(10, 0), Enter);
+            string lineA = All<DxfLine>(docA.ModelSpace)
+                .Single(l => Math.Abs(l.StartPoint.X) < 1E-6 && Math.Abs(l.EndPoint.X - 10.0) < 1E-6)
+                .Handle;
+            Run(setupA, "DIMLINEAR");
+            snap(setupA, P(0.1, 0));
+            snap(setupA, P(9.9, 0));
+            Run(setupA, P(5, 20));
+            DxfRotatedDimension dimA = Assert.Single(All<DxfRotatedDimension>(docA.ModelSpace));
+            string dimAHandle = dimA.Handle;
+            Assert.NotNull(dimA.DimAssoc);
+            Assert.Equal(2, dimA.DimAssoc.PointReferences.Count);
+            string beforeA = docA.Database.ToText();
+
+            CadCommandSession extA = Start(docA, "EXTEND", "MO", "S", new[] { right.Handle }, Enter, P(10, 12), Enter);
+            Assert.Contains("Dimension extension disassociated.", extA.History);
+            DxfRotatedDimension afterExtA = Entity<DxfRotatedDimension>(docA, dimAHandle);
+            Near(new GeoPoint3(0, 0, 0), afterExtA.XLine1Point, 1E-4);
+            Near(new GeoPoint3(25, 0, 0), afterExtA.XLine2Point, 1E-4);
+            Near(new GeoPoint3(25, 20, 0), afterExtA.DimLinePoint, 1E-4);
+            Assert.Equal(25.0, afterExtA.Measurement, 4);
+            Assert.NotNull(afterExtA.DimAssoc);
+            DxfOsnapPointRef keptA = Assert.Single(afterExtA.DimAssoc.PointReferences);
+            Assert.Equal(0, keptA.PointIndex);
+            Assert.Equal(lineA, keptA.ObjectHandle);
+
+            // Undo of EXTEND restores both references byte-exact, then redo back to test MOVE.
+            UndoesToTheBytes(docA, beforeA, "EXTEND");
+            Assert.True(docA.Redo());
+
+            // Extending the already-untied origin again writes no disassociation message and keeps PointIndex 0.
+            CadCommandSession extAAgain = Start(
+                docA,
+                "EXTEND",
+                "MO",
+                "S",
+                new[] { farRight.Handle },
+                Enter,
+                P(25, 12),
+                Enter
+            );
+            Assert.DoesNotContain("Dimension extension disassociated.", extAAgain.History);
+            Assert.Equal(
+                0,
+                Assert.Single(Entity<DxfRotatedDimension>(docA, dimAHandle).DimAssoc.PointReferences).PointIndex
+            );
+            Assert.True(docA.Undo());
+
+            // MOVE line by (0, 3): 13 follows to (0, 3), 14 stays at (25, 0), 10 follows to (25, 23).
+            docA.Selection.Set(new[] { lineA });
+            Start(docA, "MOVE", P(0, 0), P(0, 3));
+            DxfRotatedDimension afterMoveA = Entity<DxfRotatedDimension>(docA, dimAHandle);
+            Near(new GeoPoint3(0, 3, 0), afterMoveA.XLine1Point, 1E-4);
+            Near(new GeoPoint3(25, 0, 0), afterMoveA.XLine2Point, 1E-4);
+            Near(new GeoPoint3(25, 23, 0), afterMoveA.DimLinePoint, 1E-4);
+            Assert.Equal(25.0, afterMoveA.Measurement, 4);
+
+            // Extending the remaining tied origin (13) releases DimAssoc completely and writes the message.
+            CadCommandSession extALast = Start(
+                docA,
+                "EXTEND",
+                "MO",
+                "S",
+                new[] { farLeft.Handle },
+                Enter,
+                P(0, 12),
+                Enter
+            );
+            Assert.Contains("Dimension extension disassociated.", extALast.History);
+            Assert.Null(Entity<DxfRotatedDimension>(docA, dimAHandle).DimAssoc);
+
+            // Case B: extend XLine1 (PointIndex 0), keeping XLine2 (PointIndex 1) tied.
+            var left = new DxfLine(new GeoPoint3(-15, 40, 0), new GeoPoint3(-15, 100, 0));
+            CadDocument docB = Drawing(left);
+            CadCommandSession setupB = Start(docB, "LINE", P(0, 60), P(10, 60), Enter);
+            string lineB = All<DxfLine>(docB.ModelSpace)
+                .Single(l => Math.Abs(l.StartPoint.X) < 1E-6 && Math.Abs(l.EndPoint.X - 10.0) < 1E-6)
+                .Handle;
+            Run(setupB, "DIMLINEAR");
+            snap(setupB, P(0.1, 60));
+            snap(setupB, P(9.9, 60));
+            Run(setupB, P(5, 80));
+            DxfRotatedDimension dimB = Assert.Single(All<DxfRotatedDimension>(docB.ModelSpace));
+            string dimBHandle = dimB.Handle;
+            Assert.NotNull(dimB.DimAssoc);
+            Assert.Equal(2, dimB.DimAssoc.PointReferences.Count);
+
+            CadCommandSession extB = Start(docB, "EXTEND", "MO", "S", new[] { left.Handle }, Enter, P(0, 70), Enter);
+            Assert.Contains("Dimension extension disassociated.", extB.History);
+            DxfRotatedDimension afterExtB = Entity<DxfRotatedDimension>(docB, dimBHandle);
+            Near(new GeoPoint3(-15, 60, 0), afterExtB.XLine1Point, 1E-4);
+            Near(new GeoPoint3(10, 60, 0), afterExtB.XLine2Point, 1E-4);
+            Near(new GeoPoint3(10, 80, 0), afterExtB.DimLinePoint, 1E-4);
+            Assert.Equal(25.0, afterExtB.Measurement, 4);
+            Assert.NotNull(afterExtB.DimAssoc);
+            DxfOsnapPointRef keptB = Assert.Single(afterExtB.DimAssoc.PointReferences);
+            Assert.Equal(1, keptB.PointIndex);
+            Assert.Equal(lineB, keptB.ObjectHandle);
+
+            // MOVE line by (0, 3): 13 stays at (-15, 60), 14 follows to (10, 63), 10 follows to (10, 83).
+            docB.Selection.Set(new[] { lineB });
+            Start(docB, "MOVE", P(0, 0), P(0, 3));
+            DxfRotatedDimension afterMoveB = Entity<DxfRotatedDimension>(docB, dimBHandle);
+            Near(new GeoPoint3(-15, 60, 0), afterMoveB.XLine1Point, 1E-4);
+            Near(new GeoPoint3(10, 63, 0), afterMoveB.XLine2Point, 1E-4);
+            Near(new GeoPoint3(10, 83, 0), afterMoveB.DimLinePoint, 1E-4);
+            Assert.Equal(25.0, afterMoveB.Measurement, 4);
+        }
+
+        [Fact]
+        public void ExtendAndTrim_FenceAcrossLockedNonCurves_CountsEachLockedObjectOnce()
+        {
+            // AutoCAD 2021 (accoreconsole r2.out):
+            // TEXT "HI" at (205, 10), height 2, on locked layer LK.
+            // EXTEND Quick Fence (205.5, 9)-(205.5, 13) -> "1 was on a locked layer." (and same in TRIM).
+            var text = new DxfDBText
+            {
+                Position = new GeoPoint3(205, 10, 0),
+                Height = 2.0,
+                TextString = "HI",
+                Layer = "LK",
+            };
+            var anchor = new DxfLine(new GeoPoint3(200, 0, 0), new GeoPoint3(210, 0, 0));
+            CadDocument document = Drawing(text, anchor);
+            var block = new DxfBlockTableRecord { Name = "B_LOCKED" };
+            document.Database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(204, 16, 0), new GeoPoint3(208, 16, 0)));
+            document.Database.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(0, 0, 0), block) { Layer = "LK" }
+            );
+            document.Database.LayerTable["LK"].IsLocked = true;
+            document.Regen();
+            string before = document.Database.ToText();
+
+            // Fence over locked TEXT alone -> 1 in EXTEND and in TRIM.
+            CadCommandSession extText = Start(
+                document,
+                "EXTEND",
+                "MO",
+                "Q",
+                "F",
+                P(205.5, 9),
+                P(205.5, 13),
+                Enter,
+                Enter
+            );
+            Assert.Contains("1 was on a locked layer.", extText.History);
+
+            CadCommandSession trmText = Start(
+                document,
+                "TRIM",
+                "MO",
+                "Q",
+                "F",
+                P(205.5, 9),
+                P(205.5, 13),
+                Enter,
+                Enter
+            );
+            Assert.Contains("1 was on a locked layer.", trmText.History);
+
+            // Multi-segment fence crossing the same locked TEXT twice counts it once.
+            CadCommandSession extTextTwice = Start(
+                document,
+                "EXTEND",
+                "MO",
+                "Q",
+                "F",
+                P(205.5, 9),
+                P(205.5, 13),
+                P(206.0, 9),
+                Enter,
+                Enter
+            );
+            Assert.Contains("1 was on a locked layer.", extTextTwice.History);
+            Assert.DoesNotContain("2 were on a locked layer.", extTextTwice.History);
+
+            // Fence over both locked TEXT and locked INSERT -> 2 in EXTEND and in TRIM.
+            CadCommandSession extBoth = Start(
+                document,
+                "EXTEND",
+                "MO",
+                "Q",
+                "F",
+                P(205.5, 9),
+                P(205.5, 18),
+                Enter,
+                Enter
+            );
+            Assert.Contains("2 were on a locked layer.", extBoth.History);
+
+            CadCommandSession trmBoth = Start(
+                document,
+                "TRIM",
+                "MO",
+                "Q",
+                "F",
+                P(205.5, 9),
+                P(205.5, 18),
+                Enter,
+                Enter
+            );
+            Assert.Contains("2 were on a locked layer.", trmBoth.History);
+
+            Assert.Equal(before, document.Database.ToText());
+        }
     }
 }
