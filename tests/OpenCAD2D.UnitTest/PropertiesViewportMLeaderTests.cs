@@ -111,7 +111,7 @@ namespace OpenCAD2D.UnitTest
                     "Leader linetype",
                     "Leader lineweight",
                     "Arrowhead",
-                    "Arrowhead size",
+                    "Arrowhead Size",
                     "Horizontal landing",
                     "Landing distance",
                     "Extend leader to text",
@@ -131,8 +131,8 @@ namespace OpenCAD2D.UnitTest
                     "Text frame",
                     "Landing gap",
                     "Attachment type",
-                    "Left attachment",
-                    "Right attachment",
+                    "Left Attachment",
+                    "Right Attachment",
                 },
                 Labels(document, handle, "Text")
             );
@@ -146,7 +146,7 @@ namespace OpenCAD2D.UnitTest
             Set(document, handle, "Leader lineweight", "0.35 mm");
             Assert.Equal(DxfLineWeight.LineWeight035, Entity<DxfMLeader>(document, handle).LeaderLineWeight);
 
-            Set(document, handle, "Arrowhead size", "4.5");
+            Set(document, handle, "Arrowhead Size", "4.5");
             Assert.Equal(4.5, Entity<DxfMLeader>(document, handle).ArrowSize, 9);
 
             Set(document, handle, "Extend leader to text", "No");
@@ -155,7 +155,7 @@ namespace OpenCAD2D.UnitTest
             Set(document, handle, "Overall scale", "2");
             Assert.Equal(2.0, Entity<DxfMLeader>(document, handle).Scale, 9);
 
-            // Text rows: Justify, Text color, Text frame, Landing gap, Defined width, Rotation, Left attachment.
+            // Text rows: Justify, Text color, Text frame, Landing gap, Defined width, Rotation, Left Attachment.
             Set(document, handle, "Justify", "Center");
             Assert.Equal(DxfTextAlignmentType.CenterAlignment, Entity<DxfMLeader>(document, handle).TextAlignmentType);
 
@@ -171,7 +171,7 @@ namespace OpenCAD2D.UnitTest
             Set(document, handle, "Defined width", "40");
             Assert.Equal(40.0, Entity<DxfMLeader>(document, handle).MText.Width, 9);
 
-            Set(document, handle, "Left attachment", "Middle of multi-line text");
+            Set(document, handle, "Left Attachment", "Middle of text");
             Assert.Equal(
                 DxfTextAttachmentType.AttachmentMiddle,
                 Entity<DxfMLeader>(document, handle).GetTextAttachmentType(DxfLeaderDirectionType.LeftLeader)
@@ -216,6 +216,15 @@ namespace OpenCAD2D.UnitTest
                 new[] { "Source block", "Attachment", "Block color", "Block scale", "Block rotation" },
                 Labels(document, handle, "Block")
             );
+            Assert.Equal(new[] { "Center Extents", "Insertion point" }, Row(document, handle, "Attachment").Choices);
+            Assert.Equal("Center Extents", Row(document, handle, "Attachment").Value);
+            Set(document, handle, "Attachment", "Insertion point");
+            Assert.Equal(DxfBlockConnectionType.ConnectBase, Entity<DxfMLeader>(document, handle).BlockConnectionType);
+            Set(document, handle, "Attachment", "Center Extents");
+            Assert.Equal(
+                DxfBlockConnectionType.ConnectExtents,
+                Entity<DxfMLeader>(document, handle).BlockConnectionType
+            );
             Set(document, handle, "Attachment", "Insertion point");
             Assert.Equal(DxfBlockConnectionType.ConnectBase, Entity<DxfMLeader>(document, handle).BlockConnectionType);
             Set(document, handle, "Block color", "Green");
@@ -225,7 +234,7 @@ namespace OpenCAD2D.UnitTest
             Set(document, handle, "Block rotation", "90");
             Assert.Equal(Math.PI / 2.0, Entity<DxfMLeader>(document, handle).BlockRotation, 9);
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 6; i++)
             {
                 Assert.True(document.Undo());
             }
@@ -234,6 +243,142 @@ namespace OpenCAD2D.UnitTest
                 DxfBlockConnectionType.ConnectExtents,
                 Entity<DxfMLeader>(document, handle).BlockConnectionType
             );
+        }
+
+        [Fact]
+        public void ViewportAnnotationScaleShowsCustomRatioWhenNotInDrawingScaleList()
+        {
+            CadDocument document = LayoutTests.TwoViewports();
+            CadSpace plan = document.Spaces.Single(s => s.Name == "Plan");
+            string handle = document
+                .GetDisplay(plan)
+                .Items.OfType<DisplayViewport2>()
+                .OrderBy(v => v.CenterX)
+                .First()
+                .Handle;
+
+            // 1:37 is not in the default metric scale list; Annotation scale shows the viewport's own ratio, not CANNOSCALE.
+            Set(
+                document,
+                handle,
+                "Custom scale",
+                (1.0 / 37.0).ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+            );
+            Assert.Equal("Custom", Row(document, handle, "Standard scale").Value);
+            Assert.Equal("1:37", Row(document, handle, "Annotation scale").Value);
+
+            // A custom enlarging scale not in the list also shows its own ratio.
+            Set(document, handle, "Custom scale", "2.5");
+            Assert.Equal("2.5:1", Row(document, handle, "Annotation scale").Value);
+        }
+
+        [Fact]
+        public void MultileaderAttachmentsFollowAutoCadPropertiesOrderCasingAndNameMapping()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "MLEADER", P(0, 0), P(20, 20), "NOTE");
+            string handle = Assert.Single(All<DxfMLeader>(document.ModelSpace)).Handle;
+
+            string[] expected =
+            {
+                "Top of top line",
+                "Middle of top line",
+                "Bottom of top line",
+                "Underline top line",
+                "Middle of text",
+                "Middle of bottom line",
+                "Bottom of bottom line",
+                "Underline bottom line",
+                "Underline all text",
+            };
+            Assert.Equal(expected, Row(document, handle, "Left Attachment").Choices);
+            Assert.Equal(expected, Row(document, handle, "Right Attachment").Choices);
+
+            // Each label maps to its enum value by name, not drop-down index.
+            var pairs = new[]
+            {
+                new System.Collections.Generic.KeyValuePair<string, DxfTextAttachmentType>(
+                    "Bottom of top line",
+                    DxfTextAttachmentType.AttachmentBottomOfTop
+                ),
+                new System.Collections.Generic.KeyValuePair<string, DxfTextAttachmentType>(
+                    "Underline top line",
+                    DxfTextAttachmentType.AttachmentBottomOfTopLine
+                ),
+                new System.Collections.Generic.KeyValuePair<string, DxfTextAttachmentType>(
+                    "Middle of text",
+                    DxfTextAttachmentType.AttachmentMiddle
+                ),
+                new System.Collections.Generic.KeyValuePair<string, DxfTextAttachmentType>(
+                    "Underline bottom line",
+                    DxfTextAttachmentType.AttachmentBottomLine
+                ),
+                new System.Collections.Generic.KeyValuePair<string, DxfTextAttachmentType>(
+                    "Underline all text",
+                    DxfTextAttachmentType.AttachmentAllLine
+                ),
+            };
+
+            foreach (System.Collections.Generic.KeyValuePair<string, DxfTextAttachmentType> pair in pairs)
+            {
+                Set(document, handle, "Left Attachment", pair.Key);
+                Assert.Equal(
+                    pair.Value,
+                    Entity<DxfMLeader>(document, handle).GetTextAttachmentType(DxfLeaderDirectionType.LeftLeader)
+                );
+                Assert.Equal(pair.Key, Row(document, handle, "Left Attachment").Value);
+
+                Set(document, handle, "Right Attachment", pair.Key);
+                Assert.Equal(
+                    pair.Value,
+                    Entity<DxfMLeader>(document, handle).GetTextAttachmentType(DxfLeaderDirectionType.RightLeader)
+                );
+                Assert.Equal(pair.Key, Row(document, handle, "Right Attachment").Value);
+            }
+
+            // Vertical attachment uses AutoCAD's casing ("Top Attachment", "Bottom Attachment").
+            Set(document, handle, "Attachment type", "Vertical");
+            Assert.Contains("Top Attachment", Labels(document, handle, "Text"));
+            Assert.Contains("Bottom Attachment", Labels(document, handle, "Text"));
+            Set(document, handle, "Top Attachment", "Overline and center");
+            Assert.Equal(
+                DxfTextAttachmentType.AttachmentLinedCenter,
+                Entity<DxfMLeader>(document, handle).GetTextAttachmentType(DxfLeaderDirectionType.TopLeader)
+            );
+            Set(document, handle, "Bottom Attachment", "Underline and center");
+            Assert.Equal(
+                DxfTextAttachmentType.AttachmentLinedCenter,
+                Entity<DxfMLeader>(document, handle).GetTextAttachmentType(DxfLeaderDirectionType.BottomLeader)
+            );
+        }
+
+        [Fact]
+        public void MultileaderSwitchingContentTypeToMtextBuildsMTextWhenAbsentAndRestoresTextGroup()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "MLEADER", P(0, 0), P(20, 20), "NOTE");
+            string handle = Assert.Single(All<DxfMLeader>(document.ModelSpace)).Handle;
+
+            // Set Content type to None and clear MText to cover the branch that creates a fresh DxfMText.
+            Set(document, handle, "Content type", "None");
+            Entity<DxfMLeader>(document, handle).MText = null;
+            Assert.Null(Entity<DxfMLeader>(document, handle).MText);
+            Assert.Equal(DxfContentType.NoneContent, Entity<DxfMLeader>(document, handle).ContentType);
+            Assert.DoesNotContain(Info(document, handle).Groups, g => g.Title == "Text");
+
+            Set(document, handle, "Content type", "Mtext");
+            DxfMLeader after = Entity<DxfMLeader>(document, handle);
+            Assert.Equal(DxfContentType.MTextContent, after.ContentType);
+            Assert.NotNull(after.MText);
+            Assert.Equal("Mtext", Row(document, handle, "Content type").Value);
+            Assert.Contains(Info(document, handle).Groups, g => g.Title == "Text");
+
+            // One Undo returns Content type to None.
+            Assert.True(document.Undo());
+            Assert.Equal(DxfContentType.NoneContent, Entity<DxfMLeader>(document, handle).ContentType);
+            Assert.DoesNotContain(Info(document, handle).Groups, g => g.Title == "Text");
         }
     }
 }

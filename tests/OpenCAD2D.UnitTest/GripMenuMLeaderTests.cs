@@ -152,5 +152,38 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(oldDogleg, Entity<DxfMLeader>(document, handle).GetDoglegLength(0), 6);
             Assert.Equal(1, Entity<DxfMLeader>(document, handle).LeaderLineCount);
         }
+
+        [Fact]
+        public void RemoveLeaderMissWritesMessageAndAsksAgain_AndEscLeavesLeadersUnchanged()
+        {
+            CadDocument document = WithMLeader(out CadCommandSession session, out string handle);
+
+            // Add a second leader line so Remove Leader is enabled on both arrowhead and landing grips.
+            Assert.True(session.StartGripAction(handle, 1, CadGripAction.AddLeader));
+            Run(session, P(0, 80), Enter);
+            Assert.Equal(2, Entity<DxfMLeader>(document, handle).LeaderLineCount);
+
+            // From an arrowhead grip, clicking empty space far from both lines writes "No leader line there." and asks again.
+            Assert.True(session.StartGripAction(handle, 0, CadGripAction.RemoveLeader));
+            Run(session, P(200, 200));
+            Assert.True(session.IsRunning);
+            Assert.Contains("No leader line there.", session.History);
+            Assert.Contains("Pick to remove leader", session.PromptText);
+            Assert.Equal(2, Entity<DxfMLeader>(document, handle).LeaderLineCount);
+
+            // Esc leaves both leader lines as they were, with no extra undo step.
+            Run(session, Esc);
+            Assert.False(session.IsRunning);
+            Assert.Equal(2, Entity<DxfMLeader>(document, handle).LeaderLineCount);
+
+            // From a landing grip, a miss also writes "No leader line there." and asks again; picking a line then removes it.
+            Assert.True(session.StartGripAction(handle, 2, CadGripAction.RemoveLeader));
+            Run(session, P(200, 200));
+            Assert.True(session.IsRunning);
+            Assert.Equal(2, Entity<DxfMLeader>(document, handle).LeaderLineCount);
+            Run(session, P(0, 80));
+            Assert.False(session.IsRunning);
+            Assert.Equal(1, Entity<DxfMLeader>(document, handle).LeaderLineCount);
+        }
     }
 }

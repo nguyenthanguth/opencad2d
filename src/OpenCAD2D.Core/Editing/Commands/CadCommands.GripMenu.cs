@@ -670,23 +670,6 @@ namespace OpenCAD2D
 
                 if (line < 0)
                 {
-                    if (grip.Role == CadGrips.MLeaderRole.Vertex && grip.Line >= 0)
-                    {
-                        line = grip.Line;
-                    }
-                    else if (grip.Leader >= 0)
-                    {
-                        IReadOnlyList<int> leaderLines = current.GetLeaderLineIndexes(grip.Leader);
-
-                        if (leaderLines.Count == 1)
-                        {
-                            line = leaderLines[0];
-                        }
-                    }
-                }
-
-                if (line < 0)
-                {
                     c.Write("No leader line there.");
                     continue;
                 }

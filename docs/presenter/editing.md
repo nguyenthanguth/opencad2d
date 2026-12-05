@@ -5398,7 +5398,7 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | MTEXT | Contents, Style, Justify, Direction, Text height, Rotation, Line space factor, distance and style, Defined width, Columns, Position | |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy) |
 | Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
-| Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom attachment; Block: Source block, Attachment, Block color, Block scale, Block rotation | Leader linetype |
+| Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead Size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom Attachment; Block: Source block, Attachment (Center Extents or Insertion point), Block color, Block scale, Block rotation | Leader linetype |
 | Point | Position X, Y and Z | |
 | Spline | | Control points, Fit points, Degree, Length, Method (Fit or Control vertices), Closed |
 | Xline, Ray | Basepoint, Second point and Direction vector, each X, Y and Z | |

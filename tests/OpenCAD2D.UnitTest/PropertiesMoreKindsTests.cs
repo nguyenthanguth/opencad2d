@@ -529,7 +529,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "LOCKED", IsLocked = true });
 
-            // Two raster images with different Brightness -> *Varies*, edited together in one undo step.
+            // Two raster images with different Brightness -> *VARIES*, edited together in one undo step.
             DxfDBDictionary images = DxfRasterImageDef.CreateImageDictionary(document.Database);
             var def = new DxfRasterImageDef("a.png", new GeoVector2(20, 10));
             images.SetAt("a", def);

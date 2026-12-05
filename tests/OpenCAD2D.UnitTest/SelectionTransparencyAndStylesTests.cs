@@ -135,13 +135,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(agreed.TableStyle);
             Assert.Empty(agreed.TableStyleHandles);
 
-            // Adding mtext with different transparency makes transparency *Varies*, while TextStyle still agrees on "Notes".
+            // Adding mtext with different transparency makes transparency *VARIES*, while TextStyle still agrees on "Notes".
             CadSharedGeneral mixedTrans = CadProperties.SharedGeneral(document, new[] { text.Handle, mtext.Handle });
             Assert.Equal(CadPropertyRow.VariesText, mixedTrans.Transparency);
             Assert.Equal("Notes", mixedTrans.TextStyle);
             Assert.Equal(2, mixedTrans.TextStyleHandles.Count);
 
-            // Changing mtext to Standard makes TextStyle *Varies*.
+            // Changing mtext to Standard makes TextStyle *VARIES*.
             Assert.True(CadPropertyEditor.Set(document, new[] { mtext.Handle }, "Style", "Standard").Succeeded);
             CadSharedGeneral mixedStyle = CadProperties.SharedGeneral(document, new[] { text.Handle, mtext.Handle });
             Assert.Equal(CadPropertyRow.VariesText, mixedStyle.TextStyle);

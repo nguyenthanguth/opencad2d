@@ -542,40 +542,40 @@ namespace OpenCAD2D
             TableStyleHandles = tableStyleHandles;
         }
 
-        /// <summary>Gets the layer's name, or *Varies*.</summary>
+        /// <summary>Gets the layer's name, or *VARIES*.</summary>
         internal string Layer { get; }
 
-        /// <summary>Gets the colour as ByLayer, ByBlock, Red to White, an index or 255,128,0, or *Varies*.</summary>
+        /// <summary>Gets the colour as ByLayer, ByBlock, Red to White, an index or 255,128,0, or *VARIES*.</summary>
         internal string Color { get; }
 
-        /// <summary>Gets the linetype's name, or *Varies*.</summary>
+        /// <summary>Gets the linetype's name, or *VARIES*.</summary>
         internal string Linetype { get; }
 
-        /// <summary>Gets the lineweight as ByLayer, ByBlock, Default or 0.25 mm, or *Varies*.</summary>
+        /// <summary>Gets the lineweight as ByLayer, ByBlock, Default or 0.25 mm, or *VARIES*.</summary>
         internal string Lineweight { get; }
 
-        /// <summary>Gets the transparency as ByLayer, ByBlock or a per cent 0 to 90, or *Varies*.</summary>
+        /// <summary>Gets the transparency as ByLayer, ByBlock or a per cent 0 to 90, or *VARIES*.</summary>
         internal string Transparency { get; }
 
-        /// <summary>Gets the text style shared by selected TEXT, MTEXT and ATTDEF objects, *Varies* where they differ, or null when none are selected.</summary>
+        /// <summary>Gets the text style shared by selected TEXT, MTEXT and ATTDEF objects, *VARIES* where they differ, or null when none are selected.</summary>
         internal string TextStyle { get; }
 
         /// <summary>Gets the handles of the selected TEXT, MTEXT and ATTDEF objects, in handle order.</summary>
         internal IReadOnlyList<string> TextStyleHandles { get; }
 
-        /// <summary>Gets the dimension style shared by selected dimensions, leaders and tolerances, *Varies* where they differ, or null when none are selected.</summary>
+        /// <summary>Gets the dimension style shared by selected dimensions, leaders and tolerances, *VARIES* where they differ, or null when none are selected.</summary>
         internal string DimStyle { get; }
 
         /// <summary>Gets the handles of the selected dimensions, leaders and tolerances, in handle order.</summary>
         internal IReadOnlyList<string> DimStyleHandles { get; }
 
-        /// <summary>Gets the multileader style shared by selected multileaders, *Varies* where they differ, or null when none are selected.</summary>
+        /// <summary>Gets the multileader style shared by selected multileaders, *VARIES* where they differ, or null when none are selected.</summary>
         internal string MLeaderStyle { get; }
 
         /// <summary>Gets the handles of the selected multileaders, in handle order.</summary>
         internal IReadOnlyList<string> MLeaderStyleHandles { get; }
 
-        /// <summary>Gets the table style shared by selected tables, *Varies* where they differ, or null when none are selected.</summary>
+        /// <summary>Gets the table style shared by selected tables, *VARIES* where they differ, or null when none are selected.</summary>
         internal string TableStyle { get; }
 
         /// <summary>Gets the handles of the selected tables, in handle order.</summary>
@@ -651,19 +651,48 @@ namespace OpenCAD2D
         internal static readonly string[] MLeaderContentTypeChoices = { "Mtext", "Block", "None" };
         internal static readonly string[] MLeaderAlignmentChoices = { "Left", "Center", "Right" };
         internal static readonly string[] MLeaderAttachDirectionChoices = { "Horizontal", "Vertical" };
-        internal static readonly string[] MLeaderBlockAttachmentChoices = { "Center extents", "Insertion point" };
-        internal static readonly string[] MLeaderSideAttachmentChoices =
+        internal static readonly string[] MLeaderBlockAttachmentChoices = { "Center Extents", "Insertion point" };
+
+        private static readonly KeyValuePair<string, DxfTextAttachmentType>[] MLeaderSideAttachments =
         {
-            "Top of top line",
-            "Middle of top line",
-            "Middle of multi-line text",
-            "Middle of bottom line",
-            "Bottom of bottom line",
-            "Underline bottom line",
-            "Underline top line",
-            "Bottom of top line",
-            "Underline all text",
+            new KeyValuePair<string, DxfTextAttachmentType>(
+                "Top of top line",
+                DxfTextAttachmentType.AttachmentTopOfTop
+            ),
+            new KeyValuePair<string, DxfTextAttachmentType>(
+                "Middle of top line",
+                DxfTextAttachmentType.AttachmentMiddleOfTop
+            ),
+            new KeyValuePair<string, DxfTextAttachmentType>(
+                "Bottom of top line",
+                DxfTextAttachmentType.AttachmentBottomOfTop
+            ),
+            new KeyValuePair<string, DxfTextAttachmentType>(
+                "Underline top line",
+                DxfTextAttachmentType.AttachmentBottomOfTopLine
+            ),
+            new KeyValuePair<string, DxfTextAttachmentType>("Middle of text", DxfTextAttachmentType.AttachmentMiddle),
+            new KeyValuePair<string, DxfTextAttachmentType>(
+                "Middle of bottom line",
+                DxfTextAttachmentType.AttachmentMiddleOfBottom
+            ),
+            new KeyValuePair<string, DxfTextAttachmentType>(
+                "Bottom of bottom line",
+                DxfTextAttachmentType.AttachmentBottomOfBottom
+            ),
+            new KeyValuePair<string, DxfTextAttachmentType>(
+                "Underline bottom line",
+                DxfTextAttachmentType.AttachmentBottomLine
+            ),
+            new KeyValuePair<string, DxfTextAttachmentType>(
+                "Underline all text",
+                DxfTextAttachmentType.AttachmentAllLine
+            ),
         };
+
+        internal static readonly string[] MLeaderSideAttachmentChoices = MLeaderSideAttachments
+            .Select(entry => entry.Key)
+            .ToArray();
         internal static readonly string[] MLeaderTopAttachmentChoices = { "Center", "Overline and center" };
         internal static readonly string[] MLeaderBottomAttachmentChoices = { "Center", "Underline and center" };
         internal static readonly string[] Poly2dFitChoices = { "None", "Curve fit", "Quadratic", "Cubic" };
@@ -1503,7 +1532,7 @@ namespace OpenCAD2D
                         Row("Leader linetype", () => MLeaderLinetypeText(mleader), true),
                         Row("Leader lineweight", () => LineWeightText(mleader.LeaderLineWeight)),
                         Pick("Arrowhead", () => CadArrowheads.NameOf(mleader.ArrowSymbol), CadArrowheads.Names),
-                        Row("Arrowhead size", () => Length(mleader.ArrowSize)),
+                        Row("Arrowhead Size", () => Length(mleader.ArrowSize)),
                         Pick("Horizontal landing", () => YesNo(mleader.EnableLanding), YesNoChoices),
                         Row("Landing distance", () => Length(mleader.DoglegLength)),
                         Pick("Extend leader to text", () => YesNo(mleader.ExtendLeaderToText), YesNoChoices)
@@ -1541,7 +1570,7 @@ namespace OpenCAD2D
                         {
                             textRows.Add(
                                 Pick(
-                                    "Top attachment",
+                                    "Top Attachment",
                                     () =>
                                         MLeaderVerticalAttachmentText(
                                             mleader.GetTextAttachmentType(DxfLeaderDirectionType.TopLeader),
@@ -1552,7 +1581,7 @@ namespace OpenCAD2D
                             );
                             textRows.Add(
                                 Pick(
-                                    "Bottom attachment",
+                                    "Bottom Attachment",
                                     () =>
                                         MLeaderVerticalAttachmentText(
                                             mleader.GetTextAttachmentType(DxfLeaderDirectionType.BottomLeader),
@@ -1566,9 +1595,9 @@ namespace OpenCAD2D
                         {
                             textRows.Add(
                                 Pick(
-                                    "Left attachment",
+                                    "Left Attachment",
                                     () =>
-                                        MLeaderAttachmentText(
+                                        MLeaderSideAttachmentText(
                                             mleader.GetTextAttachmentType(DxfLeaderDirectionType.LeftLeader)
                                         ),
                                     MLeaderSideAttachmentChoices
@@ -1576,9 +1605,9 @@ namespace OpenCAD2D
                             );
                             textRows.Add(
                                 Pick(
-                                    "Right attachment",
+                                    "Right Attachment",
                                     () =>
-                                        MLeaderAttachmentText(
+                                        MLeaderSideAttachmentText(
                                             mleader.GetTextAttachmentType(DxfLeaderDirectionType.RightLeader)
                                         ),
                                     MLeaderSideAttachmentChoices
@@ -1602,7 +1631,7 @@ namespace OpenCAD2D
                                 () =>
                                     mleader.BlockConnectionType == DxfBlockConnectionType.ConnectBase
                                         ? "Insertion point"
-                                        : "Center extents",
+                                        : "Center Extents",
                                 MLeaderBlockAttachmentChoices
                             ),
                             Row("Block color", () => ColorText(mleader.BlockColor)),
@@ -2277,7 +2306,7 @@ namespace OpenCAD2D
                 return ScaleText(standard);
             }
 
-            return Read(() => database.Cannoscale, "1:1") ?? "1:1";
+            return CadViewports.ScaleName(Read(() => viewport.CustomScale, 0.0));
         }
 
         private static IReadOnlyList<string> ViewportAnnotationScaleChoices(DxfDatabase database) =>
@@ -2293,7 +2322,7 @@ namespace OpenCAD2D
             : alignment == DxfTextAlignmentType.RightAlignment ? "Right"
             : "Left";
 
-        /// <summary>The label of a multileader text attachment, shared by Properties and the Multileader Style dialog.</summary>
+        /// <summary>The label of a multileader text attachment as the Multileader Style dialog names it.</summary>
         internal static string MLeaderAttachmentText(DxfTextAttachmentType type)
         {
             switch (type)
@@ -2321,6 +2350,36 @@ namespace OpenCAD2D
                 default:
                     return "Overline and center";
             }
+        }
+
+        /// <summary>The label of a multileader horizontal text attachment as AutoCAD 2021's Properties palette names it.</summary>
+        internal static string MLeaderSideAttachmentText(DxfTextAttachmentType type)
+        {
+            foreach (KeyValuePair<string, DxfTextAttachmentType> entry in MLeaderSideAttachments)
+            {
+                if (entry.Value == type)
+                {
+                    return entry.Key;
+                }
+            }
+
+            return MLeaderAttachmentText(type);
+        }
+
+        /// <summary>Maps a Properties palette Left/Right Attachment label to its <see cref="DxfTextAttachmentType"/> by name.</summary>
+        internal static bool TryParseMLeaderSideAttachment(string text, out DxfTextAttachmentType attachment)
+        {
+            foreach (KeyValuePair<string, DxfTextAttachmentType> entry in MLeaderSideAttachments)
+            {
+                if (string.Equals(entry.Key, text, StringComparison.OrdinalIgnoreCase))
+                {
+                    attachment = entry.Value;
+                    return true;
+                }
+            }
+
+            attachment = DxfTextAttachmentType.AttachmentMiddleOfTop;
+            return false;
         }
 
         private static string MLeaderVerticalAttachmentText(DxfTextAttachmentType type, bool top) =>

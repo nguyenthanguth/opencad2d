@@ -813,7 +813,7 @@ namespace OpenCAD2D
                     error = ParseLineWeight(text, out DxfLineWeight leaderWeight);
                     write = e => ((DxfMLeader)e).LeaderLineWeight = leaderWeight;
                     return true;
-                case "Arrowhead size":
+                case "Arrowhead Size":
                     write = e => ((DxfMLeader)e).ArrowSize = v;
                     error = number && v >= 0.0 ? null : label + " is a number, nought or more.";
                     return true;
@@ -932,31 +932,28 @@ namespace OpenCAD2D
                         out write,
                         out error
                     );
-                case "Left attachment":
-                case "Right attachment":
+                case "Left Attachment":
+                case "Right Attachment":
                 {
-                    int index = Array.FindIndex(CadProperties.MLeaderSideAttachmentChoices, c =>
-                        string.Equals(c, text, StringComparison.OrdinalIgnoreCase)
+                    bool parsed = CadProperties.TryParseMLeaderSideAttachment(
+                        text,
+                        out DxfTextAttachmentType attachment
                     );
                     DxfLeaderDirectionType side =
-                        label == "Left attachment"
+                        label == "Left Attachment"
                             ? DxfLeaderDirectionType.LeftLeader
                             : DxfLeaderDirectionType.RightLeader;
-                    write = e => ((DxfMLeader)e).SetTextAttachmentType((DxfTextAttachmentType)index, side);
-                    error =
-                        index < 0
-                            ? label
-                                + " is one of "
-                                + string.Join(", ", CadProperties.MLeaderSideAttachmentChoices)
-                                + "."
-                            : null;
+                    write = e => ((DxfMLeader)e).SetTextAttachmentType(attachment, side);
+                    error = parsed
+                        ? null
+                        : label + " is one of " + string.Join(", ", CadProperties.MLeaderSideAttachmentChoices) + ".";
                     return true;
                 }
 
-                case "Top attachment":
-                case "Bottom attachment":
+                case "Top Attachment":
+                case "Bottom Attachment":
                 {
-                    bool top = label == "Top attachment";
+                    bool top = label == "Top Attachment";
                     string[] choices = top
                         ? CadProperties.MLeaderTopAttachmentChoices
                         : CadProperties.MLeaderBottomAttachmentChoices;
