@@ -60,6 +60,7 @@ namespace OpenCAD2D
         {
             _secondFrom = null;
             LastPoint = _secondLast;
+            AngleOverride = null;
             Prompt = SecondPointPrompt(_secondFor, null);
             return Invalid(reason, echo);
         }
@@ -141,6 +142,7 @@ namespace OpenCAD2D
             LastPoint = _secondLast;
             _secondFor = null;
             _secondFrom = null;
+            AngleOverride = null;
             Prompt = outer;
             CadInput answer = input;
 
