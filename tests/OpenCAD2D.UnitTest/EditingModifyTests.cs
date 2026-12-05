@@ -396,7 +396,7 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "TR", P(80, 0), P(80, 20), Enter);
             Assert.Contains("This line belongs to the model and cannot be trimmed here.", session.History);
-            Assert.Contains("Object is on a locked layer.", session.History);
+            Assert.Contains("1 was on a locked layer.", session.History);
             Assert.Equal(before, document.Database.ToText());
             Assert.False(document.CanUndo);
         }
