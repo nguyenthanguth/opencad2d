@@ -3209,7 +3209,7 @@ is `"9999999999999998"`, `$(+,1234567890123456,0)` is `"1234567890123456"`), fro
 use scientific form with eight places (`$(+,9999999999999998,0)`
 is `"1.00000000E+16"`, `$(*,1e9,1e9)` is `"1.00000000E+18"`), exponents clamp at `E+99` (`$(*,1e99,1e99)` is `"1.00000000E+99"`),
 and an overflow beyond a double (`$(*,1e99,1e99,1e99,1e99)`) writes `"0.00000000E+99"` (`NaN` writes `"0"`, division by zero stays
-`" $(/,??) "`). DIESEL `$(rtos,val[,mode[,prec]])` uses the same formatter and defaults omitted arguments from `LUNITS`, `LUPREC`
+`" $(/,??) "`). `$(edtime,0,picture)` formats the current date and time as AutoCAD 2021 does. DIESEL `$(rtos,val[,mode[,prec]])` uses the same formatter and defaults omitted arguments from `LUNITS`, `LUPREC`
 and `DIMZIN`: a mode past 5 (`6`, `7`) falls through to architectural (`4`), a negative mode (`-1` to `-5`) uses its magnitude with
 `DIMZIN` ignored, mode `0` gives `" $(RTOS,??) "`, and a negative precision clamps to `0`. In a field, where no session is asked for the system variables (the drawing opened or saved, a table cell), a `getvar` of one
 the drawing's header lacks (`cdate`) leaves the field showing the words it had (a new one, with no words yet, shows the error text); REGEN, plotting, the attribute dialogs and Insert Field in a table cell ask the session, and `loginname` is the

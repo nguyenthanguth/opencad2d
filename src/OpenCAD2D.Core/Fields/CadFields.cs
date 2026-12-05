@@ -157,10 +157,24 @@ namespace OpenCAD2D
             return field == null ? Words(entity) : Codes(field.ToDraft(), true);
         }
 
+        /// <summary>Maximum nesting depth for field parsing, code expansion, preservation, option checks, and evaluation.</summary>
+        private const int MaxFieldDepth = 32;
+
         /// <summary>The code of a field draft: a text field as its words with its fields in their markers, any other field as its code in its markers.</summary>
-        private static string Codes(DxfFieldDraft draft, bool top)
+        private static string Codes(DxfFieldDraft draft, bool top, int depth = 0)
         {
-            string code = draft.Code;
+            string expanded = ExpandCodes(draft.Code, draft, depth);
+            return top && draft.Evaluator == "_text" ? expanded : "%<" + expanded + ">%";
+        }
+
+        /// <summary>Expands <c>%&lt;\_FldIdx n&gt;%</c> and <c>%&lt;\_ObjIdx n&gt;%</c> placeholders in a field code string against its draft's children and objects.</summary>
+        internal static string ExpandCodes(string code, DxfFieldDraft draft, int depth = 0)
+        {
+            if (depth > MaxFieldDepth || string.IsNullOrEmpty(code))
+            {
+                return code ?? string.Empty;
+            }
+
             var text = new StringBuilder();
             int at = 0;
 
@@ -192,7 +206,7 @@ namespace OpenCAD2D
 
                 if (kind == "FldIdx" && index >= 0 && index < draft.Children.Count)
                 {
-                    text.Append(Codes(draft.Children[index], false));
+                    text.Append(Codes(draft.Children[index], false, depth + 1));
                 }
                 else if (kind == "ObjIdx" && index >= 0 && index < draft.Objects.Count)
                 {
@@ -206,7 +220,7 @@ namespace OpenCAD2D
                 at = close + 2;
             }
 
-            return top && draft.Evaluator == "_text" ? text.ToString() : "%<" + text + ">%";
+            return text.ToString();
         }
 
         internal static string Decimal(string handle) =>
@@ -338,7 +352,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>One field of the code of a text: its evaluator, its code with objects as <c>%&lt;\_ObjIdx n&gt;%</c> and nested fields as <c>%&lt;\_FldIdx n&gt;%</c>, and their handles and children.</summary>
-        private static DxfFieldDraft Child(string inner)
+        private static DxfFieldDraft Child(string inner, int depth = 0)
         {
             var child = new DxfFieldDraft();
             int end = 1;
@@ -349,6 +363,14 @@ namespace OpenCAD2D
             }
 
             child.Evaluator = inner.Substring(1, end - 1);
+
+            if (depth >= MaxFieldDepth)
+            {
+                child.Code = inner;
+                child.Format = DxfField.FormatOf(child.Code);
+                return child;
+            }
+
             var code = new StringBuilder();
             int at = 0;
 
@@ -376,7 +398,7 @@ namespace OpenCAD2D
                 }
                 else if (nested.Length >= 2 && nested[0] == '\\' && char.IsLetter(nested[1]))
                 {
-                    DxfFieldDraft sub = Child(nested);
+                    DxfFieldDraft sub = Child(nested, depth + 1);
                     code.Append("%<\\_FldIdx ")
                         .Append(child.Children.Count.ToString(CultureInfo.InvariantCulture))
                         .Append(">%");
@@ -627,9 +649,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>Copies each field's stored evaluation state, status, data, value and shown text from its <see cref="DxfField"/> tree into its draft so fields skipped by evaluation reason keep their cached record intact.</summary>
-        private static void PreserveStored(DxfField field, DxfFieldDraft draft)
+        private static void PreserveStored(DxfField field, DxfFieldDraft draft, int depth = 0)
         {
-            if (field == null || draft == null)
+            if (field == null || draft == null || depth > MaxFieldDepth)
             {
                 return;
             }
@@ -647,7 +669,7 @@ namespace OpenCAD2D
             {
                 if (child != null && childIndex < draft.Children.Count)
                 {
-                    PreserveStored(child, draft.Children[childIndex++]);
+                    PreserveStored(child, draft.Children[childIndex++], depth + 1);
                 }
             }
         }
@@ -969,16 +991,21 @@ namespace OpenCAD2D
                 : fallback;
 
         /// <summary>Whether any field of a draft is evaluated for a reason.</summary>
-        private static bool Holds(DxfFieldDraft draft, int reason)
+        private static bool Holds(DxfFieldDraft draft, int reason, int depth = 0)
         {
-            if (draft.Children.Count == 0)
+            if (draft == null || depth > MaxFieldDepth)
             {
-                return (draft.Option & reason) != 0;
+                return false;
+            }
+
+            if (draft.Evaluator != "_text" && (draft.Option & reason) != 0)
+            {
+                return true;
             }
 
             foreach (DxfFieldDraft child in draft.Children)
             {
-                if (Holds(child, reason))
+                if (Holds(child, reason, depth + 1))
                 {
                     return true;
                 }
@@ -1142,11 +1169,12 @@ namespace OpenCAD2D
             return handles;
         }
 
-        private static bool HoldsField(DxfTable table)
+        /// <summary>How many cells of a table hold a field or formula; 0 if unreadable.</summary>
+        internal static int FieldCellCount(DxfTable table)
         {
             try
             {
-                return table.GetFieldCells().Count > 0;
+                return table.GetFieldCells().Count;
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
             {
@@ -1154,9 +1182,11 @@ namespace OpenCAD2D
                     "CadFields: the cells of the table " + table.Handle + " were not read.",
                     exception
                 );
-                return false;
+                return 0;
             }
         }
+
+        internal static bool HoldsField(DxfTable table) => FieldCellCount(table) > 0;
 
         private static DxfItem OwnerItem(DxfFile file, DxfItem item)
         {
@@ -1177,14 +1207,6 @@ namespace OpenCAD2D
         /// <returns>The words.</returns>
         internal static string Evaluate(DxfFieldDraft draft, CadFieldContext context, bool mtext)
         {
-            foreach (DxfFieldDraft child in draft.Children)
-            {
-                if (context.Reason == CadFieldContexts.Demand || Holds(child, context.Reason))
-                {
-                    EvaluateOne(child, context);
-                }
-            }
-
             if (draft.Evaluator != "_text")
             {
                 if (context.Reason == CadFieldContexts.Demand || Holds(draft, context.Reason))
@@ -1192,7 +1214,15 @@ namespace OpenCAD2D
                     EvaluateOne(draft, context);
                 }
 
-                return draft.Shown;
+                return mtext ? CadMTextContent.Escape(draft.Shown) : draft.Shown;
+            }
+
+            foreach (DxfFieldDraft child in draft.Children)
+            {
+                if (context.Reason == CadFieldContexts.Demand || Holds(child, context.Reason))
+                {
+                    EvaluateOne(child, context);
+                }
             }
 
             string code = draft.Code;
@@ -1253,7 +1283,7 @@ namespace OpenCAD2D
         /// <summary>Evaluates one field: its nested children first, then its words, value, state, status and error.</summary>
         private static void EvaluateOne(DxfFieldDraft field, CadFieldContext context, int depth = 0)
         {
-            if (depth > 32)
+            if (depth > MaxFieldDepth)
             {
                 Fail(field, DxfField.FormatOf(field.Code), 8, 0, 43);
                 return;
@@ -1265,6 +1295,11 @@ namespace OpenCAD2D
                 {
                     EvaluateOne(nested, context, depth + 1);
                 }
+            }
+
+            if (context.Reason != CadFieldContexts.Demand && (field.Option & context.Reason) == 0)
+            {
+                return;
             }
 
             if (field.Evaluator == "AcSm")

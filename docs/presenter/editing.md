@@ -2390,10 +2390,10 @@ DATAEXTRACTION (alias EATTEXT, the Extract Data button of the Insert tab's Linki
 wizard of eight pages: Begin (a new extraction, a .dxe as a template, or one to edit; Next asks where the .dxe is saved),
 Define Data Source (drawing files and folders, the current drawing, or the objects selected, which closes the wizard for the
 picking and shows it again at the page; extract from blocks, xrefs, model space only), Select Objects (the object types and
-block names with their counts, Display all, blocks only, non-blocks only, blocks with attributes only, in-use only),
-Select Properties (by category: Attribute, Dynamic Block, Drawing, General, Geometry, Misc), Refine Data (the columns in their
+block names with their counts, merged case-insensitively and ignoring erased attribute definitions, Display all, blocks only, non-blocks only, blocks with attributes only, in-use only),
+Select Properties (by category: Attribute, Dynamic Block — with angular dynamic properties converted to degrees — Drawing, General, Geometry, Misc), Refine Data (the columns in their
 order, renamed, combine identical rows with a Count, the Count and Name columns, a sort, a filter of AutoCAD's eleven
-conditions, a preview), Choose Output (a table in the drawing, a file of `.xlsx`, `.csv` or `.txt`) and Table Style (the style
+conditions applied to individual objects before combining identical rows and to `Count` after combining, a preview), Choose Output (a table in the drawing, a file of `.xlsx`, `.csv` or `.txt`) and Table Style (the style
 and the title). Finish saves the settings, writes the file and asks `Specify insertion point:` for the table. The table is
 made of a title row (merged), the header row and the data rows; its header and data cells are one range linked to a data link
 named `Data Extraction - file.dxe`, adapter `Autodesk.AutoCAD.DataExtraction.DxDataLinkAdapter`, options 5, update options
@@ -2478,7 +2478,7 @@ is 7), and every formula and field of the table is worked out again after each e
 loop are found first), in the same undo step, and when the drawing is opened or saved by FIELDEVAL; a cell of words in a formula, or a
 division by nought, shows `#####`, and so does a formula that reads its own cell, directly or through other formulas (AutoCAD 2021
 does not go round again, so it is the same at every update). Sum, Average and Count take ranges and cells (`Sum(A1:A3, C1)`); an empty cell counts nought
-in a sum and is left out of an average and a count; a range typed past the table is cut to it. Rows and columns put in or taken out of the table
+in a sum and is left out of an average and a count, and `Count` always gives a whole number even over decimal cells; a range typed past the table is cut to it. Rows and columns put in or taken out of the table
 move the references of its formulas as AutoCAD 2021 moves them: with a row put in above row 4, `=Sum(A3:A5)` becomes `=Sum(A3:A6)`, with row 4
 taken out `=Sum(A3:A4)`, a `$` anchor going along, and a reference to a cell taken out becoming `#ERR` (`#####`). A number may be written
 in scientific form, `3e9`, `1.5E-3*2`, `2E+2` (with digits after the `e`), in a formula of a cell and in a field's `\AcExpr`: it is a real
@@ -4204,8 +4204,8 @@ and time (Date, CreateDate, SaveDate), the properties of the drawing (Author, Ti
 LastSavedBy, Filename, Filesize, Login; empty summary properties show `----`), the owning layout's page setup (PageSetupName, PaperSize, PlotOrientation, PlotDeviceName, PlotStyleTable,
 PlotScale), a system variable (`\AcVar CTAB`, with numeric formats such as `\AcVar DIMSCALE \f "%lu2%pr2"`), a property of an object (`\AcObjProp` or AutoCAD's `\AcObjProp.16.2` `Object(%<\_ObjId 122>%).Area`, the object by its
 handle in decimal: the Area, Center, Radius, Length, Angle, Layer, Color and ObjectName of a line, circle, arc, ellipse, polyline,
-text, MTEXT, block reference, hatch or region), a formula (`\AcExpr 2*3+1`, 7, including nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`) and a DIESEL expression (`\AcDiesel
-$(if,$(>,2,1),yes,no)`, yes, including quoted strings, `$(nth,...)`, 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)` and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
+text, MTEXT, block reference, hatch or region), a formula (`\AcExpr 2*3+1`, 7, including nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`, preserved when reopened in the Field dialog and depth-bounded) and a DIESEL expression (`\AcDiesel
+$(if,$(>,2,1),yes,no)`, yes, including quoted strings, `$(nth,...)`, `$(edtime,0,...)` for the current time and 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)`, and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
 `%lu4%pr0` of 50 inches 4'-2", `%lu5%pr2` 314 1/4, `%ps[A=,mm2]` A=314.16mm2, `%ct8[0.0001]` the value times 0.0001, `%th44`
 600,000.00 of 600000 with `%ds44` the comma a point, `%zs1`/`%zs2`/`%zs4`/`%zs8` zero suppression (feet, inches, leading, trailing), `%pt1`/`%pt2`/`%pt4` point coordinate filters, `%bl0`–`%bl4` boolean formats, `%au1%pr2` 53.13 degrees as 53d8', `%au4%pr2` N 36d52' E, `%tc1`
 upper case (`%tc2` lower, `%tc3` first capital, `%tc4` each word), `%fn6` the name of the file and its extension (`%fn2` the name, `%fn4` the
@@ -4220,8 +4220,8 @@ in its place. A TEXT edited in place shows its fields as their codes, and Ctrl+F
 that a TEXTEDIT or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
 extension dictionary, and the drawing's ACAD_FIELDLIST), so that AutoCAD 2021 opens the file with live fields; its console read and
 saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD asks "Select objects:" and evaluates the
-fields of the TEXTs, MTEXTs, block attributes and tables selected again, `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
-circle does only then, or where FIELDEVAL says (each child field checked against its own evaluation bits). FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
+fields of the TEXTs, MTEXTs, block attributes and tables selected again (reporting every table field cell found and skipping tables without fields so no empty undo step is recorded), `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
+circle does only then, or where FIELDEVAL says (each parent and child field checked against its own evaluation bits). FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
 bits that update fields on their own: 1 when the drawing is opened, 2 when it is saved, 4 when it is plotted, 8 for eTransmit, 16 on
 REGEN; a field made in the dialog is evaluated in every one of them, the date too. The fields and formulas of the cells of tables
 are evaluated with the others, whether or not the drawing's list of fields names them (a drawing written before they were listed,

@@ -756,7 +756,7 @@ namespace OpenCAD2D
 
         private static string Nth(List<string> args)
         {
-            if (args.Count < 2 || !Integer(args[0], out int which) || which < 0 || which + 1 >= args.Count)
+            if (args.Count < 2 || !Integer(args[0], out int which) || which < 0 || which >= args.Count - 1)
             {
                 return Error("nth");
             }
@@ -806,25 +806,33 @@ namespace OpenCAD2D
         /// </summary>
         private string EdTime(double julian, string picture)
         {
-            // A date DateTime cannot hold (AutoCAD writes year -4712 and month 00 for one) is an error here, not an exception.
-            double days = julian - 2415019.0;
-
-            if (!(days >= MinDays && days <= MaxDays))
-            {
-                return Error("edtime");
-            }
-
             DateTime time;
 
-            try
+            if (julian == 0.0)
             {
-                time = FromJulian(julian);
+                // AutoCAD DIESEL convention: $(edtime,0,...) formats the current date and time.
+                time = _now;
             }
-            catch (ArgumentOutOfRangeException)
+            else
             {
-                // The limits above are doubles, which round to a day past the last one DateTime holds (and to the millisecond on
-                // .NET Framework): a date on the edge is out of range only when it is added.
-                return Error("edtime");
+                // A date DateTime cannot hold (AutoCAD writes year -4712 and month 00 for one) is an error here, not an exception.
+                double days = julian - 2415019.0;
+
+                if (!(days >= MinDays && days <= MaxDays))
+                {
+                    return Error("edtime");
+                }
+
+                try
+                {
+                    time = FromJulian(julian);
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    // The limits above are doubles, which round to a day past the last one DateTime holds (and to the millisecond on
+                    // .NET Framework): a date on the edge is out of range only when it is added.
+                    return Error("edtime");
+                }
             }
 
             string[] tokens =

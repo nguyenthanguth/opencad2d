@@ -11,6 +11,10 @@ namespace OpenCAD2D
     internal sealed class CadFieldFormula
     {
         private readonly string _text;
+        private readonly Func<int, int, double?> _cell;
+        private readonly Func<int, int, bool> _holds;
+        private readonly int _rows;
+        private readonly int _columns;
 
         /// <summary>How deep brackets, signs and powers may nest in a formula.</summary>
         private const int MaxDepth = 256;
@@ -19,9 +23,19 @@ namespace OpenCAD2D
         private int _depth;
         private bool _real;
 
-        private CadFieldFormula(string text)
+        private CadFieldFormula(
+            string text,
+            Func<int, int, double?> cell = null,
+            Func<int, int, bool> holds = null,
+            int rows = 0,
+            int columns = 0
+        )
         {
             _text = text ?? string.Empty;
+            _cell = cell;
+            _holds = holds;
+            _rows = rows;
+            _columns = columns;
         }
 
         /// <summary>Works a formula out.</summary>
@@ -29,9 +43,21 @@ namespace OpenCAD2D
         /// <param name="value">The value.</param>
         /// <param name="isWhole">Whether every number in it is whole and so is the value.</param>
         /// <returns>False where the formula is not one.</returns>
-        internal static bool TryEvaluate(string formula, out double value, out bool isWhole)
+        internal static bool TryEvaluate(string formula, out double value, out bool isWhole) =>
+            TryEvaluate(formula, null, null, 0, 0, out value, out isWhole);
+
+        /// <summary>Works a formula out, optionally resolving table cell references and aggregates (<c>Sum</c>, <c>Average</c>, <c>Count</c>).</summary>
+        internal static bool TryEvaluate(
+            string formula,
+            Func<int, int, double?> cell,
+            Func<int, int, bool> holds,
+            int rows,
+            int columns,
+            out double value,
+            out bool isWhole
+        )
         {
-            var reader = new CadFieldFormula(formula);
+            var reader = new CadFieldFormula(formula, cell, holds, rows, columns);
 
             try
             {
@@ -113,7 +139,7 @@ namespace OpenCAD2D
                     // A quotient that is not whole is a real, 7/2 as 3.5; one that is whole stays whole, 8/2 as 4.
                     double quotient = total / divisor;
 
-                    if (Math.Abs(quotient - Math.Round(quotient)) > 1E-9)
+                    if (Math.Abs(quotient - Math.Round(quotient)) >= 1E-9)
                     {
                         _real = true;
                     }
@@ -200,24 +226,59 @@ namespace OpenCAD2D
 
             int start = _at;
 
-            if (_at < _text.Length && char.IsLetter(_text[_at]))
+            if (_at < _text.Length && (char.IsLetter(_text[_at]) || (_cell != null && _text[_at] == '$')))
             {
-                while (_at < _text.Length && char.IsLetterOrDigit(_text[_at]))
+                while (_at < _text.Length && (char.IsLetterOrDigit(_text[_at]) || (_cell != null && _text[_at] == '$')))
                 {
                     _at++;
                 }
 
-                string name = _text.Substring(start, _at - start).ToLowerInvariant();
-
-                if (name == "pi")
-                {
-                    _real = true;
-                    return Math.PI;
-                }
+                string word = _text.Substring(start, _at - start);
+                string name = word.ToLowerInvariant();
+                int save = _at;
 
                 if (!Take('('))
                 {
-                    throw new FormatException("A formula names " + name + ", which is not a function.");
+                    _at = save;
+
+                    if (name == "pi")
+                    {
+                        _real = true;
+                        return Math.PI;
+                    }
+
+                    if (_cell != null && CadTableFormula.TryReference(word, out int row, out int column))
+                    {
+                        double? cellValue = _cell(row, column);
+
+                        if (!cellValue.HasValue)
+                        {
+                            if (_holds(row, column))
+                            {
+                                throw new FormatException("A formula reads words that are no number.");
+                            }
+
+                            return 0.0;
+                        }
+
+                        if (Math.Abs(cellValue.Value - Math.Round(cellValue.Value)) >= 1E-9)
+                        {
+                            _real = true;
+                        }
+
+                        return cellValue.Value;
+                    }
+
+                    throw new FormatException(
+                        _cell != null
+                            ? "A formula names " + word + ", which is not a cell or a function."
+                            : "A formula names " + name + ", which is not a function."
+                    );
+                }
+
+                if (_cell != null && (name == "sum" || name == "average" || name == "count"))
+                {
+                    return Aggregate(name);
                 }
 
                 double argument = Sum();
@@ -291,6 +352,110 @@ namespace OpenCAD2D
             }
 
             return end > digits ? end : at;
+        }
+
+        /// <summary>Sum, Average or Count over the ranges and cells between the brackets just opened.</summary>
+        private double Aggregate(string name)
+        {
+            double sum = 0.0;
+            int count = 0;
+            bool any = false;
+
+            do
+            {
+                Skip();
+                int start = _at;
+
+                while (_at < _text.Length && (char.IsLetterOrDigit(_text[_at]) || _text[_at] == '$'))
+                {
+                    _at++;
+                }
+
+                if (!CadTableFormula.TryReference(_text.Substring(start, _at - start), out int row, out int column))
+                {
+                    throw new FormatException("A formula names a cell or a range of cells here.");
+                }
+
+                int lastRow = row;
+                int lastColumn = column;
+
+                if (Take(':'))
+                {
+                    Skip();
+                    int second = _at;
+
+                    while (_at < _text.Length && (char.IsLetterOrDigit(_text[_at]) || _text[_at] == '$'))
+                    {
+                        _at++;
+                    }
+
+                    if (
+                        !CadTableFormula.TryReference(
+                            _text.Substring(second, _at - second),
+                            out lastRow,
+                            out lastColumn
+                        )
+                    )
+                    {
+                        throw new FormatException("A range of cells ends at a cell.");
+                    }
+                }
+
+                // Cells beyond the table are empty, so a range typed far past it is cut to the table before it is walked.
+                int bottom = Math.Min(Math.Max(row, lastRow), _rows - 1);
+                int right = Math.Min(Math.Max(column, lastColumn), _columns - 1);
+
+                for (int r = Math.Min(row, lastRow); r <= bottom; r++)
+                {
+                    for (int c = Math.Min(column, lastColumn); c <= right; c++)
+                    {
+                        double? number = _cell(r, c);
+
+                        if (number.HasValue)
+                        {
+                            if (name != "count" && Math.Abs(number.Value - Math.Round(number.Value)) >= 1E-9)
+                            {
+                                _real = true;
+                            }
+
+                            sum += number.Value;
+                            count++;
+                            any = true;
+                        }
+                        else if (_holds(r, c) && name != "count")
+                        {
+                            throw new FormatException("A formula reads words that are no number.");
+                        }
+                    }
+                }
+            } while (Take(','));
+
+            if (!Take(')'))
+            {
+                throw new FormatException("A bracket of a formula is not closed.");
+            }
+
+            switch (name)
+            {
+                case "count":
+                    return count;
+                case "average":
+                    if (!any)
+                    {
+                        throw new FormatException("A formula takes the average of no number.");
+                    }
+
+                    double mean = sum / count;
+
+                    if (Math.Abs(mean - Math.Round(mean)) >= 1E-9)
+                    {
+                        _real = true;
+                    }
+
+                    return mean;
+                default:
+                    return sum;
+            }
         }
 
         private static double Function(string name, double x)
