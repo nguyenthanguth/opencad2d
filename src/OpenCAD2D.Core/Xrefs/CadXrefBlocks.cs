@@ -59,12 +59,13 @@ namespace OpenCAD2D
         {
             var references = new List<KeyValuePair<string, string>>();
             var dependents = new List<CadDependentBlock>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (CadExternalReference row in document.Xrefs.GetReferences())
             {
                 string word = Word(row, document.Xrefs);
 
-                if (row.IsImage || row.IsPdf || word == null)
+                if (row.IsImage || row.IsPdf || word == null || !seen.Add(row.Name))
                 {
                     continue;
                 }
@@ -99,8 +100,8 @@ namespace OpenCAD2D
                 }
             }
 
-            references.Sort((a, b) => ByName(a.Key, b.Key));
-            dependents.Sort((a, b) => ByName(a.Name, b.Name));
+            references.Sort((a, b) => CadXrefManager.ByName(a.Key, b.Key));
+            dependents.Sort((a, b) => CadXrefManager.ByName(a.Name, b.Name));
             return new CadXrefBlocks(references, dependents);
         }
 
@@ -117,8 +118,9 @@ namespace OpenCAD2D
                     return "resolved";
                 case CadReferenceStatus.Unreferenced:
                     return xrefs.IsUnloaded(row.Name) ? "unloaded"
-                        : row.FoundAt != null ? "resolved"
-                        : "not found";
+                        : row.FoundAt == null ? "not found"
+                        : xrefs.Read(row.FoundAt).Database != null ? "resolved"
+                        : "unresolved";
                 case CadReferenceStatus.Unloaded:
                     return "unloaded";
                 case CadReferenceStatus.NotFound:
@@ -128,12 +130,6 @@ namespace OpenCAD2D
                 default:
                     return null;
             }
-        }
-
-        private static int ByName(string a, string b)
-        {
-            int byName = string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
-            return byName != 0 ? byName : string.CompareOrdinal(a, b);
         }
     }
 }

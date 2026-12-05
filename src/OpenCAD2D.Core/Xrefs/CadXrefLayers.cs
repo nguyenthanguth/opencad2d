@@ -277,11 +277,21 @@ namespace OpenCAD2D
                 linetype = host.LinetypeTable.Has(xref + "|" + linetype) ? xref + "|" + linetype : "Continuous";
             }
 
+            string version = host.Version ?? string.Empty;
+            bool r2000 = string.CompareOrdinal(version, "AC1015") >= 0;
+            bool r2004 = string.CompareOrdinal(version, "AC1018") >= 0;
             bool differs = false;
             Change(ref differs, write, record.ColorIndex != layer.ColorIndex, () =>
                 record.ColorIndex = layer.ColorIndex
             );
-            Change(ref differs, write, record.TrueColor != layer.TrueColor, () => record.TrueColor = layer.TrueColor);
+
+            if (r2004)
+            {
+                Change(ref differs, write, record.TrueColor != layer.TrueColor, () =>
+                    record.TrueColor = layer.TrueColor
+                );
+            }
+
             Change(
                 ref differs,
                 write,
@@ -291,18 +301,23 @@ namespace OpenCAD2D
             Change(ref differs, write, record.IsOff != layer.IsOff, () => record.IsOff = layer.IsOff);
             Change(ref differs, write, record.IsFrozen != layer.IsFrozen, () => record.IsFrozen = layer.IsFrozen);
             Change(ref differs, write, record.IsLocked != layer.IsLocked, () => record.IsLocked = layer.IsLocked);
-            Change(ref differs, write, record.LineWeight != layer.LineWeight, () =>
-                record.LineWeight = layer.LineWeight
-            );
-            Change(ref differs, write, record.IsPlottable != layer.IsPlottable, () =>
-                record.IsPlottable = layer.IsPlottable
-            );
-            Change(ref differs, write, record.Transparency != layer.Transparency, () =>
-                record.Transparency = layer.Transparency
-            );
-            Change(ref differs, write, record.Description != layer.Description, () =>
-                record.Description = layer.Description
-            );
+
+            if (r2000)
+            {
+                Change(ref differs, write, record.LineWeight != layer.LineWeight, () =>
+                    record.LineWeight = layer.LineWeight
+                );
+                Change(ref differs, write, record.IsPlottable != layer.IsPlottable, () =>
+                    record.IsPlottable = layer.IsPlottable
+                );
+                Change(ref differs, write, record.Transparency != layer.Transparency, () =>
+                    record.Transparency = layer.Transparency
+                );
+                Change(ref differs, write, record.Description != layer.Description, () =>
+                    record.Description = layer.Description
+                );
+            }
+
             return differs;
         }
 

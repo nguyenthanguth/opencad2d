@@ -4,7 +4,9 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -116,7 +118,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>The drawing files a settings' files and folders name, each once, in the order of their names.</summary>
-        private static List<string> FilesOf(CadExtractionSettings settings, string drawingFolder)
+        private static List<string> FilesOf(
+            CadExtractionSettings settings,
+            string drawingFolder,
+            string excludeFromFolders
+        )
         {
             var files = new List<string>();
 
@@ -141,22 +147,19 @@ namespace OpenCAD2D
                 }
 
                 var inFolder = new List<string>();
-
-                foreach (string pattern in new[] { "*.dwg", "*.dxf" })
-                {
-                    inFolder.AddRange(
-                        Directory.GetFiles(
-                            full,
-                            pattern,
-                            settings.IncludeSubfolders ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly
-                        )
-                    );
-                }
-
+                CollectDrawings(full, settings.IncludeSubfolders, inFolder);
                 inFolder.Sort(StringComparer.OrdinalIgnoreCase);
 
                 foreach (string file in inFolder)
                 {
+                    if (
+                        excludeFromFolders != null
+                        && string.Equals(Path.GetFullPath(file), excludeFromFolders, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        continue;
+                    }
+
                     if (!files.Contains(file, StringComparer.OrdinalIgnoreCase))
                     {
                         files.Add(file);
@@ -165,6 +168,42 @@ namespace OpenCAD2D
             }
 
             return files;
+        }
+
+        private static void CollectDrawings(string directory, bool subfolders, List<string> into)
+        {
+            foreach (string pattern in new[] { "*.dwg", "*.dxf" })
+            {
+                try
+                {
+                    into.AddRange(Directory.GetFiles(directory, pattern, SearchOption.TopDirectoryOnly));
+                }
+                catch (Exception exception) when (exception is UnauthorizedAccessException || exception is IOException)
+                {
+                    return;
+                }
+            }
+
+            if (!subfolders)
+            {
+                return;
+            }
+
+            string[] children;
+
+            try
+            {
+                children = Directory.GetDirectories(directory);
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException || exception is IOException)
+            {
+                return;
+            }
+
+            foreach (string child in children)
+            {
+                CollectDrawings(child, true, into);
+            }
         }
 
         /// <summary>Every object the sources hold, in the order of the sources, the current drawing first.</summary>
@@ -177,13 +216,19 @@ namespace OpenCAD2D
         {
             var found = new List<Found>();
             string folder = CadDataLinks.FolderOf(current);
+            string excludeFromFolders = null;
 
             if (settings.IncludeCurrentDrawing)
             {
                 GatherFrom(current, settings, settings.SelectedHandles, found, current.FileName);
+
+                if (current.HasFile && !string.IsNullOrEmpty(current.FileName))
+                {
+                    excludeFromFolders = Path.GetFullPath(current.FileName);
+                }
             }
 
-            foreach (string file in FilesOf(settings, folder))
+            foreach (string file in FilesOf(settings, folder, excludeFromFolders))
             {
                 CadDocument other;
 
@@ -227,7 +272,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    Take(entity, source, file, settings.ExtractFromBlocks, 0, found);
+                    Take(entity, source, file, settings.ExtractFromBlocks, settings.IncludeXrefsInCounts, 0, found);
                 }
             }
         }
@@ -237,6 +282,7 @@ namespace OpenCAD2D
             CadDocument source,
             string file,
             bool inside,
+            bool includeXrefs,
             int depth,
             List<Found> found
         )
@@ -246,8 +292,16 @@ namespace OpenCAD2D
                 return;
             }
 
-            bool block = entity is DxfBlockReference;
-            string type = block ? ((DxfBlockReference)entity).Name : CadProperties.KindOf(entity);
+            DxfBlockReference insert = entity as DxfBlockReference;
+            bool block = insert != null;
+            DxfBlockTableRecord definition = insert?.BlockTableRecord;
+
+            if (block && !includeXrefs && definition != null && definition.IsFromExternalReference)
+            {
+                return;
+            }
+
+            string type = block ? (insert.DynamicBlockTableRecord?.Name ?? insert.Name) : CadProperties.KindOf(entity);
 
             if (block && string.IsNullOrEmpty(type))
             {
@@ -265,14 +319,7 @@ namespace OpenCAD2D
                 }
             );
 
-            if (!block || !inside || depth >= 4)
-            {
-                return;
-            }
-
-            DxfBlockTableRecord definition = ((DxfBlockReference)entity).BlockTableRecord;
-
-            if (definition == null)
+            if (!block || !inside || depth >= 4 || definition == null)
             {
                 return;
             }
@@ -281,7 +328,7 @@ namespace OpenCAD2D
             {
                 if (!child.IsErased)
                 {
-                    Take(child, source, file, inside, depth + 1, found);
+                    Take(child, source, file, inside, includeXrefs, depth + 1, found);
                 }
             }
         }
@@ -315,14 +362,15 @@ namespace OpenCAD2D
             var lost = new List<string>();
             List<Found> all = Gather(current, settings, lost, true);
             missing = lost;
-            var types = new Dictionary<string, (bool Block, bool Attributes, int Count)>(StringComparer.Ordinal);
+            var types = new Dictionary<(string Name, bool Block), (bool Attributes, int Count)>();
 
             foreach (Found item in all)
             {
                 bool attributes =
                     item.Entity is DxfBlockReference insert && insert.AttributeCollection.Any(a => !a.IsErased);
-                types.TryGetValue(item.Type, out var held);
-                types[item.Type] = (item.IsBlock, held.Attributes || attributes, held.Count + 1);
+                var key = (item.Type, item.IsBlock);
+                types.TryGetValue(key, out var held);
+                types[key] = (held.Attributes || attributes, held.Count + 1);
             }
 
             if (!settings.UsedOnly && settings.IncludeCurrentDrawing)
@@ -334,36 +382,37 @@ namespace OpenCAD2D
                         || block.IsLayout
                         || block.IsFromExternalReference
                         || string.IsNullOrEmpty(block.Name)
-                        || types.ContainsKey(block.Name)
+                        || types.ContainsKey((block.Name, true))
                     )
                     {
                         continue;
                     }
 
-                    types[block.Name] = (true, block.Any(e => e is DxfAttributeDefinition), 0);
+                    types[(block.Name, true)] = (block.Any(e => e is DxfAttributeDefinition), 0);
                 }
             }
 
-            IEnumerable<KeyValuePair<string, (bool Block, bool Attributes, int Count)>> shown = types;
+            IEnumerable<KeyValuePair<(string Name, bool Block), (bool Attributes, int Count)>> shown = types;
 
             if (settings.Display == CadExtractionDisplay.BlocksOnly)
             {
-                shown = shown.Where(t => t.Value.Block);
+                shown = shown.Where(t => t.Key.Block);
             }
             else if (settings.Display == CadExtractionDisplay.NonBlocksOnly)
             {
-                shown = shown.Where(t => !t.Value.Block);
+                shown = shown.Where(t => !t.Key.Block);
             }
 
             if (settings.BlocksWithAttributesOnly)
             {
-                shown = shown.Where(t => t.Value.Block && t.Value.Attributes);
+                shown = shown.Where(t => t.Key.Block && t.Value.Attributes);
             }
 
             return shown
-                .OrderBy(t => t.Key, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(t => t.Key, StringComparer.Ordinal)
-                .Select(t => new CadExtractionType(t.Key, t.Value.Block, t.Value.Attributes, t.Value.Count))
+                .OrderBy(t => t.Key.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(t => t.Key.Name, StringComparer.Ordinal)
+                .ThenBy(t => t.Key.Block)
+                .Select(t => new CadExtractionType(t.Key.Name, t.Key.Block, t.Value.Attributes, t.Value.Count))
                 .ToList();
         }
 
@@ -589,13 +638,12 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(link));
             }
 
-            string path = CadDataSource.Resolve(link.ConnectionString, CadDataLinks.FolderOf(document));
+            string connection = DxfReader.Carets(link.ConnectionString);
+            string path = CadDataSource.Resolve(connection, CadDataLinks.FolderOf(document));
 
             if (path == null || !File.Exists(path))
             {
-                throw new CadDataSourceException(
-                    "The data extraction file \"" + link.ConnectionString + "\" cannot be found."
-                );
+                throw new CadDataSourceException("The data extraction file \"" + connection + "\" cannot be found.");
             }
 
             try
@@ -679,22 +727,37 @@ namespace OpenCAD2D
         /// <returns>The link.</returns>
         internal static DxfDataLink LinkFor(DxfDatabase database, string dxe, string folder)
         {
-            string file = Path.GetFileName(dxe);
-            string name = "Data Extraction - " + file;
+            string fullDxe = Path.GetFullPath(dxe);
+            string file = Path.GetFileName(fullDxe);
+            string baseName = "Data Extraction - " + file;
             DxfDBDictionary dictionary = database.DataLinkDictionary;
+            string name = baseName;
 
-            if (dictionary != null && dictionary.Contains(name) && dictionary.GetAt(name) is DxfDataLink own)
+            if (dictionary != null)
             {
-                return own;
+                for (int suffix = 1; dictionary.Contains(name); suffix++)
+                {
+                    if (dictionary.GetAt(name) is DxfDataLink own)
+                    {
+                        string ownPath = CadDataSource.Resolve(DxfReader.Carets(own.ConnectionString), folder);
+
+                        if (ownPath != null && string.Equals(ownPath, fullDxe, StringComparison.OrdinalIgnoreCase))
+                        {
+                            return own;
+                        }
+                    }
+
+                    name = baseName + " (" + (suffix + 1).ToString(CultureInfo.InvariantCulture) + ")";
+                }
             }
 
+            string dxeDir = Path.GetDirectoryName(fullDxe)
+                ?.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string drawDir = string.IsNullOrEmpty(folder)
+                ? null
+                : Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             bool same =
-                !string.IsNullOrEmpty(folder)
-                && string.Equals(
-                    Path.GetDirectoryName(Path.GetFullPath(dxe)),
-                    folder.TrimEnd(Path.DirectorySeparatorChar),
-                    StringComparison.OrdinalIgnoreCase
-                );
+                !string.IsNullOrEmpty(drawDir) && string.Equals(dxeDir, drawDir, StringComparison.OrdinalIgnoreCase);
             return CadDataLinks.Make(
                 database,
                 name,
@@ -792,16 +855,54 @@ namespace OpenCAD2D
                 return true;
             }
 
+            bool hasValue = filter.Column == CountKey || row.ContainsKey(filter.Column);
             object held =
                 filter.Column == CountKey ? count
-                : row.TryGetValue(filter.Column, out object v) ? v
+                : hasValue ? row[filter.Column]
                 : string.Empty;
             string text = Show(held);
             double left = 0.0;
-            double right = 0.0;
-            bool numbers =
-                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out left)
-                && double.TryParse(filter.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out right);
+            bool leftNumeric = false;
+
+            if (held is double d)
+            {
+                left = d;
+                leftNumeric = true;
+            }
+            else if (held is int whole)
+            {
+                left = whole;
+                leftNumeric = true;
+            }
+            else if (hasValue && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out left))
+            {
+                leftNumeric = true;
+            }
+
+            bool rightNumeric = double.TryParse(
+                filter.Value,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out double right
+            );
+            bool numbers = leftNumeric && rightNumeric;
+
+            // An object that lacks the property being filtered numerically does not satisfy ordered/range predicates.
+            if (
+                !hasValue
+                && (
+                    filter.Condition == CadFilterCondition.Greater
+                    || filter.Condition == CadFilterCondition.GreaterOrEqual
+                    || filter.Condition == CadFilterCondition.Less
+                    || filter.Condition == CadFilterCondition.LessOrEqual
+                    || filter.Condition == CadFilterCondition.Between
+                    || filter.Condition == CadFilterCondition.Outside
+                )
+            )
+            {
+                return false;
+            }
+
             int compare = numbers
                 ? left.CompareTo(right)
                 : string.Compare(text, filter.Value, StringComparison.OrdinalIgnoreCase);
@@ -830,10 +931,23 @@ namespace OpenCAD2D
                     bool both =
                         numbers
                         && double.TryParse(filter.Second, NumberStyles.Float, CultureInfo.InvariantCulture, out second);
-                    bool within = both
-                        ? left >= Math.Min(right, second) && left <= Math.Max(right, second)
-                        : string.Compare(text, filter.Value, StringComparison.OrdinalIgnoreCase) >= 0
-                            && string.Compare(text, filter.Second, StringComparison.OrdinalIgnoreCase) <= 0;
+                    bool within;
+
+                    if (both)
+                    {
+                        within = left >= Math.Min(right, second) && left <= Math.Max(right, second);
+                    }
+                    else
+                    {
+                        bool ascending =
+                            string.Compare(filter.Value, filter.Second, StringComparison.OrdinalIgnoreCase) <= 0;
+                        string lo = ascending ? filter.Value : filter.Second;
+                        string hi = ascending ? filter.Second : filter.Value;
+                        within =
+                            string.Compare(text, lo, StringComparison.OrdinalIgnoreCase) >= 0
+                            && string.Compare(text, hi, StringComparison.OrdinalIgnoreCase) <= 0;
+                    }
+
                     return filter.Condition == CadFilterCondition.Between ? within : !within;
                 default:
                     return true;
@@ -882,11 +996,11 @@ namespace OpenCAD2D
             DxfDatabaseSummaryInfo summary = database.SummaryInfo;
             string file = item.File ?? string.Empty;
             Add("Drawing", "File Name", string.IsNullOrEmpty(file) ? string.Empty : Path.GetFileName(file));
-            Add(
-                "Drawing",
-                "File Location",
-                string.IsNullOrEmpty(file) ? string.Empty : Path.GetDirectoryName(Path.GetFullPath(file))
-            );
+            string location =
+                string.IsNullOrEmpty(file) || !item.Source.HasFile || !Path.IsPathRooted(file)
+                    ? string.Empty
+                    : Path.GetDirectoryName(Path.GetFullPath(file)) ?? string.Empty;
+            Add("Drawing", "File Location", location);
             Add("Drawing", "Title", summary?.Title ?? string.Empty);
             Add("Drawing", "Subject", summary?.Subject ?? string.Empty);
             Add("Drawing", "Author", summary?.Author ?? string.Empty);
@@ -981,7 +1095,7 @@ namespace OpenCAD2D
                 case DxfPolyline polyline:
                     Add("Geometry", "Closed", polyline.Closed ? "Yes" : "No");
                     Add("Geometry", "Length", polyline.Length);
-                    Add("Geometry", "Area", polyline.Closed ? polyline.Area : 0.0);
+                    Add("Geometry", "Area", polyline.Closed || IsClosedByEndpoints(polyline) ? polyline.Area : 0.0);
                     Add("Geometry", "Number of vertices", polyline.NumberOfVertices);
                     Add("Geometry", "Elevation", polyline.Elevation);
                     break;
@@ -1022,6 +1136,11 @@ namespace OpenCAD2D
 
             return values;
         }
+
+        private static bool IsClosedByEndpoints(DxfPolyline polyline) =>
+            polyline.NumberOfVertices >= 3
+            && polyline.GetPoint2dAt(0).DistanceTo(polyline.GetPoint2dAt(polyline.NumberOfVertices - 1))
+                <= Tolerance.Default.EqualPoint;
 
         private static string ColorText(DxfColor color)
         {

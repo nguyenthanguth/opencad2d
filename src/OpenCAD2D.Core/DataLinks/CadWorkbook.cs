@@ -5,6 +5,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Threading;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace OpenCAD2D
@@ -21,13 +23,11 @@ namespace OpenCAD2D
         private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         private static readonly XNamespace Pack = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-        /// <summary>The rows of an Excel sheet, 1 048 576: a cell reference past them is not read.</summary>
-        private const int MostRows = 1048576;
-
-        /// <summary>The columns of an Excel sheet, 16 384 (XFD): a cell reference past them is not read.</summary>
-        private const int MostColumns = 16384;
+        /// <summary>Maximum uncompressed bytes accepted from a single XML part of a workbook (64 MB).</summary>
+        private const long MaxPartBytes = 64L * 1024L * 1024L;
 
         private readonly byte[] _bytes;
+        private readonly object _styleLock = new object();
         private readonly Dictionary<string, string> _parts = new Dictionary<string, string>(StringComparer.Ordinal);
         private readonly List<string> _names = new List<string>();
         private readonly Dictionary<string, string> _ranges = new Dictionary<string, string>(
@@ -445,7 +445,8 @@ namespace OpenCAD2D
                             XElement fresh =
                                 value.Kind == CadSheetCellKind.Empty
                                     ? new XElement(Main + "c")
-                                    : CellOf(value, topRow + r, leftColumn + c) ?? new XElement(Main + "c");
+                                    : CellOf(value, topRow + r, leftColumn + c, book._date1904)
+                                        ?? new XElement(Main + "c");
                             cell.RemoveAll();
                             cell.SetAttributeValue("r", reference);
 
@@ -466,7 +467,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    archive.GetEntry(part)?.Delete();
+                    GetEntry(archive, part)?.Delete();
                     Put(archive, part, document);
                 }
 
@@ -488,9 +489,19 @@ namespace OpenCAD2D
                 {
                     XDocument book = Part(archive, "xl/workbook.xml");
                     XDocument rels = Part(archive, "xl/_rels/workbook.xml.rels");
-                    var targets = rels.Descendants(Pack + "Relationship")
-                        .Where(r => r.Attribute("Id") != null && r.Attribute("Target") != null)
-                        .ToDictionary(r => (string)r.Attribute("Id"), r => (string)r.Attribute("Target"));
+                    var targets = new Dictionary<string, string>(StringComparer.Ordinal);
+
+                    foreach (XElement rel in rels.Descendants(Pack + "Relationship"))
+                    {
+                        string relId = (string)rel.Attribute("Id");
+                        string relTarget = (string)rel.Attribute("Target");
+
+                        if (relId != null && relTarget != null && !targets.ContainsKey(relId))
+                        {
+                            targets[relId] = relTarget;
+                        }
+                    }
+
                     _date1904 =
                         string.Equals(
                             (string)book.Descendants(Main + "workbookPr").FirstOrDefault()?.Attribute("date1904"),
@@ -516,9 +527,7 @@ namespace OpenCAD2D
                         )
                         {
                             _names.Add(name);
-                            _parts[name] = target.StartsWith("/", StringComparison.Ordinal)
-                                ? target.Substring(1)
-                                : "xl/" + target;
+                            _parts[name] = NormalizePartPath(target);
                         }
                     }
 
@@ -531,7 +540,8 @@ namespace OpenCAD2D
                             name != null
                             && defined.Attribute("localSheetId") == null
                             && !name.StartsWith("_xlnm", StringComparison.OrdinalIgnoreCase)
-                            && reference.IndexOf('!') > 0
+                            && TryParseDefinedRange(reference, out string owner, out _)
+                            && _names.Any(n => string.Equals(n, owner, StringComparison.OrdinalIgnoreCase))
                             && !_ranges.ContainsKey(name)
                         )
                         {
@@ -555,18 +565,162 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Parses a workbook defined-name range such as <c>'Bob''s Sheet'!$A$1:$C$5</c> into sheet name and cell range.</summary>
+        internal static bool TryParseDefinedRange(string reference, out string sheet, out string range)
+        {
+            sheet = string.Empty;
+            range = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(reference))
+            {
+                return false;
+            }
+
+            string text = reference.Trim();
+            int bang = text.LastIndexOf('!');
+
+            if (bang <= 0 || bang >= text.Length - 1)
+            {
+                return false;
+            }
+
+            string rawSheet = text.Substring(0, bang).Trim();
+            string rawRange = text.Substring(bang + 1).Trim();
+
+            if (!CadSheetRange.TryParse(rawRange, out _))
+            {
+                return false;
+            }
+
+            if (rawSheet.Length >= 2 && rawSheet[0] == '\'' && rawSheet[rawSheet.Length - 1] == '\'')
+            {
+                var unquoted = new StringBuilder(rawSheet.Length - 2);
+
+                for (int i = 1; i < rawSheet.Length - 1; i++)
+                {
+                    if (rawSheet[i] == '\'')
+                    {
+                        if (i + 1 < rawSheet.Length - 1 && rawSheet[i + 1] == '\'')
+                        {
+                            unquoted.Append('\'');
+                            i++;
+                        }
+                        else
+                        {
+                            return false;
+                        }
+                    }
+                    else
+                    {
+                        unquoted.Append(rawSheet[i]);
+                    }
+                }
+
+                sheet = unquoted.ToString();
+            }
+            else
+            {
+                if (rawSheet.IndexOfAny(new[] { '(', ')', ',', '+', '-', '*', '/', '=', ':', '\'', '"' }) >= 0)
+                {
+                    return false;
+                }
+
+                sheet = rawSheet;
+            }
+
+            range = rawRange;
+            return sheet.Length > 0;
+        }
+
+        /// <summary>Parses XML text with DTD processing prohibited, throwing <see cref="InvalidDataException"/> on malformed XML or DTDs.</summary>
+        internal static XDocument ParseXml(string xml)
+        {
+            try
+            {
+                using (var stringReader = new StringReader(xml))
+                using (XmlReader reader = XmlReader.Create(stringReader, SafeXmlSettings()))
+                {
+                    return XDocument.Load(reader);
+                }
+            }
+            catch (XmlException exception)
+            {
+                throw new InvalidDataException("The XML content is not valid.", exception);
+            }
+        }
+
+        private static XmlReaderSettings SafeXmlSettings() =>
+            new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersFromEntities = 0,
+            };
+
+        private static ZipArchiveEntry GetEntry(ZipArchive archive, string name) =>
+            archive.GetEntry(name)
+            ?? archive.Entries.FirstOrDefault(e => string.Equals(e.FullName, name, StringComparison.OrdinalIgnoreCase));
+
+        private static string NormalizePartPath(string target)
+        {
+            string slash = (target ?? string.Empty).Replace('\\', '/');
+            string combined = slash.StartsWith("/", StringComparison.Ordinal) ? slash.Substring(1) : "xl/" + slash;
+            var segments = new List<string>();
+
+            foreach (string part in combined.Split('/'))
+            {
+                if (part.Length == 0 || part == ".")
+                {
+                    continue;
+                }
+
+                if (part == "..")
+                {
+                    if (segments.Count > 0)
+                    {
+                        segments.RemoveAt(segments.Count - 1);
+                    }
+                }
+                else
+                {
+                    segments.Add(part);
+                }
+            }
+
+            return string.Join("/", segments);
+        }
+
         private static XDocument Part(ZipArchive archive, string name)
         {
-            ZipArchiveEntry entry = archive.GetEntry(name);
+            ZipArchiveEntry entry = GetEntry(archive, name);
 
             if (entry == null)
             {
                 throw new InvalidDataException("The workbook has no part " + name + ".");
             }
 
-            using (Stream stream = entry.Open())
+            return LoadEntry(entry);
+        }
+
+        private static XDocument LoadEntry(ZipArchiveEntry entry)
+        {
+            if (entry.Length > MaxPartBytes)
             {
-                return XDocument.Load(stream);
+                throw new InvalidDataException("The workbook part " + entry.FullName + " exceeds the size limit.");
+            }
+
+            try
+            {
+                using (Stream raw = entry.Open())
+                using (var bounded = new BoundedReadStream(raw, MaxPartBytes))
+                using (XmlReader reader = XmlReader.Create(bounded, SafeXmlSettings()))
+                {
+                    return XDocument.Load(reader);
+                }
+            }
+            catch (XmlException exception)
+            {
+                throw new InvalidDataException("The workbook part " + entry.FullName + " is not valid XML.", exception);
             }
         }
 
@@ -589,7 +743,7 @@ namespace OpenCAD2D
             );
 
         /// <summary>The element of a cell for the sheet it is written into; null for an empty cell.</summary>
-        private static XElement CellOf(CadSheetCell cell, int row, int column)
+        private static XElement CellOf(CadSheetCell cell, int row, int column, bool date1904 = false)
         {
             if (cell.Kind == CadSheetCellKind.Empty)
             {
@@ -605,9 +759,10 @@ namespace OpenCAD2D
                     element.Add(new XElement(Main + "v", cell.Number.ToString("R", CultureInfo.InvariantCulture)));
                     break;
                 case CadSheetCellKind.Date:
+                    double serial = date1904 ? cell.Number - 1462.0 : cell.Number;
                     element.Add(
                         new XAttribute("s", "1"),
-                        new XElement(Main + "v", cell.Number.ToString("R", CultureInfo.InvariantCulture))
+                        new XElement(Main + "v", serial.ToString("R", CultureInfo.InvariantCulture))
                     );
                     break;
                 case CadSheetCellKind.Boolean:
@@ -691,156 +846,125 @@ namespace OpenCAD2D
         /// A cell's place, <c>B3</c> as row 2 and column 1; false for a place beyond Excel's sheet, which is 1 048 576 rows by
         /// 16 384 columns (XFD), so that a crafted file cannot ask for billions of rows.
         /// </summary>
-        private static bool TryRef(string reference, out int row, out int column)
-        {
-            row = 0;
-            column = 0;
-            int i = 0;
+        private static bool TryRef(string reference, out int row, out int column) =>
+            CadSheetRange.TryEnd(reference, out row, out column) && row >= 0;
 
-            while (
-                reference != null
-                && i < reference.Length
-                && i < 3
-                && ((reference[i] >= 'A' && reference[i] <= 'Z') || (reference[i] >= 'a' && reference[i] <= 'z'))
-            )
-            {
-                column = column * 26 + (char.ToUpperInvariant(reference[i]) - 'A' + 1);
-                i++;
-            }
-
-            if (
-                reference == null
-                || i == 0
-                || i == reference.Length
-                || column > MostColumns
-                || !int.TryParse(reference.Substring(i), NumberStyles.None, CultureInfo.InvariantCulture, out row)
-                || row < 1
-                || row > MostRows
-            )
-            {
-                return false;
-            }
-
-            column--;
-            row--;
-            return true;
-        }
+        private static string PlainText(XElement container) =>
+            container == null
+                ? string.Empty
+                : string.Concat(
+                    container.Descendants(Main + "t").Where(t => t.Parent?.Name != Main + "rPh").Select(t => t.Value)
+                );
 
         private void EnsureStyles(ZipArchive archive)
         {
-            if (_strings != null)
+            if (Volatile.Read(ref _strings) != null)
             {
                 return;
             }
 
-            _strings = new List<string>();
-            _looks = new List<Look>();
-            ZipArchiveEntry shared = archive.GetEntry("xl/sharedStrings.xml");
-
-            if (shared != null)
+            lock (_styleLock)
             {
-                using (Stream stream = shared.Open())
+                if (_strings != null)
                 {
-                    foreach (XElement item in XDocument.Load(stream).Descendants(Main + "si"))
+                    return;
+                }
+
+                var strings = new List<string>();
+                var looks = new List<Look>();
+                ZipArchiveEntry shared = GetEntry(archive, "xl/sharedStrings.xml");
+
+                if (shared != null)
+                {
+                    foreach (XElement item in LoadEntry(shared).Descendants(Main + "si"))
                     {
-                        _strings.Add(
-                            string.Concat(
-                                item.Descendants(Main + "t")
-                                    .Where(t => t.Parent?.Name != Main + "rPh")
-                                    .Select(t => t.Value)
+                        strings.Add(PlainText(item));
+                    }
+                }
+
+                ZipArchiveEntry styles = GetEntry(archive, "xl/styles.xml");
+
+                if (styles != null)
+                {
+                    XDocument sheet = LoadEntry(styles);
+                    var codes = new Dictionary<int, string>();
+
+                    foreach (XElement format in sheet.Descendants(Main + "numFmt"))
+                    {
+                        if (
+                            int.TryParse(
+                                (string)format.Attribute("numFmtId"),
+                                NumberStyles.None,
+                                CultureInfo.InvariantCulture,
+                                out int id
                             )
+                        )
+                        {
+                            codes[id] = (string)format.Attribute("formatCode");
+                        }
+                    }
+
+                    List<XElement> fonts = sheet.Root?.Element(Main + "fonts")?.Elements(Main + "font").ToList()
+                        ?? new List<XElement>();
+                    List<XElement> fills = sheet.Root?.Element(Main + "fills")?.Elements(Main + "fill").ToList()
+                        ?? new List<XElement>();
+
+                    foreach (
+                        XElement xf in sheet.Root?.Element(Main + "cellXfs")?.Elements(Main + "xf")
+                            ?? Enumerable.Empty<XElement>()
+                    )
+                    {
+                        int.TryParse(
+                            (string)xf.Attribute("numFmtId"),
+                            NumberStyles.None,
+                            CultureInfo.InvariantCulture,
+                            out int formatId
+                        );
+                        int.TryParse(
+                            (string)xf.Attribute("fontId"),
+                            NumberStyles.None,
+                            CultureInfo.InvariantCulture,
+                            out int fontId
+                        );
+                        int.TryParse(
+                            (string)xf.Attribute("fillId"),
+                            NumberStyles.None,
+                            CultureInfo.InvariantCulture,
+                            out int fillId
+                        );
+                        string code = codes.TryGetValue(formatId, out string custom)
+                            ? custom
+                            : CadNumberFormat.CodeOf(formatId);
+                        string horizontal = (string)xf.Element(Main + "alignment")?.Attribute("horizontal");
+                        XElement fill =
+                            fillId >= 2 && fillId < fills.Count ? fills[fillId].Element(Main + "patternFill") : null;
+                        bool solid = string.Equals(
+                            (string)fill?.Attribute("patternType"),
+                            "solid",
+                            StringComparison.OrdinalIgnoreCase
+                        );
+                        looks.Add(
+                            new Look
+                            {
+                                Code = code,
+                                IsDate = CadNumberFormat.IsDate(code),
+                                Alignment =
+                                    horizontal == "left" ? 1
+                                    : horizontal == "center" || horizontal == "centerContinuous" ? 2
+                                    : horizontal == "right" ? 3
+                                    : 0,
+                                Fill = solid ? Rgb((string)fill.Element(Main + "fgColor")?.Attribute("rgb")) : null,
+                                FontColor =
+                                    fontId < fonts.Count
+                                        ? Rgb((string)fonts[fontId].Element(Main + "color")?.Attribute("rgb"))
+                                        : null,
+                            }
                         );
                     }
                 }
-            }
 
-            ZipArchiveEntry styles = archive.GetEntry("xl/styles.xml");
-
-            if (styles == null)
-            {
-                return;
-            }
-
-            XDocument sheet;
-
-            using (Stream stream = styles.Open())
-            {
-                sheet = XDocument.Load(stream);
-            }
-
-            var codes = new Dictionary<int, string>();
-
-            foreach (XElement format in sheet.Descendants(Main + "numFmt"))
-            {
-                if (
-                    int.TryParse(
-                        (string)format.Attribute("numFmtId"),
-                        NumberStyles.None,
-                        CultureInfo.InvariantCulture,
-                        out int id
-                    )
-                )
-                {
-                    codes[id] = (string)format.Attribute("formatCode");
-                }
-            }
-
-            List<XElement> fonts = sheet.Root?.Element(Main + "fonts")?.Elements(Main + "font").ToList()
-                ?? new List<XElement>();
-            List<XElement> fills = sheet.Root?.Element(Main + "fills")?.Elements(Main + "fill").ToList()
-                ?? new List<XElement>();
-
-            foreach (
-                XElement xf in sheet.Root?.Element(Main + "cellXfs")?.Elements(Main + "xf")
-                    ?? Enumerable.Empty<XElement>()
-            )
-            {
-                int.TryParse(
-                    (string)xf.Attribute("numFmtId"),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int formatId
-                );
-                int.TryParse(
-                    (string)xf.Attribute("fontId"),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int fontId
-                );
-                int.TryParse(
-                    (string)xf.Attribute("fillId"),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int fillId
-                );
-                string code = codes.TryGetValue(formatId, out string custom)
-                    ? custom
-                    : CadNumberFormat.CodeOf(formatId);
-                string horizontal = (string)xf.Element(Main + "alignment")?.Attribute("horizontal");
-                XElement fill =
-                    fillId >= 2 && fillId < fills.Count ? fills[fillId].Element(Main + "patternFill") : null;
-                bool solid = string.Equals(
-                    (string)fill?.Attribute("patternType"),
-                    "solid",
-                    StringComparison.OrdinalIgnoreCase
-                );
-                _looks.Add(
-                    new Look
-                    {
-                        Code = code,
-                        IsDate = CadNumberFormat.IsDate(code),
-                        Alignment =
-                            horizontal == "left" ? 1
-                            : horizontal == "center" || horizontal == "centerContinuous" ? 2
-                            : horizontal == "right" ? 3
-                            : 0,
-                        Fill = solid ? Rgb((string)fill.Element(Main + "fgColor")?.Attribute("rgb")) : null,
-                        FontColor =
-                            fontId < fonts.Count
-                                ? Rgb((string)fonts[fontId].Element(Main + "color")?.Attribute("rgb"))
-                                : null,
-                    }
-                );
+                _looks = looks;
+                Volatile.Write(ref _strings, strings);
             }
         }
 
@@ -878,12 +1002,7 @@ namespace OpenCAD2D
 
             if (type == "inlineStr")
             {
-                cell = CadSheetCell.OfText(
-                    string.Concat(
-                        element.Element(Main + "is")?.Descendants(Main + "t").Select(t => t.Value)
-                            ?? Enumerable.Empty<string>()
-                    )
-                );
+                cell = CadSheetCell.OfText(PlainText(element.Element(Main + "is")));
             }
             else if (raw == null)
             {
@@ -911,19 +1030,41 @@ namespace OpenCAD2D
             }
             else if (
                 type == "d"
-                && DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime moment)
+                && DateTime.TryParse(
+                    raw,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind,
+                    out DateTime moment
+                )
             )
             {
-                double days = (moment - new DateTime(1899, 12, 30)).TotalDays;
-                cell = new CadSheetCell(CadSheetCellKind.Date, CadNumberFormat.Format(days, "m/d/yyyy", false), days);
+                DateTime utcOrLocal = moment.Kind == DateTimeKind.Local ? moment.ToUniversalTime() : moment;
+                DateTime origin =
+                    utcOrLocal >= new DateTime(1900, 1, 1, 0, 0, 0, utcOrLocal.Kind)
+                    && utcOrLocal < new DateTime(1900, 3, 1, 0, 0, 0, utcOrLocal.Kind)
+                        ? new DateTime(1899, 12, 31, 0, 0, 0, utcOrLocal.Kind)
+                        : new DateTime(1899, 12, 30, 0, 0, 0, utcOrLocal.Kind);
+                double days = (utcOrLocal - origin).TotalDays;
+                string code =
+                    look != null
+                    && !string.IsNullOrEmpty(look.Code)
+                    && !look.Code.Equals("General", StringComparison.OrdinalIgnoreCase)
+                        ? look.Code
+                        : "m/d/yyyy";
+                cell = new CadSheetCell(CadSheetCellKind.Date, CadNumberFormat.Format(days, code, false), days);
             }
-            else if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
+            else if (
+                double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                && !double.IsNaN(number)
+                && !double.IsInfinity(number)
+            )
             {
                 bool date = look != null && look.IsDate;
+                double stored = date && _date1904 ? number + 1462.0 : number;
                 cell = new CadSheetCell(
                     date ? CadSheetCellKind.Date : CadSheetCellKind.Number,
                     CadNumberFormat.Format(number, look?.Code, _date1904),
-                    number
+                    stored
                 );
             }
             else
@@ -952,6 +1093,51 @@ namespace OpenCAD2D
             internal int Alignment;
             internal int? Fill;
             internal int? FontColor;
+        }
+
+        /// <summary>Read-only stream wrapper that aborts when decompressed bytes exceed a configured cap.</summary>
+        private sealed class BoundedReadStream : Stream
+        {
+            private readonly Stream _inner;
+            private readonly long _limit;
+            private long _read;
+
+            internal BoundedReadStream(Stream inner, long limit)
+            {
+                _inner = inner;
+                _limit = limit;
+            }
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position
+            {
+                get => _read;
+                set => throw new NotSupportedException();
+            }
+
+            public override void Flush() { }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                int n = _inner.Read(buffer, offset, count);
+                _read += n;
+
+                if (_read > _limit)
+                {
+                    throw new InvalidDataException("The workbook part exceeds the maximum allowed uncompressed size.");
+                }
+
+                return n;
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
     }
 }

@@ -315,7 +315,7 @@ namespace OpenCAD2D
                     UnloadXrefs(c, blocks);
                     break;
                 case "Reload":
-                    ReloadXrefs(c, blocks);
+                    ReloadXrefs(c, blocks, names);
                     break;
                 case "Path":
                     foreach (DxfBlockTableRecord block in blocks)
@@ -339,10 +339,15 @@ namespace OpenCAD2D
             }
         }
 
+        private static bool IsXrefRow(CadExternalReference reference) => !reference.IsImage && !reference.IsPdf;
+
+        private static string[] Patterns(string names) =>
+            names.Split(',').Select(p => p.Trim().Trim('"')).Where(p => p.Length > 0).ToArray();
+
         /// <summary>The external references of a drawing whose names match a list of names with wildcards, parted by commas, in ordinal order.</summary>
         private static List<DxfBlockTableRecord> XrefsNamed(DxfDatabase database, string names)
         {
-            string[] patterns = names.Split(',').Select(p => p.Trim().Trim('"')).Where(p => p.Length > 0).ToArray();
+            string[] patterns = Patterns(names);
             var found = new List<DxfBlockTableRecord>();
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
@@ -357,13 +362,7 @@ namespace OpenCAD2D
                 }
             }
 
-            found.Sort(
-                (a, b) =>
-                {
-                    int byName = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-                    return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
-                }
-            );
+            found.Sort((a, b) => CadXrefManager.ByName(a.Name, b.Name));
             return found;
         }
 
@@ -392,7 +391,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void DetachXrefs(CadCommandContext c, List<DxfBlockTableRecord> blocks, string patterns)
         {
-            string[] wanted = patterns.Split(',').Select(p => p.Trim().Trim('"')).Where(p => p.Length > 0).ToArray();
+            string[] wanted = Patterns(patterns);
             IReadOnlyList<CadExternalReference> references = c.Document.Xrefs.GetReferences();
             var nested = new List<string>();
 
@@ -400,11 +399,11 @@ namespace OpenCAD2D
             {
                 if (
                     reference.IsNested
-                    && !reference.IsImage
+                    && IsXrefRow(reference)
                     && !nested.Contains(reference.Name, StringComparer.OrdinalIgnoreCase)
                     && !references.Any(r =>
                         !r.IsNested
-                        && !r.IsImage
+                        && IsXrefRow(r)
                         && string.Equals(r.Name, reference.Name, StringComparison.OrdinalIgnoreCase)
                     )
                     && wanted.Any(p => CadWildcard.IsMatch(reference.Name, p, true))
@@ -420,7 +419,11 @@ namespace OpenCAD2D
 
                 foreach (
                     string parent in references
-                        .Where(r => r.IsNested && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))
+                        .Where(r =>
+                            r.IsNested
+                            && IsXrefRow(r)
+                            && string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase)
+                        )
                         .Select(r => r.ParentName)
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                 )
@@ -443,10 +446,16 @@ namespace OpenCAD2D
 
             var planned = new List<CadEditRecord>();
             var names = new List<string>();
+            var wereUnloaded = new List<string>();
 
             foreach (DxfBlockTableRecord block in blocks)
             {
                 names.Add(block.Name);
+
+                if (c.Document.Xrefs.IsUnloaded(block.Name))
+                {
+                    wereUnloaded.Add(block.Name);
+                }
 
                 foreach (DxfBlockReference insert in block.GetBlockReferences(true))
                 {
@@ -460,6 +469,18 @@ namespace OpenCAD2D
             planned.Add(
                 new CadEditRecord(CadEditRecordKind.TableChanged, null, "Detach xref", string.Join(",", names), null)
             );
+
+            foreach (string unloadedName in wereUnloaded)
+            {
+                string captured = unloadedName;
+                planned.Add(
+                    new CadEditRecord(CadEditRecordKind.SettingChanged, null, CadDocument.XrefUnloadProperty, "1", "0")
+                    {
+                        Replay = (document, forward) => document.Xrefs.SetUnloaded(captured, !forward),
+                    }
+                );
+            }
+
             CadEditResult result = c.Apply(planned, s =>
             {
                 foreach (string name in names)
@@ -491,13 +512,13 @@ namespace OpenCAD2D
 
             if (blocks.Count == 0)
             {
-                string[] patterns = names.Split(',').Select(p => p.Trim().Trim('"')).Where(p => p.Length > 0).ToArray();
+                string[] patterns = Patterns(names);
                 var nested = new List<string>();
 
                 foreach (CadExternalReference reference in xrefs.GetReferences())
                 {
                     if (
-                        !reference.IsImage
+                        IsXrefRow(reference)
                         && reference.Depth > 0
                         && !nested.Contains(reference.Name, StringComparer.OrdinalIgnoreCase)
                         && patterns.Any(p => CadWildcard.IsMatch(reference.Name, p, true))
@@ -562,10 +583,18 @@ namespace OpenCAD2D
 
             // Each reference with its drawing, those its drawing places after it, depth first.
             var plan = new List<KeyValuePair<string, DxfDatabase>>();
+            string hostFile = xrefs.HostFilePath();
 
             foreach (DxfBlockTableRecord block in blocks)
             {
-                if (!PlanBind(c, block.Name, block.PathName, c.Document.DrawingFolder, plan, new List<string>()))
+                var chain = new List<string>();
+
+                if (hostFile != null)
+                {
+                    chain.Add(hostFile);
+                }
+
+                if (!PlanBind(c, block.Name, block.PathName, c.Document.DrawingFolder, plan, chain))
                 {
                     return;
                 }
@@ -641,6 +670,14 @@ namespace OpenCAD2D
         )
         {
             CadXrefManager xrefs = c.Document.Xrefs;
+
+            if (xrefs.IsUnloaded(name))
+            {
+                c.Write("Cannot bind unloaded xref(s).  Reload them first:");
+                c.Write("Xref \"" + name + "\" is unloaded.");
+                return false;
+            }
+
             string found = xrefs.Locate(path, folder);
 
             if (found == null)
@@ -659,7 +696,8 @@ namespace OpenCAD2D
 
             if (chain.Contains(found, StringComparer.OrdinalIgnoreCase))
             {
-                return true;
+                c.Write("Error: Circular reference to \"" + name + "\" cannot be bound.");
+                return false;
             }
 
             plan.Add(new KeyValuePair<string, DxfDatabase>(name, database));
@@ -679,13 +717,7 @@ namespace OpenCAD2D
                 }
             }
 
-            nested.Sort(
-                (a, b) =>
-                {
-                    int byName = string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
-                    return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
-                }
-            );
+            nested.Sort((a, b) => CadXrefManager.ByName(a.Name, b.Name));
 
             foreach (DxfBlockTableRecord block in nested)
             {
@@ -725,16 +757,17 @@ namespace OpenCAD2D
                 return;
             }
 
+            int succeeded = 0;
+
             foreach (DxfBlockTableRecord block in loaded)
             {
                 c.Write("Xref \"" + block.Name + "\": " + block.PathName);
-                xrefs.SetUnloaded(block.Name, true);
                 string unloaded = block.Name;
 
                 // Its layers and linetypes flagged 16, no longer resolved, as AutoCAD 2021 flags them; one undo step with the
                 // reference's own state, which U takes back (checked in accoreconsole: U after -XREF Unload loads it again).
                 c.OpenUndoStep();
-                c.Apply(
+                CadEditResult edit = c.Apply(
                     new[]
                     {
                         new CadEditRecord(CadEditRecordKind.TableChanged, null, "Unload xref", null, unloaded),
@@ -752,6 +785,13 @@ namespace OpenCAD2D
                     s => CadXrefLayers.Unresolve(s.Database, unloaded, true)
                 );
 
+                if (!edit.Succeeded)
+                {
+                    continue;
+                }
+
+                xrefs.SetUnloaded(block.Name, true);
+                succeeded++;
                 c.Write("\"" + block.Name + "\" is unloaded.");
 
                 foreach (CadExternalReference nested in NestedUnder(tree, block.Name))
@@ -763,7 +803,7 @@ namespace OpenCAD2D
                 }
             }
 
-            Redisplay(c, loaded.Count);
+            Redisplay(c, succeeded);
         }
 
         /// <summary>
@@ -772,30 +812,66 @@ namespace OpenCAD2D
         /// it was unloaded, or orphaned when the command began, restored, the references it places that are unloaded said so
         /// after it. The parent goes before the references it places.
         /// </summary>
-        private static void ReloadXrefs(CadCommandContext c, List<DxfBlockTableRecord> blocks)
+        private static void ReloadXrefs(CadCommandContext c, List<DxfBlockTableRecord> blocks, string names)
         {
-            if (blocks.Count == 0)
+            CadXrefManager xrefs = c.Document.Xrefs;
+            HashSet<string> previouslyLoaded = xrefs.LoadedPaths();
+            IReadOnlyList<CadExternalReference> tree = xrefs.GetReferences();
+            string[] patterns = Patterns(names);
+
+            // Build targets in tree order, including nested xrefs that have no BlockTable record of their own in the host.
+            var targets = new List<(string Name, string SavedPath, string Located)>();
+            var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadExternalReference row in tree)
+            {
+                if (
+                    !IsXrefRow(row)
+                    || !patterns.Any(p => CadWildcard.IsMatch(row.Name, p, true))
+                    || !added.Add(row.Name)
+                )
+                {
+                    continue;
+                }
+
+                // Prefer direct top-level row if this xref is both top-level and nested.
+                int best = IndexOf(tree, row.Name);
+                CadExternalReference chosen = best >= 0 ? tree[best] : row;
+                string displayPath = c.Database.BlockTable.Has(chosen.Name)
+                    ? c.Database.BlockTable[chosen.Name].PathName
+                    : chosen.SavedPath;
+                targets.Add((chosen.Name, displayPath, chosen.FoundAt));
+            }
+
+            foreach (DxfBlockTableRecord block in blocks)
+            {
+                if (added.Add(block.Name))
+                {
+                    targets.Add((block.Name, block.PathName, xrefs.Locate(block.PathName)));
+                }
+            }
+
+            if (targets.Count == 0)
             {
                 c.Write("No matching xref names found.");
                 return;
             }
 
-            CadXrefManager xrefs = c.Document.Xrefs;
-            IReadOnlyList<CadExternalReference> tree = xrefs.GetReferences();
             var notLoaded = new HashSet<string>(
                 tree.Where(r =>
-                        !r.IsImage
+                        IsXrefRow(r)
                         && (r.Status == CadReferenceStatus.Orphaned || r.Status == CadReferenceStatus.Unloaded)
                     )
                     .Select(r => r.Name),
                 StringComparer.OrdinalIgnoreCase
             );
+            var targetNames = new HashSet<string>(targets.Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
 
-            foreach (DxfBlockTableRecord block in InTreeOrder(tree, blocks))
+            foreach ((string Name, string SavedPath, string Located) target in targets)
             {
-                int at = IndexOf(tree, block.Name);
+                int at = IndexOf(tree, target.Name);
 
-                if (at >= 0 && ParentUnloaded(c, tree, at))
+                if (at >= 0 && IsOrphanedInTree(c, tree, target.Name))
                 {
                     SayNested(c, tree[at], "orphaned");
                     continue;
@@ -804,34 +880,35 @@ namespace OpenCAD2D
                 // One no INSERT places, here or in a drawing it is nested in, is not reloaded, only said so and no longer unloaded.
                 if (at >= 0 && tree[at].Status == CadReferenceStatus.Unreferenced)
                 {
-                    bool wasUnloaded = xrefs.IsUnloaded(block.Name);
-                    xrefs.SetUnloaded(block.Name, false);
-                    ReloadStep(c, block.Name, wasUnloaded, null);
+                    bool wasUnloaded = xrefs.IsUnloaded(target.Name);
+                    if (ReloadStep(c, target.Name, wasUnloaded, null))
+                    {
+                        xrefs.SetUnloaded(target.Name, false);
+                    }
+
                     SayNested(c, tree[at], "unreferenced");
                     continue;
                 }
 
-                bool restored = xrefs.IsUnloaded(block.Name) || notLoaded.Contains(block.Name);
-                ReloadXref(c, block, restored);
+                bool restored = xrefs.IsUnloaded(target.Name) || notLoaded.Contains(target.Name);
+                string found = target.Located ?? xrefs.Locate(target.SavedPath);
+                ReloadXref(c, target.Name, target.SavedPath, found, restored, previouslyLoaded);
 
                 if (!restored)
                 {
                     continue;
                 }
 
-                foreach (CadExternalReference nested in NestedUnder(tree, block.Name))
+                foreach (CadExternalReference nested in NestedUnder(tree, target.Name))
                 {
-                    if (
-                        xrefs.IsUnloaded(nested.Name)
-                        && !blocks.Exists(b => string.Equals(b.Name, nested.Name, StringComparison.OrdinalIgnoreCase))
-                    )
+                    if (xrefs.IsUnloaded(nested.Name) && !targetNames.Contains(nested.Name))
                     {
                         SayNested(c, nested, "unloaded");
                     }
                 }
             }
 
-            Redisplay(c, blocks.Count);
+            Redisplay(c, targets.Count);
         }
 
         /// <summary>Says a reference placed by another as AutoCAD does after the other was unloaded or reloaded: its name and path, then its state.</summary>
@@ -854,7 +931,7 @@ namespace OpenCAD2D
 
             foreach (CadExternalReference row in tree)
             {
-                DxfBlockTableRecord block = row.IsImage
+                DxfBlockTableRecord block = !IsXrefRow(row)
                     ? null
                     : blocks.Find(b => string.Equals(b.Name, row.Name, StringComparison.OrdinalIgnoreCase));
 
@@ -868,18 +945,49 @@ namespace OpenCAD2D
             return ordered;
         }
 
-        /// <summary>The index of the row of a reference of a name in the tree, the references of a drawing before its images; -1 for none.</summary>
+        /// <summary>The index of the row of a reference of a name in the tree, preferring a direct top-level attachment over a nested one; -1 for none.</summary>
         private static int IndexOf(IReadOnlyList<CadExternalReference> tree, string name)
         {
+            int first = -1;
+
             for (int i = 0; i < tree.Count; i++)
             {
-                if (!tree[i].IsImage && string.Equals(tree[i].Name, name, StringComparison.OrdinalIgnoreCase))
+                if (IsXrefRow(tree[i]) && string.Equals(tree[i].Name, name, StringComparison.OrdinalIgnoreCase))
                 {
-                    return i;
+                    if (tree[i].Depth == 0)
+                    {
+                        return i;
+                    }
+
+                    if (first < 0)
+                    {
+                        first = i;
+                    }
                 }
             }
 
-            return -1;
+            return first;
+        }
+
+        /// <summary>Whether every occurrence of an xref in the tree has an unloaded ancestor.</summary>
+        private static bool IsOrphanedInTree(CadCommandContext c, IReadOnlyList<CadExternalReference> tree, string name)
+        {
+            bool any = false;
+
+            for (int i = 0; i < tree.Count; i++)
+            {
+                if (IsXrefRow(tree[i]) && string.Equals(tree[i].Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    any = true;
+
+                    if (!ParentUnloaded(c, tree, i))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return any;
         }
 
         /// <summary>The rows below the row of a name, which the reference places, nested to any depth, in the order of the tree.</summary>
@@ -888,7 +996,7 @@ namespace OpenCAD2D
             var found = new List<CadExternalReference>();
             int at = IndexOf(tree, name);
 
-            for (int i = at + 1; at >= 0 && i < tree.Count && !tree[i].IsImage && tree[i].Depth > tree[at].Depth; i++)
+            for (int i = at + 1; at >= 0 && i < tree.Count && IsXrefRow(tree[i]) && tree[i].Depth > tree[at].Depth; i++)
             {
                 found.Add(tree[i]);
             }
@@ -903,7 +1011,7 @@ namespace OpenCAD2D
 
             for (int i = at - 1; i >= 0 && depth > 0; i--)
             {
-                if (tree[i].Depth < depth)
+                if (IsXrefRow(tree[i]) && tree[i].Depth < depth)
                 {
                     depth = tree[i].Depth;
 
@@ -923,49 +1031,89 @@ namespace OpenCAD2D
         /// been restored." Its layers and linetypes the drawing has not yet written, and those it has flagged resolved again,
         /// are brought as <see cref="CadXrefLayers.Bring"/> says.
         /// </summary>
-        private static void ReloadXref(CadCommandContext c, DxfBlockTableRecord block, bool restored)
+        private static void ReloadXref(
+            CadCommandContext c,
+            string name,
+            string savedPath,
+            string found,
+            bool restored,
+            HashSet<string> previouslyLoaded
+        )
         {
-            c.Write("Reload Xref \"" + block.Name + "\": " + block.PathName);
+            c.Write("Reload Xref \"" + name + "\": " + savedPath);
             CadXrefManager xrefs = c.Document.Xrefs;
-            bool wasUnloaded = xrefs.IsUnloaded(block.Name);
-            xrefs.SetUnloaded(block.Name, false);
-            string found = xrefs.Locate(block.PathName);
+            bool wasUnloaded = xrefs.IsUnloaded(name);
 
             if (found == null)
             {
-                c.Write("\"" + block.PathName + "\" cannot be found.");
-                ReloadStep(c, block.Name, wasUnloaded, null);
+                c.Write("\"" + savedPath + "\" cannot be found.");
+
+                if (ReloadStep(c, name, wasUnloaded, null))
+                {
+                    xrefs.SetUnloaded(name, false);
+                }
+
                 return;
             }
 
-            bool changed = xrefs.Read(found).HasChanged;
-            xrefs.Forget(found);
-            DxfDatabase referenced = xrefs.Read(found).Database;
+            bool wasLoaded = previouslyLoaded.Contains(found);
+            bool changed;
+            DxfDatabase referenced;
+
+            if (
+                wasLoaded
+                && xrefs.TryGetLoaded(found, out CadXrefContent cached)
+                && cached.Database != null
+                && !cached.HasChanged
+            )
+            {
+                changed = false;
+                referenced = cached.Database;
+            }
+            else if (!wasLoaded && xrefs.TryGetLoaded(found, out CadXrefContent fresh) && fresh.Database != null)
+            {
+                // Just read once by GetReferences() above; no need to parse a second time.
+                changed = true;
+                referenced = fresh.Database;
+            }
+            else
+            {
+                changed = true;
+                xrefs.Forget(found);
+                referenced = xrefs.Read(found).Database;
+            }
+
+            if (ReloadStep(c, name, wasUnloaded, referenced))
+            {
+                xrefs.SetUnloaded(name, false);
+            }
+
             c.Write(
                 referenced == null ? "Error: Unable to load " + found + "."
-                : changed ? "\"" + block.Name + "\" loaded: " + found
+                : changed ? "\"" + name + "\" loaded: " + found
                 : found + " has not changed."
             );
 
             if (referenced != null && restored)
             {
-                c.Write("\"" + block.Name + "\" has been restored.");
+                c.Write("\"" + name + "\" has been restored.");
             }
-
-            ReloadStep(c, block.Name, wasUnloaded, referenced);
         }
 
         /// <summary>
         /// The undo step of a reload: the layers and linetypes the file brings, and, for a reference that was unloaded, its state
         /// (loaded again, which U puts back as unloaded, as it does for -XREF Unload). No step where neither changed anything.
         /// </summary>
-        private static void ReloadStep(CadCommandContext c, string name, bool wasUnloaded, DxfDatabase referenced)
+        private static bool ReloadStep(CadCommandContext c, string name, bool wasUnloaded, DxfDatabase referenced)
         {
-            bool brings = referenced != null && CadXrefLayers.Bring(c.Database, name, referenced, false);
+            bool brings =
+                referenced != null
+                && c.Database.BlockTable.Has(name)
+                && CadXrefLayers.Bring(c.Database, name, referenced, false);
 
             if (!brings && !wasUnloaded)
             {
-                return;
+                return true;
             }
 
             var records = new List<CadEditRecord>
@@ -984,13 +1132,14 @@ namespace OpenCAD2D
             }
 
             c.OpenUndoStep();
-            c.Apply(records, s =>
+            CadEditResult edit = c.Apply(records, s =>
             {
                 if (brings)
                 {
                     CadXrefLayers.Bring(s.Database, name, referenced, true);
                 }
             });
+            return edit.Succeeded;
         }
 
         /// <summary>Draws every space again after an external reference or image was unloaded or reloaded, which changes no record.</summary>
@@ -1126,7 +1275,7 @@ namespace OpenCAD2D
         {
             int equals = typed.IndexOf('=');
 
-            if (equals <= 0)
+            if (equals < 0)
             {
                 return null;
             }
@@ -1146,7 +1295,7 @@ namespace OpenCAD2D
                     typed += extension;
                 }
 
-                if (Path.IsPathRooted(typed))
+                if (CadXrefManager.IsFullPath(typed))
                 {
                     return typed;
                 }
@@ -1264,6 +1413,24 @@ namespace OpenCAD2D
             double angle = c.Session.Ucs.AngleToWorld(placing.Rotation);
             GeoPoint3 point = placing.Point;
             GeoVector3 scale = placing.Scale;
+
+            if (
+                scale.X == 0.0
+                || scale.Y == 0.0
+                || scale.Z == 0.0
+                || double.IsNaN(scale.X)
+                || double.IsNaN(scale.Y)
+                || double.IsNaN(scale.Z)
+                || double.IsInfinity(scale.X)
+                || double.IsInfinity(scale.Y)
+                || double.IsInfinity(scale.Z)
+                || double.IsNaN(angle)
+                || double.IsInfinity(angle)
+            )
+            {
+                c.Write("Value must be nonzero.");
+                yield break;
+            }
             string saved = request.SavedPath;
             bool overlay = request.IsOverlay;
             CadSpace space = c.Space;
@@ -1478,13 +1645,25 @@ namespace OpenCAD2D
                         y = c.Input.Kind == CadInputKind.Number && c.Input.Number != 0.0 ? c.Input.Number : x;
                     }
 
-                    if (x.Value == 0.0 || y.Value == 0.0)
+                    double zVal = z ?? x.Value;
+
+                    if (
+                        x.Value == 0.0
+                        || y.Value == 0.0
+                        || zVal == 0.0
+                        || double.IsNaN(x.Value)
+                        || double.IsNaN(y.Value)
+                        || double.IsNaN(zVal)
+                        || double.IsInfinity(x.Value)
+                        || double.IsInfinity(y.Value)
+                        || double.IsInfinity(zVal)
+                    )
                     {
                         c.Write("Value must be nonzero.");
                         yield break;
                     }
 
-                    placing.Scale = new GeoVector3(x.Value, y.Value, z ?? x.Value);
+                    placing.Scale = new GeoVector3(x.Value, y.Value, zVal);
                 }
             }
 
@@ -1626,7 +1805,7 @@ namespace OpenCAD2D
         /// <summary>The image definitions of a drawing whose names match a list of names with wildcards, in ordinal order.</summary>
         private static List<KeyValuePair<string, DxfRasterImageDef>> ImagesNamed(DxfDatabase database, string names)
         {
-            string[] patterns = names.Split(',').Select(p => p.Trim().Trim('"')).Where(p => p.Length > 0).ToArray();
+            string[] patterns = Patterns(names);
             var found = new List<KeyValuePair<string, DxfRasterImageDef>>();
             DxfDBDictionary dictionary = CadXrefManager.Images(database);
 
@@ -1644,13 +1823,7 @@ namespace OpenCAD2D
                 }
             }
 
-            found.Sort(
-                (a, b) =>
-                {
-                    int byName = string.Compare(a.Key, b.Key, StringComparison.OrdinalIgnoreCase);
-                    return byName != 0 ? byName : string.CompareOrdinal(a.Key, b.Key);
-                }
-            );
+            found.Sort((a, b) => CadXrefManager.ByName(a.Key, b.Key));
             return found;
         }
 
@@ -1800,7 +1973,20 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string name = request.Name;
+            if (c.Database.NamedObjectsDictionary == null)
+            {
+                c.Write("Images are kept in the drawing's objects, which a drawing of R12 has none of.");
+                yield break;
+            }
+
+            string name = (request.Name ?? string.Empty).Trim();
+
+            if (!IsBlockName(name))
+            {
+                c.Write("Invalid image name \"" + name + "\".");
+                yield break;
+            }
+
             DxfDBDictionary images = CadXrefManager.Images(c.Database);
 
             if (images != null && images.Contains(name))
@@ -1871,6 +2057,18 @@ namespace OpenCAD2D
                 }
             }
 
+            if (
+                double.IsNaN(scale)
+                || double.IsInfinity(scale)
+                || scale <= 0.0
+                || double.IsNaN(rotation)
+                || double.IsInfinity(rotation)
+            )
+            {
+                c.Write("Value must be positive and nonzero.");
+                yield break;
+            }
+
             double angle = c.Session.Ucs.AngleToWorld(rotation);
             double width = request.BaseWidth * scale;
             double height = request.BaseHeight * scale;
@@ -1938,6 +2136,12 @@ namespace OpenCAD2D
             if (!(c.Document.FindEntity(handle) is DxfRasterImage picked) || picked is DxfWipeout)
             {
                 c.Write("Object selected is not an image.");
+                yield break;
+            }
+
+            if (CadLayerEditor.IsLocked(c.Database, picked.Layer))
+            {
+                c.Write("The image is on a locked layer.");
                 yield break;
             }
 
@@ -2047,6 +2251,16 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 second = c.Input.Point;
+
+                    if (
+                        Math.Abs(second.X - first.X) <= c.Session.Tolerance.EqualPoint
+                        || Math.Abs(second.Y - first.Y) <= c.Session.Tolerance.EqualPoint
+                    )
+                    {
+                        c.Write("Zero size rectangular clipping boundary is not allowed.");
+                        yield break;
+                    }
+
                     corners = new List<GeoPoint2>
                     {
                         first,
@@ -2114,6 +2328,7 @@ namespace OpenCAD2D
                     c.Input.Kind != CadInputKind.Selection
                     || !(c.Document.FindEntity(c.Input.Handles[0]) is DxfPolyline outline)
                     || !outline.Closed
+                    || outline.NumberOfVertices < 3
                     || HasArcs(outline)
                 )
                 {
@@ -2139,10 +2354,34 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            Tolerance tolerance = c.Session.Tolerance;
+            List<GeoPoint2> open = corners.GetRange(0, corners.Count - 1);
+
+            if (PdfSelfIntersects(open))
+            {
+                c.Write("Self-intersecting clip boundaries are not acceptable.");
+                yield break;
+            }
+
+            if (Math.Abs(CadBoundaryFinder.Signed(open, null)) <= tolerance.EqualPoint * tolerance.EqualPoint)
+            {
+                c.Write("Invalid clipping boundary.");
+                yield break;
+            }
+
+            try
+            {
+                picked.PixelToModelTransform.Inverse(tolerance);
+            }
+            catch (InvalidOperationException)
+            {
+                c.Write("Invalid clipping boundary.");
+                yield break;
+            }
+
             List<GeoPoint2> world = corners;
             DxfClipBoundaryType kind = type;
             bool invert = inverted;
-            Tolerance tolerance = c.Session.Tolerance;
             c.Apply(
                 new[]
                 {
@@ -2167,7 +2406,27 @@ namespace OpenCAD2D
                     }
 
                     pixels[pixels.Count - 1] = pixels[0];
-                    image.SetClipBoundary(kind, pixels);
+                    DxfClipBoundaryType effectiveKind = kind;
+
+                    if (effectiveKind == DxfClipBoundaryType.Rectangle && pixels.Count >= 4)
+                    {
+                        bool aligned =
+                            (
+                                Math.Abs(pixels[0].X - pixels[1].X) <= 1E-9 * Math.Max(1.0, Math.Abs(pixels[0].X))
+                                && Math.Abs(pixels[1].Y - pixels[2].Y) <= 1E-9 * Math.Max(1.0, Math.Abs(pixels[1].Y))
+                            )
+                            || (
+                                Math.Abs(pixels[0].Y - pixels[1].Y) <= 1E-9 * Math.Max(1.0, Math.Abs(pixels[0].Y))
+                                && Math.Abs(pixels[1].X - pixels[2].X) <= 1E-9 * Math.Max(1.0, Math.Abs(pixels[1].X))
+                            );
+
+                        if (!aligned)
+                        {
+                            effectiveKind = DxfClipBoundaryType.Poly;
+                        }
+                    }
+
+                    image.SetClipBoundary(effectiveKind, pixels);
                     image.IsClipped = true;
 
                     if (invert || image.IsClipInverted)
@@ -2181,25 +2440,39 @@ namespace OpenCAD2D
         /// <summary>Whether an image is clipped by a boundary of its own rather than its whole picture.</summary>
         internal static bool Clipped(DxfRasterImage image)
         {
+            if (!image.IsClipped)
+            {
+                return false;
+            }
+
+            if (image.IsClipInverted)
+            {
+                return true;
+            }
+
             IReadOnlyList<GeoPoint2> boundary = image.GetClipBoundary();
-            int across = (int)image.ImageWidth;
-            int up = (int)image.ImageHeight;
-            return image.IsClipped
-                && !(
-                    image.ClipBoundaryType == DxfClipBoundaryType.Rectangle
-                    && boundary.Count == 5
-                    && boundary.Min(p => p.X) == -0.5
-                    && boundary.Min(p => p.Y) == -0.5
-                    && boundary.Max(p => p.X) == across - 0.5
-                    && boundary.Max(p => p.Y) == up - 0.5
-                );
+
+            if (image.ClipBoundaryType != DxfClipBoundaryType.Rectangle || boundary.Count != 5)
+            {
+                return true;
+            }
+
+            double across = image.ImageWidth;
+            double up = image.ImageHeight;
+            const double eps = 1E-6;
+            return !(
+                Math.Abs(boundary.Min(p => p.X) - (-0.5)) <= eps
+                && Math.Abs(boundary.Min(p => p.Y) - (-0.5)) <= eps
+                && Math.Abs(boundary.Max(p => p.X) - (across - 0.5)) <= eps
+                && Math.Abs(boundary.Max(p => p.Y) - (up - 0.5)) <= eps
+            );
         }
 
         private static bool HasArcs(DxfPolyline polyline)
         {
             for (int i = 0; i < polyline.NumberOfVertices; i++)
             {
-                if (polyline.GetBulgeAt(i) != 0.0)
+                if (Math.Abs(polyline.GetBulgeAt(i)) > 1E-9)
                 {
                     return true;
                 }
@@ -2243,9 +2516,36 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            var unlocked = new List<string>();
+            bool anyLocked = false;
+
+            foreach (string handle in images)
+            {
+                var image = (DxfRasterImage)c.Document.FindEntity(handle);
+
+                if (CadLayerEditor.IsLocked(c.Database, image.Layer))
+                {
+                    anyLocked = true;
+                }
+                else
+                {
+                    unlocked.Add(handle);
+                }
+            }
+
+            if (anyLocked)
+            {
+                c.Write("The image is on a locked layer.");
+            }
+
+            if (unlocked.Count == 0)
+            {
+                yield break;
+            }
+
             bool on = c.Input.Is("ON");
             c.Apply(
-                images
+                unlocked
                     .Select(h => new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         h,
@@ -2256,7 +2556,7 @@ namespace OpenCAD2D
                     .ToList(),
                 s =>
                 {
-                    foreach (string handle in images)
+                    foreach (string handle in unlocked)
                     {
                         ((DxfRasterImage)s.Document.FindEntity(handle)).ImageTransparency = on;
                     }

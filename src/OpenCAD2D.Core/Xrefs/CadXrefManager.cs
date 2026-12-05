@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 
@@ -37,6 +38,7 @@ namespace OpenCAD2D
         private readonly Dictionary<string, CadXrefContent> _loaded = new Dictionary<string, CadXrefContent>(
             StringComparer.OrdinalIgnoreCase
         );
+        private readonly object _loadedLock = new object();
         private readonly HashSet<string> _unloadedXrefs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // The files being drawn, the outermost first, so that a reference to a drawing being drawn is passed over.
@@ -48,6 +50,7 @@ namespace OpenCAD2D
         );
         private readonly object _watchLock = new object();
         private bool _watch;
+        private bool _disposed;
 
         internal CadXrefManager(CadDocument document)
         {
@@ -63,22 +66,69 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the folders of the files read are watched, so that <see cref="FilesChanged"/> is raised; off until set, as in a test.</summary>
         public bool WatchFiles
         {
-            get => _watch;
+            get
+            {
+                lock (_watchLock)
+                {
+                    return _watch;
+                }
+            }
             set
             {
-                _watch = value;
+                List<FileSystemWatcher> toDispose = null;
+
+                lock (_watchLock)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    Volatile.Write(ref _watch, value);
+
+                    if (!value)
+                    {
+                        toDispose = TakeWatchersLocked();
+                    }
+                }
 
                 if (!value)
                 {
-                    StopWatching();
+                    DisposeWatchers(toDispose);
                     return;
                 }
 
-                foreach (
-                    CadXrefContent content in _loaded.Values.OrderBy(c => c.FullPath, StringComparer.OrdinalIgnoreCase)
-                )
+                List<string> paths;
+
+                lock (_loadedLock)
                 {
-                    Watch(content.FullPath);
+                    paths = _loaded
+                        .Values.Select(c => c.FullPath)
+                        .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                }
+
+                DxfDBDictionary images = Images(_document.Database);
+
+                if (images != null)
+                {
+                    foreach (DxfDBDictionaryEntry entry in images)
+                    {
+                        if (entry.Value is DxfRasterImageDef definition)
+                        {
+                            string found = Locate(definition.SourceFileName, _document.DrawingFolder);
+
+                            if (found != null)
+                            {
+                                paths.Add(found);
+                            }
+                        }
+                    }
+                }
+
+                foreach (string path in paths)
+                {
+                    Watch(path);
                 }
             }
         }
@@ -127,7 +177,19 @@ namespace OpenCAD2D
 
                 if (row.Status != CadReferenceStatus.Unreferenced && found != null)
                 {
-                    AddNested(nested, block.Name, found, row.Status, 1, new List<string> { found });
+                    var chain = new List<string>();
+                    string hostFile = HostFilePath();
+
+                    if (hostFile != null)
+                    {
+                        chain.Add(hostFile);
+                    }
+
+                    if (!chain.Contains(found, StringComparer.OrdinalIgnoreCase))
+                    {
+                        chain.Add(found);
+                        AddNested(nested, block.Name, found, row.Status, 1, chain);
+                    }
                 }
 
                 foreach (CadExternalReference child in nested)
@@ -168,6 +230,12 @@ namespace OpenCAD2D
             foreach (KeyValuePair<string, DxfRasterImageDef> image in images)
             {
                 string found = Locate(image.Value.SourceFileName, _document.DrawingFolder);
+
+                if (found != null && WatchFiles)
+                {
+                    Watch(found);
+                }
+
                 CadReferenceStatus status =
                     image.Value.GetEntityCount(out _) == 0 ? CadReferenceStatus.Unreferenced
                     : !image.Value.IsLoaded ? CadReferenceStatus.Unloaded
@@ -286,57 +354,89 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(fullPath));
             }
 
-            if (type == CadPathType.None)
+            try
             {
-                return Path.GetFileName(fullPath);
-            }
+                if (type == CadPathType.None)
+                {
+                    return Path.GetFileName(fullPath);
+                }
 
-            if (type == CadPathType.Full || string.IsNullOrEmpty(drawingFolder))
+                if (type == CadPathType.Full || string.IsNullOrEmpty(drawingFolder))
+                {
+                    return fullPath;
+                }
+
+                string fromFull = Path.GetFullPath(drawingFolder);
+                string toFull = Path.GetFullPath(fullPath);
+                string[] from = fromFull.TrimEnd('\\', '/').Split('\\', '/');
+                string[] to = toFull.Split('\\', '/');
+
+                // The root is the drive (D:\) or the server and share (\\server\share): a path is only relative within one.
+                if (!CadPaths.SameRoot(fromFull, toFull))
+                {
+                    return fullPath;
+                }
+
+                int same = 0;
+
+                while (
+                    same < from.Length
+                    && same < to.Length - 1
+                    && string.Equals(from[same], to[same], StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    same++;
+                }
+
+                var parts = new List<string>();
+
+                for (int i = same; i < from.Length; i++)
+                {
+                    parts.Add("..");
+                }
+
+                if (parts.Count == 0)
+                {
+                    parts.Add(".");
+                }
+
+                for (int i = same; i < to.Length; i++)
+                {
+                    parts.Add(to[i]);
+                }
+
+                return string.Join("\\", parts);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
             {
                 return fullPath;
             }
-
-            string[] from = Path.GetFullPath(drawingFolder).TrimEnd('\\', '/').Split('\\', '/');
-            string[] to = Path.GetFullPath(fullPath).Split('\\', '/');
-
-            // The root is the drive (D:\) or the server and share (\\server\share): a path is only relative within one.
-            if (!CadPaths.SameRoot(Path.GetFullPath(drawingFolder), Path.GetFullPath(fullPath)))
-            {
-                return fullPath;
-            }
-
-            int same = 0;
-
-            while (
-                same < from.Length
-                && same < to.Length - 1
-                && string.Equals(from[same], to[same], StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                same++;
-            }
-
-            var parts = new List<string>();
-
-            for (int i = same; i < from.Length; i++)
-            {
-                parts.Add("..");
-            }
-
-            if (parts.Count == 0)
-            {
-                parts.Add(".");
-            }
-
-            for (int i = same; i < to.Length; i++)
-            {
-                parts.Add(to[i]);
-            }
-
-            return string.Join("\\", parts);
         }
 
-        /// <summary>Gets how a saved path is written: Full where it is rooted, None for a file's name alone, Relative otherwise.</summary>
+        /// <summary>Whether a path is fully qualified on Windows: drive with root (<c>C:\...</c>) or UNC (<c>\\server\share</c>), not drive-root-relative (<c>\a</c>) or drive-relative (<c>C:a</c>).</summary>
+        internal static bool IsFullPath(string path)
+        {
+            if (string.IsNullOrEmpty(path) || path.Length < 2)
+            {
+                return false;
+            }
+
+            if ((path[0] == '\\' && path[1] == '\\') || (path[0] == '/' && path[1] == '/'))
+            {
+                return true;
+            }
+
+            return path.Length >= 3
+                && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z'))
+                && path[1] == ':'
+                && (path[2] == '\\' || path[2] == '/');
+        }
+
+        /// <summary>Gets how a saved path is written: Full where it is fully qualified, None for a file's name alone, Relative otherwise.</summary>
         /// <param name="savedPath">The path.</param>
         /// <returns>The path type.</returns>
         public static CadPathType PathTypeOf(string savedPath)
@@ -346,19 +446,12 @@ namespace OpenCAD2D
                 return CadPathType.None;
             }
 
-            try
+            if (IsFullPath(savedPath))
             {
-                if (Path.IsPathRooted(savedPath))
-                {
-                    return CadPathType.Full;
-                }
-            }
-            catch (ArgumentException)
-            {
-                return CadPathType.None;
+                return CadPathType.Full;
             }
 
-            return savedPath.IndexOf('\\') >= 0 || savedPath.IndexOf('/') >= 0
+            return savedPath.IndexOf('\\') >= 0 || savedPath.IndexOf('/') >= 0 || savedPath.IndexOf(':') >= 0
                 ? CadPathType.Relative
                 : CadPathType.None;
         }
@@ -366,8 +459,16 @@ namespace OpenCAD2D
         /// <summary>Stops watching every folder.</summary>
         public void Dispose()
         {
-            _watch = false;
-            StopWatching();
+            List<FileSystemWatcher> toDispose;
+
+            lock (_watchLock)
+            {
+                Volatile.Write(ref _disposed, true);
+                Volatile.Write(ref _watch, false);
+                toDispose = TakeWatchersLocked();
+            }
+
+            DisposeWatchers(toDispose);
         }
 
         /// <summary>Unloads an external reference of a name, or loads it again; the display is to be made again after.</summary>
@@ -388,7 +489,38 @@ namespace OpenCAD2D
         {
             if (fullPath != null)
             {
-                _loaded.Remove(fullPath);
+                lock (_loadedLock)
+                {
+                    _loaded.Remove(fullPath);
+                }
+            }
+        }
+
+        /// <summary>Gets a file already read without reading it from disk; false where it has not been read yet.</summary>
+        internal bool TryGetLoaded(string fullPath, out CadXrefContent content)
+        {
+            content = null;
+
+            if (fullPath == null)
+            {
+                return false;
+            }
+
+            lock (_loadedLock)
+            {
+                return _loaded.TryGetValue(fullPath, out content);
+            }
+        }
+
+        /// <summary>Snapshot of the full paths currently cached as loaded (with a valid database).</summary>
+        internal HashSet<string> LoadedPaths()
+        {
+            lock (_loadedLock)
+            {
+                return new HashSet<string>(
+                    _loaded.Where(kv => kv.Value.Database != null).Select(kv => kv.Key),
+                    StringComparer.OrdinalIgnoreCase
+                );
             }
         }
 
@@ -465,23 +597,49 @@ namespace OpenCAD2D
         /// <summary>The folder of the document's drawing, which a file named from another folder is also looked for in.</summary>
         internal string DrawingFolder => _document.DrawingFolder;
 
+        /// <summary>The full path of the document's own file when it has one; null otherwise.</summary>
+        internal string HostFilePath()
+        {
+            if (!_document.HasFile || string.IsNullOrEmpty(_document.FileName))
+            {
+                return null;
+            }
+
+            try
+            {
+                return Path.GetFullPath(_document.FileName);
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>The content of a file, read once, or again once it changed and was forgotten.</summary>
         internal CadXrefContent Read(string fullPath)
         {
-            if (_loaded.TryGetValue(fullPath, out CadXrefContent content))
+            lock (_loadedLock)
             {
-                return content;
+                if (_loaded.TryGetValue(fullPath, out CadXrefContent existing))
+                {
+                    return existing;
+                }
             }
 
-            content = new CadXrefContent(fullPath);
-            _loaded[fullPath] = content;
+            var fresh = new CadXrefContent(fullPath);
+            CadXrefContent kept;
 
-            if (_watch)
+            lock (_loadedLock)
             {
-                Watch(fullPath);
+                if (!_loaded.TryGetValue(fullPath, out kept))
+                {
+                    _loaded[fullPath] = fresh;
+                    kept = fresh;
+                }
             }
 
-            return content;
+            Watch(fullPath);
+            return kept;
         }
 
         /// <summary>
@@ -586,45 +744,149 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var candidates = new List<string>();
+            string name;
 
             try
             {
-                string name = Path.GetFileName(savedPath);
+                name = Path.GetFileName(savedPath);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
 
-                if (Path.IsPathRooted(savedPath))
+            string anchor = referrerFolder ?? _document.DrawingFolder;
+
+            if (IsFullPath(savedPath))
+            {
+                string direct = TryExisting(savedPath);
+
+                if (direct != null)
                 {
-                    candidates.Add(savedPath);
+                    return direct;
                 }
-                else if (referrerFolder != null)
+            }
+            else if (savedPath[0] == '\\' || savedPath[0] == '/')
+            {
+                // Drive-root-relative path (\xref\grid.dxf): resolve against the drawing's drive root, not process CWD.
+                if (anchor != null)
                 {
-                    candidates.Add(Path.Combine(referrerFolder, savedPath));
-                }
+                    string root = TryRoot(anchor);
 
-                if (referrerFolder != null)
-                {
-                    candidates.Add(Path.Combine(referrerFolder, name));
-                }
-
-                string own = _document.DrawingFolder;
-
-                if (own != null)
-                {
-                    candidates.Add(Path.Combine(own, name));
-                }
-
-                foreach (string folder in _document.SupportFolders)
-                {
-                    candidates.Add(Path.Combine(folder, name));
-                }
-
-                foreach (string candidate in candidates)
-                {
-                    if (File.Exists(candidate))
+                    if (root != null)
                     {
-                        return Path.GetFullPath(candidate);
+                        string rooted = TryCombineExisting(root, savedPath.TrimStart('\\', '/'));
+
+                        if (rooted != null)
+                        {
+                            return rooted;
+                        }
                     }
                 }
+            }
+            else if (savedPath.Length >= 2 && savedPath[1] == ':')
+            {
+                // Drive-relative path (C:grid.dxf): resolve against anchor if on the same drive.
+                string rest = savedPath.Substring(2);
+
+                if (
+                    anchor != null
+                    && anchor.Length >= 2
+                    && char.ToUpperInvariant(anchor[0]) == char.ToUpperInvariant(savedPath[0])
+                    && anchor[1] == ':'
+                )
+                {
+                    string sameDrive = TryCombineExisting(anchor, rest);
+
+                    if (sameDrive != null)
+                    {
+                        return sameDrive;
+                    }
+                }
+            }
+            else if (referrerFolder != null)
+            {
+                string relative = TryCombineExisting(referrerFolder, savedPath);
+
+                if (relative != null)
+                {
+                    return relative;
+                }
+            }
+
+            if (referrerFolder != null)
+            {
+                string inReferrer = TryCombineExisting(referrerFolder, name);
+
+                if (inReferrer != null)
+                {
+                    return inReferrer;
+                }
+            }
+
+            string own = _document.DrawingFolder;
+
+            if (own != null)
+            {
+                string inOwn = TryCombineExisting(own, name);
+
+                if (inOwn != null)
+                {
+                    return inOwn;
+                }
+            }
+
+            foreach (string folder in _document.SupportFolders)
+            {
+                if (string.IsNullOrWhiteSpace(folder))
+                {
+                    continue;
+                }
+
+                string inSupport = TryCombineExisting(folder, name);
+
+                if (inSupport != null)
+                {
+                    return inSupport;
+                }
+            }
+
+            return null;
+        }
+
+        private static string TryRoot(string path)
+        {
+            try
+            {
+                return Path.GetPathRoot(Path.GetFullPath(path));
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                return null;
+            }
+        }
+
+        private static string TryCombineExisting(string folder, string file)
+        {
+            try
+            {
+                return TryExisting(Path.Combine(folder, file));
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        private static string TryExisting(string candidate)
+        {
+            try
+            {
+                return File.Exists(candidate) ? Path.GetFullPath(candidate) : null;
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -634,14 +896,11 @@ namespace OpenCAD2D
                     || exception is UnauthorizedAccessException
                 )
             {
-                // A path with a character no path may hold names no file.
                 return null;
             }
-
-            return null;
         }
 
-        private static int ByName(string a, string b)
+        internal static int ByName(string a, string b)
         {
             int byName = string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
             return byName != 0 ? byName : string.CompareOrdinal(a, b);
@@ -667,7 +926,7 @@ namespace OpenCAD2D
 
             lock (_watchLock)
             {
-                if (_watchers.ContainsKey(folder))
+                if (!_watch || _disposed || _watchers.ContainsKey(folder))
                 {
                     return;
                 }
@@ -687,6 +946,7 @@ namespace OpenCAD2D
                 catch (Exception exception)
                     when (exception is ArgumentException
                         || exception is IOException
+                        || exception is UnauthorizedAccessException
                         || exception is PlatformNotSupportedException
                     )
                 {
@@ -697,23 +957,35 @@ namespace OpenCAD2D
 
         private void OnFileChanged(object sender, FileSystemEventArgs e)
         {
+            if (!Volatile.Read(ref _watch) || Volatile.Read(ref _disposed))
+            {
+                return;
+            }
+
             if (CadDrawingFile.IsDrawingName(e.FullPath) || CadImageFile.IsPicture(e.FullPath))
             {
                 FilesChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 
-        private void StopWatching()
+        private List<FileSystemWatcher> TakeWatchersLocked()
         {
-            lock (_watchLock)
-            {
-                foreach (FileSystemWatcher watcher in _watchers.Values)
-                {
-                    watcher.EnableRaisingEvents = false;
-                    watcher.Dispose();
-                }
+            var list = new List<FileSystemWatcher>(_watchers.Values);
+            _watchers.Clear();
+            return list;
+        }
 
-                _watchers.Clear();
+        private static void DisposeWatchers(List<FileSystemWatcher> watchers)
+        {
+            if (watchers == null)
+            {
+                return;
+            }
+
+            foreach (FileSystemWatcher watcher in watchers)
+            {
+                watcher.EnableRaisingEvents = false;
+                watcher.Dispose();
             }
         }
     }

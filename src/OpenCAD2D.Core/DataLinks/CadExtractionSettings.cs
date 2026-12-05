@@ -258,9 +258,9 @@ namespace OpenCAD2D
 
             try
             {
-                root = XDocument.Parse(xml).Root;
+                root = CadWorkbook.ParseXml(xml).Root;
             }
-            catch (XmlException exception)
+            catch (Exception exception) when (exception is XmlException || exception is InvalidDataException)
             {
                 throw new InvalidDataException("The file is not a data extraction file.", exception);
             }

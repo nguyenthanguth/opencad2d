@@ -136,7 +136,7 @@ namespace OpenCAD2D
             }
 
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
-            List<Raw> raws = Gather(document, space, within, tol, candidates);
+            List<Raw> raws = Gather(document, space, within, tolerance, tol, candidates);
             var graph = new Graph(tol);
             graph.Build(raws, gap, pixel);
             List<Cycle> cycles = graph.Trace();
@@ -168,14 +168,14 @@ namespace OpenCAD2D
                 if (
                     cycle.Area < -tol * tol
                     && cycle.Component != outer.Component
-                    && Inside(outer.Outline, cycle.Outline[0])
+                    && ContainsOutline(outer.Outline, cycle.Outline, tol)
                 )
                 {
                     islands.Add(cycle.ToLoop(true));
                 }
             }
 
-            Nest(loops[0], islands);
+            Nest(loops[0], islands, tol);
             loops.AddRange(
                 islands
                     .OrderBy(l => l.Depth)
@@ -221,10 +221,17 @@ namespace OpenCAD2D
             }
 
             var loops = new List<CadBoundaryLoop>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
             passed = 0;
 
             foreach (string handle in handles)
             {
+                if (handle != null && !seen.Add(handle))
+                {
+                    continue;
+                }
+
                 CadBoundaryLoop loop = null;
 
                 try
@@ -249,7 +256,9 @@ namespace OpenCAD2D
 
             foreach (CadBoundaryLoop loop in loops)
             {
-                loop.Depth = loops.Count(o => o != loop && o.Area > loop.Area && o.Contains(loop.Outline[0]));
+                loop.Depth = loops.Count(o =>
+                    o != loop && o.Area > loop.Area && ContainsOutline(o.Outline, loop.Outline, tol)
+                );
             }
 
             return loops
@@ -293,13 +302,83 @@ namespace OpenCAD2D
             return inside;
         }
 
+        /// <summary>Whether an inner closed outline lies inside an outer one, robust to touching vertices and shared edges.</summary>
+        private static bool ContainsOutline(IReadOnlyList<GeoPoint2> outer, IReadOnlyList<GeoPoint2> inner, double tol)
+        {
+            if (inner.Count == 0 || outer.Count < 3)
+            {
+                return false;
+            }
+
+            // First check vertices and edge midpoints strictly away from outer's boundary.
+            for (int i = 0; i < inner.Count; i++)
+            {
+                GeoPoint2 a = inner[i];
+
+                if (!OnOutline(outer, a, tol))
+                {
+                    return Inside(outer, a);
+                }
+
+                GeoPoint2 b = inner[(i + 1) % inner.Count];
+                var mid = new GeoPoint2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
+
+                if (!OnOutline(outer, mid, tol))
+                {
+                    return Inside(outer, mid);
+                }
+            }
+
+            // All vertices and edge midpoints lie on outer's boundary (e.g. inscribed polygon): probe average of vertices.
+            double sx = 0.0;
+            double sy = 0.0;
+
+            for (int i = 0; i < inner.Count; i++)
+            {
+                sx += inner[i].X;
+                sy += inner[i].Y;
+            }
+
+            return Inside(outer, new GeoPoint2(sx / inner.Count, sy / inner.Count));
+        }
+
+        private static bool OnOutline(IReadOnlyList<GeoPoint2> outline, GeoPoint2 point, double tol)
+        {
+            double tolSq = tol * tol;
+
+            for (int i = 0, j = outline.Count - 1; i < outline.Count; j = i++)
+            {
+                GeoPoint2 a = outline[j];
+                GeoPoint2 b = outline[i];
+                double dx = b.X - a.X;
+                double dy = b.Y - a.Y;
+                double lenSq = dx * dx + dy * dy;
+                double t =
+                    lenSq == 0.0
+                        ? 0.0
+                        : Math.Max(0.0, Math.Min(1.0, ((point.X - a.X) * dx + (point.Y - a.Y) * dy) / lenSq));
+                double px = a.X + dx * t - point.X;
+                double py = a.Y + dy * t - point.Y;
+
+                if (px * px + py * py <= tolSq)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>Gives each island its depth: 1 and the count of the other islands round it.</summary>
-        private static void Nest(CadBoundaryLoop outer, List<CadBoundaryLoop> islands)
+        private static void Nest(CadBoundaryLoop outer, List<CadBoundaryLoop> islands, double tol)
         {
             foreach (CadBoundaryLoop island in islands)
             {
                 island.Depth =
-                    1 + islands.Count(o => o != island && o.Area > island.Area && o.Contains(island.Outline[0]));
+                    1
+                    + islands.Count(o =>
+                        o != island && o.Area > island.Area && ContainsOutline(o.Outline, island.Outline, tol)
+                    );
             }
         }
 
@@ -316,9 +395,13 @@ namespace OpenCAD2D
                 case DxfPolyline polyline when polyline.Closed:
                     GeoPolygonArc2 loop = polyline.ToGeoPolygonArc2(tolerance);
                     return Corners(loop.Vertices, loop.Bulges, new[] { entity.Handle });
+                case DxfPolyline polyline when IsClosedPolyline(polyline, tolerance):
+                    return ClosedByEndpointsLoop(polyline, entity.Handle);
                 case DxfPolyline2d old when old.Closed:
                     GeoPolygonArc2 chain = old.ToGeoPolygonArc2(tolerance);
                     return Corners(chain.Vertices, chain.Bulges, new[] { entity.Handle });
+                case DxfPolyline2d old when IsClosedPolyline2d(old, tolerance):
+                    return ClosedByEndpointsLoop2d(old, entity.Handle, tolerance);
                 case DxfEllipse ellipse when ellipse.Closed:
                     GeoEllipse2 flat = ellipse.ToGeoEllipse2(tolerance);
                     var points = new GeoPoint2[CurvePoints];
@@ -360,6 +443,57 @@ namespace OpenCAD2D
             }
         }
 
+        private static bool IsClosedPolyline(DxfPolyline polyline, Tolerance tolerance) =>
+            polyline.NumberOfVertices >= 3
+            && polyline.GetPoint2dAt(0).DistanceTo(polyline.GetPoint2dAt(polyline.NumberOfVertices - 1))
+                <= tolerance.EqualPoint;
+
+        private static CadBoundaryLoop ClosedByEndpointsLoop(DxfPolyline polyline, string handle)
+        {
+            int count = polyline.NumberOfVertices - 1;
+            var vertices = new GeoPoint2[count];
+            var bulges = new double[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoPoint3 p = polyline.GetPoint3dAt(i);
+                vertices[i] = new GeoPoint2(p.X, p.Y);
+                bulges[i] = polyline.GetBulgeAt(i);
+            }
+
+            return Corners(vertices, bulges, new[] { handle });
+        }
+
+        private static bool IsClosedPolyline2d(DxfPolyline2d old, Tolerance tolerance)
+        {
+            GeoPolylineArc2 open = old.ToGeoPolylineArc2(tolerance);
+            return open.Vertices.Count >= 3
+                && open.Vertices[0].DistanceTo(open.Vertices[open.Vertices.Count - 1]) <= tolerance.EqualPoint;
+        }
+
+        private static CadBoundaryLoop ClosedByEndpointsLoop2d(DxfPolyline2d old, string handle, Tolerance tolerance)
+        {
+            GeoPolylineArc2 open = old.ToGeoPolylineArc2(tolerance);
+            int count = open.Vertices.Count - 1;
+            var vertices = new GeoPoint2[count];
+            var bulges = new double[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                vertices[i] = open.Vertices[i];
+                bulges[i] = open.Bulges[i];
+            }
+
+            return Corners(vertices, bulges, new[] { handle });
+        }
+
+        /// <summary>Smallest bulge treated as a circular arc; smaller values behave as a straight segment.</summary>
+        internal const double MinBulge = 1E-9;
+
+        /// <summary>Whether a bulge is finite and large enough to define a circular arc.</summary>
+        internal static bool IsArcBulge(double bulge) =>
+            !double.IsNaN(bulge) && !double.IsInfinity(bulge) && Math.Abs(bulge) >= MinBulge;
+
         /// <summary>A loop of corners and bulges, its outline drawn through its arcs and its area worked out on them.</summary>
         internal static CadBoundaryLoop Corners(
             IReadOnlyList<GeoPoint2> vertices,
@@ -376,11 +510,25 @@ namespace OpenCAD2D
                 outline.Add(a);
 
                 if (
-                    bulges[i] != 0.0
+                    IsArcBulge(bulges[i])
                     && Arc(a, b, bulges[i], out GeoPoint2 centre, out double radius, out double from, out double sweep)
                 )
                 {
-                    int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 32.0)));
+                    double stepAngle = Math.PI / 32.0;
+
+                    if (radius > 1E-6)
+                    {
+                        // Cap arc sagitta error around 0.01 drawing units on large circles while capping segments per arc.
+                        double cosHalf = Math.Max(-1.0, 1.0 - Math.Min(0.01, radius * 0.5) / radius);
+                        double sagittaAngle = 2.0 * Math.Acos(cosHalf);
+
+                        if (sagittaAngle > 0.0)
+                        {
+                            stepAngle = Math.Min(stepAngle, sagittaAngle);
+                        }
+                    }
+
+                    int steps = Math.Max(2, Math.Min(512, (int)Math.Ceiling(Math.Abs(sweep) / stepAngle)));
 
                     for (int k = 1; k < steps; k++)
                     {
@@ -415,7 +563,7 @@ namespace OpenCAD2D
 
                 if (
                     bulges != null
-                    && bulges[i] != 0.0
+                    && IsArcBulge(bulges[i])
                     && Arc(a, b, bulges[i], out _, out double radius, out _, out double sweep)
                 )
                 {
@@ -445,15 +593,22 @@ namespace OpenCAD2D
             radius = 0.0;
             from = 0.0;
 
-            if (chord == 0.0 || bulge == 0.0)
+            if (chord == 0.0 || !IsArcBulge(bulge))
             {
                 return false;
             }
 
             // The centre lies off the middle of the chord, to its left for a sweep counter-clockwise below half a turn.
             double off = chord / (2.0 * Math.Tan(sweep / 2.0));
+            double r = Math.Abs(chord / (2.0 * Math.Sin(sweep / 2.0)));
+
+            if (double.IsNaN(off) || double.IsInfinity(off) || double.IsNaN(r) || double.IsInfinity(r))
+            {
+                return false;
+            }
+
             centre = new GeoPoint2((a.X + b.X) / 2.0 - dy / chord * off, (a.Y + b.Y) / 2.0 + dx / chord * off);
-            radius = Math.Abs(chord / (2.0 * Math.Sin(sweep / 2.0)));
+            radius = r;
             from = Math.Atan2(a.Y - centre.Y, a.X - centre.X);
             return true;
         }
@@ -463,6 +618,7 @@ namespace OpenCAD2D
             CadDocument document,
             CadSpace space,
             DisplayBox? within,
+            Tolerance tolerance,
             double tol,
             IReadOnlyCollection<string> candidates
         )
@@ -486,7 +642,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    AddEdges(entity, raws);
+                    AddEdges(entity, tolerance, raws);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
@@ -522,22 +678,22 @@ namespace OpenCAD2D
             return raws;
         }
 
-        private static void AddEdges(DxfEntity entity, List<Raw> raws)
+        private static void AddEdges(DxfEntity entity, Tolerance tolerance, List<Raw> raws)
         {
             string handle = entity.Handle;
 
             switch (entity)
             {
                 case DxfLine line:
-                    GeoLine2 l = line.ToGeoLine2();
+                    GeoLine2 l = line.ToGeoLine2(tolerance);
                     raws.Add(new Raw(l.StartPoint, l.EndPoint, 0.0, handle));
                     break;
                 case DxfArc arc:
-                    GeoArc2 a = arc.ToGeoArc2();
+                    GeoArc2 a = arc.ToGeoArc2(tolerance);
                     AddArc(a.StartPoint, a.EndPoint, a.Center, a.Radius, a.StartAngle, a.SweptAngle, handle, raws);
                     break;
                 case DxfCircle circle:
-                    GeoCircle2 c = circle.ToGeoCircle2();
+                    GeoCircle2 c = circle.ToGeoCircle2(tolerance);
                     var left = new GeoPoint2(c.Center.X - c.Radius, c.Center.Y);
                     var right = new GeoPoint2(c.Center.X + c.Radius, c.Center.Y);
                     raws.Add(new Raw(left, right, 1.0, handle));
@@ -546,8 +702,8 @@ namespace OpenCAD2D
                 case DxfPolyline polyline:
                     AddChain(
                         polyline.Closed
-                            ? (IEnumerable<GeoEdge2>)polyline.ToGeoPolygonArc2().GetEdges()
-                            : polyline.ToGeoPolylineArc2().GetEdges(),
+                            ? (IEnumerable<GeoEdge2>)polyline.ToGeoPolygonArc2(tolerance).GetEdges()
+                            : polyline.ToGeoPolylineArc2(tolerance).GetEdges(),
                         handle,
                         raws
                     );
@@ -555,8 +711,8 @@ namespace OpenCAD2D
                 case DxfPolyline2d old:
                     AddChain(
                         old.Closed
-                            ? (IEnumerable<GeoEdge2>)old.ToGeoPolygonArc2().GetEdges()
-                            : old.ToGeoPolylineArc2().GetEdges(),
+                            ? (IEnumerable<GeoEdge2>)old.ToGeoPolygonArc2(tolerance).GetEdges()
+                            : old.ToGeoPolylineArc2(tolerance).GetEdges(),
                         handle,
                         raws
                     );
@@ -564,12 +720,12 @@ namespace OpenCAD2D
                 case DxfEllipse ellipse:
                     if (ellipse.Closed)
                     {
-                        GeoEllipse2 whole = ellipse.ToGeoEllipse2();
+                        GeoEllipse2 whole = ellipse.ToGeoEllipse2(tolerance);
                         AddPoints(i => whole.GetPointAtParameter(2.0 * Math.PI * i / CurvePoints), handle, raws);
                     }
                     else
                     {
-                        GeoSpline2 part = ellipse.ToGeoSpline2();
+                        GeoSpline2 part = ellipse.ToGeoSpline2(tolerance);
                         AddPoints(
                             i =>
                                 part.GetPointAtParameter(
@@ -582,7 +738,7 @@ namespace OpenCAD2D
 
                     break;
                 case DxfSpline spline:
-                    GeoSpline2 s = spline.ToGeoSpline2();
+                    GeoSpline2 s = spline.ToGeoSpline2(tolerance);
                     AddPoints(
                         i => s.GetPointAtParameter(s.DomainStart + (s.DomainEnd - s.DomainStart) * i / CurvePoints),
                         handle,
@@ -666,7 +822,7 @@ namespace OpenCAD2D
                 double radius = 0.0;
                 double from = 0.0;
                 double sweep = 0.0;
-                IsArc = bulge != 0.0 && Arc(start, end, bulge, out centre, out radius, out from, out sweep);
+                IsArc = IsArcBulge(bulge) && Arc(start, end, bulge, out centre, out radius, out from, out sweep);
                 Centre = centre;
                 Radius = radius;
                 From = from;
@@ -807,6 +963,9 @@ namespace OpenCAD2D
             private readonly List<GeoPoint2> _nodes = new List<GeoPoint2>();
             private readonly Dictionary<(long, long), List<int>> _cells = new Dictionary<(long, long), List<int>>();
             private readonly List<Piece> _pieces = new List<Piece>();
+            private double _originX;
+            private double _originY;
+            private bool _hasOrigin;
 
             public Graph(double tol)
             {
@@ -1193,8 +1352,23 @@ namespace OpenCAD2D
                 return false;
             }
 
-            /// <summary>A cost to a ten-millionth, so that two bridges as long as each other tie whatever the last bits say.</summary>
-            private static long Round(double cost) => (long)Math.Round(cost * 1E7);
+            /// <summary>A cost to a ten-millionth, clamped to avoid long overflow, so that two equal bridges tie cleanly.</summary>
+            private static long Round(double cost)
+            {
+                double scaled = Math.Round(cost * 1E7);
+
+                if (double.IsNaN(scaled) || scaled <= -4E18)
+                {
+                    return -4000000000000000000L;
+                }
+
+                if (scaled >= 4E18)
+                {
+                    return 4000000000000000000L;
+                }
+
+                return (long)scaled;
+            }
 
             /// <summary>
             /// The way each loose end of a piece goes on: a segment as long as the reach given (twice the gap and a pixel) from the end
@@ -1444,7 +1618,7 @@ namespace OpenCAD2D
                 double angle = Math.Atan2(b.Y - a.Y, b.X - a.X);
                 double bend = 0.0;
 
-                if (bulge != 0.0 && Arc(a, b, bulge, out _, out double radius, out _, out double sweep))
+                if (IsArcBulge(bulge) && Arc(a, b, bulge, out _, out double radius, out _, out double sweep))
                 {
                     // The tangent leaves the chord by half the sweep, to the right of it for an arc turning left.
                     angle -= sweep / 2.0;
@@ -1452,8 +1626,15 @@ namespace OpenCAD2D
                 }
 
                 angle = Math.Atan2(Math.Sin(angle), Math.Cos(angle));
-                angle = angle <= -Math.PI + 1E-12 ? Math.PI : angle;
-                return new[] { Math.Round(angle * 1E9), bend };
+                double piKey = Math.Round(Math.PI * 1E9);
+                double key = Math.Round(angle * 1E9);
+
+                if (key <= -piKey)
+                {
+                    key = piKey;
+                }
+
+                return new[] { key, bend };
             }
 
             /// <summary>Cuts every pair of edges where they cross or one ends on the other, the pairs found by a sweep along the axis that gives the fewer.</summary>
@@ -1570,9 +1751,16 @@ namespace OpenCAD2D
             /// <summary>The corner of a point: one within the tolerance of it, else a new one.</summary>
             private int Node(GeoPoint2 point)
             {
+                if (!_hasOrigin)
+                {
+                    _originX = point.X;
+                    _originY = point.Y;
+                    _hasOrigin = true;
+                }
+
                 double size = 4.0 * _tol;
-                long cx = (long)Math.Floor(point.X / size);
-                long cy = (long)Math.Floor(point.Y / size);
+                long cx = CellCoord(point.X - _originX, size);
+                long cy = CellCoord(point.Y - _originY, size);
                 int found = -1;
                 double best = double.MaxValue;
 
@@ -1612,6 +1800,23 @@ namespace OpenCAD2D
 
                 cell.Add(_nodes.Count - 1);
                 return _nodes.Count - 1;
+            }
+
+            private static long CellCoord(double delta, double size)
+            {
+                double q = Math.Floor(delta / size);
+
+                if (double.IsNaN(q) || q <= -4E18)
+                {
+                    return -4000000000000000000L;
+                }
+
+                if (q >= 4E18)
+                {
+                    return 4000000000000000000L;
+                }
+
+                return (long)q;
             }
 
             /// <summary>
@@ -1827,7 +2032,7 @@ namespace OpenCAD2D
                 Bulge = bulge;
                 Source = source;
                 Middle =
-                    bulge != 0.0
+                    IsArcBulge(bulge)
                     && Arc(p0, p1, bulge, out GeoPoint2 centre, out double radius, out double from, out double sweep)
                         ? new GeoPoint2(
                             centre.X + radius * Math.Cos(from + sweep / 2.0),
