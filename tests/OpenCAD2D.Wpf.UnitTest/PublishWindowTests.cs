@@ -930,68 +930,77 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void AttachedAppPlotPdfAndPublishPdf_DisplayLayoutPannedAfterSave_UseLiveViewNotSavedViewport1()
         {
-            using (var folder = new TestFolder())
+            // CadOutputJobs calls CadRender.Prepare, which sets CadTrueTypeFonts.MeasureWidth for the whole process.
+            Func<string, bool, bool, string, double> was = CadTrueTypeFonts.MeasureWidth;
+            try
             {
-                DxfDatabase database = CadTemplate.CreateMetric();
-                DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
-                DxfViewport vp1 = layout1.GetViewports().FirstOrDefault(v => v.Number == 1) ?? layout1.Initialize();
-                vp1.ViewCenter = new GeoPoint2(30.0, 20.0);
-                vp1.ViewHeight = 60.0;
-                vp1.Width = 100.0;
-                vp1.Height = 60.0;
-                layout1.PlotType = DxfPlotType.Display;
+                using (var folder = new TestFolder())
+                {
+                    DxfDatabase database = CadTemplate.CreateMetric();
+                    DxfLayout layout1 = database.Layouts.Single(l => l.LayoutName == "Layout1");
+                    DxfViewport vp1 = layout1.GetViewports().FirstOrDefault(v => v.Number == 1) ?? layout1.Initialize();
+                    vp1.ViewCenter = new GeoPoint2(30.0, 20.0);
+                    vp1.ViewHeight = 60.0;
+                    vp1.Width = 100.0;
+                    vp1.Height = 60.0;
+                    layout1.PlotType = DxfPlotType.Display;
 
-                layout1.BlockTableRecord.AppendEntity(
-                    new DxfDBText
-                    {
-                        TextString = "SAVED",
-                        Position = new GeoPoint3(20.0, 18.0, 0.0),
-                        Height = 8.0,
-                    }
-                );
-                layout1.BlockTableRecord.AppendEntity(
-                    new DxfDBText
-                    {
-                        TextString = "LIVE",
-                        Position = new GeoPoint3(270.0, 176.0, 0.0),
-                        Height = 8.0,
-                    }
-                );
+                    layout1.BlockTableRecord.AppendEntity(
+                        new DxfDBText
+                        {
+                            TextString = "SAVED",
+                            Position = new GeoPoint3(20.0, 18.0, 0.0),
+                            Height = 8.0,
+                        }
+                    );
+                    layout1.BlockTableRecord.AppendEntity(
+                        new DxfDBText
+                        {
+                            TextString = "LIVE",
+                            Position = new GeoPoint3(270.0, 176.0, 0.0),
+                            Height = 8.0,
+                        }
+                    );
 
-                string path = Path.Combine(folder.FullPath, "attached-live-display.dxf");
-                CadDocument saved = CadDocument.From(database, path);
-                saved.SaveAs(path);
+                    string path = Path.Combine(folder.FullPath, "attached-live-display.dxf");
+                    CadDocument saved = CadDocument.From(database, path);
+                    saved.SaveAs(path);
 
-                var model = new MainViewModel();
-                Assert.True(model.Open(path));
-                CadSpace l1 = model.Document.Spaces.Single(s => s.Name == "Layout1");
-                model.SelectSpaceCommand.Execute(model.SpaceTabs.Single(t => t.Name == "Layout1"));
+                    var model = new MainViewModel();
+                    Assert.True(model.Open(path));
+                    CadSpace l1 = model.Document.Spaces.Single(s => s.Name == "Layout1");
+                    model.SelectSpaceCommand.Execute(model.SpaceTabs.Single(t => t.Name == "Layout1"));
 
-                var liveView = new CadView(942.0, 534.0);
-                liveView.ZoomToHeight(280.0, 180.0, 80.0);
-                model.Session.View = liveView;
-                model.Session.ViewOfSpace = space => ReferenceEquals(space, l1) ? liveView : null;
+                    var liveView = new CadView(942.0, 534.0);
+                    liveView.ZoomToHeight(280.0, 180.0, 80.0);
+                    model.Session.View = liveView;
+                    model.Session.ViewOfSpace = space => ReferenceEquals(space, l1) ? liveView : null;
 
-                var host = new CadAppRemoteHost(
-                    model,
-                    () => "attached-live-display.dxf - OpenCAD2D",
-                    System.Windows.Threading.Dispatcher.CurrentDispatcher
-                );
-                string plotPdf = Path.Combine(folder.FullPath, "attached-plot.pdf");
-                string pubPdf = Path.Combine(folder.FullPath, "attached-pub.pdf");
-                var req = new Remote.CadRemotePlotRequest { Layout = "Layout1" };
+                    var host = new CadAppRemoteHost(
+                        model,
+                        () => "attached-live-display.dxf - OpenCAD2D",
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher
+                    );
+                    string plotPdf = Path.Combine(folder.FullPath, "attached-plot.pdf");
+                    string pubPdf = Path.Combine(folder.FullPath, "attached-pub.pdf");
+                    var req = new Remote.CadRemotePlotRequest { Layout = "Layout1" };
 
-                CadPlotPage plotted = host.PlotPdf(model.Document, plotPdf, req);
-                IReadOnlyList<CadPlotPage> published = host.PublishPdf(model.Document, pubPdf, new[] { req });
+                    CadPlotPage plotted = host.PlotPdf(model.Document, plotPdf, req);
+                    IReadOnlyList<CadPlotPage> published = host.PublishPdf(model.Document, pubPdf, new[] { req });
 
-                Assert.Equal(liveView.VisibleBox, plotted.Area);
-                Assert.Equal(liveView.VisibleBox, published[0].Area);
-                string plotWords = Pdf.Text(File.ReadAllBytes(plotPdf));
-                string pubWords = Pdf.Text(File.ReadAllBytes(pubPdf));
-                Assert.Contains("LIVE", plotWords);
-                Assert.DoesNotContain("SAVED", plotWords);
-                Assert.Contains("LIVE", pubWords);
-                Assert.DoesNotContain("SAVED", pubWords);
+                    Assert.Equal(liveView.VisibleBox, plotted.Area);
+                    Assert.Equal(liveView.VisibleBox, published[0].Area);
+                    string plotWords = Pdf.Text(File.ReadAllBytes(plotPdf));
+                    string pubWords = Pdf.Text(File.ReadAllBytes(pubPdf));
+                    Assert.Contains("LIVE", plotWords);
+                    Assert.DoesNotContain("SAVED", plotWords);
+                    Assert.Contains("LIVE", pubWords);
+                    Assert.DoesNotContain("SAVED", pubWords);
+                }
+            }
+            finally
+            {
+                CadTrueTypeFonts.MeasureWidth = was;
             }
         }
 

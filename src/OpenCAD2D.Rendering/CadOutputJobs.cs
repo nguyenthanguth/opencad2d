@@ -12,7 +12,7 @@ namespace OpenCAD2D
     /// <summary>
     /// The pictures, plots and publishes a program asks of a drawing, written once so that every way of asking draws the same
     /// pixels and lays the same page: the MCP server on a drawing file, and the app that answers a program attached to it. A job
-    /// takes the words of a request (<c>white</c> or <c>dark</c>, <c>canvas</c> or <c>full</c>, a layout's name, a scale as
+    /// takes the words of a request (<c>white</c> or <c>dark</c>, <c>canvas</c>, <c>full</c> or a pixel height for small text, a layout's name, a scale as
     /// <c>1:50</c>) and turns them into what <see cref="CadRender"/> and <see cref="CadPlot"/> take, refusing a word they do not
     /// know in sentences that say what the words are.
     /// </summary>

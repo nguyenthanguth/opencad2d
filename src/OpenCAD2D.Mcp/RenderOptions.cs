@@ -20,14 +20,6 @@ namespace OpenCAD2D.Mcp
         public static int Ground(string background) => CadOutputJobs.Ground(background);
 
         /// <summary>
-        /// Whether a request's <c>text</c> asks for every text in its letters: <c>canvas</c> (or none given) is the canvas's level of
-        /// detail, where a text under 5 pixels high is a solid bar; <c>full</c> (or <c>0</c>) draws every text in its letters however small;
-        /// any other non-negative finite number sets the pixel-height threshold. Letters of either case count the same.
-        /// </summary>
-        /// <exception cref="ArgumentException">Thrown for a negative, NaN, infinite or unrecognised value.</exception>
-        public static bool EveryText(string text) => CadOutputJobs.EveryText(text);
-
-        /// <summary>
         /// Normalises and validates a tool's <c>text</c> argument (null, <c>canvas</c>, <c>full</c>, or a non-negative finite number
         /// passed as a JSON number or string) through <see cref="CadOutputJobs.SmallTextPixels"/>.
         /// </summary>
