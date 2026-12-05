@@ -76,7 +76,17 @@ namespace OpenCAD2D
                         part.Append("[^\\p{L}0-9]");
                         break;
                     case '[':
-                        int close = text.IndexOf(']', i + 2);
+                        int close = i + 2 < text.Length ? text.IndexOf(']', i + 2) : -1;
+
+                        if (close == i + 2 && text[i + 1] == '~' && close + 1 < text.Length)
+                        {
+                            int next = text.IndexOf(']', close + 1);
+
+                            if (next >= 0)
+                            {
+                                close = next;
+                            }
+                        }
 
                         if (close < 0)
                         {
@@ -106,8 +116,8 @@ namespace OpenCAD2D
                     all.Append('|');
                 }
 
-                string body = whole ? "^(?:" + alternatives[i] + ")$" : "(?:" + alternatives[i] + ")";
-                all.Append(negated[i] ? "^(?!" + body + ").*$" : body);
+                string body = whole ? "\\A(?:" + alternatives[i] + ")\\z" : "(?:" + alternatives[i] + ")";
+                all.Append(negated[i] ? "\\A(?!" + body + ").*\\z" : body);
             }
 
             RegexOptions options =

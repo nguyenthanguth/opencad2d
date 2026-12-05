@@ -71,8 +71,11 @@ namespace OpenCAD2D
                 text = text.Substring(0, text.Length - 1);
             }
 
-            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-                ? (times ? value * diameter : value)
+            return
+                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                && !double.IsNaN(value)
+                && !double.IsInfinity(value)
+                ? Math.Max(0.0, times ? value * diameter : value)
                 : 0.0;
         }
 
@@ -82,13 +85,29 @@ namespace OpenCAD2D
         /// the overshoot beyond the rim, left, right, bottom and top; AutoCAD 2021 drew a cross 4 long and lines from 4 to
         /// 20.12 on a circle of radius 20 under its defaults.
         /// </summary>
-        internal static List<Stroke> MarkStrokes(string size, string gap, double overshoot, double radius)
+        internal static List<Stroke> MarkStrokes(string size, string gap, double overshoot, double radius) =>
+            MarkStrokes(size, gap, overshoot, overshoot, overshoot, overshoot, radius);
+
+        /// <summary>The lines of a center mark with individual overshoots for each of its four extension arms.</summary>
+        internal static List<Stroke> MarkStrokes(
+            string size,
+            string gap,
+            double hStart,
+            double hEnd,
+            double vStart,
+            double vEnd,
+            double radius
+        )
         {
             double diameter = 2.0 * radius;
             double half = Measure(size, diameter) / 2.0;
-            double from = half + Measure(gap, diameter);
-            double to = radius + Math.Max(0.0, overshoot);
-            var o = GeoPoint3.Origin;
+            double gapSize = Measure(gap, diameter);
+            double toLeft = radius + Math.Max(0.0, hStart);
+            double toRight = radius + Math.Max(0.0, hEnd);
+            double toBottom = radius + Math.Max(0.0, vStart);
+            double toTop = radius + Math.Max(0.0, vEnd);
+
+            double From(double to) => half + gapSize > to ? half : half + gapSize;
 
             GeoPoint3 X(double x) => new GeoPoint3(x, 0.0, 0.0);
             GeoPoint3 Y(double y) => new GeoPoint3(0.0, y, 0.0);
@@ -97,10 +116,10 @@ namespace OpenCAD2D
             {
                 new Stroke(X(-half), X(half), true),
                 new Stroke(Y(-half), Y(half), true),
-                new Stroke(X(-to), X(-from), false),
-                new Stroke(X(from), X(to), false),
-                new Stroke(Y(-to), Y(-from), false),
-                new Stroke(Y(from), Y(to), false),
+                new Stroke(X(-toLeft), X(-From(toLeft)), false),
+                new Stroke(X(From(toRight)), X(toRight), false),
+                new Stroke(Y(-toBottom), Y(-From(toBottom)), false),
+                new Stroke(Y(From(toTop)), Y(toTop), false),
             };
         }
 

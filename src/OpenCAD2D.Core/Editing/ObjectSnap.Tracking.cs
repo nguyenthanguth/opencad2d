@@ -562,7 +562,10 @@ namespace OpenCAD2D
 
                 close.Add(path);
 
-                if (path.Kind != CadSnapKind.Polar)
+                if (
+                    path.Kind != CadSnapKind.Polar
+                    && !(path.Kind == CadSnapKind.Extension && along <= Tolerance.EqualPoint)
+                )
                 {
                     GeoPoint2 at = path.Kind == CadSnapKind.Tracking ? PolarSnapped(path, along, foot) : foot;
                     tracked.Add(new Candidate(path.Kind, at, path.Handle, reach, new[] { new[] { path.From, at } }));

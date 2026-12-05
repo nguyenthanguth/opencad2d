@@ -87,6 +87,8 @@ namespace OpenCAD2D
                 return new CadDesignCenterResult(added, kept, failed);
             }
 
+            bool own = !document.IsInGroup;
+            CadGroupMark mark = own ? null : document.MarkGroup();
             document.BeginGroup("ADCENTER");
 
             try
@@ -115,10 +117,22 @@ namespace OpenCAD2D
                     }
                 }
             }
-            finally
+            catch
             {
-                document.EndGroup();
+                if (own)
+                {
+                    document.CancelGroup();
+                }
+                else
+                {
+                    document.BackTo(mark);
+                    document.EndGroup();
+                }
+
+                throw;
             }
+
+            document.EndGroup();
 
             GeometryHelperLog.Info(
                 "CadDesignCenter: "
@@ -368,6 +382,7 @@ namespace OpenCAD2D
 
         private static CadEditResult CopyMLeaderStyle(CadDocument document, CadDesignCenterDrawing from, string name)
         {
+            CadGroupMark mark = document.MarkGroup();
             CadMLeaderStyleSettings settings = CadMLeaderStyleSettings.Of(
                 CadMLeaderStyleEditor.Find(from.Database, name)
             );
@@ -379,11 +394,19 @@ namespace OpenCAD2D
                 new[] { settings.BlockName }
             );
             CadEditResult made = CadMLeaderStyleEditor.Add(document, name, null);
-            return made.Succeeded ? CadMLeaderStyleEditor.Apply(document, name, settings) : made;
+            CadEditResult final = made.Succeeded ? CadMLeaderStyleEditor.Apply(document, name, settings) : made;
+
+            if (!final.Succeeded)
+            {
+                document.BackTo(mark);
+            }
+
+            return final;
         }
 
         private static CadEditResult CopyTableStyle(CadDocument document, CadDesignCenterDrawing from, string name)
         {
+            CadGroupMark mark = document.MarkGroup();
             CadTableStyleSettings settings = CadTableStyleSettings.Of(CadTableStyleEditor.Find(from.Database, name));
             BringNeeded(
                 document,
@@ -393,7 +416,14 @@ namespace OpenCAD2D
                 Array.Empty<string>()
             );
             CadEditResult made = CadTableStyleEditor.Add(document, name, null);
-            return made.Succeeded ? CadTableStyleEditor.Apply(document, name, settings) : made;
+            CadEditResult final = made.Succeeded ? CadTableStyleEditor.Apply(document, name, settings) : made;
+
+            if (!final.Succeeded)
+            {
+                document.BackTo(mark);
+            }
+
+            return final;
         }
     }
 }

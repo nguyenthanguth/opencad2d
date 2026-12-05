@@ -275,7 +275,13 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                bool inputsChanged = tied.Inputs.Exists(h => changed.Contains(h) || erased.Contains(h));
+                if (tied.Inputs.Exists(erased.Contains))
+                {
+                    Disassociate(document, tied, erased);
+                    continue;
+                }
+
+                bool inputsChanged = tied.Inputs.Exists(changed.Contains);
 
                 if (!inputsChanged)
                 {
@@ -308,6 +314,12 @@ namespace OpenCAD2D
             }
 
             DxfBlockTableRecord block = insert.BlockTableRecord;
+
+            if (block == null)
+            {
+                return false;
+            }
+
             var lines = new List<DxfLine>();
 
             foreach (DxfEntity entity in block)
@@ -319,10 +331,14 @@ namespace OpenCAD2D
             }
 
             DxfItem action = tied.Action;
-            double overshoot = RealOf(action, tied.IsMark ? "HorizontalStartOvershoot" : "StartOvershoot", 0.12);
 
             if (tied.IsMark)
             {
+                if (tied.Edges.Count < 1)
+                {
+                    return false;
+                }
+
                 GeoPoint3 centre;
                 GeoVector3 normal;
                 double radius;
@@ -347,10 +363,17 @@ namespace OpenCAD2D
                         return false;
                 }
 
+                double hStart = RealOf(action, "HorizontalStartOvershoot", 0.12);
+                double hEnd = RealOf(action, "HorizontalEndOvershoot", hStart);
+                double vStart = RealOf(action, "VerticalStartOvershoot", hStart);
+                double vEnd = RealOf(action, "VerticalEndOvershoot", hStart);
                 List<Stroke> strokes = MarkStrokes(
                     TextOf(action, "CrossHairLengthExpression", "0.1x"),
                     TextOf(action, "CrossHairGapExpression", "0.05x"),
-                    overshoot,
+                    hStart,
+                    hEnd,
+                    vStart,
+                    vEnd,
                     radius
                 );
 
@@ -382,14 +405,14 @@ namespace OpenCAD2D
                     axis.Z,
                     radius,
                     start,
-                    end,
+                    end > start ? end : end + 2.0 * Math.PI,
                     0.0,
                 };
                 WriteEdge(file, tied.Edges[0], numbers);
                 return true;
             }
 
-            if (inputs.Count != 2 || lines.Count != 1)
+            if (inputs.Count != 2 || lines.Count != 1 || tied.Edges.Count < 2 || tied.GeomDependencies.Count < 2)
             {
                 return false;
             }
@@ -420,10 +443,17 @@ namespace OpenCAD2D
                 return false;
             }
 
-            double out0 = first <= last ? -Math.Max(0.0, overshoot) : Math.Max(0.0, overshoot);
+            double startOver = Math.Max(0.0, RealOf(action, "StartOvershoot", 0.12));
+            double endOver = Math.Max(0.0, RealOf(action, "EndOvershoot", startOver));
+            double outStart = first <= last ? -startOver : startOver;
+            double outEnd = first <= last ? endOver : -endOver;
             Place(insert, new GeoPoint3(middle.X, middle.Y, segments[0].A.Z), new GeoVector3(0.0, 0.0, 1.0));
-            lines[0].StartPoint = new GeoPoint3(direction.X * (first + out0), direction.Y * (first + out0), 0.0);
-            lines[0].EndPoint = new GeoPoint3(direction.X * (last - out0), direction.Y * (last - out0), 0.0);
+            lines[0].StartPoint = new GeoPoint3(
+                direction.X * (first + outStart),
+                direction.Y * (first + outStart),
+                0.0
+            );
+            lines[0].EndPoint = new GeoPoint3(direction.X * (last + outEnd), direction.Y * (last + outEnd), 0.0);
             SetReal(file, action, "CachedCenterLineLength", Math.Abs(last - first));
             SetReal(file, action, "CachedCenterLineDirectionX", direction.X);
             SetReal(file, action, "CachedCenterLineDirectionY", direction.Y);
@@ -481,7 +511,12 @@ namespace OpenCAD2D
                 if (
                     groups[i].TypeCode == 1
                     && groups[i].Value == "AcDbAssocEdgePersSubentId"
-                    && int.TryParse(groups[i + 2].Value.Trim(), out int id)
+                    && int.TryParse(
+                        groups[i + 2].Value.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int id
+                    )
                 )
                 {
                     marker = id - 1;
@@ -535,6 +570,50 @@ namespace OpenCAD2D
                 if (code == 10 || code == 20 || code == 30 || code == 40)
                 {
                     file.SetValueAt(item, i, GeometryHelper.Export.Numbers.Exact(numbers[number++] + 0.0));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Marks an action disassociated when one of its inputs is erased, as AutoCAD 2021 does: the action stays on the INSERT
+        /// (so erasing the INSERT still removes the action and network), CachedAssociateStatus becomes 0, erased input
+        /// dependencies get status 5, and surviving inputs drop their reactors so further moves do not chase a broken tie.
+        /// </summary>
+        private static void Disassociate(CadDocument document, Tied tied, HashSet<string> erased)
+        {
+            DxfFile file = document.Database.File;
+            SetReal(file, tied.Action, "CachedAssociateStatus", 0.0);
+
+            foreach (string dependency in tied.GeomDependencies)
+            {
+                DxfItem item = file.ObjectItem(dependency);
+
+                if (item == null || item.IsRemoved)
+                {
+                    continue;
+                }
+
+                string target = ObjectOf(item);
+                int at = Start(item.Groups, "AcDbAssocDependency");
+
+                if (at >= 0 && at + 10 < item.Groups.Count)
+                {
+                    string previous = item.Groups[at + 9].Value.Trim();
+                    string next = item.Groups[at + 10].Value.Trim();
+                    Relink(file, previous, 10, next);
+                    Relink(file, next, 9, previous);
+                    file.SetValueAt(item, at + 9, "0");
+                    file.SetValueAt(item, at + 10, "0");
+
+                    if (target != null && erased.Contains(target))
+                    {
+                        file.SetValueAt(item, at + 1, "5");
+                    }
+                }
+
+                if (target != null && file.ObjectItem(target) is DxfItem on && !on.IsRemoved)
+                {
+                    file.SetReactor(on, dependency, false);
                 }
             }
         }

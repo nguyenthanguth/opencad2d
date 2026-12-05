@@ -237,7 +237,9 @@ namespace OpenCAD2D
             }
 
             var snap = new ObjectSnap(session.Tolerance) { IsOn = true, Override = ModeOf(kind) };
-            CadSnapResult found = snap.Snap(index, pick, aperture, null);
+            // Extended/apparent intersections between two picked objects can lie far outside their bounding boxes.
+            double searchAperture = Math.Max(aperture, 1E9);
+            CadSnapResult found = snap.Snap(index, pick, searchAperture, null);
 
             // A crossing of two objects that do meet is an intersection whichever of the two snaps was asked for.
             bool meets =
@@ -266,11 +268,14 @@ namespace OpenCAD2D
                 }
             }
 
+            double extraReach = 0.0;
+
             foreach (string handle in handles)
             {
                 foreach (GeoPoint2 point in whole.List.InsertionPointsOf(handle))
                 {
                     list.AddInsertionPoint(handle, point.X, point.Y);
+                    extraReach = Math.Max(extraReach, (point - pick).Length);
                     any = true;
                 }
             }
@@ -284,10 +289,13 @@ namespace OpenCAD2D
 
             DisplayBox bounds = list.Bounds;
             double reach = bounds.IsEmpty
-                ? 1.0
-                : Math.Max(bounds.Width, bounds.Height)
-                    + Math.Max(Math.Abs(pick.X - bounds.MinX), Math.Abs(pick.Y - bounds.MinY))
-                    + Math.Max(Math.Abs(pick.X - bounds.MaxX), Math.Abs(pick.Y - bounds.MaxY));
+                ? Math.Max(1.0, extraReach)
+                : Math.Max(
+                    extraReach,
+                    Math.Max(bounds.Width, bounds.Height)
+                        + Math.Max(Math.Abs(pick.X - bounds.MinX), Math.Abs(pick.Y - bounds.MinY))
+                        + Math.Max(Math.Abs(pick.X - bounds.MaxX), Math.Abs(pick.Y - bounds.MaxY))
+                );
             aperture = reach + 1.0;
             return new PickIndex(list);
         }

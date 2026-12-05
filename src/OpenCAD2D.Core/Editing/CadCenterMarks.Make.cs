@@ -56,7 +56,7 @@ namespace OpenCAD2D
             GeoPoint3 near = polyline.GetClosestPointTo(new GeoPoint3(picked.X, picked.Y, polyline.Elevation), false);
             int marker = Math.Max(0, Math.Min(segments - 1, (int)Math.Floor(polyline.GetParameterAtPoint(near))));
 
-            if (polyline.GetBulgeAt(marker) != 0.0)
+            if (Math.Abs(polyline.GetBulgeAt(marker)) > 1E-12)
             {
                 return false;
             }
@@ -292,7 +292,7 @@ namespace OpenCAD2D
             input.Edge.P(10, axis.X, axis.Y, axis.Z);
             input.Edge.G(40, radius);
             input.Edge.G(40, start);
-            input.Edge.G(40, end);
+            input.Edge.G(40, end > start ? end : end + 2.0 * Math.PI);
             input.Edge.G(40, 0.0);
             Tie(database, space.Block, MarkBody, new[] { input }, insert, values);
             return insert;

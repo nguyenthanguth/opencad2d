@@ -35,7 +35,11 @@ namespace OpenCAD2D
                         )
                         : null;
                 case DxfCircle circle:
-                    return Flat3(circle.Normal) && Level(circle.Center.Z) && circle.Radius > 0.0
+                    return
+                        Flat3(circle.Normal)
+                        && Level(circle.Center.Z)
+                        && circle.Radius > 0.0
+                        && !double.IsInfinity(circle.Radius)
                         ? new CadShape(
                             handle,
                             CadShapeKind.Circle,
@@ -43,7 +47,12 @@ namespace OpenCAD2D
                         )
                         : null;
                 case DxfArc arc:
-                    if (!Flat3(arc.Normal) || !Level(arc.Center.Z) || arc.Radius <= 0.0)
+                    if (
+                        !Flat3(arc.Normal)
+                        || !Level(arc.Center.Z)
+                        || !(arc.Radius > 0.0)
+                        || double.IsInfinity(arc.Radius)
+                    )
                     {
                         return null;
                     }

@@ -108,10 +108,17 @@ namespace OpenCAD2D
                 if (
                     !(document.FindEntity(handle) is DxfBlockReference insert)
                     || !(Find(insert, name) is DxfDynamicBlockReferenceProperty property)
+                    || !property.Show
+                    || !property.VisibleInCurrentVisibilityState
                     || values.ContainsKey(handle)
                 )
                 {
                     continue;
+                }
+
+                if (property.ReadOnly)
+                {
+                    return CadEditResult.Refuse("The property " + name + " is read only.");
                 }
 
                 if (CadLayerEditor.IsLocked(document.Database, insert.Layer))

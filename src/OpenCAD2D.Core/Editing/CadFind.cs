@@ -298,7 +298,10 @@ namespace OpenCAD2D
             var unique = new List<CadFindResult>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // A text of a block found through each of its INSERTs is replaced once.
+            // A text of a block found through each of its INSERTs is replaced once; entities on locked layers and
+            // content-locked table cells are skipped.
+            bool hadLocked = false;
+
             foreach (CadFindResult result in results)
             {
                 if (
@@ -312,8 +315,36 @@ namespace OpenCAD2D
                     )
                 )
                 {
+                    DxfEntity ownerEntity = document.FindEntity(result.Handle) ?? document.FindEntity(result.Target);
+
+                    if (ownerEntity != null && CadLayerEditor.IsLocked(document.Database, ownerEntity.Layer))
+                    {
+                        hadLocked = true;
+                        continue;
+                    }
+
+                    if (
+                        result.Row >= 0
+                        && ownerEntity is DxfTable tbl
+                        && CadTableEditor.LockedIn(
+                            tbl,
+                            new DxfCellRange(result.Row, result.Column, result.Row, result.Column),
+                            true,
+                            false
+                        ) != null
+                    )
+                    {
+                        hadLocked = true;
+                        continue;
+                    }
+
                     unique.Add(result);
                 }
+            }
+
+            if (unique.Count == 0 && hadLocked)
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
             }
 
             results = unique;
@@ -387,13 +418,26 @@ namespace OpenCAD2D
             switch (value)
             {
                 case DxfTable table when result.Row >= 0:
+                    if (
+                        CadTableEditor.LockedIn(
+                            table,
+                            new DxfCellRange(result.Row, result.Column, result.Row, result.Column),
+                            true,
+                            false
+                        ) != null
+                    )
+                    {
+                        break;
+                    }
+
                     string cell = table.TextString(result.Row, result.Column);
-                    string replaced = ReplacePlain(cell, pattern, with, spot);
+                    string replaced = ReplaceFormatted(cell, pattern, with, spot);
 
                     if (replaced != cell)
                     {
-                        // The table drawn anew with the new words, as AutoCAD draws it after a replace.
+                        // Formulas and the table's picture updated with the new words, as AutoCAD draws it after a replace.
                         table.SetTextString(result.Row, result.Column, replaced);
+                        CadTableEditor.UpdateFields(document, table);
                         CadTableEditor.Redraw(table, document);
                     }
 
@@ -429,6 +473,7 @@ namespace OpenCAD2D
                     if (changed != text)
                     {
                         dimension.DimensionText = changed;
+                        CadCommands.Redraw(dimension);
                     }
 
                     break;
@@ -741,12 +786,20 @@ namespace OpenCAD2D
                             {
                                 for (int column = 0; column < table.NumColumns; column++)
                                 {
+                                    if (
+                                        table.IsMergedCell(row, column, out DxfCellRange merged)
+                                        && (merged.TopRow != row || merged.LeftColumn != column)
+                                    )
+                                    {
+                                        continue;
+                                    }
+
                                     Add(
                                         top,
                                         entity.Handle,
                                         location,
                                         "Table cell",
-                                        table.TextString(row, column),
+                                        Plain(table.TextString(row, column) ?? string.Empty, out _, out _),
                                         row,
                                         column
                                     );
