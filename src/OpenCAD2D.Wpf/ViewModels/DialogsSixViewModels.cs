@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace OpenCAD2D.Wpf
 {
@@ -165,7 +167,11 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class DrawingRecoveryViewModel : ObservableObject
     {
+        private readonly ObservableCollection<BackupFileRow> _copies;
         private readonly Action<string> _open;
+        private readonly Action _cancelScan;
+        private IReadOnlyList<string> _unreadableFolders;
+        private bool _isScanning;
         private BackupFileRow _selected;
 
         /// <summary>Makes the palette over the copies.</summary>
@@ -173,14 +179,29 @@ namespace OpenCAD2D.Wpf
         /// <param name="open">What opens a copy by its full name.</param>
         /// <exception cref="ArgumentNullException">Thrown when either is null.</exception>
         public DrawingRecoveryViewModel(IEnumerable<BackupFileRow> copies, Action<string> open)
+            : this(copies, open, isScanning: false, unreadableFolders: null, cancelScan: null) { }
+
+        internal DrawingRecoveryViewModel(
+            IEnumerable<BackupFileRow> copies,
+            Action<string> open,
+            bool isScanning,
+            IEnumerable<string> unreadableFolders = null,
+            Action cancelScan = null
+        )
         {
-            Copies = (copies ?? throw new ArgumentNullException(nameof(copies))).ToList();
+            _copies = new ObservableCollection<BackupFileRow>(
+                copies ?? throw new ArgumentNullException(nameof(copies))
+            );
             _open = open ?? throw new ArgumentNullException(nameof(open));
-            _selected = Copies.FirstOrDefault();
+            _cancelScan = cancelScan;
+            _isScanning = isScanning;
+            _unreadableFolders =
+                unreadableFolders == null ? Array.Empty<string>() : unreadableFolders.ToList().AsReadOnly();
+            _selected = _copies.FirstOrDefault();
         }
 
         /// <summary>Gets the copies, in the order DRAWINGRECOVERY lists them on the command line.</summary>
-        public IReadOnlyList<BackupFileRow> Copies { get; }
+        public IReadOnlyList<BackupFileRow> Copies => _copies;
 
         /// <summary>Gets or sets the copy picked; the first when the palette opens.</summary>
         public BackupFileRow Selected
@@ -198,9 +219,17 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether Open is on: a copy is picked.</summary>
         public bool CanOpen => _selected != null;
 
-        /// <summary>Gets the line under the list: that there is no copy; empty where there are some.</summary>
-        public string Message =>
-            Copies.Count == 0 ? "No backup files were found beside the drawings listed." : string.Empty;
+        /// <summary>Gets whether background scanning of remaining backup folders is still in progress.</summary>
+        public bool IsScanning => _isScanning;
+
+        /// <summary>Gets the backup folders that could not be read (timed out or denied), in deterministic order.</summary>
+        public IReadOnlyList<string> UnreadableFolders => _unreadableFolders;
+
+        /// <summary>Gets the line under the list: scanning status, unreadable folders, or that there is no copy; empty where there are some and scanning finished cleanly.</summary>
+        public string Message => FormatMessage();
+
+        /// <summary>Task representing any in-progress background scan for remaining folders; completed when all folders finished or timed out.</summary>
+        internal Task ScanTask { get; set; } = Task.CompletedTask;
 
         /// <summary>Open: the copy picked is opened; the palette stays.</summary>
         /// <returns>Whether one was picked.</returns>
@@ -213,6 +242,89 @@ namespace OpenCAD2D.Wpf
 
             _open(_selected.Path);
             return true;
+        }
+
+        /// <summary>Stops listening for updates from any in-progress background folder scan.</summary>
+        internal void CancelScan() => _cancelScan?.Invoke();
+
+        /// <summary>Applies an updated sorted copy list, unreadable folder list and scanning flag on the UI thread.</summary>
+        internal void ApplyScanUpdate(
+            IReadOnlyList<BackupFileRow> sortedCopies,
+            IReadOnlyList<string> unreadableFolders,
+            bool isScanning
+        )
+        {
+            for (int i = 0; i < sortedCopies.Count; i++)
+            {
+                BackupFileRow row = sortedCopies[i];
+
+                if (i < _copies.Count && string.Equals(_copies[i].Path, row.Path, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                int existing = -1;
+
+                for (int j = i + 1; j < _copies.Count; j++)
+                {
+                    if (string.Equals(_copies[j].Path, row.Path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing = j;
+                        break;
+                    }
+                }
+
+                if (existing >= 0)
+                {
+                    _copies.Move(existing, i);
+                }
+                else
+                {
+                    _copies.Insert(i, row);
+                }
+            }
+
+            while (_copies.Count > sortedCopies.Count)
+            {
+                _copies.RemoveAt(_copies.Count - 1);
+            }
+
+            if (_selected == null && _copies.Count > 0)
+            {
+                Selected = _copies[0];
+            }
+
+            _unreadableFolders =
+                unreadableFolders == null || unreadableFolders.Count == 0
+                    ? Array.Empty<string>()
+                    : unreadableFolders.ToList().AsReadOnly();
+            _isScanning = isScanning;
+            Raise(nameof(IsScanning));
+            Raise(nameof(UnreadableFolders));
+            Raise(nameof(Message));
+        }
+
+        private string FormatMessage()
+        {
+            string unreadableNote =
+                _unreadableFolders.Count == 0 ? string.Empty
+                : _unreadableFolders.Count == 1 ? "Could not read backup folder: " + _unreadableFolders[0] + "."
+                : "Could not read backup folders: " + string.Join(", ", _unreadableFolders) + ".";
+
+            if (_isScanning)
+            {
+                string scanning =
+                    _copies.Count == 0 ? "Scanning backup folders..." : "Scanning remaining backup folders...";
+                return unreadableNote.Length == 0 ? scanning : scanning + Environment.NewLine + unreadableNote;
+            }
+
+            if (_copies.Count == 0)
+            {
+                const string none = "No backup files were found beside the drawings listed.";
+                return unreadableNote.Length == 0 ? none : none + Environment.NewLine + unreadableNote;
+            }
+
+            return unreadableNote;
         }
     }
 
