@@ -230,6 +230,19 @@ namespace OpenCAD2D
             }
         }
 
+        private static bool HasAttributeField(DxfBlockReference insert)
+        {
+            foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+            {
+                if (CadFields.Has(attribute))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static IEnumerable<CadPrompt> UpdateField(CadCommandContext c)
         {
             yield return CadPrompt.ForSelection("Select objects");
@@ -240,14 +253,29 @@ namespace OpenCAD2D
             }
 
             var handles = new List<string>();
+            var blockHandles = new List<string>();
+            var tableHandles = new List<string>();
 
             foreach (string handle in c.Input.Handles)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
-                if (entity != null && CadFields.Has(entity))
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                if (CadFields.Has(entity))
                 {
                     handles.Add(handle);
+                }
+                else if (entity is DxfBlockReference insert && HasAttributeField(insert))
+                {
+                    blockHandles.Add(handle);
+                }
+                else if (entity is DxfTable)
+                {
+                    tableHandles.Add(handle);
                 }
             }
 
@@ -269,7 +297,17 @@ namespace OpenCAD2D
                 );
             }
 
-            if (handles.Count > 0)
+            foreach (string handle in blockHandles)
+            {
+                planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Attributes", null, null));
+            }
+
+            foreach (string handle in tableHandles)
+            {
+                planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Cells", null, null));
+            }
+
+            if (handles.Count > 0 || blockHandles.Count > 0 || tableHandles.Count > 0)
             {
                 CadFieldContext context = FieldContext(c.Session, CadFieldContexts.Demand);
                 CadEditResult result = c.Apply(planned, s =>
@@ -284,6 +322,48 @@ namespace OpenCAD2D
                         CadFields.Update(s.Document.FindEntity(handle), context, out int count, out int done);
                         found += count;
                         updated += done;
+                    }
+
+                    foreach (string handle in blockHandles)
+                    {
+                        if (s.IsHandled(handle) || !(s.Document.FindEntity(handle) is DxfBlockReference insert))
+                        {
+                            continue;
+                        }
+
+                        foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                        {
+                            if (!CadFields.Has(attribute))
+                            {
+                                continue;
+                            }
+
+                            CadFields.Update(attribute, context, out int count, out int done);
+                            found += count;
+                            updated += done;
+                        }
+                    }
+
+                    foreach (string handle in tableHandles)
+                    {
+                        if (s.IsHandled(handle) || !(s.Document.FindEntity(handle) is DxfTable table))
+                        {
+                            continue;
+                        }
+
+                        int count = CadTableEditor.UpdateFields(
+                            s.Document,
+                            table,
+                            CadFieldContexts.Demand,
+                            context.Variable
+                        );
+
+                        if (count > 0)
+                        {
+                            CadTableEditor.Redraw(table, s.Document);
+                            found += count;
+                            updated += count;
+                        }
                     }
                 });
 

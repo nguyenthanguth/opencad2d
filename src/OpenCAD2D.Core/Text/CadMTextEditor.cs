@@ -190,7 +190,14 @@ namespace OpenCAD2D
                         at++;
                     }
 
-                    return at < _cells.Count && !_cells[at].Break ? _cells[at].Look : TypingLook;
+                    if (at < SelectionStart + SelectionLength && at < _cells.Count && !_cells[at].Break)
+                    {
+                        return _cells[at].Look;
+                    }
+
+                    return SelectionStart > 0 && !_cells[SelectionStart - 1].Break
+                        ? _cells[SelectionStart - 1].Look
+                        : CadMTextLook.Plain;
                 }
 
                 return TypingLook;
@@ -425,7 +432,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            int from = 0;
+            long from = 0;
 
             if (continuePrevious)
             {
@@ -438,7 +445,14 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                from = LabelIndex(starts[first - 1], numbering) + 1;
+                long previous = LabelIndex(starts[first - 1], numbering);
+
+                if (previous < 0 || previous >= int.MaxValue - 1)
+                {
+                    return false;
+                }
+
+                from = previous + 1;
             }
 
             int last = first;
@@ -450,6 +464,11 @@ namespace OpenCAD2D
             )
             {
                 last++;
+            }
+
+            if (from + (last - first) >= int.MaxValue)
+            {
+                return false;
             }
 
             var changes = new List<int>();
@@ -475,7 +494,7 @@ namespace OpenCAD2D
                 int start = starts[p];
                 int removed = LabelLength(start);
                 _cells.RemoveRange(start, removed);
-                List<Cell> label = Label(numbering, from + (p - first), start);
+                List<Cell> label = Label(numbering, (int)(from + (p - first)), start);
                 _cells.InsertRange(start, label);
                 Caret = Shifted(Caret, start, removed, label.Count);
                 Anchor = Shifted(Anchor, start, removed, label.Count);
@@ -486,8 +505,8 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>The place in its list, from nought, of the label a paragraph opens with: 3. is 2, c. is 2, ab. is 27.</summary>
-        private int LabelIndex(int start, CadMTextNumbering numbering)
+        /// <summary>The place in its list, from nought, of the label a paragraph opens with: 3. is 2, c. is 2, ab. is 27; -1 if out of range.</summary>
+        private long LabelIndex(int start, CadMTextNumbering numbering)
         {
             int length = LabelLength(start) - 2;
             var text = new StringBuilder();
@@ -501,15 +520,22 @@ namespace OpenCAD2D
 
             if (numbering == CadMTextNumbering.Number)
             {
-                return int.Parse(mark, CultureInfo.InvariantCulture) - 1;
+                return int.TryParse(mark, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed) && parsed > 0
+                    ? parsed - 1L
+                    : -1L;
             }
 
-            int n = 0;
+            long n = 0;
             char baseLetter = numbering == CadMTextNumbering.LetterUpper ? 'A' : 'a';
 
             foreach (char letter in mark)
             {
                 n = (n * 26) + (letter - baseLetter + 1);
+
+                if (n > int.MaxValue)
+                {
+                    return -1L;
+                }
             }
 
             return n - 1;
@@ -738,7 +764,7 @@ namespace OpenCAD2D
             }
 
             Save();
-            CadMTextLook look = TypingLook;
+            CadMTextLook look = CurrentLook;
             RemoveSelection();
             text = text.Replace("\r\n", "\n").Replace('\r', '\n');
 
@@ -780,7 +806,7 @@ namespace OpenCAD2D
             }
 
             Save();
-            CadMTextLook look = TypingLook;
+            CadMTextLook look = CurrentLook;
             RemoveSelection();
             _cells.Insert(Caret, new Cell(shown, look, code));
             Caret++;
@@ -971,22 +997,53 @@ namespace OpenCAD2D
 
         /// <summary>Gives the letters a height in drawing units; the MTEXT's own height or less than nought is none of their own.</summary>
         /// <param name="height">The height.</param>
-        public void SetHeight(double height) =>
+        public void SetHeight(double height)
+        {
+            if (double.IsNaN(height) || double.IsInfinity(height))
+            {
+                return;
+            }
+
             Restyle(l => l.WithHeight(height > 0.0 && height != Height ? (double?)height : null));
+        }
 
         /// <summary>Slants the letters by degrees; nought is none of their own.</summary>
         /// <param name="degrees">The slant.</param>
-        public void SetOblique(double degrees) => Restyle(l => l.WithOblique(degrees == 0.0 ? (double?)null : degrees));
+        public void SetOblique(double degrees)
+        {
+            if (double.IsNaN(degrees) || double.IsInfinity(degrees))
+            {
+                return;
+            }
+
+            Restyle(l => l.WithOblique(degrees == 0.0 ? (double?)null : degrees));
+        }
 
         /// <summary>Spaces the letters by a factor of their usual spacing; 1 is none of their own.</summary>
         /// <param name="factor">The factor, above nought.</param>
-        public void SetTracking(double factor) =>
-            Restyle(l => l.WithTracking(factor > 0.0 && factor != 1.0 ? (double?)factor : null));
+        public void SetTracking(double factor)
+        {
+            if (double.IsNaN(factor) || double.IsInfinity(factor))
+            {
+                return;
+            }
 
-        /// <summary>Widens or narrows the letters by a factor; 1 is none of their own.</summary>
+            Restyle(l => l.WithTracking(factor > 0.0 && factor != 1.0 ? (double?)factor : null));
+        }
+
+        /// <summary>Widens or narrows the letters by a factor; the style's width is none of their own.</summary>
         /// <param name="factor">The factor, above nought.</param>
-        public void SetWidthFactor(double factor) =>
-            Restyle(l => l.WithWidthFactor(factor > 0.0 && factor != 1.0 ? (double?)factor : null));
+        public void SetWidthFactor(double factor)
+        {
+            if (double.IsNaN(factor) || double.IsInfinity(factor))
+            {
+                return;
+            }
+
+            Restyle(l =>
+                l.WithWidthFactor(factor > 0.0 && Math.Abs(factor - StyleWidth) > 1E-12 ? (double?)factor : null)
+            );
+        }
 
         /// <summary>Clears the codes of the selected letters (Clear formatting), as AutoCAD's Remove Character Formatting.</summary>
         public void ClearFormatting() => Restyle(l => CadMTextLook.Plain);
@@ -1237,7 +1294,7 @@ namespace OpenCAD2D
             }
 
             Save();
-            CadMTextLook typing = TypingLook;
+            CadMTextLook typing = CurrentLook;
             RemoveSelection();
 
             for (int p = 0; p < content.Paragraphs.Count; p++)
@@ -1250,10 +1307,17 @@ namespace OpenCAD2D
                 foreach (CadMTextRun run in content.Paragraphs[p].Runs)
                 {
                     string text = AutoCaps && run.Code == null ? run.Text.ToUpperInvariant() : run.Text;
+                    CadMTextLook runLook = run.Look.IsPlain
+                        ? typing
+                        : (
+                            run.Look.Font == null && (run.Look.Bold || run.Look.Italic)
+                                ? Face(run.Look, run.Look.Bold, run.Look.Italic)
+                                : run.Look
+                        );
 
                     if (run.Code != null)
                     {
-                        _cells.Insert(Caret, new Cell(text, run.Look.IsPlain ? typing : run.Look, run.Code));
+                        _cells.Insert(Caret, new Cell(text, runLook, run.Code));
                         Caret++;
                         continue;
                     }
@@ -1262,7 +1326,7 @@ namespace OpenCAD2D
                     {
                         if (c == '\t' || !char.IsControl(c))
                         {
-                            _cells.Insert(Caret, new Cell(c.ToString(), run.Look.IsPlain ? typing : run.Look, null));
+                            _cells.Insert(Caret, new Cell(c.ToString(), runLook, null));
                             Caret++;
                         }
                     }
@@ -1400,10 +1464,14 @@ namespace OpenCAD2D
                     f = wide.Length == 1 ? wide[0] : c;
                 }
 
-                if (!options.MatchDiacritics && f >= '\u00C0')
+                if (!options.MatchDiacritics && f >= '\u00C0' && !char.IsSurrogate(f))
                 {
                     string plain = f.ToString().Normalize(NormalizationForm.FormD);
-                    f = plain.Length > 1 ? plain[0] : f;
+                    f =
+                        plain.Length > 1
+                        && CharUnicodeInfo.GetUnicodeCategory(plain[1]) == UnicodeCategory.NonSpacingMark
+                            ? plain[0]
+                            : f;
                 }
 
                 folded.Append(f);
@@ -1420,13 +1488,15 @@ namespace OpenCAD2D
             Caret = start + length;
             RemoveSelection();
 
-            foreach (char c in replace ?? string.Empty)
+            string normalized = (replace ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
+
+            foreach (char c in normalized)
             {
                 if (c == '\n')
                 {
                     InsertBreak();
                 }
-                else
+                else if (c == '\t' || !char.IsControl(c))
                 {
                     _cells.Insert(Caret, new Cell(c.ToString(), look, null));
                     Caret++;
@@ -1553,15 +1623,35 @@ namespace OpenCAD2D
                 return;
             }
 
-            // The paragraphs a removed break joined: the first keeps its alignment.
+            // The paragraphs a removed break joined: the first keeps its alignment and format, and any following paragraph keeps its own effective format.
             int paragraph = ParagraphOf(start);
+            int removedBreaks = 0;
 
             for (int i = start; i < start + count; i++)
             {
                 if (_cells[i].Break)
                 {
+                    removedBreaks++;
+                }
+            }
+
+            if (removedBreaks > 0)
+            {
+                CadMTextParagraphFormat mergedFormat = FormatOf(paragraph);
+                int nextOld = paragraph + removedBreaks + 1;
+                CadMTextParagraphFormat followingFormat = nextOld < _paragraphCodes.Count ? FormatOf(nextOld) : null;
+
+                for (int b = 0; b < removedBreaks; b++)
+                {
                     _alignments.RemoveAt(paragraph + 1);
                     _paragraphCodes.RemoveAt(paragraph + 1);
+                }
+
+                if (followingFormat != null && paragraph + 1 < _paragraphCodes.Count)
+                {
+                    string rewritten =
+                        followingFormat.WriteAfter(mergedFormat, Height) + OtherCodes(_paragraphCodes[paragraph + 1]);
+                    _paragraphCodes[paragraph + 1] = rewritten.Length == 0 ? null : rewritten;
                 }
             }
 

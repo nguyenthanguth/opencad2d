@@ -4192,16 +4192,16 @@ question here is the presenter's own.
 FIELD, UPDATEFIELD and the variables FIELDEVAL and FIELDDISPLAY make and keep fields as AutoCAD 2021 does (what a field gives for
 each format and the FIELD objects written were probed through its console; the console has no FIELD or UPDATEFIELD, so their prompts
 are the presenter's). A field is evaluated code in the words of a TEXT or an MTEXT, `%<\AcVar Date \f "dd/MM/yyyy">%`: the date
-and time (Date, CreateDate, SaveDate), the properties of the drawing (Author, Title, Subject, Keywords, Comments, HyperlinkBase,
-LastSavedBy, Filename, Filesize, Login), its page setup (PageSetupName, PaperSize, PlotOrientation, PlotDeviceName, PlotStyleTable,
-PlotScale), a system variable (`\AcVar CTAB`), a property of an object (`\AcObjProp Object(%<\_ObjId 122>%).Area`, the object by its
+and time (Date, CreateDate, SaveDate, PlotDate when plotting), the properties of the drawing (Author, Title, Subject, Keywords, Comments, HyperlinkBase,
+LastSavedBy, Filename, Filesize, Login; empty summary properties show `----`), the owning layout's page setup (PageSetupName, PaperSize, PlotOrientation, PlotDeviceName, PlotStyleTable,
+PlotScale), a system variable (`\AcVar CTAB`, with numeric formats such as `\AcVar DIMSCALE \f "%lu2%pr2"`), a property of an object (`\AcObjProp` or AutoCAD's `\AcObjProp.16.2` `Object(%<\_ObjId 122>%).Area`, the object by its
 handle in decimal: the Area, Center, Radius, Length, Angle, Layer, Color and ObjectName of a line, circle, arc, ellipse, polyline,
-text, MTEXT, block reference, hatch or region), a formula (`\AcExpr 2*3+1`, 7) and a DIESEL expression (`\AcDiesel
-$(if,$(>,2,1),yes,no)`, yes). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
+text, MTEXT, block reference, hatch or region), a formula (`\AcExpr 2*3+1`, 7, including nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`) and a DIESEL expression (`\AcDiesel
+$(if,$(>,2,1),yes,no)`, yes, including quoted strings, `$(nth,...)`, 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)` and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
 `%lu4%pr0` of 50 inches 4'-2", `%lu5%pr2` 314 1/4, `%ps[A=,mm2]` A=314.16mm2, `%ct8[0.0001]` the value times 0.0001, `%th44`
-600,000.00 of 600000 with `%ds44` the comma a point, `%zs8` 600.000 as 600, `%au1%pr2` 53.13 degrees as 53d8', `%au4%pr2` N 36d52' E, `%tc1`
+600,000.00 of 600000 with `%ds44` the comma a point, `%zs1`/`%zs2`/`%zs4`/`%zs8` zero suppression (feet, inches, leading, trailing), `%pt1`/`%pt2`/`%pt4` point coordinate filters, `%bl0`–`%bl4` boolean formats, `%au1%pr2` 53.13 degrees as 53d8', `%au4%pr2` N 36d52' E, `%tc1`
 upper case (`%tc2` lower, `%tc3` first capital, `%tc4` each word), `%fn6` the name of the file and its extension (`%fn2` the name, `%fn4` the
-extension, `%fn1` the path); a date by its letters, `M/d/yyyy h:mm tt` as 11/17/2026 3:21 AM. A field that cannot be worked out shows
+extension, `%fn1` the path with drive); a date by its letters, `M/d/yyyy h:mm tt` as 11/17/2026 3:21 AM. A field that cannot be worked out shows
 `####` and one with nothing to show `----` (the date a drawing was made where it was never saved). FIELD shows the Field dialog (the
 categories All, Date & Time, Document, Linked, Objects, Other, Plot and SheetSet, the names in each, a preview and the field expression;
 Select object asks "Select an object:" and shows it again; BlockPlaceholder, NamedObject, LispVariable and Hyperlink are
@@ -4212,8 +4212,8 @@ in its place. A TEXT edited in place shows its fields as their codes, and Ctrl+F
 that a TEXTEDIT or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
 extension dictionary, and the drawing's ACAD_FIELDLIST), so that AutoCAD 2021 opens the file with live fields; its console read and
 saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD asks "Select objects:" and evaluates the
-fields of the TEXTs and MTEXTs selected again, `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
-circle does only then, or where FIELDEVAL says. FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
+fields of the TEXTs, MTEXTs, block attributes and tables selected again, `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
+circle does only then, or where FIELDEVAL says (each child field checked against its own evaluation bits). FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
 bits that update fields on their own: 1 when the drawing is opened, 2 when it is saved, 4 when it is plotted, 8 for eTransmit, 16 on
 REGEN; a field made in the dialog is evaluated in every one of them, the date too. The fields and formulas of the cells of tables
 are evaluated with the others, whether or not the drawing's list of fields names them (a drawing written before they were listed,

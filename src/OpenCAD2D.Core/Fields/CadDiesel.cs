@@ -69,10 +69,37 @@ namespace OpenCAD2D
         {
             var result = new StringBuilder();
             int at = 0;
+            bool inQuote = false;
 
             while (at < text.Length)
             {
-                if (text[at] == '$' && at + 1 < text.Length && text[at + 1] == '(')
+                if (inQuote)
+                {
+                    if (text[at] == '"')
+                    {
+                        if (at + 1 < text.Length && text[at + 1] == '"')
+                        {
+                            result.Append('"');
+                            at += 2;
+                        }
+                        else
+                        {
+                            inQuote = false;
+                            at++;
+                        }
+                    }
+                    else
+                    {
+                        result.Append(text[at]);
+                        at++;
+                    }
+                }
+                else if (text[at] == '"')
+                {
+                    inQuote = true;
+                    at++;
+                }
+                else if (text[at] == '$' && at + 1 < text.Length && text[at + 1] == '(')
                 {
                     int close = Closing(text, at + 1);
 
@@ -95,47 +122,77 @@ namespace OpenCAD2D
             return result.ToString();
         }
 
-        /// <summary>Where the bracket that closes the one at an index stands; -1 where none does.</summary>
+        /// <summary>Where the bracket that closes the one at an index stands, skipping quoted strings; -1 where none does.</summary>
         private static int Closing(string text, int open)
         {
             int depth = 0;
+            bool inQuote = false;
 
             for (int i = open; i < text.Length; i++)
             {
-                if (text[i] == '(')
+                if (text[i] == '"')
                 {
-                    depth++;
+                    if (inQuote && i + 1 < text.Length && text[i + 1] == '"')
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        inQuote = !inQuote;
+                    }
                 }
-                else if (text[i] == ')' && --depth == 0)
+                else if (!inQuote)
                 {
-                    return i;
+                    if (text[i] == '(')
+                    {
+                        depth++;
+                    }
+                    else if (text[i] == ')' && --depth == 0)
+                    {
+                        return i;
+                    }
                 }
             }
 
             return -1;
         }
 
-        /// <summary>The arguments of a call, cut at the commas outside brackets, the name first.</summary>
+        /// <summary>The arguments of a call, cut at the commas outside brackets and quoted strings, the name first.</summary>
         private static List<string> Split(string call)
         {
             var parts = new List<string>();
             int depth = 0;
             int start = 0;
+            bool inQuote = false;
 
             for (int i = 0; i < call.Length; i++)
             {
-                if (call[i] == '(')
+                if (call[i] == '"')
                 {
-                    depth++;
+                    if (inQuote && i + 1 < call.Length && call[i + 1] == '"')
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        inQuote = !inQuote;
+                    }
                 }
-                else if (call[i] == ')')
+                else if (!inQuote)
                 {
-                    depth--;
-                }
-                else if (call[i] == ',' && depth == 0)
-                {
-                    parts.Add(call.Substring(start, i - start));
-                    start = i + 1;
+                    if (call[i] == '(')
+                    {
+                        depth++;
+                    }
+                    else if (call[i] == ')')
+                    {
+                        depth--;
+                    }
+                    else if (call[i] == ',' && depth == 0)
+                    {
+                        parts.Add(call.Substring(start, i - start));
+                        start = i + 1;
+                    }
                 }
             }
 
@@ -213,6 +270,8 @@ namespace OpenCAD2D
                     return args.Count > 0 ? string.Empty : Error(name);
                 case "index":
                     return Index(args);
+                case "nth":
+                    return Nth(args);
                 case "eval":
                     return args.Count == 1 ? Evaluate(args[0]) : Error(name);
                 default:
@@ -579,26 +638,54 @@ namespace OpenCAD2D
             return raw != null && Integer(raw, out int value) ? value : fallback;
         }
 
-        private static string Angtos(List<string> args)
+        private string Angtos(List<string> args)
         {
-            if (
-                args.Count == 0
-                || !Number(args[0], out double radians)
-                || (args.Count > 1 && !Number(args[1], out _))
-                || (args.Count > 2 && !Number(args[2], out _))
-            )
+            if (args.Count == 0 || !Number(args[0], out double radians))
             {
                 return Error("angtos");
             }
 
-            int mode = args.Count > 1 && Number(args[1], out double m) ? (int)m : 0;
-            int precision = args.Count > 2 && Number(args[2], out double p) ? (int)p : 4;
-            string format =
-                "%au"
-                + Math.Max(0, Math.Min(4, mode)).ToString(CultureInfo.InvariantCulture)
-                + "%pr"
-                + Math.Max(0, Math.Min(8, precision)).ToString(CultureInfo.InvariantCulture);
-            return CadFieldFormat.Parse(format).Number(radians, true);
+            int mode;
+
+            if (args.Count > 1)
+            {
+                if (!Integer(args[1], out mode))
+                {
+                    return Error("angtos");
+                }
+            }
+            else
+            {
+                mode = Setting("aunits", 0);
+            }
+
+            int precision;
+
+            if (args.Count > 2)
+            {
+                if (!Integer(args[2], out precision))
+                {
+                    return Error("angtos");
+                }
+            }
+            else
+            {
+                precision = Setting("auprec", 4);
+            }
+
+            mode = Math.Max(0, Math.Min(4, mode));
+            precision = Math.Max(0, Math.Min(15, precision));
+            return LispUnits.Angtos(radians, mode, precision, Setting("dimzin", 0));
+        }
+
+        private static string Nth(List<string> args)
+        {
+            if (args.Count < 2 || !Integer(args[0], out int which) || which < 0 || which + 1 >= args.Count)
+            {
+                return Error("nth");
+            }
+
+            return args[which + 1];
         }
 
         /// <summary>The system variable of a name as DIESEL writes it, the date as the Julian date of the time now; null where there is no such variable.</summary>
@@ -675,6 +762,8 @@ namespace OpenCAD2D
                 "MONTH",
                 "AM/PM",
                 "DDDD",
+                "MSEC",
+                "A/P",
                 "YY",
                 "MON",
                 "DDD",
@@ -687,6 +776,14 @@ namespace OpenCAD2D
                 "D",
                 "H",
             };
+            bool twelveHour = HasMeridiem(picture, tokens);
+            int hour12 = time.Hour % 12;
+
+            if (hour12 == 0)
+            {
+                hour12 = 12;
+            }
+
             var text = new StringBuilder();
             int at = 0;
 
@@ -710,6 +807,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                int tokenStart = at;
                 at += matched.Length;
 
                 switch (matched)
@@ -745,10 +843,10 @@ namespace OpenCAD2D
                         text.Append(time.Day.ToString(CultureInfo.InvariantCulture));
                         break;
                     case "HH":
-                        text.Append(time.Hour.ToString("00", CultureInfo.InvariantCulture));
+                        text.Append((twelveHour ? hour12 : time.Hour).ToString("00", CultureInfo.InvariantCulture));
                         break;
                     case "H":
-                        text.Append(time.Hour.ToString(CultureInfo.InvariantCulture));
+                        text.Append((twelveHour ? hour12 : time.Hour).ToString(CultureInfo.InvariantCulture));
                         break;
                     case "MM":
                         text.Append(time.Minute.ToString("00", CultureInfo.InvariantCulture));
@@ -756,13 +854,49 @@ namespace OpenCAD2D
                     case "SS":
                         text.Append(time.Second.ToString("00", CultureInfo.InvariantCulture));
                         break;
+                    case "MSEC":
+                        text.Append(time.Millisecond.ToString("000", CultureInfo.InvariantCulture));
+                        break;
+                    case "A/P":
+                        bool shortLower = char.IsLower(picture[tokenStart]);
+                        text.Append(time.Hour < 12 ? (shortLower ? "a" : "A") : (shortLower ? "p" : "P"));
+                        break;
                     default:
-                        text.Append(time.Hour < 12 ? "AM" : "PM");
+                        bool lower = char.IsLower(picture[tokenStart]);
+                        text.Append(time.Hour < 12 ? (lower ? "am" : "AM") : (lower ? "pm" : "PM"));
                         break;
                 }
             }
 
             return text.ToString();
+        }
+
+        private static bool HasMeridiem(string picture, string[] tokens)
+        {
+            int at = 0;
+
+            while (at < picture.Length)
+            {
+                string matched = null;
+
+                foreach (string token in tokens)
+                {
+                    if (string.Compare(picture, at, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        matched = token;
+                        break;
+                    }
+                }
+
+                if (matched == "AM/PM" || matched == "A/P")
+                {
+                    return true;
+                }
+
+                at += matched == null ? 1 : matched.Length;
+            }
+
+            return false;
         }
     }
 }
