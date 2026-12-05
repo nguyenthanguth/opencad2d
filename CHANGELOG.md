@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** The Table Cell Format dialog now writes and reads AutoCAD 2021's `%zs4` code (and `%zs12` when combined with trailing suppression) for "Suppress leading zeros" instead of `%zs1` (which suppresses zero feet in architectural and engineering formats), so leading-zero suppression round-trips cleanly.
+- **FIXED.** The Table Cell Format dialog now writes and reads AutoCAD 2021's `%zs4` code (and `%zs12` when combined with trailing suppression) for "Suppress leading zeros" instead of `%zs1` (which suppresses zero feet in architectural and engineering formats), while preserving any existing zero-feet or zero-inches suppression bits on untouched cells so formats round-trip cleanly.
 
 - **FIXED.** In `PDFCLIP` at `Select polyline:`, picking empty space now prints `Nothing Selected.` and invalid text lists `Last` before asking again (matching AutoCAD 2021), while Enter ends the command silently.
 

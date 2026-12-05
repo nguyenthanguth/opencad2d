@@ -234,10 +234,75 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(trailingOnly.SuppressTrailing);
             Assert.Equal("%lu2%pr2%zs8", trailingOnly.Format);
 
-            // %zs1 suppresses zero feet in architectural/engineering units, not leading decimal zeros.
+            // %zs1 / %zs2 suppress zero feet / zero inches in architectural/engineering units, not leading decimal zeros,
+            // and must survive OK untouched alongside leading/trailing bits.
             var zeroFeet = new DataFormatViewModel("A3", DxfDataType.Double, DxfUnitType.Unitless, "%lu4%pr2%zs1");
             Assert.False(zeroFeet.SuppressLeading);
             Assert.False(zeroFeet.SuppressTrailing);
+            Assert.Equal("%lu4%pr2%zs1", zeroFeet.Format);
+
+            var zeroInches = new DataFormatViewModel("A3", DxfDataType.Double, DxfUnitType.Unitless, "%lu4%pr2%zs2");
+            Assert.False(zeroInches.SuppressLeading);
+            Assert.False(zeroInches.SuppressTrailing);
+            Assert.Equal("%lu4%pr2%zs2", zeroInches.Format);
+
+            var bothFeetInches = new DataFormatViewModel(
+                "A3",
+                DxfDataType.Double,
+                DxfUnitType.Unitless,
+                "%lu4%pr2%zs3"
+            );
+            Assert.False(bothFeetInches.SuppressLeading);
+            Assert.False(bothFeetInches.SuppressTrailing);
+            Assert.Equal("%lu4%pr2%zs3", bothFeetInches.Format);
+
+            var feetAndLeading = new DataFormatViewModel(
+                "A3",
+                DxfDataType.Double,
+                DxfUnitType.Unitless,
+                "%lu4%pr2%zs5"
+            );
+            Assert.True(feetAndLeading.SuppressLeading);
+            Assert.False(feetAndLeading.SuppressTrailing);
+            Assert.Equal("%lu4%pr2%zs5", feetAndLeading.Format);
+            feetAndLeading.SuppressLeading = false;
+            Assert.Equal("%lu4%pr2%zs1", feetAndLeading.Format);
+        }
+
+        [Fact]
+        public void DataFormat_UntouchedCellWithZeroFeetBit_KeepsFormatUnchangedOnOk()
+        {
+            MainViewModel model = Opened(out CadDocument document);
+            string handle = TableOf(model).Handle;
+            Assert.True(CadTableEditor.SetText(document, handle, 2, 0, "0.5").Succeeded);
+            Assert.True(
+                CadTableEditor
+                    .SetDataFormat(
+                        document,
+                        handle,
+                        new DxfCellRange(2, 0, 2, 0),
+                        DxfDataType.Double,
+                        DxfUnitType.Unitless,
+                        "%lu4%pr2%zs1"
+                    )
+                    .Succeeded
+            );
+            Assert.Equal("%lu4%pr2%zs1", TableOf(model).Format(2, 0));
+            Assert.Equal("1/2\"", Words(model, 2, 0));
+
+            Select(model, 2, 0);
+            model.ShowDataFormat = dialog =>
+            {
+                Assert.False(dialog.SuppressLeading);
+                Assert.False(dialog.SuppressTrailing);
+                Assert.Equal("%lu4%pr2%zs1", dialog.Format);
+                dialog.Ok();
+                return true;
+            };
+            model.TableCell.DataFormatCommand.Execute(null);
+
+            Assert.Equal("%lu4%pr2%zs1", TableOf(model).Format(2, 0));
+            Assert.Equal("1/2\"", Words(model, 2, 0));
         }
 
         [Fact]
