@@ -903,5 +903,50 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(published[1].Scale, plottedBlank.Scale, 9);
             Assert.Equal(new DisplayBox(0.0, 20.0, 80.0, 60.0), plottedBlank.Area);
         }
+
+        [Fact]
+        public async System.Threading.Tasks.Task CaptureDisplays_ReadsSessionViewsUpFront_SoPlanOnWorkerIgnoresLaterSessionChanges()
+        {
+            CadDocument document = Site("worker-views.dxf");
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            CadSpace sheet2 = document.Spaces.Single(s => s.Name == "Sheet 2");
+            document.CurrentSpace = layout1;
+
+            var beforeL1 = new CadView(800, 600);
+            beforeL1.ZoomTo(new DisplayBox(10, 20, 110, 80), 0.0);
+            var beforeS2 = new CadView(800, 600);
+            beforeS2.ZoomTo(new DisplayBox(30, 40, 130, 100), 0.0);
+            var beforeModel = new CadView(800, 600);
+            beforeModel.ZoomTo(new DisplayBox(50, 60, 150, 120), 0.0);
+
+            CadCommandSession session = Session(document);
+            session.View = beforeL1;
+            session.ViewOfSpace = s =>
+                ReferenceEquals(s, sheet2) ? beforeS2
+                : ReferenceEquals(s, document.ModelSpace) ? beforeModel
+                : null;
+
+            var list = new CadPublishList(document) { Session = session };
+            list.AddCurrentDrawing();
+
+            DisplayBox expectedL1 = beforeL1.VisibleBox;
+            DisplayBox expectedS2 = beforeS2.VisibleBox;
+            DisplayBox expectedModel = beforeModel.VisibleBox;
+
+            IReadOnlyDictionary<CadPublishSheet, DisplayBox> captured = list.CaptureDisplays();
+
+            // Mutate session state and forbid ViewOfSpace reads before planning on a worker thread.
+            beforeL1.ZoomTo(new DisplayBox(500, 500, 900, 900), 0.0);
+            beforeS2.ZoomTo(new DisplayBox(500, 500, 900, 900), 0.0);
+            session.ViewOfSpace = _ => throw new InvalidOperationException("Worker thread must not read session.");
+
+            IReadOnlyList<CadPublishStep> steps = await System.Threading.Tasks.Task.Run(() =>
+                list.PlanWithDisplays(null, captured)
+            );
+
+            Assert.Equal(expectedModel, steps.Single(s => s.Sheet.Space.IsModel).Display);
+            Assert.Equal(expectedL1, steps.Single(s => s.Sheet.LayoutName == "Layout1").Display);
+            Assert.Equal(expectedS2, steps.Single(s => s.Sheet.LayoutName == "Sheet 2").Display);
+        }
     }
 }

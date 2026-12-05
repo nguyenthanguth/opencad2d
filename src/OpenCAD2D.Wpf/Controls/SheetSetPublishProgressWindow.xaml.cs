@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
@@ -60,6 +61,10 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(list));
             }
 
+            // Snapshot every live session view and materialize the printer list on the UI thread before minimized copies
+            // swap documents and before Task.Run starts, so the worker only receives plain values.
+            IReadOnlyDictionary<CadPublishSheet, DisplayBox> displays = list.CaptureDisplays();
+            List<IPlotPrinter> knownPrinters = (printers ?? Array.Empty<IPlotPrinter>()).Where(p => p != null).ToList();
             string multiFile = list.Options.MultiSheet ? list.MultiSheetFile() : null;
             var model = new SheetSetPublishProgressViewModel(
                 list.SheetSetName ?? "Sheets",
@@ -72,7 +77,9 @@ namespace OpenCAD2D.Wpf
             // Started once the window is shown, so that it is there to close when a quick publish is done.
             window.Loaded += (sender, e) =>
             {
-                run = Task.Run(() => CadPublisher.Publish(list, printers, progress, model.Token));
+                run = Task.Run(() =>
+                    CadPublisher.PublishWithDisplays(list, knownPrinters, progress, model.Token, displays)
+                );
                 run.ContinueWith(
                     done =>
                         window.Dispatcher.BeginInvoke(

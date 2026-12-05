@@ -1081,19 +1081,133 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void DashExport_ModelWithEmptyExtents_PrintsNothingToExport()
+        public void DashExport_ModelWithEmptyExtentsAndDisplay_WritesBlankPage_AsAutoCad()
         {
-            // An empty Model space has no extents to plot; the presenter refuses it with its own message
-            // (AutoCAD 2021 writes a blank page here, so this is not an AutoCAD parity assertion).
+            // AutoCAD 2021 (accoreconsole, Model configured with DWG To PDF.pc3): -EXPORT PDF Extents, -EXPORT PDF
+            // Display, and -PLOT Extents/Display on an empty Model write a one-page blank PDF of the chosen sheet
+            // instead of refusing.
             CadDocument empty = CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(_folder, "empty.dxf"));
             var written = new List<object>();
             var asked = new List<CadExportJob>();
             CadCommandSession emptySession = Stubbed(empty, j => Path.Combine(_folder, "e.pdf"), null, written, asked);
             Run(emptySession, "FILEDIA", "0");
-            Run(emptySession, "-EXPORT", "P", "E", "N", "empty-extents.pdf");
+
+            // 1. -EXPORT PDF Extents on empty Model (no view needed) -> writes blank page job.
+            string extentsFile = Path.Combine(_folder, "empty-extents.pdf");
+            Run(emptySession, "-EXPORT", "P", "E", "N", extentsFile);
             Assert.False(emptySession.IsRunning);
-            Assert.Empty(written);
-            Assert.Equal("Nothing to export: the plot area is empty.", emptySession.History.Last());
+            CadPlotJob extentsJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(CadPlotArea.Extents, extentsJob.Settings.Area);
+            CadPlotPage extentsPage = CadPlotPage.Compute(
+                empty,
+                extentsJob.Space,
+                extentsJob.Settings,
+                extentsJob.Display
+            );
+            Assert.False(extentsPage.IsEmpty);
+            Assert.Equal(420.0, extentsPage.SheetWidth, 6);
+            Assert.Equal(297.0, extentsPage.SheetHeight, 6);
+            Assert.Equal("Plot written to " + extentsFile + ".", emptySession.History.Last());
+
+            // 2. -EXPORT PDF Display on empty Model (headless, no view) -> writes blank page job.
+            written.Clear();
+            string displayFile = Path.Combine(_folder, "empty-display.pdf");
+            Run(emptySession, "-EXPORT", "P", "D", "N", displayFile);
+            Assert.False(emptySession.IsRunning);
+            CadPlotJob displayJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(CadPlotArea.Display, displayJob.Settings.Area);
+            CadPlotPage displayPage = CadPlotPage.Compute(
+                empty,
+                displayJob.Space,
+                displayJob.Settings,
+                displayJob.Display
+            );
+            Assert.False(displayPage.IsEmpty);
+            Assert.Equal("Plot written to " + displayFile + ".", emptySession.History.Last());
+
+            // 3. -PLOT Extents on empty Model -> writes blank page job and prints Effective plotting area.
+            written.Clear();
+            string plotExtents = Path.Combine(_folder, "plot-extents.pdf");
+            Run(
+                emptySession,
+                "-PLOT",
+                "Y",
+                "Model",
+                Enter,
+                "ISO A4",
+                Enter,
+                "L",
+                "N",
+                "E",
+                "Fit",
+                "Center",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                Enter,
+                plotExtents,
+                "N",
+                "Y"
+            );
+            Assert.False(emptySession.IsRunning);
+            CadPlotJob plotExtentsJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(CadPlotArea.Extents, plotExtentsJob.Settings.Area);
+            Assert.Contains(emptySession.History, l =>
+                l.StartsWith("Effective plotting area:", StringComparison.Ordinal)
+            );
+            Assert.Equal("Plot written to " + plotExtents + ".", emptySession.History.Last());
+
+            // 4. -PLOT Display on empty Model with a live view -> writes blank page job.
+            written.Clear();
+            var view = new CadView(800, 600);
+            view.ZoomTo(new DisplayBox(0, 0, 420, 297), 0.0);
+            emptySession.View = view;
+            string plotDisplay = Path.Combine(_folder, "plot-display.pdf");
+            Run(
+                emptySession,
+                "-PLOT",
+                "Y",
+                "Model",
+                Enter,
+                "ISO A4",
+                Enter,
+                "L",
+                "N",
+                "D",
+                "Fit",
+                "Center",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                Enter,
+                plotDisplay,
+                "N",
+                "Y"
+            );
+            Assert.False(emptySession.IsRunning);
+            CadPlotJob plotDisplayJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(CadPlotArea.Display, plotDisplayJob.Settings.Area);
+            Assert.Equal("Plot written to " + plotDisplay + ".", emptySession.History.Last());
+
+            // 5. PUBLISH on empty Model saved as Extents -> planned as a blank page, not skipped.
+            DxfLayout modelLayout = empty.Database.Layouts.Single(l => l.ModelType);
+            modelLayout.PlotType = DxfPlotType.Extents;
+            var list = new CadPublishList(empty);
+            list.AddCurrentDrawing();
+            IReadOnlyList<CadPublishStep> steps = list.Plan(null);
+            CadPublishStep modelStep = steps.Single(s => s.Sheet.Space.IsModel);
+            Assert.Null(modelStep.Skipped);
+            Assert.NotNull(modelStep.File);
+
+            // 6. Empty Layout1 plotted by Extents (as measured in AutoCAD 2021) -> non-empty blank page.
+            CadSpace layout1 = empty.Spaces.Single(s => !s.IsModel);
+            CadPlotSettings layoutExtents = CadPlotSettings.Read(empty, layout1);
+            layoutExtents.Area = CadPlotArea.Extents;
+            layoutExtents.FitToPaper = true;
+            CadPlotPage layoutPage = CadPlotPage.Compute(empty, layout1, layoutExtents, DisplayBox.Empty);
+            Assert.False(layoutPage.IsEmpty);
+            Assert.Equal(420.0, layoutPage.SheetWidth, 6);
+            Assert.Equal(297.0, layoutPage.SheetHeight, 6);
         }
 
         [Fact]

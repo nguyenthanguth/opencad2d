@@ -93,6 +93,18 @@ namespace OpenCAD2D.Wpf
             IEnumerable<IPlotPrinter> printers,
             IProgress<CadPublishProgress> progress,
             CancellationToken cancel
+        ) => PublishWithDisplays(list, printers, progress, cancel, null);
+
+        /// <summary>
+        /// Publishes a sheet list using plain display boxes already captured on the UI thread so a worker thread never
+        /// touches session or view state while planning.
+        /// </summary>
+        internal static CadPublishResult PublishWithDisplays(
+            CadPublishList list,
+            IEnumerable<IPlotPrinter> printers,
+            IProgress<CadPublishProgress> progress,
+            CancellationToken cancel,
+            IReadOnlyDictionary<CadPublishSheet, DisplayBox> displays
         )
         {
             if (list == null)
@@ -101,7 +113,7 @@ namespace OpenCAD2D.Wpf
             }
 
             List<IPlotPrinter> known = (printers ?? Array.Empty<IPlotPrinter>()).Where(p => p != null).ToList();
-            IReadOnlyList<CadPublishStep> steps = list.Plan(known.Select(p => p.Name));
+            IReadOnlyList<CadPublishStep> steps = list.PlanWithDisplays(known.Select(p => p.Name), displays);
             var result = new CadPublishResult();
             var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int total = steps.Count(s => s.Skipped == null);

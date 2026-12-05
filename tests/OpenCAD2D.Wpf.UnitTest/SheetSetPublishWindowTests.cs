@@ -468,6 +468,131 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Fact]
+        public async System.Threading.Tasks.Task PublishSheetSet_CapturesSessionViewsBeforeWorkerStarts_SessionChangeAfterCallDoesNotChangePlan()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase database = CadTemplate.CreateMetric();
+                string drawingPath = Path.Combine(folder.FullPath, "live-set.dwg");
+                CadDocument seed = CadDocument.From(database, drawingPath);
+                CadSpace layout = seed.Spaces.Single(s => s.Name == "Layout1");
+                layout.Block.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "BEFORE",
+                        Position = new GeometryHelper.Geometry.GeoPoint3(40, 40, 0),
+                        Height = 10.0,
+                    }
+                );
+                layout.Block.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "AFTER",
+                        Position = new GeometryHelper.Geometry.GeoPoint3(300, 40, 0),
+                        Height = 10.0,
+                    }
+                );
+                CadPlotSettings settings = CadPlotSettings.Read(seed, layout);
+                settings.Area = CadPlotArea.Display;
+                settings.FitToPaper = true;
+                Assert.True(settings.ApplyTo(seed, layout).Succeeded);
+                seed.SaveAs(drawingPath);
+
+                CadSheetSetFile file = CadSheetSetFile.Create(
+                    Path.Combine(folder.FullPath, "LiveSet.dst"),
+                    "Live Set",
+                    null
+                );
+                file.Change(set =>
+                {
+                    CadSheetSetSheet sheet = set.ImportLayouts(drawingPath, new[] { "Layout1" }, false)[0];
+                    sheet.Number = "A-101";
+                    sheet.Title = "Live Sheet";
+                    set.PublishOptions.PromptForName = false;
+                });
+
+                var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                Assert.True(model.Open(drawingPath));
+                model.SelectSpace(model.Document.Spaces.Single(s => s.Name == "Layout1"));
+                model.View.Resize(600, 400);
+                model.View.ZoomTo(new DisplayBox(0, 0, 150, 100), 0.0);
+                DisplayBox beforeBox = model.View.VisibleBox;
+
+                CadPublishList passed = null;
+                IReadOnlyList<CadPublishStep> workerSteps = null;
+                model.RunSheetSetPublish = (list, printers) =>
+                {
+                    passed = list;
+                    // Simulate the session view changing after PublishSheetSet prepared the list and before the worker plans.
+                    model.View.ZoomTo(new DisplayBox(250, 0, 400, 100), 0.0);
+                    CadPublishResult workerResult = null;
+                    Exception workerFailure = null;
+                    var worker = new Thread(() =>
+                    {
+                        try
+                        {
+                            workerSteps = list.Plan(null);
+                            workerResult = CadPublisher.Publish(list, printers);
+                        }
+                        catch (Exception ex)
+                        {
+                            workerFailure = ex;
+                        }
+                    });
+                    worker.Start();
+                    worker.Join();
+                    Assert.Null(workerFailure);
+                    return workerResult;
+                };
+
+                model.PublishSheetSet(file, null, CadPublishTo.Pdf, null);
+
+                Assert.NotNull(passed);
+                Assert.Null(passed.Session);
+                Assert.NotNull(workerSteps);
+                Assert.Equal(beforeBox, Assert.Single(workerSteps).Display);
+
+                string pdf = Path.Combine(folder.FullPath, "Live Set.pdf");
+                Assert.True(File.Exists(pdf));
+                string text = Pdf.Text(File.ReadAllBytes(pdf));
+                Assert.Contains("BEFORE", text);
+                Assert.DoesNotContain("AFTER", text);
+
+                // Even when a caller hands CadPublishList with Session still attached directly to the progress worker
+                // path (CaptureDisplays -> Task.Run -> CadPublisher.Publish(..., displays)), changing the session after
+                // capture does not change the published PDF and never reads Session.ViewOfSpace on the worker thread.
+                model.View.ZoomTo(new DisplayBox(0, 0, 150, 100), 0.0);
+                var directList = new CadPublishList(model.Document) { Session = model.Session };
+                directList.Options.IncludeModel = false;
+                directList.AddCurrentDrawing();
+                string directPdf = Path.Combine(folder.FullPath, "DirectCapture.pdf");
+                directList.Options.FileName = directPdf;
+
+                IReadOnlyDictionary<CadPublishSheet, DisplayBox> displays = directList.CaptureDisplays();
+                model.View.ZoomTo(new DisplayBox(250, 0, 400, 100), 0.0);
+                Func<CadSpace, CadView> previousLookup = model.Session.ViewOfSpace;
+                model.Session.ViewOfSpace = _ => throw new InvalidOperationException("Worker must not read session.");
+
+                try
+                {
+                    CadPublishResult directResult = await System.Threading.Tasks.Task.Run(() =>
+                        CadPublisher.PublishWithDisplays(directList, null, null, CancellationToken.None, displays)
+                    );
+                    Assert.Equal(1, directResult.Written);
+                    Assert.Equal(0, directResult.Failed);
+                }
+                finally
+                {
+                    model.Session.ViewOfSpace = previousLookup;
+                }
+
+                string directText = Pdf.Text(File.ReadAllBytes(directPdf));
+                Assert.Contains("BEFORE", directText);
+                Assert.DoesNotContain("AFTER", directText);
+            }
+        }
+
         private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
         {
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)

@@ -64,6 +64,7 @@ namespace OpenCAD2D
         );
         private CadDsdFile _kept;
         private CadPublishOptions _options = new CadPublishOptions();
+        private Dictionary<CadPublishSheet, DisplayBox> _capturedDisplays;
 
         /// <summary>Makes an empty list for the drawing open.</summary>
         /// <param name="current">The drawing open, plotted as it stands where a sheet is of it; null for none.</param>
@@ -77,6 +78,41 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets the session of <see cref="Current"/>, whose live views are plotted for Display sheets of the open drawing.</summary>
         internal CadCommandSession Session { get; set; }
+
+        /// <summary>
+        /// Reads the live display box of each loaded sheet from <paramref name="session"/> on the calling thread and keeps
+        /// those plain values for <see cref="Plan"/>, clearing <see cref="Session"/> so a worker
+        /// thread never reads session or UI view state.
+        /// </summary>
+        internal void SnapshotDisplays(CadCommandSession session)
+        {
+            _capturedDisplays = ReadDisplays(session);
+            Session = null;
+        }
+
+        /// <summary>
+        /// Captures the plain display box of each loaded sheet on the calling thread (reusing any values already taken by
+        /// <see cref="SnapshotDisplays"/>, else reading <see cref="Session"/> once here) for hand-off to a worker thread.
+        /// </summary>
+        internal IReadOnlyDictionary<CadPublishSheet, DisplayBox> CaptureDisplays() =>
+            _capturedDisplays != null
+                ? new Dictionary<CadPublishSheet, DisplayBox>(_capturedDisplays)
+                : ReadDisplays(Session);
+
+        private Dictionary<CadPublishSheet, DisplayBox> ReadDisplays(CadCommandSession session)
+        {
+            var displays = new Dictionary<CadPublishSheet, DisplayBox>(_sheets.Count);
+
+            foreach (CadPublishSheet sheet in _sheets)
+            {
+                if (sheet.Document != null && sheet.Space != null)
+                {
+                    displays[sheet] = CadCommands.DisplayOf(session, sheet.Document, sheet.Space);
+                }
+            }
+
+            return displays;
+        }
 
         /// <summary>Gets the sheets, in the order they are published.</summary>
         public IReadOnlyList<CadPublishSheet> Sheets => _sheets;
@@ -757,7 +793,16 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="printers">The names of the printers of Windows this computer has, letters of either case the same; null for none.</param>
         /// <returns>The steps, one for each sheet.</returns>
-        public IReadOnlyList<CadPublishStep> Plan(IEnumerable<string> printers)
+        public IReadOnlyList<CadPublishStep> Plan(IEnumerable<string> printers) => PlanWithDisplays(printers, null);
+
+        /// <summary>
+        /// Plans a publish using pre-captured plain display boxes when supplied so a worker thread never touches
+        /// <see cref="Session"/> or UI view state.
+        /// </summary>
+        internal IReadOnlyList<CadPublishStep> PlanWithDisplays(
+            IEnumerable<string> printers,
+            IReadOnlyDictionary<CadPublishSheet, DisplayBox> displays
+        )
         {
             var known = new List<string>(printers ?? new string[0]);
             bool toPlotter = _options.PublishTo == CadPublishTo.PlotterNamedInPageSetup;
@@ -798,7 +843,16 @@ namespace OpenCAD2D
                     step.File = multi ?? SheetFile(sheet);
                 }
 
-                DisplayBox display = CadCommands.DisplayOf(Session, sheet.Document, sheet.Space);
+                DisplayBox display =
+                    displays != null
+                        ? (
+                            displays.TryGetValue(sheet, out DisplayBox captured)
+                                ? captured
+                                : CadCommands.DisplayOf(null, sheet.Document, sheet.Space)
+                        )
+                    : _capturedDisplays != null && _capturedDisplays.TryGetValue(sheet, out DisplayBox snapshotted)
+                        ? snapshotted
+                    : CadCommands.DisplayOf(Session, sheet.Document, sheet.Space);
 
                 if (CadPlotPage.Compute(sheet.Document, sheet.Space, settings, display).IsEmpty)
                 {
