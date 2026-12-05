@@ -539,6 +539,55 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void StatusBarOverflowFit_CountsNoTabWidthWhenTheTabsAreDockedAbove()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    model.OpenDocument(
+                        CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(folder.FullPath, "a.dxf"))
+                    );
+                    var workspace = new CadWorkspace { DataContext = model };
+
+                    try
+                    {
+                        Layout(workspace, 1400, 720);
+                        var statusBarGrid = (FrameworkElement)workspace.FindName("StatusBarGrid");
+                        var statusControls = (FrameworkElement)workspace.FindName("StatusControls");
+                        var statusMessages = (FrameworkElement)workspace.FindName("StatusMessages");
+                        double barPadding = 1400.0 - statusBarGrid.ActualWidth;
+                        double inlineTabs = workspace.LeastStatusTabsWidth();
+                        Assert.True(inlineTabs > 40.0, $"inline tabs {inlineTabs}");
+
+                        // 20 DIP short of what the inline tabs need: Clean Screen auto-hides while the tabs are inline.
+                        double fixedWidth =
+                            barPadding
+                            + inlineTabs
+                            + statusMessages.DesiredSize.Width
+                            + statusControls.DesiredSize.Width
+                            - 20.0;
+                        Layout(workspace, fixedWidth, 720);
+                        Assert.True(model.IsStatusBarItemAutoHidden("Clean Screen"));
+
+                        // Docked above, the tabs and their "+" leave the bar, so the same width has room again.
+                        model.AreSpaceTabsAbove = true;
+                        workspace.UpdateLayout();
+                        Assert.Equal(0.0, workspace.LeastStatusTabsWidth());
+                        Assert.False(model.IsStatusBarItemAutoHidden("Clean Screen"));
+                        Assert.True(model.IsCleanScreenStatusShown);
+                    }
+                    finally
+                    {
+                        workspace.DrawingCanvas.Dispose();
+                    }
+                }
+            });
+        }
+
+        [Fact]
         public void StatusBarOverflowFit_RerunsAfterLayoutWhenCustomizationTickShowsHiddenToggles()
         {
             TextWindowTextBoxTests.OnSta(() =>

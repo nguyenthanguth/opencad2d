@@ -1623,6 +1623,11 @@ namespace OpenCAD2D.Wpf
 
         internal double LeastStatusTabsWidth()
         {
+            if (_model.AreSpaceTabsShown && !_model.AreSpaceTabsInline)
+            {
+                return 0.0; // Docked above: the tabs and their "+" sit in the row above, not in the bar.
+            }
+
             if (!_model.AreSpaceTabsShown || _model.SpaceTabs.Count == 0)
             {
                 return _model.CanAddLayout ? 32.0 : 0.0;
