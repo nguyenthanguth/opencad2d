@@ -877,7 +877,7 @@ namespace OpenCAD2D
                     H = look.Height ?? _h,
                     Wf = look.WidthFactor ?? _styleWidth,
                     Slant = look.Oblique.HasValue
-                        ? Math.Max(-85.0, Math.Min(85.0, look.Oblique.Value)) * (Math.PI / 180.0)
+                        ? CadMTextContent.ClampObliqueDegrees(look.Oblique.Value) * Math.PI / 180.0
                         : _styleOblique,
                     Bold = bold,
                     Italic = italic,
@@ -1943,12 +1943,12 @@ namespace OpenCAD2D
 
                         if (a.Upper.Length > 0)
                         {
-                            Add(a, a.Upper, ax + a.UpperX, y + a.UpperY, number, line.Column).Advance = a.UpperAdvance;
+                            AddWords(a, a.Upper, ax + a.UpperX, y + a.UpperY, number, line.Column, a.UpperAdvance);
                         }
 
                         if (a.Lower.Length > 0)
                         {
-                            Add(a, a.Lower, ax + a.LowerX, y, number, line.Column).Advance = a.LowerAdvance;
+                            AddWords(a, a.Lower, ax + a.LowerX, y, number, line.Column, a.LowerAdvance);
                         }
 
                         if (a.Bar != null)
@@ -1987,13 +1987,21 @@ namespace OpenCAD2D
                             CadTextInk.Letter letter = a.Ink.Next(a.Text, ref i);
                             double step = letter.Advance * a.H * a.Wf * a.Track;
 
-                            if (a.Kind == Kind.Word)
+                            if (
+                                a.Kind == Kind.Word
+                                && !(i - from == 1 && a.Text[from] == '\u00A0' && UsesFallbackHardSpace(a))
+                            )
                             {
                                 Add(a, a.Text.Substring(from, i - from), pen, ay, number, line.Column).Advance = step;
                             }
 
                             pen += step + a.Spread;
                         }
+                    }
+                    else if (a.Kind == Kind.Word && a.Text.IndexOf('\u00A0') >= 0 && UsesFallbackHardSpace(a))
+                    {
+                        open = null;
+                        AddWords(a, a.Text, ax, ay, number, line.Column, a.Advance);
                     }
                     else if (
                         open != null
@@ -2014,6 +2022,43 @@ namespace OpenCAD2D
                     }
 
                     Marks(a, ax, end, ay);
+                }
+            }
+
+            private static bool UsesFallbackHardSpace(Atom a) =>
+                a.Face.Shx != null && !ShxText.HasOwnGlyph(a.Face.Shx, 0xA0);
+
+            private void AddWords(Atom a, string text, double x, double y, int number, int column, double advance)
+            {
+                if (text.IndexOf('\u00A0') < 0 || !UsesFallbackHardSpace(a))
+                {
+                    Add(a, text, x, y, number, column).Advance = advance;
+                    return;
+                }
+
+                double pen = x;
+                int i = 0;
+
+                while (i < text.Length)
+                {
+                    if (text[i] == '\u00A0')
+                    {
+                        CadTextInk.Letter space = a.Ink.Next(text, ref i);
+                        pen += space.Advance * a.H * a.Wf * a.Track;
+                        continue;
+                    }
+
+                    int from = i;
+                    double segAdvance = 0.0;
+
+                    while (i < text.Length && text[i] != '\u00A0')
+                    {
+                        CadTextInk.Letter letter = a.Ink.Next(text, ref i);
+                        segAdvance += letter.Advance * a.H * a.Wf * a.Track;
+                    }
+
+                    Add(a, text.Substring(from, i - from), pen, y, number, column).Advance = segAdvance;
+                    pen += segAdvance;
                 }
             }
 

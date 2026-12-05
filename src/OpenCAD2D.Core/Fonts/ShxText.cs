@@ -254,15 +254,8 @@ namespace OpenCAD2D
             }
 
             i++;
-            ShxFont font = face.Shx;
-
-            if (c == 0xA0)
-            {
-                from = font;
-                return new ShxGlyph(CadTextInk.HardSpace * font.Above, Array.Empty<double[]>());
-            }
-
             c = c == '\t' ? ' ' : c;
+            ShxFont font = face.Shx;
             ShxGlyph glyph = Own(font, c);
             from = font;
 
@@ -292,6 +285,9 @@ namespace OpenCAD2D
 
             return glyph;
         }
+
+        /// <summary>Whether the SHX font itself defines a glyph for a code point, without falling back to '?'.</summary>
+        internal static bool HasOwnGlyph(ShxFont font, int c) => font != null && Own(font, c) != null;
 
         /// <summary>A letter of the font: by its byte in a font of shapes, °, ± and Ø as 127, 128 and 129; by its Unicode number in a unifont, Ø as ∅ first.</summary>
         private static ShxGlyph Own(ShxFont font, int c)

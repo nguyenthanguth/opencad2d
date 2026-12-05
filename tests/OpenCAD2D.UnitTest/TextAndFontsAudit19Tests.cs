@@ -34,11 +34,65 @@ namespace OpenCAD2D.UnitTest
         // ---- HIGH rows (#5, #6, #7, #12, #13) ----
 
         [Fact]
-        public void Row05_ShxTextStrokesTreatsHardSpaceAsBlankWithCadTextInkWidth()
+        public void Row05_MTextHardSpaceUsesHardSpaceWidthOnlyWhenShxFontLacksGlyphAndDrawsNoQuestionMark()
         {
-            var face = new CadFontFace(CadFonts.BuiltInName, CadFonts.BuiltIn, null, null);
-            List<double[]> strokes = ShxText.Strokes(
-                face,
+            // opencad2d.shx has no 0xA0 glyph: AutoCAD 2021 MTEXT "A\~B" at height 10 gives w = 16.881310 (vs 17 for "A B").
+            var db = new DxfDatabase("AC1032");
+            db.TextStyleTable["Standard"].FileName = "opencad2d.shx";
+            var mtext = new DxfMText
+            {
+                Contents = @"A\~B",
+                TextHeight = 10.0,
+                Width = 0.0,
+                Location = new GeoPoint3(0, 0, 0),
+            };
+            db.ModelSpace.AppendEntity(mtext);
+            CadDocument doc = CadDocument.From(db);
+            doc.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
+
+            CadMTextLayout layout = doc.LayoutOf((DxfMText)doc.FindEntity(mtext.Handle));
+            Assert.Equal(16.88131, layout.ActualWidth, 4);
+
+            DisplayText2 shown = doc.GetDisplay(doc.ModelSpace).Items.OfType<DisplayText2>().Single();
+            DisplayText2[] parts = shown.Parts.OfType<DisplayText2>().ToArray();
+            double[][] strokes = parts.SelectMany(p => p.Strokes).ToArray();
+            // 'A' has 2 strokes, 'B' has 2 strokes; no '?' strokes.
+            Assert.Equal(4, strokes.Length);
+            double minX = strokes.SelectMany(s => Enumerable.Range(0, s.Length / 2).Select(i => s[i * 2])).Min();
+            double maxX = strokes.SelectMany(s => Enumerable.Range(0, s.Length / 2).Select(i => s[i * 2])).Max();
+            Assert.Equal(0.0, minX, 4);
+            Assert.Equal(16.88131, maxX, 4);
+
+            // Tracked (apart) MTEXT with \~ also emits no '?' strokes.
+            CadMTextLayout tracked = LayoutOf(@"\T1.2;A\~B", 10.0);
+            Assert.All(tracked.Pieces, p => Assert.DoesNotContain("\u00A0", p.Text));
+
+            // SHX font with its own 0xA0 glyph (like simplex.shx): MTEXT uses the font's own glyph, not HardSpace.
+            _folder.Write("withnbsp.shx", BuildShapesFontWithNbsp());
+            var db2 = new DxfDatabase("AC1032");
+            db2.TextStyleTable["Standard"].FileName = "withnbsp.shx";
+            var mtext2 = new DxfMText
+            {
+                Contents = @"A\~B",
+                TextHeight = 10.0,
+                Width = 0.0,
+                Location = new GeoPoint3(0, 0, 0),
+            };
+            db2.ModelSpace.AppendEntity(mtext2);
+            CadDocument doc2 = CadDocument.From(db2);
+            doc2.Fonts = new CadFonts(new[] { _folder.FullPath }, CadFonts.BuiltInName, null);
+            CadMTextLayout layout2 = doc2.LayoutOf((DxfMText)doc2.FindEntity(mtext2.Handle));
+            // 'A' advance 8 (ink 0..7), 0xA0 advance 9, 'B' ink 0..7 -> width = 8 + 9 + 7 = 24.0.
+            Assert.Equal(24.0, layout2.ActualWidth, 4);
+        }
+
+        [Fact]
+        public void Row05_TextWithHardSpaceKeepsBaseShxBehaviourMatchingAutoCad()
+        {
+            // AutoCAD 2021 TEXT "A\U+00A0B" height 10 in opencad2d.shx draws '?' with box right 21.0.
+            var builtIn = new CadFontFace(CadFonts.BuiltInName, CadFonts.BuiltIn, null, null);
+            List<double[]> ocStrokes = ShxText.Strokes(
+                builtIn,
                 "A\u00A0B",
                 0.0,
                 0.0,
@@ -50,13 +104,33 @@ namespace OpenCAD2D.UnitTest
                 0.0,
                 false,
                 3.0,
-                out double width
+                out _
             );
+            Assert.Equal(6, ocStrokes.Count);
+            double ocMaxX = ocStrokes.SelectMany(s => Enumerable.Range(0, s.Length / 2).Select(i => s[i * 2])).Max();
+            Assert.Equal(21.0, ocMaxX, 3);
 
-            // 'A' has 2 strokes, 'B' has 2 strokes; hard space adds no '?' strokes.
-            Assert.Equal(4, strokes.Count);
-            double expectedHardSpace = (569.0 / 1466.0) * 10.0;
-            Assert.Equal(8.0 + expectedHardSpace + 7.0, width, 4);
+            // SHX font with its own 0xA0 glyph (like simplex.shx): TEXT uses that glyph (width 8 + 9 + 8 = 25, ink right 24).
+            ShxFont ownNbsp = ShxFont.Read(BuildShapesFontWithNbsp());
+            var face = new CadFontFace("withnbsp.shx", ownNbsp, null, null);
+            List<double[]> ownStrokes = ShxText.Strokes(
+                face,
+                "A\u00A0B",
+                0.0,
+                0.0,
+                10.0,
+                0.0,
+                1.0,
+                0,
+                0,
+                0.0,
+                false,
+                2.0,
+                out double ownWidth
+            );
+            Assert.Equal(25.0, ownWidth, 4);
+            double ownMaxX = ownStrokes.SelectMany(s => Enumerable.Range(0, s.Length / 2).Select(i => s[i * 2])).Max();
+            Assert.Equal(24.0, ownMaxX, 4);
         }
 
         [Fact]
@@ -134,18 +208,48 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(doc.FindMissingTrueTypeFonts());
         }
 
+        [Theory]
+        [InlineData("120", 85.0)]
+        [InlineData("180", 85.0)]
+        [InlineData("200", -85.0)]
+        [InlineData("270", -85.0)]
+        [InlineData("300", -60.0)]
+        [InlineData("360", 0.0)]
+        [InlineData("400", 40.0)]
+        [InlineData("445", 85.0)]
+        [InlineData("-120", -85.0)]
+        [InlineData("-275", 85.0)]
+        [InlineData("-360", 0.0)]
+        [InlineData("720", 0.0)]
+        public void Row12_ObliqueAngleWrapsIntoMinus180To180ThenClampsTo85MatchingAutoCad(
+            string code,
+            double expectedDegrees
+        )
+        {
+            CadMTextLayout layout = LayoutOf(@"\Q" + code + ";A", 10.0);
+            Assert.Single(layout.Pieces);
+            Assert.Equal(expectedDegrees * Math.PI / 180.0, layout.Pieces[0].Slant, 6);
+        }
+
         [Fact]
-        public void Row12_HugeObliqueAngleIsClampedAndDoesNotProduceInfinityOrNaN()
+        public void Row12_HugeObliqueAngleIsFiniteAnd360IsNotRewrittenAs85()
         {
             CadMTextLayout layout = LayoutOf(@"\Q1e308;A", 2.5);
             Assert.Single(layout.Pieces);
             Assert.False(double.IsNaN(layout.Pieces[0].Slant) || double.IsInfinity(layout.Pieces[0].Slant));
             Assert.All(layout.Box, v => Assert.False(double.IsNaN(v) || double.IsInfinity(v)));
             Assert.All(layout.Ink, v => Assert.False(double.IsNaN(v) || double.IsInfinity(v)));
-            Assert.Equal(85.0 * Math.PI / 180.0, layout.Pieces[0].Slant, 6);
 
-            CadMTextLayout neg = LayoutOf(@"\Q-100;A", 2.5);
-            Assert.Equal(-85.0 * Math.PI / 180.0, neg.Pieces[0].Slant, 6);
+            CadMTextLayout q360 = LayoutOf(@"\Q360;A", 10.0);
+            Assert.Equal(6.0, q360.ActualWidth, 4);
+
+            CadMTextContent parsed = CadMTextContent.Parse(@"\Q360;A", 2.5);
+            Assert.Equal(0.0, parsed.Paragraphs[0].Runs[0].Look.Oblique);
+
+            var editor = new CadMTextEditor(@"\Q360;A", 2.5);
+            editor.MoveTo(1);
+            editor.Type("B");
+            Assert.DoesNotContain(@"\Q85;", editor.Contents);
         }
 
         [Fact]
@@ -522,6 +626,49 @@ namespace OpenCAD2D.UnitTest
 
             CadFonts c = a.WithRoots(new CadSupportFolders(_folder.FullPath));
             Assert.False(a.IsSetAs(c));
+        }
+
+        private static byte[] BuildShapesFontWithNbsp()
+        {
+            // Shapes 1.0 font, 10 above and 2 below: 'A' and 'B' draw a horizontal bar (0,0)-(7,0) with advance 8,
+            // and glyph 0xA0 (160) is a blank space with advance 9 (like simplex.shx having its own 0xA0 glyph).
+            var shapes = new SortedDictionary<int, byte[]>
+            {
+                [0] = new byte[] { 10, 2, 0, 0 },
+                ['A'] = new byte[] { 1, 0x70, 2, 0x10, 0 },
+                ['B'] = new byte[] { 1, 0x70, 2, 0x10, 0 },
+                [' '] = new byte[] { 2, 0x90, 0 },
+                ['?'] = new byte[] { 1, 0x44, 2, 0x4C, 0x40, 0 },
+                [0xA0] = new byte[] { 2, 0x90, 0 },
+            };
+            var bytes = new List<byte>(System.Text.Encoding.ASCII.GetBytes("AutoCAD-86 shapes 1.0\r\n\x1A"));
+            void U16(int v)
+            {
+                bytes.Add((byte)(v & 0xFF));
+                bytes.Add((byte)((v >> 8) & 0xFF));
+            }
+
+            U16(shapes.Keys.First());
+            U16(shapes.Keys.Last());
+            U16(shapes.Count);
+            var records = shapes.ToDictionary(
+                s => s.Key,
+                s => System.Text.Encoding.ASCII.GetBytes("n\0").Concat(s.Value).ToArray()
+            );
+
+            foreach (KeyValuePair<int, byte[]> record in records.OrderBy(r => r.Key))
+            {
+                U16(record.Key);
+                U16(record.Value.Length);
+            }
+
+            foreach (KeyValuePair<int, byte[]> record in records.OrderBy(r => r.Key))
+            {
+                bytes.AddRange(record.Value);
+            }
+
+            bytes.AddRange(System.Text.Encoding.ASCII.GetBytes("EOF"));
+            return bytes.ToArray();
         }
 
         private static byte[] BuildSingleGlyphUnifont(ushort code, byte[] defBytes)

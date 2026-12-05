@@ -659,6 +659,34 @@ namespace OpenCAD2D
         }
 
         /// <summary>Reads the codes of an MTEXT's words, as the class says.</summary>
+        /// <summary>Brings an oblique angle in degrees into (-180, 180] and clamps it to AutoCAD 2021's [-85, 85] range.</summary>
+        internal static double ClampObliqueDegrees(double degrees)
+        {
+            if (double.IsNaN(degrees) || double.IsInfinity(degrees))
+            {
+                return 0.0;
+            }
+
+            if (degrees >= -85.0 && degrees <= 85.0)
+            {
+                return degrees == 0.0 ? 0.0 : degrees;
+            }
+
+            double wrapped = degrees % 360.0;
+
+            if (wrapped > 180.0)
+            {
+                wrapped -= 360.0;
+            }
+            else if (wrapped <= -180.0)
+            {
+                wrapped += 360.0;
+            }
+
+            double clamped = Math.Max(-85.0, Math.Min(85.0, wrapped));
+            return clamped == 0.0 ? 0.0 : clamped;
+        }
+
         private sealed class Reader
         {
             private readonly string _text;
@@ -866,7 +894,7 @@ namespace OpenCAD2D
                     case 'Q':
                         if (hasNumber && !double.IsNaN(number) && !double.IsInfinity(number))
                         {
-                            _look = _look.WithOblique(Math.Max(-85.0, Math.Min(85.0, number)));
+                            _look = _look.WithOblique(ClampObliqueDegrees(number));
                         }
 
                         break;

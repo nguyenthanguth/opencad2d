@@ -18,7 +18,7 @@ namespace OpenCAD2D
     internal sealed class CadTextInk
     {
         /// <summary>How far a hard space moves the pen in an SHX font, which has none: AutoCAD draws it from Arial, 569 units of its 1466 (0.97033 at 2.5 high).</summary>
-        internal const double HardSpace = 569.0 / 1466.0;
+        private const double HardSpace = 569.0 / 1466.0;
 
         private const int MostFiles = 256;
 
@@ -204,7 +204,10 @@ namespace OpenCAD2D
             if (_face.Shx != null)
             {
                 ShxFont from = null;
-                ShxGlyph glyph = c == 0xA0 ? null : ShxText.Pick(_face, text, ref i, out from);
+                ShxGlyph glyph =
+                    c == 0xA0 && !ShxText.HasOwnGlyph(_face.Shx, 0xA0)
+                        ? null
+                        : ShxText.Pick(_face, text, ref i, out from);
 
                 if (glyph == null || from == null)
                 {
@@ -256,7 +259,7 @@ namespace OpenCAD2D
 
         private Letter OfStrokes(string text, ref int i, int c)
         {
-            if (c == 0xA0)
+            if (c == 0xA0 && !ShxText.HasOwnGlyph(_face.Shx, 0xA0))
             {
                 i++;
                 return new Letter(HardSpace, 0.0, 0.0, 0.0, 0.0, false);
