@@ -740,7 +740,8 @@ namespace OpenCAD2D.Wpf.Plugins
             }
 
             string full = Path.GetFullPath(Path.Combine(Folder, path));
-            return full.StartsWith(Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+            string prefix = Path.EndsInDirectorySeparator(Folder) ? Folder : Folder + Path.DirectorySeparatorChar;
+            return full.Length > prefix.Length && full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                 ? full
                 : null;
         }
@@ -761,10 +762,10 @@ namespace OpenCAD2D.Wpf.Plugins
                 string relative = Path.GetRelativePath(Folder, folder).Replace('\\', '/');
 
                 if (
-                    relative == "bin"
-                    || relative == "obj"
-                    || relative.StartsWith("bin/")
-                    || relative.StartsWith("obj/")
+                    string.Equals(relative, "bin", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(relative, "obj", StringComparison.OrdinalIgnoreCase)
+                    || relative.StartsWith("bin/", StringComparison.OrdinalIgnoreCase)
+                    || relative.StartsWith("obj/", StringComparison.OrdinalIgnoreCase)
                 )
                 {
                     continue;

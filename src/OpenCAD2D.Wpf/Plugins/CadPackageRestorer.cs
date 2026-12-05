@@ -112,6 +112,9 @@ namespace OpenCAD2D.Wpf.Plugins
         /// <summary>Gets the folder the packages are extracted into.</summary>
         internal string PackagesFolder { get; }
 
+        /// <summary>Gets or sets the overall time limit for one resolve or download call against the source.</summary>
+        internal TimeSpan OperationTimeout { get; set; } = TimeSpan.FromSeconds(30);
+
         /// <summary>Gets the source as the lines about it name it: <c>nuget.org</c>, or the address or folder given.</summary>
         internal string SourceName =>
             string.Equals(_source, NuGetOrg, StringComparison.Ordinal) ? "nuget.org" : _source;
@@ -140,7 +143,12 @@ namespace OpenCAD2D.Wpf.Plugins
         /// <summary>Gets whether a package of this id and version, as the .sha512 mark says, is in the folder complete; with <paramref name="sha512"/> given, the mark must be that one.</summary>
         internal bool IsComplete(string id, string version, string sha512)
         {
-            string mark = new VersionFolderPathResolver(PackagesFolder).GetHashPath(id, NuGetVersion.Parse(version));
+            if (string.IsNullOrEmpty(id) || !NuGetVersion.TryParse(version, out NuGetVersion parsed))
+            {
+                return false;
+            }
+
+            string mark = new VersionFolderPathResolver(PackagesFolder).GetHashPath(id, parsed);
 
             if (!File.Exists(mark))
             {
@@ -168,13 +176,16 @@ namespace OpenCAD2D.Wpf.Plugins
             List<CadPluginError> errors
         )
         {
-            try
+            using (var cts = new CancellationTokenSource(OperationTimeout))
             {
-                return Run(() => new Walk(this, tool, project, requests, errors).Resolve());
-            }
-            catch (Exception exception) when (Unreached(exception))
-            {
-                throw new CadPackageSourceException(Reason(exception), exception);
+                try
+                {
+                    return Run(() => new Walk(this, tool, project, requests, errors, cts.Token).Resolve());
+                }
+                catch (Exception exception) when (Unreached(exception))
+                {
+                    throw new CadPackageSourceException(FailureReason(exception, cts), exception);
+                }
             }
         }
 
@@ -182,13 +193,16 @@ namespace OpenCAD2D.Wpf.Plugins
         /// <exception cref="CadPackageSourceException">The source could not be reached, or has no such package.</exception>
         internal void Download(IReadOnlyList<CadPackageEntry> packages)
         {
-            try
+            using (var cts = new CancellationTokenSource(OperationTimeout))
             {
-                Run(() => DownloadAsync(packages));
-            }
-            catch (Exception exception) when (Unreached(exception))
-            {
-                throw new CadPackageSourceException(Reason(exception), exception);
+                try
+                {
+                    Run(() => DownloadAsync(packages, cts.Token));
+                }
+                catch (Exception exception) when (Unreached(exception))
+                {
+                    throw new CadPackageSourceException(FailureReason(exception, cts), exception);
+                }
             }
         }
 
@@ -273,9 +287,17 @@ namespace OpenCAD2D.Wpf.Plugins
             || exception is InvalidDataException
             || exception is PackagingException
             || exception is UnauthorizedAccessException
-            || exception is TaskCanceledException
+            || exception is OperationCanceledException
             || exception is System.Net.Sockets.SocketException
             || (exception is AggregateException aggregate && aggregate.InnerExceptions.All(Unreached));
+
+        private static string FailureReason(Exception exception, CancellationTokenSource cts) =>
+            cts.IsCancellationRequested && IsCancellation(exception) ? "The request timed out." : Reason(exception);
+
+        private static bool IsCancellation(Exception exception) =>
+            exception is OperationCanceledException
+            || (exception is AggregateException aggregate && aggregate.InnerExceptions.Any(IsCancellation))
+            || (exception.InnerException != null && IsCancellation(exception.InnerException));
 
         /// <summary>The message of the exception at the bottom of a chain, which names what failed (<c>No connection could be made because the target machine actively refused it.</c>).</summary>
         private static string Reason(Exception exception)
@@ -311,10 +333,9 @@ namespace OpenCAD2D.Wpf.Plugins
             return NuGet.Protocol.Core.Types.Repository.CreateSource(providers, _source);
         }
 
-        private async Task DownloadAsync(IReadOnlyList<CadPackageEntry> packages)
+        private async Task DownloadAsync(IReadOnlyList<CadPackageEntry> packages, CancellationToken token)
         {
             ILogger log = NullLogger.Instance;
-            CancellationToken token = CancellationToken.None;
             FindPackageByIdResource byId = await Repository()
                 .GetResourceAsync<FindPackageByIdResource>(token)
                 .ConfigureAwait(false);
@@ -371,6 +392,7 @@ namespace OpenCAD2D.Wpf.Plugins
             private readonly string _project;
             private readonly IReadOnlyList<CadPackageRequest> _requests;
             private readonly List<CadPluginError> _errors;
+            private readonly CancellationToken _token;
             private readonly Dictionary<string, List<NuGetVersion>> _versions = new Dictionary<
                 string,
                 List<NuGetVersion>
@@ -391,7 +413,8 @@ namespace OpenCAD2D.Wpf.Plugins
                 string tool,
                 string project,
                 IReadOnlyList<CadPackageRequest> requests,
-                List<CadPluginError> errors
+                List<CadPluginError> errors,
+                CancellationToken token
             )
             {
                 _restorer = restorer;
@@ -399,6 +422,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 _project = project;
                 _requests = requests;
                 _errors = errors;
+                _token = token;
             }
 
             internal async Task<List<CadPackageEntry>> Resolve()
@@ -436,7 +460,7 @@ namespace OpenCAD2D.Wpf.Plugins
 
                 _byId = await _restorer
                     .Repository()
-                    .GetResourceAsync<FindPackageByIdResource>(CancellationToken.None)
+                    .GetResourceAsync<FindPackageByIdResource>(_token)
                     .ConfigureAwait(false);
 
                 using (_cache = new SourceCacheContext { NoCache = true })
@@ -597,7 +621,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 if (!_versions.TryGetValue(id, out List<NuGetVersion> all))
                 {
                     IEnumerable<NuGetVersion> found = await _byId
-                        .GetAllVersionsAsync(id, _cache, NullLogger.Instance, CancellationToken.None)
+                        .GetAllVersionsAsync(id, _cache, NullLogger.Instance, _token)
                         .ConfigureAwait(false);
                     _versions[id] = all = (found ?? Enumerable.Empty<NuGetVersion>()).OrderBy(v => v).ToList();
                 }
@@ -612,7 +636,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 if (!_infos.TryGetValue(key, out FindPackageByIdDependencyInfo info))
                 {
                     info = await _byId
-                        .GetDependencyInfoAsync(id, version, _cache, NullLogger.Instance, CancellationToken.None)
+                        .GetDependencyInfoAsync(id, version, _cache, NullLogger.Instance, _token)
                         .ConfigureAwait(false);
                     _infos[key] = info;
 
