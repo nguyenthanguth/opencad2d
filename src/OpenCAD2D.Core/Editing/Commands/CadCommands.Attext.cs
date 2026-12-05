@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper;
@@ -180,6 +181,12 @@ namespace OpenCAD2D
                 if (!TryExtractPath(c.Document, typed, dxf ? ".dxx" : ".txt", out string path))
                 {
                     c.Write("\"" + typed + "\":  Invalid file name.");
+
+                    if (templatePath != null)
+                    {
+                        c.Write("The template and extract files cannot be the same.");
+                    }
+
                     continue;
                 }
 
@@ -550,17 +557,96 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Formats a numeric ATTEXT value with at most <paramref name="decimals"/> decimal places, capped at AutoCAD 2021's
-        /// 16 significant digits (for example, 42.5 at 16 or 100 decimals becomes <c>42.50000000000000</c>, 0 becomes
-        /// <c>0.000000000000000</c>).
+        /// Formats a finite numeric ATTEXT value directly from its IEEE-754 bits with at most <paramref name="decimals"/>
+        /// decimal places, capped at AutoCAD 2021's 16 significant digits so .NET Framework 4.8 and .NET produce identical
+        /// output (for example, 42.5 at 16 or 100 decimals becomes <c>42.50000000000000</c>, 0 becomes
+        /// <c>0.000000000000000</c>, 123456.7890123456789 at 20 decimals becomes <c>123456.7890123457</c>, and
+        /// 0.00012345678901234567 at 25 decimals becomes <c>0.0001234567890123456</c>).
         /// </summary>
         private static string FormatAttextNumber(double value, int decimals)
         {
-            int exp = value == 0.0 ? 0 : (int)Math.Floor(Math.Log10(Math.Abs(value)));
-            int places = Math.Min(decimals, Math.Max(0, 15 - exp));
-            return places <= 99
-                ? value.ToString("F" + places.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture)
-                : value.ToString("F99", CultureInfo.InvariantCulture) + new string('0', places - 99);
+            if (decimals < 0)
+            {
+                decimals = 0;
+            }
+
+            if (value == 0.0)
+            {
+                int zeroPlaces = Math.Min(decimals, 15);
+                return zeroPlaces == 0 ? "0" : "0." + new string('0', zeroPlaces);
+            }
+
+            bool negative = value < 0.0;
+            double abs = Math.Abs(value);
+            long bits = BitConverter.DoubleToInt64Bits(abs);
+            int rawExp = (int)((bits >> 52) & 0x7FFL);
+            long mantissa = bits & 0xFFFFFFFFFFFFFL;
+            int exp2;
+
+            if (rawExp == 0)
+            {
+                exp2 = 1 - 1023 - 52;
+            }
+            else
+            {
+                mantissa |= 1L << 52;
+                exp2 = rawExp - 1023 - 52;
+            }
+
+            BigInteger num = exp2 >= 0 ? (BigInteger)mantissa << exp2 : (BigInteger)mantissa;
+            BigInteger den = exp2 >= 0 ? BigInteger.One : BigInteger.One << (-exp2);
+
+            int exp10 = (int)Math.Floor(Math.Log10(abs));
+
+            while (CompareToPowerOf10(num, den, exp10 + 1) >= 0)
+            {
+                exp10++;
+            }
+
+            while (CompareToPowerOf10(num, den, exp10) < 0)
+            {
+                exp10--;
+            }
+
+            int maxPlaces = Math.Max(0, 15 - exp10);
+            int places = Math.Min(decimals, maxPlaces);
+            // AutoCAD 2021's rtos rounds at the uncapped decimal place before truncating to 16 significant digits when
+            // places >= 15 (|value| < 10) and decimals exceeds the 16-significant-digit cap.
+            int roundAt = decimals > maxPlaces && maxPlaces >= 15 ? decimals : places;
+
+            BigInteger scale = BigInteger.Pow(10, roundAt);
+            BigInteger scaled = ((num * scale << 1) + den) / (den << 1);
+
+            if (roundAt > places)
+            {
+                scaled /= BigInteger.Pow(10, roundAt - places);
+            }
+
+            string digits = scaled.ToString(CultureInfo.InvariantCulture);
+            string sign = negative && !scaled.IsZero ? "-" : string.Empty;
+
+            if (places == 0)
+            {
+                return sign + digits;
+            }
+
+            if (digits.Length <= places)
+            {
+                return sign + "0." + new string('0', places - digits.Length) + digits;
+            }
+
+            int split = digits.Length - places;
+            return sign + digits.Substring(0, split) + "." + digits.Substring(split);
+        }
+
+        private static int CompareToPowerOf10(BigInteger num, BigInteger den, int exp10)
+        {
+            if (exp10 >= 0)
+            {
+                return num.CompareTo(den * BigInteger.Pow(10, exp10));
+            }
+
+            return (num * BigInteger.Pow(10, -exp10)).CompareTo(den);
         }
 
         /// <summary>

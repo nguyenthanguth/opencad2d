@@ -323,12 +323,27 @@ namespace OpenCAD2D
             // Across the middle of the ink of its words, where the display's fonts read their letters, as AutoCAD 2021 turns it
             // over (mirror-insert GHMI1): "Q1" of arial.ttf 1.5 high, whose Q reaches below the baseline, about a line 0.705 above
             // it, not 0.75; else across the middle of its height. Measured from the text's baseline, which for aligned texts lies
-            // offset from AlignmentPoint rather than Position.
-            GeoPoint3 at = BaselineOf(document, text, up);
-            double middle = document.TextInkHeight(text, out double bottom, out double top)
-                ? (bottom + top) / 2.0
-                : text.Height / 2.0;
-            return GeoTransform3.Mirror(new GeoPlane3(at.Add(up.Multiply(middle)), up));
+            // offset from AlignmentPoint rather than Position. Middle justification (TextMid with TextBase) places AlignmentPoint
+            // directly at the middle of the ink box rather than Height / 2.
+            GeoPoint3 center;
+
+            if (
+                text.HorizontalMode == DxfTextHorizontalMode.TextMid
+                && text.VerticalMode == DxfTextVerticalMode.TextBase
+            )
+            {
+                center = text.AlignmentPoint;
+            }
+            else
+            {
+                GeoPoint3 at = BaselineOf(document, text, up);
+                double middle = document.TextInkHeight(text, out double bottom, out double top)
+                    ? (bottom + top) / 2.0
+                    : text.Height / 2.0;
+                center = at.Add(up.Multiply(middle));
+            }
+
+            return GeoTransform3.Mirror(new GeoPlane3(center, up));
         }
 
         /// <summary>A point on a single-line text's baseline, accounting for vertical and horizontal justification.</summary>
@@ -360,9 +375,7 @@ namespace OpenCAD2D
                     double descent = frame != null && frame.Descent > 0.0 ? frame.Descent : text.Height / 3.0;
                     return anchor.Add(up.Multiply(descent));
                 default:
-                    return horizontal == DxfTextHorizontalMode.TextMid
-                        ? anchor.Add(up.Multiply(-text.Height / 2.0))
-                        : anchor;
+                    return anchor;
             }
         }
 

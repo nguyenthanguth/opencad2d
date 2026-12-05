@@ -390,9 +390,32 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession ok16 = Run(Session(document), "ATTEXT", "C", wide16Tpl, wide16Out);
             Assert.Contains("2 records in extract file.", ok16.History);
             Assert.Equal(new[] { " 42.50000000000000", " 0.000000000000000" }, File.ReadAllLines(wide16Out));
+
+            // 16th significant digit must be runtime-independent (net48 and net8.0) and match AutoCAD 2021 (out_num.txt / out_small.txt).
+            CadDocument sigDoc = Blank();
+            var sigBlock = new DxfBlockTableRecord { Name = "B2" };
+            sigDoc.Database.BlockTable.Add(sigBlock);
+            var sigIns = new DxfBlockReference(new GeoPoint3(0, 0, 0), sigBlock);
+            sigDoc.ApplyEdit("add-sig", null, s =>
+            {
+                s.Append(sigDoc.ModelSpace, sigIns);
+                sigIns.AttributeCollection.AppendAttribute(
+                    new DxfAttributeReference(new GeoPoint3(0, 0, 0), "123456.7890123456789", "BIG", null)
+                );
+                sigIns.AttributeCollection.AppendAttribute(
+                    new DxfAttributeReference(new GeoPoint3(0, 0, 0), "0.00012345678901234567", "SMALL", null)
+                );
+            });
+            string sigTpl = At("sig16.txt");
+            File.WriteAllText(sigTpl, "BIG N025020\r\nSMALL N150025\r\n");
+            string sigOut = At("out_sig16.txt");
+            CadCommandSession okSig = Run(Session(sigDoc), "ATTEXT", "C", sigTpl, sigOut);
+            Assert.Contains("1 records in extract file.", okSig.History);
+            Assert.Equal(new[] { " 123456.7890123457, 0.0001234567890123456" }, File.ReadAllLines(sigOut));
         }
 
-        // Row 25 (MLeaderBreaks part): DIMBREAK refuses multileader on locked layer in both single and Multiple modes.
+        // Row 25 (MLeaderBreaks part): DIMBREAK refuses multileader on locked layer in single and Multiple modes;
+        // Multiple prints the locked-layer line during selection and ends on Enter without [Auto/Remove] when nothing remains.
         [Fact]
         public void Row25_DimBreak_MultileaderOnLockedLayer_IsRefusedInSingleAndMultiple()
         {
@@ -407,13 +430,22 @@ namespace OpenCAD2D.UnitTest
                 s.Append(document.ModelSpace, new DxfLine(new GeoPoint3(30, -20, 0), new GeoPoint3(30, 20, 0)));
             });
 
-            CadCommandSession single = Run(Session(document), "DIMBREAK", new[] { mlHandle }, "Auto");
+            CadCommandSession single = Run(Session(document), "DIMBREAK", new[] { mlHandle });
             Assert.Empty(Entity<DxfMLeader>(document, mlHandle).GetBreaks(0));
             Assert.Contains("1 was on a locked layer.", single.History);
 
-            CadCommandSession many = Run(Session(document), "DIMBREAK", "Multiple", new[] { mlHandle }, Enter, "Auto");
-            Assert.Empty(Entity<DxfMLeader>(document, mlHandle).GetBreaks(0));
+            // AutoCAD 2021 (r2_locked.utf8.txt lines 93-120): Multiple reports locked layer during selection,
+            // keeps asking "Select dimensions:", and ends on Enter without asking "[Auto/Remove]".
+            CadCommandSession many = Run(Session(document), "DIMBREAK", "Multiple", new[] { mlHandle });
+            Assert.True(many.IsRunning);
+            Assert.Equal("Select dimensions:", many.PromptText);
             Assert.Contains("1 was on a locked layer.", many.History);
+            Run(many, Enter);
+            Assert.False(many.IsRunning);
+            Assert.Empty(Entity<DxfMLeader>(document, mlHandle).GetBreaks(0));
+            Assert.DoesNotContain(many.History, line =>
+                line.IndexOf("Select object to break dimensions", StringComparison.OrdinalIgnoreCase) >= 0
+            );
             Assert.DoesNotContain("1 object modified", many.History);
         }
 
@@ -758,6 +790,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("\"bad|name\":  Invalid file name.", s2.History);
             Assert.Contains("Enter extract file name", s2.PromptText);
             Run(s2, Esc);
+
+            // AutoCAD 2021 CDF extract prompt (r2_attext.utf8.txt): after an invalid extract file name it prints both
+            // `"bad|name":  Invalid file name.` and `The template and extract files cannot be the same.` before re-prompting.
+            string validTpl = At("row61_valid.txt");
+            File.WriteAllText(validTpl, "BL:NAME C010000\r\n");
+            CadCommandSession s3 = Run(Session(document), "ATTEXT", "C", validTpl, "bad|name");
+            Assert.True(s3.IsRunning);
+            Assert.Contains("\"bad|name\":  Invalid file name.", s3.History);
+            Assert.Contains("The template and extract files cannot be the same.", s3.History);
+            Assert.Contains("Enter extract file name", s3.PromptText);
+            Run(s3, Esc);
         }
 
         // Row 62: TEXT -> Style -> ? filters text styles by wildcard pattern.

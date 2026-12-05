@@ -581,14 +581,35 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimBreakMany(CadCommandContext c)
         {
-            yield return CadPrompt.ForSelection("Select dimensions");
+            yield return CadPrompt
+                .ForSelection("Select dimensions")
+                .Filtering(e => e is DxfDimension || e is DxfMLeader)
+                .WhenFound(c.ReportLocked);
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
                 yield break;
             }
 
-            IReadOnlyList<string> handles = c.Input.Handles;
+            IReadOnlyList<string> handles = c.Unlocked(c.Input.Handles);
+            bool anyTarget = false;
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity is DxfDimension || entity is DxfMLeader)
+                {
+                    anyTarget = true;
+                    break;
+                }
+            }
+
+            if (!anyTarget)
+            {
+                yield break;
+            }
+
             yield return CadPrompt.ForEntity("Select object to break dimensions", new[] { "Auto", "Remove" }, "Auto");
             bool remove = c.Input.Is("Remove");
             List<string> picked = null;
@@ -616,18 +637,11 @@ namespace OpenCAD2D
 
             List<DxfDimension> dimensions = Changeable(c, handles, "Dimension break", d => true);
             var leaders = new List<DxfMLeader>();
-            int lockedLeaders = 0;
 
             foreach (string handle in handles)
             {
                 if (c.Document.FindEntity(handle) is DxfMLeader leader && !leaders.Contains(leader))
                 {
-                    if (CadLayerEditor.IsLocked(c.Database, leader.Layer))
-                    {
-                        lockedLeaders++;
-                        continue;
-                    }
-
                     var record = new CadEditRecord(
                         CadEditRecordKind.PropertyChanged,
                         leader.Handle,
@@ -643,11 +657,6 @@ namespace OpenCAD2D
                         c.Write(reason ?? "The multileader " + leader.Handle + " may not be changed.");
                     }
                 }
-            }
-
-            if (lockedLeaders > 0)
-            {
-                c.Write(CadCommandContext.LockedLine(lockedLeaders));
             }
 
             if (dimensions.Count + leaders.Count == 0)
