@@ -39,7 +39,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `MTEXT` with paragraph indents, tabs or custom spacing inside a clipped block or external reference is no longer mistakenly hidden when its indented words reach into the clip boundary, while alignment-only paragraph formatting (such as centered paragraphs) still culls outside the clip.
 
-- **FIXED.** `OLEHIDE` now hides or shows OLE objects inside blocks according to whether model space or paper space is being displayed, instead of treating every block-nested OLE object as being in model space.
+- **FIXED.** `OLEHIDE` now hides or shows OLE objects inside blocks according to whether model space or paper space is being displayed, instead of always showing OLE objects inside blocks whatever `OLEHIDE` is set to (`1` or `2`).
 
 - **FIXED.** Extreme linetype or block scales no longer produce missing or corrupted dash patterns on dotted linetypes, and geometric tolerance frames with empty text or invalid text height no longer produce invalid dimensions.
 - **FIXED.** Linetype and hatch pattern files saved with a UTF-8 BOM now load their first `*NAME` definition (for example, a BOM-prefixed `.lin` starting with `*DASHED` loads `DASHED` instead of skipping it). Linetype definitions with an empty name (such as `*,desc`), an overflowing angle (such as `R=1e308r`), or malformed or nested brackets (such as `["GAS",S]foo[T]` or `["GAS",S[T]]`) are now reported as faulty instead of throwing or being accepted. Loading linetypes when every requested linetype is refused no longer adds an empty `LINETYPE` undo step, clears Redo, or marks the drawing modified.
