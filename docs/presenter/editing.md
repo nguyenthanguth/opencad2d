@@ -2680,7 +2680,7 @@ Highlight < hides both dialogs and steps through the members on the canvas one a
 [Next/Previous/eXit]:`, Next and Previous going round; eXit or Enter brings Object Grouping back.
 LAYERSTATE shows the Layer States Manager and -LAYER State asks the same on the command line: a state is an XRECORD of
 ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 for every property, the layers last first
-by handle), restored in the properties its mask holds, and exported to a .las file AutoCAD 2021 writes to the byte; each
+by handle), restored in the properties its mask holds (on an R2000 drawing without true colours or transparency, a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
 a colour, linetype, lineweight or transparency of the state that is not the layer's own becomes its override there (one

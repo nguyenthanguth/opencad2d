@@ -263,6 +263,8 @@ namespace OpenCAD2D
         /// <param name="table">The table.</param>
         /// <param name="range">The cells.</param>
         /// <returns>The cells.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the table or the range is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the range is inverted or lies outside the table.</exception>
         public static CadTableCellClip Copy(DxfTable table, DxfCellRange range)
         {
             if (table == null)

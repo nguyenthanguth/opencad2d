@@ -1039,28 +1039,13 @@ namespace OpenCAD2D
         /// The direction a row was given in degrees counted as the drawing counts angles, from ANGBASE and clockwise with
         /// ANGDIR 1, in radians from the X axis as an entity keeps it.
         /// </summary>
-        private static double Direction(DxfDatabase db, double degrees)
-        {
-            double radians = CadUnits.ToDirection(Turn(degrees), db.Angbase, db.Angdir);
-            radians -= Math.Floor(radians / (2.0 * Math.PI)) * 2.0 * Math.PI;
-            return radians >= 2.0 * Math.PI ? 0.0 : radians;
-        }
+        internal static double Direction(DxfDatabase db, double degrees) =>
+            Turn(CadUnits.ToDirection((degrees % 360.0) * Math.PI / 180.0, db.Angbase, db.Angdir) * 180.0 / Math.PI);
 
         private static double Turn(double degrees)
         {
-            double wrapped = degrees % 360.0;
-
-            if (wrapped < 0.0)
-            {
-                wrapped += 360.0;
-            }
-
-            if (wrapped >= 360.0)
-            {
-                wrapped = 0.0;
-            }
-
-            double radians = wrapped * (Math.PI / 180.0);
+            double radians = (degrees % 360.0) * Math.PI / 180.0;
+            radians -= Math.Floor(radians / (2.0 * Math.PI)) * 2.0 * Math.PI;
             return radians >= 2.0 * Math.PI ? 0.0 : radians;
         }
 

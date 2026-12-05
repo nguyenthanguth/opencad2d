@@ -196,8 +196,50 @@ namespace OpenCAD2D.UnitTest
                     },
                 }
             );
+            // AC1015 (R2000) does not support true colour or transparency: restoring a state entry with a true colour leaves
+            // the layer's existing colour untouched (matching viewport-override restore).
             CadLayerStates.Restore(r2000, "TC", false);
             Assert.False(r2000.LayerTable["L1"].Color.IsByColor);
+            Assert.Equal(7, r2000.LayerTable["L1"].ColorIndex);
+        }
+
+        // Row 101 (part 3): CadLayerStates.Save writes and Restore restores named plot styles when $PSTYLEMODE is 0.
+        [Fact]
+        public void Row101_LayerStateSaveAndRestore_PreservesNamedPlotStyle()
+        {
+            var raw = new DxfDatabase("AC1027");
+            raw.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
+            raw.LayerTable.Add(new DxfLayerTableRecord { Name = "L1" });
+            string text = raw.ToText().Replace("\r\n", "\n");
+            string dictionary = raw.PlotStyleNameDictionary.Handle;
+            string normal = "  3\nNormal\n350\n" + raw.PlotStyleNameDictionary.GetAt("Normal").Handle + "\n";
+            text = text.Replace(normal, normal + "  3\nStyle 1\n350\nFF01\n");
+            int end = text.LastIndexOf("  0\nENDSEC\n", StringComparison.Ordinal);
+            text = text.Insert(
+                end,
+                "  0\nACDBPLACEHOLDER\n  5\nFF01\n102\n{ACAD_REACTORS\n330\n"
+                    + dictionary
+                    + "\n102\n}\n330\n"
+                    + dictionary
+                    + "\n"
+            );
+            DxfDatabase db = DxfDatabase.Parse(text);
+            Assert.False(db.PlotStyleMode);
+            Assert.Equal("Normal", db.LayerTable["L1"].PlotStyleName);
+
+            CadLayerStates.Save(db, "NamedPlot", string.Empty, CadLayerStates.All);
+            DxfXrecord saved = CadLayerStates.Find(db, "NamedPlot");
+            List<DxfTypedValue> l1Groups = CadLayerStates
+                .Layers(db, saved.Data)
+                .Single(p => string.Equals(p.Key, "L1", StringComparison.OrdinalIgnoreCase))
+                .Value;
+            Assert.Contains(l1Groups, g => g.TypeCode == 1 && g.Value == "Normal");
+
+            db.LayerTable["L1"].PlotStyleName = "Style 1";
+            Assert.Equal("Style 1", db.LayerTable["L1"].PlotStyleName);
+
+            CadLayerStates.Restore(db, "NamedPlot", false);
+            Assert.Equal("Normal", db.LayerTable["L1"].PlotStyleName);
         }
 
         // Row 102: CadLayerStates.Import strips UTF-8 BOM, handles trailing blank lines and standalone CR, and keeps layer 301 out of header.
@@ -286,10 +328,34 @@ namespace OpenCAD2D.UnitTest
             Run(session, "TEXT", P(0, 0), "2.5", "0", "Hi");
             string textHandle = Assert.Single(All<DxfDBText>(document.ModelSpace)).Handle;
 
+            // Ordinary angles keep bit-exact values from the original (degrees * PI / 180) expression.
+            foreach (
+                (double degrees, double expected) in new[]
+                {
+                    (3.0, 0.052359877559829883),
+                    (12.0, 0.20943951023931953),
+                    (46.0, 0.80285145591739149),
+                    (
+                        -45.0,
+                        (((-45.0 * Math.PI / 180.0) * 180.0 / Math.PI) * Math.PI / 180.0)
+                            - Math.Floor(
+                                (((-45.0 * Math.PI / 180.0) * 180.0 / Math.PI) * Math.PI / 180.0) / (2.0 * Math.PI)
+                            ) * (2.0 * Math.PI)
+                    ),
+                }
+            )
+            {
+                Assert.Equal(expected, CadPropertyEditor.Direction(document.Database, degrees));
+            }
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { textHandle }, "Rotation", "3").Succeeded);
+            Assert.Contains("\n 50\n3\n", document.Database.ToText().Replace("\r\n", "\n"));
+
             CadEditResult rotated = CadPropertyEditor.Set(document, new[] { textHandle }, "Rotation", "1e308");
             Assert.True(rotated.Succeeded, rotated.Message);
             double angle = Entity<DxfDBText>(document, textHandle).Rotation;
             Assert.False(double.IsNaN(angle) || double.IsInfinity(angle));
+            Assert.InRange(angle, 0.0, 2.0 * Math.PI);
 
             var ellipse = new DxfEllipse(
                 GeoPoint3.Origin,
