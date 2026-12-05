@@ -9,7 +9,9 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.Enums;
 using GeometryHelper.Geometry;
 using Xunit;
 
@@ -742,6 +744,234 @@ namespace OpenCAD2D.Remote.UnitTest
                 finally
                 {
                     server.Dispose();
+                }
+            }
+        }
+
+        // ---- Round 2 Finding 1: extended-length paths (\\?\D:\...) accepted by saveCopy, plotPdf, exportSvg ---------
+
+        private sealed class WritingOutputHost : ICadRemoteHost, ICadRemoteOutput
+        {
+            private readonly TestHost _inner = new TestHost();
+
+            public TestHost Inner => _inner;
+            public string Title => _inner.Title;
+            public IReadOnlyList<CadDocument> Documents => _inner.Documents;
+            public CadDocument ActiveDocument => _inner.ActiveDocument;
+
+            public CadDocument Open(string path) => _inner.Open(path);
+
+            public CadDocument New(string template) => _inner.New(template);
+
+            public void Activate(CadDocument document) => _inner.Activate(document);
+
+            public CadCommandSession SessionOf(CadDocument document) => _inner.SessionOf(document);
+
+            public void Type(CadDocument document, string line) => _inner.Type(document, line);
+
+            public void Save(CadDocument document) => _inner.Save(document);
+
+            public void SaveAs(CadDocument document, string path, string version) =>
+                _inner.SaveAs(document, path, version);
+
+            public void Close(CadDocument document) => _inner.Close(document);
+
+            public CadRemotePicture RenderPng(CadDocument document, CadRemoteRenderRequest request) =>
+                throw new NotSupportedException();
+
+            public void WriteSvg(CadDocument document, string path, CadRemoteRenderRequest request) =>
+                File.WriteAllText(path, "<svg/>");
+
+            public CadPlotPage PlotPdf(CadDocument document, string path, CadRemotePlotRequest request)
+            {
+                File.WriteAllText(path, "%PDF");
+                return CadPlotPage.Compute(document, document.ModelSpace, new CadPlotSettings(), DisplayBox.Empty);
+            }
+
+            public IReadOnlyList<CadPlotPage> PublishPdf(
+                CadDocument document,
+                string path,
+                IReadOnlyList<CadRemotePlotRequest> sheets
+            ) => throw new NotSupportedException();
+        }
+
+        [Fact]
+        public void SaveCopy_AcceptsExtendedLengthPath()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                host.Add(OneLine());
+                harness.Serve(host);
+                CadRemoteDocument remote = harness.Connect().Documents.Single();
+                string extended = @"\\?\" + Path.Combine(harness.Folder, "ext-copy", "out.dxf");
+
+                CadRemoteSavedCopy saved = remote.SaveCopy(extended, "dxf", "AC1027", false);
+
+                Assert.Equal(extended, saved.Path);
+                Assert.True(File.Exists(extended));
+                Assert.True(saved.Bytes > 0);
+            }
+        }
+
+        [Fact]
+        public void PlotPdf_AcceptsExtendedLengthPath()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new WritingOutputHost();
+                host.Inner.Add(OneLine());
+                var server = new CadRemoteServer(
+                    host,
+                    new InlineDispatcher(host.Inner.Gate),
+                    harness.Folder,
+                    Guid.NewGuid().ToString("N").Substring(0, 8)
+                );
+                server.Start();
+
+                try
+                {
+                    CadRemoteDocument remote = harness.Connect().Documents.Single();
+                    string extended = @"\\?\" + Path.Combine(harness.Folder, "ext-plot", "out.pdf");
+
+                    CadRemotePlotResult result = remote.PlotPdf(extended, false, new CadRemotePlotRequest());
+
+                    Assert.Equal(extended, result.Path);
+                    Assert.True(File.Exists(extended));
+                    Assert.True(result.Bytes > 0);
+                }
+                finally
+                {
+                    server.Dispose();
+                }
+            }
+        }
+
+        [Fact]
+        public void ExportSvg_AcceptsExtendedLengthPath()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new WritingOutputHost();
+                host.Inner.Add(OneLine());
+                var server = new CadRemoteServer(
+                    host,
+                    new InlineDispatcher(host.Inner.Gate),
+                    harness.Folder,
+                    Guid.NewGuid().ToString("N").Substring(0, 8)
+                );
+                server.Start();
+
+                try
+                {
+                    CadRemoteDocument remote = harness.Connect().Documents.Single();
+                    string extended = @"\\?\" + Path.Combine(harness.Folder, "ext-svg", "out.svg");
+
+                    var result = remote.ExportSvg(extended, false, new CadRemoteRenderRequest());
+
+                    Assert.Equal(extended, result.Path);
+                    Assert.True(File.Exists(extended));
+                    Assert.True(result.Bytes > 0);
+                }
+                finally
+                {
+                    server.Dispose();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Isolated stop-race test for row 15: swaps <see cref="GeometryHelperLog.Writer"/> so it runs in the serial collection.
+    /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public class RemoteAuditStopTests
+    {
+        private sealed class BlockingDispatcher : ICadRemoteDispatcher
+        {
+            private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
+            private readonly ManualResetEventSlim _release = new ManualResetEventSlim(false);
+
+            public void Invoke(Action action)
+            {
+                _entered.Set();
+                _release.Wait(5000);
+                action();
+            }
+
+            public bool WaitEntered(int timeoutMs) => _entered.Wait(timeoutMs);
+
+            public void Release() => _release.Set();
+        }
+
+        [Fact]
+        public void SendAfterStop_DoesNotWriteToTheDisposedPipe()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                var db = new DxfDatabase("AC1027");
+                host.Add(CadDocument.From(db, "stop-send.dxf"));
+                var dispatcher = new BlockingDispatcher();
+                var server = new CadRemoteServer(
+                    host,
+                    dispatcher,
+                    harness.Folder,
+                    "stopsend" + Guid.NewGuid().ToString("N").Substring(0, 6)
+                );
+                var lines = new List<string>();
+                Action<GeometryHelperLogLevel, string, Exception> before = GeometryHelperLog.Writer;
+                bool enabledBefore = GeometryHelperLog.Enable;
+
+                try
+                {
+                    GeometryHelperLog.Enable = true;
+                    GeometryHelperLog.Writer = (level, text, exception) =>
+                    {
+                        if (text.Contains("CadRemoteServer:"))
+                        {
+                            lock (lines)
+                            {
+                                lines.Add(level + " " + text);
+                            }
+                        }
+                    };
+
+                    server.Start();
+
+                    using (
+                        var client = new System.IO.Pipes.NamedPipeClientStream(
+                            ".",
+                            server.PipeName,
+                            System.IO.Pipes.PipeDirection.InOut
+                        )
+                    )
+                    {
+                        client.Connect(2000);
+                        RemoteFrames.Write(client, new JsonObject().Set("id", 1L).Set("op", RemoteOps.Documents));
+                        Assert.True(dispatcher.WaitEntered(2000));
+
+                        // Stop runs while Serve is inside Answer() (InPipeCall == false): it sets _stopping and disposes the pipe.
+                        server.Stop();
+
+                        // Let Answer() finish and reach Send(): with the row 15 fix, Send checks _stopping under _gate and
+                        // returns without touching the disposed pipe (so no ObjectDisposedException / "connection ended" log).
+                        dispatcher.Release();
+                        Thread.Sleep(200);
+                    }
+                }
+                finally
+                {
+                    dispatcher.Release();
+                    server.Dispose();
+                    GeometryHelperLog.Writer = before;
+                    GeometryHelperLog.Enable = enabledBefore;
+                }
+
+                lock (lines)
+                {
+                    Assert.DoesNotContain(lines, l => l.Contains("connection ended"));
+                    Assert.DoesNotContain(lines, l => l.Contains("connection failed"));
                 }
             }
         }

@@ -299,7 +299,7 @@ namespace OpenCAD2D
                     );
                 }
 
-                if (path.IndexOfAny(CadLoadSecurity.InvalidPathChars) >= 0)
+                if (CadLoadSecurity.StripExtendedPrefix(path).IndexOfAny(CadLoadSecurity.InvalidPathChars) >= 0)
                 {
                     throw new Refusal("The path " + path + " contains invalid characters.");
                 }

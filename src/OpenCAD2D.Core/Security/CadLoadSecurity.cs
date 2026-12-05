@@ -530,7 +530,7 @@ namespace OpenCAD2D
 
         private static bool IsSlash(char c) => c == '\\' || c == '/';
 
-        private static string StripExtendedPrefix(string path)
+        internal static string StripExtendedPrefix(string path)
         {
             if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
             {
