@@ -316,7 +316,7 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("A colour index is 0 to 256.");
             }
 
-            string targetLayer = layer != null ? DrawingTools.RecordName(layer, "layer") : currentLayer;
+            string targetLayer = string.IsNullOrEmpty(layer) ? currentLayer : DrawingTools.RecordName(layer, "layer");
 
             if (!string.IsNullOrEmpty(targetLayer))
             {

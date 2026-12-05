@@ -196,6 +196,75 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ("layer", "   ")
             );
             Assert.Contains("layer", blankLayer, StringComparison.OrdinalIgnoreCase);
+
+            // Empty string "" means the current layer on every add_* tool (matching LayerText).
+            await harness.CallAsync("add_layer", ("name", "CurrentLayer60"));
+            await harness.CallAsync("set_current_layer", ("name", "CurrentLayer60"));
+
+            string emptyLine = (string)
+                (
+                    await harness.CallAsync(
+                        "add_line",
+                        ("start", new[] { 0.0, 0.0 }),
+                        ("end", new[] { 10.0, 0.0 }),
+                        ("layer", "")
+                    )
+                )["handle"];
+            Assert.Equal(
+                "CurrentLayer60",
+                (string)(await harness.CallAsync("get_entity", ("handle", emptyLine)))["layer"]
+            );
+
+            string emptyMLeader = (string)
+                (
+                    await harness.CallAsync(
+                        "add_mleader",
+                        ("arrow", new[] { 0.0, 0.0 }),
+                        ("landing", new[] { 10.0, 10.0 }),
+                        ("text", "NOTE"),
+                        ("layer", "")
+                    )
+                )["handle"];
+            Assert.Equal(
+                "CurrentLayer60",
+                (string)(await harness.CallAsync("get_entity", ("handle", emptyMLeader)))["layer"]
+            );
+
+            string emptyTable = (string)
+                (
+                    await harness.CallAsync(
+                        "add_table",
+                        ("at", new[] { 50.0, 50.0 }),
+                        ("columns", 2),
+                        ("rows", 1),
+                        ("layer", "")
+                    )
+                )["handle"];
+            Assert.Equal(
+                "CurrentLayer60",
+                (string)(await harness.CallAsync("get_entity", ("handle", emptyTable)))["layer"]
+            );
+
+            await harness.CallAsync(
+                "define_block",
+                ("name", "BLK60"),
+                ("base_point", new[] { 0.0, 0.0 }),
+                ("handles", new[] { emptyLine }),
+                ("source", "keep")
+            );
+            string emptyIns = (string)
+                (
+                    await harness.CallAsync(
+                        "insert_block_with_attributes",
+                        ("name", "BLK60"),
+                        ("at", new[] { 20.0, 0.0 }),
+                        ("layer", "")
+                    )
+                )["handle"];
+            Assert.Equal(
+                "CurrentLayer60",
+                (string)(await harness.CallAsync("get_entity", ("handle", emptyIns)))["layer"]
+            );
         }
 
         /// <summary>Row 61: add_attribute_definition NaN rotation, space in block name for insert_block_with_attributes, locked/viewport checks in define_block, no orphan in --attach.</summary>
@@ -214,23 +283,38 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.IsType<ArgumentException>(nanEx.InnerException);
             }
 
-            // 2. insert_block_with_attributes accepts block names with spaces (AutoCAD 2021).
-            string folder = TestFolder.Make("row61");
-            string file = Path.Combine(folder, "spaced-block.dxf");
-            var db = new DxfDatabase("AC1027");
-            var rec = new DxfBlockTableRecord { Name = "Title Block" };
-            db.BlockTable.Add(rec);
-            rec.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
-            CadDocument.From(db).SaveAs(file);
-
-            await using (McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = file }))
+            // 2. define_block and insert_block_with_attributes both accept block names with spaces (AutoCAD 2021) and refuse leading *.
+            await using (McpHarness harness = await McpHarness.StartAsync(new McpOptions()))
             {
+                await harness.CallAsync("new_drawing");
+                string l = (string)
+                    (await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 10.0, 0.0 })))[
+                        "handle"
+                    ];
+                JsonNode defined = await harness.CallAsync(
+                    "define_block",
+                    ("name", "Title Block"),
+                    ("base_point", new[] { 0.0, 0.0 }),
+                    ("handles", new[] { l }),
+                    ("source", "delete")
+                );
+                Assert.Equal("Title Block", (string)defined["name"]);
+
                 JsonNode inserted = await harness.CallAsync(
                     "insert_block_with_attributes",
                     ("name", "Title Block"),
                     ("at", new[] { 0.0, 0.0 })
                 );
                 Assert.Equal("INSERT", (string)inserted["kind"]);
+
+                string starErr = await harness.FailAsync(
+                    "define_block",
+                    ("name", "*Anon"),
+                    ("base_point", new[] { 0.0, 0.0 }),
+                    ("handles", new[] { (string)inserted["handle"] }),
+                    ("source", "keep")
+                );
+                Assert.Contains("*", starErr);
             }
 
             // 3. define_block refuses deleting entities on locked layer and refuses DxfViewport.
@@ -304,6 +388,65 @@ namespace OpenCAD2D.Mcp.UnitTest
                 );
                 JsonNode queried = await attached.CallAsync("query_entities", ("kinds", new[] { "INSERT" }));
                 Assert.Equal(0, (int)queried["total"]);
+
+                // 5. Locked-layer behaviour (S2): allow unlocked target when current layer is locked; refuse locked target with zero orphans.
+                await attached.CallAsync("add_layer", ("name", "LockedCurrent"));
+                await attached.CallAsync("add_layer", ("name", "UnlockedTarget"));
+                await attached.CallAsync("set_current_layer", ("name", "LockedCurrent"));
+                await attached.CallAsync("set_layer", ("name", "LockedCurrent"), ("locked", true));
+
+                // Target layer unlocked while current layer is locked -> succeeds, lands on UnlockedTarget with color 1, current stays LockedCurrent.
+                JsonNode insOk = await attached.CallAsync(
+                    "insert_block_with_attributes",
+                    ("name", "ATTBLK"),
+                    ("at", new[] { 10.0, 10.0 }),
+                    ("layer", "UnlockedTarget"),
+                    ("color", 1)
+                );
+                JsonNode insDetail = await attached.CallAsync("get_entity", ("handle", (string)insOk["handle"]));
+                Assert.Equal("UnlockedTarget", (string)insDetail["layer"]);
+                Assert.Equal("1", (string)insDetail["color"]);
+                Assert.Equal("LockedCurrent", (string)(await attached.CallAsync("info"))["currentLayer"]);
+
+                JsonNode vpOk = await attached.CallAsync(
+                    "add_viewport",
+                    ("layout", "Layout1"),
+                    ("frame", new[] { 10.0, 10.0, 80.0, 80.0 }),
+                    ("scale", 10.0),
+                    ("layer", "UnlockedTarget")
+                );
+                JsonNode vpDetail = await attached.CallAsync("get_entity", ("handle", (string)vpOk["handles"][0]));
+                Assert.Equal("UnlockedTarget", (string)vpDetail["layer"]);
+                Assert.Equal("LockedCurrent", (string)(await attached.CallAsync("info"))["currentLayer"]);
+
+                // Target layer locked (both explicit layer and omitted layer on locked current) -> refused, zero orphans left.
+                await attached.FailAsync(
+                    "insert_block_with_attributes",
+                    ("name", "ATTBLK"),
+                    ("at", new[] { 20.0, 20.0 }),
+                    ("layer", "LockedCurrent")
+                );
+                await attached.FailAsync(
+                    "insert_block_with_attributes",
+                    ("name", "ATTBLK"),
+                    ("at", new[] { 30.0, 30.0 }),
+                    ("color", 2)
+                );
+                Assert.Equal(
+                    1,
+                    (int)(await attached.CallAsync("query_entities", ("kinds", new[] { "INSERT" })))["total"]
+                );
+
+                await attached.FailAsync(
+                    "add_viewport",
+                    ("layout", "Layout1"),
+                    ("frame", new[] { 90.0, 10.0, 150.0, 80.0 }),
+                    ("scale", 10.0),
+                    ("layer", "LockedCurrent")
+                );
+                JsonNode layoutsAfter = await attached.CallAsync("list_layouts");
+                JsonNode layout1 = layoutsAfter.AsArray().First(l => (string)l["name"] == "Layout1");
+                Assert.Single(layout1["viewports"].AsArray());
             }
         }
 
@@ -354,10 +497,13 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.IsType<ArgumentException>(nullSrc.InnerException);
         }
 
-        /// <summary>Row 63: add_ellipse uses geometric angles (AutoCAD 2021) and refuses equal angles; add_spline supports closed CV splines.</summary>
+        /// <summary>Row 63: add_ellipse writes AutoCAD's group 42 = 1.10715 for 0..45 ratio 0.5 (geometric angles via DxfEllipse) and refuses equal angles; add_spline supports closed CV splines.</summary>
         [Fact]
         public async Task Row63_AddEllipseGeometricAnglesAndAddSplineClosedControlPoints()
         {
+            string folder = TestFolder.Make("row63");
+            string dxfOut = Path.Combine(folder, "ellipse-arc.dxf");
+
             await using McpHarness harness = await McpHarness.StartAsync(new McpOptions());
             await harness.CallAsync("new_drawing");
 
@@ -373,14 +519,37 @@ namespace OpenCAD2D.Mcp.UnitTest
                     )
                 )["handle"];
             JsonNode elDetail = await harness.CallAsync("get_entity", ("handle", el));
-            // AutoCAD 2021 ELLIPSE Arc 0..45 with ratio 0.5 produces EndParam = atan2(sin 45, 0.5 cos 45) = 1.10715 rad = 63.4349 deg,
-            // so the end point lies at geometric angle 45 degrees!
-            double endParamDeg = (double)elDetail["details"]["endAngle"];
-            double expectedEndParamDeg =
-                Math.Atan2(Math.Sin(Math.PI / 4.0), 0.5 * Math.Cos(Math.PI / 4.0)) * 180.0 / Math.PI;
+            double startDeg = (double)elDetail["details"]["startAngle"];
+            double endDeg = (double)elDetail["details"]["endAngle"];
+            Assert.True(Math.Abs(startDeg - 0.0) <= Tol.EqualPoint, "Expected startAngle 0, got " + startDeg);
+            Assert.True(Math.Abs(endDeg - 45.0) <= Tol.EqualPoint, "Expected geometric endAngle 45, got " + endDeg);
+
+            // AutoCAD 2021 ELLIPSE Arc 0..45 with ratio 0.5 writes DXF group 42 = atan2(sin 45, 0.5 cos 45) = 1.10715.
+            await harness.CallAsync("save_as", ("path", dxfOut));
+            string[] lines = File.ReadAllLines(dxfOut);
+            double? group42 = null;
+            bool inEllipse = false;
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                string code = lines[i].Trim();
+                string value = lines[i + 1].Trim();
+
+                if (code == "0")
+                {
+                    inEllipse = value == "ELLIPSE";
+                }
+                else if (inEllipse && code == "42")
+                {
+                    group42 = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+                    break;
+                }
+            }
+
+            Assert.True(group42.HasValue, "Expected DXF group 42 on ELLIPSE");
             Assert.True(
-                Math.Abs(endParamDeg - expectedEndParamDeg) <= Tol.EqualPoint,
-                "Expected eccentric end param ~63.4349 deg (geometric 45 deg), got " + endParamDeg
+                Math.Abs(group42.Value - 1.10715) <= 1e-4,
+                "Expected AutoCAD 2021 group 42 = 1.10715, got " + group42.Value
             );
 
             string zeroArc = await harness.FailAsync(

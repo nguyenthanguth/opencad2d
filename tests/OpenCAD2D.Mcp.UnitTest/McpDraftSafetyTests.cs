@@ -150,8 +150,13 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
             Assert.Contains("delta, total or percent", message);
             Assert.Contains(
-                "one word",
-                await bench.Fail("define_block", ("name", "A B"), ("base_point", P), ("handles", new[] { line }))
+                "without any of",
+                await bench.Fail(
+                    "define_block",
+                    ("name", "A; ERASE ALL"),
+                    ("base_point", P),
+                    ("handles", new[] { line })
+                )
             );
             Assert.Contains(
                 "without any of",

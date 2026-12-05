@@ -386,7 +386,12 @@ namespace OpenCAD2D.Mcp
 
                 return R(abs ? Math.Abs(value) : value);
             }
-            catch (Exception)
+            catch (Exception ex)
+                when (ex is InvalidOperationException
+                    || ex is ArgumentException
+                    || ex is ArithmeticException
+                    || ex is NotSupportedException
+                )
             {
                 return null;
             }

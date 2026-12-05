@@ -168,12 +168,26 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains(pl2, chamfered["changed"].AsArray().Select(n => (string)n));
         }
 
-        /// <summary>Row 22: lengthen targets the given handle and never leaves another nearby entity mutated.</summary>
-        [Fact]
-        public async Task Row22_Lengthen_DoesNotMutateOtherNearbyLine()
+        /// <summary>Row 22: lengthen succeeds on target, refuses & rolls back when pick hits a nearby line, and preserves prior edits on no-change in both file and attached modes.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Row22_Lengthen_LengthensTargetAndRollsBackStrayMutation(bool attached)
         {
-            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions());
-            await harness.CallAsync("new_drawing");
+            using TestApp app = attached ? TestApp.Start() : null;
+            if (attached)
+            {
+                await app.NewAsync();
+            }
+
+            await using McpHarness harness = await McpHarness.StartAsync(
+                attached ? new McpOptions { Attach = true, RemoteFolder = app.Folder } : new McpOptions()
+            );
+
+            if (!attached)
+            {
+                await harness.CallAsync("new_drawing");
+            }
 
             string h10 = (string)
                 (await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 100.0, 0.0 })))[
@@ -184,8 +198,8 @@ namespace OpenCAD2D.Mcp.UnitTest
                     "handle"
                 ];
 
-            // end_point [50, 0.1] lies directly on h11 (0.1 off h10): must never mutate h11!
-            await harness.CallRawAsync(
+            // 1. Negative case: end_point [50, 0.1] lies on h11 rather than h10 -> must fail cleanly and roll back h11.
+            await harness.FailAsync(
                 "lengthen",
                 ("handle", h10),
                 ("mode", "delta"),
@@ -193,11 +207,53 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ("end_point", new[] { 50.0, 0.1 })
             );
 
-            JsonNode other = await harness.CallAsync("get_entity", ("handle", h11));
-            double otherLen = (double)other["details"]["length"];
+            double otherAfterFail = (double)
+                (await harness.CallAsync("get_entity", ("handle", h11)))["details"]["length"];
+            double targetAfterFail = (double)
+                (await harness.CallAsync("get_entity", ("handle", h10)))["details"]["length"];
             Assert.True(
-                Math.Abs(otherLen - 100.0) <= Tol.EqualPoint,
-                "Nearby line h11 was mutated to length " + otherLen
+                Math.Abs(otherAfterFail - 100.0) <= Tol.EqualPoint,
+                "Nearby line h11 was mutated to length " + otherAfterFail
+            );
+            Assert.True(
+                Math.Abs(targetAfterFail - 100.0) <= Tol.EqualPoint,
+                "Target line h10 changed on failed lengthen to " + targetAfterFail
+            );
+
+            // 2. Positive case: pick on h10 near its end -> must lengthen h10 to 120 while keeping h11 at 100.
+            JsonNode ok = await harness.CallAsync(
+                "lengthen",
+                ("handle", h10),
+                ("mode", "delta"),
+                ("value", 20.0),
+                ("end_point", new[] { 95.0, 0.0 })
+            );
+            Assert.Contains(h10, ok["changed"].AsArray().Select(n => (string)n));
+            double targetAfterOk = (double)
+                (await harness.CallAsync("get_entity", ("handle", h10)))["details"]["length"];
+            double otherAfterOk = (double)(await harness.CallAsync("get_entity", ("handle", h11)))["details"]["length"];
+            Assert.True(
+                Math.Abs(targetAfterOk - 120.0) <= Tol.EqualPoint,
+                "Expected target h10 lengthened to 120, got " + targetAfterOk
+            );
+            Assert.True(
+                Math.Abs(otherAfterOk - 100.0) <= Tol.EqualPoint,
+                "Nearby line h11 changed on valid lengthen to " + otherAfterOk
+            );
+
+            // 3. No-change lengthen (percent 100) fails cleanly without undoing the prior edit on h10 (still 120).
+            await harness.FailAsync(
+                "lengthen",
+                ("handle", h10),
+                ("mode", "percent"),
+                ("value", 100.0),
+                ("end_point", new[] { 115.0, 0.0 })
+            );
+            double targetAfterNoChange = (double)
+                (await harness.CallAsync("get_entity", ("handle", h10)))["details"]["length"];
+            Assert.True(
+                Math.Abs(targetAfterNoChange - 120.0) <= Tol.EqualPoint,
+                "Prior edit on h10 was undone by no-change lengthen; length is " + targetAfterNoChange
             );
         }
 
@@ -282,11 +338,13 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("locked", lockedJustify, StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>Row 25: list_layouts reports PaperSize in inches when PlotPaperUnits is Inches.</summary>
-        [Fact]
-        public async Task Row25_ListLayouts_ReportsPaperSizeInInchesWhenPaperUnitsAreInches()
+        /// <summary>Row 25: list_layouts reports PaperSize in inches when PlotPaperUnits is Inches in both file and attached modes.</summary>
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Row25_ListLayouts_ReportsPaperSizeInInchesWhenPaperUnitsAreInches(bool attached)
         {
-            string folder = TestFolder.Make("row25");
+            string folder = TestFolder.Make(attached ? "row25-app" : "row25-file");
             string file = Path.Combine(folder, "inch-layout.dxf");
             var db = new DxfDatabase("AC1027");
             CadDocument doc = CadDocument.From(db);
@@ -296,7 +354,15 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.True(space.Layout.PlotPaperSize.X > 200.0, "Expected DXF PlotPaperSize in mm");
             doc.SaveAs(file);
 
-            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = file });
+            using TestApp app = attached ? TestApp.Start() : null;
+            if (attached)
+            {
+                await app.OpenAsync(file);
+            }
+
+            await using McpHarness harness = await McpHarness.StartAsync(
+                attached ? new McpOptions { Attach = true, RemoteFolder = app.Folder } : new McpOptions { File = file }
+            );
             JsonNode layouts = await harness.CallAsync("list_layouts");
             JsonNode sheet = layouts.AsArray().First(l => (string)l["name"] == space.Name);
             Assert.Equal("inches", (string)sheet["paperUnits"]);

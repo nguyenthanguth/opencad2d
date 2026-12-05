@@ -254,7 +254,7 @@ namespace OpenCAD2D.Mcp
         /// <summary>Ensures a layer exists in the drawing, validating its name and creating it with default look if missing.</summary>
         private static string EnsureLayer(IDrawingBackend drawing, string layer)
         {
-            if (layer == null)
+            if (string.IsNullOrEmpty(layer))
             {
                 return null;
             }
@@ -269,20 +269,7 @@ namespace OpenCAD2D.Mcp
                 return existing.Name;
             }
 
-            drawing.AddLayer(
-                new LayerRow
-                {
-                    Name = name,
-                    Color = 7,
-                    Linetype = "Continuous",
-                    LineWeight = -3,
-                    IsOn = true,
-                    IsFrozen = false,
-                    IsLocked = false,
-                    IsPlottable = true,
-                    Description = string.Empty,
-                }
-            );
+            drawing.AddLayer(NewLayerRow(name));
             return name;
         }
 
@@ -365,7 +352,7 @@ namespace OpenCAD2D.Mcp
                     ColorRow(color.Value);
                 }
 
-                string targetLayer = layer == null ? null : RecordName(layer, "layer");
+                string targetLayer = string.IsNullOrEmpty(layer) ? null : RecordName(layer, "layer");
                 CadMakeArgs args = new CadMakeArgs()
                     .Set("arrow", new[] { a.X, a.Y })
                     .Set("landing", new[] { b.X, b.Y })
@@ -473,7 +460,7 @@ namespace OpenCAD2D.Mcp
                     ColorRow(color.Value);
                 }
 
-                string targetLayer = layer == null ? null : RecordName(layer, "layer");
+                string targetLayer = string.IsNullOrEmpty(layer) ? null : RecordName(layer, "layer");
                 CadMakeArgs args = new CadMakeArgs()
                     .Set("at", new[] { p.X, p.Y })
                     .Set("columns", (double)columns)

@@ -197,27 +197,41 @@ namespace OpenCAD2D.Mcp
                 }
 
                 string blockName = RecordName(name, "block");
-                string targetLayer = layer == null ? null : RecordName(layer, "layer");
+                string targetLayer = string.IsNullOrEmpty(layer) ? null : RecordName(layer, "layer");
 
                 if (color.HasValue)
                 {
                     ColorRow(color.Value);
                 }
 
-                if (
-                    (targetLayer != null || color.HasValue)
-                    && drawing
-                        .Layers()
-                        .Any(l =>
-                            string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
-                            && l.IsLocked
-                        )
-                )
+                IReadOnlyList<LayerRow> allLayers = drawing.Layers();
+                LayerRow currentRow = allLayers.FirstOrDefault(l =>
+                    string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
+                );
+                LayerRow targetRow =
+                    targetLayer == null
+                        ? currentRow
+                        : allLayers.FirstOrDefault(l =>
+                            string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase)
+                        );
+
+                if (targetRow != null && targetRow.IsLocked)
                 {
                     throw new ArgumentException(
-                        "The current layer \""
-                            + drawing.CurrentLayer
-                            + "\" is locked: unlock it or switch current layer before inserting with layer or color."
+                        "The layer \"" + targetRow.Name + "\" is locked: unlock it before inserting a block on it."
+                    );
+                }
+
+                bool switchLayer = currentRow != null && currentRow.IsLocked && targetLayer != null;
+
+                if (switchLayer && targetRow != null && targetRow.IsFrozen)
+                {
+                    throw new ArgumentException(
+                        "The layer \""
+                            + targetRow.Name
+                            + "\" is frozen and cannot be made current while \""
+                            + currentRow.Name
+                            + "\" is locked."
                     );
                 }
 
@@ -226,15 +240,40 @@ namespace OpenCAD2D.Mcp
                 editing.Group(() => InLayout(drawing, layout, () =>
                     {
                         string ensuredLayer = EnsureLayer(drawing, targetLayer);
-                        handle = InsertBlock(
-                            drawing,
-                            blockName,
-                            p,
-                            scale,
-                            rotation,
-                            values ?? new Dictionary<string, string>()
-                        );
-                        Look(editing, new[] { handle }, ensuredLayer, color);
+
+                        if (switchLayer)
+                        {
+                            editing.SetCurrentLayer(ensuredLayer);
+
+                            try
+                            {
+                                handle = InsertBlock(
+                                    drawing,
+                                    blockName,
+                                    p,
+                                    scale,
+                                    rotation,
+                                    values ?? new Dictionary<string, string>()
+                                );
+                                Look(editing, new[] { handle }, null, color);
+                            }
+                            finally
+                            {
+                                editing.SetCurrentLayer(currentRow.Name);
+                            }
+                        }
+                        else
+                        {
+                            handle = InsertBlock(
+                                drawing,
+                                blockName,
+                                p,
+                                scale,
+                                rotation,
+                                values ?? new Dictionary<string, string>()
+                            );
+                            Look(editing, new[] { handle }, ensuredLayer, color);
+                        }
                     }));
                 return new AddedResult { Handle = handle, Kind = "INSERT" };
             });
@@ -274,7 +313,8 @@ namespace OpenCAD2D.Mcp
             "Defines a block from objects, as BLOCK: the objects (attribute definitions among them) become a block of the name, whose base point is the point that lands on the insertion point of each insert. source says what becomes of the objects: keep (they stay as they are), convert (they are replaced by one insert of the block at the base point, with the attributes at their defaults) or delete (they are erased). One undo step."
         )]
         public BlockResult DefineBlock(
-            [Description("The block's name: one word, none of < > / \\ \" : ; ? * | = ` , in it.")] string name,
+            [Description("The block's name: none of < > / \\ \" : ; ? * | = ` , in it, not starting with *.")]
+                string name,
             [Description("The base point [x, y].")] double[] base_point,
             [Description(TargetsText)] string[] handles,
             [Description("keep, convert or delete.")] string source = "convert"
@@ -282,9 +322,9 @@ namespace OpenCAD2D.Mcp
             {
                 string label = RecordName(name, "block");
 
-                if (label.Any(char.IsWhiteSpace) || label.StartsWith("*", StringComparison.Ordinal))
+                if (label.StartsWith("*", StringComparison.Ordinal))
                 {
-                    throw new ArgumentException("The name of a block is one word, not starting with *.");
+                    throw new ArgumentException("The name of a block cannot start with *.");
                 }
 
                 GeoPoint3 b = Point("base_point", base_point);

@@ -183,22 +183,33 @@ namespace OpenCAD2D.Mcp
                     freeze_layers == null
                         ? new string[0]
                         : freeze_layers.Select(l => FoundLayer(drawing, l).Name).ToArray();
-                string on = string.IsNullOrWhiteSpace(layer) ? null : FoundLayer(drawing, layer).Name;
+                string on = string.IsNullOrEmpty(layer) ? null : FoundLayer(drawing, layer).Name;
+                IReadOnlyList<LayerRow> allLayers = drawing.Layers();
+                LayerRow currentRow = allLayers.FirstOrDefault(l =>
+                    string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
+                );
+                LayerRow targetRow =
+                    on == null
+                        ? currentRow
+                        : allLayers.FirstOrDefault(l => string.Equals(l.Name, on, StringComparison.OrdinalIgnoreCase));
 
-                if (
-                    on != null
-                    && drawing
-                        .Layers()
-                        .Any(l =>
-                            string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
-                            && l.IsLocked
-                        )
-                )
+                if (targetRow != null && targetRow.IsLocked)
                 {
                     throw new ArgumentException(
-                        "The current layer \""
-                            + drawing.CurrentLayer
-                            + "\" is locked: unlock it or switch current layer before adding a viewport on another layer."
+                        "The layer \"" + targetRow.Name + "\" is locked: unlock it before adding a viewport on it."
+                    );
+                }
+
+                bool switchLayer = currentRow != null && currentRow.IsLocked && on != null;
+
+                if (switchLayer && targetRow != null && targetRow.IsFrozen)
+                {
+                    throw new ArgumentException(
+                        "The layer \""
+                            + targetRow.Name
+                            + "\" is frozen and cannot be made current while \""
+                            + currentRow.Name
+                            + "\" is locked."
                     );
                 }
 
@@ -206,14 +217,36 @@ namespace OpenCAD2D.Mcp
                 string handle = null;
                 editing.Group(() =>
                 {
-                    handle = editing.AddViewport(
-                        sheet,
-                        new[] { box.MinX, box.MinY, box.MaxX, box.MaxY },
-                        "1:" + scale.ToString("0.###############", CultureInfo.InvariantCulture),
-                        at,
-                        layers
-                    );
-                    Look(editing, new[] { handle }, on, null);
+                    if (switchLayer)
+                    {
+                        editing.SetCurrentLayer(on);
+
+                        try
+                        {
+                            handle = editing.AddViewport(
+                                sheet,
+                                new[] { box.MinX, box.MinY, box.MaxX, box.MaxY },
+                                "1:" + scale.ToString("0.###############", CultureInfo.InvariantCulture),
+                                at,
+                                layers
+                            );
+                        }
+                        finally
+                        {
+                            editing.SetCurrentLayer(currentRow.Name);
+                        }
+                    }
+                    else
+                    {
+                        handle = editing.AddViewport(
+                            sheet,
+                            new[] { box.MinX, box.MinY, box.MaxX, box.MaxY },
+                            "1:" + scale.ToString("0.###############", CultureInfo.InvariantCulture),
+                            at,
+                            layers
+                        );
+                        Look(editing, new[] { handle }, on, null);
+                    }
                 });
                 return new LayoutResult { Name = sheet, Handles = new[] { handle } };
             });

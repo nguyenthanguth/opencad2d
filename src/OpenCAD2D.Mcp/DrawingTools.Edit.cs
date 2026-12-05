@@ -282,18 +282,7 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("Layer \"" + trimmed + "\" already exists.");
                 }
 
-                var row = new LayerRow
-                {
-                    Name = trimmed,
-                    Color = color,
-                    Linetype = type,
-                    LineWeight = weight ?? -3,
-                    IsOn = on,
-                    IsFrozen = frozen,
-                    IsLocked = locked,
-                    IsPlottable = plot,
-                    Description = string.Empty,
-                };
+                LayerRow row = NewLayerRow(trimmed, color, type, weight ?? -3, on, frozen, locked, plot);
                 drawing.AddLayer(row);
                 return Info(row);
             });

@@ -145,39 +145,12 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("The ratio of the minor radius to the major is above 0 and up to 1.");
             }
 
-            double sweep = endAngle - startAngle;
-
-            if (Math.Abs(sweep) <= 1e-9)
+            if (Math.Abs(endAngle - startAngle) <= 1e-9)
             {
                 throw new ArgumentException("The start and end angles of an elliptical arc must differ.");
             }
 
-            double startParam;
-            double endParam;
-
-            if (Math.Abs(Math.Abs(sweep) - 2.0 * Math.PI) <= 1e-9)
-            {
-                startParam = 0.0;
-                endParam = 2.0 * Math.PI;
-            }
-            else
-            {
-                startParam = EllipseParam(startAngle, ratio);
-                endParam = EllipseParam(endAngle, ratio);
-
-                if (endParam <= startParam + 1e-12)
-                {
-                    endParam += 2.0 * Math.PI;
-                }
-            }
-
-            return new DxfEllipse(center, new GeoVector3(0.0, 0.0, 1.0), major, ratio, startParam, endParam);
-        }
-
-        private static double EllipseParam(double angle, double ratio)
-        {
-            double t = Math.Atan2(Math.Sin(angle), ratio * Math.Cos(angle));
-            return t < 0.0 ? t + 2.0 * Math.PI : t;
+            return new DxfEllipse(center, new GeoVector3(0.0, 0.0, 1.0), major, ratio, startAngle, endAngle);
         }
 
         /// <summary>The cubic spline through the points, as SPLINE with fit points makes it.</summary>

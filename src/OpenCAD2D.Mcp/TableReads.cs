@@ -41,7 +41,11 @@ namespace OpenCAD2D.Mcp
                             Name = l.Name,
                             TabOrder = l.TabOrder,
                             Current = l.IsCurrent,
-                            PaperSize = new[] { EntityDescriber.R(l.PaperWidth), EntityDescriber.R(l.PaperHeight) },
+                            PaperSize = new[]
+                            {
+                                EntityDescriber.R(l.PaperWidth / PaperScale(l.PaperUnits)),
+                                EntityDescriber.R(l.PaperHeight / PaperScale(l.PaperUnits)),
+                            },
                             PaperUnits = l.PaperUnits,
                             Paper = l.Paper,
                             Rotation = l.Rotation,
@@ -50,6 +54,9 @@ namespace OpenCAD2D.Mcp
                         }
                 )
                 .ToList();
+
+        private static double PaperScale(string paperUnits) =>
+            string.Equals(paperUnits, "inches", StringComparison.OrdinalIgnoreCase) ? 25.4 : 1.0;
 
         /// <summary>The linetypes of a database, by name.</summary>
         public static IReadOnlyList<LinetypeInfo> Linetypes(DxfDatabase database) =>

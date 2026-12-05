@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -808,133 +809,57 @@ namespace OpenCAD2D.Mcp
                 Finite("The value", value);
                 GeoPoint3 p = Point("end_point", end_point);
                 IDrawingEditing editing = Editing(drawing);
-                DxfEntity entity = editing.Objects(list).FirstOrDefault()?.Entity;
-                GeoPoint3 pick = LengthenPick(drawing, list[0], entity, p);
+                RemoteBackend remote = drawing as RemoteBackend;
 
-                ModifiedResult made = null;
-                editing.Group(() =>
+                if (remote != null)
                 {
-                    try
+                    remote.RefuseWhileRunning();
+                }
+
+                CadRemoteSnapshot snap = remote != null && !remote.InPlan ? remote.Document.TakeSnapshot() : null;
+                ModifiedResult made = null;
+
+                try
+                {
+                    editing.Group(() =>
                     {
                         made = Script(drawing, list, true, () =>
-                            new CommandScript().Word("LENGTHEN").Word(word).Number(value).Point(pick.X, pick.Y).Enter()
+                            new CommandScript().Word("LENGTHEN").Word(word).Number(value).Point(p.X, p.Y).Enter()
                         );
-                    }
-                    catch (InvalidOperationException ex)
-                        when (drawing is RemoteBackend && ex.Message.Contains("[Undo]", StringComparison.Ordinal))
+                    });
+                    return made;
+                }
+                catch (Exception ex)
+                {
+                    if (snap != null)
                     {
-                        // In attach mode Group does not auto-rollback: undo the stray LENGTHEN step on another entity.
-                        drawing.Undo();
-                        throw;
+                        try
+                        {
+                            remote.Document.Reset(snap);
+                        }
+                        catch (CadRemoteException) when (ex is CadRemoteException)
+                        {
+                            // The original remote failure stands.
+                        }
                     }
-                });
-                return made;
+
+                    throw;
+                }
+                finally
+                {
+                    if (snap != null)
+                    {
+                        try
+                        {
+                            remote.Document.Release(snap);
+                        }
+                        catch (CadRemoteException)
+                        {
+                            // Best-effort release if the app disconnected.
+                        }
+                    }
+                }
             });
-
-        /// <summary>
-        /// Chooses a point on <paramref name="entity"/> on the same half as <paramref name="requested"/>, preferring a
-        /// point away from other objects' bounding boxes so LENGTHEN hits the requested handle rather than a crossing neighbour.
-        /// </summary>
-        private static GeoPoint3 LengthenPick(
-            IDrawingBackend drawing,
-            string handle,
-            DxfEntity entity,
-            GeoPoint3 requested
-        )
-        {
-            if (
-                !(entity is DxfCurve curve)
-                || curve.Closed
-                || !(
-                    curve is DxfLine
-                    || curve is DxfArc
-                    || curve is DxfPolyline
-                    || curve is DxfPolyline2d
-                    || curve is DxfPolyline3d
-                    || curve is DxfEllipse
-                    || curve is DxfSpline
-                )
-            )
-            {
-                return requested;
-            }
-
-            double startParam = curve.StartParam;
-            double endParam = curve.EndParam;
-
-            if (!(endParam > startParam))
-            {
-                return requested;
-            }
-
-            GeoPoint3 closest = curve.GetClosestPointTo(requested, false);
-            double closestParam = curve.GetParameterAtPoint(closest);
-            double span = endParam - startParam;
-            bool atStart = (closestParam - startParam) < span / 2.0;
-
-            BoxRows all = drawing.Bounds(drawing.CurrentLayout);
-            var others = new List<DisplayBox>();
-
-            for (int i = 0; i < all.Handles.Length; i++)
-            {
-                if (!string.Equals(all.Handles[i], handle, StringComparison.OrdinalIgnoreCase))
-                {
-                    others.Add(Row(all.Boxes, i));
-                }
-            }
-
-            double[] fractions = atStart
-                ? new[] { 0.15, 0.05, 0.25, 0.35, 0.45, 0.02 }
-                : new[] { 0.85, 0.95, 0.75, 0.65, 0.55, 0.98 };
-
-            GeoPoint3 best = closest;
-            double bestClearance = Clearance(closest, others);
-
-            if (bestClearance > Tol.EqualPoint)
-            {
-                return closest;
-            }
-
-            foreach (double f in fractions)
-            {
-                GeoPoint3 candidate = curve.GetPointAtParameter(startParam + span * f);
-                double clearance = Clearance(candidate, others);
-
-                if (clearance > bestClearance)
-                {
-                    bestClearance = clearance;
-                    best = candidate;
-                }
-            }
-
-            return best;
-        }
-
-        private static double Clearance(GeoPoint3 point, List<DisplayBox> others)
-        {
-            double min = double.PositiveInfinity;
-
-            for (int i = 0; i < others.Count; i++)
-            {
-                DisplayBox b = others[i];
-                double dx =
-                    point.X < b.MinX ? b.MinX - point.X
-                    : point.X > b.MaxX ? point.X - b.MaxX
-                    : 0.0;
-                double dy =
-                    point.Y < b.MinY ? b.MinY - point.Y
-                    : point.Y > b.MaxY ? point.Y - b.MaxY
-                    : 0.0;
-                double d = Math.Sqrt(dx * dx + dy * dy);
-
-                if (d < min)
-                {
-                    min = d;
-                }
-            }
-
-            return min;
-        }
 
         [McpServerTool(
             Name = "set_draw_order",
