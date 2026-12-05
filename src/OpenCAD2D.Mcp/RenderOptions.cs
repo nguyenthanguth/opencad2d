@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.Text.Json;
 using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
@@ -19,11 +21,43 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>
         /// Whether a request's <c>text</c> asks for every text in its letters: <c>canvas</c> (or none given) is the canvas's level of
-        /// detail, where a text under 5 pixels high is a solid bar; <c>full</c> draws every text in its letters however small.
-        /// Letters of either case count the same.
+        /// detail, where a text under 5 pixels high is a solid bar; <c>full</c> (or <c>0</c>) draws every text in its letters however small;
+        /// any other non-negative finite number sets the pixel-height threshold. Letters of either case count the same.
         /// </summary>
-        /// <exception cref="ArgumentException">Thrown for any other word.</exception>
+        /// <exception cref="ArgumentException">Thrown for a negative, NaN, infinite or unrecognised value.</exception>
         public static bool EveryText(string text) => CadOutputJobs.EveryText(text);
+
+        /// <summary>
+        /// Normalises and validates a tool's <c>text</c> argument (null, <c>canvas</c>, <c>full</c>, or a non-negative finite number
+        /// passed as a JSON number or string) through <see cref="CadOutputJobs.SmallTextPixels"/>.
+        /// </summary>
+        /// <exception cref="ArgumentException">Thrown for a negative, NaN, infinite or unrecognised value.</exception>
+        public static string TextValue(JsonElement? text)
+        {
+            if (!text.HasValue || text.Value.ValueKind == JsonValueKind.Null)
+            {
+                return null;
+            }
+
+            if (text.Value.ValueKind == JsonValueKind.String)
+            {
+                string value = text.Value.GetString();
+                CadOutputJobs.SmallTextPixels(value);
+                return value;
+            }
+
+            if (text.Value.ValueKind == JsonValueKind.Number)
+            {
+                string raw = text.Value.TryGetDouble(out double pixels)
+                    ? (pixels == 0.0 ? "0" : pixels.ToString("R", CultureInfo.InvariantCulture))
+                    : text.Value.GetRawText();
+                CadOutputJobs.SmallTextPixels(raw);
+                return raw;
+            }
+
+            CadOutputJobs.SmallTextPixels(text.Value.GetRawText());
+            return null;
+        }
 
         /// <summary>Makes the options: the ground asked for (white by default, so that colour 7 is drawn black, as on paper), the layout and the part asked for.</summary>
         public static CadRenderOptions Of(RenderRequest request) => CadOutputJobs.OptionsOf(Remote(request));

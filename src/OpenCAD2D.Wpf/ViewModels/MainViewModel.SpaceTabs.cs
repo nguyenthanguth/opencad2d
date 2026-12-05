@@ -624,7 +624,7 @@ namespace OpenCAD2D.Wpf
                 var job = new CadPlotJob(
                     tab.Space,
                     CadPlotSettings.Read(_current.Document, tab.Space),
-                    _current.Document.GetDisplay(tab.Space).Bounds,
+                    CadCommands.DisplayOf(_current.Session, _current.Document, tab.Space),
                     null
                 );
                 OnPlotRequested(_current.Session, new CadUiRequestEventArgs("PAGESETUP", _current.Document, job));
@@ -655,7 +655,7 @@ namespace OpenCAD2D.Wpf
                 if (ShowPublish != null)
                 {
                     var wanted = new HashSet<string>(chosen, StringComparer.OrdinalIgnoreCase);
-                    var list = new CadPublishList(_current.Document);
+                    var list = new CadPublishList(_current.Document) { Session = _current.Session };
 
                     if (_publishOptions != null)
                     {
@@ -692,7 +692,7 @@ namespace OpenCAD2D.Wpf
                 var job = new CadPlotJob(
                     tab.Space,
                     CadPlotSettings.Read(_current.Document, tab.Space),
-                    _current.Document.GetDisplay(tab.Space).Bounds,
+                    CadCommands.DisplayOf(_current.Session, _current.Document, tab.Space),
                     null
                 );
                 OnPlotRequested(_current.Session, new CadUiRequestEventArgs("PLOT", _current.Document, job));

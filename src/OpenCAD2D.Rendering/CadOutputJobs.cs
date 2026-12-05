@@ -55,31 +55,57 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether a request's <c>text</c> asks for every text in its letters: <c>canvas</c> (or none given) is the canvas's level of
-        /// detail, where a text under 5 pixels high is a solid bar; <c>full</c> draws every text in its letters however small.
-        /// Letters of either case count the same.
+        /// The pixel height below which a request's <c>text</c> draws small text as the canvas draws it: <c>canvas</c> (or none
+        /// given) returns null (the canvas's own 5-pixel bar threshold); <c>full</c> or <c>0</c> returns 0 (every text in its
+        /// letters); any other non-negative finite number returns that threshold in pixels. Letters of either case count the same.
         /// </summary>
-        /// <param name="text">The word, or null.</param>
-        /// <returns>True for <c>full</c>.</returns>
-        /// <exception cref="ArgumentException">Thrown for any other word.</exception>
-        public static bool EveryText(string text)
+        /// <param name="text">The word or pixel-height number, or null.</param>
+        /// <returns>The threshold in pixels, or null for the canvas default.</returns>
+        /// <exception cref="ArgumentException">Thrown for a negative, NaN, infinite or unrecognised value.</exception>
+        public static double? SmallTextPixels(string text)
         {
-            if (string.IsNullOrEmpty(text) || string.Equals(text, "canvas", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrEmpty(text))
             {
-                return false;
+                return null;
             }
 
-            if (string.Equals(text, "full", StringComparison.OrdinalIgnoreCase))
+            string trimmed = text.Trim();
+
+            if (string.Equals(trimmed, "canvas", StringComparison.OrdinalIgnoreCase))
             {
-                return true;
+                return null;
+            }
+
+            if (string.Equals(trimmed, "full", StringComparison.OrdinalIgnoreCase))
+            {
+                return 0.0;
+            }
+
+            if (
+                double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out double pixels)
+                && !double.IsNaN(pixels)
+                && !double.IsInfinity(pixels)
+                && pixels >= 0.0
+            )
+            {
+                return pixels == 0.0 ? 0.0 : pixels;
             }
 
             throw new ArgumentException(
-                "The text is canvas or full, not "
+                "The text is canvas, full, or a non-negative finite number of pixels, not "
                     + text
-                    + ": canvas draws a text under 5 pixels high as a bar, as the app's canvas does, full draws every text in its letters."
+                    + ": canvas keeps the canvas's 5-pixel bar threshold, full (or 0) draws every text in its letters, and a number draws text below that many pixels as small text."
             );
         }
+
+        /// <summary>
+        /// Whether a request's <c>text</c> asks for every text in its letters: <c>full</c> (or <c>0</c>) returns true;
+        /// <c>canvas</c> (or none given) or a positive pixel-height threshold returns false. Letters of either case count the same.
+        /// </summary>
+        /// <param name="text">The word or pixel-height number, or null.</param>
+        /// <returns>True for <c>full</c> or <c>0</c>.</returns>
+        /// <exception cref="ArgumentException">Thrown for any negative, NaN, infinite or unrecognised value.</exception>
+        public static bool EveryText(string text) => SmallTextPixels(text) == 0.0;
 
         /// <summary>
         /// Makes the options of the renderer: the ground asked for (white by default, so that colour 7 is drawn black, as on paper),
@@ -96,6 +122,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(request));
             }
 
+            double? smallText = SmallTextPixels(request.Text);
             var options = new CadRenderOptions
             {
                 Layout = string.IsNullOrEmpty(request.Layout) ? "Model" : request.Layout,
@@ -103,7 +130,8 @@ namespace OpenCAD2D
                 Height = request.Height,
                 Dpi = request.Dpi > 0.0 ? request.Dpi : 96.0,
                 Background = Ground(request.Background),
-                EveryTextInLetters = EveryText(request.Text),
+                EveryTextInLetters = smallText == 0.0,
+                SmallTextPixels = smallText,
                 PlotPreview = request.PlotPreview,
                 PlotStyle = request.PlotStyle,
             };
@@ -150,7 +178,15 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the path, the document or the request is null.</exception>
         /// <exception cref="ArgumentException">Thrown when the layout is not in the drawing, the sheet or the scale is not one the plotter knows, or a scale and fit are both given.</exception>
         /// <exception cref="InvalidOperationException">Thrown when the plot area is empty: there is nothing to plot.</exception>
-        public static CadPlotPage PlotPdf(string path, CadDocument document, CadRemotePlotRequest request)
+        public static CadPlotPage PlotPdf(string path, CadDocument document, CadRemotePlotRequest request) =>
+            PlotPdf(path, document, request, null);
+
+        internal static CadPlotPage PlotPdf(
+            string path,
+            CadDocument document,
+            CadRemotePlotRequest request,
+            CadCommandSession session
+        )
         {
             if (request == null)
             {
@@ -165,7 +201,8 @@ namespace OpenCAD2D
                 request.Scale,
                 request.Fit,
                 WindowOf(request.Box),
-                request.PlotStyle
+                request.PlotStyle,
+                session
             );
         }
 
@@ -184,6 +221,13 @@ namespace OpenCAD2D
             string path,
             CadDocument document,
             IReadOnlyList<CadRemotePlotRequest> sheets
+        ) => PublishPdf(path, document, sheets, null);
+
+        internal static IReadOnlyList<CadPlotPage> PublishPdf(
+            string path,
+            CadDocument document,
+            IReadOnlyList<CadRemotePlotRequest> sheets,
+            CadCommandSession session
         )
         {
             if (path == null)
@@ -205,7 +249,7 @@ namespace OpenCAD2D
 
             // The sheet list is PUBLISH's: each sheet a space of the drawing with the window, sheet and scale of its own, planned
             // by the list and written by the writer PUBLISH writes a multi-sheet PDF with.
-            var list = new CadPublishList(document) { PdfShx = true };
+            var list = new CadPublishList(document) { PdfShx = true, Session = session };
 
             for (int i = 0; i < sheets.Count; i++)
             {
