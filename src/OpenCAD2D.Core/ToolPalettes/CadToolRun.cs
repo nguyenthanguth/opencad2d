@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -44,8 +46,43 @@ namespace OpenCAD2D
                 text = text.Substring(1).TrimStart('_', '.');
             }
 
-            string[] words = text.Split(new[] { ' ', '\t', ';' }, StringSplitOptions.RemoveEmptyEntries);
-            transparent = !hadCancel && hasApostrophe && words.Length > 0;
+            var words = new List<string>();
+            var current = new StringBuilder();
+
+            foreach (char c in text)
+            {
+                if (c == ' ' || c == '\t')
+                {
+                    if (current.Length > 0)
+                    {
+                        words.Add(current.ToString());
+                        current.Clear();
+                    }
+                }
+                else if (c == ';')
+                {
+                    if (current.Length > 0)
+                    {
+                        words.Add(current.ToString());
+                        current.Clear();
+                    }
+                    else if (words.Count > 0)
+                    {
+                        words.Add(string.Empty);
+                    }
+                }
+                else
+                {
+                    current.Append(c);
+                }
+            }
+
+            if (current.Length > 0)
+            {
+                words.Add(current.ToString());
+            }
+
+            transparent = !hadCancel && hasApostrophe && words.Count > 0;
             return words;
         }
 
@@ -165,7 +202,10 @@ namespace OpenCAD2D
                     when (exception is ArgumentException || exception is InvalidOperationException)
                 {
                     c.Write(
-                        "The lineweight " + tool.LineWeight.Value + " of the tool is not used: " + exception.Message
+                        "The lineweight "
+                            + tool.LineWeight.Value.ToString(CultureInfo.InvariantCulture)
+                            + " of the tool is not used: "
+                            + exception.Message
                     );
                 }
             }

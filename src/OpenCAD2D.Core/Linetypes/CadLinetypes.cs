@@ -108,15 +108,16 @@ namespace OpenCAD2D
             }
 
             var loaded = new List<string>();
+            List<CadLinetypeDefinition> loadable = FilterLoadable(document.Database, wanted, own, path, refused);
 
-            if (wanted.Count == 0)
+            if (loadable.Count == 0)
             {
                 return new CadLinetypeLoad(CadEditResult.Done(Array.Empty<CadEditRecord>()), loaded, present, refused);
             }
 
             CadEditResult result = document.ApplyEdit(stepName ?? "LINETYPE", null, s =>
             {
-                foreach (CadLinetypeDefinition linetype in wanted)
+                foreach (CadLinetypeDefinition linetype in loadable)
                 {
                     try
                     {
@@ -157,6 +158,125 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Checks which linetypes can be added before opening an undo step, so that a batch where every linetype is refused
+        /// leaves the document untouched and commits no empty undo step.
+        /// </summary>
+        private static List<CadLinetypeDefinition> FilterLoadable(
+            DxfDatabase database,
+            List<CadLinetypeDefinition> wanted,
+            bool own,
+            string path,
+            List<string> refused
+        )
+        {
+            var loadable = new List<CadLinetypeDefinition>();
+            DxfDatabase probe = null;
+
+            foreach (CadLinetypeDefinition linetype in wanted)
+            {
+                if (own || CadLinetypeFile.BuiltIn.Contains(linetype))
+                {
+                    string problem = CheckAdd(database, linetype);
+
+                    if (problem != null)
+                    {
+                        refused.Add(problem);
+                    }
+                    else
+                    {
+                        loadable.Add(linetype);
+                    }
+
+                    continue;
+                }
+
+                if (probe == null)
+                {
+                    probe = new DxfDatabase(database.Version);
+
+                    foreach (DxfTextStyleTableRecord style in database.TextStyleTable)
+                    {
+                        if (
+                            !style.IsShapeFile
+                            && !string.IsNullOrEmpty(style.Name)
+                            && !probe.TextStyleTable.Has(style.Name)
+                        )
+                        {
+                            probe.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = style.Name });
+                        }
+                    }
+                }
+
+                try
+                {
+                    probe.LoadLineTypeFile(linetype.Name, path);
+                    loadable.Add(linetype);
+                }
+                catch (ArgumentException e)
+                {
+                    refused.Add(e.Message);
+                }
+                catch (System.IO.IOException)
+                {
+                    // Let ApplyEdit report file I/O failures as CadEditResult.Fail, matching prior behaviour.
+                    loadable.Add(linetype);
+                }
+            }
+
+            return loadable;
+        }
+
+        /// <summary>Why <see cref="Add"/> would refuse a linetype, or null where it can be added.</summary>
+        private static string CheckAdd(DxfDatabase database, CadLinetypeDefinition linetype)
+        {
+            if (linetype.Fault != null)
+            {
+                return linetype.Fault;
+            }
+
+            if (database.LinetypeTable.Has(linetype.Name))
+            {
+                return "The drawing has a linetype named " + linetype.Name + " already.";
+            }
+
+            for (int i = 0; i < linetype.Elements.Count; i++)
+            {
+                CadLinetypeElement element = linetype.Elements[i];
+
+                if (element.Kind == CadLinetypeElementKind.Shape)
+                {
+                    return "The linetype "
+                        + linetype.Name
+                        + " draws the shape "
+                        + element.Value
+                        + ", which is loaded from its .lin file beside "
+                        + element.Style
+                        + ".";
+                }
+
+                if (element.Kind != CadLinetypeElementKind.Text)
+                {
+                    continue;
+                }
+
+                bool hasStyle = database.TextStyleTable.Any(t =>
+                    !t.IsShapeFile && string.Equals(t.Name, element.Style, StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (!hasStyle)
+                {
+                    return "The linetype "
+                        + linetype.Name
+                        + " writes its text in the text style "
+                        + element.Style
+                        + ", which the drawing has not.";
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Writes a linetype of the presenter's own as an LTYPE record of a drawing, as AutoCAD writes one: its name, its
         /// description, 72 the alignment A, the count of its elements and its length, then each element's 49 and 74, and for a
         /// text its 75 of nought, the handle of its text style (340), its scale, rotation and offset (46, 50, 44, 45) and the
@@ -184,21 +304,14 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(linetype));
             }
 
-            if (linetype.Fault != null)
+            string problem = CheckAdd(database, linetype);
+
+            if (problem != null)
             {
-                throw new ArgumentException(linetype.Fault, nameof(linetype));
+                throw new ArgumentException(problem, nameof(linetype));
             }
 
             linetype = CadLinetypeFile.InUnitsOf(linetype, database);
-
-            if (database.LinetypeTable.Has(linetype.Name))
-            {
-                throw new ArgumentException(
-                    "The drawing has a linetype named " + linetype.Name + " already.",
-                    nameof(linetype)
-                );
-            }
-
             var record = new DxfLinetypeTableRecord
             {
                 Name = linetype.Name,
@@ -211,40 +324,14 @@ namespace OpenCAD2D
                 CadLinetypeElement element = linetype.Elements[i];
                 record.SetDashLengthAt(i, element.Length);
 
-                if (element.Kind == CadLinetypeElementKind.Shape)
-                {
-                    throw new ArgumentException(
-                        "The linetype "
-                            + linetype.Name
-                            + " draws the shape "
-                            + element.Value
-                            + ", which is loaded from its .lin file beside "
-                            + element.Style
-                            + ".",
-                        nameof(linetype)
-                    );
-                }
-
                 if (element.Kind != CadLinetypeElementKind.Text)
                 {
                     continue;
                 }
 
-                DxfTextStyleTableRecord style = database.TextStyleTable.FirstOrDefault(t =>
+                DxfTextStyleTableRecord style = database.TextStyleTable.First(t =>
                     !t.IsShapeFile && string.Equals(t.Name, element.Style, StringComparison.OrdinalIgnoreCase)
                 );
-
-                if (style == null)
-                {
-                    throw new ArgumentException(
-                        "The linetype "
-                            + linetype.Name
-                            + " writes its text in the text style "
-                            + element.Style
-                            + ", which the drawing has not.",
-                        nameof(linetype)
-                    );
-                }
 
                 record.SetTextAt(i, element.Value);
                 record.SetShapeStyleAt(i, style);

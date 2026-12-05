@@ -597,7 +597,7 @@ namespace OpenCAD2D
                 return new CadFontFace(string.IsNullOrEmpty(raw) ? null : raw, null, null, null);
             }
 
-            string wanted = Substitute(named);
+            string wanted = Substitute(named, !isFamily);
             bool substituted = !string.Equals(wanted, named, StringComparison.OrdinalIgnoreCase);
             CadFontFace face = Find(wanted, drawingFolder, isFamily || substituted, !substituted && !isFamily);
 
@@ -605,7 +605,7 @@ namespace OpenCAD2D
             {
                 string alternate = Half(0);
                 CadFontFace replaced = alternate.Length == 0 ? null : Find(alternate, drawingFolder, true, false);
-                string extension = Path.GetExtension(named).ToLowerInvariant();
+                string extension = ExtensionOf(named);
 
                 // A TrueType font not found is drawn in a TrueType font, the drawing font, as AutoCAD draws it through the font
                 // mapping of Windows: an SHX replacement has no Korean, Chinese or Japanese letters, and draws a 돋움체 text as
@@ -638,7 +638,7 @@ namespace OpenCAD2D
             }
 
             string big = bigFontFileName.Trim();
-            string used = Substitute(big);
+            string used = Substitute(big, true);
             ShxFont bigFont = LoadBig(used, drawingFolder);
 
             if (bigFont == null)
@@ -691,16 +691,24 @@ namespace OpenCAD2D
                 || string.Equals(trimmed, BuiltInName + ".shx", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>A name as <see cref="Substitutions"/> gives it, by its whole name or its name without the extension; the name itself where none is given.</summary>
-        private string Substitute(string name)
+        /// <summary>A name as <see cref="Substitutions"/> gives it, by its whole name, its name without the extension, or for an SHX name with .shx; the name itself where none is given.</summary>
+        private string Substitute(string name, bool tryShx)
         {
             if (Substitutions.TryGetValue(name, out string to))
             {
                 return to;
             }
 
-            string bare = Path.GetFileNameWithoutExtension(name);
-            return bare.Length > 0 && Substitutions.TryGetValue(bare, out to) ? to : name;
+            string bare = BareNameOf(name);
+
+            if (bare.Length > 0 && Substitutions.TryGetValue(bare, out to))
+            {
+                return to;
+            }
+
+            return tryShx && ExtensionOf(name).Length == 0 && Substitutions.TryGetValue(name + ".shx", out to)
+                ? to
+                : name;
         }
 
         /// <summary>
@@ -715,18 +723,18 @@ namespace OpenCAD2D
                 return new CadFontFace(BuiltInName, BuiltIn, null, null);
             }
 
-            string extension = Path.GetExtension(name).ToLowerInvariant();
+            string extension = ExtensionOf(name);
 
-            if (extension == ".ttf" || extension == ".ttc" || extension == ".otf")
+            if (IsTrueTypeFile(extension))
             {
                 string path = Locate(name, drawingFolder);
-                string bare = Path.GetFileNameWithoutExtension(name);
+                string bare = BareNameOf(name);
                 return path != null ? new CadFontFace(path, null, null, null)
                     : HasFamily(bare) ? new CadFontFace(name, null, null, null)
                     : null;
             }
 
-            if (family && extension.Length == 0 && _familyExists != null && _familyExists(name))
+            if (family && extension != ".shx" && _familyExists != null && _familyExists(name))
             {
                 return new CadFontFace(name, null, null, null);
             }
@@ -742,7 +750,7 @@ namespace OpenCAD2D
             }
 
             // A typeface Windows has not, but a font file in the folders does: drawn from that file.
-            if (!shxOnly && family && extension.Length == 0 && _familyExists != null)
+            if (!shxOnly && family && extension != ".shx" && _familyExists != null)
             {
                 string file = FamilyFile(name);
 
@@ -752,13 +760,29 @@ namespace OpenCAD2D
                 }
             }
 
-            return !shxOnly && family && extension.Length == 0 && HasFamily(name)
+            return !shxOnly && family && extension != ".shx" && HasFamily(name)
                 ? new CadFontFace(name, null, null, null)
                 : null;
         }
 
-        private static bool IsTrueTypeFile(string extension) =>
+        internal static bool IsTrueTypeFile(string extension) =>
             extension == ".ttf" || extension == ".ttc" || extension == ".otf";
+
+        /// <summary>The lower-case extension of a font name without calling Path.GetExtension, which throws on illegal path characters on .NET Framework.</summary>
+        private static string ExtensionOf(string name)
+        {
+            int slash = name.LastIndexOfAny(new[] { '\\', '/', ':' });
+            int dot = name.LastIndexOf('.');
+            return dot > slash && dot < name.Length - 1 ? name.Substring(dot).ToLowerInvariant() : string.Empty;
+        }
+
+        /// <summary>The file name without folder or extension, without throwing on illegal path characters on .NET Framework.</summary>
+        private static string BareNameOf(string name)
+        {
+            int start = name.LastIndexOfAny(new[] { '\\', '/', ':' }) + 1;
+            int dot = name.LastIndexOf('.');
+            return dot >= start ? name.Substring(start, dot - start) : name.Substring(start);
+        }
 
         /// <summary>The font file whose family is a name, in <see cref="Folders"/> and then the Fonts folder beside the dll and its subfolders; null where none is.</summary>
         private string FamilyFile(string family)
@@ -793,8 +817,8 @@ namespace OpenCAD2D
 
                 string file = Path.GetFileName(name);
                 file = Path.GetExtension(file).Length == 0 ? file + ".shx" : file;
-                string extension = Path.GetExtension(file).ToLowerInvariant();
-                bool trueType = extension == ".ttf" || extension == ".ttc" || extension == ".otf";
+                string extension = ExtensionOf(file);
+                bool trueType = IsTrueTypeFile(extension);
                 string system = trueType ? Environment.GetFolderPath(Environment.SpecialFolder.Fonts) : null;
 
                 foreach (
