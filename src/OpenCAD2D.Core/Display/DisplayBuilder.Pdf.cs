@@ -12,30 +12,45 @@ namespace OpenCAD2D
         /// <summary>Where the page's points go: the page's inches (a point is 1/72 of an inch, or the page's user unit) through the underlay's transform and the block it stands in.</summary>
         private sealed class PdfPlacement
         {
-            private readonly Affine2 _inches;
+            private readonly Affine2 _m;
+            private readonly double _ox;
+            private readonly double _oy;
+            private readonly double _ax;
+            private readonly double _ay;
+            private readonly double _bx;
+            private readonly double _by;
 
             public PdfPlacement(DxfPdfUnderlay underlay, Affine2 m, double inchesPerPoint)
             {
+                _m = m;
                 GeoTransform3 t = underlay.Transform;
                 GeoPoint3 o = t.Transform(new GeoPoint3(0.0, 0.0, 0.0));
                 GeoPoint3 ex = t.Transform(new GeoPoint3(1.0, 0.0, 0.0));
                 GeoPoint3 ey = t.Transform(new GeoPoint3(0.0, 1.0, 0.0));
-                _inches = new Affine2(ex.X - o.X, ex.Y - o.Y, ey.X - o.X, ey.Y - o.Y, o.X, o.Y).Then(m);
+                _ox = o.X;
+                _oy = o.Y;
+                _ax = ex.X - o.X;
+                _ay = ex.Y - o.Y;
+                _bx = ey.X - o.X;
+                _by = ey.Y - o.Y;
                 InchesPerPoint = inchesPerPoint;
-                Unit = Math.Sqrt(_inches.A * _inches.A + _inches.B * _inches.B) * inchesPerPoint;
+                Unit = Math.Sqrt(_ax * _ax + _ay * _ay) * inchesPerPoint * m.Scale;
             }
 
             /// <summary>Gets how many inches a point of the page is.</summary>
             public double InchesPerPoint { get; }
 
-            /// <summary>Gets how many drawing units a point of the page is along the page's width.</summary>
+            /// <summary>
+            /// Gets how many drawing units a point of the page is: the underlay's X scale times the enclosing block's
+            /// <see cref="Affine2.Scale"/> (the square root of its absolute determinant, used under non-uniform block scales).
+            /// </summary>
             public double Unit { get; }
 
             /// <summary>The X of a place given in inches from the page's corner.</summary>
-            public double XInches(double x, double y) => _inches.X(x, y);
+            public double XInches(double x, double y) => _m.X(_ox + _ax * x + _bx * y, _oy + _ay * x + _by * y);
 
             /// <summary>The Y of a place given in inches from the page's corner.</summary>
-            public double YInches(double x, double y) => _inches.Y(x, y);
+            public double YInches(double x, double y) => _m.Y(_ox + _ax * x + _bx * y, _oy + _ay * x + _by * y);
 
             /// <summary>The X of a place given in points of the page.</summary>
             public double X(double x, double y) => XInches(x * InchesPerPoint, y * InchesPerPoint);
@@ -570,18 +585,13 @@ namespace OpenCAD2D
 
                     if (along > 0.0 && up > 0.0)
                     {
-                        bool backward = ux * vy - uy * vx < 0.0;
-                        double rotation = Math.Atan2(uy, ux);
-
-                        if (backward)
-                        {
-                            rotation += Math.PI;
-
-                            if (rotation > Math.PI)
-                            {
-                                rotation -= 2.0 * Math.PI;
-                            }
-                        }
+                        double rotation = Orient(
+                            new Affine2(ux, uy, vx, vy, 0.0, 0.0),
+                            0.0,
+                            false,
+                            false,
+                            out bool backward
+                        );
 
                         list.Add(
                             new DisplayText2(
