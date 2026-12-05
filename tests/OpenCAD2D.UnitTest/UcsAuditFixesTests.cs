@@ -33,24 +33,41 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void UcsFlags_UndoWithDrawingEditRestoresFlagsAndCleanToggleDoesNotMarkModified()
+        public void UcsFlags_ModifiedStateMatchesAutoCadAndUndoRestoresWithDrawingEdit()
         {
-            // (1) Clean drawing: toggling UCSFOLLOW / UCSVP / UCSSELECTMODE must not mark IsModified = true.
-            CadDocument clean = CadDocument.From(CadTemplate.CreateMetric(), "clean.dxf");
-            CadCommandSession cleanSession = Session(clean);
-            Assert.False(clean.IsModified);
-
-            RunUcsman(cleanSession, r =>
+            // (1a) UCSVP alone leaves a clean drawing unmodified (AutoCAD 2021: DBMOD=0).
+            CadDocument vpDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp.dxf");
+            RunUcsman(Session(vpDoc), r =>
             {
-                r.FollowToPlan = true;
                 r.SaveWithViewport = false;
+                r.Action = CadDialogAction.Ok;
+            });
+            Assert.False(vpDoc.Ucs.SaveWithViewport);
+            Assert.False(vpDoc.IsModified);
+
+            // (1b) UCSSELECTMODE alone leaves a clean drawing unmodified (AutoCAD 2021: DBMOD=0).
+            CadDocument smDoc = CadDocument.From(CadTemplate.CreateMetric(), "sm.dxf");
+            RunUcsman(Session(smDoc), r =>
+            {
                 r.IconSelectable = false;
                 r.Action = CadDialogAction.Ok;
             });
-            Assert.True(clean.Ucs.FollowToPlan);
-            Assert.False(clean.Ucs.SaveWithViewport);
-            Assert.False(clean.Ucs.IconSelectable);
-            Assert.False(clean.IsModified);
+            Assert.False(smDoc.Ucs.IconSelectable);
+            Assert.False(smDoc.IsModified);
+
+            // (1c) UCSFOLLOW marks a clean drawing modified (AutoCAD 2021: DBMOD=4), and U clears it.
+            CadDocument followDoc = CadDocument.From(CadTemplate.CreateMetric(), "follow.dxf");
+            CadCommandSession followSession = Session(followDoc);
+            RunUcsman(followSession, r =>
+            {
+                r.FollowToPlan = true;
+                r.Action = CadDialogAction.Ok;
+            });
+            Assert.True(followDoc.Ucs.FollowToPlan);
+            Assert.True(followDoc.IsModified);
+            Run(followSession, "U");
+            Assert.False(followDoc.Ucs.FollowToPlan);
+            Assert.False(followDoc.IsModified);
 
             // (2) Combined with drawing edit (LINE + UCSMAN + UNDO 2): all 3 flags must be restored on undo.
             CadDocument doc = CadDocument.From(CadTemplate.CreateMetric(), "undo.dxf");
@@ -237,10 +254,10 @@ namespace OpenCAD2D.UnitTest
             DxfDatabase dbEmpty = DxfDatabase.Parse(dxf);
             Assert.Contains(dbEmpty.UcsTable, r => string.IsNullOrEmpty(r.Name));
             CadDocument docEmpty = CadDocument.From(dbEmpty, "empty.dxf");
-            CadCommandSession session = Session(docEmpty);
+            Assert.Empty(docEmpty.Ucs.Named);
             docEmpty.Ucs.SetCurrent(CadUcs.InPlane(new GeoPoint2(5, 0), 0));
-            Run(session, "UCS", "World");
-            Run(session, "U");
+            docEmpty.Ucs.SetCurrent(CadUcs.World);
+            docEmpty.Undo();
             Assert.Equal(5.0, docEmpty.Ucs.Current.Origin.X, 6);
         }
     }

@@ -450,7 +450,8 @@ namespace OpenCAD2D
                 v => IconSelectable = v,
                 (ucs, v) => ucs.IconSelectable = v,
                 selectable,
-                stepName
+                stepName,
+                marksModified: false
             );
 
         /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) as an undoable setting (or part of the group open).</summary>
@@ -461,7 +462,8 @@ namespace OpenCAD2D
                 v => SaveWithViewport = v,
                 (ucs, v) => ucs.SaveWithViewport = v,
                 save,
-                stepName
+                stepName,
+                marksModified: false
             );
 
         /// <summary>Sets <see cref="FollowToPlan"/> (UCSFOLLOW) as an undoable setting (or part of the group open).</summary>
@@ -472,7 +474,8 @@ namespace OpenCAD2D
                 v => FollowToPlan = v,
                 (ucs, v) => ucs.FollowToPlan = v,
                 follow,
-                stepName
+                stepName,
+                marksModified: true
             );
 
         private CadEditResult ChangeUcsFlag(
@@ -481,7 +484,8 @@ namespace OpenCAD2D
             Action<bool> set,
             Action<CadUcsManager, bool> replay,
             bool value,
-            string stepName
+            string stepName,
+            bool marksModified
         )
         {
             bool was = get();
@@ -494,7 +498,7 @@ namespace OpenCAD2D
                 false,
                 false,
                 inMemory: true,
-                marksModified: false
+                marksModified: marksModified
             );
         }
 

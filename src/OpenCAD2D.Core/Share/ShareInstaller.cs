@@ -245,15 +245,17 @@ namespace OpenCAD2D.Share
                 CleanLeftovers(root);
                 Directory.CreateDirectory(root);
                 Hide(root);
-                Directory.CreateDirectory(work);
+                // Acquire the sibling active lock before creating the work folder so a concurrent CleanLeftovers
+                // (which scans directories in root) can never observe work without being blocked by the lock.
                 activeLock = new FileStream(
-                    Path.Combine(work, ".active"),
+                    work + ".active",
                     FileMode.OpenOrCreate,
                     FileAccess.ReadWrite,
                     FileShare.None,
                     1,
                     FileOptions.DeleteOnClose
                 );
+                Directory.CreateDirectory(work);
                 string downloads = Path.Combine(work, "download");
                 string ready = Path.Combine(work, "new");
                 Directory.CreateDirectory(downloads);
@@ -535,7 +537,7 @@ namespace OpenCAD2D.Share
                 // Skip any work folder whose active lock is currently held by a running install.
                 using (
                     new FileStream(
-                        Path.Combine(work, ".active"),
+                        work + ".active",
                         FileMode.OpenOrCreate,
                         FileAccess.ReadWrite,
                         FileShare.None,

@@ -40,34 +40,72 @@ namespace OpenCAD2D.UnitTest
             catch { }
         }
 
+        private sealed class NoopLock : IDisposable
+        {
+            public void Dispose() { }
+        }
+
         [Fact]
-        public async Task WithLock_DeletePendingAfterLongContention_RetriesInsteadOfThrowing()
+        public void WithLock_DeletePendingAfterLongContention_RetriesInsteadOfThrowing()
         {
             string path = Path.Combine(_root, "new-settings.json");
-            string lockPath = path + ".lock";
+            long now = 0;
+            int attempt = 0;
             bool ran = false;
 
-            using (var held = new ManualResetEventSlim(false))
-            {
-                Task holder = Task.Run(() =>
+            // Deterministic sequence: IOException contention for 200 ms, then delete-pending UnauthorizedAccessException
+            // at 200 ms and 260 ms (< 150 ms after first denial), then lock acquired at 300 ms.
+            CadSettingsFile.WithLockCore(
+                path,
+                () => ran = true,
+                _ =>
                 {
-                    // Hold lockPath with FileShare.Delete so File.Delete puts it in NTFS delete-pending state
-                    // (which raises UnauthorizedAccessException on open) after > 150 ms of IOException contention.
-                    using (new FileStream(lockPath, FileMode.Create, FileAccess.ReadWrite, FileShare.Delete))
-                    {
-                        held.Set();
-                        Thread.Sleep(180);
-                        File.Delete(lockPath);
-                        Thread.Sleep(80);
-                    }
-                });
+                    attempt++;
 
-                held.Wait();
-                CadSettingsFile.WithLock(path, () => ran = true);
-                await holder;
-            }
+                    if (attempt == 1)
+                    {
+                        now = 0;
+                        throw new IOException("held");
+                    }
+
+                    if (attempt == 2)
+                    {
+                        now = 200;
+                        throw new UnauthorizedAccessException("delete-pending 1");
+                    }
+
+                    if (attempt == 3)
+                    {
+                        now = 260;
+                        throw new UnauthorizedAccessException("delete-pending 2");
+                    }
+
+                    now = 300;
+                    return new NoopLock();
+                },
+                () => now
+            );
 
             Assert.True(ran);
+            Assert.Equal(4, attempt);
+
+            // Continuous UnauthorizedAccessException for >= 150 ms on a non-existent target file still throws.
+            long aclNow = 0;
+            int aclAttempts = 0;
+            Assert.Throws<UnauthorizedAccessException>(() =>
+                CadSettingsFile.WithLockCore(
+                    path,
+                    () => { },
+                    _ =>
+                    {
+                        aclAttempts++;
+                        aclNow = aclAttempts == 1 ? 200 : 360;
+                        throw new UnauthorizedAccessException("acl denied");
+                    },
+                    () => aclNow
+                )
+            );
+            Assert.Equal(2, aclAttempts);
         }
 
         [Fact]

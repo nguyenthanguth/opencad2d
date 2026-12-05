@@ -44,7 +44,14 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="path">The settings file being updated.</param>
         /// <param name="work">The work to run under the lock.</param>
-        internal static void WithLock(string path, Action work)
+        internal static void WithLock(string path, Action work) => WithLockCore(path, work, null, null);
+
+        internal static void WithLockCore(
+            string path,
+            Action work,
+            Func<string, IDisposable> openLock,
+            Func<long> elapsedMilliseconds
+        )
         {
             string full = ResolveLink(Path.GetFullPath(path));
             string folder = Path.GetDirectoryName(full);
@@ -55,7 +62,20 @@ namespace OpenCAD2D
             }
 
             string lockPath = LongIfNeeded(full + ".lock");
-            var watch = System.Diagnostics.Stopwatch.StartNew();
+            System.Diagnostics.Stopwatch watch =
+                elapsedMilliseconds == null ? System.Diagnostics.Stopwatch.StartNew() : null;
+            Func<long> elapsed = elapsedMilliseconds ?? (() => watch.ElapsedMilliseconds);
+            Func<string, IDisposable> acquire = openLock
+                ?? (
+                    p => new FileStream(
+                        p,
+                        FileMode.OpenOrCreate,
+                        FileAccess.ReadWrite,
+                        FileShare.None,
+                        1,
+                        FileOptions.DeleteOnClose
+                    )
+                );
             long firstDeniedAt = -1;
             int pause = 5;
 
@@ -63,16 +83,7 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    using (
-                        new FileStream(
-                            lockPath,
-                            FileMode.OpenOrCreate,
-                            FileAccess.ReadWrite,
-                            FileShare.None,
-                            1,
-                            FileOptions.DeleteOnClose
-                        )
-                    )
+                    using (acquire(lockPath))
                     {
                         work();
                         return;
@@ -82,18 +93,21 @@ namespace OpenCAD2D
                 {
                     // DeleteOnClose briefly leaves the lock file in delete-pending state (ERROR_ACCESS_DENIED) as another holder
                     // closes it; retry briefly from the first denial rather than from the start of lock contention.
+                    long now = elapsed();
+
                     if (firstDeniedAt < 0)
                     {
-                        firstDeniedAt = watch.ElapsedMilliseconds;
+                        firstDeniedAt = now;
                         pause = 5;
                     }
 
-                    if (
-                        watch.ElapsedMilliseconds - firstDeniedAt < 150
-                        && watch.ElapsedMilliseconds < LockWaitMilliseconds
-                    )
+                    if (now - firstDeniedAt < 150 && now < LockWaitMilliseconds)
                     {
-                        Thread.Sleep(pause);
+                        if (elapsedMilliseconds == null)
+                        {
+                            Thread.Sleep(pause);
+                        }
+
                         pause = Math.Min(pause * 2, 25);
                         continue;
                     }
@@ -118,12 +132,16 @@ namespace OpenCAD2D
                 {
                     firstDeniedAt = -1;
 
-                    if (watch.ElapsedMilliseconds >= LockWaitMilliseconds)
+                    if (elapsed() >= LockWaitMilliseconds)
                     {
                         throw;
                     }
 
-                    Thread.Sleep(pause);
+                    if (elapsedMilliseconds == null)
+                    {
+                        Thread.Sleep(pause);
+                    }
+
                     pause = Math.Min(pause * 2, 30);
                 }
             }

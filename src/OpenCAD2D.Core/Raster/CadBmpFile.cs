@@ -229,6 +229,17 @@ namespace OpenCAD2D
 
             int stride = (int)(((long)width * bits + 31) / 32 * 4);
 
+            // Some BMP writers set an alpha mask in BITMAPV3/V4/V5 headers while leaving every pixel's alpha channel 0.
+            // Treat an all-zero alpha channel as opaque so such images do not vanish.
+            if (
+                (bits == 16 || bits == 32)
+                && masks[3] != 0
+                && !HasAnyAlpha(d, bitsOffset, stride, width, height, bits, masks[3])
+            )
+            {
+                masks[3] = 0;
+            }
+
             for (int y = 0; y < height; y++)
             {
                 int source = topDown ? y : height - 1 - y;
@@ -286,6 +297,43 @@ namespace OpenCAD2D
 
             raster = sink.Finish();
             return true;
+        }
+
+        private static bool HasAnyAlpha(
+            byte[] d,
+            int bitsOffset,
+            int stride,
+            int width,
+            int height,
+            int bits,
+            uint alphaMask
+        )
+        {
+            long rowBytes = ((long)width * bits + 7) / 8;
+
+            for (int y = 0; y < height; y++)
+            {
+                long start = (long)bitsOffset + (long)y * stride;
+
+                if (start + rowBytes > d.Length)
+                {
+                    continue;
+                }
+
+                int s = (int)start;
+
+                for (int x = 0; x < width; x++)
+                {
+                    uint v = bits == 16 ? (uint)Le16(d, s + 2 * x) : (uint)Le32(d, s + 4 * x);
+
+                    if ((v & alphaMask) != 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static void Put(byte[] row, int x, int rgb)

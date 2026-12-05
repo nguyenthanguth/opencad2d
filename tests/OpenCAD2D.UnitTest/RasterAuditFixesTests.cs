@@ -175,13 +175,14 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadRasterReader.TryRead(fullMask, "mask.bmp", true, out CadRaster r1));
             Assert.Equal(255, r1.Rgba[0]);
 
-            // (2) #38: 32-bit BITMAPV4HEADER (size 108) with BI_BITFIELDS (compression 3) and alpha mask 0xFF000000.
-            var v4 = new byte[14 + 108 + 4];
+            // (2a) #38: 32-bit BITMAPV4HEADER (size 108) with BI_BITFIELDS (compression 3) and alpha mask 0xFF000000
+            // decodes alpha when at least one pixel has non-zero alpha.
+            var v4 = new byte[14 + 108 + 8];
             v4[0] = (byte)'B';
             v4[1] = (byte)'M';
             WriteLe32(v4, 10, 14 + 108);
             WriteLe32(v4, 14, 108);
-            WriteLe32(v4, 18, 1);
+            WriteLe32(v4, 18, 2);
             WriteLe32(v4, 22, 1);
             WriteLe16(v4, 26, 1);
             WriteLe16(v4, 28, 32);
@@ -190,10 +191,21 @@ namespace OpenCAD2D.UnitTest
             WriteLe32(v4, 58, 0x0000FF00u); // G
             WriteLe32(v4, 62, 0x000000FFu); // B
             WriteLe32(v4, 66, 0xFF000000u); // A (bV4AlphaMask)
-            WriteLe32(v4, 122, 0x00FF8040u); // pixel with alpha = 0
+            WriteLe32(v4, 122, 0x00FF8040u); // pixel 0: alpha = 0 (transparent)
+            WriteLe32(v4, 126, 0xFFFF8040u); // pixel 1: alpha = 255 (opaque)
 
             Assert.True(CadRasterReader.TryRead(v4, "v4.bmp", true, out CadRaster r2));
             Assert.Equal(0, r2.Rgba[3]);
+            Assert.Equal(255, r2.Rgba[7]);
+
+            // (2b) #38: When the alpha mask is set but EVERY pixel has alpha == 0, decode as opaque (255).
+            var v4AllZero = (byte[])v4.Clone();
+            WriteLe32(v4AllZero, 122, 0x00FF8040u);
+            WriteLe32(v4AllZero, 126, 0x00102030u);
+
+            Assert.True(CadRasterReader.TryRead(v4AllZero, "v4-zero-alpha.bmp", true, out CadRaster r3));
+            Assert.Equal(255, r3.Rgba[3]);
+            Assert.Equal(255, r3.Rgba[7]);
         }
 
         [Fact]

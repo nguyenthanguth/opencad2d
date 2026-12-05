@@ -193,7 +193,8 @@ namespace OpenCAD2D
         /// text 2.5 in Standard above the line and aligned with it, extension lines 1.5 off the object and 1.5 past the line,
         /// no decimal places, millimetres (DIMLUNIT 2) and every colour and lineweight by layer; OpenCAD2D-Annotative is OpenCAD2D
         /// made annotative. The multileader style OpenCAD2D, current, has text and arrowheads 2.5 and Standard beside it. The layouts are
-        /// Model and A3: a sheet of 420 by 297 on its side, in millimetres, with no plotter.
+        /// Model and A3, both set up by <see cref="UseMillimetreSheet"/>: a sheet of 420 by 297 on its side in millimetres with 5 mm margins
+        /// and no plotter, with Model plotting the display scaled to fit with lineweights and plot styles.
         /// </para>
         /// <para>
         /// AutoCAD's own ISO-25 dimension style and its Annotative text style are not kept: the sample holds what it lists.
