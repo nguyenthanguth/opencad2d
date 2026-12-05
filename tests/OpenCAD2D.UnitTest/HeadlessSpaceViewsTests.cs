@@ -302,5 +302,233 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(200.0, ViewSize(fresh), 6);
             AssertCenter(100.0, 50.0, fresh);
         }
+
+        [Fact]
+        public void LayoutRename_CarriesHadSavedSheetViewFlagAcrossSpaceRebuildAndUndo()
+        {
+            // MVIEW synthesizes viewport 1 (ViewHeight 9.9), then -LAYOUT Rename rebuilds the CadSpace; the first
+            // view read must still give PaperBounds' 10.0 (matching read-then-rename), not 9.9.
+            CadCommandSession readFirst = Session(Blank());
+            Run(readFirst, "TILEMODE", "0");
+            double expectedSize = ViewSize(readFirst);
+            double[] expectedCenter = ViewCenter(readFirst);
+            Run(readFirst, "-LAYOUT", "R", "Layout1", "Sheet9");
+            Assert.Equal(expectedSize, ViewSize(readFirst), 6);
+            AssertCenter(expectedCenter[0], expectedCenter[1], readFirst);
+
+            CadCommandSession mviewThenRename = Session(Blank());
+            Run(mviewThenRename, "TILEMODE", "0");
+            Run(mviewThenRename, "MVIEW", "10,10", "60,30");
+            Run(mviewThenRename, "-LAYOUT", "R", "Layout1", "Sheet9");
+            Assert.Equal(expectedSize, ViewSize(mviewThenRename), 6);
+            AssertCenter(expectedCenter[0], expectedCenter[1], mviewThenRename);
+
+            // Undoing the rename rebuilds Layout1 via Rebind; switching back to Layout1 must still read 10.0, not 9.9.
+            CadCommandSession mviewRenameUndo = Session(Blank());
+            Run(mviewRenameUndo, "TILEMODE", "0");
+            Run(mviewRenameUndo, "MVIEW", "10,10", "60,30");
+            Run(mviewRenameUndo, "-LAYOUT", "R", "Layout1", "Sheet9");
+            Run(mviewRenameUndo, "U");
+            Run(mviewRenameUndo, "TILEMODE", "0");
+            Assert.Equal("Layout1", mviewRenameUndo.Document.CurrentSpace.Name);
+            Assert.Equal(expectedSize, ViewSize(mviewRenameUndo), 6);
+            AssertCenter(expectedCenter[0], expectedCenter[1], mviewRenameUndo);
+
+            // A layout that genuinely carried a saved viewport 1 at open still honours it after -LAYOUT Rename.
+            var savedDb = new DxfDatabase("AC1027");
+            DxfLayout layout1 = savedDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            DxfViewport sheet = layout1.Initialize();
+            sheet.ViewCenter = new GeoPoint2(120.0, 80.0);
+            sheet.ViewHeight = 250.0;
+            CadCommandSession savedThenRename = Session(CadDocument.From(savedDb, "saved-rename.dxf"));
+            Run(savedThenRename, "TILEMODE", "0");
+            Run(savedThenRename, "-LAYOUT", "R", "Layout1", "SheetSaved");
+            Assert.Equal(250.0, ViewSize(savedThenRename), 6);
+            AssertCenter(120.0, 80.0, savedThenRename);
+        }
+
+        [Fact]
+        public void HeadlessViewRestore_AcrossSpaces_RecordsOneUndoStepAndZoomPrevious()
+        {
+            // Measured in AutoCAD 2021 (view-restore-undo-zoomp.out, view-restore-cross-layout.out,
+            // view-restore-redo-l2.out):
+            // Model (50 @ 0,0) -> -VIEW R PV1 (Layout1 was 40 @ 10,10, PV1 is 200 @ 100,50):
+            //   - ZOOM P returns Layout1 to 40 @ (10,10)
+            //   - U undoes -VIEW in one step back to Model (50 @ 0,0) and restores Layout1 to 40 @ (10,10)
+            //   - Second U (undoing TILEMODE 1) lands on Layout1 at 40 @ (10,10), not 200 @ (100,50)
+            //   - A single REDO after one U returns to Layout1 at 200 @ (100,50) (AutoCAD's REDO only redoes one
+            //     step and clears paper-space ZOOM Previous on space switch, so ZOOM P prints "No previous view
+            //     saved." and stays at 200; OpenCAD2D's multi-step REDO and per-space ViewHistory are pinned below).
+            CadCommandSession session = Session(Blank());
+            Assert.Null(session.View);
+
+            Run(session, "ZOOM", "C", "0,0", "50");
+            Run(session, "TILEMODE", "0");
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "-VIEW", "S", "PV1");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "TILEMODE", "1");
+
+            Run(session, "-VIEW", "R", "PV1");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.Equal("-VIEW", session.Document.NextUndo.Name);
+            Assert.Equal(200.0, ViewSize(session), 6);
+            AssertCenter(100.0, 50.0, session);
+
+            // ZOOM P returns to Layout1's previous view (40 @ 10,10).
+            Run(session, "ZOOM", "P");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.Equal(40.0, ViewSize(session), 6);
+            AssertCenter(10.0, 10.0, session);
+
+            // U undoes ZOOM P (back to 200 @ 100,50), then one U undoes -VIEW back to Model (50 @ 0,0).
+            Run(session, "U");
+            Assert.Equal(200.0, ViewSize(session), 6);
+            AssertCenter(100.0, 50.0, session);
+
+            Run(session, "U");
+            Assert.True(session.Document.CurrentSpace.IsModel);
+            Assert.Equal(50.0, ViewSize(session), 6);
+            AssertCenter(0.0, 0.0, session);
+
+            // Second U undoes TILEMODE 1: Layout1 must be back at 40 @ (10,10), not 200 @ (100,50).
+            Run(session, "U");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.Equal(40.0, ViewSize(session), 6);
+            AssertCenter(10.0, 10.0, session);
+
+            // OpenCAD2D's own multi-step REDO and preserved per-space ViewHistory: REDO x2 returns to Layout1 at
+            // 200 @ (100,50) and restores 40 @ (10,10) onto Layout1's ZOOM Previous list. AutoCAD 2021 differs: its
+            // REDO redoes only one step ("REDO must immediately follow the U or UNDO command." on the second REDO),
+            // and after one U then REDO of -VIEW R PV1, ZOOM P prints "No previous view saved." and stays at 200
+            // (view-restore-undo-zoomp.out, view-restore-redo-l2.out).
+            Run(session, "REDO");
+            Assert.True(session.Document.CurrentSpace.IsModel);
+            Run(session, "REDO");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.Equal(200.0, ViewSize(session), 6);
+            AssertCenter(100.0, 50.0, session);
+
+            Run(session, "ZOOM", "P");
+            Assert.Equal(40.0, ViewSize(session), 6);
+            AssertCenter(10.0, 10.0, session);
+
+            // Cross-layout restore (Layout1 -> L2): ZOOM P returns to L2's previous view, U returns to Layout1
+            // and leaves L2 at its previous view.
+            Run(session, "-LAYOUT", "N", "L2");
+            Run(session, "-LAYOUT", "S", "L2");
+            Run(session, "ZOOM", "C", "30,40", "80");
+            Run(session, "-VIEW", "S", "L2V");
+            Run(session, "ZOOM", "C", "1,2", "15");
+            Run(session, "-LAYOUT", "S", "Layout1");
+
+            Run(session, "-VIEW", "R", "L2V");
+            Assert.Equal("L2", session.Document.CurrentSpace.Name);
+            Assert.Equal(80.0, ViewSize(session), 6);
+            AssertCenter(30.0, 40.0, session);
+
+            Run(session, "ZOOM", "P");
+            Assert.Equal(15.0, ViewSize(session), 6);
+            AssertCenter(1.0, 2.0, session);
+
+            Run(session, "U");
+            Assert.Equal(80.0, ViewSize(session), 6);
+            Run(session, "U");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.Equal(40.0, ViewSize(session), 6);
+            AssertCenter(10.0, 10.0, session);
+
+            // Manually switching to L2 after undoing -VIEW R L2V shows L2's previous view (15 @ 1,2).
+            Run(session, "-LAYOUT", "S", "L2");
+            Assert.Equal(15.0, ViewSize(session), 6);
+            AssertCenter(1.0, 2.0, session);
+
+            // Cross-space -VIEW Restore with a layer snapshot undoes space, view and layer state in one step.
+            var layeredDb = new DxfDatabase("AC1027");
+            layeredDb.LayerTable.Add(new DxfLayerTableRecord { Name = "A", ColorIndex = 1 });
+            CadCommandSession layered = Session(CadDocument.From(layeredDb, "layered-view.dxf"));
+            Run(layered, "TILEMODE", "0");
+            Run(layered, "ZOOM", "C", "100,50", "200");
+            Run(layered, "-VIEW", "S", "PVL");
+            Run(layered, "-VIEW", "E", "L", "PVL", "S");
+            Run(layered, "ZOOM", "C", "10,10", "40");
+            Run(layered, "TILEMODE", "1");
+            CadLayerEditor.SetOn(layered.Document, "A", false);
+            Assert.True(layered.Document.Database.LayerTable["A"].IsOff);
+
+            Run(layered, "-VIEW", "R", "PVL");
+            Assert.Equal("Layout1", layered.Document.CurrentSpace.Name);
+            Assert.Equal(200.0, ViewSize(layered), 6);
+            Assert.False(layered.Document.Database.LayerTable["A"].IsOff);
+
+            Run(layered, "U");
+            Assert.True(layered.Document.CurrentSpace.IsModel);
+            Assert.True(layered.Document.Database.LayerTable["A"].IsOff);
+            Run(layered, "TILEMODE", "0");
+            Assert.Equal(40.0, ViewSize(layered), 6);
+            AssertCenter(10.0, 10.0, layered);
+
+            // An UNDO BEgin/End group that both switches space and edits the drawing returns to the starting space
+            // on U and switches back on REDO, matching AutoCAD 2021 (undogroup.out: AFTER_U CTAB=Model, AFTER_REDO
+            // CTAB=Layout1).
+            CadCommandSession grouped = Session(Blank());
+            Run(grouped, "UNDO", "BE");
+            Run(grouped, "TILEMODE", "0");
+            Run(grouped, "LINE", P(0, 0), P(5, 5), Enter);
+            Run(grouped, "UNDO", "E");
+            Assert.Equal("Layout1", grouped.Document.CurrentSpace.Name);
+
+            Run(grouped, "U");
+            Assert.True(grouped.Document.CurrentSpace.IsModel);
+
+            Run(grouped, "REDO");
+            Assert.Equal("Layout1", grouped.Document.CurrentSpace.Name);
+        }
+
+        [Fact]
+        public void FitInitialView_ForLayout_ProducesSameViewForHeadlessAndWindow()
+        {
+            // 1. Saved paper-space viewport 1: both headless and window restore it.
+            var savedDb = new DxfDatabase("AC1027");
+            DxfLayout layout1 = savedDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            DxfViewport sheet = layout1.Initialize();
+            sheet.ViewCenter = new GeoPoint2(120.0, 80.0);
+            sheet.ViewHeight = 250.0;
+            CadDocument savedDoc = CadDocument.From(savedDb, "saved.dxf");
+            CadSpace savedSpace = savedDoc.Spaces.Single(s => s.Name == "Layout1");
+
+            var headlessView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            var windowView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitInitialView(savedDoc, savedSpace, headlessView, headless: true);
+            CadZoom.FitInitialView(savedDoc, savedSpace, windowView, headless: false);
+            Assert.Equal(250.0, headlessView.Height / headlessView.PixelsPerUnit, 6);
+            Assert.Equal(
+                headlessView.Height / headlessView.PixelsPerUnit,
+                windowView.Height / windowView.PixelsPerUnit,
+                6
+            );
+            Assert.Equal(headlessView.CenterX, windowView.CenterX, 6);
+            Assert.Equal(headlessView.CenterY, windowView.CenterY, 6);
+
+            // 2. Unconfigured layout with an entity outside limits: both headless and window fit PaperBounds.
+            var drawnDb = new DxfDatabase("AC1027");
+            DxfLayout drawnLayout = drawnDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            drawnLayout.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 500, 0)));
+            CadDocument drawnDoc = CadDocument.From(drawnDb, "drawn.dxf");
+            CadSpace drawnSpace = drawnDoc.Spaces.Single(s => s.Name == "Layout1");
+
+            var headlessDrawn = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            var windowDrawn = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitInitialView(drawnDoc, drawnSpace, headlessDrawn, headless: true);
+            CadZoom.FitInitialView(drawnDoc, drawnSpace, windowDrawn, headless: false);
+            Assert.Equal(10.0, headlessDrawn.Height / headlessDrawn.PixelsPerUnit, 6);
+            Assert.Equal(
+                headlessDrawn.Height / headlessDrawn.PixelsPerUnit,
+                windowDrawn.Height / windowDrawn.PixelsPerUnit,
+                6
+            );
+            Assert.Equal(headlessDrawn.CenterX, windowDrawn.CenterX, 6);
+            Assert.Equal(headlessDrawn.CenterY, windowDrawn.CenterY, 6);
+        }
     }
 }

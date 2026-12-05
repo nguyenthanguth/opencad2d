@@ -307,6 +307,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         var model = new MainViewModel();
                         model.Open(folder.Write("room.dxf", db));
                         model.SelectSpace(model.Document.Spaces.Single(s => s.Name == "Layout1"));
+                        model.ZoomExtents();
                         var canvas = new CadCanvas
                         {
                             Document = model.Document,

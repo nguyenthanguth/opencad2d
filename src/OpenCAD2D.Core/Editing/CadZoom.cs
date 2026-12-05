@@ -32,10 +32,10 @@ namespace OpenCAD2D
         /// Fits a newly created view of <paramref name="space"/> in one place for both the window and headless sessions:
         /// model space outside the Block Editor starts from the drawing's saved <c>*Active</c> tile when valid (in the
         /// window only when tiled, else extents; headless falling back to 10 units high about the origin); a paper-space
-        /// layout restores viewport 1 when valid or fits <see cref="CadSpace.PaperBounds"/> headless (order-independent of
-        /// entities drawn later) and fits <see cref="Extents"/> in the window; a Block Editor space fits its extents
-        /// (falling back to 10 units high about the origin headless when empty) rather than reading model space's
-        /// <c>*Active</c> tile. Returns the saved model tile applied, or null.
+        /// layout uses <see cref="FitLayoutInitialView"/> (restoring a saved viewport 1 when valid or fitting
+        /// <see cref="CadSpace.PaperBounds"/>, order-independent of entities drawn later) in both headless sessions and
+        /// the window; a Block Editor space fits its extents (falling back to 10 units high about the origin headless when
+        /// empty) rather than reading model space's <c>*Active</c> tile. Returns the saved model tile applied, or null.
         /// </summary>
         internal static CadTiledViewport FitInitialView(
             CadDocument document,
@@ -67,28 +67,9 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (!space.IsModel && headless)
+            if (!space.IsModel)
             {
-                if (
-                    space.HadSavedSheetView
-                    && CadCommands.TrySavedLayoutView(space, out GeoPoint2 center, out double height, out _)
-                )
-                {
-                    view.ZoomToHeight(center.X, center.Y, height);
-                    return null;
-                }
-
-                DisplayBox paper = space.PaperBounds;
-
-                if (!paper.IsEmpty)
-                {
-                    view.ZoomTo(paper);
-                }
-                else
-                {
-                    view.ZoomToHeight(0.0, 0.0, 10.0);
-                }
-
+                FitLayoutInitialView(space, view);
                 return null;
             }
 
@@ -107,18 +88,60 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Applies a named view waiting in <see cref="CadSpace.PendingView"/> (from a cross-space <c>-VIEW Restore</c>) to
-        /// <paramref name="view"/> once and clears it; returns true when applied.
+        /// Fits a paper-space layout's initial view in one place for both headless sessions and the window: restores the
+        /// paper-space viewport 1 that was already present when the layout was opened or created, else fits
+        /// <see cref="CadSpace.PaperBounds"/> (falling back to 10 units high about the origin when empty).
         /// </summary>
-        internal static bool ApplyPendingView(CadSpace space, CadView view)
+        internal static void FitLayoutInitialView(CadSpace space, CadView view)
+        {
+            if (
+                space.HadSavedSheetView
+                && CadCommands.TrySavedLayoutView(space, out GeoPoint2 center, out double height, out _)
+            )
+            {
+                view.ZoomToHeight(center.X, center.Y, height);
+                return;
+            }
+
+            DisplayBox paper = space.PaperBounds;
+
+            if (!paper.IsEmpty)
+            {
+                view.ZoomTo(paper);
+            }
+            else
+            {
+                view.ZoomToHeight(0.0, 0.0, 10.0);
+            }
+        }
+
+        /// <summary>
+        /// Applies a named view waiting in <see cref="CadSpace.PendingView"/> (from a cross-space <c>-VIEW Restore</c>) to
+        /// <paramref name="view"/> once, clears it, and records the move on <paramref name="document"/> so it joins the
+        /// restore's undo step and pushes <paramref name="space"/>'s previous view onto its <c>ZOOM Previous</c> list;
+        /// returns true when applied.
+        /// </summary>
+        internal static bool ApplyPendingView(
+            CadDocument document,
+            CadSpace space,
+            CadView view,
+            string commandName = null
+        )
         {
             if (space?.PendingView == null)
             {
                 return false;
             }
 
+            DisplayBox before = view.VisibleBox;
             view.ZoomTo(space.PendingView.Value, 0.0);
             space.PendingView = null;
+
+            if (document != null)
+            {
+                document.RecordSpaceView(space, view, before, commandName ?? "-VIEW", false);
+            }
+
             return true;
         }
 

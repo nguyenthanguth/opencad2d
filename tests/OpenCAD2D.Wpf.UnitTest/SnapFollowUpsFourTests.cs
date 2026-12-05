@@ -234,6 +234,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             frame.GridAdaptive = false;
             frame.GridBoundToLimits = false;
             made.SelectSpace(Layout1(made));
+            made.ZoomExtents();
             return made;
         }
 

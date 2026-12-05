@@ -212,6 +212,19 @@ namespace OpenCAD2D
         private readonly ConditionalWeakTable<CadSpace, CadView> _consoleViews =
             new ConditionalWeakTable<CadSpace, CadView>();
 
+        /// <summary>Gets or initializes the headless console view of <paramref name="space"/> without applying any pending view.</summary>
+        internal CadView ConsoleViewOf(CadSpace space)
+        {
+            if (!_consoleViews.TryGetValue(space, out CadView view))
+            {
+                view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                CadZoom.FitInitialView(Document, space, view, headless: true);
+                _consoleViews.Add(space, view);
+            }
+
+            return view;
+        }
+
         /// <summary>
         /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else
         /// one 942 by 534 pixel view per space of this session's own initialized through <see cref="CadZoom.FitInitialView"/>
@@ -230,15 +243,8 @@ namespace OpenCAD2D
                 }
 
                 CadSpace space = Document.CurrentSpace ?? Document.ModelSpace;
-
-                if (!_consoleViews.TryGetValue(space, out CadView view))
-                {
-                    view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-                    CadZoom.FitInitialView(Document, space, view, headless: true);
-                    _consoleViews.Add(space, view);
-                }
-
-                CadZoom.ApplyPendingView(space, view);
+                CadView view = ConsoleViewOf(space);
+                CadZoom.ApplyPendingView(Document, space, view);
                 return view;
             }
         }

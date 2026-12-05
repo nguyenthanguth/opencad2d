@@ -1093,11 +1093,31 @@ namespace OpenCAD2D
                 else
                 {
                     MoveUcs(step.Records, undo);
+                    MoveSpaceSwitch(step.Records, undo);
 
                     if (undo)
                     {
                         BackToPaper(step.Records);
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Replays <c>CTAB</c> space switches carried by a step that also edited the drawing (for example a cross-space
+        /// <c>-VIEW Restore</c> that restored a layer snapshot): reloading the drawing leaves <see cref="CurrentSpace"/>
+        /// unchanged.
+        /// </summary>
+        private void MoveSpaceSwitch(IReadOnlyList<CadEditRecord> records, bool undo)
+        {
+            for (int k = 0; k < records.Count; k++)
+            {
+                CadEditRecord record = records[undo ? records.Count - 1 - k : k];
+
+                if (record.Replay != null && record.Property == "CTAB")
+                {
+                    _shownState = null;
+                    record.Replay(this, !undo);
                 }
             }
         }
@@ -2477,7 +2497,21 @@ namespace OpenCAD2D
 
                 if (kept == null)
                 {
-                    kept = new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout);
+                    CadSpace sameLayout =
+                        layout.Handle == null
+                            ? null
+                            : _spaces.Find(s =>
+                                !s.IsModel
+                                && string.Equals(s.Layout?.Handle, layout.Handle, StringComparison.OrdinalIgnoreCase)
+                            );
+                    kept = new CadSpace(
+                        this,
+                        layout.LayoutName,
+                        false,
+                        layout.BlockTableRecord,
+                        layout,
+                        sameLayout?.HadSavedSheetView
+                    );
                 }
                 else
                 {
@@ -2576,7 +2610,14 @@ namespace OpenCAD2D
                 {
                     // A layout that took the block *Paper_Space from the one deleted (-LAYOUT Delete) has its old block gone.
                     DxfBlockTableRecord block = space.Block.IsErased ? space.Layout.BlockTableRecord : space.Block;
-                    _spaces[i] = new CadSpace(this, space.Layout.LayoutName, false, block, space.Layout);
+                    _spaces[i] = new CadSpace(
+                        this,
+                        space.Layout.LayoutName,
+                        false,
+                        block,
+                        space.Layout,
+                        space.HadSavedSheetView
+                    );
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
