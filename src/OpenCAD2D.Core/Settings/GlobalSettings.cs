@@ -1877,6 +1877,7 @@ namespace OpenCAD2D
                 Flag("input", "sortAlphabetically", v => _s.SortAlphabetically = v);
                 Flag("input", "separateSystemVariables", v => _s.SeparateSystemVariables = v);
                 Number("input", "autoCorrectMistypes", v => _s.AutoCorrectMistypes = Whole(v));
+                Flag("input", "askBeforeHidingCommandLine", v => _s.AskBeforeHidingCommandLine = v);
                 ReadShortcuts();
                 _s.ReadRecords(_root, _path);
             }

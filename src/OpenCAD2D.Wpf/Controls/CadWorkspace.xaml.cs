@@ -907,6 +907,7 @@ namespace OpenCAD2D.Wpf
                 _model.ShowLinetypeManager = manager => LinetypeManagerWindow.Show(Window.GetWindow(this), manager);
                 _model.ShowHatchSettings = settings => HatchSettingsWindow.Show(Window.GetWindow(this), settings);
                 _model.ShowMissingShx = dialog => MissingShxWindow.Show(Window.GetWindow(this), dialog);
+                _model.ConfirmHideCommandLine = () => CommandLineCloseWindow.Ask(Window.GetWindow(this));
                 _model.ShowPointStyle = dialog => PointStyleWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowBlockDefinition = dialog => BlockDefinitionWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowInsertTable = dialog =>

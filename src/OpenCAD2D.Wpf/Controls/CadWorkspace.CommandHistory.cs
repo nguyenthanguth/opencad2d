@@ -342,5 +342,56 @@ namespace OpenCAD2D.Wpf
                 e.Handled = true;
             }
         }
+
+        /// <summary>A click on the command line's close cross (in the history row or input row when history is 0 lines).</summary>
+        private void OnCommandLineCloseClick(object sender, RoutedEventArgs e) => _model?.CloseCommandLineFromButton();
+
+        /// <summary>Builds the Recent Commands menu opened from the prompt mark, newest at the bottom nearest the input.</summary>
+        internal ContextMenu BuildRecentCommandsMenu()
+        {
+            if (_model == null)
+            {
+                return null;
+            }
+
+            var items = new System.Collections.Generic.List<CadMenuItemViewModel>
+            {
+                new CadMenuItemViewModel("Recent commands", () => { }, isEnabled: false),
+            };
+
+            System.Collections.Generic.IReadOnlyList<string> recent = _model.RecentCommands;
+
+            if (recent.Count == 0)
+            {
+                items.Add(new CadMenuItemViewModel("No recent commands", () => { }, isEnabled: false));
+            }
+            else
+            {
+                for (int i = recent.Count - 1; i >= 0; i--)
+                {
+                    string name = recent[i];
+                    items.Add(new CadMenuItemViewModel(name, () => _model.RunRecentCommand(name)));
+                }
+            }
+
+            ContextMenu menu = CadMenus.Make(items);
+            menu.MinWidth = 190;
+            menu.PlacementTarget = PromptMarkButton;
+            menu.Placement = PlacementMode.Top;
+            menu.Opened += (s, args) => PromptMarkButton.Tag = "Open";
+            menu.Closed += (s, args) => PromptMarkButton.Tag = null;
+            return menu;
+        }
+
+        /// <summary>A click on the command line's prompt mark: opens the Recent Commands list upwards.</summary>
+        private void OnPromptMarkClick(object sender, RoutedEventArgs e)
+        {
+            ContextMenu menu = BuildRecentCommandsMenu();
+
+            if (menu != null)
+            {
+                menu.IsOpen = true;
+            }
+        }
     }
 }

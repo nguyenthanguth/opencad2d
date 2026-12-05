@@ -667,7 +667,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>A command of Recent Commands chosen: run again, ending any command running.</summary>
-        private void RunRecentCommand(string name)
+        internal void RunRecentCommand(string name)
         {
             CommandText = string.Empty;
             CloseSuggestions();
