@@ -339,5 +339,79 @@ namespace OpenCAD2D.UnitTest
                 }
             }
         }
+
+        [Fact]
+        public void DrawingStoredReplayVariable_MarksModified_WhileInGroupAndCommitted_AndReplaysOnUndoAndRedo()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            bool flag = false;
+            string text = "A";
+            GeoPoint2 point = new GeoPoint2(1, 2);
+
+            session.Registry.AddVariable(
+                CadSystemVariable.Switch("TESTDRAWFLAG", () => flag, v => flag = v).KeptIn(CadVariableStorage.Drawing)
+            );
+            session.Registry.AddVariable(
+                CadSystemVariable
+                    .Text(
+                        "TESTDRAWTEXT",
+                        () => text,
+                        v =>
+                        {
+                            text = v;
+                            return true;
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            session.Registry.AddVariable(
+                CadSystemVariable
+                    .Point(
+                        "TESTDRAWPT",
+                        () => point,
+                        v =>
+                        {
+                            point = v;
+                            return true;
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+
+            Assert.False(document.IsModified);
+
+            // StoreMemory path (Switch): marks modified immediately, clears on U back to start, restores on Redo.
+            Run(session, "SETVAR", "TESTDRAWFLAG", "1");
+            Assert.True(flag);
+            Assert.True(document.IsModified);
+            Run(session, "U");
+            Assert.False(flag);
+            Assert.False(document.IsModified);
+            Assert.True(document.Redo());
+            Assert.True(flag);
+            Assert.True(document.IsModified);
+            Run(session, "U");
+            Assert.False(document.IsModified);
+
+            // TakeBoolWithUndo path (Text): marks modified while inside an open group (HasDrawingRecord) and after commit.
+            document.BeginGroup("GROUP");
+            Run(session, "SETVAR", "TESTDRAWTEXT", "B");
+            Assert.Equal("B", text);
+            Assert.True(document.IsModified);
+            document.EndGroup();
+            Assert.True(document.IsModified);
+            Run(session, "U");
+            Assert.Equal("A", text);
+            Assert.False(document.IsModified);
+
+            // TakePointWithUndo path (Point): marks modified and replays.
+            Run(session, "SETVAR", "TESTDRAWPT", "3,4");
+            Assert.Equal(new GeoPoint2(3, 4), point);
+            Assert.True(document.IsModified);
+            Run(session, "U");
+            Assert.Equal(new GeoPoint2(1, 2), point);
+            Assert.False(document.IsModified);
+        }
     }
 }

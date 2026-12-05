@@ -1606,7 +1606,7 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), or applies it directly when <see cref="_noUndo"/> is set.</summary>
+        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="Storage"/> is <see cref="CadVariableStorage.Drawing"/>, or applies it directly when <see cref="_noUndo"/> is set.</summary>
         private void StoreMemory(
             CadCommandContext c,
             string record,
@@ -1640,7 +1640,8 @@ namespace OpenCAD2D
                 (_, forward) => (forward ? applyNew : applyOld)(),
                 false,
                 true,
-                true
+                true,
+                Storage == CadVariableStorage.Drawing
             );
         }
 
@@ -1674,7 +1675,8 @@ namespace OpenCAD2D
                 (_, forward) => take(c, forward ? typed : oldTyped),
                 false,
                 false,
-                true
+                true,
+                Storage == CadVariableStorage.Drawing
             );
             return refused;
         }
@@ -1702,7 +1704,8 @@ namespace OpenCAD2D
                 (_, forward) => take(forward ? typed : oldValue),
                 false,
                 false,
-                true
+                true,
+                Storage == CadVariableStorage.Drawing
             );
             return accepted;
         }
@@ -1735,7 +1738,8 @@ namespace OpenCAD2D
                 (_, forward) => take(forward ? value : old),
                 false,
                 false,
-                true
+                true,
+                Storage == CadVariableStorage.Drawing
             );
             return accepted;
         }

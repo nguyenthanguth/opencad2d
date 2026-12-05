@@ -61,7 +61,8 @@ namespace OpenCAD2D
             Action<CadDocument, bool> replay,
             bool joinsPrevious,
             bool always,
-            bool inMemory = false
+            bool inMemory = false,
+            bool marksModified = false
         )
         {
             if (name == null)
@@ -109,6 +110,7 @@ namespace OpenCAD2D
             {
                 Replay = replay,
                 InMemory = inMemory,
+                MarksModified = marksModified,
             };
             var records = new List<CadEditRecord> { record };
 

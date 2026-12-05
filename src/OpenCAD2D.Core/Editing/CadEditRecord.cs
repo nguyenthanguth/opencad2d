@@ -101,10 +101,17 @@ namespace OpenCAD2D
         internal Action<CadDocument, bool> Replay { get; set; }
 
         /// <summary>
-        /// Gets or sets whether <see cref="Replay"/> puts back a value kept in memory (a session or app system variable) that no
-        /// reload of the drawing restores, so undo and redo replay it even when the step also changed the drawing.
+        /// Gets or sets whether <see cref="Replay"/> puts back a value kept in memory (a session or app system variable, or a
+        /// window-cached drawing variable such as LWDISPLAY) that no reload of the drawing restores, so undo and redo replay it
+        /// even when the step also changed the drawing.
         /// </summary>
         internal bool InMemory { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether an <see cref="InMemory"/> record also wrote into the drawing (such as LWDISPLAY writing
+        /// <c>$LWDISPLAY</c> into the header) and therefore marks the drawing modified.
+        /// </summary>
+        internal bool MarksModified { get; set; }
 
         /// <summary>
         /// Gets or sets what the step of a view did to a ZOOM Previous list, so that U and REDO move the list with the view; null
@@ -148,7 +155,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < records.Count; i++)
             {
-                if (!records[i].InMemory)
+                if (!records[i].InMemory || records[i].MarksModified)
                 {
                     return false;
                 }

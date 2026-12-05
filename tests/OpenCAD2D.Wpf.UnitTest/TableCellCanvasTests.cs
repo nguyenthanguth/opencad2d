@@ -669,21 +669,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     // As AutoCAD 2021 keeps it, in the registry: set to 0 it leaves the drawing unmodified (DBMOD 0), while U
                     // undoes the TABLEINDICATOR step back to 1.
-                    bool wasModified = model.Document.IsModified;
-                    model.Execute("TABLEINDICATOR");
-                    model.Execute("0");
-                    Assert.False(model.Settings.TableIndicator);
-                    Assert.Equal("TABLEINDICATOR", model.Document.NextUndo.Name);
-                    Assert.Equal(wasModified, model.Document.IsModified);
-                    model.Execute("U");
-                    Assert.True(model.Settings.TableIndicator);
-                    Assert.Equal("TABLE", model.Document.NextUndo.Name);
-                    model.Execute("TABLEINDICATOR");
-                    model.Execute("0");
-                    Assert.False(model.Settings.TableIndicator);
-                    model.Execute("TABLEINDICATOR");
-                    model.Execute("1");
-                    Assert.True(model.Settings.TableIndicator);
+                    using (var folder = new TestFolder())
+                    {
+                        model.Document.SaveAs(System.IO.Path.Combine(folder.FullPath, "tables.dxf"));
+                        Assert.False(model.Document.IsModified);
+                        model.Execute("TABLEINDICATOR");
+                        model.Execute("0");
+                        Assert.False(model.Settings.TableIndicator);
+                        Assert.Equal("TABLEINDICATOR", model.Document.NextUndo.Name);
+                        Assert.False(model.Document.IsModified);
+                        model.Execute("U");
+                        Assert.True(model.Settings.TableIndicator);
+                        Assert.Equal("TABLE", model.Document.NextUndo.Name);
+                        Assert.False(model.Document.IsModified);
+                        model.Execute("TABLEINDICATOR");
+                        model.Execute("0");
+                        Assert.False(model.Settings.TableIndicator);
+                        Assert.False(model.Document.IsModified);
+                        model.Execute("TABLEINDICATOR");
+                        model.Execute("1");
+                        Assert.True(model.Settings.TableIndicator);
+                        Assert.False(model.Document.IsModified);
+                    }
                 }
             );
         }

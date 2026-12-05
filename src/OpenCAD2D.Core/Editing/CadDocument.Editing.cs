@@ -171,7 +171,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Whether a list of records holds any record other than an in-memory variable change.</summary>
+        /// <summary>Whether a list of records holds any record that modifies the drawing (anything other than an in-memory-only variable change).</summary>
         private static bool HasDrawingRecord(IReadOnlyList<CadEditRecord> records)
         {
             if (records == null)
@@ -181,7 +181,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < records.Count; i++)
             {
-                if (!records[i].InMemory)
+                if (!records[i].InMemory || records[i].MarksModified)
                 {
                     return true;
                 }
