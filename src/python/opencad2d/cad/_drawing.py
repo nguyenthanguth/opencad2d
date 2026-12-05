@@ -659,14 +659,6 @@ class Entity(Generic[E]):
         """
         return self._net
 
-    def _hydrate(self) -> None:
-        """Re-attaches a newly added entity to a read copy from the drawing once commit() has given it a handle."""
-        if not self._orphan or self._handle.startswith("~"):
-            return
-        found = self._drawing._backend.read_one(self._handle)  # pyright: ignore[reportPrivateUsage]
-        if found is not None:
-            self._renew(found[0], found[1])
-
     def _renew(self, net: Any, source: Any) -> None:
         """Reads the object again: the copy an edit gave back for this object's handle, which the object keeps."""
         self._net = net
@@ -678,7 +670,6 @@ class Entity(Generic[E]):
             raise ValueError(
                 f"The {self._type} {self._handle} is not in the drawing yet: call commit() first, or give {member} to add."
             )
-        self._hydrate()
         setattr(self._net, member, value)
         self._drawing._changed(self)  # pyright: ignore[reportPrivateUsage]
 
@@ -2353,8 +2344,6 @@ class Drawing:
 
     def modify(self, entity: Entity) -> None:
         """Queue the changes made to ``entity.net``; not needed for ``layer``, ``color`` and ``linetype``, which commit alone.
-        An object returned by ``add_*`` still holds its pre-commit ``.net`` copy after ``commit()``: read it back with
-        ``drawing.entity(entity.handle)`` before editing ``.net`` and calling ``modify``.
 
         Example:
             circle = drawing.entities("CIRCLE")[0]        # radius 25
@@ -2363,11 +2352,6 @@ class Drawing:
             drawing.commit()                              # the circle in the drawing has radius 30.0
         """
         self._own(entity, "modify")
-        if entity._orphan:  # pyright: ignore[reportPrivateUsage]
-            raise ValueError(
-                f"The {entity.dxf_type} {entity.handle} still holds its pre-commit .net copy: "
-                f"read it back with drawing.entity({entity.handle!r}) before editing .net and calling modify()."
-            )
         self._queue(Op("modify", entity=entity))
 
     def erase(self, entity_or_handle: Entity | str) -> None:
@@ -2394,7 +2378,6 @@ class Drawing:
         entities = list(items)
         for entity in entities:
             self._own(entity, how)
-            entity._hydrate()  # pyright: ignore[reportPrivateUsage]
         if not entities:
             return []
         ops, changed_layers = self._take()

@@ -16,6 +16,16 @@ Make = Callable[[str, str], Path]
 Run = Callable[[ToolProcess, str, str], int]
 
 
+def _wait_stderr(tool: ToolProcess, marker: str, timeout: float = 30.0) -> None:
+    """Waits until ``marker`` appears on the tool's stderr."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if marker in tool.stderr:
+            return
+        time.sleep(0.05)
+    pytest.fail(f"The tool never reached {marker!r} within {timeout} s. stderr: {tool.stderr}")
+
+
 def _typed_until(tool: ToolProcess, server: Any, text: str, marker: str, timeout: float = 30.0) -> None:
     """Types ``text`` on the drawing's command line until ``marker`` appears on the tool's stderr."""
     deadline = time.monotonic() + timeout
@@ -109,9 +119,12 @@ def test_row26_pick_objects_forwards_custom_message_in_tool(
 ) -> None:
     """Row #26 in a Python tool: active_drawing().pick_objects(message) forwards the custom message to run.Ask."""
     out = tmp_path / "row26.json"
+    done = tmp_path / "done.flag"
     source = f'''
 import json
 import sys
+import time
+from pathlib import Path
 from opencad2d.cad import _tool, active_drawing, command
 
 @command("ROW26TOOL")
@@ -121,6 +134,7 @@ def row26_tool():
     real_ask = _tool.ask
     def spy_ask(name, kind, message, base, keywords, default):
         seen_messages.append((kind, message))
+        print("asking", file=sys.stderr, flush=True)
         return real_ask(name, kind, message, base, keywords, default)
     _tool.ask = spy_ask
     try:
@@ -128,6 +142,11 @@ def row26_tool():
     finally:
         _tool.ask = real_ask
     print("picked", file=sys.stderr, flush=True)
+    # Stay inside the run until the test stops polling Enter so a stray Enter can never repeat ROW26TOOL.
+    deadline = time.monotonic() + 10.0
+    flag = Path({str(done)!r})
+    while not flag.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
     with open({str(out)!r}, "w", encoding="utf-8") as fh:
         json.dump({{"seen_messages": seen_messages, "picked_count": len(picked)}}, fh)
 '''
@@ -135,7 +154,9 @@ def row26_tool():
     tool.receive("ready")
 
     run_command(tool, "ROW26TOOL", token)
+    _wait_stderr(tool, "asking")
     _typed_until(tool, server, "", "picked")
+    done.write_text("go", encoding="utf-8")
     tool.receive("ended", timeout=30.0)
 
     data = json.loads(out.read_text(encoding="utf-8"))

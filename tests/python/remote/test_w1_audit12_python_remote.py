@@ -32,33 +32,43 @@ def _answer_later(server: Any, text: str, delay: float = 0.4) -> tuple[threading
 
 
 def test_row2_added_entity_can_be_modified_and_moved_after_commit_on_remote(cad_app: App) -> None:
-    """Row #2: modifying color/layer and calling move() on an Entity returned by add_* must work on Remote,
-    and modify() on a stale pre-commit .net copy must raise ValueError rather than silently dropping edits."""
+    """Row #2 & Round 3 Probes A-D: modifying color/layer/.net and calling move() on an Entity returned by add_*
+    work on Remote without dropping edits or replacing .net."""
     drawing = cad_app.new()
     drawing.layers.add("Steel", color=3)
     drawing.commit()
 
+    # Probe B: held = c.net; commit(); c.color = 3; held.Radius = 30; modify(c); commit()
+    circle_b = drawing.add_circle((50, 50), 10)
+    held_b = circle_b.net
+    # Probe C: commit(); c.net.Radius = 30; c.color = 3; modify(c); commit()
+    circle_c = drawing.add_circle((150, 50), 10)
     line = drawing.add_line((0, 0), (100, 0))
-    circle = drawing.add_circle((50, 50), 10)
-    held = circle.net
     drawing.commit()
+
+    circle_b.color = 3
+    held_b.Radius = 30.0
+    drawing.modify(circle_b)
+
+    circle_c.net.Radius = 30.0
+    circle_c.color = 3
+    drawing.modify(circle_c)
 
     line.color = 1
     line.layer = "Steel"
     drawing.commit()
 
+    assert circle_b.net is held_b
+    rb = drawing.entity(circle_b.handle)
+    assert rb.net.Radius == pytest.approx(30.0)
+    assert rb.color == 3
+
+    rc = drawing.entity(circle_c.handle)
+    assert rc.net.Radius == pytest.approx(30.0)
+    assert rc.color == 3
+
     assert drawing.entity(line.handle).color == 1
     assert drawing.entity(line.handle).layer == "Steel"
-
-    held.Radius = 20.0
-    with pytest.raises(ValueError, match="pre-commit"):
-        drawing.modify(circle)
-
-    live_circle = drawing.entity(circle.handle)
-    live_circle.net.Radius = 20.0
-    drawing.modify(live_circle)
-    drawing.commit()
-    assert drawing.entity(circle.handle).net.Radius == pytest.approx(20.0)
 
     moved = drawing.move([line], (10, 5))
     assert len(moved) == 1

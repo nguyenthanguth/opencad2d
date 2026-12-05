@@ -85,8 +85,7 @@ def test_row1_hire_closes_both_pipes_when_process_start_fails(monkeypatch: pytes
 
 
 def test_row2_added_entity_can_be_modified_after_commit_on_local_backend() -> None:
-    """Row #2: setting color/layer/linetype and move/edit on an Entity returned by add_* work after commit();
-    modify() on a newly added entity with an unread pre-commit .net copy raises ValueError rather than dropping edits."""
+    """Row #2: setting color/layer/linetype and modify() on an Entity returned by add_* work after commit()."""
     drawing = new_file()
     drawing.layers.add("Steel", color=3)
     drawing.commit()
@@ -97,35 +96,68 @@ def test_row2_added_entity_can_be_modified_after_commit_on_local_backend() -> No
 
     line.color = 1
     line.layer = "Steel"
+    circle.net.Radius = 25.0
+    drawing.modify(circle)
     drawing.commit()
 
     reloaded_line = drawing.entity(line.handle)
     assert reloaded_line.color == 1
     assert reloaded_line.layer == "Steel"
+    assert drawing.entity(circle.handle).net.Radius == pytest.approx(25.0)
 
     # A second property edit on the same object must keep working too.
     line.color = 5
     drawing.commit()
     assert drawing.entity(line.handle).color == 5
 
-    # Reading the added circle back via entity() and modifying .net works cleanly.
-    live_circle = drawing.entity(circle.handle)
-    live_circle.net.Radius = 25.0
-    drawing.modify(live_circle)
-    drawing.commit()
-    assert drawing.entity(circle.handle).net.Radius == pytest.approx(25.0)
 
-
-def test_row2_round2_modify_on_stale_pre_commit_net_does_not_silently_drop_edits() -> None:
-    """Round 2 Blocking #1: editing a .net reference held from before commit() and calling modify() must not silently drop it."""
-    drawing = new_file()
-    circle = drawing.add_circle((0, 0), 10)
-    held = circle.net
-    drawing.commit()
+def test_row2_round3_probes_a_b_c_d_never_drop_net_edits_on_local() -> None:
+    """Round 3 Blocking #1: Probes A, B, C, D must apply .net edits without silently dropping them or swapping .net."""
+    # Probe A: held = c.net; commit(); held.Radius = 30; modify(c); commit()
+    d = new_file()
+    c = d.add_circle((0, 0), 10)
+    held = c.net
+    d.commit()
     held.Radius = 30.0
+    d.modify(c)
+    d.commit()
+    assert c.net is held
+    assert d.entity(c.handle).net.Radius == pytest.approx(30.0)
 
-    with pytest.raises(ValueError, match="pre-commit"):
-        drawing.modify(circle)
+    # Probe B: held = c.net; commit(); c.color = 3; held.Radius = 30; modify(c); commit()
+    d = new_file()
+    c = d.add_circle((0, 0), 10)
+    held = c.net
+    d.commit()
+    c.color = 3
+    held.Radius = 30.0
+    d.modify(c)
+    d.commit()
+    assert c.net is held
+    reloaded = d.entity(c.handle)
+    assert reloaded.net.Radius == pytest.approx(30.0)
+    assert reloaded.color == 3
+
+    # Probe C: commit(); c.net.Radius = 30; c.color = 3; modify(c); commit()
+    d = new_file()
+    c = d.add_circle((0, 0), 10)
+    d.commit()
+    c.net.Radius = 30.0
+    c.color = 3
+    d.modify(c)
+    d.commit()
+    reloaded = d.entity(c.handle)
+    assert reloaded.net.Radius == pytest.approx(30.0)
+    assert reloaded.color == 3
+
+    # Probe D: commit(); c.net.Radius = 30; modify(c); commit()
+    d = new_file()
+    c = d.add_circle((0, 0), 10)
+    d.commit()
+    c.net.Radius = 30.0
+    d.modify(c)
+    d.commit()
+    assert d.entity(c.handle).net.Radius == pytest.approx(30.0)
 
 
 def test_row2_round2_reading_net_after_commit_does_not_hydrate(monkeypatch: pytest.MonkeyPatch) -> None:

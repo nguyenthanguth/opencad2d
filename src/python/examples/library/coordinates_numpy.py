@@ -13,7 +13,17 @@ from numpy.typing import NDArray
 import opencad2d  # noqa: F401  (starts .NET and loads the assemblies)
 from opencad2d.arrays import to_numpy
 from opencad2d.cad import open_file
+from GeometryHelper import Tolerance
 from GeometryHelper.Dxf import DxfPolyline
+
+
+def _has_two_distinct_vertices(polyline: DxfPolyline) -> bool:
+    """Whether the polyline has at least two vertices farther apart than Tolerance.Default.EqualPoint."""
+    if polyline.NumberOfVertices < 2:
+        return False
+    first = polyline.GetPoint2dAt(0)
+    limit = Tolerance.Default.EqualPoint
+    return any(polyline.GetPoint2dAt(i).DistanceTo(first) > limit for i in range(1, polyline.NumberOfVertices))
 
 
 def vertices(polyline: DxfPolyline) -> NDArray[np.float64]:
@@ -22,14 +32,11 @@ def vertices(polyline: DxfPolyline) -> NDArray[np.float64]:
     A closed polyline gives its corners once: ToGeoPolyline2 would repeat the first corner at the end.
     A degenerate polyline with fewer than two distinct vertices has no curve shape and returns an empty array.
     """
-    if polyline.NumberOfVertices < 2:
+    if not _has_two_distinct_vertices(polyline):
         return np.empty((0, 2), dtype=np.float64)
-    try:
-        if polyline.Closed:
-            return to_numpy(polyline.ToGeoPolygon2().Vertices)
-        return to_numpy(polyline.ToGeoPolyline2().Vertices)
-    except Exception:
-        return np.empty((0, 2), dtype=np.float64)
+    if polyline.Closed:
+        return to_numpy(polyline.ToGeoPolygon2().Vertices)
+    return to_numpy(polyline.ToGeoPolyline2().Vertices)
 
 
 def main(argv: list[str]) -> int:

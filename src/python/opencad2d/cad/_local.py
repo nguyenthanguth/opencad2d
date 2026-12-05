@@ -27,6 +27,7 @@ from ._drawing import (
     dxf_type_of,
     look_color,
     names_of,
+    needs,
     provide,
 )
 
@@ -415,9 +416,21 @@ class _LocalBackend:
         """Writes a changed copy over the object of the drawing, which keeps its handle (AutoCAD's ``HandOverTo``). A
         dimension keeps the block it had and is drawn again in it (``CadDimensionPicture.Redraw``)."""
         space = self.document.FindSpace(handle)
-        made = entity._source.WblockCloneObjects(  # pyright: ignore[reportPrivateUsage]
-            _net.Array[_dxf.DxfEntity]([entity.net]), space.Block
-        )[0]
+        source = entity._source  # pyright: ignore[reportPrivateUsage]
+        if source is None:
+            source = _dxf.DxfDatabase("AC1027")
+            clone: Any = entity.net.Clone()
+            if isinstance(clone, _dxf.DxfDimension) and clone.DimBlock is None:
+                picture = _dxf.DxfBlockTableRecord()
+                picture.Name = "*D"
+                source.BlockTable.Add(picture)
+                clone.DimBlock = picture
+            provide(source, needs(clone), self._holds(None))
+            source.ModelSpace.AppendEntity(clone)
+            item = clone
+        else:
+            item = entity.net
+        made = source.WblockCloneObjects(_net.Array[_dxf.DxfEntity]([item]), space.Block)[0]
         fresh = made.Clone()
         made.Erase()
         spare: Any = None
