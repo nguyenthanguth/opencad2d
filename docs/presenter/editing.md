@@ -3917,8 +3917,11 @@ The Override of the Dimension Style Manager sets overrides of the current style,
 the variables that were changed into the drawing's dimension variables (what typing DIMTXT 7 does), and the dimensions drawn next take
 them; the style itself is kept (the current style's DIMTXT 2.5 stays 2.5 while the header's is 7). The variables of the header that
 differ from the current style's are the overrides in force: the Manager lists `<style overrides>` under the current style while there
-are any, selecting it describes them ("DIMTXT 7 (style 2.5)"), and making a style current while they are in force says "Setting another
-style current will discard your style overrides." first, OK discarding them with the change and Cancel keeping them. With dimensions
+are any, selecting it describes them ("DIMTXT 7 (style 2.5)"), and making another style current — in the Manager or from the
+ribbon's Dimension Style box — while they are in force says "Setting another style current will discard your style overrides."
+first, OK discarding them with the change (as `-DIMSTYLE Restore` does on the command line in AutoCAD 2021) and Cancel keeping
+them. With dimensions selected, picking a style in the ribbon restyles only the selected dimensions and leaves `$DIMSTYLE` and
+its overrides untouched. With dimensions
 selected, OK still writes the overrides into each of them, as DIMOVERRIDE does.
 
 While a style dialog, BATTMAN or FIND is open, work sent from another program (Remote, MCP, a Python tool) is refused as it is during a DCL dialog, "OpenCAD2D is busy: a dialog is open in the app.", so that it cannot join the dialog's step. The Override of the Dimension Style Manager opens on the values in force, the overrides set before included, and counts only the dimensions among the objects selected.
