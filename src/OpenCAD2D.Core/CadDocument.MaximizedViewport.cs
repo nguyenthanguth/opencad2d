@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -86,10 +88,97 @@ namespace OpenCAD2D
             return null;
         }
 
+        /// <summary>The maximized state set or cleared by a VPMAX or VPMIN edit record, kept per undo record.</summary>
+        private sealed class MaximizedChange
+        {
+            internal MaximizedChange(CadSpace space, CadMaximizedViewport state)
+            {
+                Space = space;
+                State = state;
+            }
+
+            internal CadSpace Space { get; }
+
+            internal CadMaximizedViewport State { get; }
+        }
+
+        private ConditionalWeakTable<CadEditRecord, MaximizedChange> _maximizedRecords;
+
+        private void RecordMaximized(CadEditRecord record, CadSpace space, CadMaximizedViewport state)
+        {
+            (_maximizedRecords ?? (_maximizedRecords = new ConditionalWeakTable<CadEditRecord, MaximizedChange>())).Add(
+                record,
+                new MaximizedChange(space, state)
+            );
+        }
+
+        /// <summary>Resolves a space's maximized record at the current undo position, falling back to <see cref="CadSpace.Maximized"/> when undo is off or trimmed.</summary>
+        private CadMaximizedViewport ResolveMaximized(CadSpace space)
+        {
+            if (space == null)
+            {
+                return null;
+            }
+
+            if (_maximizedRecords != null)
+            {
+                if (_groupDepth > 0 && !_groupFailed && _groupRecords != null)
+                {
+                    for (int k = _groupRecords.Count - 1; k >= 0; k--)
+                    {
+                        if (
+                            _maximizedRecords.TryGetValue(_groupRecords[k], out MaximizedChange change)
+                            && ReferenceEquals(change.Space, space)
+                        )
+                        {
+                            return change.State;
+                        }
+                    }
+                }
+
+                for (int i = _position - 1; i >= 0; i--)
+                {
+                    IReadOnlyList<CadEditRecord> records = _steps[i].Records;
+
+                    for (int k = records.Count - 1; k >= 0; k--)
+                    {
+                        if (
+                            _maximizedRecords.TryGetValue(records[k], out MaximizedChange change)
+                            && ReferenceEquals(change.Space, space)
+                        )
+                        {
+                            space.Maximized = change.State;
+                            return change.State;
+                        }
+                    }
+                }
+
+                // If a VPMAX/VPMIN record for this space exists only on the redo stack, VPMAX was undone.
+                for (int i = _position; i < _steps.Count; i++)
+                {
+                    IReadOnlyList<CadEditRecord> records = _steps[i].Records;
+
+                    for (int k = 0; k < records.Count; k++)
+                    {
+                        if (
+                            _maximizedRecords.TryGetValue(records[k], out MaximizedChange change)
+                            && ReferenceEquals(change.Space, space)
+                        )
+                        {
+                            space.Maximized = null;
+                            return null;
+                        }
+                    }
+                }
+            }
+
+            return space.Maximized;
+        }
+
         /// <summary>What a space remembers of its maximized viewport, null where there is none or the viewport no longer stands as it was left.</summary>
         private CadMaximizedViewport MaximizedOf(CadSpace space)
         {
-            CadMaximizedViewport state = space?.Maximized;
+            CadMaximizedViewport state = ResolveMaximized(space);
 
             if (state == null || !(FindEntity(state.Handle) is DxfViewport viewport) || viewport.IsErased)
             {
@@ -126,7 +215,17 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The layout shown has no viewport " + handle + " to maximize.");
             }
 
-            if (window.IsEmpty || !(window.Width > 0.0) || !(window.Height > 0.0))
+            if (
+                window.IsEmpty
+                || !Guard.IsFinite(window.MinX)
+                || !Guard.IsFinite(window.MinY)
+                || !Guard.IsFinite(window.MaxX)
+                || !Guard.IsFinite(window.MaxY)
+                || !Guard.IsFinite(window.Width)
+                || !(window.Width > 0.0)
+                || !Guard.IsFinite(window.Height)
+                || !(window.Height > 0.0)
+            )
             {
                 return CadEditResult.Refuse("There is no area to maximize the viewport into.");
             }
@@ -153,21 +252,20 @@ namespace OpenCAD2D
             );
             GeoPoint2 viewCenter = CadViewports.ToView(viewport, underMiddle);
             double viewHeight = window.Height / scale;
-            var records = new List<CadEditRecord>
-            {
-                new CadEditRecord(
-                    CadEditRecordKind.PropertyChanged,
-                    viewport.Handle,
-                    "Maximized",
-                    CadCommands.Values(state.Center.X, state.Center.Y, state.Width, state.Height),
-                    CadCommands.Values(
-                        state.MaximizedCenter.X,
-                        state.MaximizedCenter.Y,
-                        state.MaximizedWidth,
-                        state.MaximizedHeight
-                    )
-                ),
-            };
+            var maximizedRecord = new CadEditRecord(
+                CadEditRecordKind.PropertyChanged,
+                viewport.Handle,
+                "Maximized",
+                CadCommands.Values(state.Center.X, state.Center.Y, state.Width, state.Height),
+                CadCommands.Values(
+                    state.MaximizedCenter.X,
+                    state.MaximizedCenter.Y,
+                    state.MaximizedWidth,
+                    state.MaximizedHeight
+                )
+            );
+            RecordMaximized(maximizedRecord, space, state);
+            var records = new List<CadEditRecord> { maximizedRecord };
 
             foreach (DxfEntity entity in space.Block)
             {
@@ -233,18 +331,28 @@ namespace OpenCAD2D
         {
             lock (_minimizedLock)
             {
-                if (_minimizedHolds++ == 0)
+                if (_minimizedHolds == 0)
                 {
-                    foreach (CadSpace space in AllSpaces)
+                    try
                     {
-                        CadMaximizedViewport state = MaximizedOf(space);
-
-                        if (state != null)
+                        foreach (CadSpace space in AllSpaces)
                         {
-                            MinimizeRaw(space, state);
+                            CadMaximizedViewport state = MaximizedOf(space);
+
+                            if (state != null)
+                            {
+                                MinimizeRaw(space, state);
+                            }
                         }
                     }
+                    catch
+                    {
+                        RestoreMaximizedRaw();
+                        throw;
+                    }
                 }
+
+                _minimizedHolds++;
             }
 
             return new MinimizedHold(this);
@@ -306,18 +414,28 @@ namespace OpenCAD2D
         {
             lock (_minimizedLock)
             {
+                if (_minimizedHolds <= 0)
+                {
+                    return;
+                }
+
                 if (--_minimizedHolds > 0)
                 {
                     return;
                 }
 
-                foreach (Action again in _maximizedAgain)
-                {
-                    again();
-                }
-
-                _maximizedAgain.Clear();
+                RestoreMaximizedRaw();
             }
+        }
+
+        private void RestoreMaximizedRaw()
+        {
+            for (int i = _maximizedAgain.Count - 1; i >= 0; i--)
+            {
+                _maximizedAgain[i]();
+            }
+
+            _maximizedAgain.Clear();
         }
 
         /// <summary>One hold of the layouts minimized for an output; disposed once.</summary>
@@ -332,8 +450,7 @@ namespace OpenCAD2D
 
             public void Dispose()
             {
-                _document?.MaximizeAgain();
-                _document = null;
+                Interlocked.Exchange(ref _document, null)?.MaximizeAgain();
             }
         }
 
@@ -353,21 +470,20 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("No viewport is currently maximized.");
             }
 
-            var records = new List<CadEditRecord>
-            {
-                new CadEditRecord(
-                    CadEditRecordKind.PropertyChanged,
-                    state.Handle,
-                    "Maximized",
-                    CadCommands.Values(
-                        state.MaximizedCenter.X,
-                        state.MaximizedCenter.Y,
-                        state.MaximizedWidth,
-                        state.MaximizedHeight
-                    ),
-                    CadCommands.Values(state.Center.X, state.Center.Y, state.Width, state.Height)
+            var minimizedRecord = new CadEditRecord(
+                CadEditRecordKind.PropertyChanged,
+                state.Handle,
+                "Maximized",
+                CadCommands.Values(
+                    state.MaximizedCenter.X,
+                    state.MaximizedCenter.Y,
+                    state.MaximizedWidth,
+                    state.MaximizedHeight
                 ),
-            };
+                CadCommands.Values(state.Center.X, state.Center.Y, state.Width, state.Height)
+            );
+            RecordMaximized(minimizedRecord, space, null);
+            var records = new List<CadEditRecord> { minimizedRecord };
 
             foreach (string handle in state.TurnedOff)
             {

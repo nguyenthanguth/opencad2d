@@ -68,16 +68,7 @@ namespace OpenCAD2D
                     case GeoPolygon3 polygon when polygon.Vertices.Count >= 3:
                         return Sampled(polygon.Vertices.Count, i => polygon.Vertices[i]);
                     case GeoCircle3 circle:
-                        return new DisplayClip2(
-                            new[]
-                            {
-                                circle.Center.X + circle.Radius,
-                                circle.Center.Y,
-                                circle.Center.X - circle.Radius,
-                                circle.Center.Y,
-                            },
-                            new[] { 1.0, 1.0 }
-                        );
+                        return CircleClip(circle.Center.X, circle.Center.Y, circle.Radius);
                     case GeoEllipse3 ellipse:
                         return Sampled(180, i => ellipse.GetPointAtAngle(2.0 * Math.PI * i / 180.0));
                     case GeoSpline3 spline:
@@ -188,13 +179,7 @@ namespace OpenCAD2D
                 switch (curve)
                 {
                     case DxfCircle circle:
-                    {
-                        GeoPoint3 c = circle.Center;
-                        return new DisplayClip2(
-                            new[] { c.X + circle.Radius, c.Y, c.X - circle.Radius, c.Y },
-                            new[] { 1.0, 1.0 }
-                        );
-                    }
+                        return CircleClip(circle.Center.X, circle.Center.Y, circle.Radius);
 
                     case DxfArc arc:
                         edges.Add(
@@ -225,26 +210,29 @@ namespace OpenCAD2D
                 }
             }
 
-            if (edges.Count < 2)
+            if (edges.Count == 0)
             {
                 return null;
             }
 
-            // The first edge runs towards the second; each after it from where the one before ends.
-            RegionEdge next = edges[1];
-            double toNext = Math.Min(Gap(edges[0].Last, next.First), Gap(edges[0].Last, next.Last));
-            double fromNext = Math.Min(Gap(edges[0].First, next.First), Gap(edges[0].First, next.Last));
-
-            if (fromNext < toNext)
+            if (edges.Count >= 2)
             {
-                edges[0] = edges[0].Reversed();
-            }
+                // The first edge runs towards the second; each after it from where the one before ends.
+                RegionEdge next = edges[1];
+                double toNext = Math.Min(Gap(edges[0].Last, next.First), Gap(edges[0].Last, next.Last));
+                double fromNext = Math.Min(Gap(edges[0].First, next.First), Gap(edges[0].First, next.Last));
 
-            for (int i = 1; i < edges.Count; i++)
-            {
-                if (Gap(edges[i - 1].Last, edges[i].First) > Gap(edges[i - 1].Last, edges[i].Last))
+                if (fromNext < toNext)
                 {
-                    edges[i] = edges[i].Reversed();
+                    edges[0] = edges[0].Reversed();
+                }
+
+                for (int i = 1; i < edges.Count; i++)
+                {
+                    if (Gap(edges[i - 1].Last, edges[i].First) > Gap(edges[i - 1].Last, edges[i].Last))
+                    {
+                        edges[i] = edges[i].Reversed();
+                    }
                 }
             }
 
@@ -284,6 +272,22 @@ namespace OpenCAD2D
             internal GeoPoint3 Last => Points[Points.Length - 1];
 
             internal RegionEdge Reversed() => new RegionEdge(Points.Reverse().ToArray(), -Bulge);
+        }
+
+        private static DisplayClip2 CircleClip(double cx, double cy, double radius) =>
+            new DisplayClip2(new[] { cx + radius, cy, cx - radius, cy }, new[] { 1.0, 1.0 });
+
+        private static string CheckClosedBox(DxfEntity candidate, out GeoAabb3 box)
+        {
+            if (!DxfViewport.CanClip(candidate, out box))
+            {
+                return "Clip object must be closed.";
+            }
+
+            double least = Tolerance.Default.EqualPoint;
+            return box.Max.X - box.Min.X > least && box.Max.Y - box.Min.Y > least
+                ? null
+                : "Clip object must be closed.";
         }
 
         private static DisplayClip2 Sampled(int count, Func<int, GeoPoint3> point)
@@ -326,15 +330,7 @@ namespace OpenCAD2D
                 return "Invalid: Clip entity not currently regen'ed.";
             }
 
-            if (!DxfViewport.CanClip(candidate, out GeoAabb3 box))
-            {
-                return "Clip object must be closed.";
-            }
-
-            double least = Tolerance.Default.EqualPoint;
-            return box.Max.X - box.Min.X > least && box.Max.Y - box.Min.Y > least
-                ? null
-                : "Clip object must be closed.";
+            return CheckClosedBox(candidate, out _);
         }
 
         /// <summary>
@@ -373,15 +369,7 @@ namespace OpenCAD2D
                 return "Invalid viewport clip object.";
             }
 
-            if (!DxfViewport.CanClip(candidate, out box))
-            {
-                return "Clip object must be closed.";
-            }
-
-            double least = Tolerance.Default.EqualPoint;
-            return box.Max.X - box.Min.X > least && box.Max.Y - box.Min.Y > least
-                ? null
-                : "Clip object must be closed.";
+            return CheckClosedBox(candidate, out box);
         }
 
         /// <summary>
@@ -406,21 +394,38 @@ namespace OpenCAD2D
             }
 
             var given = new List<string>(handles);
-            Dictionary<string, string> pairs = Pairs(document);
+            Dictionary<string, List<string>> pairs = Partners(document);
 
             if (pairs.Count == 0 || given.Count == 0)
             {
                 return given;
             }
 
-            var taken = new HashSet<string>(given, StringComparer.OrdinalIgnoreCase);
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in given)
+            {
+                if (handle != null)
+                {
+                    taken.Add(handle.Trim());
+                }
+            }
+
             var added = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in given)
             {
-                if (pairs.TryGetValue(handle.Trim(), out string partner) && !taken.Contains(partner))
+                if (handle == null || !pairs.TryGetValue(handle.Trim(), out List<string> linked))
                 {
-                    added.Add(partner);
+                    continue;
+                }
+
+                foreach (string partner in linked)
+                {
+                    if (!taken.Contains(partner))
+                    {
+                        added.Add(partner);
+                    }
                 }
             }
 
@@ -449,7 +454,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(handles));
             }
 
-            Dictionary<string, string> pairs = Pairs(document);
+            Dictionary<string, List<string>> pairs = Partners(document);
 
             if (pairs.Count == 0 || handles.Count < 2)
             {
@@ -461,22 +466,30 @@ namespace OpenCAD2D
 
             foreach (string handle in handles)
             {
-                if (pairs.TryGetValue(handle.Trim(), out string partner) && seen.Contains(partner))
+                if (handle == null)
+                {
+                    kept.Add(null);
+                    continue;
+                }
+
+                string trimmed = handle.Trim();
+
+                if (pairs.TryGetValue(trimmed, out List<string> linked) && linked.Any(seen.Contains))
                 {
                     continue;
                 }
 
                 kept.Add(handle);
-                seen.Add(handle.Trim());
+                seen.Add(trimmed);
             }
 
             return kept;
         }
 
-        /// <summary>The clipped viewports of the drawing and their boundaries: each handle of the one to the handle of the other.</summary>
-        private static Dictionary<string, string> Pairs(CadDocument document)
+        /// <summary>The clipped viewports of the drawing and their boundaries: each handle mapped to all handles partnered with it.</summary>
+        private static Dictionary<string, List<string>> Partners(CadDocument document)
         {
-            var pairs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var pairs = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfLayout layout in document.Database.Layouts)
             {
@@ -491,13 +504,26 @@ namespace OpenCAD2D
 
                     if (boundary != null && viewport.Handle != null && boundary.Handle != null)
                     {
-                        pairs[viewport.Handle] = boundary.Handle;
-                        pairs[boundary.Handle] = viewport.Handle;
+                        AddPartner(pairs, viewport.Handle, boundary.Handle);
+                        AddPartner(pairs, boundary.Handle, viewport.Handle);
                     }
                 }
             }
 
             return pairs;
+        }
+
+        private static void AddPartner(Dictionary<string, List<string>> pairs, string key, string partner)
+        {
+            if (!pairs.TryGetValue(key, out List<string> list))
+            {
+                pairs[key] = list = new List<string>(1);
+            }
+
+            if (!list.Contains(partner, StringComparer.OrdinalIgnoreCase))
+            {
+                list.Add(partner);
+            }
         }
 
         /// <summary>
@@ -511,7 +537,7 @@ namespace OpenCAD2D
         )
         {
             var followed = new List<CadEditRecord>();
-            Dictionary<string, string> pairs = null;
+            Dictionary<string, List<string>> pairs = null;
             var viewports = new SortedSet<string>(StringComparer.Ordinal);
 
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
@@ -533,16 +559,26 @@ namespace OpenCAD2D
                             continue;
                     }
 
-                    pairs = pairs ?? Pairs(document);
+                    pairs = pairs ?? Partners(document);
 
                     if (pairs.Count == 0)
                     {
                         return followed;
                     }
 
-                    if (pairs.TryGetValue(record.Handle, out string partner))
+                    if (pairs.TryGetValue(record.Handle, out List<string> linked))
                     {
-                        viewports.Add(document.FindEntity(record.Handle) is DxfViewport ? record.Handle : partner);
+                        if (document.FindEntity(record.Handle) is DxfViewport)
+                        {
+                            viewports.Add(record.Handle);
+                        }
+                        else
+                        {
+                            foreach (string partner in linked)
+                            {
+                                viewports.Add(partner);
+                            }
+                        }
                     }
                 }
             }
@@ -567,7 +603,21 @@ namespace OpenCAD2D
         /// How near a multiple of a quarter turn a rotation may be, in radians, for AutoCAD 2021 to take it as one: 90.00001 degrees
         /// (1.7E-7) turned a rectangular viewport into a rectangle 80 by 100, 90.0001 (1.7E-6) into a clipped one.
         /// </summary>
-        private const double QuarterTurn = 1E-6;
+        internal const double QuarterTurn = 1E-6;
+
+        /// <summary>Whether <paramref name="angle"/> (radians) lies within <see cref="QuarterTurn"/> of a multiple of 90 degrees.</summary>
+        internal static bool IsQuarterTurn(double angle, out double quarters)
+        {
+            quarters = Math.Round(angle / (Math.PI / 2.0));
+            return Math.Abs(angle - quarters * Math.PI / 2.0) <= QuarterTurn;
+        }
+
+        /// <summary>Normalizes a twist angle into <c>[0, 2π)</c>, snapping values within 1E-12 of 2π to 0.</summary>
+        internal static double NormalizeTwist(double twist)
+        {
+            twist -= 2.0 * Math.PI * Math.Floor(twist / (2.0 * Math.PI));
+            return Math.Abs(twist - 2.0 * Math.PI) < 1E-12 ? 0.0 : twist;
+        }
 
         /// <summary>
         /// How much a frame's width or height may differ from the box of its mirrored boundary, in paper units, to be taken as the
@@ -621,8 +671,7 @@ namespace OpenCAD2D
             }
 
             double angle = Math.Atan2(transform[1, 0], transform[0, 0]);
-            double quarters = Math.Round(angle / (Math.PI / 2.0));
-            bool square = Math.Abs(angle - quarters * Math.PI / 2.0) <= QuarterTurn;
+            bool square = IsQuarterTurn(angle, out double quarters);
 
             if (square && quarters == 0.0)
             {
@@ -634,13 +683,7 @@ namespace OpenCAD2D
                 angle = quarters * Math.PI / 2.0;
             }
 
-            double twist = viewport.TwistAngle + angle;
-            twist -= 2.0 * Math.PI * Math.Floor(twist / (2.0 * Math.PI));
-
-            if (Math.Abs(twist - 2.0 * Math.PI) < 1E-12)
-            {
-                twist = 0.0;
-            }
+            double twist = NormalizeTwist(viewport.TwistAngle + angle);
 
             GeoPoint2 view = viewport.ViewCenter;
             GeoPoint3 target = viewport.ViewTarget;
@@ -761,13 +804,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            double twist = viewport.TwistAngle + Math.Atan2(transform[1, 0], transform[0, 0]);
-            twist -= 2.0 * Math.PI * Math.Floor(twist / (2.0 * Math.PI));
-
-            if (Math.Abs(twist - 2.0 * Math.PI) < 1E-12)
-            {
-                twist = 0.0;
-            }
+            double twist = NormalizeTwist(viewport.TwistAngle + Math.Atan2(transform[1, 0], transform[0, 0]));
 
             GeoPoint2 view = viewport.ViewCenter;
             GeoPoint3 target = viewport.ViewTarget;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -258,12 +259,12 @@ namespace OpenCAD2D
 
             return Made(
                 label,
-                CadPropertyEditor.ColorName(color),
+                CadProperties.ColorText(color),
                 setter == null
                     ? (Func<string, string>)null
                     : text =>
                     {
-                        string error = CadPropertyEditor.ParseColor(text.Trim(), out DxfColor read);
+                        string error = CadPropertyEditor.ParseColor((text ?? string.Empty).Trim(), out DxfColor read);
                         return error ?? setter(read);
                     },
                 CadPropertyKind.Color
@@ -313,7 +314,10 @@ namespace OpenCAD2D
                     ? (Func<string, string>)null
                     : text =>
                     {
-                        string error = CadPropertyEditor.ParseLineWeight(text.Trim(), out DxfLineWeight read);
+                        string error = CadPropertyEditor.ParseLineWeight(
+                            (text ?? string.Empty).Trim(),
+                            out DxfLineWeight read
+                        );
                         return error ?? setter(read);
                     },
                 CadPropertyKind.Lineweight
@@ -351,14 +355,14 @@ namespace OpenCAD2D
                     ? (Func<string, string>)null
                     : text =>
                     {
-                        double? number = read(text.Trim());
+                        double? number = read((text ?? string.Empty).Trim());
                         return number.HasValue ? setter(number.Value) : label + " is a number.";
                     },
                 kind
             );
         }
 
-        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
+        private static bool IsFinite(double value) => Guard.IsFinite(value);
 
         /// <summary>The units of a drawing, each as the drawing says it, or the defaults (decimal, four places; decimal degrees, none) where it does not.</summary>
         private static void UnitsOf(
@@ -785,15 +789,31 @@ namespace OpenCAD2D
             return new CadSelectionInfo(label, merged);
         }
 
-        /// <summary>The entities of the handles the document has, in the order of their handles.</summary>
+        /// <summary>The entities of the handles the document has, in the order of their handles, each handle once.</summary>
         private static List<DxfEntity> Selected(CadDocument document, IReadOnlyCollection<string> handles)
         {
             var entities = new List<DxfEntity>();
 
             if (handles != null)
             {
-                var sorted = new List<string>(handles);
-                sorted.Sort(StringComparer.OrdinalIgnoreCase);
+                var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var sorted = new List<string>(handles.Count);
+
+                foreach (string handle in handles)
+                {
+                    if (!string.IsNullOrEmpty(handle) && unique.Add(handle))
+                    {
+                        sorted.Add(handle);
+                    }
+                }
+
+                sorted.Sort(
+                    (a, b) =>
+                    {
+                        int byCase = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                        return byCase != 0 ? byCase : string.CompareOrdinal(a, b);
+                    }
+                );
 
                 foreach (string handle in sorted)
                 {
@@ -1162,7 +1182,11 @@ namespace OpenCAD2D
 
                     if (
                         linetype != CadPropertyRow.VariesText
-                        && linetype != Read(() => LinetypeText(entity.Linetype), "ByLayer")
+                        && !string.Equals(
+                            linetype,
+                            Read(() => LinetypeText(entity.Linetype), "ByLayer"),
+                            StringComparison.OrdinalIgnoreCase
+                        )
                     )
                     {
                         linetype = CadPropertyRow.VariesText;
@@ -1372,7 +1396,7 @@ namespace OpenCAD2D
                         Row("Radius", () => Length(arc.Radius)),
                         Row("Start angle", () => f.Angle(arc.StartAngle)),
                         Row("End angle", () => f.Angle(arc.EndAngle)),
-                        Row("Total angle", () => f.Plain(arc.Length / arc.Radius), true),
+                        Row("Total angle", () => f.Degrees(arc.TotalAngle), true),
                         Row("Arc length", () => Length(arc.Length), true),
                         // The area between the arc and its chord, as AutoCAD closes an open curve.
                         Row("Area", () => Length(arc.Area), true)
@@ -2054,12 +2078,16 @@ namespace OpenCAD2D
 
                     if (match != null)
                     {
+                        StringComparison comparison = CaseInsensitiveLabels.Contains(row.Label)
+                            ? StringComparison.OrdinalIgnoreCase
+                            : StringComparison.Ordinal;
+                        bool sameValue = string.Equals(match.Value, row.Value, comparison);
                         rows.Add(
-                            match.Value == row.Value && match.IsReadOnly == row.IsReadOnly
+                            sameValue && match.IsReadOnly == row.IsReadOnly
                                 ? row
                                 : new CadPropertyRow(
                                     row.Label,
-                                    match.Value == row.Value ? row.Value : CadPropertyRow.VariesText,
+                                    sameValue ? row.Value : CadPropertyRow.VariesText,
                                     row.IsReadOnly || match.IsReadOnly,
                                     row.Choices
                                 )
@@ -2075,6 +2103,25 @@ namespace OpenCAD2D
 
             return result;
         }
+
+        private static readonly HashSet<string> CaseInsensitiveLabels = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Layer",
+            "Linetype",
+            "Style",
+            "Text style",
+            "Dim style",
+            "Multileader style",
+            "Table style",
+            "Pattern name",
+            "Name",
+            "Arrow 1",
+            "Arrow 2",
+            "Arrow leader",
+            "Dim line linetype",
+            "Ext line 1 linetype",
+            "Ext line 2 linetype",
+        };
 
         /// <summary>The name AutoCAD's palette gives an entity's kind: Line, Circle, Polyline, Block Reference, Rotated Dimension.</summary>
         internal static string KindOf(DxfEntity entity)
@@ -2166,7 +2213,7 @@ namespace OpenCAD2D
             dimension is DxfLineAngularDimension2 || dimension is DxfPoint3AngularDimension;
 
         /// <summary>A colour as the palette writes it: ByLayer, ByBlock, Red to White, an index, or red, green and blue.</summary>
-        private static string ColorText(DxfColor color)
+        internal static string ColorText(DxfColor color)
         {
             if (color == null || color.IsByLayer)
             {
@@ -2180,8 +2227,9 @@ namespace OpenCAD2D
 
             if (color.IsByColor)
             {
-                return color.ColorName
-                    ?? color.Red.ToString(CultureInfo.InvariantCulture)
+                return !string.IsNullOrEmpty(color.ColorName)
+                    ? color.ColorName
+                    : color.Red.ToString(CultureInfo.InvariantCulture)
                         + ","
                         + color.Green.ToString(CultureInfo.InvariantCulture)
                         + ","

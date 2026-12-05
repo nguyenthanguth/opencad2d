@@ -42,6 +42,7 @@ namespace OpenCAD2D
             string newline = text.Contains("\r\n") ? "\r\n" : "\n";
             string[] lines = text.Split('\n');
             var wanting = new List<int>();
+            var used = new HashSet<ulong>();
             ulong top = 0;
             string section = null;
             string version = null;
@@ -91,24 +92,28 @@ namespace OpenCAD2D
                 {
                     owned = true;
 
-                    if (
-                        ulong.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong handle)
-                        && handle > top
-                    )
+                    if (ulong.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong handle))
                     {
-                        top = handle;
+                        used.Add(handle);
+
+                        if (handle > top)
+                        {
+                            top = handle;
+                        }
                     }
                 }
             }
 
-            if (wanting.Count == 0)
+            bool r12 = version == null || string.CompareOrdinal(version, "AC1012") < 0;
+
+            if (wanting.Count == 0 && !r12)
             {
                 return database;
             }
 
             // Each line, a handle put after the type of each entity that has none; the header's handles before the first line.
-            bool r12 = version == null || string.CompareOrdinal(version, "AC1012") < 0;
-            string next = (top + (ulong)wanting.Count + 1).ToString("X", CultureInfo.InvariantCulture);
+            ulong[] assigned = AllocateHandles(wanting.Count, top, used, out ulong nextHandle);
+            string next = nextHandle.ToString("X", CultureInfo.InvariantCulture);
             var made = new StringBuilder(text.Length + wanting.Count * 16 + 128);
             int at = 0;
 
@@ -149,20 +154,23 @@ namespace OpenCAD2D
                 {
                     made.Append("  5")
                         .Append(newline)
-                        .Append((top + (ulong)at + 1).ToString("X", CultureInfo.InvariantCulture))
+                        .Append(assigned[at].ToString("X", CultureInfo.InvariantCulture))
                         .Append(newline);
                     at++;
                 }
-                else if (header >= 0 && i == header + 1 && seed < 0)
+                else if (header >= 0 && i == header + 1 && (seed < 0 || (r12 && handling < 0)))
                 {
-                    made.Append("  9")
-                        .Append(newline)
-                        .Append("$HANDSEED")
-                        .Append(newline)
-                        .Append("  5")
-                        .Append(newline)
-                        .Append(next)
-                        .Append(newline);
+                    if (seed < 0)
+                    {
+                        made.Append("  9")
+                            .Append(newline)
+                            .Append("$HANDSEED")
+                            .Append(newline)
+                            .Append("  5")
+                            .Append(newline)
+                            .Append(next)
+                            .Append(newline);
+                    }
 
                     if (r12 && handling < 0)
                     {
@@ -179,17 +187,68 @@ namespace OpenCAD2D
                 else if (i == seed + 3 && seed >= 0)
                 {
                     // The value of $HANDSEED is the line after its group code: written again as the next handle.
-                    made.Length -= lines[i].Length + 1;
-                    made.Append(next).Append(lines[i].EndsWith("\r", StringComparison.Ordinal) ? "\r\n" : "\n");
+                    int trail = i < lines.Length - 1 ? 1 : 0;
+                    made.Length -= lines[i].Length + trail;
+                    made.Append(next);
+
+                    if (trail > 0)
+                    {
+                        made.Append(lines[i].EndsWith("\r", StringComparison.Ordinal) ? "\r\n" : "\n");
+                    }
                 }
                 else if (r12 && i == handling + 3 && handling >= 0)
                 {
-                    made.Length -= lines[i].Length + 1;
-                    made.Append("     1").Append(lines[i].EndsWith("\r", StringComparison.Ordinal) ? "\r\n" : "\n");
+                    int trail = i < lines.Length - 1 ? 1 : 0;
+                    made.Length -= lines[i].Length + trail;
+                    made.Append("     1");
+
+                    if (trail > 0)
+                    {
+                        made.Append(lines[i].EndsWith("\r", StringComparison.Ordinal) ? "\r\n" : "\n");
+                    }
                 }
             }
 
             return DxfDatabase.Open(new MemoryStream(latin.GetBytes(made.ToString())));
+        }
+
+        private static ulong[] AllocateHandles(int count, ulong top, HashSet<ulong> used, out ulong nextHandle)
+        {
+            var assigned = new ulong[count];
+
+            if (ulong.MaxValue - top > (ulong)count)
+            {
+                for (int k = 0; k < count; k++)
+                {
+                    assigned[k] = top + (ulong)k + 1;
+                }
+
+                nextHandle = top + (ulong)count + 1;
+                return assigned;
+            }
+
+            // Overflow fallback when the drawing already holds handles at the top of the 64-bit range.
+            ulong candidate = 1;
+
+            for (int k = 0; k < count; k++)
+            {
+                while (used.Contains(candidate))
+                {
+                    candidate++;
+                }
+
+                assigned[k] = candidate;
+                used.Add(candidate);
+                candidate++;
+            }
+
+            while (used.Contains(candidate))
+            {
+                candidate++;
+            }
+
+            nextHandle = candidate;
+            return assigned;
         }
     }
 }
