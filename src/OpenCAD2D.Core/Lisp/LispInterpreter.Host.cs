@@ -37,7 +37,7 @@ namespace OpenCAD2D.Lisp
         private LispAsk _waiting;
         private object _answer;
         private bool _cancelled;
-        private bool _aborting;
+        private volatile bool _aborting;
         private int _pumping;
         private int _chunkStart;
         private int _initgetBits;
@@ -201,8 +201,18 @@ namespace OpenCAD2D.Lisp
             _finished = null;
             _workerFailure = null;
             _turn = Turn.Worker;
-            _worker = new Thread(Work, StackSize) { IsBackground = true };
-            _worker.Start();
+            var worker = new Thread(Work, StackSize) { IsBackground = true };
+            _worker = worker;
+
+            try
+            {
+                worker.Start();
+            }
+            catch
+            {
+                _worker = null;
+                throw;
+            }
             return Pump();
         }
 

@@ -27,10 +27,16 @@ namespace OpenCAD2D.Lisp
         private static int Length(object list)
         {
             int count = 0;
+            object cell = list;
 
-            for (object cell = list; cell is LispCons c; cell = c.Cdr)
+            for (; cell is LispCons c; cell = c.Cdr)
             {
                 count++;
+            }
+
+            if (cell != null)
+            {
+                throw TypeError("consp", cell);
             }
 
             return count;
@@ -190,13 +196,27 @@ namespace OpenCAD2D.Lisp
         private object Body(object forms)
         {
             object result = null;
+            object cell = forms;
 
-            for (object cell = forms; cell is LispCons c; cell = c.Cdr)
+            for (; cell is LispCons c; cell = c.Cdr)
             {
                 result = Eval(c.Car);
             }
 
+            if (cell != null)
+            {
+                throw TypeError("consp", cell);
+            }
+
             return result;
+        }
+
+        private void CheckAbort()
+        {
+            if (_aborting)
+            {
+                throw new LispException("evaluation aborted", isHard: true);
+            }
         }
 
         /// <summary>A <c>while</c> gives the value of the last form of its body, nil when the body never ran.</summary>
@@ -207,10 +227,12 @@ namespace OpenCAD2D.Lisp
                 throw Syntax();
             }
 
+            ValidateProperList(c.Cdr);
             object result = null;
 
             while (Eval(c.Car) != null)
             {
+                CheckAbort();
                 result = Body(c.Cdr);
             }
 
@@ -224,11 +246,19 @@ namespace OpenCAD2D.Lisp
                 throw Syntax();
             }
 
+            ValidateProperList(c.Cdr);
             int count = Int(Eval(c.Car));
+
+            if (count <= 0 || c.Cdr == null)
+            {
+                return null;
+            }
+
             object result = null;
 
             for (int i = 0; i < count; i++)
             {
+                CheckAbort();
                 result = Body(c.Cdr);
             }
 
@@ -279,12 +309,19 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gives T when no form is nil, nil at the first that is, and not the value of the last, as AutoCAD does.</summary>
         private object And(object args)
         {
-            for (object cell = args; cell is LispCons c; cell = c.Cdr)
+            object cell = args;
+
+            for (; cell is LispCons c; cell = c.Cdr)
             {
                 if (Eval(c.Car) == null)
                 {
                     return null;
                 }
+            }
+
+            if (cell != null)
+            {
+                throw TypeError("consp", cell);
             }
 
             return _true;
@@ -293,12 +330,19 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gives T at the first form that is not nil, nil when there is none.</summary>
         private object Or(object args)
         {
-            for (object cell = args; cell is LispCons c; cell = c.Cdr)
+            object cell = args;
+
+            for (; cell is LispCons c; cell = c.Cdr)
             {
                 if (Eval(c.Car) != null)
                 {
                     return _true;
                 }
+            }
+
+            if (cell != null)
+            {
+                throw TypeError("consp", cell);
             }
 
             return null;

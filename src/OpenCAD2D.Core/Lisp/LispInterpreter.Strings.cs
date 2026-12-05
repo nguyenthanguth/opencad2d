@@ -41,7 +41,6 @@ namespace OpenCAD2D.Lisp
         internal static bool WildcardMatch(string text, string patterns)
         {
             var current = new StringBuilder();
-            bool inSet = false;
 
             for (int i = 0; i <= patterns.Length; i++)
             {
@@ -54,16 +53,7 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                if (!end && c == '[')
-                {
-                    inSet = true;
-                }
-                else if (!end && c == ']')
-                {
-                    inSet = false;
-                }
-
-                if (c == ',' && !inSet)
+                if (c == ',')
                 {
                     string pattern = current.ToString();
                     current.Clear();
@@ -177,7 +167,19 @@ namespace OpenCAD2D.Lisp
                     matches = ch == pattern[p];
                     break;
                 case '[':
-                    int close = pattern.IndexOf(']', p + 1);
+                    int setStart = p + 1;
+
+                    if (setStart < pattern.Length && pattern[setStart] == '~')
+                    {
+                        setStart++;
+                    }
+
+                    if (setStart < pattern.Length && pattern[setStart] == ']')
+                    {
+                        setStart++;
+                    }
+
+                    int close = setStart < pattern.Length ? pattern.IndexOf(']', setStart) : -1;
 
                     if (close < 0)
                     {
@@ -335,10 +337,27 @@ namespace OpenCAD2D.Lisp
             }
 
             int start = i;
+            bool negative = false;
 
             if (i < text.Length && (text[i] == '+' || text[i] == '-'))
             {
+                negative = text[i] == '-';
                 i++;
+            }
+
+            if (i + 3 <= text.Length)
+            {
+                if (string.Compare(text, i, "inf", 0, 3, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    return negative ? double.NegativeInfinity : double.PositiveInfinity;
+                }
+
+                if (string.Compare(text, i, "nan", 0, 3, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    return BitConverter.Int64BitsToDouble(
+                        negative ? unchecked((long)0xFFF8000000000000UL) : 0x7FF8000000000000L
+                    );
+                }
             }
 
             int digits = 0;
