@@ -109,10 +109,10 @@ namespace OpenCAD2D
                     CadPrompt prompt in TracePolylineBoundary(
                         c,
                         c.Input.Point,
-                        c.Session.LastSegment ?? new GeoVector2(1.0, 0.0),
                         points,
                         bulges,
-                        hatchMode: true,
+                        requireThreeVertices: false,
+                        preview: false,
                         onClosed: () => closed = true
                     )
                 )

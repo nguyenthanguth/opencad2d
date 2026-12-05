@@ -1007,11 +1007,12 @@ corners before it. Retained, each shape is a polyline made before the hatch (an 
 open on its first point an open one with the first point again), even where no hatch is made; with associativity on the hatch
 follows those polylines (each loop its own, an open one too), and associativity stays on afterwards. Not retained, the hatch is
 not associative, and associativity stays off afterwards, as AutoCAD leaves HPASSOC. Length goes on along the way the last segment left
-its end (the tangent of an arc). Arc asks `Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of
+its end (the tangent of an arc), takes zero (adding a coincident vertex and resetting the direction east) and negative lengths (running
+back and turning the direction round) and updates LASTPOINT so a relative point such as `@0,20` follows from its end. Arc asks `Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of
 arc] <Endpoint>:` (CLose from the second segment on) and draws the arc segments of PLINE: by its end point leaving along the way the shape
 came (east at the first point, or the way the last line was drawn), or by an included Angle, a CEnter, a Direction, a Radius or a
-Second pt; Line goes back to straight segments, CLose closes the shape with an arc leaving the way it came, Undo takes the last
-segment off and goes on in line mode (`All segments already undone.` at the first point), an end that makes no arc (one straight back along the way the shape came included) says
+Second pt; Line goes back to straight segments, CLose closes the shape with an arc leaving the way it came (or straight when already on the start point), Undo takes the last
+segment off and goes on in line mode (`All segments already undone.` at the first point, staying in arc mode), an end that makes no arc (one at the last point, straight ahead, or straight back along the way the shape came) says
 `*Invalid*`, and Enter ends the shape (open, as above; CLose or Close to close it). A line from (0, 0) to (100, 0), an arc to (100, 50) and a line to (0, 50) closed is
 5 981.75 square units, the half circle of radius 25 on the right included. A shape of two points is a loop when Close closed it
 (a line and back, a hatch of no area, as AutoCAD makes it), or left open (a one-edge loop beside a closed shape); two points of one place make none. A shape that closes no area says nothing as it ends and, where no hatch is made, `Unable to fill the boundary with solid.` (a solid or gradient) or `Unable to hatch the boundary.` as the hatch is asked for; one point and Enter goes back to the main prompt, keeping the shapes drawn. remove Boundaries asks `Select objects or [Add
@@ -5016,9 +5017,13 @@ of radius 30 about (110, 60), is 60 by 60 there with its view height 600; a regi
 it 80 by 80 and shows nothing in the hole, and one of two faces shows two windows, as AutoCAD 2021 plotted them); an open polyline says `Clip object must be
 closed.`, a viewport `Invalid: Clip entity not currently regen'ed.`, and the command asks `Select object to clip viewport:`
 again. Polygonal asks `Specify start point:` and `Specify next point or [Arc/Length/Undo]:` (with Close from the second
-segment on) as PLINE does, the arcs by their end point or Angle, CEnter, Direction, Radius and Second pt (`Enter an arc boundary
-option`), and Enter closes the polygon with a straight edge; two points and Enter say `Clip polyline must have at least 3
-vertices.` and change nothing; an arc end straight back along the way the polygon came says `*Invalid*` and asks again. A viewport on a locked layer is not clipped: `The object is on a locked layer.` and `No object found.`, and the viewport is asked again. The polygon is a LWPOLYLINE on the current layer, which stays an entity of the layout; Delete,
+segment on) as PLINE and `-HATCH draW boundary` do (following the last drawn segment's leaving direction at the first point; Length
+accepts zero and negative lengths and updates LASTPOINT), the arcs by their end point or Angle, CEnter, Direction, Radius and Second pt
+(`Enter an arc boundary option [Angle/CEnter/CLose/Direction/Line/Radius/Second pt/Undo/Endpoint of arc] <Endpoint>:`; Undo removes a
+segment and returns to line mode), and Enter closes the polygon (with a straight edge in line mode, or the tangent closing arc in arc
+mode, writing `*Invalid*` and closing straight when the closing chord runs straight back); one point and Enter exit quietly, two points
+with Enter or Close say `Clip polyline must have at least 3 vertices.` and change nothing, and an arc end at the last point, straight
+ahead or straight back along the way the polygon came says `*Invalid*` and asks again. A viewport on a locked layer is not clipped: `The object is on a locked layer.` and `No object found.`, and the viewport is asked again. The polygon is a LWPOLYLINE on the current layer, which stays an entity of the layout; Delete,
 for a viewport that is clipped (`Viewport does not have clip boundary associated.` for one that is not), erases the boundary
 and leaves the frame as it was. Each run is one undo step, VPCLIP, and clipping a viewport again leaves the boundary it had
 before in the layout. Worked through a viewport (MSPACE), VPCLIP, MVIEW, VPORTS and -VPORTS write
