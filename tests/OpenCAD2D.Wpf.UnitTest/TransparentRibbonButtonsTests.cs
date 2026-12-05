@@ -144,7 +144,49 @@ namespace OpenCAD2D.Wpf.UnitTest
             view.RunCommand.Execute("ZOOM E");
             Assert.True(model.IsCommandRunning);
             Assert.Equal(prompt, model.Prompt);
+            ReviewU1HomeTests.AssertAtTheExtents(model);
+            Assert.Contains(model.History.Skip(before), l =>
+                l.StartsWith("Resuming LINE command", StringComparison.Ordinal)
+            );
             Assert.DoesNotContain(model.History.Skip(before), l => l.Contains("*Cancel*"));
+        }
+
+        [Fact]
+        public void HomeUtilitiesAndLayerCancellingButtons_PressedDuringLine_StillCancelLine_AsAutoCadDoes()
+        {
+            MainViewModel model = Opened();
+            int qselectOpened = 0;
+            model.ShowQuickSelect = _ =>
+            {
+                qselectOpened++;
+                return false;
+            };
+
+            StartLineWaiting(model);
+            int beforeMeasure = model.History.Count;
+            model.StartCommandWithOptionCommand.Execute("MEASUREGEOM Quick");
+            Assert.Contains(model.History.Skip(beforeMeasure), l => l.Contains("*Cancel*"));
+            Assert.Equal("MEASUREGEOM", model.Session.Current?.Name);
+            model.Escape();
+
+            StartLineWaiting(model);
+            int beforeQselect = model.History.Count;
+            model.StartCommandCommand.Execute("QSELECT");
+            Assert.Equal(1, qselectOpened);
+            Assert.False(model.IsCommandRunning);
+            Assert.Contains(model.History.Skip(beforeQselect), l => l.Contains("*Cancel*"));
+
+            StartLineWaiting(model);
+            int beforeSelAll = model.History.Count;
+            model.StartCommandCommand.Execute("SELECTALL");
+            Assert.False(model.IsCommandRunning);
+            Assert.Contains(model.History.Skip(beforeSelAll), l => l.Contains("*Cancel*"));
+
+            StartLineWaiting(model);
+            int beforeLayer = model.History.Count;
+            model.StartCommandCommand.Execute("LAYER");
+            Assert.False(model.IsCommandRunning);
+            Assert.Contains(model.History.Skip(beforeLayer), l => l.Contains("*Cancel*"));
         }
 
         [Fact]
