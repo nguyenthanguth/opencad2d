@@ -3,6 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
@@ -14,6 +19,18 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         private bool _startupRecoveryOffered;
+
+        /// <summary>Optional folder reader used by tests in place of <see cref="Directory.Exists"/> and <see cref="Directory.GetFiles(string, string)"/>.</summary>
+        internal Func<string, IReadOnlyList<string>> BackupFolderReader { get; set; }
+
+        /// <summary>Optional mapped-drive-to-UNC resolver used by tests in place of Win32 <c>WNetGetConnectionW</c>.</summary>
+        internal Func<string, string> MappedDriveResolver { get; set; }
+
+        /// <summary>How long the palette waits for fast local folders before showing what is ready and continuing in the background.</summary>
+        internal TimeSpan RecoveryInitialWait { get; set; } = TimeSpan.FromMilliseconds(200);
+
+        /// <summary>Per-folder time limit before a slow or offline folder is reported unreadable rather than waited on.</summary>
+        internal TimeSpan RecoveryFolderTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
         /// <summary>
         /// Gets whether the Model and layout tabs at the foot of the window are shown: LAYOUTTAB 1/0, QVLAYOUT and
@@ -52,7 +69,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            string autosaveKey = Path.GetDirectoryName(Path.GetFullPath(Path.Combine(autosaveFolder, "x")));
+            Func<string, string> resolveDrive = MappedDriveResolver ?? TryResolveMappedDrive;
+            string autosaveKey = CanonicalFolderKey(
+                Path.GetDirectoryName(Path.GetFullPath(Path.Combine(autosaveFolder, "x"))),
+                resolveDrive
+            );
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var copies = new List<BackupCopy>();
 
@@ -60,14 +81,21 @@ namespace OpenCAD2D.Wpf
             {
                 string full = GlobalSettings.RootedFolder(rawPath);
 
-                if (full == null || !seen.Add(full))
+                if (full == null)
+                {
+                    continue;
+                }
+
+                string canonicalFile = CanonicalFileKey(full, resolveDrive);
+
+                if (!seen.Add(canonicalFile))
                 {
                     continue;
                 }
 
                 try
                 {
-                    if (File.Exists(full) && TryMakeBackupCopy(full, autosaveKey, out BackupCopy copy))
+                    if (File.Exists(full) && TryMakeBackupCopy(full, autosaveKey, resolveDrive, out BackupCopy copy))
                     {
                         copies.Add(copy);
                     }
@@ -87,8 +115,219 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>The Drawing Recovery Manager over the copies autosave keeps, Open opening one; false with no palette to show.</summary>
-        private bool ShowRecoveryPalette() => ShowDrawingRecovery != null && ShowRecoveryPalette(BackupCopies());
+        /// <summary>The Drawing Recovery Manager over the copies autosave keeps, scanning folders off the UI thread with a per-folder timeout; false with no palette to show.</summary>
+        private bool ShowRecoveryPalette()
+        {
+            if (ShowDrawingRecovery == null)
+            {
+                return false;
+            }
+
+            Func<string, string> resolveDrive = MappedDriveResolver ?? TryResolveMappedDrive;
+            List<FolderCandidate> candidates = CollectBackupFolders(resolveDrive, out string autosaveNormalized);
+
+            if (candidates.Count == 0)
+            {
+                return ShowRecoveryPalette(Array.Empty<BackupCopy>());
+            }
+
+            SynchronizationContext uiContext = SynchronizationContext.Current;
+            Dispatcher uiDispatcher = System.Windows.Application.Current?.Dispatcher;
+            var scanCts = new CancellationTokenSource();
+            Func<string, IReadOnlyList<string>> readFolder = BackupFolderReader ?? DefaultReadBackupFolder;
+            TimeSpan folderTimeout = RecoveryFolderTimeout;
+            Task<FolderScanResult>[] tasks = StartBackupFolderScans(
+                candidates,
+                autosaveNormalized,
+                resolveDrive,
+                readFolder,
+                buildRows: true,
+                folderTimeout,
+                scanCts.Token
+            );
+
+            Task allTasks = Task.WhenAll(tasks);
+            TimeSpan initialWait = RecoveryInitialWait;
+
+            if (initialWait > TimeSpan.Zero && !allTasks.IsCompleted)
+            {
+                using (var initialCts = new CancellationTokenSource())
+                {
+                    Task initialDelay = Task.Delay(initialWait, initialCts.Token);
+                    Task first = Task.WhenAny(allTasks, initialDelay).GetAwaiter().GetResult();
+
+                    if (first == allTasks)
+                    {
+                        initialCts.Cancel();
+                    }
+                }
+            }
+
+            var stateLock = new object();
+            var entriesByCanonical = new Dictionary<string, BackupEntry>(StringComparer.OrdinalIgnoreCase);
+            var byPath = new Dictionary<string, BackupCopy>(StringComparer.OrdinalIgnoreCase);
+            var unreadable = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var remaining = new List<Task<FolderScanResult>>();
+
+            foreach (Task<FolderScanResult> task in tasks)
+            {
+                if (task.IsCompleted)
+                {
+                    MergeScanResult(task.GetAwaiter().GetResult(), entriesByCanonical, byPath, unreadable);
+                }
+                else
+                {
+                    remaining.Add(task);
+                }
+            }
+
+            List<BackupFileRow> initialRows = SortedRowsOf(entriesByCanonical.Values);
+            List<string> initialUnreadable = SortedUnreadableOf(unreadable);
+            bool stillScanning = remaining.Count > 0;
+
+            var palette = new DrawingRecoveryViewModel(
+                initialRows,
+                path =>
+                {
+                    BackupCopy copy;
+
+                    lock (stateLock)
+                    {
+                        byPath.TryGetValue(path, out copy);
+                    }
+
+                    if (copy != null)
+                    {
+                        OpenBackupCopy(copy);
+                    }
+                    else
+                    {
+                        Open(path);
+                    }
+                },
+                isScanning: stillScanning,
+                unreadableFolders: initialUnreadable,
+                cancelScan: () =>
+                {
+                    try
+                    {
+                        scanCts.Cancel();
+                    }
+                    catch (ObjectDisposedException) { }
+                }
+            );
+
+            ShowDrawingRecovery(palette);
+
+            if (stillScanning)
+            {
+                palette.ScanTask = ContinueRecoveryScanAsync(
+                    remaining,
+                    palette,
+                    stateLock,
+                    entriesByCanonical,
+                    byPath,
+                    unreadable,
+                    uiContext,
+                    uiDispatcher,
+                    scanCts
+                );
+            }
+            else
+            {
+                scanCts.Dispose();
+            }
+
+            return true;
+        }
+
+        private static async Task ContinueRecoveryScanAsync(
+            List<Task<FolderScanResult>> remaining,
+            DrawingRecoveryViewModel palette,
+            object stateLock,
+            Dictionary<string, BackupEntry> entriesByCanonical,
+            Dictionary<string, BackupCopy> byPath,
+            SortedSet<string> unreadable,
+            SynchronizationContext uiContext,
+            Dispatcher uiDispatcher,
+            CancellationTokenSource scanCts
+        )
+        {
+            try
+            {
+                while (remaining.Count > 0 && !scanCts.IsCancellationRequested)
+                {
+                    Task<FolderScanResult> finished = await Task.WhenAny(remaining).ConfigureAwait(false);
+                    remaining.Remove(finished);
+                    FolderScanResult result = await finished.ConfigureAwait(false);
+
+                    if (scanCts.IsCancellationRequested)
+                    {
+                        break;
+                    }
+
+                    List<BackupFileRow> rowsSnapshot;
+                    List<string> unreadableSnapshot;
+                    bool stillScanning = remaining.Count > 0;
+
+                    lock (stateLock)
+                    {
+                        MergeScanResult(result, entriesByCanonical, byPath, unreadable);
+                        rowsSnapshot = SortedRowsOf(entriesByCanonical.Values);
+                        unreadableSnapshot = SortedUnreadableOf(unreadable);
+                    }
+
+                    await InvokeOnUi(uiContext, uiDispatcher, () =>
+                        {
+                            if (!scanCts.IsCancellationRequested)
+                            {
+                                palette.ApplyScanUpdate(rowsSnapshot, unreadableSnapshot, stillScanning);
+                            }
+                        })
+                        .ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Palette closed or UI dispatcher shut down while scanning remaining folders.
+            }
+            finally
+            {
+                scanCts.Dispose();
+            }
+        }
+
+        private static Task InvokeOnUi(SynchronizationContext uiContext, Dispatcher uiDispatcher, Action action)
+        {
+            if (uiContext != null)
+            {
+                var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                uiContext.Post(
+                    _ =>
+                    {
+                        try
+                        {
+                            action();
+                            tcs.TrySetResult(true);
+                        }
+                        catch (Exception ex)
+                        {
+                            tcs.TrySetException(ex);
+                        }
+                    },
+                    null
+                );
+                return tcs.Task;
+            }
+
+            if (uiDispatcher != null && !uiDispatcher.HasShutdownStarted && !uiDispatcher.HasShutdownFinished)
+            {
+                return uiDispatcher.InvokeAsync(action).Task;
+            }
+
+            action();
+            return Task.CompletedTask;
+        }
 
         private bool ShowRecoveryPalette(IReadOnlyList<BackupCopy> copies)
         {
@@ -248,7 +487,14 @@ namespace OpenCAD2D.Wpf
                         return true;
                     }
 
-                    IReadOnlyList<string> lines = BackupLines(BackupCopies(), out IReadOnlyList<BackupCopy> listed);
+                    IReadOnlyList<BackupCopy> foundCopies = BackupCopies(out IReadOnlyList<string> unreadableFolders);
+
+                    foreach (string unreadableFolder in unreadableFolders)
+                    {
+                        Say("Could not read backup folder: " + unreadableFolder + ".");
+                    }
+
+                    IReadOnlyList<string> lines = BackupLines(foundCopies, out IReadOnlyList<BackupCopy> listed);
 
                     foreach (string line in lines)
                     {
@@ -379,8 +625,182 @@ namespace OpenCAD2D.Wpf
             public bool IsUntitled { get; }
         }
 
-        /// <summary>Adds the folder of a rooted drawing path to <paramref name="folders"/>; empty, relative or malformed paths are skipped.</summary>
-        private static void AddBackupFolder(ISet<string> folders, string path)
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetLongPathNameW", SetLastError = true)]
+        private static extern uint GetLongPathName(string shortPath, StringBuilder longPath, uint size);
+
+        [DllImport("mpr.dll", CharSet = CharSet.Unicode, EntryPoint = "WNetGetConnectionW")]
+        private static extern int WNetGetConnection(string localName, StringBuilder remoteName, ref int length);
+
+        private readonly struct FolderCandidate
+        {
+            public FolderCandidate(string folder, string cheapKey)
+            {
+                Folder = folder;
+                CheapKey = cheapKey;
+            }
+
+            public string Folder { get; }
+
+            public string CheapKey { get; }
+        }
+
+        private readonly struct BackupEntry
+        {
+            public BackupEntry(BackupCopy copy, BackupFileRow row, string canonicalPath)
+            {
+                Copy = copy;
+                Row = row;
+                CanonicalPath = canonicalPath;
+            }
+
+            public BackupCopy Copy { get; }
+
+            public BackupFileRow Row { get; }
+
+            public string CanonicalPath { get; }
+        }
+
+        private sealed class FolderScanResult
+        {
+            public static readonly FolderScanResult Empty = new FolderScanResult(Array.Empty<BackupEntry>(), null);
+
+            public FolderScanResult(IReadOnlyList<BackupEntry> entries, string unreadableFolder)
+            {
+                Entries = entries;
+                UnreadableFolder = unreadableFolder;
+            }
+
+            public IReadOnlyList<BackupEntry> Entries { get; }
+
+            public string UnreadableFolder { get; }
+
+            public static FolderScanResult Unreadable(string folder) =>
+                new FolderScanResult(Array.Empty<BackupEntry>(), folder);
+        }
+
+        private static string NormalizeFolderPath(string path)
+        {
+            string full = Path.GetFullPath(path);
+            string trimmed = full.TrimEnd('\\', '/');
+
+            if (trimmed.Length == 0)
+            {
+                return full;
+            }
+
+            // Keep a drive root like "C:\" intact ("C:" without a slash is drive-relative on Windows).
+            if (trimmed.Length == 2 && trimmed[1] == ':')
+            {
+                return trimmed + "\\";
+            }
+
+            return trimmed;
+        }
+
+        /// <summary>Looks up the UNC root of a mapped network drive (e.g. <c>Z:</c> -> <c>\\server\share</c>) from the local redirector table without contacting the server.</summary>
+        private static string TryResolveMappedDrive(string driveColon)
+        {
+            const int NoError = 0;
+            const int ErrorMoreData = 234;
+            const int ErrorConnectionUnavail = 1201;
+
+            int length = 512;
+            var remote = new StringBuilder(length);
+            int code = WNetGetConnection(driveColon, remote, ref length);
+
+            if (code == ErrorMoreData && length > remote.Capacity)
+            {
+                remote = new StringBuilder(length);
+                code = WNetGetConnection(driveColon, remote, ref length);
+            }
+
+            if ((code == NoError || code == ErrorConnectionUnavail) && remote.Length > 0)
+            {
+                return remote.ToString().TrimEnd('\\', '/');
+            }
+
+            return null;
+        }
+
+        private static string ResolveMappedDrivePath(string normalizedPath, Func<string, string> resolveDrive)
+        {
+            if (
+                string.IsNullOrEmpty(normalizedPath)
+                || normalizedPath.Length < 2
+                || normalizedPath[1] != ':'
+                || !(
+                    (normalizedPath[0] >= 'A' && normalizedPath[0] <= 'Z')
+                    || (normalizedPath[0] >= 'a' && normalizedPath[0] <= 'z')
+                )
+            )
+            {
+                return normalizedPath;
+            }
+
+            string drive = char.ToUpperInvariant(normalizedPath[0]) + ":";
+            string remote = resolveDrive(drive);
+
+            if (string.IsNullOrEmpty(remote))
+            {
+                return normalizedPath;
+            }
+
+            string cleanRemote = remote.TrimEnd('\\', '/');
+            string rest = normalizedPath.Substring(2).TrimStart('\\', '/');
+            return rest.Length == 0 ? cleanRemote : cleanRemote + "\\" + rest;
+        }
+
+        /// <summary>Expands 8.3 short path components using Win32 <c>GetLongPathNameW</c>; skips P/Invoke when no <c>~</c> is present.</summary>
+        private static string ExpandLongPath(string full)
+        {
+            if (string.IsNullOrEmpty(full) || full.IndexOf('~') < 0)
+            {
+                return full;
+            }
+
+            var buffer = new StringBuilder(1024);
+            uint length = GetLongPathName(full, buffer, (uint)buffer.Capacity);
+
+            if (length >= buffer.Capacity)
+            {
+                buffer = new StringBuilder((int)length + 1);
+                length = GetLongPathName(full, buffer, (uint)buffer.Capacity);
+            }
+
+            return length > 0 && length < buffer.Capacity ? buffer.ToString() : full;
+        }
+
+        /// <summary>Cheap canonical folder key with no filesystem or network I/O: full normalized path plus mapped-drive-to-UNC lookup.</summary>
+        private static string CheapCanonicalFolderKey(string normalizedFolder, Func<string, string> resolveDrive) =>
+            NormalizeFolderPath(ResolveMappedDrivePath(normalizedFolder, resolveDrive));
+
+        /// <summary>Canonical folder key including mapped-drive-to-UNC and 8.3 long-path expansion.</summary>
+        private static string CanonicalFolderKey(string folder, Func<string, string> resolveDrive)
+        {
+            if (string.IsNullOrEmpty(folder))
+            {
+                return string.Empty;
+            }
+
+            string normalized = NormalizeFolderPath(folder);
+            string unmapped = ResolveMappedDrivePath(normalized, resolveDrive);
+            return NormalizeFolderPath(ExpandLongPath(unmapped));
+        }
+
+        /// <summary>Canonical file key including mapped-drive-to-UNC and 8.3 long-path expansion.</summary>
+        private static string CanonicalFileKey(string fullFilePath, Func<string, string> resolveDrive)
+        {
+            string full = Path.GetFullPath(fullFilePath);
+            string unmapped = ResolveMappedDrivePath(full, resolveDrive);
+            return ExpandLongPath(unmapped);
+        }
+
+        /// <summary>Adds the folder of a rooted drawing path to <paramref name="folders"/>, deduplicating cheap spellings (case, trailing slash, mapped drive vs UNC); empty, relative or malformed paths are skipped.</summary>
+        private static void AddBackupFolder(
+            IDictionary<string, FolderCandidate> folders,
+            string path,
+            Func<string, string> resolveDrive
+        )
         {
             if (string.IsNullOrEmpty(path))
             {
@@ -394,11 +814,27 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                string folder = Path.GetDirectoryName(Path.GetFullPath(path));
+                string rawFolder = Path.GetDirectoryName(Path.GetFullPath(path));
 
-                if (!string.IsNullOrEmpty(folder))
+                if (string.IsNullOrEmpty(rawFolder))
                 {
-                    folders.Add(folder);
+                    return;
+                }
+
+                string folder = NormalizeFolderPath(rawFolder);
+                string cheapKey = CheapCanonicalFolderKey(folder, resolveDrive);
+
+                if (!folders.TryGetValue(cheapKey, out FolderCandidate existing))
+                {
+                    folders[cheapKey] = new FolderCandidate(folder, cheapKey);
+                }
+                else if (
+                    !string.Equals(existing.Folder, cheapKey, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(folder, cheapKey, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    // When both a mapped drive and its UNC path appear, prefer the canonical UNC spelling deterministically.
+                    folders[cheapKey] = new FolderCandidate(folder, cheapKey);
                 }
             }
             catch (Exception ex)
@@ -413,7 +849,12 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Parses one autosave file path into a <see cref="BackupCopy"/>, stripping untitled tokens inside <paramref name="autosaveKey"/>.</summary>
-        private static bool TryMakeBackupCopy(string path, string autosaveKey, out BackupCopy copy)
+        private static bool TryMakeBackupCopy(
+            string path,
+            string autosaveKey,
+            Func<string, string> resolveDrive,
+            out BackupCopy copy
+        )
         {
             copy = null;
 
@@ -423,9 +864,10 @@ namespace OpenCAD2D.Wpf
             }
 
             string folder = Path.GetDirectoryName(path);
+            string folderKey = CanonicalFolderKey(folder, resolveDrive);
             bool inAutosaveFolder =
                 !string.IsNullOrEmpty(autosaveKey)
-                && string.Equals(folder, autosaveKey, StringComparison.OrdinalIgnoreCase);
+                && string.Equals(folderKey, autosaveKey, StringComparison.OrdinalIgnoreCase);
             bool isUntitled = false;
 
             if (inAutosaveFolder)
@@ -448,26 +890,33 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Orders backup copies deterministically by folder, original drawing name, age (newest first) and full path.</summary>
         private static IReadOnlyList<BackupCopy> SortBackupCopies(IEnumerable<BackupCopy> copies) =>
-            copies
-                .OrderBy(b => Path.GetDirectoryName(b.Path), StringComparer.OrdinalIgnoreCase)
-                .ThenBy(b => Path.GetDirectoryName(b.Path), StringComparer.Ordinal)
-                .ThenBy(b => b.Original, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(b => b.Original, StringComparer.Ordinal)
-                .ThenBy(b => b.Age)
-                .ThenBy(b => b.Path, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(b => b.Path, StringComparer.Ordinal)
-                .ToList();
+            OrderBackupCopies(copies, b => b).ToList();
 
-        /// <summary>
-        /// The copies autosave left beside the drawings listed and in <see cref="AutosaveFolder"/>, in the order of the folder,
-        /// the drawing and the age, the newest first: plan.autosave.dxf or plan.autosave.dwg of plan.dxf,
-        /// plan.dwg.autosave.dxf of plan.dwg, untitled copies (Drawing1.dwg_a1b2c3d4.autosave.dxf), and the numbered copies
-        /// older versions wrote (plan.autosave1.dxf), in each folder of the Drawings list, of the drawings open, of the recent
-        /// files and of the autosave folder.
-        /// </summary>
-        private IReadOnlyList<BackupCopy> BackupCopies()
+        private static List<BackupFileRow> SortedRowsOf(IEnumerable<BackupEntry> entries) =>
+            OrderBackupCopies(entries, e => e.Copy).Select(e => e.Row).ToList();
+
+        private static IEnumerable<T> OrderBackupCopies<T>(IEnumerable<T> items, Func<T, BackupCopy> copyOf) =>
+            items
+                .OrderBy(i => Path.GetDirectoryName(copyOf(i).Path), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(i => Path.GetDirectoryName(copyOf(i).Path), StringComparer.Ordinal)
+                .ThenBy(i => copyOf(i).Original, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(i => copyOf(i).Original, StringComparer.Ordinal)
+                .ThenBy(i => copyOf(i).Age)
+                .ThenBy(i => copyOf(i).Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(i => copyOf(i).Path, StringComparer.Ordinal);
+
+        private static List<string> SortedUnreadableOf(IEnumerable<string> folders) =>
+            folders.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ThenBy(f => f, StringComparer.Ordinal).ToList();
+
+        private static IReadOnlyList<string> DefaultReadBackupFolder(string folder) =>
+            Directory.Exists(folder) ? Directory.GetFiles(folder, "*.autosave*") : null;
+
+        private List<FolderCandidate> CollectBackupFolders(
+            Func<string, string> resolveDrive,
+            out string autosaveNormalized
+        )
         {
-            var folders = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var folders = new Dictionary<string, FolderCandidate>(StringComparer.OrdinalIgnoreCase);
 
             foreach (
                 KnownFile file in _files
@@ -477,49 +926,242 @@ namespace OpenCAD2D.Wpf
             {
                 AddBackupFolder(
                     folders,
-                    file.Document != null && file.Document.HasFile ? file.Document.FileName : file.Path
+                    file.Document != null && file.Document.HasFile ? file.Document.FileName : file.Path,
+                    resolveDrive
                 );
             }
 
             foreach (GlobalRecentFile recent in _settings.RecentFiles)
             {
-                AddBackupFolder(folders, recent.Path);
+                AddBackupFolder(folders, recent.Path, resolveDrive);
             }
 
             string autosaveProbe = Path.Combine(AutosaveFolder, "x");
-            AddBackupFolder(folders, autosaveProbe);
-            string autosaveKey = Path.GetDirectoryName(Path.GetFullPath(autosaveProbe));
-            var copies = new List<BackupCopy>();
+            AddBackupFolder(folders, autosaveProbe, resolveDrive);
+            autosaveNormalized = NormalizeFolderPath(Path.GetDirectoryName(Path.GetFullPath(autosaveProbe)));
 
-            foreach (string folder in folders)
+            return folders
+                .Values.OrderBy(c => c.CheapKey, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(c => c.CheapKey, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        private static Task<FolderScanResult>[] StartBackupFolderScans(
+            List<FolderCandidate> candidates,
+            string autosaveNormalized,
+            Func<string, string> resolveDrive,
+            Func<string, IReadOnlyList<string>> readFolder,
+            bool buildRows,
+            TimeSpan timeout,
+            CancellationToken cancellation
+        )
+        {
+            var dedupLock = new object();
+            var scannedCanonical = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var autosaveCanonical = new Lazy<string>(() => CanonicalFolderKey(autosaveNormalized, resolveDrive));
+            var tasks = new Task<FolderScanResult>[candidates.Count];
+
+            for (int i = 0; i < candidates.Count; i++)
             {
-                string[] names;
+                FolderCandidate candidate = candidates[i];
+                tasks[i] = ScanOneFolderWithTimeoutAsync(candidate, timeout, cancellation, () =>
+                    ScanFolderCandidate(
+                        candidate,
+                        autosaveCanonical,
+                        resolveDrive,
+                        readFolder,
+                        buildRows,
+                        dedupLock,
+                        scannedCanonical
+                    )
+                );
+            }
 
+            return tasks;
+        }
+
+        private static FolderScanResult ScanFolderCandidate(
+            FolderCandidate candidate,
+            Lazy<string> autosaveCanonical,
+            Func<string, string> resolveDrive,
+            Func<string, IReadOnlyList<string>> readFolder,
+            bool buildRows,
+            object dedupLock,
+            HashSet<string> scannedCanonical
+        )
+        {
+            string expanded = NormalizeFolderPath(ExpandLongPath(candidate.Folder));
+            string canonical = CanonicalFolderKey(candidate.Folder, resolveDrive);
+
+            lock (dedupLock)
+            {
+                if (!scannedCanonical.Add(canonical))
+                {
+                    return FolderScanResult.Empty;
+                }
+            }
+
+            string scanFolder = string.Equals(candidate.Folder, expanded, StringComparison.OrdinalIgnoreCase)
+                ? candidate.Folder
+                : expanded;
+
+            IReadOnlyList<string> names;
+
+            try
+            {
+                names = readFolder(scanFolder);
+            }
+            catch (Exception ex)
+                when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
+            {
+                return FolderScanResult.Unreadable(candidate.Folder);
+            }
+
+            if (names == null || names.Count == 0)
+            {
+                return FolderScanResult.Empty;
+            }
+
+            string autosaveKey = autosaveCanonical.Value;
+            var entries = new List<BackupEntry>(names.Count);
+
+            foreach (string path in names)
+            {
                 try
                 {
-                    names = Directory.Exists(folder)
-                        ? Directory.GetFiles(folder, "*.autosave*")
-                        : Array.Empty<string>();
+                    if (!TryMakeBackupCopy(path, autosaveKey, resolveDrive, out BackupCopy copy))
+                    {
+                        continue;
+                    }
+
+                    BackupFileRow row = buildRows
+                        ? new BackupFileRow(
+                            copy.Path,
+                            Path.HasExtension(copy.Original) ? copy.Original : copy.Original + ".dxf"
+                        )
+                        : null;
+                    string canonicalFile = CanonicalFileKey(copy.Path, resolveDrive);
+                    entries.Add(new BackupEntry(copy, row, canonicalFile));
                 }
                 catch (Exception ex)
                     when (ex is IOException
                         || ex is UnauthorizedAccessException
+                        || ex is ArgumentException
+                        || ex is NotSupportedException
+                        || ex is PathTooLongException
                         || ex is System.Security.SecurityException
                     )
                 {
-                    continue;
-                }
-
-                foreach (string path in names)
-                {
-                    if (TryMakeBackupCopy(path, autosaveKey, out BackupCopy copy))
-                    {
-                        copies.Add(copy);
-                    }
+                    // Skip unreadable or malformed entry.
                 }
             }
 
-            return SortBackupCopies(copies);
+            return new FolderScanResult(entries, null);
+        }
+
+        private static async Task<FolderScanResult> ScanOneFolderWithTimeoutAsync(
+            FolderCandidate candidate,
+            TimeSpan timeout,
+            CancellationToken cancellation,
+            Func<FolderScanResult> scan
+        )
+        {
+            Task<FolderScanResult> work = Task.Run(scan);
+
+            using (var delayCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
+            {
+                Task delay = Task.Delay(timeout, delayCts.Token);
+                Task finished = await Task.WhenAny(work, delay).ConfigureAwait(false);
+
+                if (finished == work)
+                {
+                    delayCts.Cancel();
+                    return await work.ConfigureAwait(false);
+                }
+
+                // Observe any later exception on the abandoned I/O task so it never surfaces as unobserved.
+                _ = work.ContinueWith(
+                    t =>
+                    {
+                        _ = t.Exception;
+                    },
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously
+                );
+
+                return cancellation.IsCancellationRequested
+                    ? FolderScanResult.Empty
+                    : FolderScanResult.Unreadable(candidate.Folder);
+            }
+        }
+
+        private static void MergeScanResult(
+            FolderScanResult result,
+            Dictionary<string, BackupEntry> entriesByCanonical,
+            Dictionary<string, BackupCopy> byPath,
+            SortedSet<string> unreadable
+        )
+        {
+            if (result == null)
+            {
+                return;
+            }
+
+            if (!string.IsNullOrEmpty(result.UnreadableFolder))
+            {
+                unreadable.Add(result.UnreadableFolder);
+            }
+
+            foreach (BackupEntry entry in result.Entries)
+            {
+                if (!entriesByCanonical.ContainsKey(entry.CanonicalPath))
+                {
+                    entriesByCanonical[entry.CanonicalPath] = entry;
+                    byPath[entry.Copy.Path] = entry.Copy;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The copies autosave left beside the drawings listed and in <see cref="AutosaveFolder"/>, in the order of the folder,
+        /// the drawing and the age, the newest first: plan.autosave.dxf or plan.autosave.dwg of plan.dxf,
+        /// plan.dwg.autosave.dxf of plan.dwg, untitled copies (Drawing1.dwg_a1b2c3d4.autosave.dxf), and the numbered copies
+        /// older versions wrote (plan.autosave1.dxf), in each folder of the Drawings list, of the drawings open, of the recent
+        /// files and of the autosave folder.
+        /// </summary>
+        private IReadOnlyList<BackupCopy> BackupCopies(out IReadOnlyList<string> unreadableFolders)
+        {
+            Func<string, string> resolveDrive = MappedDriveResolver ?? TryResolveMappedDrive;
+            List<FolderCandidate> candidates = CollectBackupFolders(resolveDrive, out string autosaveNormalized);
+
+            if (candidates.Count == 0)
+            {
+                unreadableFolders = Array.Empty<string>();
+                return Array.Empty<BackupCopy>();
+            }
+
+            Func<string, IReadOnlyList<string>> readFolder = BackupFolderReader ?? DefaultReadBackupFolder;
+            Task<FolderScanResult>[] tasks = StartBackupFolderScans(
+                candidates,
+                autosaveNormalized,
+                resolveDrive,
+                readFolder,
+                buildRows: false,
+                RecoveryFolderTimeout,
+                CancellationToken.None
+            );
+            FolderScanResult[] results = Task.WhenAll(tasks).GetAwaiter().GetResult();
+
+            var entriesByCanonical = new Dictionary<string, BackupEntry>(StringComparer.OrdinalIgnoreCase);
+            var byPath = new Dictionary<string, BackupCopy>(StringComparer.OrdinalIgnoreCase);
+            var unreadable = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (FolderScanResult result in results)
+            {
+                MergeScanResult(result, entriesByCanonical, byPath, unreadable);
+            }
+
+            unreadableFolders = SortedUnreadableOf(unreadable);
+            return SortBackupCopies(entriesByCanonical.Values.Select(e => e.Copy));
         }
 
         /// <summary>The lines that list the copies: "  1  plan.autosave.dxf  12 KB  saved 2026-11-13 08:12", or that there are none; copies removed or unreadable meanwhile are skipped.</summary>
@@ -589,7 +1231,14 @@ namespace OpenCAD2D.Wpf
                 yield break;
             }
 
-            IReadOnlyList<string> lines = BackupLines(BackupCopies(), out IReadOnlyList<BackupCopy> listed);
+            IReadOnlyList<BackupCopy> foundCopies = BackupCopies(out IReadOnlyList<string> unreadableFolders);
+
+            foreach (string unreadableFolder in unreadableFolders)
+            {
+                c.Write("Could not read backup folder: " + unreadableFolder + ".");
+            }
+
+            IReadOnlyList<string> lines = BackupLines(foundCopies, out IReadOnlyList<BackupCopy> listed);
 
             foreach (string line in lines)
             {

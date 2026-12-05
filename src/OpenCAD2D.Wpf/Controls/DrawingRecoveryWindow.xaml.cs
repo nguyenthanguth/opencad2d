@@ -56,6 +56,11 @@ namespace OpenCAD2D.Wpf
 
             if (_open != null)
             {
+                if (!ReferenceEquals(_open.Model, model))
+                {
+                    _open.Model?.CancelScan();
+                }
+
                 _open.Model = model;
                 _open.DataContext = model;
                 _open.Activate();
@@ -67,10 +72,15 @@ namespace OpenCAD2D.Wpf
             {
                 if (_pendingOwner != owner)
                 {
+                    _pendingModel?.CancelScan();
                     ClearPending();
                     _pendingOwner = owner;
                     owner.ContentRendered += OnPendingOwnerRendered;
                     owner.Closed += OnPendingOwnerClosed;
+                }
+                else if (!ReferenceEquals(_pendingModel, model))
+                {
+                    _pendingModel?.CancelScan();
                 }
 
                 _pendingModel = model;
@@ -81,7 +91,11 @@ namespace OpenCAD2D.Wpf
             ClearPending();
             var window = new DrawingRecoveryWindow(model) { Owner = owner };
             _open = window;
-            window.Closed += (s, e) => _open = null;
+            window.Closed += (s, e) =>
+            {
+                window.Model?.CancelScan();
+                _open = null;
+            };
             show(window);
             return window;
         }
@@ -99,7 +113,11 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static void OnPendingOwnerClosed(object sender, EventArgs e) => ClearPending();
+        private static void OnPendingOwnerClosed(object sender, EventArgs e)
+        {
+            _pendingModel?.CancelScan();
+            ClearPending();
+        }
 
         private static void ClearPending()
         {
