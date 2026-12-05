@@ -748,6 +748,7 @@ namespace OpenCAD2D
                         (c, v) => c.Document.Ucs.FollowToPlan = v != 0
                     )
                     .KeptIn(CadVariableStorage.NotSaved)
+                    .MarksDrawingModified()
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")

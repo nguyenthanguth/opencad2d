@@ -94,6 +94,75 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void UcsFollow_MarksModifiedAcrossSetvarTransparentSetvarAndLispWithoutChangingStorage()
+        {
+            // Storage stays NotSaved so the System Variables window does not relabel UCSFOLLOW as Drawing.
+            CadDocument storageDoc = CadDocument.From(CadTemplate.CreateMetric(), "storage.dxf");
+            CadCommandSession storageSession = Session(storageDoc);
+            CadSystemVariable followVar = storageSession.Registry.FindVariable("UCSFOLLOW");
+            Assert.NotNull(followVar);
+            Assert.Equal(CadVariableStorage.NotSaved, followVar.Storage);
+
+            // (1) SETVAR UCSFOLLOW 1 marks clean drawing modified and U clears it; no-op 0 leaves it clean.
+            CadDocument setvarDoc = CadDocument.From(CadTemplate.CreateMetric(), "setvar.dxf");
+            CadCommandSession setvarSession = Session(setvarDoc);
+            Run(setvarSession, "SETVAR", "UCSFOLLOW", "0");
+            Assert.False(setvarDoc.Ucs.FollowToPlan);
+            Assert.False(setvarDoc.IsModified);
+            Run(setvarSession, "SETVAR", "UCSFOLLOW", "1");
+            Assert.True(setvarDoc.Ucs.FollowToPlan);
+            Assert.True(setvarDoc.IsModified);
+            Run(setvarSession, "U");
+            Assert.False(setvarDoc.Ucs.FollowToPlan);
+            Assert.False(setvarDoc.IsModified);
+
+            // (2) Transparent 'SETVAR during LINE marks clean drawing modified and U clears it.
+            CadDocument transDoc = CadDocument.From(CadTemplate.CreateMetric(), "trans.dxf");
+            CadCommandSession transSession = Session(transDoc);
+            Run(transSession, "LINE", "0,0", "'SETVAR", "UCSFOLLOW", "1", Esc);
+            Assert.True(transDoc.Ucs.FollowToPlan);
+            Assert.True(transDoc.IsModified);
+            Run(transSession, "U");
+            Assert.False(transDoc.Ucs.FollowToPlan);
+            Assert.False(transDoc.IsModified);
+
+            // (3) AutoLISP (setvar "UCSFOLLOW" 1) marks clean drawing modified and U clears it.
+            CadDocument lispDoc = CadDocument.From(CadTemplate.CreateMetric(), "lisp.dxf");
+            CadCommandSession lispSession = Session(lispDoc);
+            Run(lispSession, "(setvar \"UCSFOLLOW\" 0)");
+            Assert.False(lispDoc.Ucs.FollowToPlan);
+            Assert.False(lispDoc.IsModified);
+            Run(lispSession, "(setvar \"UCSFOLLOW\" 1)");
+            Assert.True(lispDoc.Ucs.FollowToPlan);
+            Assert.True(lispDoc.IsModified);
+            Run(lispSession, "U");
+            Assert.False(lispDoc.Ucs.FollowToPlan);
+            Assert.False(lispDoc.IsModified);
+
+            // (4) UCSVP and UCSSELECTMODE leave a clean drawing unmodified via SETVAR, 'SETVAR, and AutoLISP.
+            CadDocument vpDoc = CadDocument.From(CadTemplate.CreateMetric(), "vp-vars.dxf");
+            CadCommandSession vpSession = Session(vpDoc);
+            Run(vpSession, "SETVAR", "UCSVP", "0");
+            Assert.False(vpDoc.Ucs.SaveWithViewport);
+            Assert.False(vpDoc.IsModified);
+            Run(vpSession, "(setvar \"UCSVP\" 1)");
+            Assert.True(vpDoc.Ucs.SaveWithViewport);
+            Assert.False(vpDoc.IsModified);
+
+            CadDocument smDoc = CadDocument.From(CadTemplate.CreateMetric(), "sm-vars.dxf");
+            CadCommandSession smSession = Session(smDoc);
+            Run(smSession, "SETVAR", "UCSSELECTMODE", "0");
+            Assert.False(smDoc.Ucs.IconSelectable);
+            Assert.False(smDoc.IsModified);
+            Run(smSession, "LINE", "0,0", "'SETVAR", "UCSSELECTMODE", "1", Esc);
+            Assert.True(smDoc.Ucs.IconSelectable);
+            Assert.False(smDoc.IsModified);
+            Run(smSession, "(setvar \"UCSSELECTMODE\" 0)");
+            Assert.False(smDoc.Ucs.IconSelectable);
+            Assert.False(smDoc.IsModified);
+        }
+
+        [Fact]
         public void UcsSave_RejectsCommaInName()
         {
             CadDocument doc = CadDocument.From(CadTemplate.CreateMetric(), "name.dxf");

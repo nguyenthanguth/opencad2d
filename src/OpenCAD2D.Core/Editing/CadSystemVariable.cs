@@ -48,6 +48,7 @@ namespace OpenCAD2D
         private bool _alsoAlone;
         private bool _noUndo;
         private bool _selfRecorded;
+        private bool _marksModified;
 
         private CadSystemVariable(
             string name,
@@ -150,6 +151,17 @@ namespace OpenCAD2D
         internal CadSystemVariable KeptIn(CadVariableStorage storage)
         {
             _storage = storage;
+            return this;
+        }
+
+        /// <summary>Gets whether changing this variable marks the drawing modified.</summary>
+        private bool MarksModified => _marksModified || Storage == CadVariableStorage.Drawing;
+
+        /// <summary>Marks changes to this variable as modifying the drawing even when <see cref="Storage"/> is not <see cref="CadVariableStorage.Drawing"/> (as AutoCAD 2021 sets DBMOD for UCSFOLLOW).</summary>
+        /// <returns>The variable.</returns>
+        internal CadSystemVariable MarksDrawingModified()
+        {
+            _marksModified = true;
             return this;
         }
 
@@ -1620,7 +1632,7 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="Storage"/> is <see cref="CadVariableStorage.Drawing"/>, or applies it directly when <see cref="_noUndo"/> is set.</summary>
+        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="MarksModified"/> is true, or applies it directly when <see cref="_noUndo"/> is set.</summary>
         private void StoreMemory(
             CadCommandContext c,
             string record,
@@ -1655,7 +1667,7 @@ namespace OpenCAD2D
                 false,
                 true,
                 true,
-                Storage == CadVariableStorage.Drawing
+                MarksModified
             );
         }
 
@@ -1690,7 +1702,7 @@ namespace OpenCAD2D
                 false,
                 false,
                 true,
-                Storage == CadVariableStorage.Drawing
+                MarksModified
             );
             return refused;
         }
@@ -1719,7 +1731,7 @@ namespace OpenCAD2D
                 false,
                 false,
                 true,
-                Storage == CadVariableStorage.Drawing
+                MarksModified
             );
             return accepted;
         }
@@ -1753,7 +1765,7 @@ namespace OpenCAD2D
                 false,
                 false,
                 true,
-                Storage == CadVariableStorage.Drawing
+                MarksModified
             );
             return accepted;
         }

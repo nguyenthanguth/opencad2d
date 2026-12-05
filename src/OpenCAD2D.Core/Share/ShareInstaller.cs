@@ -561,11 +561,11 @@ namespace OpenCAD2D.Share
                     }
 
                     ClearReadOnly(work);
-                }
 
-                if (Directory.Exists(work))
-                {
-                    Directory.Delete(work, true);
+                    if (Directory.Exists(work))
+                    {
+                        Directory.Delete(work, true);
+                    }
                 }
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
