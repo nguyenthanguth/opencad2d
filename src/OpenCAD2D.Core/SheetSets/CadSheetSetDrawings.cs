@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using GeometryHelper;
+using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using IoPath = System.IO.Path;
 
@@ -191,6 +194,42 @@ namespace OpenCAD2D.SheetSets
                 layout.OwnerHandle
             );
 
+        /// <summary>Whether a path is non-empty and rooted; returns false when the path holds illegal characters.</summary>
+        internal static bool IsRooted(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                return IoPath.IsPathRooted(path);
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>The folder of a rooted path; null when the path is empty, not rooted, or not a valid path.</summary>
+        internal static string DirectoryOf(string path)
+        {
+            if (!IsRooted(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                return IoPath.GetDirectoryName(path);
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>The full path of a path, trimmed of its closing separators, for comparing two of them (letter case ignored by the caller).</summary>
         internal static string Full(string path) => IoPath.GetFullPath(path).TrimEnd('\\', '/');
 
@@ -288,41 +327,44 @@ namespace OpenCAD2D.SheetSets
         /// </summary>
         internal static void Save(DxfDatabase database, string path, bool refuseLoss)
         {
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".sheetset.tmp.dwg";
+            byte[] bytes;
+            IDictionary<string, int> left;
+
             try
             {
-                string left = CadDrawingFile.Save(database, temp);
-                if (refuseLoss && left.Length > 0)
+                bytes = DwgWriter.ToDwg(database, DwgWriter.DefaultVersion, out left, null, null);
+            }
+            catch (Exception exception)
+                when (!(exception is OutOfMemoryException || exception is NotSupportedException))
+            {
+                GeometryHelperLog.Warn("CadSheetSetDrawings: the drawing could not be written as a DWG.", exception);
+                throw new NotSupportedException(
+                    "The drawing cannot be written as a DWG: " + exception.Message,
+                    exception
+                );
+            }
+
+            if (refuseLoss && left.Count > 0)
+            {
+                var said = new StringBuilder();
+                foreach (KeyValuePair<string, int> pair in left)
                 {
-                    throw new NotSupportedException(
-                        "The drawing "
-                            + IoPath.GetFileName(path)
-                            + " cannot be saved as a DWG without losing "
-                            + left
-                            + "; it is left as it was."
-                    );
+                    said.Append(said.Length == 0 ? string.Empty : ", ")
+                        .Append(pair.Key)
+                        .Append(' ')
+                        .Append(pair.Value.ToString(CultureInfo.InvariantCulture));
                 }
 
-                if (File.Exists(path))
-                {
-                    File.Replace(temp, path, null);
-                }
-                else
-                {
-                    File.Move(temp, path);
-                }
+                throw new NotSupportedException(
+                    "The drawing "
+                        + IoPath.GetFileName(path)
+                        + " cannot be saved as a DWG without losing "
+                        + said
+                        + "; it is left as it was."
+                );
             }
-            finally
-            {
-                try
-                {
-                    File.Delete(temp);
-                }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-                {
-                    // A temporary file that cannot be deleted is left; the save went on or failed for its own reason.
-                }
-            }
+
+            CadSettingsFile.ReplacingBytes(path, bytes);
         }
 
         /// <summary>

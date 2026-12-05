@@ -167,10 +167,13 @@ namespace OpenCAD2D.SheetSets
                     if (
                         entry.Value is DxfPlotSettings settings
                         && !string.IsNullOrWhiteSpace(settings.CurrentStyleSheet)
-                        && !names.Contains(settings.CurrentStyleSheet, StringComparer.OrdinalIgnoreCase)
                     )
                     {
-                        names.Add(settings.CurrentStyleSheet);
+                        string table = settings.CurrentStyleSheet.Trim();
+                        if (!names.Contains(table, StringComparer.OrdinalIgnoreCase))
+                        {
+                            names.Add(table);
+                        }
                     }
                 }
             }

@@ -126,19 +126,41 @@ namespace OpenCAD2D.SheetSets
                 }
 
                 GeoPoint2 c = view.Center;
+                if (
+                    !Guard.IsFinite(c.X)
+                    || !Guard.IsFinite(c.Y)
+                    || !Guard.IsFinite(view.Width)
+                    || !Guard.IsFinite(view.Height)
+                    || !(view.Width > 0.0)
+                    || !(view.Height > 0.0)
+                )
+                {
+                    throw new InvalidOperationException(
+                        "The view \"" + view.Name + "\" in " + Path.GetFileName(full) + " has no valid extent to place."
+                    );
+                }
+
                 var around = new DisplayBox(
                     c.X - view.Width / 2.0,
                     c.Y - view.Height / 2.0,
                     c.X + view.Width / 2.0,
                     c.Y + view.Height / 2.0
                 );
+
+                if (!IsValidBox(around))
+                {
+                    throw new InvalidOperationException(
+                        "The view \"" + view.Name + "\" in " + Path.GetFileName(full) + " has no valid extent to place."
+                    );
+                }
+
                 return new CadPlaceOnSheetPlan(full, view, view.Name, around);
             }
 
             CadDocument document = CadDocument.Open(full);
             DisplayBox bounds = document.GetDisplay(document.ModelSpace).Bounds;
 
-            if (bounds.IsEmpty || !(bounds.Width > 0.0) || !(bounds.Height > 0.0))
+            if (!IsValidBox(bounds))
             {
                 throw new InvalidOperationException(
                     "The drawing " + Path.GetFileName(full) + " has nothing in model space to place."
@@ -207,7 +229,7 @@ namespace OpenCAD2D.SheetSets
                 throw new ArgumentNullException(nameof(scale));
             }
 
-            Prepared prepared = Prepare(document, layout, plan, scale);
+            Prepared prepared = Prepare(document, layout, plan, scale, at);
             CadPlaceOnSheetResult result = null;
             CadEditResult edit = document.ApplyEdit("PLACEONSHEET", prepared.Planned, s =>
                 result = Write(s, layout, plan, prepared, at)
@@ -256,11 +278,31 @@ namespace OpenCAD2D.SheetSets
 
             // The viewport the view surrounds: the same middle, and no larger than the view (AutoCAD's own sheet views are a little
             // larger than their viewport, ours are as large).
-            var tolerance = new Tolerance(1E-6 * Math.Max(1.0, Math.Max(view.Width, view.Height)), 1E-9);
+            if (
+                !Guard.IsFinite(view.Width)
+                || !Guard.IsFinite(view.Height)
+                || !(view.Width > 0.0)
+                || !(view.Height > 0.0)
+                || !Guard.IsFinite(view.CenterPoint.X)
+                || !Guard.IsFinite(view.CenterPoint.Y)
+            )
+            {
+                return string.Empty;
+            }
+
+            double equalPoint = 1E-6 * Math.Max(1.0, Math.Max(view.Width, view.Height));
+
+            if (!Guard.IsFinite(equalPoint) || !(equalPoint > 0.0))
+            {
+                return string.Empty;
+            }
+
+            var tolerance = new Tolerance(equalPoint, 1E-9);
             DxfViewport found = layout
                 .BlockTableRecord.OfType<DxfViewport>()
                 .Where(v => v.Number > 1)
                 .OrderBy(v => v.Handle, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(v => v.Handle, StringComparer.Ordinal)
                 .FirstOrDefault(v =>
                     Near(v.CenterPoint.X, view.CenterPoint.X, tolerance)
                     && Near(v.CenterPoint.Y, view.CenterPoint.Y, tolerance)
@@ -271,6 +313,17 @@ namespace OpenCAD2D.SheetSets
         }
 
         private static bool Near(double a, double b, Tolerance tolerance) => Math.Abs(a - b) <= tolerance.EqualPoint;
+
+        private static bool IsValidBox(DisplayBox box) =>
+            !box.IsEmpty
+            && Guard.IsFinite(box.MinX)
+            && Guard.IsFinite(box.MinY)
+            && Guard.IsFinite(box.MaxX)
+            && Guard.IsFinite(box.MaxY)
+            && Guard.IsFinite(box.Width)
+            && Guard.IsFinite(box.Height)
+            && box.Width > 0.0
+            && box.Height > 0.0;
 
         /// <summary>
         /// The command Place on Sheet runs on the command line: "Specify insertion point or [Scale]:" with the outline of the
@@ -333,7 +386,7 @@ namespace OpenCAD2D.SheetSets
 
                     try
                     {
-                        Prepared prepared = Prepare(c.Document, layout, plan, scale);
+                        Prepared prepared = Prepare(c.Document, layout, plan, scale, at);
                         CadEditResult edit = c.Apply(prepared.Planned, s =>
                             result = Write(s, layout, plan, prepared, at)
                         );
@@ -394,11 +447,32 @@ namespace OpenCAD2D.SheetSets
 
             double width = plan.Box.Width * factor * ratio;
             double height = plan.Box.Height * factor * ratio;
+            if (
+                !Guard.IsFinite(at.X)
+                || !Guard.IsFinite(at.Y)
+                || !Guard.IsFinite(width)
+                || !Guard.IsFinite(height)
+                || !(width > 0.0)
+                || !(height > 0.0)
+            )
+            {
+                return null;
+            }
+
+            double left = at.X - width / 2.0;
+            double right = at.X + width / 2.0;
+            double bottom = at.Y - height / 2.0;
+            double top = at.Y + height / 2.0;
+            if (!Guard.IsFinite(left) || !Guard.IsFinite(right) || !Guard.IsFinite(bottom) || !Guard.IsFinite(top))
+            {
+                return null;
+            }
+
             var outline = new DxfPolyline();
-            outline.AddVertexAt(0, new GeoPoint2(at.X - width / 2.0, at.Y - height / 2.0), 0.0, 0.0, 0.0);
-            outline.AddVertexAt(1, new GeoPoint2(at.X + width / 2.0, at.Y - height / 2.0), 0.0, 0.0, 0.0);
-            outline.AddVertexAt(2, new GeoPoint2(at.X + width / 2.0, at.Y + height / 2.0), 0.0, 0.0, 0.0);
-            outline.AddVertexAt(3, new GeoPoint2(at.X - width / 2.0, at.Y + height / 2.0), 0.0, 0.0, 0.0);
+            outline.AddVertexAt(0, new GeoPoint2(left, bottom), 0.0, 0.0, 0.0);
+            outline.AddVertexAt(1, new GeoPoint2(right, bottom), 0.0, 0.0, 0.0);
+            outline.AddVertexAt(2, new GeoPoint2(right, top), 0.0, 0.0, 0.0);
+            outline.AddVertexAt(3, new GeoPoint2(left, top), 0.0, 0.0, 0.0);
             outline.Closed = true;
             return outline;
         }
@@ -427,11 +501,22 @@ namespace OpenCAD2D.SheetSets
         private static double UnitFactor(CadDocument document, CadPlaceOnSheetPlan plan) =>
             new CadAttachRequest(document, CadAttachKind.Xref) { FileName = plan.DrawingFile }.UnitFactor;
 
-        private static Prepared Prepare(CadDocument document, CadSpace layout, CadPlaceOnSheetPlan plan, string scale)
+        private static Prepared Prepare(
+            CadDocument document,
+            CadSpace layout,
+            CadPlaceOnSheetPlan plan,
+            string scale,
+            GeoPoint2 at
+        )
         {
             if (layout.IsModel)
             {
                 throw new InvalidOperationException("** Command not allowed in Model Tab **");
+            }
+
+            if (!Guard.IsFinite(at.X) || !Guard.IsFinite(at.Y))
+            {
+                throw new ArgumentException("The insertion point must be finite.", nameof(at));
             }
 
             if (!CadViewports.TryReadScale(scale, out double ratio))
@@ -444,6 +529,34 @@ namespace OpenCAD2D.SheetSets
             if (request.Error != null)
             {
                 throw new InvalidOperationException(request.Error);
+            }
+
+            double width = plan.Box.Width * request.UnitFactor * ratio;
+            double height = plan.Box.Height * request.UnitFactor * ratio;
+            double viewHeight = plan.Box.Height * request.UnitFactor;
+            double viewX = (plan.Box.MinX * 0.5 + plan.Box.MaxX * 0.5) * request.UnitFactor;
+            double viewY = (plan.Box.MinY * 0.5 + plan.Box.MaxY * 0.5) * request.UnitFactor;
+            string scaleName = CadViewports.ScaleName(ratio);
+
+            if (
+                !IsValidBox(plan.Box)
+                || !Guard.IsFinite(width)
+                || !Guard.IsFinite(height)
+                || !(width > 0.0)
+                || !(height > 0.0)
+                || !Guard.IsFinite(viewHeight)
+                || !(viewHeight > 0.0)
+                || !Guard.IsFinite(viewX)
+                || !Guard.IsFinite(viewY)
+            )
+            {
+                throw new InvalidOperationException(
+                    "The view \""
+                        + plan.Title
+                        + "\" cannot be placed at scale "
+                        + scaleName
+                        + ": the resulting viewport size is out of range."
+                );
             }
 
             DxfDatabase database = document.Database;
@@ -497,7 +610,7 @@ namespace OpenCAD2D.SheetSets
                 XrefName = name,
                 Attached = attached,
                 Scale = ratio,
-                ScaleName = CadViewports.ScaleName(ratio),
+                ScaleName = scaleName,
                 Factor = request.UnitFactor,
                 Referenced = request.Drawing,
             };
@@ -551,8 +664,8 @@ namespace OpenCAD2D.SheetSets
             double width = plan.Box.Width * prepared.Factor * prepared.Scale;
             double height = plan.Box.Height * prepared.Factor * prepared.Scale;
             GeoPoint2 view = new GeoPoint2(
-                (plan.Box.MinX + plan.Box.MaxX) / 2.0 * prepared.Factor,
-                (plan.Box.MinY + plan.Box.MaxY) / 2.0 * prepared.Factor
+                (plan.Box.MinX * 0.5 + plan.Box.MaxX * 0.5) * prepared.Factor,
+                (plan.Box.MinY * 0.5 + plan.Box.MaxY * 0.5) * prepared.Factor
             );
             int before = layout.Layout.GetViewports().Count;
             DxfViewport sheet = layout.Layout.Initialize();

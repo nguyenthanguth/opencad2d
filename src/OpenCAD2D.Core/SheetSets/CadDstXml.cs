@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -18,6 +19,9 @@ namespace OpenCAD2D.SheetSets
     {
         private const string Declaration = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
 
+        /// <summary>Maximum XML element nesting depth accepted in a sheet set data file.</summary>
+        private const int MaxDepth = 256;
+
         /// <summary>Reads the XML text of a sheet set data file, every character of every value kept.</summary>
         /// <param name="text">The text.</param>
         /// <returns>The document.</returns>
@@ -32,6 +36,19 @@ namespace OpenCAD2D.SheetSets
             };
             try
             {
+                using (XmlReader check = XmlReader.Create(new StringReader(text), settings))
+                {
+                    while (check.Read())
+                    {
+                        if (check.Depth > MaxDepth)
+                        {
+                            throw new FormatException(
+                                "the file is not a sheet set data file (the XML is nested too deeply)"
+                            );
+                        }
+                    }
+                }
+
                 using (XmlReader reader = XmlReader.Create(new StringReader(text), settings))
                 {
                     XDocument document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
@@ -56,43 +73,81 @@ namespace OpenCAD2D.SheetSets
             return text.Append("\r\n").ToString();
         }
 
-        private static void WriteElement(StringBuilder text, XElement element)
+        private static void WriteElement(StringBuilder text, XElement root)
         {
-            text.Append('<').Append(element.Name.LocalName);
-            foreach (XAttribute attribute in element.Attributes())
-            {
-                text.Append(' ').Append(attribute.Name.LocalName).Append("=\"");
-                Escape(text, attribute.Value, true);
-                text.Append('"');
-            }
+            var stack = new Stack<KeyValuePair<XElement, XNode>>();
+            XElement current = root;
 
-            if (element.IsEmpty)
+            while (true)
             {
-                text.Append("/>");
-                return;
-            }
-
-            text.Append('>');
-            foreach (XNode node in element.Nodes())
-            {
-                switch (node)
+                text.Append('<').Append(current.Name.LocalName);
+                foreach (XAttribute attribute in current.Attributes())
                 {
-                    case XElement child:
-                        WriteElement(text, child);
+                    text.Append(' ').Append(attribute.Name.LocalName).Append("=\"");
+                    Escape(text, attribute.Value, true);
+                    text.Append('"');
+                }
+
+                if (current.IsEmpty)
+                {
+                    text.Append("/>");
+                }
+                else
+                {
+                    text.Append('>');
+                    stack.Push(new KeyValuePair<XElement, XNode>(current, current.FirstNode));
+                }
+
+                bool descended = false;
+                while (stack.Count > 0)
+                {
+                    KeyValuePair<XElement, XNode> frame = stack.Pop();
+                    XNode node = frame.Value;
+
+                    while (node != null)
+                    {
+                        XNode next = node.NextNode;
+                        if (node is XElement child)
+                        {
+                            stack.Push(new KeyValuePair<XElement, XNode>(frame.Key, next));
+                            current = child;
+                            descended = true;
+                            break;
+                        }
+
+                        switch (node)
+                        {
+                            case XText content:
+                                Escape(text, content.Value, false);
+                                break;
+                            case XComment comment:
+                                text.Append("<!--").Append(comment.Value).Append("-->");
+                                break;
+                            case XProcessingInstruction instruction:
+                                text.Append("<?")
+                                    .Append(instruction.Target)
+                                    .Append(' ')
+                                    .Append(instruction.Data)
+                                    .Append("?>");
+                                break;
+                        }
+
+                        node = next;
+                    }
+
+                    if (descended)
+                    {
                         break;
-                    case XText content:
-                        Escape(text, content.Value, false);
-                        break;
-                    case XComment comment:
-                        text.Append("<!--").Append(comment.Value).Append("-->");
-                        break;
-                    case XProcessingInstruction instruction:
-                        text.Append("<?").Append(instruction.Target).Append(' ').Append(instruction.Data).Append("?>");
-                        break;
+                    }
+
+                    text.Append("</").Append(frame.Key.Name.LocalName).Append('>');
+                }
+
+                if (!descended)
+                {
+                    return;
                 }
             }
-
-            text.Append("</").Append(element.Name.LocalName).Append('>');
         }
 
         private static void Escape(StringBuilder text, string value, bool attribute)

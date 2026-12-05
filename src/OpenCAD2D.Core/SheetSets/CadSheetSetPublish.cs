@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Xml.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.SheetSets
@@ -86,15 +87,22 @@ namespace OpenCAD2D.SheetSets
                 }
             }
 
+            List<CadSheetComponent> selected = (selection ?? Enumerable.Empty<CadSheetComponent>())
+                .Where(c => c != null)
+                .ToList();
             var chosen = new HashSet<string>(
-                (selection ?? Enumerable.Empty<CadSheetComponent>()).Where(c => c != null).Select(c => c.Id),
+                selected.Where(c => !string.IsNullOrEmpty(c.Id)).Select(c => c.Id),
                 StringComparer.Ordinal
             );
-            bool whole = chosen.Count == 0 || chosen.Contains(set.Id);
+            var chosenElements = new HashSet<XElement>(selected.Select(c => c.Element));
+            bool whole =
+                selected.Count == 0
+                || chosenElements.Contains(set.Element)
+                || (!string.IsNullOrEmpty(set.Id) && chosen.Contains(set.Id));
             var included = new List<CadSheetSetSheet>();
             var skipped = new List<string>();
             int count = 0;
-            Walk(set, whole, null, chosen, included, skipped, ref count);
+            Walk(set, whole, chosen, chosenElements, included, skipped, ref count);
 
             CadPublishOptions options = pdfOptions?.Clone()
                 ?? new CadPublishOptions { CreateBookmarks = true, IncludeHyperlinks = true };
@@ -134,25 +142,62 @@ namespace OpenCAD2D.SheetSets
         private static string Sheets(int n) =>
             n.ToString(CultureInfo.InvariantCulture) + (n == 1 ? " sheet" : " sheets");
 
+        private sealed class WalkFrame
+        {
+            internal IReadOnlyList<CadSheetComponent> Children;
+            internal int Index;
+            internal bool Selected;
+            internal string NotPublishing;
+        }
+
         /// <summary>Goes through a group in set order: the sheets selected, inside it or chosen themselves, that publish are collected, the others told.</summary>
         private static void Walk(
-            CadSheetSubset group,
+            CadSheetSubset root,
             bool selected,
-            string notPublishing,
             HashSet<string> chosen,
+            HashSet<XElement> chosenElements,
             List<CadSheetSetSheet> included,
             List<string> skipped,
             ref int count
         )
         {
-            foreach (CadSheetComponent child in group.Children)
-            {
-                bool inside = selected || chosen.Contains(child.Id);
-                var subset = child as CadSheetSubset;
-                if (subset != null)
+            var stack = new Stack<WalkFrame>();
+            stack.Push(
+                new WalkFrame
                 {
-                    string blocked = notPublishing ?? (subset.PublishSheets ? null : subset.Name);
-                    Walk(subset, inside, blocked, chosen, included, skipped, ref count);
+                    Children = root.Children,
+                    Index = 0,
+                    Selected = selected,
+                    NotPublishing = null,
+                }
+            );
+
+            while (stack.Count > 0)
+            {
+                WalkFrame frame = stack.Peek();
+                if (frame.Index >= frame.Children.Count)
+                {
+                    stack.Pop();
+                    continue;
+                }
+
+                CadSheetComponent child = frame.Children[frame.Index++];
+                bool inside =
+                    frame.Selected
+                    || chosenElements.Contains(child.Element)
+                    || (!string.IsNullOrEmpty(child.Id) && chosen.Contains(child.Id));
+                if (child is CadSheetSubset subset)
+                {
+                    string blocked = frame.NotPublishing ?? (subset.PublishSheets ? null : subset.Name);
+                    stack.Push(
+                        new WalkFrame
+                        {
+                            Children = subset.Children,
+                            Index = 0,
+                            Selected = inside,
+                            NotPublishing = blocked,
+                        }
+                    );
                     continue;
                 }
 
@@ -163,10 +208,14 @@ namespace OpenCAD2D.SheetSets
 
                 var sheet = (CadSheetSetSheet)child;
                 count++;
-                if (notPublishing != null)
+                if (frame.NotPublishing != null)
                 {
                     skipped.Add(
-                        "Skipped " + Name(sheet) + ": the subset " + notPublishing + " does not publish its sheets."
+                        "Skipped "
+                            + Name(sheet)
+                            + ": the subset "
+                            + frame.NotPublishing
+                            + " does not publish its sheets."
                     );
                 }
                 else if (!sheet.IncludeForPublish)
