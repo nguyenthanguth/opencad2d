@@ -58,6 +58,15 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the 12-high collapse grip is visible at the bottom of the panel.</summary>
         internal bool IsGripShown => CollapseGrip.Visibility == Visibility.Visible;
 
+        /// <summary>Gets whether the 1 s roll-up delay timer is currently running.</summary>
+        internal bool IsCollapseTimerRunning => _collapseTimer.IsEnabled;
+
+        /// <summary>
+        /// Optional test seam returning the monitor work area when simulating a visible window without calling
+        /// <see cref="Window.Show"/>; null in production, where <see cref="CadWindowPlacer.MonitorWorkArea(Window)"/> is used.
+        /// </summary>
+        internal Func<Rect?> VisibleWorkArea { get; set; }
+
         /// <summary>Gets whether the current row count and settings allow collapsing.</summary>
         private bool CanCollapse =>
             Model.Settings.QuickPropertiesCollapse
@@ -85,14 +94,13 @@ namespace OpenCAD2D.Wpf
             {
                 _isExpanded = true;
                 RefreshRows();
-                ClampVisibleWindow();
             }
         }
 
         /// <summary>Starts the 1 s roll-up delay as when the mouse leaves the panel.</summary>
         internal void OnHoverLeave()
         {
-            if (CanCollapse && _isExpanded)
+            if (_isExpanded)
             {
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
@@ -158,20 +166,38 @@ namespace OpenCAD2D.Wpf
             _displayedRows = shown;
             RowsList.ItemsSource = shown;
             CollapseGrip.Visibility = collapse ? Visibility.Visible : Visibility.Collapsed;
+            ClampVisibleWindow();
         }
 
-        /// <summary>Keeps an unrolled visible panel inside the owner's monitor work area using the shared placer helper.</summary>
+        /// <summary>Keeps a visible panel inside the owner's monitor work area using the shared placer helper.</summary>
         private void ClampVisibleWindow()
         {
-            if (!IsLoaded || !IsVisible || Owner == null)
+            Rect workArea;
+
+            if (VisibleWorkArea != null)
             {
-                return;
+                Rect? simulated = VisibleWorkArea();
+
+                if (!simulated.HasValue)
+                {
+                    return;
+                }
+
+                workArea = simulated.Value;
+            }
+            else
+            {
+                if (!IsLoaded || !IsVisible || Owner == null)
+                {
+                    return;
+                }
+
+                workArea = CadWindowPlacer.MonitorWorkArea(Owner);
             }
 
             double width = ActualWidth > 0 ? ActualWidth : Width;
             Root.Measure(new Size(width, double.PositiveInfinity));
             double height = Root.DesiredSize.Height > 0 ? Root.DesiredSize.Height : ActualHeight;
-            Rect workArea = CadWindowPlacer.MonitorWorkArea(Owner);
             Point clamped = CadWorkspace.ClampToWorkArea(new Point(Left, Top), new Size(width, height), workArea);
             Left = clamped.X;
             Top = clamped.Y;
@@ -203,7 +229,7 @@ namespace OpenCAD2D.Wpf
 
         private void OnFocusWithinChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
-            if (!Root.IsKeyboardFocusWithin && !Root.IsMouseOver && CanCollapse && _isExpanded)
+            if (!Root.IsKeyboardFocusWithin && !Root.IsMouseOver && _isExpanded)
             {
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
@@ -212,7 +238,7 @@ namespace OpenCAD2D.Wpf
 
         private void OnComboDropDownClosed(object sender, EventArgs e)
         {
-            if (!Root.IsMouseOver && !Root.IsKeyboardFocusWithin && CanCollapse && _isExpanded)
+            if (!Root.IsMouseOver && !Root.IsKeyboardFocusWithin && _isExpanded)
             {
                 _collapseTimer.Stop();
                 _collapseTimer.Start();
@@ -230,24 +256,5 @@ namespace OpenCAD2D.Wpf
         }
 
         private void OnClose(object sender, RoutedEventArgs e) => Model.CloseQuickProperties();
-
-        /// <summary>A typed value in Quick Properties: Enter commits it, Esc restores the old value.</summary>
-        private void OnValueKeyDown(object sender, KeyEventArgs e)
-        {
-            var editor = (TextBox)sender;
-
-            if (e.Key == Key.Enter)
-            {
-                editor.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-                editor.SelectAll();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                editor.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
-                Keyboard.ClearFocus();
-                e.Handled = true;
-            }
-        }
     }
 }

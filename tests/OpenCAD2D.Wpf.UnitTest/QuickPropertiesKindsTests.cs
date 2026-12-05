@@ -208,7 +208,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void BlockReference_EndsWithAttributesInBlockOrder_ThenDynamicProperties()
+        public void BlockReference_ShowsDynamicPropertiesBeforeAttributesInBlockOrder()
         {
             using (var folder = new TestFolder())
             {
@@ -240,7 +240,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string handle = model.Document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
                 model.Document.Selection.Set(new[] { handle });
 
-                Assert.Equal(new[] { "Layer", "Name", "Rotation", "MARK", "FIRE", "Width" }, RowLabels(model));
+                Assert.Equal(new[] { "Layer", "Name", "Rotation", "Width", "MARK", "FIRE" }, RowLabels(model));
             }
         }
 
@@ -431,6 +431,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         .OfType<TextBox>()
                         .Single(tb => "Radius".Equals(AutomationProperties.GetName(tb)));
                     Assert.Equal(Visibility.Visible, radiusBox.Visibility);
+                    Assert.True(CommitOnEnter.GetEnabled(radiusBox));
 
                     // MouseLeave + 1 s timer tick rolls back up to 3 rows + grip.
                     window.OnHoverLeave();
@@ -466,6 +467,331 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.False(window.IsCollapsed);
                     Assert.False(window.IsGripShown);
                     Assert.Equal(2, window.DisplayedRows.Count);
+
+                    window.Close();
+                });
+            }
+        }
+
+        [Fact]
+        public void Spline_ShowsMethodBeforeClosed_InCuixOrder()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                var spline = new DxfSpline();
+                db.ModelSpace.AppendEntity(spline);
+                spline.FitData = new DxfFitData(
+                    new[]
+                    {
+                        new GeoPoint3(0, 0, 0),
+                        new GeoPoint3(10, 10, 0),
+                        new GeoPoint3(20, 0, 0),
+                        new GeoPoint3(30, 10, 0),
+                    },
+                    3,
+                    0.0
+                );
+                MainViewModel model = Open(folder, db);
+
+                string handle = model.Document.ModelSpace.Block.OfType<DxfSpline>().Single().Handle;
+                model.Document.Selection.Set(new[] { handle });
+
+                Assert.Equal(
+                    new[] { "Color", "Layer", "Linetype", "Knot parameterization", "CV frame", "Method", "Closed" },
+                    QuickPropertyLists.For("Spline")
+                );
+                Assert.Equal(new[] { "Color", "Layer", "Linetype", "Method", "Closed" }, RowLabels(model));
+            }
+        }
+
+        [Fact]
+        public void Viewport_ShowsVisualStyle_AndShadePlotWhenPresent()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                DxfLayout layout = db.Layouts.First(l => l.LayoutName == "Layout1");
+                layout.Initialize();
+                var viewport = new DxfViewport
+                {
+                    CenterPoint = new GeoPoint3(150, 100, 0),
+                    Width = 200,
+                    Height = 150,
+                    ViewHeight = 3000,
+                    ViewCenter = new GeoPoint2(0, 0),
+                };
+                layout.BlockTableRecord.AppendEntity(viewport);
+                viewport.On = true;
+
+                MainViewModel model = Open(folder, db);
+                CadSpace paper = model.Document.Spaces.First(s => !s.IsModel);
+                model.SelectSpace(paper);
+                string handle = paper.Block.OfType<DxfViewport>().Last().Handle;
+                model.Document.Selection.Set(new[] { handle });
+
+                Assert.Equal(
+                    new[] { "Layer", "Display locked", "Standard scale", "Custom scale", "Visual style" },
+                    RowLabels(model)
+                );
+
+                var withShadePlot = new List<PropertyGroupViewModel>(model.PropertyGroups)
+                {
+                    new PropertyGroupViewModel(
+                        "MiscExtra",
+                        new[]
+                        {
+                            new PropertyRowViewModel(
+                                new CadPropertyRow("Shade plot", "As Displayed", true),
+                                null,
+                                null
+                            ),
+                        }
+                    ),
+                };
+                Assert.Equal(
+                    new[] { "Layer", "Display locked", "Standard scale", "Custom scale", "Visual style", "Shade plot" },
+                    QuickPropertyLists.SelectRows("Viewport", withShadePlot).Select(r => r.Label).ToArray()
+                );
+            }
+        }
+
+        [Fact]
+        public void TextAndMText_IncludeMatchOrientationToLayout_AndTextJustify_OnlyWhenPropertiesHasRow()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                var text = new DxfDBText
+                {
+                    Position = new GeoPoint3(0, 0, 0),
+                    TextString = "Label",
+                    Height = 2.5,
+                };
+                var mtext = new DxfMText
+                {
+                    Location = new GeoPoint3(0, 20, 0),
+                    Contents = "Note",
+                    TextHeight = 5.0,
+                };
+                db.ModelSpace.AppendEntity(text);
+                db.ModelSpace.AppendEntity(mtext);
+                MainViewModel model = Open(folder, db);
+
+                string textHandle = model.Document.ModelSpace.Block.OfType<DxfDBText>().Single().Handle;
+                string mtextHandle = model.Document.ModelSpace.Block.OfType<DxfMText>().Single().Handle;
+
+                // Neither row exists in Properties today, so neither appears on live Text / MText selections.
+                model.Document.Selection.Set(new[] { textHandle });
+                Assert.DoesNotContain("Match orientation to layout", RowLabels(model));
+                Assert.DoesNotContain("Justify", RowLabels(model));
+
+                var textWithExtras = new List<PropertyGroupViewModel>(model.PropertyGroups)
+                {
+                    new PropertyGroupViewModel(
+                        "TextExtras",
+                        new[]
+                        {
+                            new PropertyRowViewModel(new CadPropertyRow("Justify", "Left", false), null, null),
+                            new PropertyRowViewModel(
+                                new CadPropertyRow("Match orientation to layout", "No", false),
+                                null,
+                                null
+                            ),
+                        }
+                    ),
+                };
+                Assert.Equal(
+                    new[]
+                    {
+                        "Layer",
+                        "Contents",
+                        "Style",
+                        "Annotative",
+                        "Justify",
+                        "Height",
+                        "Match orientation to layout",
+                        "Rotation",
+                    },
+                    QuickPropertyLists.SelectRows("Text", textWithExtras).Select(r => r.Label).ToArray()
+                );
+
+                model.Document.Selection.Set(new[] { mtextHandle });
+                Assert.DoesNotContain("Match orientation to layout", RowLabels(model));
+
+                var mtextWithExtras = new List<PropertyGroupViewModel>(model.PropertyGroups)
+                {
+                    new PropertyGroupViewModel(
+                        "TextExtras",
+                        new[]
+                        {
+                            new PropertyRowViewModel(
+                                new CadPropertyRow("Match orientation to layout", "No", false),
+                                null,
+                                null
+                            ),
+                        }
+                    ),
+                };
+                Assert.Equal(
+                    new[]
+                    {
+                        "Layer",
+                        "Contents",
+                        "Style",
+                        "Annotative",
+                        "Justify",
+                        "Text height",
+                        "Match orientation to layout",
+                        "Rotation",
+                    },
+                    QuickPropertyLists.SelectRows("MText", mtextWithExtras).Select(r => r.Label).ToArray()
+                );
+            }
+        }
+
+        [Fact]
+        public void Point3AngularDimension_IncludesColorAndLayer_WhileTwoLineAngularDimensionOmitsThem()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+                var threePoint = new DxfPoint3AngularDimension(
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(100, 0, 0),
+                    new GeoPoint3(0, 100, 0),
+                    new GeoPoint3(40, 40, 0),
+                    string.Empty,
+                    null
+                );
+                var twoLine = new DxfLineAngularDimension2(
+                    new GeoPoint3(200, 0, 0),
+                    new GeoPoint3(300, 0, 0),
+                    new GeoPoint3(200, 0, 0),
+                    new GeoPoint3(260, 80, 0),
+                    new GeoPoint3(260, 30, 0),
+                    string.Empty,
+                    null
+                );
+                db.ModelSpace.AppendEntity(line);
+                var threePointBlock = new DxfBlockTableRecord { Name = "*D" };
+                db.BlockTable.Add(threePointBlock);
+                threePoint.DimBlock = threePointBlock;
+                db.ModelSpace.AppendEntity(threePoint);
+                var twoLineBlock = new DxfBlockTableRecord { Name = "*D" };
+                db.BlockTable.Add(twoLineBlock);
+                twoLine.DimBlock = twoLineBlock;
+                db.ModelSpace.AppendEntity(twoLine);
+
+                MainViewModel model = Open(folder, db);
+                string lineHandle = model.Document.ModelSpace.Block.OfType<DxfLine>().Single().Handle;
+                string threePointHandle = model
+                    .Document.ModelSpace.Block.OfType<DxfPoint3AngularDimension>()
+                    .Single()
+                    .Handle;
+                string twoLineHandle = model
+                    .Document.ModelSpace.Block.OfType<DxfLineAngularDimension2>()
+                    .Single()
+                    .Handle;
+
+                model.Document.Selection.Set(new[] { threePointHandle });
+                Assert.Equal(
+                    new[] { "Color", "Layer", "Dim style", "Annotative", "Measurement", "Text override" },
+                    RowLabels(model)
+                );
+
+                model.Document.Selection.Set(new[] { twoLineHandle });
+                Assert.Equal(new[] { "Dim style", "Annotative", "Measurement", "Text override" }, RowLabels(model));
+
+                // Choosing Angular Dimension in a mixed selection of a Line + 3-point angular dimension still shows Color and Layer.
+                model.Document.Selection.Set(new[] { lineHandle, threePointHandle });
+                Assert.Equal(new[] { "Color", "Layer" }, RowLabels(model));
+                model.SelectedKind = "Angular Dimension (1)";
+                Assert.Equal(
+                    new[] { "Color", "Layer", "Dim style", "Annotative", "Measurement", "Text override" },
+                    RowLabels(model)
+                );
+            }
+        }
+
+        [Fact]
+        public void HoverOverShortPanel_StartsRollUpTimer_SoSubsequentTallSelectionCollapses()
+        {
+            using (var folder = new TestFolder())
+            {
+                OnSta(() =>
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    DxfDatabase db = CadTemplate.CreateMetric();
+                    var xline = new DxfXline { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = new GeoVector3(1, 0, 0) };
+                    var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 25);
+                    db.ModelSpace.AppendEntity(xline);
+                    db.ModelSpace.AppendEntity(circle);
+
+                    MainViewModel model = Open(folder, db);
+                    string xlineHandle = model.Document.ModelSpace.Block.OfType<DxfXline>().Single().Handle;
+                    string circleHandle = model.Document.ModelSpace.Block.OfType<DxfCircle>().Single().Handle;
+
+                    // Start with a 2-row Xline (CanCollapse is false), hover over the panel, then leave.
+                    model.Document.Selection.Set(new[] { xlineHandle });
+                    var window = new QuickPropertiesWindow(model);
+                    window.OnHoverEnter();
+                    window.OnHoverLeave();
+
+                    // The roll-up timer must still start so _isExpanded cannot stick when a taller object is picked next.
+                    Assert.True(window.IsCollapseTimerRunning);
+                    window.CompleteCollapseDelay();
+                    Assert.False(window.IsCollapseTimerRunning);
+
+                    // Selecting a 9-row Circle while the panel stays open opens collapsed to 3 rows with its grip.
+                    model.Document.Selection.Set(new[] { circleHandle });
+                    Assert.True(model.IsQuickPropertiesShown);
+                    Assert.True(window.IsCollapsed);
+                    Assert.True(window.IsGripShown);
+                    Assert.Equal(3, window.DisplayedRows.Count);
+
+                    window.Close();
+                });
+            }
+        }
+
+        [Fact]
+        public void RefreshRowsWhileVisible_ClampsGrowingPanelToMonitorWorkArea()
+        {
+            using (var folder = new TestFolder())
+            {
+                OnSta(() =>
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    DxfDatabase db = CadTemplate.CreateMetric();
+                    var xline = new DxfXline { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = new GeoVector3(1, 0, 0) };
+                    var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 25);
+                    db.ModelSpace.AppendEntity(xline);
+                    db.ModelSpace.AppendEntity(circle);
+
+                    MainViewModel model = Open(folder, db);
+                    GlobalSettings noCollapse = model.Settings.Clone();
+                    noCollapse.QuickPropertiesCollapse = false;
+                    model.ApplySettings(noCollapse);
+
+                    string xlineHandle = model.Document.ModelSpace.Block.OfType<DxfXline>().Single().Handle;
+                    string circleHandle = model.Document.ModelSpace.Block.OfType<DxfCircle>().Single().Handle;
+
+                    model.Document.Selection.Set(new[] { xlineHandle });
+                    var window = new QuickPropertiesWindow(model);
+                    var workArea = new Rect(0, 0, 1280, 720);
+                    window.Left = 100;
+                    window.Top = 640;
+                    window.VisibleWorkArea = () => workArea;
+
+                    model.Document.Selection.Set(new[] { circleHandle });
+                    Assert.Equal(9, window.DisplayedRows.Count);
+                    Assert.True(window.Top < 640, "Expected growing panel to clamp upward, got Top=" + window.Top);
+                    Assert.True(
+                        window.Top + window.Body.DesiredSize.Height <= workArea.Bottom + 0.001,
+                        "Expected panel bottom within workArea.Bottom"
+                    );
 
                     window.Close();
                 });

@@ -151,7 +151,7 @@
                                             Padding="0"
                                             AutomationProperties.Name="{Binding Label}"
                                             Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
-                                            KeyDown="OnValueKeyDown"
+                                            local:CommitOnEnter.Enabled="True"
                                         />
                                     </Grid>
                                 </Border>

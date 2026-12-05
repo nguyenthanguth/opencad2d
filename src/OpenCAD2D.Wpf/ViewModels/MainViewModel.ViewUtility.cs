@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Wpf
@@ -165,7 +166,7 @@ namespace OpenCAD2D.Wpf
                 _quickPropertiesAsked = false;
             }
 
-            string kind = QuickPropertyLists.KindFromLabel(SelectedKind);
+            string kind = QuickPropertyKind();
             bool modeAllows =
                 _quickPropertiesMode == 1 || (_quickPropertiesMode == 2 && QuickPropertyLists.HasOwnList(kind));
             bool shown = selected.Count > 0 && (_quickPropertiesAsked || (modeAllows && Session?.IsRunning != true));
@@ -173,6 +174,50 @@ namespace OpenCAD2D.Wpf
                 ? QuickPropertyLists.SelectRows(kind, PropertyGroups)
                 : (IReadOnlyList<PropertyRowViewModel>)Array.Empty<PropertyRowViewModel>();
             IsQuickPropertiesShown = shown && QuickPropertyRows.Count > 0;
+        }
+
+        /// <summary>
+        /// Resolves the Quick Properties list key for the current <see cref="SelectedKind"/>, distinguishing 3-point
+        /// angular dimensions (<see cref="DxfPoint3AngularDimension"/>, whose CUIX list includes Color and Layer) from
+        /// 2-line angular dimensions even though Properties labels both "Angular Dimension".
+        /// </summary>
+        private string QuickPropertyKind()
+        {
+            string kind = QuickPropertyLists.KindFromLabel(SelectedKind);
+
+            if (
+                string.Equals(kind, "Angular Dimension", StringComparison.OrdinalIgnoreCase)
+                && _current != null
+                && IsAllPoint3Angular()
+            )
+            {
+                return QuickPropertyLists.Point3AngularDimension;
+            }
+
+            return kind;
+        }
+
+        private bool IsAllPoint3Angular()
+        {
+            CadSelectionKind active = _kindRows.FirstOrDefault(k =>
+                string.Equals(k.Label, SelectedKind, StringComparison.Ordinal)
+            );
+            IReadOnlyCollection<string> handles = active?.Handles ?? _current.Document.Selection.Handles;
+
+            if (handles == null || handles.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (string handle in handles)
+            {
+                if (!(_current.Document.FindEntity(handle) is DxfPoint3AngularDimension))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>The requests of batch 4: VPORTS, FILTER, QUICKCALC, CAL and QUICKPROPERTIES.</summary>
