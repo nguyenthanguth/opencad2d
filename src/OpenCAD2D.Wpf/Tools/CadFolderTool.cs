@@ -587,17 +587,21 @@ namespace OpenCAD2D.Wpf
 
         private void Control(Live live, string line)
         {
-            if (_unloaded)
-            {
-                return;
-            }
-
             if (!(RemoteJson.Parse(line) is JsonObject message))
             {
                 return;
             }
 
-            switch (message.GetString("op"))
+            string op = message.GetString("op");
+
+            // After an unload only "ended" still counts: it clears the watch of a run cancelled by Esc, so the process is not
+            // ended as hung while its unloaders run and closing the app still waits for them.
+            if (_unloaded && op != "ended")
+            {
+                return;
+            }
+
+            switch (op)
             {
                 case "ready":
                     // Not handed to the window's thread: a point typed after a snap's keyword waits there for the tool's first

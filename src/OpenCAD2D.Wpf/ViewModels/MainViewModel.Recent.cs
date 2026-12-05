@@ -139,15 +139,16 @@ namespace OpenCAD2D.Wpf
         /// <inheritdoc/>
         public override string ToString() => Name;
 
+        /// <summary>Reads a file's modified date and size on the worker thread (a seam for tests).</summary>
+        internal Func<string, (string Modified, string Size)> DetailsReader { get; set; } = ReadDetails;
+
+        internal Func<byte[], ImageSource> ThumbnailDecoder { get; set; } = DecodeThumbnail;
+
         /// <summary>
         /// The reading of the file's version, modified date, size and preview, started on a worker thread the first time any of
         /// them is asked for, so that a list of files on a slow share does not hold the window; each is cached and raised as
         /// changed once read.
         /// </summary>
-        internal Func<string, (string Modified, string Size)> DetailsReader { get; set; } = ReadDetails;
-
-        internal Func<byte[], ImageSource> ThumbnailDecoder { get; set; } = DecodeThumbnail;
-
         internal Task WhenRead()
         {
             Read();

@@ -370,7 +370,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- R8: CadFolderTool.Control _unloaded guard and CadToolSnaps document.Changed unsubscribe
 
         [Fact]
-        public void FolderToolControl_AfterUnload_IgnoresEndedLineWithoutInvokingDispatcher()
+        public void FolderToolControl_AfterUnload_IgnoresReadyButStillTakesEnded()
         {
             string toolFolder = Path.Combine(_folder.FullPath, "MyTool");
             Directory.CreateDirectory(toolFolder);
@@ -390,9 +390,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 tool.Unload();
                 dispatcher.Invokes = 0;
 
+                tool.HandleControl("{\"op\":\"ready\",\"pid\":42,\"commands\":[\"MYCMD\"],\"snaps\":[]}");
+
+                Assert.Empty(tool.BoundCommands);
+                Assert.Equal(0, tool.InterpreterId);
+
+                // A run's "ended" still clears its watch on the window's thread.
                 tool.HandleControl("{\"op\":\"ended\",\"run\":1}");
 
-                Assert.Equal(0, dispatcher.Invokes);
+                Assert.Equal(1, dispatcher.Invokes);
             }
         }
 
