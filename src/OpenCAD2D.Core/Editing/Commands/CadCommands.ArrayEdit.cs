@@ -412,7 +412,13 @@ namespace OpenCAD2D
                 if (c.Input.Is("Angle between"))
                 {
                     foreach (
-                        CadPrompt prompt in AskArrayAngle(c, "Specify angle between items", array.Between, distance)
+                        CadPrompt prompt in AskArrayAngle(
+                            c,
+                            "Specify angle between items",
+                            array.Between,
+                            distance,
+                            positiveOnly: true
+                        )
                     )
                     {
                         yield return prompt;

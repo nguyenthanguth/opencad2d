@@ -532,7 +532,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle between"))
                 {
-                    foreach (CadPrompt prompt in AskArrayAngle(c, "Specify angle between items", step, distance))
+                    foreach (
+                        CadPrompt prompt in AskArrayAngle(
+                            c,
+                            "Specify angle between items",
+                            step,
+                            distance,
+                            positiveOnly: true
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -1617,49 +1625,80 @@ namespace OpenCAD2D
                 ? null
                 : "The parameter cannot be set to 0.  Enter a non-zero number or expression.";
 
-        /// <summary>Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR.</summary>
+        /// <summary>
+        /// Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR. When
+        /// <paramref name="positiveOnly"/> is true (Angle between), typed zero or negative angles are refused with
+        /// "Value must be positive and nonzero." and zero or negative expressions with "The parameter cannot be set to 0
+        /// or negative value.  Enter a positive number or expression."; otherwise (Fill angle), zero is refused with
+        /// "The parameter cannot be set to 0.  Enter a non-zero number or expression." and negative angles are accepted.
+        /// </summary>
         private static IEnumerable<CadPrompt> AskArrayAngle(
             CadCommandContext c,
             string message,
             double nowRad,
-            Ref<double?> result
+            Ref<double?> result,
+            bool positiveOnly = false
         )
         {
             result.Value = null;
-            string offered = Number(nowRad * 180.0 / Math.PI);
-            yield return CadPrompt.ForAngle(message, null, new[] { "EXpression" }, offered).Turning();
+            string offered = Number((positiveOnly ? Math.Abs(nowRad) : nowRad) * 180.0 / Math.PI);
 
-            if (c.Input.Is("EXpression"))
+            while (true)
             {
-                var evaluated = new Ref<double?>();
+                yield return CadPrompt.ForAngle(message, null, new[] { "EXpression" }, offered).Turning();
 
-                foreach (
-                    CadPrompt prompt in AskArrayExpression(
-                        c,
-                        offered,
-                        v =>
+                if (c.Input.Is("EXpression"))
+                {
+                    var evaluated = new Ref<double?>();
+                    Func<double, string> validate = positiveOnly
+                        ? (Func<double, string>)(
+                            v =>
+                                v <= c.Session.Tolerance.EqualPoint
+                                    ? "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression."
+                                    : null
+                        )
+                        : v =>
                             IsNought(c, v)
                                 ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
-                                : null,
-                        evaluated
-                    )
-                )
-                {
-                    yield return prompt;
+                                : null;
+
+                    foreach (CadPrompt prompt in AskArrayExpression(c, offered, validate, evaluated))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (evaluated.Value.HasValue)
+                    {
+                        double radians = evaluated.Value.Value * Math.PI / 180.0;
+                        result.Value = c.Database.Angdir ? -radians : radians;
+                    }
+
+                    yield break;
                 }
 
-                if (evaluated.Value.HasValue)
+                if (c.Input.Kind != CadInputKind.Number)
                 {
-                    double radians = evaluated.Value.Value * Math.PI / 180.0;
-                    result.Value = c.Database.Angdir ? -radians : radians;
+                    yield break;
                 }
 
-                yield break;
-            }
+                double signed = c.Database.Angdir ? -c.Input.Number : c.Input.Number;
 
-            if (c.Input.Kind == CadInputKind.Number)
-            {
+                if (positiveOnly)
+                {
+                    if (signed <= c.Session.Tolerance.EqualAngleRad)
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                        continue;
+                    }
+                }
+                else if (Math.Abs(signed) <= c.Session.Tolerance.EqualAngleRad)
+                {
+                    c.Write("The parameter cannot be set to 0.  Enter a non-zero number or expression.");
+                    continue;
+                }
+
                 result.Value = c.Input.Number;
+                yield break;
             }
         }
 

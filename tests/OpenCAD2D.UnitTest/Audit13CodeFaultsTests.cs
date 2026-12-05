@@ -85,13 +85,37 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ARRAYPOLAR", new[] { circle }, Enter, P(20, 0), "eXit");
             string arrayHandle = Assert.Single(All<DxfBlockReference>(document.ModelSpace)).Handle;
 
-            // AutoCAD 2021 (p1.utf8.txt:49-58):
-            // Specify angle between items or [EXpression] <60>: _EX
-            // Enter expression<60>: 30+15
-            // Specify the angle to fill (+=ccw, -=cw) or [EXpression] <225>: _EX
-            // Enter expression<225>: 180+90
-            Run(session, "ARRAYEDIT", new[] { arrayHandle }, "Angle between", "EXpression");
+            // AutoCAD 2021 (p1.utf8.txt:49-58, probe2.out, rev-a13code-acad/neg.out, probe_r2_array.out):
+            // Angle between refuses typed 0 / -20 ("Value must be positive and nonzero.") and EX 0 / -30
+            // ("The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.").
+            Run(session, "ARRAYEDIT", new[] { arrayHandle }, "Angle between");
+            Assert.Equal("Specify angle between items or [EXpression] <60>:", session.PromptText);
+
+            Run(session, "0");
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.Equal("Specify angle between items or [EXpression] <60>:", session.PromptText);
+
+            Run(session, "-20");
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
+            Assert.Equal("Specify angle between items or [EXpression] <60>:", session.PromptText);
+
+            Run(session, "EXpression");
             Assert.Equal("Enter expression<60>:", session.PromptText);
+
+            Run(session, "0");
+            Assert.Equal(
+                "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.",
+                session.History.Last()
+            );
+            Assert.Equal("Enter expression<60>:", session.PromptText);
+
+            Run(session, "-30");
+            Assert.Equal(
+                "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.",
+                session.History.Last()
+            );
+            Assert.Equal("Enter expression<60>:", session.PromptText);
+
             Run(session, "30+15");
 
             CadArrays.Record recordAfterBetween = CadArrays.Find(
@@ -101,10 +125,33 @@ namespace OpenCAD2D.UnitTest
             CadAssocArray afterBetween = CadArrays.ReadArray(document, recordAfterBetween, out _);
             Assert.NotNull(afterBetween);
             Assert.Equal(45.0 * Math.PI / 180.0, afterBetween.Between, 9);
+            Assert.False(afterBetween.Clockwise);
             Assert.Equal(225.0 * Math.PI / 180.0, afterBetween.Fill, 9);
 
-            Run(session, "Fill angle", "EXpression");
+            // Fill angle refuses typed 0 and accepts negative expressions (-180 -> clockwise).
+            Run(session, "Fill angle", "0");
+            Assert.Equal(
+                "The parameter cannot be set to 0.  Enter a non-zero number or expression.",
+                session.History.Last()
+            );
+            Assert.Equal("Specify the angle to fill (+=ccw, -=cw) or [EXpression] <225>:", session.PromptText);
+
+            Run(session, "EXpression");
             Assert.Equal("Enter expression<225>:", session.PromptText);
+            Run(session, "-180");
+
+            CadArrays.Record recordAfterNegFill = CadArrays.Find(
+                document.Database,
+                Entity<DxfBlockReference>(document, arrayHandle)
+            );
+            CadAssocArray afterNegFill = CadArrays.ReadArray(document, recordAfterNegFill, out _);
+            Assert.NotNull(afterNegFill);
+            Assert.True(afterNegFill.Clockwise);
+            Assert.Equal(180.0 * Math.PI / 180.0, afterNegFill.Fill, 9);
+            Assert.Equal(36.0 * Math.PI / 180.0, afterNegFill.Between, 9);
+
+            Run(session, "Fill angle", "EXpression");
+            Assert.Equal("Enter expression<180>:", session.PromptText);
             Run(session, "180+90", "eXit");
 
             CadArrays.Record recordAfterFill = CadArrays.Find(
@@ -113,9 +160,31 @@ namespace OpenCAD2D.UnitTest
             );
             CadAssocArray afterFill = CadArrays.ReadArray(document, recordAfterFill, out _);
             Assert.NotNull(afterFill);
+            Assert.False(afterFill.Clockwise);
             Assert.Equal(270.0 * Math.PI / 180.0, afterFill.Fill, 9);
             Assert.Equal(54.0 * Math.PI / 180.0, afterFill.Between, 9);
             Assert.False(session.IsRunning);
+
+            // ARRAYPOLAR create Angle between follows the same AutoCAD 2021 rules (probe_r2_array.out).
+            CadDocument createDoc = Blank();
+            CadCommandSession createSession = Session(createDoc);
+            Run(createSession, "CIRCLE", P(0, 0), "5");
+            string createCircle = Assert.Single(All<DxfCircle>(createDoc.ModelSpace)).Handle;
+            Run(createSession, "ARRAYPOLAR", new[] { createCircle }, Enter, P(20, 0), "Angle between", "-20");
+            Assert.Equal("Value must be positive and nonzero.", createSession.History.Last());
+            Assert.Equal("Specify angle between items or [EXpression] <60>:", createSession.PromptText);
+            Run(createSession, "EXpression", "0");
+            Assert.Equal(
+                "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.",
+                createSession.History.Last()
+            );
+            Run(createSession, "-30");
+            Assert.Equal(
+                "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.",
+                createSession.History.Last()
+            );
+            Run(createSession, "30", "eXit");
+            Assert.False(createSession.IsRunning);
         }
 
         // Finding 2: -PDFATTACH page prompt must not double "or".
@@ -328,6 +397,41 @@ namespace OpenCAD2D.UnitTest
             string description = CadVariableDescriptions.Of(name);
             Assert.False(string.IsNullOrWhiteSpace(description));
             Assert.DoesNotContain("does not act on it", description, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Round 2 decision 2 (audit13 row #81 item 3): (entmake) and (entmake nil) keep a pending BLOCK
+        // (AutoCAD 2021 a13rest-acad/probe_r2.out).
+        [Fact]
+        public void Entmake_WithNoArgsOrNil_KeepsPendingBlockDefinition()
+        {
+            CadCommandSession session = Session(Blank());
+
+            string noArg = session
+                .Lisp.Run(
+                    "(setq r1 (not (null (entmake '((0 . \"BLOCK\") (2 . \"BLK17A\") (70 . 0) (10 0 0 0)))))) "
+                        + "(setq r2 (entmake)) "
+                        + "(setq r3 (not (null (entmake '((0 . \"LINE\") (10 0 0 0) (11 1 0 0)))))) "
+                        + "(setq r4 (null (entlast))) "
+                        + "(setq r5 (null (tblsearch \"BLOCK\" \"BLK17A\"))) "
+                        + "(setq r6 (entmake '((0 . \"ENDBLK\")))) "
+                        + "(list r1 r2 r3 r4 r5 r6 (not (null (tblsearch \"BLOCK\" \"BLK17A\"))))"
+                )
+                .Output;
+
+            string nilArg = session
+                .Lisp.Run(
+                    "(setq r1 (not (null (entmake '((0 . \"BLOCK\") (2 . \"BLK17B\") (70 . 0) (10 0 0 0)))))) "
+                        + "(setq r2 (entmake nil)) "
+                        + "(setq r3 (not (null (entmake '((0 . \"LINE\") (10 0 0 0) (11 2 0 0)))))) "
+                        + "(setq r4 (null (entlast))) "
+                        + "(setq r5 (null (tblsearch \"BLOCK\" \"BLK17B\"))) "
+                        + "(setq r6 (entmake '((0 . \"ENDBLK\")))) "
+                        + "(list r1 r2 r3 r4 r5 r6 (not (null (tblsearch \"BLOCK\" \"BLK17B\"))))"
+                )
+                .Output;
+
+            Assert.Equal("(T nil T T T \"BLK17A\" T)", noArg);
+            Assert.Equal("(T nil T T T \"BLK17B\" T)", nilArg);
         }
     }
 }

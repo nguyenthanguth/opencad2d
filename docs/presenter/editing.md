@@ -3539,7 +3539,7 @@ and ARRAYEDIT offering `[Expression]`, `[EXpression]` or `[Expresson]` (spelt `[
 in all four commands, with `Expression` typed in full also accepted, and offering the current numeric row elevation as
 default on re-entry) asks `Enter expression<default>:` (or `Enter expression:` for column spacing in ARRAYRECT and
 ARRAYEDIT) and evaluates arithmetic expressions and drawing parameters, refusing invalid syntax, out-of-range counts or
-disallowed zero values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
+disallowed zero and negative values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
 `ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
 own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows`, `RowSpacing`, `RowElevation`, `Levels`,
 `LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and

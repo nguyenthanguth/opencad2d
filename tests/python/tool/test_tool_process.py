@@ -150,7 +150,6 @@ def exit_bad():
     assert _lines(drawing) == 1
 
 
-
 def test_a_command_the_tool_does_not_define_fails_its_run_with_a_line_that_says_so(
     start_tool: Started, tool_folder: Make, run_command: Run, drawing: Any
 ) -> None:

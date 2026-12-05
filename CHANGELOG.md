@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `ARRAYEDIT` on a polar array now handles the `[EXpression]` option at both `Angle between` and `Fill angle` (`Enter expression<default>:`), evaluating arithmetic expressions and drawing parameters just as `ARRAYPOLAR` and AutoCAD 2021 do (for example, `30+15` sets a `45°` step and `180+90` sets a `270°` fill angle).
+- **FIXED.** `ARRAYEDIT` on a polar array now handles the `[EXpression]` option at both `Angle between` and `Fill angle` (`Enter expression<default>:`), evaluating arithmetic expressions and drawing parameters just as `ARRAYPOLAR` and AutoCAD 2021 do: in both `ARRAYPOLAR` and `ARRAYEDIT`, `Angle between` refuses zero or negative typed values with `Value must be positive and nonzero.` and zero or negative expressions with `The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.` (for example, `30+15` sets a `45°` step), while `Fill angle` refuses `0` with `The parameter cannot be set to 0.  Enter a non-zero number or expression.` and accepts negative values such as `-180` (clockwise) and `180+90` (`270°`).
 
 - **FIXED.** `-PDFATTACH` now prompts `Enter page number or [?] <1>:` instead of printing a doubled `or` (`Enter page number or or [?] <1>:`).
 
@@ -16,7 +16,11 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** AutoLISP `angtos` and `angtof` now read the drawing's `ANGBASE` and `ANGDIR` in a drawing session (for example, with `ANGBASE = π/2` and `ANGDIR = 1`, `(angtos 0.0 0 0)` returns `"90"` and `(angtof "0" 0)` returns `1.5708`, matching AutoCAD 2021).
 
-- **FIXED.** `CMDACTIVE` now sets bit `4` while a `.scr` script is running (`4` at the Command prompt and `5` while a command runs inside the script, matching AutoCAD 2021), and the System Variables descriptions for `OSNAPZ`, `SPLINETYPE`, `SPLINESEGS` and `CMDACTIVE` now match the behaviour OpenCAD2D implements.
+- **FIXED.** `CMDACTIVE` now sets bit `4` while a `.scr` script is running (`4` at the Command prompt and `5` while a command runs inside the script, matching AutoCAD 2021).
+
+- **FIXED.** The System Variables descriptions for `OSNAPZ`, `SPLINETYPE`, `SPLINESEGS` and `CMDACTIVE` now reflect the behaviour OpenCAD2D implements.
+
+- **FIXED.** AutoLISP `(entmake)` and `(entmake nil)` now return `nil` while keeping any pending `BLOCK` definition intact (so a subsequent `LINE` still goes into the block and `ENDBLK` finishes it), matching AutoCAD 2021.
 
 - **FIXED.** Python `@command` tools that end with `sys.exit(0)`, `sys.exit()`, `exit()` or `quit()` now finish normally and keep their committed changes instead of failing the run and rolling it back, while non-zero or message `SystemExit` codes still fail the run and roll back.
 

@@ -93,16 +93,9 @@ namespace OpenCAD2D.Lisp
 
             lisp.Define("ENTGET", 1, 2, a => EntGet(lisp, session, state, a));
             lisp.Define("ENTMOD", 1, 1, a => lisp.OnOwner(() => EntMod(lisp, session, state, a[0])));
-            lisp.Define("ENTMAKE", 0, 1, a => lisp.OnOwner(() =>
-                {
-                    if (a.Length == 0 || a[0] == null)
-                    {
-                        PendingOf(session.Document).Block = null;
-                        return null;
-                    }
-
-                    return EntMake(lisp, session, a[0]);
-                }));
+            lisp.Define("ENTMAKE", 0, 1, a =>
+                lisp.OnOwner(() => a.Length == 0 || a[0] == null ? null : EntMake(lisp, session, a[0]))
+            );
             lisp.Define("ENTMAKEX", 0, 1, a =>
                 lisp.OnOwner(() => a.Length == 0 ? null : EntMakeX(lisp, session, a[0]))
             );
