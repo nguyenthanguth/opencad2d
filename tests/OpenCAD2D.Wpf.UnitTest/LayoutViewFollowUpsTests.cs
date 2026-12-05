@@ -89,6 +89,39 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(expectedCenter[0], model.View.CenterX, 6);
                 Assert.Equal(expectedCenter[1], model.View.CenterY, 6);
 
+                // D2: drawn paper (PaperBounds) and the initial window view frame the exact same Letter sheet
+                // (-0.25, -0.25)..(10.75, 8.25) with no part of the paper cut off.
+                DisplayBox paper = model.Space.PaperBounds;
+                Assert.Equal(-0.25, paper.MinX, 6);
+                Assert.Equal(-0.25, paper.MinY, 6);
+                Assert.Equal(10.75, paper.MaxX, 6);
+                Assert.Equal(8.25, paper.MaxY, 6);
+                DisplayBox visible = model.View.VisibleBox;
+                Assert.True(visible.MinX < paper.MinX && visible.MaxX > paper.MaxX);
+                Assert.True(visible.MinY < paper.MinY && visible.MaxY > paper.MaxY);
+
+                // Unconfigured metric DXF ($MEASUREMENT = 1, PlotPaperSize = 0x0): PaperBounds becomes ISO A4
+                // (-20, -7.5)..(277, 202.5) and the initial window view frames that exact sheet (222.18 @ (128.5, 97.5)),
+                // rather than leaving a tiny 12x9 sheet in the lower-left corner.
+                var metricDb = new DxfDatabase("AC1027");
+                metricDb.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+                string metricPath = folder.Write("metric-unconf.dxf", metricDb);
+                var metricModel = new MainViewModel();
+                metricModel.SetCanvasSize(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                Assert.True(metricModel.Open(metricPath));
+                metricModel.SelectSpace(metricModel.Document.Spaces.Single(s => s.Name == "Layout1"));
+                Assert.Equal(222.18, ViewSize(metricModel), 6);
+                Assert.Equal(128.5, metricModel.View.CenterX, 6);
+                Assert.Equal(97.5, metricModel.View.CenterY, 6);
+                DisplayBox metPaper = metricModel.Space.PaperBounds;
+                Assert.Equal(-20.0, metPaper.MinX, 6);
+                Assert.Equal(-7.5, metPaper.MinY, 6);
+                Assert.Equal(277.0, metPaper.MaxX, 6);
+                Assert.Equal(202.5, metPaper.MaxY, 6);
+                DisplayBox metVisible = metricModel.View.VisibleBox;
+                Assert.True(metVisible.MinX < metPaper.MinX && metVisible.MaxX > metPaper.MaxX);
+                Assert.True(metVisible.MinY < metPaper.MinY && metVisible.MaxY > metPaper.MaxY);
+
                 // Explicit ZoomExtents still fits the full 1000 x 500 line and survives SetCanvasSize.
                 model.ZoomExtents();
                 double extentsSize = ViewSize(model);

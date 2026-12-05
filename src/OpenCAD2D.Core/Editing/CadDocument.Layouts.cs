@@ -98,6 +98,11 @@ namespace OpenCAD2D
 
             CurrentSpace = space;
             Selection.Clear();
+
+            if (!space.IsModel)
+            {
+                CadZoom.EnsureDefaultLayoutPageSetup(space);
+            }
         }
     }
 }

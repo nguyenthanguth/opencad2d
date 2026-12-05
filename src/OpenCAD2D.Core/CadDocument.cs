@@ -55,7 +55,9 @@ namespace OpenCAD2D
             bool isModel,
             DxfBlockTableRecord block,
             DxfLayout layout,
-            bool? hadSavedSheetView = null
+            bool? hadSavedSheetView = null,
+            bool? hadConfiguredPageSetup = null,
+            bool initializedDefaultPageSetup = false
         )
         {
             _document = document;
@@ -65,6 +67,8 @@ namespace OpenCAD2D
             Layout = layout;
             HadSavedSheetView = hadSavedSheetView
                 ?? (!isModel && CadCommands.TrySavedLayoutView(this, out _, out _, out _));
+            HadConfiguredPageSetup = hadConfiguredPageSetup ?? (!isModel && CadZoom.HasConfiguredPaperSize(layout));
+            InitializedDefaultPageSetup = initializedDefaultPageSetup;
         }
 
         /// <summary>
@@ -73,6 +77,20 @@ namespace OpenCAD2D
         /// initial view.
         /// </summary>
         internal bool HadSavedSheetView { get; }
+
+        /// <summary>
+        /// Gets whether this layout already carried a configured <see cref="DxfPlotSettings.PlotPaperSize"/> when the
+        /// space was opened or created, distinguishing file-loaded page setups (whose first view without a saved
+        /// viewport 1 fits paper limits with lower-left pinned to <c>LIMMIN</c>) from layouts unconfigured at load or
+        /// configured in the session before their first visit (which fit the paper sheet with factor 1.058).
+        /// </summary>
+        internal bool HadConfiguredPageSetup { get; }
+
+        /// <summary>
+        /// Gets or sets whether an unconfigured layout's first-visit default page setup and paper limits have already
+        /// been initialized in this session.
+        /// </summary>
+        internal bool InitializedDefaultPageSetup { get; set; }
 
         /// <summary>
         /// Gets or sets the part of the space a named view restored in it shows when the space is next shown, as VIEW Restore
@@ -176,6 +194,11 @@ namespace OpenCAD2D
             Block = block;
             Layout = layout;
             _paper = null;
+
+            if (!IsModel && !CadZoom.HasConfiguredPaperSize(layout))
+            {
+                InitializedDefaultPageSetup = false;
+            }
         }
 
         /// <summary>Drops the sheet worked out, so that the next <see cref="PaperBounds"/> reads the plot settings a page setup wrote.</summary>

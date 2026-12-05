@@ -66,11 +66,94 @@ namespace OpenCAD2D
                 return true;
             }
 
-            DxfExtents2d limits = space.Layout.Limits;
-            min = limits.MinPoint;
-            max = limits.MaxPoint;
+            DisplayBox paper = PaperBox(document, space);
+            min = new GeoPoint2(paper.MinX, paper.MinY);
+            max = new GeoPoint2(paper.MaxX, paper.MaxY);
             return true;
         }
+
+        /// <summary>
+        /// Gets the finite, non-empty paper-space limits box of <paramref name="space"/>: for <c>*Paper_Space</c>,
+        /// <c>$PLIMMIN</c>..<c>$PLIMMAX</c> from the drawing header (defaulting to <c>(0, 0)..(12, 9)</c> when absent,
+        /// matching AutoCAD 2021 <c>ly2_a3_lim_a3</c> and <c>ly_plim_a3</c>); for other layouts,
+        /// <see cref="DxfLayout.Limits"/> (falling back to <c>(0, 0)..(12, 9)</c> when non-positive).
+        /// </summary>
+        internal static DisplayBox PaperBox(CadDocument document, CadSpace space)
+        {
+            GeoPoint2 min;
+            GeoPoint2 max;
+
+            if (IsPrimaryPaperSpace(space))
+            {
+                DxfDatabase database = document?.Database
+                    ?? space.Layout?.Item?.File?.Database
+                    ?? space.Block?.Item?.File?.Database;
+                min =
+                    database != null && database.GetHeader("$PLIMMIN") != null
+                        ? database.Plimmin
+                        : new GeoPoint2(0.0, 0.0);
+                max =
+                    database != null && database.GetHeader("$PLIMMAX") != null
+                        ? database.Plimmax
+                        : new GeoPoint2(12.0, 9.0);
+            }
+            else if (space?.Layout != null)
+            {
+                DxfExtents2d limits = space.Layout.Limits;
+                min = limits.MinPoint;
+                max = limits.MaxPoint;
+            }
+            else
+            {
+                min = new GeoPoint2(0.0, 0.0);
+                max = new GeoPoint2(12.0, 9.0);
+            }
+
+            return
+                Guard.IsFinite(min.X)
+                && Guard.IsFinite(min.Y)
+                && Guard.IsFinite(max.X)
+                && Guard.IsFinite(max.Y)
+                && max.X > min.X
+                && max.Y > min.Y
+                ? new DisplayBox(min.X, min.Y, max.X, max.Y)
+                : new DisplayBox(0.0, 0.0, 12.0, 9.0);
+        }
+
+        /// <summary>
+        /// Writes paper-space limits (<c>$PLIMMIN</c>/<c>$PLIMMAX</c> in the header when <paramref name="space"/> is
+        /// <c>*Paper_Space</c>), matching AutoCAD 2021's layout initialization and paper-space <c>LIMMIN</c>/<c>LIMMAX</c>.
+        /// </summary>
+        internal static void WritePaperLimits(DxfDatabase database, CadSpace space, GeoPoint2? min, GeoPoint2? max)
+        {
+            if (database == null || !IsPrimaryPaperSpace(space))
+            {
+                return;
+            }
+
+            if (min.HasValue)
+            {
+                database.SetHeader(
+                    "$PLIMMIN",
+                    new DxfTypedValue(10, min.Value.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
+                    new DxfTypedValue(20, min.Value.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                );
+            }
+
+            if (max.HasValue)
+            {
+                database.SetHeader(
+                    "$PLIMMAX",
+                    new DxfTypedValue(10, max.Value.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)),
+                    new DxfTypedValue(20, max.Value.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture))
+                );
+            }
+        }
+
+        private static bool IsPrimaryPaperSpace(CadSpace space) =>
+            space != null
+            && !space.IsModel
+            && string.Equals(space.Block?.Name, "*Paper_Space", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Gets the finite, non-empty limits box of model space (<c>$LIMMIN</c>..<c>$LIMMAX</c>), or

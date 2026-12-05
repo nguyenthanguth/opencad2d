@@ -2510,7 +2510,9 @@ namespace OpenCAD2D
                         false,
                         layout.BlockTableRecord,
                         layout,
-                        sameLayout?.HadSavedSheetView
+                        sameLayout?.HadSavedSheetView,
+                        sameLayout?.HadConfiguredPageSetup,
+                        sameLayout?.InitializedDefaultPageSetup ?? false
                     );
                 }
                 else
@@ -2616,7 +2618,9 @@ namespace OpenCAD2D
                         false,
                         block,
                         space.Layout,
-                        space.HadSavedSheetView
+                        space.HadSavedSheetView,
+                        space.HadConfiguredPageSetup,
+                        space.InitializedDefaultPageSetup
                     );
                     _displays.Remove(space);
                     _indexes.Remove(space);

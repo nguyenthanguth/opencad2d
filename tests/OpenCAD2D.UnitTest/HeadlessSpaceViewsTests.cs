@@ -42,10 +42,10 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void HeadlessLayoutView_AfterTilemode0_SeparatesSpaces_IsOrderIndependent_AndRestoresSavedViewportOne()
         {
-            // AutoCAD 2021 (layout-mview.out): model ZOOM C 0,0 50 stays 50/(0,0,0) across TILEMODE 0 -> paper ZOOM
-            // C 100,50 200 -> TILEMODE 1 -> TILEMODE 0. On an unconfigured imperial layout (Blank()), AutoCAD
-            // synthesizes an ANSI A / Letter 11x8.5 sheet with 0.25" margins (-0.25,-0.25)-(10.75,8.25) and fits it
-            // with factor 1.058 -> VIEWSIZE = 8.5 * 1.058 = 8.993, VIEWCTR = (5.25, 4.0, 0.0).
+            // AutoCAD 2021 (layout-mview.out, r2_imp_lim_dbmod): model ZOOM C 0,0 50 stays 50/(0,0,0) across
+            // TILEMODE 0 -> paper ZOOM C 100,50 200 -> TILEMODE 1 -> TILEMODE 0. On an unconfigured imperial layout
+            // (Blank()), AutoCAD initializes Letter 11x8.5 with 0.25" margins (-0.25,-0.25)-(10.75,8.25), resets
+            // LIMMIN/LIMMAX to that sheet, and fits it with factor 1.058 -> VIEWSIZE 8.993, VIEWCTR (5.25, 4.0, 0.0).
             CadCommandSession session = Session(Blank());
             Assert.Null(session.View);
 
@@ -57,6 +57,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(8.993, ViewSize(session), 6);
             AssertCenter(5.25, 4.0, session);
             Assert.Equal("(5.25 4.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+            Assert.Equal("(-0.25 -0.25)", Value(session, "(getvar \"LIMMIN\")"));
+            Assert.Equal("(10.75 8.25)", Value(session, "(getvar \"LIMMAX\")"));
+            DisplayBox paper = session.Document.CurrentSpace.PaperBounds;
+            Assert.Equal(-0.25, paper.MinX, 6);
+            Assert.Equal(-0.25, paper.MinY, 6);
+            Assert.Equal(10.75, paper.MaxX, 6);
+            Assert.Equal(8.25, paper.MaxY, 6);
 
             Run(session, "ZOOM", "C", "100,50", "200");
             Assert.Equal(200.0, ViewSize(session), 6);
@@ -110,11 +117,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(sizeBefore, ViewSize(ucsiconFirst), 6);
             AssertCenter(ctrBefore[0], ctrBefore[1], ucsiconFirst);
 
-            // Configured metric sheet (ISO A3 420x297, PaperBounds (-5,-5)-(415,292)): AutoCAD 1.058 factor (297 * 1.058 = 314.226).
+            // Layout already carrying a page setup at load with no saved viewport 1 and no $PLIMMIN/$PLIMMAX
+            // (AutoCAD 2021 ly_a3_none_lim12, ly2_a3_lim_a3): fits default paper limits (0,0)-(12,9) with lower-left
+            // pinned to (0,0) on console aspect 941/533 -> VIEWSIZE 9.0, VIEWCTR (7.944653, 4.5, 0.0).
             CadCommandSession metric = Session(CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf"));
             Run(metric, "TILEMODE", "0");
-            Assert.Equal(314.226, ViewSize(metric), 6);
-            AssertCenter(205.0, 143.5, metric);
+            Assert.Equal(9.0, ViewSize(metric), 6);
+            AssertCenter(9.0 * (941.0 / 533.0) / 2.0, 4.5, metric);
 
             // Saved paper-space viewport 1 restores its saved ViewHeight and ViewCenter.
             var savedDb = new DxfDatabase("AC1027");
@@ -534,124 +543,330 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void FitLayoutInitialView_FollowsAutoCadSheetAndAspectRule_AcrossTemplatesSetupsAndScreenSizes()
+        public void FitLayoutInitialView_FollowsAutoCadRule_ForUnconfigured_SessionConfigured_AndLoadedPageSetups()
         {
-            // 1. Imperial template (unconfigured Layout1, $MEASUREMENT = 0): Letter 11x8.5 with 0.25" margins.
-            //    Wide 942x534 (height-limited) -> 8.5 * 1.058 = 8.993 at (5.25, 4.0).
-            //    Narrow 500x800 (width-limited, aspect 0.625) -> (11.0 / 0.625) * 1.058 = 18.6208 at (5.25, 4.0).
-            CadDocument imperialDoc = CadDocument.From(CadTemplate.CreateImperial(), "imperial.dxf");
-            CadSpace imperialLayout = imperialDoc.Spaces.Single(s => s.Name == "Layout1");
+            const double consoleAspect = 941.0 / 533.0;
 
-            var impWide = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-            CadZoom.FitLayoutInitialView(imperialLayout, impWide);
-            Assert.Equal(8.993, impWide.Height / impWide.PixelsPerUnit, 6);
-            Assert.Equal(5.25, impWide.CenterX, 6);
-            Assert.Equal(4.0, impWide.CenterY, 6);
+            // --- Case (b1): Unconfigured layout at load (PlotPaperSize 0x0) ---
+            // Imperial template ($MEASUREMENT = 0, AutoCAD tpl_acad_dwt, r2_imp_lim_dbmod): initializes Letter
+            // 11x8.5 in with 0.25" margins, updates PaperBounds and LIMMIN/LIMMAX to (-0.25,-0.25)..(10.75,8.25),
+            // and fits with 1.058 -> VIEWSIZE 8.993 at (5.25, 4.0); drawn paper and view frame the exact same sheet.
+            CadCommandSession impSession = Session(CadDocument.From(CadTemplate.CreateImperial(), "imperial.dxf"));
+            Run(impSession, "TILEMODE", "0");
+            Assert.Equal(8.993, ViewSize(impSession), 6);
+            AssertCenter(5.25, 4.0, impSession);
+            Assert.Equal("(-0.25 -0.25)", Value(impSession, "(getvar \"LIMMIN\")"));
+            Assert.Equal("(10.75 8.25)", Value(impSession, "(getvar \"LIMMAX\")"));
+            DisplayBox impPaper = impSession.Document.CurrentSpace.PaperBounds;
+            Assert.Equal(-0.25, impPaper.MinX, 6);
+            Assert.Equal(-0.25, impPaper.MinY, 6);
+            Assert.Equal(10.75, impPaper.MaxX, 6);
+            Assert.Equal(8.25, impPaper.MaxY, 6);
+            DisplayBox impVisible = impSession.CommandView.VisibleBox;
+            Assert.True(impVisible.MinX < impPaper.MinX && impVisible.MaxX > impPaper.MaxX);
+            Assert.True(impVisible.MinY < impPaper.MinY && impVisible.MaxY > impPaper.MaxY);
 
-            var impNarrow = new CadView(500.0, 800.0);
-            CadZoom.FitLayoutInitialView(imperialLayout, impNarrow);
-            Assert.Equal(11.0 / (500.0 / 800.0) * 1.058, impNarrow.Height / impNarrow.PixelsPerUnit, 6);
-            Assert.Equal(5.25, impNarrow.CenterX, 6);
-            Assert.Equal(4.0, impNarrow.CenterY, 6);
-
-            // 2. Unconfigured metric ($MEASUREMENT = 1, PlotPaperSize = 0x0): ISO A4 297x210 with 20/7.5 mm margins
-            //    -> (-20,-7.5)-(277,202.5), height 210 * 1.058 = 222.18 at (128.5, 97.5) (AutoCAD acadiso.dwt).
+            // Unconfigured metric ($MEASUREMENT = 1, AutoCAD tpl_acadiso_dwt, r2_met_lim_dbmod): initializes ISO A4
+            // 297x210 mm with 20/7.5 mm margins, updates PaperBounds and LIMMIN/LIMMAX to (-20,-7.5)..(277,202.5),
+            // and fits with 1.058 -> VIEWSIZE 222.18 at (128.5, 97.5).
             var metricUnconfDb = new DxfDatabase("AC1027");
             metricUnconfDb.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
-            CadDocument metricUnconfDoc = CadDocument.From(metricUnconfDb, "metric-unconf.dxf");
-            CadSpace metricUnconfLayout = metricUnconfDoc.Spaces.Single(s => s.Name == "Layout1");
+            CadCommandSession metSession = Session(CadDocument.From(metricUnconfDb, "metric-unconf.dxf"));
+            Run(metSession, "TILEMODE", "0");
+            Assert.Equal(222.18, ViewSize(metSession), 6);
+            AssertCenter(128.5, 97.5, metSession);
+            Assert.Equal("(-20.0 -7.5)", Value(metSession, "(getvar \"LIMMIN\")"));
+            Assert.Equal("(277.0 202.5)", Value(metSession, "(getvar \"LIMMAX\")"));
+            DisplayBox metPaper = metSession.Document.CurrentSpace.PaperBounds;
+            Assert.Equal(-20.0, metPaper.MinX, 6);
+            Assert.Equal(-7.5, metPaper.MinY, 6);
+            Assert.Equal(277.0, metPaper.MaxX, 6);
+            Assert.Equal(202.5, metPaper.MaxY, 6);
+            DisplayBox metVisible = metSession.CommandView.VisibleBox;
+            Assert.True(metVisible.MinX < metPaper.MinX && metVisible.MaxX > metPaper.MaxX);
+            Assert.True(metVisible.MinY < metPaper.MinY && metVisible.MaxY > metPaper.MaxY);
 
-            var metUnconfView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-            CadZoom.FitLayoutInitialView(metricUnconfLayout, metUnconfView);
-            Assert.Equal(222.18, metUnconfView.Height / metUnconfView.PixelsPerUnit, 6);
-            Assert.Equal(128.5, metUnconfView.CenterX, 6);
-            Assert.Equal(97.5, metUnconfView.CenterY, 6);
+            // Switching back to Model space still reports Model space's LIMMIN/LIMMAX (r2_met_lim_dbmod).
+            Run(metSession, "TILEMODE", "1");
+            Assert.Equal("(0.0 0.0)", Value(metSession, "(getvar \"LIMMIN\")"));
+            Assert.Equal("(420.0 297.0)", Value(metSession, "(getvar \"LIMMAX\")"));
 
-            // 3. Configured ISO A3 landscape (CadTemplate.CreateMetric: 420x297 mm, 5 mm margins) at two SCREENSIZE values.
-            CadDocument a3Doc = CadDocument.From(CadTemplate.CreateMetric(), "a3.dxf");
-            CadSpace a3Layout = a3Doc.Spaces.Single(s => s.Name == "Layout1");
+            // --- Case (b2): Layout unconfigured at load, given a page setup in session before first visit ---
+            // Matches AutoCAD 2021 mspdf_a3_land, mspdf_a3_port, mspdf_env_wide_land, mspdf_env_tall_port,
+            // mspdf_letter_land, mspdf_letter_port, mspdf_a3_orig, and onenote_letter.
+            void AssertSessionSetup(
+                string canonical,
+                DxfPlotPaperUnit units,
+                DxfPlotRotation rotation,
+                DxfExtents2d margins,
+                GeoPoint2 origin,
+                double expectedHeight,
+                double expectedCx,
+                double expectedCy,
+                double expectedMinX,
+                double expectedMinY,
+                double expectedMaxX,
+                double expectedMaxY
+            )
+            {
+                CadDocument doc = Blank();
+                CadSpace layoutSpace = doc.Spaces.Single(s => s.Name == "Layout1");
+                DxfLayout layout = layoutSpace.Layout;
+                layout.CanonicalMediaName = canonical;
+                layout.PlotPaperUnits = units;
+                layout.PlotRotation = rotation;
+                layout.PlotPaperMargins = margins;
+                layout.PlotOrigin = origin;
+                layoutSpace.ForgetPaper();
 
-            var a3Wide = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-            CadZoom.FitLayoutInitialView(a3Layout, a3Wide);
-            Assert.Equal(297.0 * 1.058, a3Wide.Height / a3Wide.PixelsPerUnit, 6);
-            Assert.Equal(205.0, a3Wide.CenterX, 6);
-            Assert.Equal(143.5, a3Wide.CenterY, 6);
+                CadCommandSession s = Session(doc);
+                Run(s, "TILEMODE", "0");
+                Assert.Equal(expectedHeight, ViewSize(s), 4);
+                AssertCenter(expectedCx, expectedCy, s);
+                double[] lmin = Assert.IsType<double[]>(s.Editor.GetVariable("LIMMIN"));
+                double[] lmax = Assert.IsType<double[]>(s.Editor.GetVariable("LIMMAX"));
+                Assert.Equal(expectedMinX, lmin[0], 3);
+                Assert.Equal(expectedMinY, lmin[1], 3);
+                Assert.Equal(expectedMaxX, lmax[0], 3);
+                Assert.Equal(expectedMaxY, lmax[1], 3);
+            }
 
-            var a3Narrow = new CadView(500.0, 800.0);
-            CadZoom.FitLayoutInitialView(a3Layout, a3Narrow);
-            Assert.Equal(420.0 / (500.0 / 800.0) * 1.058, a3Narrow.Height / a3Narrow.PixelsPerUnit, 6);
-            Assert.Equal(205.0, a3Narrow.CenterX, 6);
-            Assert.Equal(143.5, a3Narrow.CenterY, 6);
+            var zeroMargins = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(0.0, 0.0));
+            // mspdf_a3_land: 297.011 x 419.989 rot=90 -> 314.2373 at (209.9945, 148.5055)
+            AssertSessionSetup(
+                "A3_(297.01_x_419.99_MM)",
+                DxfPlotPaperUnit.Millimeters,
+                DxfPlotRotation.Degrees090,
+                zeroMargins,
+                new GeoPoint2(0.0, 0.0),
+                297.01 * 1.058,
+                209.995,
+                148.505,
+                0.0,
+                0.0,
+                419.99,
+                297.01
+            );
+            // mspdf_a3_port: 297.011 x 419.989 rot=0 -> 444.3494 at (148.505, 209.995)
+            AssertSessionSetup(
+                "A3_(297.01_x_419.99_MM)",
+                DxfPlotPaperUnit.Millimeters,
+                DxfPlotRotation.Degrees000,
+                zeroMargins,
+                new GeoPoint2(0.0, 0.0),
+                419.99 * 1.058,
+                148.505,
+                209.995,
+                0.0,
+                0.0,
+                297.01,
+                419.99
+            );
+            // mspdf_env_wide_land: 104.987 x 234.992 rot=90 (width-limited on 941/533) -> 140.824 at (117.496, 52.4935)
+            AssertSessionSetup(
+                "Envelope_(104.99_x_234.99_MM)",
+                DxfPlotPaperUnit.Millimeters,
+                DxfPlotRotation.Degrees090,
+                zeroMargins,
+                new GeoPoint2(0.0, 0.0),
+                234.99 / consoleAspect * 1.058,
+                117.495,
+                52.495,
+                0.0,
+                0.0,
+                234.99,
+                104.99
+            );
+            Assert.Equal(140.823, 234.99 / consoleAspect * 1.058, 2);
+            // mspdf_env_tall_port: 104.99 x 234.99 rot=0 -> 248.6194 at (52.495, 117.495)
+            AssertSessionSetup(
+                "Envelope_(104.99_x_234.99_MM)",
+                DxfPlotPaperUnit.Millimeters,
+                DxfPlotRotation.Degrees000,
+                zeroMargins,
+                new GeoPoint2(0.0, 0.0),
+                234.99 * 1.058,
+                52.495,
+                117.495,
+                0.0,
+                0.0,
+                104.99,
+                234.99
+            );
+            // mspdf_letter_land & mspdf_letter_port: 8.993 @ (5.5, 4.25) and 11.638 @ (4.25, 5.5)
+            AssertSessionSetup(
+                "Letter_(215.90_x_279.40_MM)",
+                DxfPlotPaperUnit.Inches,
+                DxfPlotRotation.Degrees090,
+                zeroMargins,
+                new GeoPoint2(0.0, 0.0),
+                8.993,
+                5.5,
+                4.25,
+                0.0,
+                0.0,
+                11.0,
+                8.5
+            );
+            AssertSessionSetup(
+                "Letter_(215.90_x_279.40_MM)",
+                DxfPlotPaperUnit.Inches,
+                DxfPlotRotation.Degrees000,
+                zeroMargins,
+                new GeoPoint2(0.0, 0.0),
+                11.638,
+                4.25,
+                5.5,
+                0.0,
+                0.0,
+                8.5,
+                11.0
+            );
+            // mspdf_a3_orig: PlotOrigin (10, 20) shifts PaperBounds to (-10, -20)..(409.99, 277.01) -> centre (199.995, 128.505)
+            AssertSessionSetup(
+                "A3_(297.01_x_419.99_MM)",
+                DxfPlotPaperUnit.Millimeters,
+                DxfPlotRotation.Degrees090,
+                zeroMargins,
+                new GeoPoint2(10.0, 20.0),
+                297.01 * 1.058,
+                199.995,
+                128.505,
+                -10.0,
+                -20.0,
+                409.99,
+                277.01
+            );
+            // onenote_letter: asymmetric margins (bottom=0.375", left=0.375", top=0.2917", right=0.2917" after 90 deg)
+            // centres on full sheet (-0.375, -0.375)..(10.625, 8.125) -> 8.993 at (5.125, 3.875).
+            AssertSessionSetup(
+                "Letter_(215.90_x_279.40_MM)",
+                DxfPlotPaperUnit.Inches,
+                DxfPlotRotation.Degrees090,
+                new DxfExtents2d(new GeoPoint2(9.525, 9.525), new GeoPoint2(7.40834, 7.40833)),
+                new GeoPoint2(0.0, 0.0),
+                8.993,
+                5.125,
+                3.875,
+                -0.375,
+                -0.375,
+                10.625,
+                8.125
+            );
 
-            // 4. Configured ISO A3 portrait (297x420 mm, 5 mm margins) -> 420 * 1.058 = 444.36 at (143.5, 205.0).
-            var a3PortDb = new DxfDatabase("AC1027");
-            DxfLayout a3Port = a3PortDb.Layouts.Single(l => l.LayoutName == "Layout1");
-            a3Port.CanonicalMediaName = "ISO_A3_(297.00_x_420.00_MM)";
-            a3Port.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(5.0, 5.0), new GeoPoint2(5.0, 5.0));
-            a3Port.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
-            CadDocument a3PortDoc = CadDocument.From(a3PortDb, "a3-port.dxf");
-            var a3PortView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-            CadZoom.FitLayoutInitialView(a3PortDoc.Spaces.Single(s => s.Name == "Layout1"), a3PortView);
-            Assert.Equal(420.0 * 1.058, a3PortView.Height / a3PortView.PixelsPerUnit, 6);
-            Assert.Equal(143.5, a3PortView.CenterX, 6);
-            Assert.Equal(205.0, a3PortView.CenterY, 6);
+            // Pure arithmetic aspect check (not an AutoCAD console SCREENSIZE, which is fixed at 942x534):
+            // fitting Letter 11x8.5 onto a 500x800 CadView switches to width-limited using (W-1)/(H-1) = 499/799.
+            CadDocument narrowDoc = CadDocument.From(CadTemplate.CreateImperial(), "narrow.dxf");
+            var narrowView = new CadView(500.0, 800.0);
+            CadZoom.FitLayoutInitialView(narrowDoc.Spaces.Single(s => s.Name == "Layout1"), narrowView);
+            Assert.Equal(11.0 / (499.0 / 799.0) * 1.058, narrowView.Height / narrowView.PixelsPerUnit, 6);
+            Assert.Equal(5.25, narrowView.CenterX, 6);
+            Assert.Equal(4.0, narrowView.CenterY, 6);
 
-            // 5. Configured Letter landscape (zero margins, rot=90) and Letter portrait (zero margins, rot=0),
-            //    matching AutoCAD 2021 Microsoft Print to PDF (8.993 @ (5.5, 4.25) and 11.638 @ (4.25, 5.5)).
-            var letterDb = new DxfDatabase("AC1027");
-            DxfLayout letter = letterDb.Layouts.Single(l => l.LayoutName == "Layout1");
-            letter.CanonicalMediaName = "ANSI_A_(215.90_x_279.40_MM)";
-            letter.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(0.0, 0.0));
-            letter.PlotPaperUnits = DxfPlotPaperUnit.Inches;
-            letter.PlotRotation = DxfPlotRotation.Degrees090;
-            CadDocument letterLandDoc = CadDocument.From(letterDb, "letter-land.dxf");
-            var letterLandView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-            CadZoom.FitLayoutInitialView(letterLandDoc.Spaces.Single(s => s.Name == "Layout1"), letterLandView);
-            Assert.Equal(8.5 * 1.058, letterLandView.Height / letterLandView.PixelsPerUnit, 6);
-            Assert.Equal(5.5, letterLandView.CenterX, 6);
-            Assert.Equal(4.25, letterLandView.CenterY, 6);
+            // --- Case (a): Layout already carrying a page setup at load and no saved viewport 1 ---
+            // AutoCAD 2021 does NOT re-initialize; it fits paper limits with lower-left pinned to LIMMIN on 941/533:
+            //   ly_a3_pdf_lim12, ly_a3_none_lim12, ly_a3_port_pdf, ly_wide_1000x200, ly2_a3_*, ly2_wide_pt5 -> 9.0 @ (7.94465, 4.5)
+            //   ly_plim_a3 (-5,-5)..(415,292) -> 297.0 @ (257.174, 143.5)
+            //   r2_plim_wide (0,0)..(1000,100) -> 566.418704 @ (500.0, 283.209)
+            //   r2_plim_wide_off (10,20)..(1010,120) -> 566.418704 @ (510.0, 303.209)
+            //   r2_plim_tall (10,20)..(60,220) -> 200.0 @ (186.548, 120.0)
+            void AssertLoadedConfigured(
+                string canonical,
+                GeoPoint2? plimMin,
+                GeoPoint2? plimMax,
+                double expectedHeight,
+                double expectedCx,
+                double expectedCy
+            )
+            {
+                var db = new DxfDatabase("AC1027");
+                db.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+                DxfLayout layout = db.Layouts.Single(l => l.LayoutName == "Layout1");
+                layout.CanonicalMediaName = canonical;
+                layout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(5.0, 5.0), new GeoPoint2(5.0, 5.0));
+                layout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
+                layout.PlotType = DxfPlotType.Layout;
 
-            var letterPortDb = new DxfDatabase("AC1027");
-            DxfLayout letterPort = letterPortDb.Layouts.Single(l => l.LayoutName == "Layout1");
-            letterPort.CanonicalMediaName = "ANSI_A_(215.90_x_279.40_MM)";
-            letterPort.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(0.0, 0.0));
-            letterPort.PlotPaperUnits = DxfPlotPaperUnit.Inches;
-            letterPort.PlotRotation = DxfPlotRotation.Degrees000;
-            CadDocument letterPortDoc = CadDocument.From(letterPortDb, "letter-port.dxf");
-            var letterPortView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-            CadZoom.FitLayoutInitialView(letterPortDoc.Spaces.Single(s => s.Name == "Layout1"), letterPortView);
-            Assert.Equal(11.0 * 1.058, letterPortView.Height / letterPortView.PixelsPerUnit, 6);
-            Assert.Equal(4.25, letterPortView.CenterX, 6);
-            Assert.Equal(5.5, letterPortView.CenterY, 6);
+                if (plimMin.HasValue)
+                {
+                    db.SetHeader(
+                        "$PLIMMIN",
+                        new DxfTypedValue(
+                            10,
+                            plimMin.Value.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+                        ),
+                        new DxfTypedValue(
+                            20,
+                            plimMin.Value.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+                        )
+                    );
+                }
 
-            // 6. Wide sheet (235x105 mm, aspect 2.238 > 942/534 = 1.764) is width-limited on 942x534 with 1.058 factor.
-            var wideDb = new DxfDatabase("AC1027");
-            DxfLayout wideLayout = wideDb.Layouts.Single(l => l.LayoutName == "Layout1");
-            wideLayout.CanonicalMediaName = "Wide_(235.00_x_105.00_MM)";
-            wideLayout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(0.0, 0.0));
-            wideLayout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
-            CadDocument wideDoc = CadDocument.From(wideDb, "wide.dxf");
-            var wideView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-            CadZoom.FitLayoutInitialView(wideDoc.Spaces.Single(s => s.Name == "Layout1"), wideView);
-            double expectedWideHeight = 235.0 / (CadZoom.ConsoleWidth / CadZoom.ConsoleHeight) * 1.058;
-            Assert.Equal(expectedWideHeight, wideView.Height / wideView.PixelsPerUnit, 6);
-            Assert.Equal(117.5, wideView.CenterX, 6);
-            Assert.Equal(52.5, wideView.CenterY, 6);
+                if (plimMax.HasValue)
+                {
+                    db.SetHeader(
+                        "$PLIMMAX",
+                        new DxfTypedValue(
+                            10,
+                            plimMax.Value.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+                        ),
+                        new DxfTypedValue(
+                            20,
+                            plimMax.Value.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
+                        )
+                    );
+                }
 
-            // 7. Asymmetric margins + PlotOrigin centre on the full paper sheet (not printable area), matching AutoCAD.
-            var offsetDb = new DxfDatabase("AC1027");
-            DxfLayout offsetLayout = offsetDb.Layouts.Single(l => l.LayoutName == "Layout1");
-            offsetLayout.CanonicalMediaName = "ISO_A3_(420.00_x_297.00_MM)";
-            offsetLayout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(10.0, 20.0), new GeoPoint2(30.0, 40.0));
-            offsetLayout.PlotOrigin = new GeoPoint2(15.0, 5.0);
-            offsetLayout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
-            CadDocument offsetDoc = CadDocument.From(offsetDb, "offset.dxf");
-            var offsetView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-            CadZoom.FitLayoutInitialView(offsetDoc.Spaces.Single(s => s.Name == "Layout1"), offsetView);
-            // PaperBounds = (-25, -25) .. (395, 272) -> centre (185.0, 123.5), height 297 * 1.058 = 314.226.
-            Assert.Equal(297.0 * 1.058, offsetView.Height / offsetView.PixelsPerUnit, 6);
-            Assert.Equal(185.0, offsetView.CenterX, 6);
-            Assert.Equal(123.5, offsetView.CenterY, 6);
+                CadDocument parsed = CadDocument.From(DxfDatabase.Parse(db.ToText()), "loaded-setup.dxf");
+                CadCommandSession s = Session(parsed);
+                Run(s, "TILEMODE", "0");
+                Assert.Equal(expectedHeight, ViewSize(s), 5);
+                AssertCenter(expectedCx, expectedCy, s);
+            }
+
+            // ly_a3_pdf_lim12, ly_a3_none_lim12, ly2_a3_ptype5, ly2_a3_lim_a3 (A3 landscape, no $PLIMMIN/$PLIMMAX)
+            AssertLoadedConfigured("ISO_A3_(420.00_x_297.00_MM)", null, null, 9.0, 9.0 * consoleAspect / 2.0, 4.5);
+            // ly_a3_port_pdf, ly2_a3_port_pt5 (A3 portrait, no $PLIMMIN/$PLIMMAX)
+            AssertLoadedConfigured("ISO_A3_(297.00_x_420.00_MM)", null, null, 9.0, 9.0 * consoleAspect / 2.0, 4.5);
+            // ly_wide_1000x200, ly2_wide_pt5 (wide 1000x200, no $PLIMMIN/$PLIMMAX)
+            AssertLoadedConfigured("Wide_(1000.00_x_200.00_MM)", null, null, 9.0, 9.0 * consoleAspect / 2.0, 4.5);
+            // ly_plim_a3 ($PLIMMIN=(-5,-5), $PLIMMAX=(415,292))
+            AssertLoadedConfigured(
+                "ISO_A3_(420.00_x_297.00_MM)",
+                new GeoPoint2(-5.0, -5.0),
+                new GeoPoint2(415.0, 292.0),
+                297.0,
+                -5.0 + 297.0 * consoleAspect / 2.0,
+                143.5
+            );
+            // r2_plim_wide ($PLIMMIN=(0,0), $PLIMMAX=(1000,100))
+            double wideLimH = 1000.0 / consoleAspect;
+            AssertLoadedConfigured(
+                "ISO_A3_(420.00_x_297.00_MM)",
+                new GeoPoint2(0.0, 0.0),
+                new GeoPoint2(1000.0, 100.0),
+                wideLimH,
+                500.0,
+                wideLimH / 2.0
+            );
+            // r2_plim_wide_off ($PLIMMIN=(10,20), $PLIMMAX=(1010,120))
+            AssertLoadedConfigured(
+                "ISO_A3_(420.00_x_297.00_MM)",
+                new GeoPoint2(10.0, 20.0),
+                new GeoPoint2(1010.0, 120.0),
+                wideLimH,
+                510.0,
+                20.0 + wideLimH / 2.0
+            );
+            // r2_plim_tall ($PLIMMIN=(10,20), $PLIMMAX=(60,220))
+            AssertLoadedConfigured(
+                "ISO_A3_(420.00_x_297.00_MM)",
+                new GeoPoint2(10.0, 20.0),
+                new GeoPoint2(60.0, 220.0),
+                200.0,
+                10.0 + 200.0 * consoleAspect / 2.0,
+                120.0
+            );
         }
     }
 }

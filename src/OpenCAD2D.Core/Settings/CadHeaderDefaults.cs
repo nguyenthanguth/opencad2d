@@ -34,6 +34,14 @@ namespace OpenCAD2D
         internal static bool MeasurementWasLeftOut(DxfDatabase database) => LeftOut.TryGetValue(database, out _);
 
         /// <summary>
+        /// Gets whether <paramref name="database"/> explicitly carries <c>$MEASUREMENT = 1</c> (metric) in its header,
+        /// matching AutoCAD 2021 where an absent <c>$MEASUREMENT</c> reads as imperial (0) rather than GeometryHelper's
+        /// fallback of 1.
+        /// </summary>
+        internal static bool IsMetricMeasurement(DxfDatabase database) =>
+            database?.GetHeader("$MEASUREMENT") != null && database.Measurement == DxfMeasurementValue.Metric;
+
+        /// <summary>
         /// Writes into the header of a drawing read from a DXF the MEASUREMENT, the dimension variables, the current dimension
         /// style and the current linetype it leaves out, with the values of AutoCAD's own drawing.
         /// </summary>
