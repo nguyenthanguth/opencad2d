@@ -123,9 +123,7 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Number)
                     {
                         double value = c.Input.Number;
-                        SetMlineSetting(c, "$CMLSCALE", MlineScaleText(c.Database.Cmlscale), MlineScaleText(value), d =>
-                            d.Cmlscale = value
-                        );
+                        SetHeader(c, "$CMLSCALE", c.Database.Cmlscale, value, d => d.Cmlscale = value);
                     }
 
                     continue;
@@ -199,7 +197,12 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Close"))
                 {
-                    AppendMline(c, style, just, scale, points, true, elevation);
+                    if (points.Count > 2 && points[points.Count - 1].IsEqualTo(points[0], c.Session.Tolerance))
+                    {
+                        points.RemoveAt(points.Count - 1);
+                    }
+
+                    AppendMline(c, style, just, scale, points, points.Count >= 3, elevation);
                     yield break;
                 }
 
@@ -473,14 +476,14 @@ namespace OpenCAD2D
         /// <summary>CMLSTYLE set by SETVAR: a style of the drawing, letters of either case the same; one it has not is refused.</summary>
         private static string CurrentMlineStyleSet(CadCommandContext c, string typed)
         {
-            DxfMlineStyle found = FindMlineStyle(c.Database, typed.Trim());
+            DxfMlineStyle found = FindOrApartMlineStyle(c.Database, typed.Trim());
 
             if (found == null)
             {
                 return "Cannot find multiline style \"" + typed + "\".";
             }
 
-            SetMlineStyle(c, found);
+            SetMlineStyleByName(c, found.Name);
             return null;
         }
 

@@ -394,14 +394,19 @@ namespace OpenCAD2D
             double elevation
         )
         {
-            List<GeoPoint2> Corners(GeoPoint2 second) =>
-                new List<GeoPoint2>
+            CadUcs ucs = c.Session.Ucs;
+            GeoPoint2 firstUcs = ucs.ToUcs(first);
+            List<GeoPoint2> Corners(GeoPoint2 second)
+            {
+                GeoPoint2 secondUcs = ucs.ToUcs(second);
+                return new List<GeoPoint2>
                 {
                     first,
-                    new GeoPoint2(first.X, second.Y),
+                    ucs.ToWorld(new GeoPoint2(firstUcs.X, secondUcs.Y)),
                     second,
-                    new GeoPoint2(second.X, first.Y),
+                    ucs.ToWorld(new GeoPoint2(secondUcs.X, firstUcs.Y)),
                 };
+            }
             yield return CadPrompt
                 .ForPoint("Specify opposite corner", first)
                 .Previewing(
@@ -627,8 +632,8 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 end = path[path.Count - 1];
-            double from = old.GetParameterAtPoint(P3(start));
-            double to = old.GetParameterAtPoint(P3(end));
+            double from = old.GetParameterAtPoint(old.GetClosestPointTo(P3(start, old.Elevation), false));
+            double to = old.GetParameterAtPoint(old.GetClosestPointTo(P3(end, old.Elevation), false));
 
             if (Math.Abs(to - from) <= 1E-9)
             {
@@ -643,7 +648,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            double picked = old.GetParameterAtPoint(old.GetClosestPointTo(P3(c.Input.Point), false));
+            double picked = old.GetParameterAtPoint(old.GetClosestPointTo(P3(c.Input.Point, old.Elevation), false));
             yield return CadPrompt.ForKeyword("Reverse direction", new[] { "Yes", "No" }, "No");
             bool reverse = c.Input.Is("Yes");
 
@@ -660,6 +665,12 @@ namespace OpenCAD2D
             }
 
             List<GeoPoint2> arcs = RevCloudAlong(line, false, cloud, false);
+
+            if (arcs.Count < 2)
+            {
+                c.Write("Invalid shape to create revision cloud.");
+                yield break;
+            }
             List<PeditPoint> kept = erasesFromStart ? RevCloudPart(old, to, from) : RevCloudPart(old, from, to);
             double side = RevCloudSide(old);
 
@@ -905,7 +916,7 @@ namespace OpenCAD2D
 
         /// <summary>The point of a polyline nearest a point.</summary>
         private static GeoPoint2 RevCloudOn(DxfCurve curve, GeoPoint2 point) =>
-            RevCloudFlat(curve.GetClosestPointTo(P3(point), false));
+            RevCloudFlat(curve.GetClosestPointTo(P3(point, curve.StartPoint.Z), false));
 
         /// <summary>
         /// A cloud along a path of corners (closed or open), added in the current layer as a new polyline. AutoCAD 2021 draws a
@@ -945,6 +956,12 @@ namespace OpenCAD2D
 
         /// <summary>The fewest vertices a cloud has before AutoCAD 2021 calls its shape invalid.</summary>
         private const int RevCloudFewest = 6;
+
+        /// <summary>
+        /// The most arcs AutoCAD 2021 lays along a revision cloud before calling its shape invalid (probed in accoreconsole:
+        /// 109x109 at 0.01 succeeds with 43,513 vertices where perimeter / min arc is 65,400; 110x110 where it is 66,000 refuses).
+        /// </summary>
+        private const int RevCloudMost = 65535;
 
         /// <summary>The preview of the cloud the point at the cursor would give, in the current layer as it is added.</summary>
         private static CadPreview RevCloudPreview(CadCommandContext c, Func<CadInput, DxfPolyline> make) =>
@@ -1004,7 +1021,12 @@ namespace OpenCAD2D
         {
             double length = curve.GetDistanceAtParameter(curve.EndParam);
 
-            if (halve && length > 0.0 && length < cloud.Most)
+            if (!(cloud.Least > 0.0) || !(length > 0.0) || length / cloud.Least > RevCloudMost)
+            {
+                return new List<GeoPoint2>();
+            }
+
+            if (halve && length < cloud.Most)
             {
                 return new List<GeoPoint2>
                 {
@@ -1019,8 +1041,20 @@ namespace OpenCAD2D
 
             while (length - at >= cloud.Least / 2.0)
             {
+                if (points.Count >= RevCloudMost)
+                {
+                    return new List<GeoPoint2>();
+                }
+
                 points.Add(RevCloudFlat(curve.GetPointAtDist(at)));
-                at += cloud.Next(random);
+                double next = at + cloud.Next(random);
+
+                if (!(next > at))
+                {
+                    return new List<GeoPoint2>();
+                }
+
+                at = next;
             }
 
             if (!closed)

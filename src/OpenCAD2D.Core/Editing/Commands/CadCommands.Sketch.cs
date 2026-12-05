@@ -123,22 +123,23 @@ namespace OpenCAD2D
                 }
 
                 // The pen is down at the point: the cursor records a point each time it has gone the increment from the last.
-                double increment = c.Database.Sketchinc;
-                var stroke = new List<GeoPoint2> { c.Input.Point };
+                double increment = Math.Max(c.Database.Sketchinc, c.Session.Tolerance.EqualPoint);
+                var stroke = new List<GeoPoint3> { InputPoint3(c) };
 
                 while (true)
                 {
                     yield return CadPrompt
-                        .ForPoint("Move the cursor to sketch, Enter to lift the pen", stroke[stroke.Count - 1])
+                        .ForPoint("Move the cursor to sketch, Enter to lift the pen", P2(stroke[stroke.Count - 1]))
                         .WithoutColon()
                         .Tracking()
                         .Previewing(CadPreview.MakingOne(c, input =>
                             {
-                                var shown = new List<GeoPoint2>(stroke);
+                                var shown = new List<GeoPoint3>(stroke);
+                                GeoPoint3 at = P3(input.Point, PointElevation(c, input));
 
-                                if ((input.Point - shown[shown.Count - 1]).Length >= increment)
+                                if ((P2(at) - P2(shown[shown.Count - 1])).Length >= increment)
                                 {
-                                    shown.Add(input.Point);
+                                    shown.Add(at);
                                 }
 
                                 return shown.Count < 2 ? null : Current(c, SketchPolyline(shown));
@@ -149,9 +150,11 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    if ((c.Input.Point - stroke[stroke.Count - 1]).Length >= increment)
+                    GeoPoint3 next = InputPoint3(c);
+
+                    if ((P2(next) - P2(stroke[stroke.Count - 1])).Length >= increment)
                     {
-                        stroke.Add(c.Input.Point);
+                        stroke.Add(next);
                     }
                 }
 
@@ -160,20 +163,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>An open polyline through the points of a sketch.</summary>
-        private static DxfPolyline SketchPolyline(IReadOnlyList<GeoPoint2> points)
+        private static DxfPolyline SketchPolyline(IReadOnlyList<GeoPoint3> points)
         {
             var polyline = new DxfPolyline();
 
             for (int i = 0; i < points.Count; i++)
             {
-                polyline.AddVertexAt(i, points[i], 0.0, 0.0, 0.0);
+                polyline.AddVertexAt(i, P2(points[i]), 0.0, 0.0, 0.0);
+            }
+
+            if (points.Count > 0 && points[0].Z != 0.0)
+            {
+                polyline.Elevation = points[0].Z;
             }
 
             return polyline;
         }
 
         /// <summary>Makes the stroke a pen drew as SKPOLY says: a line for each piece, one polyline, or one spline through the points.</summary>
-        private static void SketchStroke(CadCommandContext c, IReadOnlyList<GeoPoint2> stroke)
+        private static void SketchStroke(CadCommandContext c, IReadOnlyList<GeoPoint3> stroke)
         {
             if (stroke.Count < 2)
             {
@@ -188,7 +196,7 @@ namespace OpenCAD2D
                 {
                     for (int i = 1; i < stroke.Count; i++)
                     {
-                        s.Append(c.Space, Current(c, new DxfLine(P3(stroke[i - 1]), P3(stroke[i]))));
+                        s.Append(c.Space, Current(c, new DxfLine(stroke[i - 1], stroke[i])));
                     }
                 });
             }
@@ -198,7 +206,16 @@ namespace OpenCAD2D
             }
             else
             {
-                DxfSpline spline = FitSpline(c, stroke, 0, Kept(c.Session, SketchToleranceKey, 0.5), null, null, false);
+                DxfSpline spline;
+
+                try
+                {
+                    spline = FitSpline(c, stroke, 0, Kept(c.Session, SketchToleranceKey, 0.5), null, null, false);
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+                {
+                    return;
+                }
 
                 if (spline != null)
                 {

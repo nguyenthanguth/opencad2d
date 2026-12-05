@@ -343,6 +343,15 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
+                        spline = (DxfSpline)c.Document.FindEntity(handle);
+                        int minimum = SplineMinFitPoints(spline, c.Session.Tolerance);
+
+                        if (spline.NumFitPoints <= minimum)
+                        {
+                            c.Write("Cannot delete beyond this.");
+                            break;
+                        }
+
                         yield return CadPrompt.ForPoint("Specify existing fit point on spline <exit>");
 
                         if (!c.Input.IsPoint)
@@ -357,10 +366,11 @@ namespace OpenCAD2D
                         {
                             c.Write("Not a fit point.");
                         }
-                        else if (spline.NumFitPoints > 2)
+                        else if (spline.NumFitPoints > minimum)
                         {
+                            Tolerance tol = c.Session.Tolerance;
                             PeditEach(c, new[] { handle }, "Delete fit point", marks, (s, curve) =>
-                                ((DxfSpline)curve).RemoveFitPointAt(index)
+                                SplineRemoveFitPoint((DxfSpline)curve, index, tol)
                             );
                         }
                     }
@@ -428,6 +438,56 @@ namespace OpenCAD2D
             value != 0.0 && Math.Abs(value) < 1E-4
                 ? value.ToString("0.0000E-00", CultureInfo.InvariantCulture)
                 : value.ToString("0.0000", CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// The fewest fit points a spline keeps on Delete or Move collapse: 2 for an open spline, or 3 distinct points for a
+        /// closed one (4 entries where the closing seam repeats the first fit point at the end).
+        /// </summary>
+        private static int SplineMinFitPoints(DxfSpline spline, Tolerance tolerance)
+        {
+            if (!spline.Closed)
+            {
+                return 2;
+            }
+
+            int count = spline.NumFitPoints;
+            bool repeatsStart =
+                count >= 2 && spline.GetFitPointAt(0).IsEqualTo(spline.GetFitPointAt(count - 1), tolerance);
+            return repeatsStart ? 4 : 3;
+        }
+
+        /// <summary>Removes a fit point from an open or closed fit spline, dropping both seam entries when deleting the closing point.</summary>
+        private static void SplineRemoveFitPoint(DxfSpline spline, int index, Tolerance tolerance)
+        {
+            if (!spline.Closed)
+            {
+                spline.RemoveFitPointAt(index);
+                return;
+            }
+
+            DxfFitData data = spline.FitData;
+            List<GeoPoint3> points = data.GetFitPoints().ToList();
+            bool repeatsStart = points.Count >= 2 && points[0].IsEqualTo(points[points.Count - 1], tolerance);
+
+            if (repeatsStart && (index == 0 || index == points.Count - 1))
+            {
+                points.RemoveAt(points.Count - 1);
+                points.RemoveAt(0);
+            }
+            else
+            {
+                points.RemoveAt(index);
+            }
+
+            spline.FitData = new DxfFitData(points, data.Degree, data.FitTolerance)
+            {
+                KnotParam = data.KnotParam,
+                StartTangent = data.StartTangent,
+                EndTangent = data.EndTangent,
+                TangentsExist = data.TangentsExist,
+                Periodic = data.Periodic,
+            };
+        }
 
         /// <summary>The index of the fit point nearest a point within the pick aperture; -1 where there is none.</summary>
         private static int SplineNearestFit(CadCommandContext c, DxfSpline spline, GeoPoint2 at)
@@ -527,12 +587,26 @@ namespace OpenCAD2D
                     }
 
                     int where = at;
-                    double z = spline.GetFitPointAt(index).Z;
-                    PeditEach(c, new[] { handle }, "Add fit point", marks, (s, curve) =>
-                        ((DxfSpline)curve).InsertFitPointAt(where, new GeoPoint3(point.X, point.Y, z))
-                    );
+                    spline = (DxfSpline)c.Document.FindEntity(handle);
+                    double z = spline.GetFitPointAt(Math.Min(index, spline.NumFitPoints - 1)).Z;
+                    var target = new GeoPoint3(point.X, point.Y, z);
+                    int fitCount = spline.NumFitPoints;
+                    int prev = where > 0 ? where - 1 : (spline.Closed ? fitCount - 1 : -1);
+                    int next = where < fitCount ? where : (spline.Closed ? 0 : -1);
 
-                    if (after)
+                    if (
+                        (prev >= 0 && target.IsEqualTo(spline.GetFitPointAt(prev), c.Session.Tolerance))
+                        || (next >= 0 && target.IsEqualTo(spline.GetFitPointAt(next), c.Session.Tolerance))
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (
+                        PeditEach(c, new[] { handle }, "Add fit point", marks, (s, curve) =>
+                            ((DxfSpline)curve).InsertFitPointAt(where, target)
+                        ) && after
+                    )
                     {
                         at++;
                     }
@@ -551,11 +625,13 @@ namespace OpenCAD2D
             const double Offset = 1E-8;
             GeoPoint3 near = spline.GetClosestPointTo(new GeoPoint3(at.X, at.Y, spline.GetControlPointAt(0).Z), false);
             double param = spline.GetParameterAtPoint(near);
+            double span = spline.EndParam - spline.StartParam;
+            double knotTolerance = Math.Min(1E-9, span * 1E-6);
 
             // A knot the spline has within the knot tolerance is that knot, as the nearest point of the curve is by rounding.
             foreach (double knot in spline.Knots)
             {
-                if (Math.Abs(knot - param) <= 1E-9)
+                if (Math.Abs(knot - param) <= knotTolerance)
                 {
                     param = knot;
                     break;
@@ -571,8 +647,22 @@ namespace OpenCAD2D
 
             for (int i = 0; i < degree; i++)
             {
-                int stands = spline.Knots.Count(k => k == param);
-                spline.InsertKnot(stands < degree ? param : param + Offset);
+                int stands = spline.Knots.Count(k => Math.Abs(k - param) <= knotTolerance);
+
+                if (stands < degree)
+                {
+                    spline.InsertKnot(param);
+                }
+                else
+                {
+                    double step = Math.Min(Offset, (spline.EndParam - param) * 0.5);
+                    double next = param + step;
+
+                    if (next > param && next < spline.EndParam)
+                    {
+                        spline.InsertKnot(next);
+                    }
+                }
             }
         }
 
@@ -883,14 +973,74 @@ namespace OpenCAD2D
                 {
                     GeoPoint2 to = c.Input.Point;
                     int moving = index;
+                    var target = new GeoPoint3(to.X, to.Y, at.Z);
+
+                    if (fit)
+                    {
+                        int prev = moving > 0 ? moving - 1 : (spline.Closed ? count - 1 : -1);
+                        int next = moving + 1 < count ? moving + 1 : (spline.Closed ? 0 : -1);
+                        bool hitsNeighbor =
+                            (
+                                prev >= 0
+                                && prev != moving
+                                && target.IsEqualTo(spline.GetFitPointAt(prev), c.Session.Tolerance)
+                            )
+                            || (
+                                next >= 0
+                                && next != moving
+                                && target.IsEqualTo(spline.GetFitPointAt(next), c.Session.Tolerance)
+                            );
+
+                        if (hitsNeighbor)
+                        {
+                            if (count <= SplineMinFitPoints(spline, c.Session.Tolerance))
+                            {
+                                c.Write("Cannot reduce to a point.");
+                                continue;
+                            }
+
+                            Tolerance tol = c.Session.Tolerance;
+                            PeditEach(c, new[] { handle }, "Move vertex", marks, (s, curve) =>
+                                SplineRemoveFitPoint((DxfSpline)curve, moving, tol)
+                            );
+                            continue;
+                        }
+                    }
+
+                    Tolerance moveTolerance = c.Session.Tolerance;
                     PeditEach(c, new[] { handle }, "Move vertex", marks, (s, curve) =>
                     {
                         var moved = (DxfSpline)curve;
-                        var target = new GeoPoint3(to.X, to.Y, at.Z);
 
                         if (fit)
                         {
-                            moved.SetFitPointAt(moving, target);
+                            if (!moved.Closed)
+                            {
+                                moved.SetFitPointAt(moving, target);
+                            }
+                            else
+                            {
+                                DxfFitData data = moved.FitData;
+                                List<GeoPoint3> pts = data.GetFitPoints().ToList();
+                                bool repeatsStart =
+                                    pts.Count >= 2 && pts[0].IsEqualTo(pts[pts.Count - 1], moveTolerance);
+                                pts[moving] = target;
+
+                                if (repeatsStart && (moving == 0 || moving == pts.Count - 1))
+                                {
+                                    pts[0] = target;
+                                    pts[pts.Count - 1] = target;
+                                }
+
+                                moved.FitData = new DxfFitData(pts, data.Degree, data.FitTolerance)
+                                {
+                                    KnotParam = data.KnotParam,
+                                    StartTangent = data.StartTangent,
+                                    EndTangent = data.EndTangent,
+                                    TangentsExist = data.TangentsExist,
+                                    Periodic = data.Periodic,
+                                };
+                            }
                         }
                         else
                         {
