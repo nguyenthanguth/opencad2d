@@ -28,25 +28,27 @@ namespace OpenCAD2D
         /// <param name="name">The filter's name.</param>
         /// <param name="data">The bytes.</param>
         /// <param name="parameters">Its decode parameters, or null.</param>
+        /// <param name="file">The PDF used to resolve indirect references inside <paramref name="parameters"/>, or null.</param>
         /// <returns>The decoded bytes.</returns>
-        public static byte[] Apply(string name, byte[] data, PdfDict parameters)
+        public static byte[] Apply(string name, byte[] data, PdfDict parameters, PdfFile file = null)
         {
             switch (name)
             {
                 case "FlateDecode":
                 case "Fl":
-                    return Predicted(Inflate(data), parameters);
+                    return Predicted(Inflate(data), parameters, file);
                 case "LZWDecode":
                 case "LZW":
                     return Predicted(
                         Lzw(
                             data,
                             parameters == null
-                                || !(parameters.TryGetValue("EarlyChange", out object e))
-                                || !(e is double d)
+                                || !parameters.TryGetValue("EarlyChange", out object e)
+                                || !(Resolve(file, e) is double d)
                                 || d != 0.0
                         ),
-                        parameters
+                        parameters,
+                        file
                     );
                 case "ASCII85Decode":
                 case "A85":
@@ -97,34 +99,53 @@ namespace OpenCAD2D
             return output.ToArray();
         }
 
-        private static byte[] Predicted(byte[] data, PdfDict parameters)
+        private static byte[] Predicted(byte[] data, PdfDict parameters, PdfFile file)
         {
             if (
                 parameters == null
                 || !parameters.TryGetValue("Predictor", out object p)
-                || !(p is double predictor)
+                || !(Resolve(file, p) is double predictor)
                 || predictor < 2
             )
             {
                 return data;
             }
 
-            int colors = Whole(parameters, "Colors", 1);
-            int bits = Whole(parameters, "BitsPerComponent", 8);
-            int columns = Whole(parameters, "Columns", 1);
+            int colors = Whole(parameters, "Colors", 1, file);
+            int bits = Whole(parameters, "BitsPerComponent", 8, file);
+            int columns = Whole(parameters, "Columns", 1, file);
 
-            // The row is worked out in long: the three numbers are the file's, and their product can pass an int. A row that is
-            // none, or longer than the data the stream inflated to, is no row of this data: it is left undecoded, as the predictor
-            // of a stream that does not fit its parameters, and nothing is allocated of its size.
-            long rowLong = ((long)colors * bits * columns + 7) / 8;
+            // The row is worked out without overflowing long or int: the three numbers are the file's, and their product can
+            // pass an int or a signed long. A row that is none, or longer than the data the stream inflated to, is left undecoded.
+            if (colors <= 0 || bits <= 0 || bits > 32 || columns <= 0 || data.Length == 0)
+            {
+                return data;
+            }
 
-            if (colors <= 0 || bits <= 0 || columns <= 0 || rowLong <= 0 || rowLong > data.Length)
+            long maxBits = (long)data.Length * 8;
+
+            if (colors > maxBits / bits)
+            {
+                return data;
+            }
+
+            long bitsPerPixel = (long)colors * bits;
+
+            if (columns > maxBits / bitsPerPixel)
+            {
+                return data;
+            }
+
+            long rowLong = (bitsPerPixel * columns + 7) / 8;
+            long bppLong = (bitsPerPixel + 7) / 8;
+
+            if (rowLong <= 0 || rowLong > data.Length || bppLong <= 0 || bppLong > rowLong)
             {
                 return data;
             }
 
             int row = (int)rowLong;
-            int bytesPerPixel = (int)Math.Max(1L, ((long)colors * bits + 7) / 8);
+            int bytesPerPixel = (int)bppLong;
 
             if (predictor == 2.0)
             {
@@ -245,8 +266,12 @@ namespace OpenCAD2D
                 : c;
         }
 
-        private static int Whole(PdfDict dictionary, string key, int fallback) =>
-            dictionary.TryGetValue(key, out object value) && value is double number && !double.IsNaN(number)
+        private static object Resolve(PdfFile file, object value) => file != null ? file.Resolve(value) : value;
+
+        private static int Whole(PdfDict dictionary, string key, int fallback, PdfFile file) =>
+            dictionary.TryGetValue(key, out object value)
+            && Resolve(file, value) is double number
+            && !double.IsNaN(number)
                 ? (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, number))
                 : fallback;
 

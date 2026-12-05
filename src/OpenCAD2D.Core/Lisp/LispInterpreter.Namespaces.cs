@@ -261,6 +261,7 @@ namespace OpenCAD2D.Lisp
                 case LispReactor _:
                 case LispSelectionSet _:
                 case LispFile _:
+                case LispVlaObject _:
                     throw new LispException(
                         "Visual LISP: Illegal inter-doc import/export object " + Print(value, true)
                     );

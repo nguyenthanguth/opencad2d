@@ -60,6 +60,12 @@ namespace OpenCAD2D
 
             bool below = polyline.Normal.Z < 0.0;
             GeoPoint2 own = Own(point, below);
+
+            if (!own.IsValid)
+            {
+                return CadEditResult.Refuse("The vertex point is not valid.");
+            }
+
             int after = VertexAfter(polyline, grip, gripIndex);
 
             return Reshape(

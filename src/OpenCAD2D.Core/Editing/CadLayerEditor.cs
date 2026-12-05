@@ -100,7 +100,7 @@ namespace OpenCAD2D
 
             string trimmed = name.Trim();
 
-            if (trimmed.IndexOfAny(InvalidNameCharacters) >= 0)
+            if (!IsLayerName(trimmed))
             {
                 return Refuse("\"" + trimmed + "\" is an invalid layer name.");
             }
@@ -305,6 +305,7 @@ namespace OpenCAD2D
         /// <returns>True when it is.</returns>
         internal static bool IsLayerName(string name) =>
             !string.IsNullOrEmpty(name)
+            && name.Length <= 255
             && name.IndexOfAny(InvalidNameCharacters) < 0
             && name.IndexOf(',') < 0
             && !name.Any(char.IsControl);
@@ -476,7 +477,7 @@ namespace OpenCAD2D
                 return Refuse("Transparency is from 0 to 90.");
             }
 
-            var transparency = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
+            DxfTransparency transparency = TransparencyFromPercent(percent);
             string layerName = layer.Name;
             var record = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
@@ -497,6 +498,10 @@ namespace OpenCAD2D
             transparency.IsByAlpha
                 ? (int)Math.Round((255 - transparency.Alpha) * 100.0 / 255.0, MidpointRounding.AwayFromZero)
                 : 0;
+
+        /// <summary>A layer transparency from a per cent clamped to 0 (solid) through 90: 50 gives alpha 127.</summary>
+        internal static DxfTransparency TransparencyFromPercent(int percent) =>
+            new DxfTransparency((byte)Math.Floor(255.0 * (100 - Math.Max(0, Math.Min(90, percent))) / 100.0));
 
         /// <summary>
         /// Gives a layer a plot style of the drawing's plot style names, as -LAYER PStyle and the Plot Style column do. Refused in

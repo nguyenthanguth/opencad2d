@@ -133,11 +133,11 @@ namespace OpenCAD2D.Lisp
         /// <returns>True when the reactor answers the event.</returns>
         internal bool TryGetReaction(string reaction, out LispSymbol name, out LispSymbol callback)
         {
-            string wanted = reaction.TrimStart(':');
+            string wanted = LispReactions.StripColon(reaction);
 
             foreach (KeyValuePair<LispSymbol, LispSymbol> found in _reactions)
             {
-                if (string.Equals(found.Key.Name.TrimStart(':'), wanted, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(LispReactions.StripColon(found.Key.Name), wanted, StringComparison.OrdinalIgnoreCase))
                 {
                     name = found.Key;
                     callback = found.Value;
@@ -180,12 +180,20 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
-        /// <summary>Tells whether an object of a handle is an owner.</summary>
+        /// <summary>Tells whether a database object of a handle is an owner.</summary>
         /// <param name="handle">The handle.</param>
         /// <returns>True when it is.</returns>
-        internal bool Owns(string handle) => _owners.FindIndex(o => SameKey(o.Key, handle)) >= 0;
+        internal bool Owns(string handle) =>
+            _owners.FindIndex(o => IsDatabaseObject(o.Kind) && SameKey(o.Key, handle)) >= 0;
 
-        private int OwnerIndex(LispVlaObject owner) => _owners.FindIndex(o => SameKey(o.Key, owner.Key));
+        private int OwnerIndex(LispVlaObject owner) =>
+            _owners.FindIndex(o => o.Kind == owner.Kind && SameKey(o.Key, owner.Key));
+
+        private static bool IsDatabaseObject(LispVlaKind kind) =>
+            kind == LispVlaKind.Entity
+            || kind == LispVlaKind.Block
+            || kind == LispVlaKind.Record
+            || kind == LispVlaKind.Object;
 
         private static bool SameKey(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
@@ -379,13 +387,17 @@ namespace OpenCAD2D.Lisp
             }
         }
 
+        /// <summary>Strips at most one leading colon from a reaction keyword name.</summary>
+        internal static string StripColon(string reaction) =>
+            reaction.Length > 0 && reaction[0] == ':' ? reaction.Substring(1) : reaction;
+
         /// <summary>Tells whether a kind accepts a reaction, which is also whether a reactor of the kind answers the event when the presenter raises it.</summary>
         /// <param name="kind">The kind.</param>
-        /// <param name="reaction">The event name in any case, with or without the colon.</param>
+        /// <param name="reaction">The event name in any case, with or without one leading colon.</param>
         /// <returns>True when the kind's list has it.</returns>
         internal static bool Accepts(LispReactorKind kind, string reaction)
         {
-            string wanted = reaction.TrimStart(':');
+            string wanted = StripColon(reaction);
 
             foreach (string name in KindNames[(int)kind])
             {

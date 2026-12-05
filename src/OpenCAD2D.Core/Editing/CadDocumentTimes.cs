@@ -187,16 +187,20 @@ namespace OpenCAD2D
                 + time.Milliseconds.ToString("000", CultureInfo.InvariantCulture);
         }
 
-        /// <summary>A time as a Julian date to eight places, as the TD variables show it: 2461362.36004630.</summary>
+        /// <summary>
+        /// A time as AutoCAD's Julian date: the Julian day number and the fraction of the day since midnight (1 January of year 1
+        /// is 1721426.0; 1 January 2000 00:00 is 2451545.0; 1 January 2026 00:00 is 2461042.0).
+        /// </summary>
+        /// <param name="time">The time.</param>
+        /// <returns>The Julian date as a day count with fractional day since midnight.</returns>
+        internal static double JulianDay(DateTime time) =>
+            1721426.0 + (time.Date - DateTime.MinValue).Days + time.TimeOfDay.Ticks / (double)TimeSpan.TicksPerDay;
+
+        /// <summary>A time as a Julian date to eight places, as DATE and the TD variables show it: 2461362.36004630.</summary>
         /// <param name="time">The time.</param>
         /// <returns>The number.</returns>
-        internal static string Julian(DateTime time)
-        {
-            // A Julian day and the part of the day gone since midnight; 1 January of the year 1 is the day 1721426.
-            double julian =
-                1721426.0 + (time.Date - DateTime.MinValue).Days + time.TimeOfDay.Ticks / (double)TimeSpan.TicksPerDay;
-            return julian.ToString("0.00000000", CultureInfo.InvariantCulture);
-        }
+        internal static string Julian(DateTime time) =>
+            JulianDay(time).ToString("0.00000000", CultureInfo.InvariantCulture);
 
         private void NoteChange()
         {

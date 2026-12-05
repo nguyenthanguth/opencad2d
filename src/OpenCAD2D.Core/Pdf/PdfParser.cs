@@ -24,8 +24,8 @@ namespace OpenCAD2D
         public PdfParser(byte[] data, int start, int end, bool references)
         {
             _data = data;
-            Position = start;
-            _end = Math.Min(end, data.Length);
+            Position = Math.Max(0, start);
+            _end = Math.Max(0, Math.Min(end, data.Length));
             _references = references;
         }
 
@@ -281,11 +281,15 @@ namespace OpenCAD2D
                         q++;
                     }
 
-                    if (q > digits)
+                    if (q > digits && (q >= _end || IsWhite(_data[q]) || IsDelimiter(_data[q])))
                     {
                         string text = System.Text.Encoding.ASCII.GetString(_data, start, q - start);
 
-                        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double big))
+                        if (
+                            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double big)
+                            && !double.IsInfinity(big)
+                            && !double.IsNaN(big)
+                        )
                         {
                             value = big;
                             whole = false;
@@ -295,13 +299,15 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (!any)
-                {
-                    return false;
-                }
+                return false;
             }
 
             value = integer + fraction;
+
+            if (double.IsInfinity(value) || double.IsNaN(value))
+            {
+                return false;
+            }
 
             if (negative)
             {
@@ -438,6 +444,17 @@ namespace OpenCAD2D
                     }
                 }
 
+                if (c == 13)
+                {
+                    if (Position < _end && _data[Position] == 10)
+                    {
+                        Position++;
+                    }
+
+                    bytes.Add(10);
+                    continue;
+                }
+
                 bytes.Add((byte)c);
             }
 
@@ -493,6 +510,7 @@ namespace OpenCAD2D
 
             while (true)
             {
+                int mark = Position;
                 object item = Read(depth + 1);
 
                 if (item == null && AtEnd)
@@ -509,6 +527,7 @@ namespace OpenCAD2D
 
                     if (keyword.Value == ">>" || keyword.Value == "endobj")
                     {
+                        Position = mark;
                         break;
                     }
                 }

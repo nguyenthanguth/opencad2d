@@ -2687,7 +2687,7 @@ Highlight < hides both dialogs and steps through the members on the canvas one a
 [Next/Previous/eXit]:`, Next and Previous going round; eXit or Enter brings Object Grouping back.
 LAYERSTATE shows the Layer States Manager and -LAYER State asks the same on the command line: a state is an XRECORD of
 ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 for every property, the layers last first
-by handle), restored in the properties its mask holds, and exported to a .las file AutoCAD 2021 writes to the byte; each
+by handle), restored in the properties its mask holds (on an R2000 drawing without true colours or transparency, a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
 a colour, linetype, lineweight or transparency of the state that is not the layer's own becomes its override there (one
@@ -2912,7 +2912,7 @@ PDF underlays (a page of a PDF placed in the drawing, `DxfPdfUnderlay`, R2010 an
 2021 does them, from the reader of the presenter itself: a PDF is read with no library (its cross-reference tables and streams, its object streams,
 and the Flate, LZW, ASCII85, ASCIIHex and run-length filters), and the content of a page is run for its paths, rectangles, curves, strokes and fills, its
 colours in DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, Lab, ICCBased, Indexed, Separation and DeviceN (tint functions of types 0, 2, 3 and 4), its
-clips, its forms and their matrices, its pictures (a JPEG as it is, other samples of 1 to 16 bits with their soft or stencil masks as PNGs), its optional
+clips (rectangular and polygonal), its forms and their matrices, its pictures (a JPEG as it is, other samples of 1 to 16 bits with their soft, stencil or color-key masks as PNGs), its optional
 content (the layers) and its text, drawn as the outlines of an embedded TrueType font (the fonts Skia, Word's PDF printer and most CAD plots embed) or, for
 a font of other kind, as the words in the font of that name on the machine. What it leaves out is said once in the log at Debug and not drawn: shadings
 (`sh`), tiling patterns, Type 3 fonts, the outlines of fonts of CFF or Type 1 programs, a JPEG in CMYK, fax (CCITT), JBIG2 and JPEG 2000 pictures, and PDFs
@@ -2923,8 +2923,8 @@ in a list of thumbnails with their sizes in inches (one or more chosen, the firs
 box) and the rotation, each given in the dialog or asked on the command line after OK, as for an image. -PDFATTACH asks `Path to PDF file to attach:`,
 `Enter page number or [?] <1>:` (`?` lists the pages as `Page 1 - 2.777778 x 1.388889 inches`, `Enter page(s) to list <*>:` taking wildcards and commas,
 `No matching pages found.`), `Specify insertion point <0,0>:`, `Base image size: Width: 2.777778, Height: 1.388889, Millimeters`, `Specify scale factor or [Unit] <1>:`
-and `Specify rotation angle <0>:`. A page is 1/72 of an inch to the point, so the scale is what makes it a size of the drawing: the scale 1 puts a page of 8.27 inches at
-8.27 units, and the Unit option (`Enter unit [MM/Centimeter/Meter/Kilometer/Inch/Foot/Yard/MILe/Unitless]`) reads those inches as that unit, the scale 25.4 in a
+and `Specify rotation angle <0>:`. A zero or negative scale factor is refused (`Value must be positive and nonzero.`) and asked again. A page is 1/72 of an inch to the point, so the scale is what makes it a size of the drawing: the scale 1 puts a page of 8.27 inches at
+8.27 units, and the Unit option (`Enter unit [MM/Centimeter/Meter/Kilometer/Inch/Foot/Yard/MILe/Unitless]`) reads those inches as that unit in a drawing of any `INSUNITS`, the scale 25.4 in a
 drawing of millimetres for Inch. Each page chosen is an underlay of its own at the one point, scale and rotation, under the definition of a file and a page the drawing has
 already. A drawing of R2007 or older says it cannot hold one. The External References palette lists each page as a row of Type PDF (Loaded, Unloaded, Not Found,
 Unresolved, Unreferenced), shows the page as its preview, and its Attach PDF… item runs PDFATTACH; Unload, Reload, Detach and Change Path run -PDFUNDERLAY
@@ -2937,10 +2937,10 @@ An underlay is drawn at its place with the colours the PDF has: its fade (0 to 1
 them grey, and "Adjust colors for background" (on for a new underlay) turns the lightness of every colour over on a dark background, black to white and white to
 black, its hue kept, so that a page of black on white shows white on black. Inside a block reference, dashed strokes scale their dash lengths and phase by the block transform's overall scale (`√|det|`, the geometric mean of its X and Y scales under non-uniform scaling — for example, a `(4, 9)` block scales dashes by `6`), text drawn with a font the PDF does not embed in a mirrored block or flipped underlay (`Normal = (0, 0, -1)`) draws mirrored backwards along its baseline rather than upside down, and `PDFCLIP` or internal PDF clip paths (`W`/`W*`) compose within any outer `XCLIP` boundary on the enclosing block. PDFADJUST and -PDFADJUST ask `Select PDF underlay:`, `Enter PDF underlay option
 [Fade/Contrast/Monochrome] <Fade>:`, `Enter fade value (0-100) <0>:`, `Enter contrast value (0-100) <100>:` or `Monochrome? [Yes/No] <No>:`; a value outside 0 to 100
-is refused. PDFCLIP asks `Select PDF to clip:`, `Enter PDF clipping option [ON/OFF/Delete/New boundary] <New>:`, then `Specify clipping boundary or select invert
+is refused, and underlays on locked layers are skipped (`1 was on a locked layer.`). PDFCLIP asks `Select PDF to clip:`, `Enter PDF clipping option [ON/OFF/Delete/New boundary] <New>:`, then `Specify clipping boundary or select invert
 option: [Select polyline/Polygonal/Rectangular/Invert clip] <Rectangular>:` with `Outside mode - Objects outside boundary will be hidden.` or `Inside mode ...` and `Delete
-old boundary? [Yes/No] <Yes>:`, as IMAGECLIP; the boundary is kept in the page's inches (a rectangle along the page by two corners, the others as polygons), the
-frame follows it, and a polygon that crosses itself is refused (`Self-intersecting clip boundaries are not acceptable.`). PDFLAYERS asks `Select PDF underlay:` and
+old boundary? [Yes/No] <Yes>:`, as IMAGECLIP; an underlay on a locked layer is refused (`The object is on a locked layer.`) and asked again, the boundary is kept in the page's inches (a rectangle along the page by two corners, the others as polygons), the
+frame follows it, a polygon that crosses itself is refused (`Self-intersecting clip boundaries are not acceptable.`), and a zero-area boundary or a 2-vertex closed polyline is refused (`Invalid clipping boundary.`, asking again for a polyline on an invalid pick). PDFLAYERS asks `Select PDF underlay:` (refusing one on a locked layer with `The object is on a locked layer.` and asking again) and
 shows the PDF Layers dialog, the layers of the PDF (the optional content groups, in the PDF's own order) each On or Off, with All on and All off; with no window the
 layers are listed and asked by name. A layer switched off leaves its lines out of the drawing. PDFFRAME (0 none, 1 shown and plotted, 2 shown and not plotted; 1 for a new document) draws the
 frame, the boundary or the page's rectangle, in the layer's colour; an underlay not found, unloaded or off is drawn as its frame alone, with the file's name in the corner of one
@@ -3838,8 +3838,9 @@ from `$TDINDWG` and the time since the drawing was opened, the user's Elapsed ti
 `<no modifications yet>` until the drawing has a change not saved and then counts SAVETIME minutes down from it) in AutoCAD's columns,
 a time as `Tuesday, November 17, 2026  8:34:00:000 AM` and a span as `0 days 00:09:59:999`, then asks `Enter option
 [Display/ON/OFF/Reset]:` until Enter or Esc: Display shows it again, OFF and ON stop and start the elapsed timer (`Timer off.`,
-`Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and
-TDUSRTIMER read the same times as Julian dates or days to eight places (`TDCREATE = 2461362.36004630 (read only)`); USRTIMER is the
+`Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables DATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and
+TDUSRTIMER read the current and drawing times as AutoCAD's midnight-based Julian dates (for example, `2026-01-01 00:00:00` is
+`2461042.00000000`) or days to eight places (`TDCREATE = 2461362.36004630 (read only)`); USRTIMER is the
 timer's switch. A save writes the editing time and the timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`) and counts on from
 there, so that a drawing with 2 hours of editing in its file, worked on for 1 hour and saved, has 3 hours in it and shows them again when
 it is opened.
@@ -5644,7 +5645,7 @@ drawing has the settings of the mapping, puts every object of each layer transla
 blocks and the attributes of the references, on the layer it is mapped to, and deletes the layers translated from but layer 0,
 Defpoints and any layer another mapping goes to; the current layer translated away is replaced by the layer it went to. A
 drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) and DOOR of a standards file, has the 52 lines
-on WALL and DOOR, WALL green, and neither old layer, in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
+on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of
 R2000 or older has no true colours or transparency, and those of a mapping are left out. The Manage tab's CAD Standards panel
 has Layer Translator (Configure and Check stay parked). Without a window LAYTRANS says it is the window's dialog.
@@ -5682,7 +5683,9 @@ and every filter above it. Invert filter lists the layers the filter lets throug
 layers toolbar makes the layer box of the ribbon list only the layers of the filter (the current layer is always in it). The
 filter chosen when the dialog closes is kept in the drawing as the current one, as AutoCAD keeps it (group 290 of its
 XRECORD), one undo step when it changed; Invert filter and Apply to layers toolbar are kept per open drawing, where AutoCAD keeps
-them in its profile.
+them in its profile. While the palette stays open, undoing an unrelated edit (even after renaming a saved filter and switching to
+All) leaves the chosen filter as it is, undoing a change to the drawing's marked current filter follows the restored mark, and
+undoing an edit that removes the chosen filter falls back to All.
 
 A property filter is made with New Property Filter (the Property button above the tree, or its right-click menu), which opens
 Layer Filter Properties: the filter name (Properties Filter1 or the first free), the definition as rows of cells, one cell
@@ -5707,7 +5710,7 @@ undo step. A filter is an XRECORD of ACLYDICTIONARY in the layer table's extensi
 it (`1 AcLyLayerFilter, 90 1, 300 name, 301 expression`; a group `1 AcLyLayerGroup, 90 1, 300 name` and a 330 for each layer;
 `290 1` on the current one; a nested filter in an ACLYDICTIONARY of its own XRECORD's extension dictionary, the keys `*A1`, `*A2`).
 AutoCAD 2021 read a drawing of ours back with the same tree, in DXF and in DWG of R2010, R2013 and R2018, and read the filters of
-a drawing it wrote and ours changed. A filter only ACAD_LAYERFILTERS keeps (AutoCAD 2004 and earlier) is listed and, when changed,
+a drawing it wrote and ours changed. A filter only ACAD_LAYERFILTERS keeps (AutoCAD 2004 and earlier) is listed and, when changed or given a nested filter,
 moves to ACLYDICTIONARY with its old record taken out; a drawing older than AutoCAD 2000 keeps no filters.
 [`CadLayerExpression`](xref:OpenCAD2D.CadLayerExpression) reads and tests the expressions: it passes the layers
 AutoCAD 2021's `LayerFilter.Filter` passed in its probe (`NAME=="A*"`, `COLOR=="30"`, `LINEWEIGHT=="0.50"`, `TRANSPARENCY=="50"`,

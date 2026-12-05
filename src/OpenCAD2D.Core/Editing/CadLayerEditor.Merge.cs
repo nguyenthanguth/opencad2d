@@ -222,14 +222,18 @@ namespace OpenCAD2D
         /// The objects on layers of the drawing, in the order of the blocks and of each block: those of model space, the
         /// layouts, every block, and the attributes of each block reference, the blocks of external references left out.
         /// </summary>
-        private static List<DxfEntity> EntitiesOn(DxfDatabase database, IEnumerable<DxfLayerTableRecord> layers)
+        private static List<DxfEntity> EntitiesOn(
+            DxfDatabase database,
+            IEnumerable<DxfLayerTableRecord> layers,
+            bool inBlocks = true
+        )
         {
             var wanted = new HashSet<string>(layers.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
             var found = new List<DxfEntity>();
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
-                if (block.IsFromExternalReference)
+                if (block.IsFromExternalReference || (!inBlocks && !block.IsLayout))
                 {
                     continue;
                 }

@@ -334,7 +334,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The filter definition is not valid: " + expression);
             }
 
-            return Add(document, parentPath, name, PropertyData(name, expression));
+            return Add(document, parentPath, name, wanted => PropertyData(wanted, expression));
         }
 
         /// <summary>Adds a group filter, nested in a filter or at the top, holding the layers named (those the drawing has).</summary>
@@ -355,7 +355,9 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
-            return Add(document, parentPath, name, GroupData(document.Database, name, layerNames ?? new string[0]));
+            return Add(document, parentPath, name, wanted =>
+                GroupData(document.Database, wanted, layerNames ?? new string[0])
+            );
         }
 
         /// <summary>Changes the expression of a property filter.</summary>
@@ -389,6 +391,11 @@ namespace OpenCAD2D
         /// <returns>What came of it; the name it has already is done with nothing written.</returns>
         public static CadEditResult Rename(CadDocument document, IReadOnlyList<string> path, string newName)
         {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
             string wanted = (newName ?? string.Empty).Trim();
             string bad = BadName(wanted);
 
@@ -501,7 +508,7 @@ namespace OpenCAD2D
 
                     foreach (string name in names)
                     {
-                        if (database.LayerTable.Has(name))
+                        if (name != null && database.LayerTable.Has(name))
                         {
                             string handle = database.LayerTable[name].Handle;
 
@@ -577,6 +584,11 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            if (path != null && path.Count == 1 && Dynamic.Any(d => Same(d.Key, path[0])))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             IReadOnlyList<CadLayerFilter> filters = Read(document.Database);
             CadLayerFilter wanted = path == null || path.Count == 0 ? null : Find(filters, path);
 
@@ -649,7 +661,7 @@ namespace OpenCAD2D
                 return "A layer filter needs a name.";
             }
 
-            if (name.Length > 255 || name.IndexOfAny("<>/\\\":;?*|,=`".ToCharArray()) >= 0)
+            if (!CadLayerEditor.IsLayerName(name))
             {
                 return "\"" + name + "\" is an invalid layer filter name.";
             }
@@ -677,7 +689,7 @@ namespace OpenCAD2D
             CadDocument document,
             IReadOnlyList<string> parentPath,
             string name,
-            List<DxfTypedValue> data
+            Func<string, List<DxfTypedValue>> buildData
         )
         {
             if (document == null)
@@ -714,7 +726,7 @@ namespace OpenCAD2D
             }
 
             // The name written is the one trimmed.
-            data = data.Select(g => g.TypeCode == 300 ? new DxfTypedValue(300, wanted) : g).ToList();
+            List<DxfTypedValue> data = buildData(wanted);
             return document.ApplyEdit(
                 "LAYER",
                 new[]
@@ -730,8 +742,27 @@ namespace OpenCAD2D
                 s =>
                 {
                     DxfDatabase database = s.Database;
-                    DxfDBObject owner =
-                        parent == null ? (DxfDBObject)database.LayerTable : Record(database, parent.Path);
+                    DxfDBObject owner;
+
+                    if (parent == null)
+                    {
+                        owner = database.LayerTable;
+                    }
+                    else
+                    {
+                        CadLayerFilter now = Find(Read(database), parent.Path);
+
+                        if (now != null && now.IsLegacy)
+                        {
+                            owner = Promote(database, now);
+                            DropLegacy(database, now.Name);
+                        }
+                        else
+                        {
+                            owner = Record(database, parent.Path);
+                        }
+                    }
+
                     DxfDBDictionary into = KeptIn(owner, true);
                     into.SetAt(FreeKey(into), new DxfXrecord { Data = data });
                 }
@@ -851,8 +882,31 @@ namespace OpenCAD2D
             return result;
         }
 
-        private static List<DxfTypedValue> Replace(IEnumerable<DxfTypedValue> data, int code, string value) =>
-            data.Select(g => g.TypeCode == code ? new DxfTypedValue(code, value) : g).ToList();
+        private static List<DxfTypedValue> Replace(IEnumerable<DxfTypedValue> data, int code, string value)
+        {
+            var result = new List<DxfTypedValue>();
+            bool replaced = false;
+
+            foreach (DxfTypedValue group in data)
+            {
+                if (group.TypeCode == code)
+                {
+                    result.Add(new DxfTypedValue(code, value));
+                    replaced = true;
+                }
+                else
+                {
+                    result.Add(group);
+                }
+            }
+
+            if (!replaced)
+            {
+                result.Add(new DxfTypedValue(code, value));
+            }
+
+            return result;
+        }
 
         /// <summary>Takes out the record ACAD_LAYERFILTERS keeps of a filter of the name, which AutoCAD 2021 would list again beside the one changed.</summary>
         private static void DropLegacy(DxfDatabase database, string name)

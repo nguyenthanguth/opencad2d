@@ -1467,11 +1467,23 @@ namespace OpenCAD2D
 
                 if (block.Value > spanned)
                 {
-                    double grow = block.Value / spanned;
-
-                    for (int r = block.Key.TopRow; r <= block.Key.BottomRow; r++)
+                    if (spanned > 0.0)
                     {
-                        wanted[r] *= grow;
+                        double grow = block.Value / spanned;
+
+                        for (int r = block.Key.TopRow; r <= block.Key.BottomRow; r++)
+                        {
+                            wanted[r] *= grow;
+                        }
+                    }
+                    else
+                    {
+                        double share = block.Value / (block.Key.BottomRow - block.Key.TopRow + 1);
+
+                        for (int r = block.Key.TopRow; r <= block.Key.BottomRow; r++)
+                        {
+                            wanted[r] = share;
+                        }
                     }
                 }
             }

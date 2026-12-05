@@ -606,7 +606,7 @@ namespace OpenCAD2D
         {
             if (string.Equals(name, "date", StringComparison.OrdinalIgnoreCase))
             {
-                return Write8(Julian(_now));
+                return CadDocumentTimes.Julian(_now);
             }
 
             string value = name.Length == 0 ? null : _variable(name);
@@ -619,15 +619,10 @@ namespace OpenCAD2D
             return value;
         }
 
-        private static string Write8(double value) => value.ToString("0.00000000", CultureInfo.InvariantCulture);
-
-        /// <summary>The date AutoCAD's DATE gives: the days since 30 December 1899 counted from 2 415 019.</summary>
-        internal static double Julian(DateTime date) => 2415019.0 + (date - new DateTime(1899, 12, 30)).TotalDays;
-
         private static readonly double MinDays = (DateTime.MinValue - new DateTime(1899, 12, 30)).TotalDays;
         private static readonly double MaxDays = (DateTime.MaxValue - new DateTime(1899, 12, 30)).TotalDays;
 
-        /// <summary>The time of a Julian date, as <see cref="Julian"/> gives one.</summary>
+        /// <summary>The time of a Julian date, as <see cref="CadDocumentTimes.JulianDay"/> gives one.</summary>
         internal static DateTime FromJulian(double julian) => new DateTime(1899, 12, 30).AddDays(julian - 2415019.0);
 
         private static string Index(List<string> args)

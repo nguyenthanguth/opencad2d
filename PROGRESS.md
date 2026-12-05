@@ -335,11 +335,19 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     mcp 700, python 1815/1814 (coreclr/netfx), csharpier green; Wpf 4642/4648 with 4 failures: the menu load flake and
     3 tests on old assumptions (refused style name now AutoCAD's "Invalid text style name."; DotumChe is installed via
     gulim.ttc now that .ttc faces are indexed), fixed in 608f4eb1, 70/70 alone. MERGED to main.
-  - Approved for int17: misc58, misc65 (lead fix 198c8fab), misc69, misc73, misc75 (notes in the lead's merge-notes).
-  - Changes requested, round decisions written, launched after the machine restart: misc61 r4 (UCSFOLLOW via SETVAR),
-    misc66, misc67, misc74. Waiting for review: misc59 r2, misc62 r2, misc70 r2, misc71 r2, misc72 r3, misc76, misc77.
-  - PARKED (misc63 review): DIMBREAK Multiple's window filter to dimensions/multileaders is unmeasured.
-  - PAUSED 2026-12-05 ~20:30 at the maintainer's request (machine lag): no new jobs until his restart.
+  - fix3/int17 (worktree .claude/worktrees/fix3-int17, from main 5ff4b0b6): misc58, misc65 (lead fix 198c8fab),
+    misc69, misc73 (one Julian helper with misc64, one CHANGELOG line), misc75 (misc75's LayerFilters whole, both calls
+    in ReplaySettings; CHANGELOG nit d9105c04). F3INT17 full check at d9105c04: build, plugins 155, remote 421,
+    pystubs 77, mcp 700, python 1815 (both), csharpier green; Wpf 4647/4648 (the menu flake, 9/9 alone); unit 19157/19172
+    with 14 failures: misc68 and misc69 each detached blackboard/vl-propagate values, so merged they were detached twice
+    and refused; one Detach kept (db26afb8), Lisp 4723/4723, the load-sensitive FontWarmUp/LimitsTimeStatus/R5Speed
+    164/164 alone. MERGED to main.
+  - Approved for int18: misc61 (a08d2443), misc77 (3a585201), misc62 (b9ba297e), misc71 (d0d8a269), misc59
+    (03d74e3a), misc80 (d9990c68), misc70 (d7ab64d2), misc72 (b57b228b), misc66 (10854258), misc78 (490bef0a, after
+    misc70), misc74 (3fd5de22), misc79 (bda305f5), misc76 (a18e70d6); nits in merge-notes. Running: misc67 r5 (G3).
+  - FOLLOW-UPS (after int18): typed block-name prompts (-INSERT, -BLOCK, -BEDIT) still split at a space, AutoCAD typed
+    takes the rest as the name; -LAYOUT Rename after MVIEW loses the first-read flag (9.9 vs 10.0); headless and window
+    layout views built two ways; cross-space -VIEW Restore not in undo/ZOOM Previous; layout view 10.0 vs AutoCAD 8.993.
   - PARKED (misc60 review): the row-15 Remote stop test waits a fixed 200 ms before asserting.
   - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
     could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).

@@ -67,17 +67,19 @@ namespace OpenCAD2D.Lisp
         /// <param name="defined">True when the value is a function made by <c>defun</c>, so that <c>c:name</c> stays a command.</param>
         internal static void Propagate(LispInterpreter source, string symbol, object value, bool defined)
         {
+            string upper = symbol.ToUpperInvariant();
+
             lock (s_lock)
             {
                 s_propagations.RemoveAll(p =>
-                    p.Symbol != null && string.Equals(p.Symbol, symbol, StringComparison.Ordinal)
+                    p.Symbol != null && string.Equals(p.Symbol, upper, StringComparison.Ordinal)
                 );
                 s_propagations.Add(
                     new Propagation
                     {
                         Sequence = ++s_sequence,
                         SourceId = source.ApplicationId,
-                        Symbol = symbol,
+                        Symbol = upper,
                         Value = value,
                         Defined = defined,
                     }
@@ -103,6 +105,17 @@ namespace OpenCAD2D.Lisp
                         File = path,
                     }
                 );
+            }
+        }
+
+        /// <summary>Gets whether there are propagations or loads not yet applied to <paramref name="lisp"/>.</summary>
+        /// <param name="lisp">The interpreter.</param>
+        /// <returns>True when <see cref="ApplyPending"/> has work to apply.</returns>
+        internal static bool HasPending(LispInterpreter lisp)
+        {
+            lock (s_lock)
+            {
+                return lisp.AppliedSequence != s_sequence;
             }
         }
 

@@ -63,6 +63,12 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            // Apply any propagated symbols/files (such as a propagated S::STARTUP) before checking S::STARTUP.
+            if (LispApplication.HasPending(session.Lisp))
+            {
+                session.RunHosted(() => session.Lisp.Run("(princ)"));
+            }
+
             // A defun-q makes S::STARTUP a list, which AutoCAD's documents recommend so that routines can add to it.
             // The (princ) after the call keeps its value off the command line, as AutoCAD does not write it either.
             if (IsCallable(session.Lisp, session.Lisp.GetValue("S::STARTUP")))
@@ -124,8 +130,13 @@ namespace OpenCAD2D.Lisp
         /// <summary>Loads a file of this name from the first folder of the search path that has one; does nothing where none does.</summary>
         private static void LoadFound(CadCommandSession session, string name)
         {
-            foreach (string folder in session.Lisp.SupportFolders)
+            foreach (string folder in session.DclSearchFolders())
             {
+                if (string.IsNullOrWhiteSpace(folder))
+                {
+                    continue;
+                }
+
                 string path;
 
                 try

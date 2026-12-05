@@ -40,7 +40,7 @@ namespace OpenCAD2D.Lisp
             if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
             {
                 bomLength = 3;
-                return new UTF8Encoding(false, true);
+                return new UTF8Encoding(false, false);
             }
 
             if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)

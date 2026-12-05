@@ -14,6 +14,7 @@ namespace OpenCAD2D.UnitTest
     /// it defines LSPINFO when a drawing opens and writes nothing, and LSPINFO writes the drawing's name, units, current layer and
     /// text style, the objects of model space by type, the layers and blocks, and the extents. It changes nothing.
     /// </summary>
+    [Collection("LispSerial")]
     public sealed class LispDrawingInfoSampleTests : IDisposable
     {
         public void Dispose() => WaitingRoutines.EndAll();
