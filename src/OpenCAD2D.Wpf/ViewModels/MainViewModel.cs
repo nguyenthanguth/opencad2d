@@ -681,6 +681,8 @@ namespace OpenCAD2D.Wpf
         }
 
         private readonly CommandHistoryLines _history = new CommandHistoryLines();
+        private int _deferHistory;
+        private bool _historyDirty;
 
         /// <summary>
         /// Gets every line the command line has written, the oldest first: the last
@@ -1448,31 +1450,45 @@ namespace OpenCAD2D.Wpf
                 NoteCommandTyped(session.Registry, line);
             }
 
-            if (line.Trim().Length == 0)
+            _deferHistory++;
+
+            try
             {
-                session.Enter();
-            }
-            else
-            {
-                // A line of AutoLISP goes in whole: its spaces are its own, and no word of it is an object snap.
-                if (
-                    session.Prompt?.Kind == CadPromptKind.String
-                    || session.Prompt?.TakesSpaces == true
-                    || session.IsLispInput(line)
-                )
+                if (line.Trim().Length == 0)
                 {
-                    session.Feed(line);
+                    session.Enter();
                 }
                 else
                 {
-                    foreach (string word in line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+                    // A line of AutoLISP goes in whole: its spaces are its own, and no word of it is an object snap.
+                    if (
+                        session.Prompt?.Kind == CadPromptKind.String
+                        || session.Prompt?.TakesSpaces == true
+                        || session.IsLispInput(line)
+                    )
                     {
-                        session.FeedTyped(word);
+                        session.Feed(line);
+                    }
+                    else
+                    {
+                        foreach (string word in line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+                        {
+                            session.FeedTyped(word);
+                        }
                     }
                 }
             }
+            finally
+            {
+                _deferHistory--;
 
-            SyncHistory();
+                if (_deferHistory == 0)
+                {
+                    _historyDirty = false;
+                    SyncHistory();
+                }
+            }
+
             RunAfterCommand();
         }
 
@@ -2639,7 +2655,16 @@ namespace OpenCAD2D.Wpf
                 Snap.AcquireTrackPoint(tracked);
             }
 
-            SyncHistory();
+            if (_deferHistory > 0 || _current.Session.IsPumpingLisp)
+            {
+                _historyDirty = true;
+            }
+            else
+            {
+                _historyDirty = false;
+                SyncHistory();
+            }
+
             Raise(nameof(Prompt));
             Raise(nameof(IsCommandRunning));
             Raise(nameof(PromptTakesSpaces));
@@ -2727,6 +2752,12 @@ namespace OpenCAD2D.Wpf
 
         private void OnUiRequested(object sender, CadUiRequestEventArgs e)
         {
+            if (_historyDirty && e.Name != "SSMSTATE")
+            {
+                _historyDirty = false;
+                SyncHistory();
+            }
+
             switch (e.Name)
             {
                 case "GETFILED":
