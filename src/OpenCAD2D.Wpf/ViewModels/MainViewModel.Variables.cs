@@ -181,6 +181,17 @@ namespace OpenCAD2D.Wpf
             registry.AddVariable(
                 CadSystemVariable
                     .Integer(
+                        "SELECTIONPREVIEW",
+                        0,
+                        3,
+                        () => _settings.SelectionPreview,
+                        v => ChangeSettings(s => s.SelectionPreview = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
                         "APERTURE",
                         2,
                         50,

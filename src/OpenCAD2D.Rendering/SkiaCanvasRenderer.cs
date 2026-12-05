@@ -83,10 +83,18 @@ namespace OpenCAD2D.Wpf
         internal double Fade { get; set; }
 
         /// <summary>
-        /// Gets or sets the handle of the entity under the cursor, drawn at least 2 pixels wide in its colour taken halfway to
-        /// the selection colour, so that a white line under the cursor turns a light blue; may be null.
+        /// Gets or sets the handle of the entity under the cursor, drawn one device pixel thicker (and at least 2 pixels wide)
+        /// on the canvas in its colour taken halfway to the selection colour, so that a white line under the cursor turns a
+        /// light blue; may be null.
         /// </summary>
         public string Hover { get; set; }
+
+        /// <summary>
+        /// Gets or sets the handles of the entities previewed for selection (under the cursor or inside a selection box), in
+        /// ordinal order, drawn in the hover look (halfway to the selection colour and one device pixel thicker on the canvas);
+        /// may be null.
+        /// </summary>
+        public IReadOnlyCollection<string> Preview { get; set; } = Array.Empty<string>();
 
         /// <summary>Gets or sets the name of the font the text is drawn in.</summary>
         public string FontName { get; set; } = "Arial";
@@ -251,6 +259,7 @@ namespace OpenCAD2D.Wpf
                     null,
                     null,
                     null,
+                    null,
                     0xFFFFFF
                 );
             }
@@ -270,7 +279,7 @@ namespace OpenCAD2D.Wpf
         public void Render(SKCanvas canvas, CadDocument document, CadSpace space, CadView view, CanvasOptions options)
         {
             options = options ?? new CanvasOptions();
-            Draw(canvas, document, space, view, options, options.Selected, options.Hover);
+            Draw(canvas, document, space, view, options, options.Selected, options.Hover, options.Preview);
         }
 
         /// <summary>
@@ -308,7 +317,7 @@ namespace OpenCAD2D.Wpf
             IReadOnlyCollection<string> handles
         )
         {
-            Draw(canvas, document, space, view, options ?? new CanvasOptions(), null, null, HandleSet(handles));
+            Draw(canvas, document, space, view, options ?? new CanvasOptions(), null, null, null, HandleSet(handles));
         }
 
         /// <summary>
@@ -1104,6 +1113,7 @@ namespace OpenCAD2D.Wpf
             CanvasOptions options,
             IReadOnlyCollection<string> selection,
             string hover,
+            IReadOnlyCollection<string> preview = null,
             HashSet<string> only = null
         )
         {
@@ -1128,6 +1138,7 @@ namespace OpenCAD2D.Wpf
             }
 
             HashSet<string> selected = selection == null ? null : HandleSet(selection);
+            HashSet<string> previewSet = preview != null && preview.Count > 0 ? HandleSet(preview) : null;
             DrawList(
                 canvas,
                 document,
@@ -1138,6 +1149,7 @@ namespace OpenCAD2D.Wpf
                 options,
                 selected,
                 hover,
+                previewSet,
                 only,
                 null,
                 options.BackgroundOf(space)
@@ -1229,6 +1241,7 @@ namespace OpenCAD2D.Wpf
             CanvasOptions options,
             HashSet<string> selected,
             string hover,
+            HashSet<string> preview,
             HashSet<string> only,
             ISet<string> frozen,
             int background
@@ -1289,7 +1302,8 @@ namespace OpenCAD2D.Wpf
 
                     bool isSelected = selected != null && item.Handle != null && selected.Contains(item.Handle);
                     bool isHover =
-                        hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase);
+                        (hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase))
+                        || (preview != null && item.Handle != null && preview.Contains(item.Handle));
 
                     if (!isSelected && !isHover && IsDot(item, options, zoom))
                     {
@@ -1538,7 +1552,11 @@ namespace OpenCAD2D.Wpf
 
             SKPathEffect ownedEffect = null;
             stroke.Color = color;
-            stroke.StrokeWidth = isSelected || isHover ? Math.Max(width, options.SelectedLineWidth) : width;
+            stroke.StrokeWidth =
+                isSelected ? Math.Max(width, options.SelectedLineWidth)
+                : isHover && _plot == null && options.PlotPreview == null && options.IdOf == null
+                    ? Math.Max(width + 1f, options.SelectedLineWidth)
+                : width;
 
             if (pen != null && pen.HasLinetype)
             {
@@ -1633,7 +1651,7 @@ namespace OpenCAD2D.Wpf
                     DrawText(canvas, text, m, zoom, stroke, fill, color, options, dashCache);
                     break;
                 case DisplayViewport2 viewport:
-                    DrawViewport(canvas, document, viewport, m, options, stroke, background, isSelected);
+                    DrawViewport(canvas, document, viewport, m, options, stroke, background, isSelected, isHover);
                     break;
                 case DisplayImage2 _ when options.IdOf != null:
                     // A picture has no id to hold: its pixels are its own colours.
@@ -3279,7 +3297,8 @@ namespace OpenCAD2D.Wpf
             CanvasOptions options,
             SKPaint stroke,
             int background,
-            bool isSelected
+            bool isSelected,
+            bool isHover
         )
         {
             float x0 = (float)m.X(viewport.Bounds.MinX, viewport.Bounds.MaxY);
@@ -3327,6 +3346,7 @@ namespace OpenCAD2D.Wpf
                 null,
                 null,
                 null,
+                null,
                 viewport.FrozenLayers,
                 paperBackground
             );
@@ -3337,13 +3357,18 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // The border of a clipped viewport is its boundary entity, which the drawing draws as itself; only a selected viewport
-            // outlines the boundary here.
+            bool previewing =
+                isHover && !isSelected && _plot == null && options.PlotPreview == null && options.IdOf == null;
+
+            // The border of a clipped viewport is its boundary entity, which the drawing draws as itself; only a selected
+            // or previewed viewport outlines the boundary here.
             if (viewport.Clip != null)
             {
-                if (isSelected)
+                if (isSelected || previewing)
                 {
-                    stroke.Color = Color(options.SelectionColor, 255);
+                    stroke.Color = isSelected
+                        ? Color(options.SelectionColor, 255)
+                        : ColorOf(viewport, options, false, true, paperBackground);
                     stroke.StrokeWidth = 2f;
                     canvas.DrawPath(RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / m.Scale), m), stroke);
                 }
@@ -3361,10 +3386,11 @@ namespace OpenCAD2D.Wpf
 
             stroke.Color =
                 isSelected ? Color(options.SelectionColor, 255)
+                : previewing ? ColorOf(viewport, options, false, true, paperBackground)
                 : framed != null ? Color(framed.PlottedColor(0x808080), 255)
                 : Color(Visible(0x808080, paperBackground), 255);
             stroke.StrokeWidth =
-                isSelected ? 2f
+                isSelected || previewing ? 2f
                 : _plot != null ? 0f
                 : 1f;
             canvas.DrawRect(x0, y0, x1 - x0, y1 - y0, stroke);
