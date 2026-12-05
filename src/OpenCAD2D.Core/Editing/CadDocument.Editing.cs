@@ -2517,6 +2517,12 @@ namespace OpenCAD2D
                         layout,
                         sameLayout?.HadSavedSheetView ?? RememberedSheetView(layout)
                     );
+
+                    if (sameLayout != null)
+                    {
+                        kept.ShownView = sameLayout.ShownView;
+                        ViewHistory.MoveSpace(sameLayout, kept);
+                    }
                 }
                 else
                 {
@@ -2541,7 +2547,7 @@ namespace OpenCAD2D
 
             if (!_spaces.Contains(CurrentSpace) && !(CurrentSpace != null && CurrentSpace.IsBlockEditor))
             {
-                AssignCurrentSpace(ModelSpace, true);
+                AssignCurrentSpace(ModelSpace, true, clearViewHistory: _blockEditor == null);
             }
 
             foreach (CadSpace space in drop)
@@ -2617,15 +2623,20 @@ namespace OpenCAD2D
                 {
                     // A layout that took the block *Paper_Space from the one deleted (-LAYOUT Delete) has its old block gone.
                     DxfBlockTableRecord block = space.Block.IsErased ? space.Layout.BlockTableRecord : space.Block;
-                    _spaces[i] = new CadSpace(
+                    var replaced = new CadSpace(
                         this,
                         space.Layout.LayoutName,
                         false,
                         block,
                         space.Layout,
                         space.HadSavedSheetView
-                    );
-                    RememberSheetView(_spaces[i]);
+                    )
+                    {
+                        ShownView = space.ShownView,
+                    };
+                    ViewHistory.MoveSpace(space, replaced);
+                    _spaces[i] = replaced;
+                    RememberSheetView(replaced);
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);

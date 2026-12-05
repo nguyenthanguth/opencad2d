@@ -545,6 +545,7 @@ namespace OpenCAD2D
 
         private CadSpace _currentSpace;
         private CadSpace _lastPaperSpace;
+        private bool _replayingSettings;
         private readonly Dictionary<string, bool> _savedSheetViews = new Dictionary<string, bool>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -574,10 +575,11 @@ namespace OpenCAD2D
         /// <summary>
         /// Sets <see cref="CurrentSpace"/> and clears <see cref="ViewHistory"/> per AutoCAD 2021's measured space-switch rule:
         /// real switches between Model and a layout or between different layouts clear paper-space and viewport lists, and
-        /// forward switches into Model clear Model's list while U/REDO landing in Model keeps Model's list; replacing the
-        /// space object of the same layout (<c>-LAYOUT Rename</c>) and entering/leaving the Block Editor do not clear lists.
+        /// forward switches into Model clear Model's list while U/REDO landing in Model keeps Model's list; replaying prior
+        /// settings during a read-back (<see cref="_replayingSettings"/>), replacing the space object of the same layout
+        /// (<c>-LAYOUT Rename</c>), and entering/leaving the Block Editor do not clear lists.
         /// </summary>
-        internal void AssignCurrentSpace(CadSpace value, bool fromUndoRedo)
+        internal void AssignCurrentSpace(CadSpace value, bool fromUndoRedo, bool clearViewHistory = true)
         {
             CadSpace previous = _currentSpace;
             _currentSpace = value;
@@ -588,7 +590,9 @@ namespace OpenCAD2D
             }
 
             if (
-                previous == null
+                _replayingSettings
+                || !clearViewHistory
+                || previous == null
                 || value == null
                 || ReferenceEquals(previous, value)
                 || previous.IsBlockEditor

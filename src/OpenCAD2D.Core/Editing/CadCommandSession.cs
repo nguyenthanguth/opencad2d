@@ -218,8 +218,14 @@ namespace OpenCAD2D
         {
             if (!_consoleViews.TryGetValue(space, out CadView view))
             {
-                view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-                CadZoom.FitInitialView(Document, space, view, headless: true);
+                view = space.ShownView;
+
+                if (view == null)
+                {
+                    view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                    CadZoom.FitInitialView(Document, space, view, headless: true);
+                }
+
                 _consoleViews.Add(space, view);
             }
 

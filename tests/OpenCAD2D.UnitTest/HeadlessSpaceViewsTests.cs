@@ -531,9 +531,10 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void SpaceChange_ClearsZoomPreviousList_InHeadlessSession()
         {
-            // Measured in AutoCAD 2021 (probeC, zoomp): changing space (TILEMODE, CTAB, -LAYOUT Set, or U/REDO across
-            // a space switch) clears ZOOM Previous for Model, paper space and floating viewports; a no-op switch to
-            // the current space and MSPACE/PSPACE within the same layout keep the list.
+            // Measured in AutoCAD 2021 (probeC, probeD, probeR2, zoomp): changing space clears paper-space and
+            // floating-viewport ZOOM Previous lists (including U/REDO landing in a layout), and switching forward
+            // into Model clears Model's list while U landing back in Model keeps Model's list; no-op switches,
+            // MSPACE/PSPACE on the same layout, -LAYOUT Rename of the current layout, and BEDIT/BCLOSE keep the lists.
             CadCommandSession session = Session(Blank());
             Run(session, "-LAYOUT", "N", "L2");
 
@@ -667,13 +668,21 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("No previous view saved.", session.History.Last());
             Assert.Equal(20.0, ViewSize(session), 6);
 
-            // R3: -LAYOUT Rename of the current layout must not clear its viewport's ZOOM Previous list.
+            // R3: -LAYOUT Rename of the current layout keeps both its paper ZOOM Previous list (200) and its
+            // viewport's ZOOM Previous list (30), matching AutoCAD 2021 (probeR2).
             Run(session, "TILEMODE", "0");
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
             Run(session, "MSPACE");
             Run(session, "ZOOM", "C", "5,5", "30");
             Run(session, "ZOOM", "C", "6,6", "12");
             Run(session, "PSPACE");
             Run(session, "-LAYOUT", "R", "Layout1", "XX");
+            Assert.Equal("XX", session.Document.CurrentSpace.Name);
+            Assert.Equal(40.0, ViewSize(session), 6);
+            Run(session, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(session), 6);
+            AssertCenter(100.0, 50.0, session);
             Run(session, "MSPACE");
             Run(session, "ZOOM", "P");
             Assert.Equal(30.0, ViewSize(session), 6);
@@ -707,6 +716,136 @@ namespace OpenCAD2D.UnitTest
             Run(session, "BCLOSE");
             Run(session, "ZOOM", "P");
             Assert.Equal(50.0, ViewSize(session), 6);
+        }
+
+        [Fact]
+        public void UndoOfEdit_TakeBack_AndBcloseDiscard_AfterMultipleSpaceSwitches_KeepZoomPreviousLists()
+        {
+            // Case A (CTAB x3 -> zooms -> LINE -> U -> ZOOM P): ReplaySettings must not clear paper ZOOM Previous.
+            CadCommandSession ctab = Session(Blank());
+            Run(ctab, "CTAB", "Layout1");
+            Run(ctab, "CTAB", "Model");
+            Run(ctab, "CTAB", "Layout1");
+            Run(ctab, "ZOOM", "C", "100,50", "200");
+            Run(ctab, "ZOOM", "C", "10,10", "40");
+            Run(ctab, "LINE", P(0, 0), P(10, 10), Enter);
+            Run(ctab, "U");
+            Run(ctab, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(ctab), 6);
+            AssertCenter(100.0, 50.0, ctab);
+
+            // Case C (TILEMODE 0/1/0 -> zooms -> LINE -> U -> ZOOM P).
+            CadCommandSession tm = Session(Blank());
+            Run(tm, "TILEMODE", "0");
+            Run(tm, "TILEMODE", "1");
+            Run(tm, "TILEMODE", "0");
+            Run(tm, "ZOOM", "C", "100,50", "200");
+            Run(tm, "ZOOM", "C", "10,10", "40");
+            Run(tm, "LINE", P(0, 0), P(10, 10), Enter);
+            Run(tm, "U");
+            Run(tm, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(tm), 6);
+            AssertCenter(100.0, 50.0, tm);
+
+            // Floating viewport list survives LINE + U after multiple space switches since the last kept drawing.
+            CadCommandSession vp = Session(Blank());
+            Run(vp, "TILEMODE", "0");
+            Run(vp, "MVIEW", "0,0", "10,10");
+            Run(vp, "CTAB", "Model");
+            Run(vp, "CTAB", "Layout1");
+            Run(vp, "CTAB", "Model");
+            Run(vp, "CTAB", "Layout1");
+            Run(vp, "MSPACE");
+            Run(vp, "ZOOM", "C", "5,5", "30");
+            Run(vp, "ZOOM", "C", "6,6", "12");
+            Run(vp, "PSPACE");
+            Run(vp, "LINE", P(0, 0), P(10, 10), Enter);
+            Run(vp, "U");
+            Run(vp, "MSPACE");
+            Run(vp, "ZOOM", "P");
+            Assert.Equal(30.0, ViewSize(vp), 6);
+            AssertCenter(5.0, 5.0, vp);
+
+            // TakeBack (cancelled group rolling back a real edit via Reload + ReplaySettings) keeps paper list.
+            CadCommandSession rollback = Session(Blank());
+            Run(rollback, "CTAB", "Layout1");
+            Run(rollback, "CTAB", "Model");
+            Run(rollback, "CTAB", "Layout1");
+            Run(rollback, "ZOOM", "C", "100,50", "200");
+            Run(rollback, "ZOOM", "C", "10,10", "40");
+            rollback.Document.BeginGroup("ROLLBACK");
+            rollback.Document.ApplyEdit(
+                "LINE",
+                new[] { new CadEditRecord(CadEditRecordKind.Added, null, "LINE", null, null) },
+                s =>
+                    s.Document.CurrentSpace.Block.AppendEntity(
+                        new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 5, 0))
+                    )
+            );
+            rollback.Document.CancelGroup();
+            Run(rollback, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(rollback), 6);
+            AssertCenter(100.0, 50.0, rollback);
+
+            // BCLOSE Discard (Reload + ReplaySettings + Leave) after multiple space switches keeps paper list.
+            CadCommandSession bclose = Session(Blank());
+            var blk = new DxfBlockTableRecord { Name = "B1" };
+            bclose.Document.Database.BlockTable.Add(blk);
+            blk.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            Run(bclose, "CTAB", "Layout1");
+            Run(bclose, "CTAB", "Model");
+            Run(bclose, "CTAB", "Layout1");
+            Run(bclose, "ZOOM", "C", "100,50", "200");
+            Run(bclose, "ZOOM", "C", "10,10", "40");
+            Run(bclose, "-BEDIT", "B1");
+            Run(bclose, "LINE", P(0, 0), P(5, 5), Enter);
+            Run(bclose, "BCLOSE", "D");
+            Assert.Equal("Layout1", bclose.Document.CurrentSpace.Name);
+            Run(bclose, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(bclose), 6);
+            AssertCenter(100.0, 50.0, bclose);
+        }
+
+        [Fact]
+        public void FailedBSaveAs_OfUnsavedNewBlock_KeepsZoomPreviousLists()
+        {
+            // From Model: a block EXISTING exists before BEDIT, is purged inside BEDIT of a brand-new unsaved block
+            // NEWBLK, then BSAVEAS EXISTING fails after Discard restores EXISTING (hitting Leave with IsBlockEditor
+            // already false). Model's ZOOM Previous list must survive.
+            CadCommandSession modelSession = Session(Blank());
+            modelSession.Document.Database.BlockTable.Add(new DxfBlockTableRecord { Name = "EXISTING" });
+            Run(modelSession, "ZOOM", "C", "0,0", "50");
+            Run(modelSession, "ZOOM", "C", "10,10", "20");
+            Run(modelSession, "-BEDIT", "NEWBLK");
+            Assert.NotNull(modelSession.Document.BlockEditor);
+            Run(modelSession, "-PURGE", "B", "EXISTING", "N");
+            CadEditResult failedModel = modelSession.Document.SaveBlockAs("EXISTING");
+            Assert.False(failedModel.Succeeded);
+            Assert.Null(modelSession.Document.BlockEditor);
+            Assert.True(modelSession.Document.CurrentSpace.IsModel);
+            Run(modelSession, "ZOOM", "P");
+            Assert.Equal(50.0, ViewSize(modelSession), 6);
+            AssertCenter(0.0, 0.0, modelSession);
+
+            // From Layout1 (with a real edit before the zooms so ReplaySettings has no CTAB step): failed BSAVEAS
+            // calls TakeBack (Rebind -> ModelSpace) and Leave (ModelSpace -> Layout1) with IsBlockEditor already false;
+            // Layout1's paper ZOOM Previous list must still survive.
+            CadCommandSession layoutSession = Session(Blank());
+            layoutSession.Document.Database.BlockTable.Add(new DxfBlockTableRecord { Name = "EXISTING" });
+            Run(layoutSession, "TILEMODE", "0");
+            Run(layoutSession, "LINE", P(0, 0), P(1, 1), Enter);
+            Run(layoutSession, "ZOOM", "C", "100,50", "200");
+            Run(layoutSession, "ZOOM", "C", "10,10", "40");
+            Run(layoutSession, "-BEDIT", "NEWBLK2");
+            Assert.NotNull(layoutSession.Document.BlockEditor);
+            Run(layoutSession, "-PURGE", "B", "EXISTING", "N");
+            CadEditResult failedLayout = layoutSession.Document.SaveBlockAs("EXISTING");
+            Assert.False(failedLayout.Succeeded);
+            Assert.Null(layoutSession.Document.BlockEditor);
+            Assert.Equal("Layout1", layoutSession.Document.CurrentSpace.Name);
+            Run(layoutSession, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(layoutSession), 6);
+            AssertCenter(100.0, 50.0, layoutSession);
         }
 
         [Fact]

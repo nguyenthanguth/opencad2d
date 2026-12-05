@@ -459,7 +459,11 @@ namespace OpenCAD2D
             _stale.Remove(editor.Space);
             _byHandle = null;
             Selection.Clear();
-            CurrentSpace = _spaces.Contains(editor.Previous) ? editor.Previous : ModelSpace;
+            AssignCurrentSpace(
+                _spaces.Contains(editor.Previous) ? editor.Previous : ModelSpace,
+                false,
+                clearViewHistory: false
+            );
             editor.Space.IsBlockEditor = false;
             Ucs.LeaveBlockEditor();
 
@@ -502,7 +506,7 @@ namespace OpenCAD2D
             _stale.Remove(editor.Space);
             _byHandle = null;
             Selection.Clear();
-            CurrentSpace = editor.Space;
+            AssignCurrentSpace(editor.Space, false, clearViewHistory: false);
             BlockEditorChanged?.Invoke(this, EventArgs.Empty);
         }
 

@@ -63,6 +63,21 @@ namespace OpenCAD2D
         internal void Restore(string viewport, KeyValuePair<GeoPoint2, double>[] views) =>
             Replace(List(_viewports, viewport), views);
 
+        /// <summary>Moves a space's ZOOM Previous list to its replacement space object (when a layout is renamed or rebound).</summary>
+        internal void MoveSpace(CadSpace from, CadSpace to)
+        {
+            if (
+                from != null
+                && to != null
+                && !ReferenceEquals(from, to)
+                && _spaces.TryGetValue(from, out List<DisplayBox> list)
+            )
+            {
+                _spaces.Remove(from);
+                _spaces[to] = list;
+            }
+        }
+
         /// <summary>Clears one space's ZOOM Previous list.</summary>
         internal void ClearSpace(CadSpace space)
         {
