@@ -14,8 +14,10 @@ namespace OpenCAD2D
     internal sealed class PdfInterpreter
     {
         private const int MostItems = 3_000_000;
+        private const int MostContentBytes = 64 * 1024 * 1024;
         private const int DeepestForm = 12;
         private const int MostFormCalls = 200_000;
+        private const int DeepestSaved = 256;
         private const int DeepestMarked = 256;
         private const double CapHeight = 0.716;
 
@@ -30,7 +32,12 @@ namespace OpenCAD2D
         private readonly HashSet<PdfStream> _activeForms = new HashSet<PdfStream>();
         private State _state;
         private PdfOc _oc;
+        private int _savedFloor;
+        private int _savedOverflow;
+        private int _savedOverflowFloor;
+        private int _markedFloor;
         private int _markedOverflow;
+        private int _markedOverflowFloor;
         private int _formCalls;
         private double[] _tm = Identity();
         private double[] _tlm = Identity();
@@ -91,27 +98,62 @@ namespace OpenCAD2D
             try
             {
                 object contents = _file.Resolve(_page.Dictionary.TryGetValue("Contents", out object c) ? c : null);
-                var bytes = new List<byte>();
+                byte[] data;
 
                 if (contents is PdfStream single)
                 {
-                    bytes.AddRange(_file.Decode(single));
+                    data = _file.Decode(single);
+
+                    if (data.Length > MostContentBytes)
+                    {
+                        throw new PdfException("The page's content stream exceeds the size limit.");
+                    }
                 }
                 else if (contents is List<object> list)
                 {
+                    var chunks = new List<byte[]>();
+                    var decoded = new Dictionary<PdfStream, byte[]>();
+                    long total = 0;
+
                     foreach (object part in list)
                     {
                         PdfStream stream = _file.Stream(part);
 
                         if (stream != null)
                         {
-                            bytes.AddRange(_file.Decode(stream));
-                            bytes.Add((byte)'\n');
+                            if (!decoded.TryGetValue(stream, out byte[] chunk))
+                            {
+                                chunk = _file.Decode(stream);
+                                decoded[stream] = chunk;
+                            }
+
+                            total += chunk.Length + 1L;
+
+                            if (total > MostContentBytes)
+                            {
+                                throw new PdfException("The page's content streams exceed the size limit.");
+                            }
+
+                            chunks.Add(chunk);
                         }
                     }
+
+                    data = new byte[(int)total];
+                    int offset = 0;
+
+                    foreach (byte[] chunk in chunks)
+                    {
+                        Buffer.BlockCopy(chunk, 0, data, offset, chunk.Length);
+                        offset += chunk.Length;
+                        data[offset++] = (byte)'\n';
+                    }
+                }
+                else
+                {
+                    data = Array.Empty<byte>();
                 }
 
-                Execute(bytes.ToArray(), _page.Resources, 0);
+                Execute(data, _page.Resources, 0);
             }
             catch (PdfException)
             {
@@ -169,77 +211,96 @@ namespace OpenCAD2D
             var parser = new PdfParser(bytes, 0, bytes.Length, false);
             var operands = new List<object>();
             int savedDepth = _saved.Count;
+            int savedFloor = _savedFloor;
+            int savedOverflow = _savedOverflow;
+            int savedOverflowFloor = _savedOverflowFloor;
             int markedDepth = _marked.Count;
+            int markedFloor = _markedFloor;
             int markedOverflow = _markedOverflow;
+            int markedOverflowFloor = _markedOverflowFloor;
             PdfOc oc = _oc;
+            _savedFloor = savedDepth;
+            _savedOverflowFloor = savedOverflow;
+            _markedFloor = markedDepth;
+            _markedOverflowFloor = markedOverflow;
 
-            while (_scene.Items.Count < MostItems)
+            try
             {
-                object item;
+                while (_scene.Items.Count < MostItems)
+                {
+                    object item;
 
-                try
-                {
-                    item = parser.Read();
-                }
-                catch (PdfException)
-                {
-                    break;
-                }
-
-                if (item == null && parser.AtEnd)
-                {
-                    break;
-                }
-
-                if (item is PdfKeyword keyword)
-                {
-                    if (keyword.Value == "BI")
+                    try
                     {
-                        InlineImage(parser, bytes, resources);
+                        item = parser.Read();
                     }
-                    else
+                    catch (PdfException)
                     {
-                        try
-                        {
-                            Operator(keyword.Value, operands, resources, depth);
-                        }
-                        catch (PdfException)
-                        {
-                            _scene.Dropped.Add("operators that could not be read");
-                        }
-                        catch (IndexOutOfRangeException)
-                        {
-                            _scene.Dropped.Add("operators that could not be read");
-                        }
-                        catch (InvalidCastException)
-                        {
-                            _scene.Dropped.Add("operators that could not be read");
-                        }
+                        break;
                     }
 
-                    operands.Clear();
-                    continue;
-                }
+                    if (item == null && parser.AtEnd)
+                    {
+                        break;
+                    }
 
-                if (operands.Count < 512)
+                    if (item is PdfKeyword keyword)
+                    {
+                        if (keyword.Value == "BI")
+                        {
+                            InlineImage(parser, bytes, resources);
+                        }
+                        else
+                        {
+                            try
+                            {
+                                Operator(keyword.Value, operands, resources, depth);
+                            }
+                            catch (PdfException)
+                            {
+                                _scene.Dropped.Add("operators that could not be read");
+                            }
+                            catch (IndexOutOfRangeException)
+                            {
+                                _scene.Dropped.Add("operators that could not be read");
+                            }
+                            catch (InvalidCastException)
+                            {
+                                _scene.Dropped.Add("operators that could not be read");
+                            }
+                        }
+
+                        operands.Clear();
+                        continue;
+                    }
+
+                    if (operands.Count < 512)
+                    {
+                        operands.Add(item);
+                    }
+                }
+            }
+            finally
+            {
+                // A form or a page that leaves its saves and its marked content open does not leak them to what follows.
+                while (_saved.Count > savedDepth)
                 {
-                    operands.Add(item);
+                    _state = _saved.Pop();
                 }
-            }
 
-            // A form or a page that leaves its saves and its marked content open does not leak them to what follows.
-            while (_saved.Count > savedDepth)
-            {
-                _state = _saved.Pop();
-            }
+                while (_marked.Count > markedDepth)
+                {
+                    _marked.Pop();
+                }
 
-            while (_marked.Count > markedDepth)
-            {
-                _marked.Pop();
+                _savedFloor = savedFloor;
+                _savedOverflow = savedOverflow;
+                _savedOverflowFloor = savedOverflowFloor;
+                _markedFloor = markedFloor;
+                _markedOverflow = markedOverflow;
+                _markedOverflowFloor = markedOverflowFloor;
+                _oc = oc;
             }
-
-            _markedOverflow = markedOverflow;
-            _oc = oc;
         }
 
         private static double N(List<object> operands, int index) =>
@@ -251,14 +312,22 @@ namespace OpenCAD2D
             {
                 // The graphics state.
                 case "q":
-                    if (_saved.Count < 256)
+                    if (_saved.Count < DeepestSaved)
                     {
                         _saved.Push(_state.Copy());
+                    }
+                    else
+                    {
+                        _savedOverflow++;
                     }
 
                     break;
                 case "Q":
-                    if (_saved.Count > 0)
+                    if (_savedOverflow > _savedOverflowFloor)
+                    {
+                        _savedOverflow--;
+                    }
+                    else if (_saved.Count > _savedFloor)
                     {
                         _state = _saved.Pop();
                     }
@@ -552,11 +621,11 @@ namespace OpenCAD2D
 
                     break;
                 case "EMC":
-                    if (_markedOverflow > 0)
+                    if (_markedOverflow > _markedOverflowFloor)
                     {
                         _markedOverflow--;
                     }
-                    else if (_marked.Count > 0)
+                    else if (_marked.Count > _markedFloor)
                     {
                         _oc = _marked.Pop();
                     }
@@ -1016,8 +1085,8 @@ namespace OpenCAD2D
                     double shift = -adjust / 1000.0 * size * _state.Scale;
                     _tm = Mul(new[] { 1.0, 0.0, 0.0, 1.0, shift, 0.0 }, _tm);
 
-                    // A gap of a quarter of an em or more starts words of their own, as a table's columns are set in one TJ.
-                    if (size != 0.0 && _state.Scale != 0.0 && -adjust > 250.0)
+                    // A jump of a quarter of an em or more in either direction starts words of their own, as a table's columns are set in one TJ.
+                    if (size != 0.0 && _state.Scale != 0.0 && Math.Abs(adjust) > 250.0)
                     {
                         EmitWords(font, words.ToString(), origin, originXScale, advance);
                         words.Clear();
@@ -1025,7 +1094,7 @@ namespace OpenCAD2D
                         originXScale = 1.0;
                         advance = 0.0;
                     }
-                    else
+                    else if (origin != null)
                     {
                         advance += shift;
                     }

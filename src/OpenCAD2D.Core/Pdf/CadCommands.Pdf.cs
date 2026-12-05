@@ -869,6 +869,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            GeoTransform3 toPage;
+
+            try
+            {
+                toPage = ((DxfPdfUnderlay)c.Document.FindEntity(handle)).Transform.Inverse(tolerance);
+            }
+            catch (InvalidOperationException)
+            {
+                c.Write("Invalid clipping boundary.");
+                yield break;
+            }
+
             List<GeoPoint2> world = corners;
             bool invert = inverted;
             bool asRectangle = rectangle;
@@ -886,7 +898,6 @@ namespace OpenCAD2D
                 s =>
                 {
                     var underlay = (DxfPdfUnderlay)s.Document.FindEntity(handle);
-                    GeoTransform3 toPage = underlay.Transform.Inverse(tolerance);
                     var inches = new List<GeoPoint2>();
 
                     foreach (GeoPoint2 corner in world)
@@ -1011,11 +1022,9 @@ namespace OpenCAD2D
                     c.Write("  " + layer.Name.PadRight(30) + (CadPdfLayers.IsOn(layer, overrides) ? "On" : "Off"));
                 }
 
-                yield return CadPrompt.ForKeywordOrText(
-                    "Enter layer name to switch or",
-                    new[] { "All on", "All off" },
-                    "done"
-                );
+                yield return CadPrompt
+                    .ForKeywordOrText("Enter layer name to switch or", new[] { "All ON", "All OFf" }, "done")
+                    .AllowingSpaces();
 
                 if (c.Input.Kind == CadInputKind.Keyword)
                 {

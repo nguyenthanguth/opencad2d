@@ -45,49 +45,88 @@ namespace OpenCAD2D
         /// <summary>The outputs for inputs already clipped to the domain.</summary>
         protected abstract double[] Compute(double[] x);
 
+        private const int MostFunctionNodes = 2048;
+
         /// <summary>Reads a function object; null where it is none the reader knows.</summary>
         public static PdfFunction Parse(PdfFile file, object spec, int depth = 0)
         {
-            if (depth > 8)
+            int visited = 0;
+            return Parse(file, spec, depth, new Dictionary<object, PdfFunction>(), new HashSet<object>(), ref visited);
+        }
+
+        private static PdfFunction Parse(
+            PdfFile file,
+            object spec,
+            int depth,
+            Dictionary<object, PdfFunction> cache,
+            HashSet<object> active,
+            ref int visited
+        )
+        {
+            if (depth > 8 || visited >= MostFunctionNodes)
             {
                 return null;
             }
 
             object resolved = file.Resolve(spec);
-            PdfDict dictionary = file.Dict(resolved);
 
-            if (dictionary == null)
+            if (resolved == null || active.Contains(resolved))
             {
                 return null;
             }
 
-            int type = (int)file.Number(file.Get(dictionary, "FunctionType"), -1);
+            if (cache.TryGetValue(resolved, out PdfFunction cached))
+            {
+                return cached;
+            }
+
+            visited++;
+            PdfDict dictionary = file.Dict(resolved);
+
+            if (dictionary == null)
+            {
+                cache[resolved] = null;
+                return null;
+            }
+
+            active.Add(resolved);
             PdfFunction function;
 
-            switch (type)
+            try
             {
-                case 0:
-                    function = resolved is PdfStream stream ? Sampled.Make(file, stream) : null;
-                    break;
-                case 2:
-                    function = Exponential.Make(file, dictionary);
-                    break;
-                case 3:
-                    function = Stitching.Make(file, dictionary, depth);
-                    break;
-                case 4:
-                    function = resolved is PdfStream program ? Calculator.Make(file, program) : null;
-                    break;
-                default:
-                    return null;
+                int type = (int)file.Number(file.Get(dictionary, "FunctionType"), -1);
+
+                switch (type)
+                {
+                    case 0:
+                        function = resolved is PdfStream stream ? Sampled.Make(file, stream) : null;
+                        break;
+                    case 2:
+                        function = Exponential.Make(file, dictionary);
+                        break;
+                    case 3:
+                        function = Stitching.Make(file, dictionary, depth, cache, active, ref visited);
+                        break;
+                    case 4:
+                        function = resolved is PdfStream program ? Calculator.Make(file, program) : null;
+                        break;
+                    default:
+                        function = null;
+                        break;
+                }
+
+                if (function != null)
+                {
+                    function._domain = file.Numbers(file.Get(dictionary, "Domain"));
+                    function._range = file.Numbers(file.Get(dictionary, "Range"));
+                }
+            }
+            finally
+            {
+                active.Remove(resolved);
             }
 
-            if (function != null)
-            {
-                function._domain = file.Numbers(file.Get(dictionary, "Domain"));
-                function._range = file.Numbers(file.Get(dictionary, "Range"));
-            }
-
+            cache[resolved] = function;
             return function;
         }
 
@@ -132,7 +171,14 @@ namespace OpenCAD2D
             private double[] _encode;
             private double[] _domain0;
 
-            public static Stitching Make(PdfFile file, PdfDict dictionary, int depth)
+            public static Stitching Make(
+                PdfFile file,
+                PdfDict dictionary,
+                int depth,
+                Dictionary<object, PdfFunction> cache,
+                HashSet<object> active,
+                ref int visited
+            )
             {
                 List<object> list = file.Array(file.Get(dictionary, "Functions"));
 
@@ -145,7 +191,7 @@ namespace OpenCAD2D
 
                 foreach (object item in list)
                 {
-                    PdfFunction f = Parse(file, item, depth + 1);
+                    PdfFunction f = Parse(file, item, depth + 1, cache, active, ref visited);
 
                     if (f == null)
                     {
