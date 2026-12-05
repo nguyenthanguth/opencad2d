@@ -2289,6 +2289,9 @@ namespace OpenCAD2D
             _repeatAsked = true;
         }
 
+        /// <summary>Gets whether the session is currently feeding lines of a script (<see cref="QueueScript"/>).</summary>
+        internal bool IsScriptRunning => _scriptFeeding;
+
         /// <summary>Keeps the lines of a script for the end of the SCRIPT that read them, which feeds them then.</summary>
         internal void QueueScript(List<string> lines) => _script = lines;
 

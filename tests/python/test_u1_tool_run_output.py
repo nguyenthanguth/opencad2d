@@ -12,17 +12,21 @@ from opencad2d.cad import _tool  # pyright: ignore[reportPrivateUsage]
 
 
 class FakeRun:
-    """The run of the channel: the lines written to it, and what it was failed with."""
+    """The run of the channel: the lines written to it, whether it ended well, and what it was failed with."""
 
     def __init__(self, refuses_writes: bool = False) -> None:
         self.lines: list[str] = []
         self.failed: list[str] = []
+        self.ended = False
         self._refuses = refuses_writes
 
     def Write(self, line: str) -> None:
         if self._refuses:
             raise RuntimeError("the app ended the run")
         self.lines.append(line)
+
+    def End(self) -> None:
+        self.ended = True
 
     def Fail(self, text: str) -> None:
         self.failed.append(text)
@@ -75,3 +79,75 @@ def test_text_left_on_a_line_by_a_command_the_app_ended_is_dropped_and_not_given
     print("hello")
 
     assert second.lines == ["hello"]
+
+
+class _FakeControl:
+    """Records control messages sent by ``tool._execute``."""
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+
+    def send(self, message: dict[str, Any]) -> None:
+        self.sent.append(message)
+
+
+class _FakeInterrupt:
+    """No-op interrupt tracker for ``tool._execute`` unit tests."""
+
+    def enter(self, _run_id: int) -> bool:
+        return False
+
+    def leave(self) -> None:
+        pass
+
+
+@pytest.mark.parametrize(
+    "stop",
+    [
+        lambda: sys.exit(0),
+        lambda: sys.exit(),
+        lambda: exit(),
+        lambda: quit(),
+    ],
+    ids=["sys_exit_0", "sys_exit_none", "exit", "quit"],
+)
+def test_a_command_ending_with_zero_or_none_system_exit_ends_normally_without_failing(
+    monkeypatch: pytest.MonkeyPatch, stop: Any
+) -> None:
+    run = FakeRun()
+    runtime = _tool_stdout(monkeypatch, run)
+    runtime.commands.append(_tool.Command("NORMAL", None, None, stop, False))
+    control = _FakeControl()
+
+    tool._execute(  # pyright: ignore[reportPrivateUsage]
+        runtime,
+        _FakeInterrupt(),  # type: ignore[arg-type]
+        control,  # type: ignore[arg-type]
+        {"run": 7, "document": 1, "command": "NORMAL"},
+        None,
+    )
+
+    assert run.ended is True
+    assert run.failed == []
+    assert runtime.run is None
+    assert control.sent == [{"op": "ended", "run": 7}]
+
+
+def test_a_command_ending_with_nonzero_system_exit_fails_its_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    run = FakeRun()
+    runtime = _tool_stdout(monkeypatch, run)
+    runtime.commands.append(_tool.Command("NONZERO", None, None, lambda: sys.exit(1), False))
+    control = _FakeControl()
+
+    tool._execute(  # pyright: ignore[reportPrivateUsage]
+        runtime,
+        _FakeInterrupt(),  # type: ignore[arg-type]
+        control,  # type: ignore[arg-type]
+        {"run": 8, "document": 1, "command": "NONZERO"},
+        None,
+    )
+
+    assert run.ended is False
+    assert len(run.failed) == 1
+    assert "SystemExit: 1" in run.failed[0]
+    assert control.sent == [{"op": "ended", "run": 8}]

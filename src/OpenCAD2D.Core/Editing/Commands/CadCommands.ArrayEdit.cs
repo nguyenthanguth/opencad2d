@@ -411,22 +411,17 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle between"))
                 {
-                    yield return CadPrompt
-                        .ForAngle(
-                            "Specify angle between items",
-                            null,
-                            new[] { "EXpression" },
-                            Number(array.Between * 180.0 / Math.PI)
-                        )
-                        .Turning();
-
-                    if (
-                        c.Input.Kind == CadInputKind.Number
-                        && Math.Abs(c.Input.Number) > Tolerance.Default.EqualAngleRad
+                    foreach (
+                        CadPrompt prompt in AskArrayAngle(c, "Specify angle between items", array.Between, distance)
                     )
                     {
-                        array.Between = Math.Abs(c.Input.Number);
-                        array.Clockwise = c.Input.Number < 0.0;
+                        yield return prompt;
+                    }
+
+                    if (distance.Value.HasValue && Math.Abs(distance.Value.Value) > Tolerance.Default.EqualAngleRad)
+                    {
+                        array.Between = Math.Abs(distance.Value.Value);
+                        array.Clockwise = distance.Value.Value < 0.0;
                         Commit();
                     }
 
@@ -435,21 +430,21 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Fill angle"))
                 {
-                    yield return CadPrompt
-                        .ForAngle(
+                    foreach (
+                        CadPrompt prompt in AskArrayAngle(
+                            c,
                             "Specify the angle to fill " + FillWays(c),
-                            null,
-                            new[] { "EXpression" },
-                            Number(array.Fill * 180.0 / Math.PI)
+                            array.Fill,
+                            distance
                         )
-                        .Turning();
-
-                    if (
-                        c.Input.Kind == CadInputKind.Number
-                        && Math.Abs(c.Input.Number) > Tolerance.Default.EqualAngleRad
                     )
                     {
-                        double step = StepOf(array.Items, c.Input.Number);
+                        yield return prompt;
+                    }
+
+                    if (distance.Value.HasValue && Math.Abs(distance.Value.Value) > Tolerance.Default.EqualAngleRad)
+                    {
+                        double step = StepOf(array.Items, distance.Value.Value);
                         array.Between = Math.Abs(step);
                         array.Clockwise = step < 0.0;
                         Commit();

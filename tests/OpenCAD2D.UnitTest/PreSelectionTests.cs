@@ -256,7 +256,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "DELCONSTRAINT", new[] { "A1" }, null, "1 found" };
             yield return new object[] { "CONSTRAINTBAR", new[] { "A1" }, "Enter an option", "1 found" };
             yield return new object[] { "DCDISPLAY", new[] { "A1" }, "Enter an option", "1 found" };
-            yield return new object[] { "MLEADERALIGN", new[] { "A1" }, null, "1 found" };
+            yield return new object[] { "MLEADERALIGN", new[] { "A1" }, "Select multileaders:", "1 found" };
             yield return new object[] { "MLEADERCOLLECT", new[] { "A1" }, "Select multileaders:", "1 found" };
             yield return new object[] { "STLOUT", new[] { "A1" }, "Select solids or watertight meshes:", "1 found" };
             yield return new object[] { "TRANSPARENCY", new[] { "A1" }, "Select image(s):", "0 found" };
