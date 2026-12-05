@@ -190,6 +190,27 @@ namespace OpenCAD2D
         private const int MaxEditShareDivisor = 5;
         private const int MaxCumulativeShareDivisor = 2;
         private const int DiffLookahead = 32;
+        private const int SameLengthLookahead = 256;
+        private const int UnequalReplaceLookahead = 12;
+
+        // Cap on the unmatched middle scanned by the dictionary fallback: hashing costs ~4x a fresh CSR build per item,
+        // so scanning more than min(N / 16, 8192) items is slower than rebuilding whole.
+        private const int MaxMapRegionDivisor = 16;
+        private const int MaxMapRegionItems = 8192;
+
+        private struct KeptSpan
+        {
+            public int OldStart;
+            public int NewStart;
+            public int Count;
+
+            public KeptSpan(int oldStart, int newStart, int count)
+            {
+                OldStart = oldStart;
+                NewStart = newStart;
+                Count = count;
+            }
+        }
 
         // An empty list of places, never added to.
         private static readonly List<int> NoPlaces = new List<int>();
@@ -580,7 +601,7 @@ namespace OpenCAD2D
 
             var removed = new List<int>();
             var added = new List<int>();
-            var keptMiddle = new List<KeyValuePair<int, int>>();
+            var keptSpans = new List<KeptSpan>();
             bool anyShift = hiOld != hiNew;
 
             int oi = lo;
@@ -591,14 +612,21 @@ namespace OpenCAD2D
             {
                 if (ReferenceEquals(oldItems[oi], newItems[ni]))
                 {
-                    if (oi != ni)
+                    int startO = oi;
+                    int startN = ni;
+
+                    do
+                    {
+                        oi++;
+                        ni++;
+                    } while (oi < hiOld && ni < hiNew && ReferenceEquals(oldItems[oi], newItems[ni]));
+
+                    if (startO != startN)
                     {
                         anyShift = true;
                     }
 
-                    keptMiddle.Add(new KeyValuePair<int, int>(oi, ni));
-                    oi++;
-                    ni++;
+                    keptSpans.Add(new KeptSpan(startO, startN, oi - startO));
                     continue;
                 }
 
@@ -644,15 +672,85 @@ namespace OpenCAD2D
 
                     anyShift = true;
                 }
-                else if (oi + 1 < hiOld && ni + 1 < hiNew && ReferenceEquals(oldItems[oi + 1], newItems[ni + 1]))
+                else if (oi + 1 == hiOld && ni + 1 == hiNew)
                 {
                     removed.Add(oi++);
                     added.Add(ni++);
                 }
                 else
                 {
-                    useMap = true;
-                    break;
+                    int remBudget = (maxStepOps - removed.Count - added.Count) / 2;
+                    int maxSame = Math.Min(SameLengthLookahead, Math.Min(hiOld - oi, hiNew - ni) - 1);
+
+                    if (maxSame > remBudget)
+                    {
+                        maxSame = remBudget;
+                    }
+
+                    int sameLen = -1;
+
+                    for (int k = 1; k <= maxSame; k++)
+                    {
+                        if (ReferenceEquals(oldItems[oi + k], newItems[ni + k]))
+                        {
+                            sameLen = k;
+                            break;
+                        }
+                    }
+
+                    if (sameLen > 0)
+                    {
+                        for (int k = 0; k < sameLen; k++)
+                        {
+                            removed.Add(oi++);
+                            added.Add(ni++);
+                        }
+                    }
+                    else
+                    {
+                        int foundOld = -1;
+                        int foundNew = -1;
+                        int maxDOld = Math.Min(UnequalReplaceLookahead, hiOld - oi - 1);
+                        int maxDNew = Math.Min(UnequalReplaceLookahead, hiNew - ni - 1);
+
+                        for (int sum = 3; sum <= maxDOld + maxDNew && foundOld < 0; sum++)
+                        {
+                            int minDOld = Math.Max(1, sum - maxDNew);
+                            int topDOld = Math.Min(maxDOld, sum - 1);
+
+                            for (int dOld = minDOld; dOld <= topDOld; dOld++)
+                            {
+                                int dNew = sum - dOld;
+
+                                if (dOld != dNew && ReferenceEquals(oldItems[oi + dOld], newItems[ni + dNew]))
+                                {
+                                    foundOld = dOld;
+                                    foundNew = dNew;
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (foundOld > 0)
+                        {
+                            for (int k = 0; k < foundOld; k++)
+                            {
+                                removed.Add(oi++);
+                            }
+
+                            for (int k = 0; k < foundNew; k++)
+                            {
+                                added.Add(ni++);
+                            }
+
+                            anyShift = true;
+                        }
+                        else
+                        {
+                            useMap = true;
+                            break;
+                        }
+                    }
                 }
 
                 if (removed.Count + added.Count > maxStepOps)
@@ -664,6 +762,17 @@ namespace OpenCAD2D
             if (useMap)
             {
                 int remOld = hiOld - oi;
+                int remNew = hiNew - ni;
+                int maxMapRegion = Math.Min(
+                    MaxMapRegionItems,
+                    Math.Max(64, Math.Min(oldCount, newCount) / MaxMapRegionDivisor)
+                );
+
+                if (remOld > maxMapRegion || remNew > maxMapRegion)
+                {
+                    return false;
+                }
+
                 var head = new Dictionary<DisplayItem2, int>(remOld, ReferenceItemComparer.Instance);
                 var tail = new Dictionary<DisplayItem2, int>(remOld, ReferenceItemComparer.Instance);
                 var nextDup = new int[remOld];
@@ -709,7 +818,19 @@ namespace OpenCAD2D
                             anyShift = true;
                         }
 
-                        keptMiddle.Add(new KeyValuePair<int, int>(oldIdx, j));
+                        if (keptSpans.Count > 0)
+                        {
+                            KeptSpan last = keptSpans[keptSpans.Count - 1];
+
+                            if (last.OldStart + last.Count == oldIdx && last.NewStart + last.Count == j)
+                            {
+                                last.Count++;
+                                keptSpans[keptSpans.Count - 1] = last;
+                                continue;
+                            }
+                        }
+
+                        keptSpans.Add(new KeptSpan(oldIdx, j, 1));
                     }
                     else
                     {
@@ -844,12 +965,17 @@ namespace OpenCAD2D
                     nextIndexToSlot[i] = s;
                 }
 
-                for (int k = 0; k < keptMiddle.Count; k++)
+                for (int k = 0; k < keptSpans.Count; k++)
                 {
-                    KeyValuePair<int, int> pair = keptMiddle[k];
-                    int s = _indexToSlot[pair.Key];
-                    _slotToIndex[s] = pair.Value;
-                    nextIndexToSlot[pair.Value] = s;
+                    KeptSpan span = keptSpans[k];
+
+                    for (int j = 0; j < span.Count; j++)
+                    {
+                        int s = _indexToSlot[span.OldStart + j];
+                        int target = span.NewStart + j;
+                        _slotToIndex[s] = target;
+                        nextIndexToSlot[target] = s;
+                    }
                 }
 
                 int suffixShift = hiNew - hiOld;
@@ -878,34 +1004,83 @@ namespace OpenCAD2D
                 _knownRuns = null;
             }
             else if (
-                next.IsTiled
+                appliedInPlaceNoShift
+                && next.PatchedInPlace
+                && next.IsTiled
                 && next.UnnamedRuns == 0
                 && changedHandles != null
-                && changedHandles.Count == 1
+                && changedHandles.Count >= 1
+                && changedHandles.Count <= 32
                 && removed.Count > 0
                 && added.Count == removed.Count
             )
             {
-                int runIdx = FindRunAtItem(next, removed[0]);
+                var foundRuns = new List<KeyValuePair<string, int>>(changedHandles.Count);
+                int k = 0;
 
-                if (runIdx >= 0)
+                while (k < removed.Count)
                 {
+                    int runIdx = FindRunAtItem(next, removed[k]);
+
+                    if (runIdx < 0)
+                    {
+                        k++;
+                        continue;
+                    }
+
+                    DisplayRun run = next.RunAt(runIdx);
                     string handle = next.RunHandle(runIdx);
 
                     if (!string.IsNullOrEmpty(handle) && changedHandles.Contains(handle))
                     {
-                        if (_knownRuns == null)
+                        int existing = -1;
+
+                        for (int f = 0; f < foundRuns.Count; f++)
                         {
-                            _knownRuns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                            if (SameHandle(foundRuns[f].Key, handle))
+                            {
+                                existing = f;
+                                break;
+                            }
                         }
 
-                        if (_knownRuns.Count >= 64)
+                        if (existing < 0)
                         {
-                            _knownRuns.Clear();
+                            foundRuns.Add(new KeyValuePair<string, int>(handle, runIdx));
                         }
-
-                        _knownRuns[handle] = runIdx;
+                        else if (foundRuns[existing].Value != runIdx)
+                        {
+                            foundRuns[existing] = new KeyValuePair<string, int>(handle, -1);
+                        }
                     }
+
+                    int runEnd = run.Start + run.Count;
+
+                    do
+                    {
+                        k++;
+                    } while (k < removed.Count && removed[k] < runEnd);
+                }
+
+                for (int f = 0; f < foundRuns.Count; f++)
+                {
+                    if (foundRuns[f].Value < 0)
+                    {
+                        _knownRuns?.Remove(foundRuns[f].Key);
+                        continue;
+                    }
+
+                    if (_knownRuns == null)
+                    {
+                        _knownRuns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    if (_knownRuns.Count >= 64)
+                    {
+                        _knownRuns.Clear();
+                    }
+
+                    _knownRuns[foundRuns[f].Key] = foundRuns[f].Value;
                 }
             }
 

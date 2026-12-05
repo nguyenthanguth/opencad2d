@@ -578,6 +578,179 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void LargeUnmatchedReferenceMapRegion_RefusesInPlaceUpdateWithoutMutatingIndex()
+        {
+            var style = new DisplayStyle(0xFFFFFF, 0.0, null);
+            var initial = new DisplayList2();
+            var items = new List<DisplayItem2>();
+
+            for (int i = 0; i < 2000; i++)
+            {
+                double x = (i % 50) * 20.0;
+                double y = (i / 50) * 20.0;
+                var line = new DisplayPolyline2(new[] { x, y, x + 10.0, y }, false, style, "H" + i, "0");
+                items.Add(line);
+                int s = initial.Count;
+                initial.Add(line);
+                initial.AddRun("H" + i, s, 0, null);
+            }
+
+            var index = new PickIndex(initial);
+
+            // Replace 35 items near the start with 45 new items (unequal-length gap wider than lookahead) AND 1 item
+            // near the end: total ops = 82 <= maxStepOps (400), while the unmatched middle spans ~1981 items (> map cap).
+            var next = new DisplayList2();
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (i >= 10 && i < 45)
+                {
+                    if (i == 10)
+                    {
+                        for (int a = 0; a < 45; a++)
+                        {
+                            double x = a * 10.0;
+                            var added = new DisplayPolyline2(
+                                new[] { x, 500.0, x + 5.0, 500.0 },
+                                false,
+                                style,
+                                "ADD" + a,
+                                "0"
+                            );
+                            int sa = next.Count;
+                            next.Add(added);
+                            next.AddRun(added.Handle, sa, 0, null);
+                        }
+                    }
+
+                    continue;
+                }
+
+                DisplayItem2 item = items[i];
+
+                if (i == 1990)
+                {
+                    double x = (i % 50) * 20.0 + 1.0;
+                    double y = (i / 50) * 20.0;
+                    item = new DisplayPolyline2(new[] { x, y, x + 10.0, y }, false, style, "H" + i, "0");
+                }
+
+                int s = next.Count;
+                next.Add(item);
+                next.AddRun(item.Handle, s, 0, null);
+            }
+
+            // Must refuse (return false) rather than building whole-middle reference dictionaries, and keep initial state intact.
+            Assert.False(index.TryUpdate(next, null, false, false));
+            Assert.Same(initial, index.List);
+            var freshInitial = new PickIndex(initial);
+            Assert.Equal(freshInitial.Pick(205, 0, 1.0), index.Pick(205, 0, 1.0));
+            Assert.Equal(
+                freshInitial.Window(new DisplayBox(0, 0, 300, 100)),
+                index.Window(new DisplayBox(0, 0, 300, 100))
+            );
+        }
+
+        [Fact]
+        public void MovingAdjacentItemsAndMultiItemBlockPlusFarItem_UpdatesInPlaceAndMatchesFreshBuild()
+        {
+            var db = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "PAIR" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(8, 0, 0)));
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 4, 0), new GeoPoint3(8, 4, 0)));
+            block.AppendEntity(new DxfCircle(new GeoPoint3(4, 2, 0), GeoVector3.ZAxis, 1.5));
+
+            var handles = new List<string>(1000);
+
+            for (int i = 0; i < 1000; i++)
+            {
+                double x = (i % 50) * 20.0;
+                double y = (i / 50) * 20.0;
+                DxfEntity entity =
+                    i == 20
+                        ? (DxfEntity)new DxfBlockReference(new GeoPoint3(x, y, 0), block)
+                        : new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 10.0, y, 0));
+                db.ModelSpace.AppendEntity(entity);
+                handles.Add(entity.Handle);
+            }
+
+            CadDocument doc = CadDocument.From(db, "far-adjacent.dxf");
+            PickIndex initial = doc.GetPickIndex(doc.ModelSpace);
+
+            // Move two adjacent lines (10, 11), a 3-item block reference (20), and a far line (990) in one edit.
+            string[] moved = { handles[10], handles[11], handles[20], handles[990] };
+            Assert.True(
+                doc.ApplyEdit(
+                    "MOVE",
+                    moved.Select(h => new CadEditRecord(CadEditRecordKind.Transformed, h)).ToArray(),
+                    s =>
+                    {
+                        foreach (string h in moved)
+                        {
+                            s.Document.FindEntity(h)
+                                .TransformBy(GeoTransform3.Translation(new GeoVector3(3.0, 2.0, 0)));
+                        }
+                    }
+                ).Succeeded
+            );
+
+            PickIndex after = doc.GetPickIndex(doc.ModelSpace);
+            Assert.Same(initial, after);
+
+            DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
+            var fresh = new PickIndex(list);
+            var nearBox = new DisplayBox(190, -10, 440, 30);
+            var farBox = new DisplayBox(780, 370, 990, 400);
+            Assert.Equal(fresh.Window(nearBox), after.Window(nearBox));
+            Assert.Equal(fresh.Crossing(nearBox), after.Crossing(nearBox));
+            Assert.Equal(fresh.IndicesIn(nearBox), after.IndicesIn(nearBox));
+            Assert.Equal(fresh.Window(farBox), after.Window(farBox));
+            Assert.Equal(fresh.Crossing(farBox), after.Crossing(farBox));
+            Assert.Equal(fresh.IndicesIn(farBox), after.IndicesIn(farBox));
+            Assert.Equal(fresh.Pick(208, 2, 1.0), after.Pick(208, 2, 1.0));
+            Assert.Equal(fresh.Pick(808, 382, 1.0), after.Pick(808, 382, 1.0));
+        }
+
+        [Fact]
+        public void HatchPreviewDropsCachedRegionWhenBoundaryIsErasedInPlaceDuringCommand()
+        {
+            var db = new DxfDatabase("AC1027");
+
+            // Background lines far off so erasing the rectangle is a small edit that updates PickIndex in place.
+            for (int i = 0; i < 30; i++)
+            {
+                double x = 1000.0 + i * 20.0;
+                db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(x, 0, 0), new GeoPoint3(x + 10.0, 0, 0)));
+            }
+
+            CadDocument doc = CadDocument.From(db, "hatch-preview-stale.dxf");
+            CadCommandSession session = EditingDrawings.Session(doc);
+
+            EditingDrawings.Run(session, "RECTANG", EditingDrawings.P(0, 0), EditingDrawings.P(100, 100), "HATCH");
+
+            DxfEntity rect = doc.ModelSpace.Block.OfType<DxfPolyline>().Single();
+            string rectHandle = rect.Handle;
+
+            Assert.StartsWith("Pick internal point", session.PromptText);
+            CadPreview preview = session.Prompt.Preview;
+
+            Assert.NotEmpty(preview.Items(EditingDrawings.P(50, 50)));
+            PickIndex indexBeforeErase = doc.GetPickIndex(doc.ModelSpace);
+
+            // Erase the boundary while HATCH is still at its pick-internal-point prompt (transparent/external edit).
+            Assert.True(
+                doc.ApplyEdit("ERASE", new[] { new CadEditRecord(CadEditRecordKind.Erased, rectHandle) }, s =>
+                    s.Document.FindEntity(rectHandle).Erase()
+                ).Succeeded
+            );
+
+            // PickIndex updated in place (same instance), yet HATCH preview must notice the new display list and return nothing.
+            Assert.Same(indexBeforeErase, doc.GetPickIndex(doc.ModelSpace));
+            Assert.Empty(preview.Items(EditingDrawings.P(60, 40)));
+        }
+
+        [Fact]
         public void FileBackedRandomEditsWithUndoRedoLayersAndClippedInserts_ExercisePerHandlePathAndMatchFreshBuild()
         {
             const int InitialCount = 2000;

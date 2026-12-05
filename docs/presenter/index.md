@@ -98,11 +98,13 @@ The selection grid indexes each drawn item by its visible extent when clipped, s
 occupy only the cells of what is actually shown and window or crossing selections near them no longer inspect their
 hidden parts. After small edits whose removed-plus-added operations stay within 20% of the drawing's items in one step
 and 50% in total (such as moving, erasing or adding a few objects, undo/redo, or switching a small layer), the grid
-updates in place with the same results as a fresh build; larger edits and `REGEN` rebuild it whole. On 100 000 lines
-with one line moved 50 times under .NET Framework 4.8 (7 alternating interleaved runs), the edit-to-pick wait drops from
-a median 13.22 ms a move (660.8 ms total) to 3.52 ms a move (176.2 ms total), while a fresh grid build (median 7.25 ms
-before, 6.55 ms after) and unedited queries (20 000 mixed pick, view-culling and crossing queries: median 225.5 ms
-before, 208.1 ms after) stay unchanged within noise.
+updates in place with the same results as a fresh build; larger edits and `REGEN` rebuild it whole. Measured under .NET
+Framework 4.8 (x64, 7 alternating interleaved runs on a loaded machine at ~65% CPU with ~45 concurrent dotnet
+processes): on 100 000 lines with one line moved 50 times, the edit-to-pick wait drops from a median 13.87 ms a move
+(693.5 ms total) to 4.07 ms a move (203.4 ms total); moving two adjacent lines plus one far-apart line drops the median
+from 13.39 ms to 5.29 ms on 100 000 lines (12.67 ms to 5.18 ms on a saved DXF) and from 40.99 ms to 13.31 ms on 400 000
+lines; meanwhile a fresh grid build (median 7.34 ms before, 7.37 ms after) and unedited queries (20 000 mixed pick,
+view-culling and crossing queries: median 316.1 ms before, 278.4 ms after) stay unchanged within noise.
 
 On a drawing of a million entities (lines, polylines, arcs, circles, TEXT and MTEXT in SHX and TrueType fonts, hatches,
 dimensions, and 1 000 INSERTs of a block of 500 entities: 3.9 million items), on .NET 8:

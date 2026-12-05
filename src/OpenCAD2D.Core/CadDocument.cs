@@ -186,7 +186,8 @@ namespace OpenCAD2D
 
         // Associates each live DisplayList2 with its PickIndex via an ephemeron so GetDisplay can update the index in place
         // while patching stale.List (immediately releasing stale.List) and any invalidated/unreferenced display list and its
-        // index are collected together without pinning old lists in memory.
+        // index are collected together without pinning old lists in memory. Between an edit and the next draw of a space,
+        // _stale holds stale.List so the old PickIndex also lives until the next draw or full invalidation (accepted).
         private readonly System.Runtime.CompilerServices.ConditionalWeakTable<DisplayList2, PickIndex> _indexByList =
             new System.Runtime.CompilerServices.ConditionalWeakTable<DisplayList2, PickIndex>();
 
