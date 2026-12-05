@@ -71,7 +71,7 @@ namespace OpenCAD2D
                     return 0;
                 });
 
-                DateTime end = timeout < 0 ? DateTime.MaxValue : DateTime.UtcNow.AddMilliseconds(timeout);
+                DateTime end = timeout < 0 ? DateTime.MaxValue : Deadline(timeout);
 
                 while (Dispatch(() => Waiting(session, run)) && DateTime.UtcNow < end && !_stopping)
                 {

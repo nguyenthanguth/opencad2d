@@ -226,7 +226,9 @@ name has no extension. A name with a relative folder in it (`Sub/x`, `./x.lsp`, 
 same folders in the same order, so a subfolder of a support folder is reached by naming it; `./` does not mean the folder of
 the program or of the process, but each of the folders searched. The folder of the drawing is not searched, and neither is the
 current folder, unless LEGACYCODESEARCH is 1 ([Trusted folders and SECURELOAD](#trusted-folders-and-secureload)): AutoCAD does not
-search them either. A file that is not found is `; error: LOAD failed: "name"`, or the value of the second argument where
+search them either (OpenCAD2D is stricter than AutoCAD 2021 for trailing dots, trailing spaces and NTFS alternate data streams
+such as `payload.lsp.`, `payload.lsp ` and `payload.lsp:stream`, which are also kept out at 0; AutoCAD 2021 found `payload.lsp.`
+and `payload.lsp `). A file that is not found is `; error: LOAD failed: "name"`, or the value of the second argument where
 there is one; an error inside the file ends the load and leaves what ran before it.
 
 ```lisp
@@ -591,7 +593,10 @@ there with a `setvar` and a `load`:
 | `D:\Work` | the files in `D:\Work`, not those of `D:\Work\Lisp` |
 
 Only a backslash before `...` takes the folders below; `D:/Lisp/...` trusts `D:\Lisp` alone, as in AutoCAD. An entry that
-is not a rooted path, such as `Lisp`, is passed over (the presenter's choice; AutoCAD's was not measured).
+is not a full drive (`D:\...`) or network share (`\\server\share`) path — including drive-relative paths (`\...`, `\Lisp`,
+`D:Lisp`), incomplete shares (`\\`, `\\server\`, `\\...`) and wildcards (`*`, `?`) — is passed over, as measured in AutoCAD
+2021 (plain relative entries such as `Lisp` are passed over too). Paths written with `\\?\`, 8.3 short names or forward
+slashes are matched against their canonical folder.
 
 A refused file named with a folder is the error `File load canceled:` and the name as it was given, slashes and all, at
 SECURELOAD 1 and 2 alike; the second argument of `load` is not given back for it, as in AutoCAD, so `vl-catch-all-apply`
@@ -624,7 +629,10 @@ a relative folder, with the extension `.lsp`, `.fas`, `.vlx`, `.mnl`, `.scr`, `.
 `.py` is looked for in the support folders only, not in the current folder nor beside the drawing: with ten files
 `ghl6f.<ext>` beside a drawing, AutoCAD 2021's `findfile` found the `.txt`, `.js`, `.lin` and `.pat` and none of those ten,
 and `(findfile "mysub/mine.lsp")` of a file under the current folder was `nil` at 0 and found at 1, as `mine.txt` was at
-both. At 1 the current folder, the folder of the drawing and then the support folders are searched for every name, by
+both. As a stricter check than AutoCAD 2021, trailing dots, trailing spaces and NTFS alternate data stream names on the file
+name (`payload.lsp.`, `payload.lsp `, `payload.lsp:stream`) are stripped before checking the extension, so they are also kept
+out at 0 (AutoCAD 2021 returned `payload.lsp` for `payload.lsp.` and `payload.lsp `, and `nil` for `payload.lsp::$DATA`). At 1
+the current folder, the folder of the drawing and then the support folders are searched for every name, by
 `load` too, and a file under the current folder wins over the same relative name in a support folder. `load_dialog` of a bare
 name leaves the two folders out at 0 for any name, since it adds `.dcl` to one with no extension.
 
