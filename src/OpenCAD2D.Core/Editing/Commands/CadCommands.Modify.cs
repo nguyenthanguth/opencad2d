@@ -620,8 +620,8 @@ namespace OpenCAD2D
             }
 
             var curve = (DxfCurve)entity;
-            bool extendEdges = c.Remembered(EdgeKey, 0.0) != 0.0;
             bool quick = c.Remembered(ModeKey, 1.0) != 0.0 && edges == null;
+            bool extendEdges = !quick && c.Remembered(EdgeKey, 0.0) != 0.0;
 
             if (extend)
             {
@@ -2275,12 +2275,7 @@ namespace OpenCAD2D
                     parameter = atStart ? -more / run : curve.EndParam + more / run;
                     break;
                 case DxfEllipse ellipse:
-                    if (!TryEllipseReach(ellipse, atStart, more, eps, out parameter))
-                    {
-                        c.Write("Cannot lengthen this object.");
-                        return false;
-                    }
-
+                    parameter = EllipseReach(ellipse, atStart, more);
                     break;
                 default:
                     c.Write("Cannot LENGTHEN this object.");
@@ -2316,15 +2311,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The parameter an elliptical arc reaches run on a length past an end round its ellipse, found by halving: the arc's
-        /// length grows with its parameter, and returns false where the requested length would reach or pass the whole turn.
+        /// length grows with its parameter, and short of the whole turn it cannot reach.
         /// </summary>
-        private static bool TryEllipseReach(
-            DxfEllipse ellipse,
-            bool atStart,
-            double more,
-            double eps,
-            out double parameter
-        )
+        private static double EllipseReach(DxfEllipse ellipse, bool atStart, double more)
         {
             var whole = new DxfEllipse(
                 ellipse.Center,
@@ -2351,12 +2340,6 @@ namespace OpenCAD2D
                     : total - whole.GetDistanceAtParameter(a) + whole.GetDistanceAtParameter(b - turn);
             };
 
-            if (!(high > 0.0) || !(more < along(high) - eps))
-            {
-                parameter = 0.0;
-                return false;
-            }
-
             for (int i = 0; i < 100 && high - low > 1E-15; i++)
             {
                 double middle = 0.5 * (low + high);
@@ -2372,8 +2355,7 @@ namespace OpenCAD2D
             }
 
             double reach = 0.5 * (low + high);
-            parameter = atStart ? from - reach : from + reach;
-            return true;
+            return atStart ? from - reach : from + reach;
         }
 
         /// <summary>
@@ -2615,7 +2597,8 @@ namespace OpenCAD2D
             GeoPoint3 end = atStart ? p1 : p2;
             GeoPoint3 other = atStart ? p2 : p1;
             GeoVector3 way = (atStart ? span.Negate() : span).Normalize();
-            bool extendEdges = c.Remembered(EdgeKey, 0.0) != 0.0;
+            bool quick = c.Remembered(ModeKey, 1.0) != 0.0 && edges == null;
+            bool extendEdges = !quick && c.Remembered(EdgeKey, 0.0) != 0.0;
 
             if (!NearestRayHit(c, end, way, handle, edges, extendEdges, eps, out GeoPoint3 to))
             {

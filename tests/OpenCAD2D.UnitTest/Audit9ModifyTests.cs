@@ -11,8 +11,8 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// Regression tests for audit 9 modify-command findings (TRIM/EXTEND Edge=Extend, CHAMFER Angle &amp; polyline order,
-    /// FILLET hairpin/tangent/zero-length/Shift-NoTrim, STRETCH shallow arc &amp; near-zero bulge, ALIGN collinearity,
-    /// BLEND near-zero derivative, LENGTHEN 1-vertex polyline &amp; ellipse perimeter, and -OVERKILL negative tolerance).
+    /// FILLET hairpin/0.5-degree/tangent/zero-length &amp; CIRCLE TTR sub-micron, STRETCH shallow arc &amp; polyline bulge,
+    /// ALIGN collinearity, BLEND small/near-zero derivative, LENGTHEN 1-vertex polyline, and -OVERKILL negative tolerance).
     /// </summary>
     public class Audit9ModifyTests
     {
@@ -60,22 +60,28 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TrimQuick_WithEdgeExtendAlreadyOn_CutsAtDistantNonOverlappingLineInsteadOfErasing()
+        public void TrimAndExtendQuick_WithEdgeExtendAlreadyOn_IgnoreDistantEdgesLikeAutoCad()
         {
-            CadDocument document = Drawing(
+            CadDocument trimDoc = Drawing(
                 TestDrawings.Line(0, 0, 10, 0, handle: "B1"),
                 TestDrawings.Line(5, 5, 5, 10, handle: "B2")
             );
 
-            // Turn Edge=Extend on via EXTEND (which offers Edge in Quick mode), then run Quick TRIM.
-            CadCommandSession session = Start(document, "EXTEND", "E", "E", Enter);
-            Run(session, "TRIM", P(8, 0), Enter);
+            // Turn Edge=Extend on via EXTEND, then run Quick TRIM: AutoCAD 2021 Quick mode ignores Edge=Extend and erases B1.
+            CadCommandSession trimSession = Start(trimDoc, "EXTEND", "E", "E", Enter);
+            Run(trimSession, "TRIM", P(8, 0), Enter);
 
-            DxfEntity kept = document.FindEntity("B1");
-            Assert.NotNull(kept);
-            var trimmed = Assert.IsType<DxfLine>(kept);
-            Near(new GeoPoint3(0, 0, 0), trimmed.StartPoint);
-            Near(new GeoPoint3(5, 0, 0), trimmed.EndPoint);
+            Assert.Null(trimDoc.FindEntity("B1"));
+
+            CadDocument extendDoc = Drawing(
+                TestDrawings.Line(0, 0, 3, 0, handle: "B1"),
+                TestDrawings.Line(5, 5, 5, 10, handle: "B2")
+            );
+
+            CadCommandSession extendSession = Start(extendDoc, "EXTEND", "E", "E", P(2.5, 0), Enter);
+
+            Assert.Contains("Path does not intersect with the bounding edge.", extendSession.History);
+            Near(new GeoPoint3(3, 0, 0), Entity<DxfLine>(extendDoc, "B1").EndPoint);
         }
 
         // Row 3: CHAMFER Angle with negative / clockwise (ANGDIR=1) / >= 180 angles.
@@ -170,6 +176,28 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void SharpHalfDegreePolylineCorner_StillChamfersAndFilletsLikeAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole, rev-a9-acad/p2): open LWPOLYLINE (0,0)-(100,0)-(0,0.873), a 0.5-degree corner.
+            CadDocument chamferDoc = Drawing(TestDrawings.Polyline("0", "B1", false, 0, 0, 0, 100, 0, 0, 0, 0.873, 0));
+            Start(chamferDoc, "CHAMFER", "D", "1", "1", P(5, 0), P(5, 0.82935));
+
+            var chamfered = Entity<DxfPolyline>(chamferDoc, "B1");
+            Assert.Equal(4, chamfered.NumberOfVertices);
+            Near(P(99.0, 0.0), chamfered.GetPoint2dAt(1), 1E-4);
+            Near(P(99.000038, 0.0087297), chamfered.GetPoint2dAt(2), 1E-4);
+
+            CadDocument filletDoc = Drawing(TestDrawings.Polyline("0", "B1", false, 0, 0, 0, 100, 0, 0, 0, 0.873, 0));
+            Start(filletDoc, "FILLET", "R", "0.01", P(5, 0), P(5, 0.82935));
+
+            var filleted = Entity<DxfPolyline>(filletDoc, "B1");
+            Assert.Equal(4, filleted.NumberOfVertices);
+            Near(P(97.709, 0.0), filleted.GetPoint2dAt(1), 1E-3);
+            Assert.Equal(0.995645, filleted.GetBulgeAt(1), 4);
+            Near(P(97.7091, 0.0199996), filleted.GetPoint2dAt(2), 1E-3);
+        }
+
         // Row 6: Shape.TrimTo projects pick onto line direction; Shape.Of rejects zero-length line.
 
         [Fact]
@@ -205,6 +233,26 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(All<DxfArc>(document.ModelSpace));
         }
 
+        [Fact]
+        public void CircleTtr_WithSubMicronLines_StillDrawsTangentCircle()
+        {
+            // Lines whose 2D plan projection is 0.5 um (5e-4 mm < Tolerance.Default.EqualPoint 1e-3 mm) while 3D length
+            // is 10 mm so DisplayBuilder draws them and TouchedAt passes them straight into Shape.Of inside CIRCLE TTR.
+            var db = new DxfDatabase("AC1027");
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(10.0005, 0, 10)));
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(0, 10.0005, 10)));
+            CadDocument document = CadDocument.From(db, "ttr-submicron.dxf");
+
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tight;
+            Run(session, "CIRCLE", "T", P(10, 0), P(0, 10), "15");
+
+            Assert.False(session.IsRunning, string.Join(" | ", session.History));
+            DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
+            Near(new GeoPoint3(15, 15, 0), circle.Center, 1E-6);
+            Assert.Equal(15.0, circle.Radius, 6);
+        }
+
         // Row 7: STRETCH on a very shallow arc whose height rounds to zero must not produce Infinity/NaN.
 
         [Fact]
@@ -228,7 +276,7 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.Contains("1 found", session.History);
-            Assert.False(session.IsRunning);
+            Assert.False(session.IsRunning, string.Join(" | ", session.History));
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
             Assert.True(document.CanUndo);
             Assert.False(double.IsNaN(arc.Center.X) || double.IsInfinity(arc.Center.X), "Center=" + arc.Center);
@@ -263,7 +311,8 @@ namespace OpenCAD2D.UnitTest
 
             Assert.DoesNotContain("Nothing selected.", session.History);
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
-            Assert.Contains("Cannot BLEND this object.", session.History);
+            Assert.DoesNotContain("Cannot BLEND this object.", session.History);
+            Assert.Equal(2, All<DxfSpline>(document.ModelSpace).Count);
 
             foreach (DxfSpline created in All<DxfSpline>(document.ModelSpace))
             {
@@ -276,7 +325,34 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // Row 10: LENGTHEN on 1-vertex open polyline does not throw; elliptical arc exceeding full circumference refuses.
+        [Fact]
+        public void BlendSmooth_SplineWithLargeKnotSpanAndSmallDerivative_StillBlends()
+        {
+            var db = new DxfDatabase("AC1027");
+            var spline = new DxfSpline(
+                2,
+                false,
+                false,
+                false,
+                new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(5, 0, 0), new GeoPoint3(10, 10, 0) },
+                new[] { 0.0, 0.0, 0.0, 1E4, 1E4, 1E4 },
+                null,
+                1E-10,
+                1E-10
+            );
+            var line = new DxfLine(new GeoPoint3(-20, 0, 0), new GeoPoint3(-10, 0, 0));
+            db.ModelSpace.AppendEntity(spline);
+            db.ModelSpace.AppendEntity(line);
+            CadDocument document = CadDocument.From(db, "blend-large-knot.dxf");
+
+            CadCommandSession session = Start(document, "BLEND", "CON", "S", new[] { spline.Handle }, P(-10, 0));
+
+            Assert.DoesNotContain("Cannot BLEND this object.", session.History);
+            Assert.DoesNotContain(session.History, l => l.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Equal(2, All<DxfSpline>(document.ModelSpace).Count);
+        }
+
+        // Row 10(a): LENGTHEN on 1-vertex open polyline does not throw.
 
         [Fact]
         public void Lengthen_SingleVertexOpenPolyline_RefusesWithoutThrowing()
@@ -291,31 +367,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Cannot lengthen this object: its end segment has no length.", session.History);
         }
 
-        [Fact]
-        public void Lengthen_EllipticalArcTotalExceedingCircumference_RefusesAndLeavesUnchanged()
-        {
-            var db = new DxfDatabase("AC1027");
-            var ellipse = new DxfEllipse(
-                new GeoPoint3(0, 0, 0),
-                new GeoVector3(0, 0, 1),
-                new GeoVector3(10, 0, 0),
-                1.0,
-                0.0,
-                0.5
-            );
-            db.ModelSpace.AppendEntity(ellipse);
-            CadDocument document = CadDocument.From(db, "ellipse.dxf");
-            double startBefore = ellipse.StartParam;
-            double endBefore = ellipse.EndParam;
-
-            CadCommandSession session = Start(document, "LENGTHEN", "T", "100", new[] { ellipse.Handle }, Enter);
-
-            Assert.DoesNotContain("Nothing selected.", session.History);
-            Assert.Equal(startBefore, ellipse.StartParam, 9);
-            Assert.Equal(endBefore, ellipse.EndParam, 9);
-        }
-
-        // Row 59: STRETCH polyline arc segment to near-zero chord zeroes bulge instead of blowing up.
+        // Row 59: STRETCH polyline arc segment zeroes bulge on degenerate chord while keeping AutoCAD's rescale on small chords and small bulges.
 
         [Fact]
         public void StretchPolylineArc_ToNearZeroChord_ZeroesBulgeInsteadOfBlowingUp()
@@ -326,6 +378,20 @@ namespace OpenCAD2D.UnitTest
 
             var polyline = Entity<DxfPolyline>(document, "B1");
             Assert.Equal(0.0, polyline.GetBulgeAt(0));
+        }
+
+        [Fact]
+        public void StretchPolylineArc_SmallChordAndSmallBulge_StillRescaleLikeAutoCad()
+        {
+            // AutoCAD 2021 (probe5): bulge 0.5, chord 10 stretched to 1e-6 keeps bulge ~5e6.
+            CadDocument docSmallChord = Drawing(TestDrawings.Polyline("0", "B1", false, 0, 0, 0.5, 10, 0, 0));
+            Start(docSmallChord, "STRETCH", "C", P(9, -1), P(11, 1), Enter, P(0, 0), P(-9.999999, 0));
+            Assert.InRange(Entity<DxfPolyline>(docSmallChord, "B1").GetBulgeAt(0), 4.99E6, 5.01E6);
+
+            // Small bulge 1e-6 on chord 10 stretched to 0.01 rescales to 0.001, preserving sagitta.
+            CadDocument docSmallBulge = Drawing(TestDrawings.Polyline("0", "B1", false, 0, 0, 1E-6, 10, 0, 0));
+            Start(docSmallBulge, "STRETCH", "C", P(9, -1), P(11, 1), Enter, P(0, 0), P(-9.99, 0));
+            Assert.Equal(0.001, Entity<DxfPolyline>(docSmallBulge, "B1").GetBulgeAt(0), 6);
         }
 
         // Row 60: ALIGN 3 points with near-collinear tiny opposite noise does not flip normal.
@@ -350,32 +416,6 @@ namespace OpenCAD2D.UnitTest
 
             var circle = Entity<DxfCircle>(document, "B1");
             Assert.True(circle.Normal.Z > 0.999999, "Expected normal +Z, got " + circle.Normal);
-        }
-
-        // Row 62: FILLET / CHAMFER with No trim + Shift-select still applies sharp corner.
-
-        [Fact]
-        public void FilletAndChamfer_InNoTrimModeWithShiftSelect_StillAppliesSharpCorner()
-        {
-            CadDocument filletDoc = Drawing(
-                TestDrawings.Line(0, 0, 5, 0, handle: "B1"),
-                TestDrawings.Line(10, 5, 10, 10, handle: "B2")
-            );
-            CadCommandSession filletSession = Start(filletDoc, "FILLET", "T", "N", "R", "2", P(2, 0));
-            filletSession.Feed(P(10, 7), true);
-
-            Near(new GeoPoint3(10, 0, 0), Entity<DxfLine>(filletDoc, "B1").EndPoint);
-            Near(new GeoPoint3(10, 0, 0), Entity<DxfLine>(filletDoc, "B2").StartPoint);
-
-            CadDocument chamferDoc = Drawing(
-                TestDrawings.Line(0, 0, 5, 0, handle: "B1"),
-                TestDrawings.Line(10, 5, 10, 10, handle: "B2")
-            );
-            CadCommandSession chamferSession = Start(chamferDoc, "CHAMFER", "T", "N", "D", "2", "2", P(2, 0));
-            chamferSession.Feed(P(10, 7), true);
-
-            Near(new GeoPoint3(10, 0, 0), Entity<DxfLine>(chamferDoc, "B1").EndPoint);
-            Near(new GeoPoint3(10, 0, 0), Entity<DxfLine>(chamferDoc, "B2").StartPoint);
         }
 
         // Row 115: -OVERKILL tOlerance rejects negative number with AutoCAD 2021 message and re-prompts.

@@ -161,7 +161,7 @@ namespace OpenCAD2D
                 GeoVector3 speed = curve.GetFirstDerivative(parameter);
                 double speedLength = speed.Length;
 
-                if (!(speedLength > c.Session.Tolerance.EqualPoint) || double.IsInfinity(speedLength))
+                if (!(speedLength > 0.0) || double.IsInfinity(speedLength))
                 {
                     return null;
                 }

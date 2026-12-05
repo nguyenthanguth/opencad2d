@@ -122,7 +122,7 @@ namespace OpenCAD2D
                                         second,
                                         pick,
                                         input.Shift ? 0.0 : c.Database.Filletrad,
-                                        input.Shift || c.Remembered("trimmode", 1.0) != 0.0,
+                                        c.Remembered("trimmode", 1.0) != 0.0,
                                         preview
                                     )
                                 )
@@ -160,7 +160,7 @@ namespace OpenCAD2D
                             second,
                             secondPick,
                             c.Input.Shift ? 0.0 : c.Database.Filletrad,
-                            c.Input.Shift || c.Remembered("trimmode", 1.0) != 0.0
+                            c.Remembered("trimmode", 1.0) != 0.0
                         )
                     );
                 }
@@ -308,7 +308,7 @@ namespace OpenCAD2D
                                         d1,
                                         d2,
                                         angle,
-                                        input.Shift || c.Remembered("trimmode", 1.0) != 0.0,
+                                        c.Remembered("trimmode", 1.0) != 0.0,
                                         preview
                                     );
                                 })));
@@ -355,7 +355,7 @@ namespace OpenCAD2D
                             d1,
                             d2,
                             angle,
-                            c.Input.Shift || c.Remembered("trimmode", 1.0) != 0.0
+                            c.Remembered("trimmode", 1.0) != 0.0
                         )
                     );
                 }
@@ -756,8 +756,8 @@ namespace OpenCAD2D
             }
             else
             {
-                Shape one = Shape.Of(a, c.Session.Tolerance);
-                Shape two = Shape.Of(b, c.Session.Tolerance);
+                Shape one = Shape.Of(a);
+                Shape two = Shape.Of(b);
 
                 if (one == null || two == null)
                 {
@@ -1542,7 +1542,7 @@ namespace OpenCAD2D
                 Fillet = fillet,
             };
 
-            if (between >= Math.PI - Tolerance.Default.EqualAngleRad || between <= Tolerance.Default.EqualAngleRad)
+            if (between >= Math.PI - Tolerance.Default.EqualAngleRad || !(between > 0.0))
             {
                 made.Straight = true;
                 corner = made;
@@ -1552,6 +1552,14 @@ namespace OpenCAD2D
             if (fillet)
             {
                 double along = radius / Math.Tan(between / 2.0);
+
+                if (double.IsNaN(along) || double.IsInfinity(along))
+                {
+                    made.Straight = true;
+                    corner = made;
+                    return true;
+                }
+
                 made.Along1 = along;
                 made.Along2 = along;
                 double turn = (v - p).X * (n - v).Y - (v - p).Y * (n - v).X;
@@ -1742,16 +1750,14 @@ namespace OpenCAD2D
             private double _start;
             private double _end;
 
-            public static Shape Of(DxfEntity entity, Tolerance? tolerance = null)
+            public static Shape Of(DxfEntity entity)
             {
-                double equalPoint = (tolerance ?? Tolerance.Default).EqualPoint;
-
                 switch (entity)
                 {
                     case DxfLine line:
                         GeoVector2 way = P2(line.EndPoint) - P2(line.StartPoint);
 
-                        if (way.Length <= equalPoint)
+                        if (!(way.Length > 0.0))
                         {
                             return null;
                         }

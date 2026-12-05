@@ -597,13 +597,21 @@ namespace OpenCAD2D
                     {
                         double bulge = polyline.GetBulgeAt(i);
 
-                        if (Math.Abs(bulge) <= Tolerance.Default.EqualVector || held[i] == held[(i + 1) % count])
+                        if (bulge == 0.0 || held[i] == held[(i + 1) % count])
                         {
                             continue;
                         }
 
                         double chord = (polyline.GetPoint2dAt((i + 1) % count) - polyline.GetPoint2dAt(i)).Length;
-                        polyline.SetBulgeAt(i, chord > Tolerance.Default.EqualPoint ? bulge * chords[i] / chord : 0.0);
+
+                        if (chord <= 1E-12)
+                        {
+                            polyline.SetBulgeAt(i, 0.0);
+                            continue;
+                        }
+
+                        double scaled = bulge * chords[i] / chord;
+                        polyline.SetBulgeAt(i, double.IsNaN(scaled) || double.IsInfinity(scaled) ? 0.0 : scaled);
                     }
 
                     break;
@@ -696,7 +704,7 @@ namespace OpenCAD2D
                 ny = b.Y - a.Y;
             double reach = Math.Sqrt(nx * nx + ny * ny);
 
-            if (!(chord > Tolerance.Default.EqualPoint) || !(reach > Tolerance.Default.EqualPoint))
+            if (!(chord > 0.0) || !(reach > Tolerance.Default.EqualPoint))
             {
                 arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
                 return;
@@ -715,7 +723,7 @@ namespace OpenCAD2D
             double centreY = (a.Y + b.Y) / 2.0 + ly * off;
 
             if (
-                !(radius > Tolerance.Default.EqualPoint)
+                !(radius > 0.0)
                 || double.IsNaN(radius)
                 || double.IsInfinity(radius)
                 || double.IsNaN(centreX)
