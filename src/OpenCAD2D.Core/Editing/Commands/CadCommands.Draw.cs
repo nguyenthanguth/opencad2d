@@ -147,6 +147,7 @@ namespace OpenCAD2D
             );
             GeoPoint2 center;
             double radius;
+            double elevation = DrawingElevation(c);
 
             if (c.Input.Is("Ttr (tan tan radius)"))
             {
@@ -213,6 +214,8 @@ namespace OpenCAD2D
                     c.Write("Circle does not exist.");
                     yield break;
                 }
+
+                elevation = CircleElevation(c, touches);
             }
             else if (c.Input.Is("2P"))
             {
@@ -232,7 +235,8 @@ namespace OpenCAD2D
                                 ? MakeCircle(
                                     c,
                                     new GeoPoint2((a.X + input.Point.X) / 2.0, (a.Y + input.Point.Y) / 2.0),
-                                    (input.Point - a).Length / 2.0
+                                    (input.Point - a).Length / 2.0,
+                                    elevation
                                 )
                                 : null
                         )
@@ -264,7 +268,7 @@ namespace OpenCAD2D
                 {
                     var three = new List<Touch>(touches) { third };
                     return CircleOf(three, c.Session.Tolerance, out GeoPoint2 at, out double r) && r > 0.0
-                        ? MakeCircle(c, at, r)
+                        ? MakeCircle(c, at, r, CircleElevation(c, three))
                         : null;
                 }
 
@@ -300,6 +304,8 @@ namespace OpenCAD2D
                     c.Write("Circle does not exist.");
                     yield break;
                 }
+
+                elevation = CircleElevation(c, touches);
             }
             else if (c.Input.IsPoint)
             {
@@ -317,7 +323,7 @@ namespace OpenCAD2D
                         .Previewing(
                             CadPreview.MakingOne(
                                 c,
-                                input => input.Number > 0.0 ? MakeCircle(c, at, input.Number) : null,
+                                input => input.Number > 0.0 ? MakeCircle(c, at, input.Number, elevation) : null,
                                 true
                             )
                         );
@@ -338,7 +344,8 @@ namespace OpenCAD2D
                             .Previewing(
                                 CadPreview.MakingOne(
                                     c,
-                                    input => input.Number > 0.0 ? MakeCircle(c, at, input.Number / 2.0) : null,
+                                    input =>
+                                        input.Number > 0.0 ? MakeCircle(c, at, input.Number / 2.0, elevation) : null,
                                     true
                                 )
                             );
@@ -365,7 +372,8 @@ namespace OpenCAD2D
             c.Remember("circle", radius);
             GeoPoint2 middle = center;
             double r = radius;
-            c.Apply(null, s => s.Append(c.Space, MakeCircle(c, middle, r)));
+            double z = elevation;
+            c.Apply(null, s => s.Append(c.Space, MakeCircle(c, middle, r, z)));
         }
 
         /// <summary>
@@ -383,9 +391,9 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>The circle CIRCLE makes, and previews, of a centre and a radius, in the current layer and colour.</summary>
-        private static DxfCircle MakeCircle(CadCommandContext c, GeoPoint2 center, double radius) =>
-            Current(c, new DxfCircle(P3(center), Up, radius));
+        /// <summary>The circle CIRCLE makes, and previews, of a centre, radius and world elevation, in the current layer and colour.</summary>
+        private static DxfCircle MakeCircle(CadCommandContext c, GeoPoint2 center, double radius, double z) =>
+            Current(c, new DxfCircle(new GeoPoint3(center.X, center.Y, z), Up, radius));
 
         /// <summary>The circle through three points, or through some and touching the objects of the others.</summary>
         private static bool CircleOf(
