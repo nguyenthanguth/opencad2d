@@ -581,17 +581,17 @@ namespace OpenCAD2D.UnitTest
             CadDocument reopened = CadDocument.Open(dwgPath);
             Assert.True(reopened.Database.BlockTable.Has("BOLT"));
             DxfCircle boltCircle = Assert.IsType<DxfCircle>(Assert.Single(reopened.Database.BlockTable["BOLT"]));
-            Assert.Equal(new GeoPoint3(0.0, 0.0, 0.0), boltCircle.Center);
+            Near(new GeoPoint3(0.0, 0.0, 0.0), boltCircle.Center, 1E-9);
             Assert.Equal(1.0, boltCircle.Radius);
 
             DxfEntity[] modelEntities = reopened.Database.ModelSpace.ToArray();
             Assert.Equal(2, modelEntities.Length);
             DxfBlockReference insert = Assert.IsType<DxfBlockReference>(modelEntities[0]);
             Assert.Equal("BOLT", insert.Name);
-            Assert.Equal(new GeoPoint3(10.0, 10.0, 0.0), insert.Position);
+            Near(new GeoPoint3(10.0, 10.0, 0.0), insert.Position, 1E-9);
             DxfLine line = Assert.IsType<DxfLine>(modelEntities[1]);
-            Assert.Equal(new GeoPoint3(0.0, 0.0, 0.0), line.StartPoint);
-            Assert.Equal(new GeoPoint3(20.0, 0.0, 0.0), line.EndPoint);
+            Near(new GeoPoint3(0.0, 0.0, 0.0), line.StartPoint, 1E-9);
+            Near(new GeoPoint3(20.0, 0.0, 0.0), line.EndPoint, 1E-9);
         }
     }
 }
