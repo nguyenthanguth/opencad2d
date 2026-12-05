@@ -20,6 +20,20 @@ namespace OpenCAD2D
         /// <summary>Default pixel height of a headless console view, matching AutoCAD 2021's console SCREENSIZE.</summary>
         internal const double ConsoleHeight = 534.0;
 
+        /// <summary>
+        /// Margin multiplier AutoCAD 2021 applies to a layout's full sheet size on first view (measured in
+        /// <c>accoreconsole.exe</c>: 8.5 × 1.058 = 8.993 on Letter landscape, 11.0 × 1.058 = 11.638 on Letter portrait,
+        /// 210 × 1.058 = 222.18 on ISO A4 landscape, 297.011 × 1.058 = 314.237 on ISO A3 landscape, 419.989 × 1.058 =
+        /// 444.348 on ISO A3 portrait, and width-limited wide sheets scaled by the same 1.058 factor).
+        /// </summary>
+        internal const double LayoutSheetFitFactor = 1.058;
+
+        // Synthesized default sheets AutoCAD 2021 applies when an unconfigured layout (PlotPaperSize = 0x0) is first
+        // opened: Letter landscape 11 x 8.5 in with 0.25 in margins ($MEASUREMENT = 0) and ISO A4 landscape 297 x 210 mm
+        // with 20 mm side and 7.5 mm top/bottom margins ($MEASUREMENT = 1).
+        private static readonly DisplayBox DefaultImperialSheet = new DisplayBox(-0.25, -0.25, 10.75, 8.25);
+        private static readonly DisplayBox DefaultMetricSheet = new DisplayBox(-20.0, -7.5, 277.0, 202.5);
+
         /// <summary>Whether a saved tiled viewport carries a finite centre and positive height that a view can start from.</summary>
         internal static bool HasValidTile(CadTiledViewport tile) =>
             tile != null
@@ -89,8 +103,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Fits a paper-space layout's initial view in one place for both headless sessions and the window: restores the
-        /// paper-space viewport 1 that was already present when the layout was opened or created, else fits
-        /// <see cref="CadSpace.PaperBounds"/> (falling back to 10 units high about the origin when empty).
+        /// paper-space viewport 1 that was already present when the layout was opened or created, else fits the layout's
+        /// full paper sheet (its configured <see cref="CadSpace.PaperBounds"/>, or AutoCAD 2021's synthesized default
+        /// sheet for <c>$MEASUREMENT</c> when <see cref="DxfPlotSettings.PlotPaperSize"/> is unset) with
+        /// <see cref="LayoutSheetFitFactor"/> (1.058) against <paramref name="view"/>'s aspect ratio (falling back to 10
+        /// units high about the origin when empty).
         /// </summary>
         internal static void FitLayoutInitialView(CadSpace space, CadView view)
         {
@@ -103,16 +120,40 @@ namespace OpenCAD2D
                 return;
             }
 
-            DisplayBox paper = space.PaperBounds;
+            DisplayBox sheet = InitialLayoutSheet(space);
 
-            if (!paper.IsEmpty)
+            if (!sheet.IsEmpty && sheet.Width > 0.0 && sheet.Height > 0.0)
             {
-                view.ZoomTo(paper);
+                double aspect = view.Width / view.Height;
+                double fitHeight = Math.Max(sheet.Height, sheet.Width / aspect) * LayoutSheetFitFactor;
+                view.ZoomToHeight((sheet.MinX + sheet.MaxX) / 2.0, (sheet.MinY + sheet.MaxY) / 2.0, fitHeight);
             }
             else
             {
                 view.ZoomToHeight(0.0, 0.0, 10.0);
             }
+        }
+
+        private static DisplayBox InitialLayoutSheet(CadSpace space)
+        {
+            DxfLayout layout = space.Layout;
+
+            if (layout != null)
+            {
+                GeoPoint2 size = layout.PlotPaperSize;
+
+                if (size.X > 0.0 && size.Y > 0.0 && Guard.IsFinite(size.X) && Guard.IsFinite(size.Y))
+                {
+                    return space.PaperBounds;
+                }
+
+                DxfDatabase database = layout.Item?.File?.Database ?? space.Block?.Item?.File?.Database;
+                bool metric =
+                    database?.GetHeader("$MEASUREMENT") != null && database.Measurement == DxfMeasurementValue.Metric;
+                return metric ? DefaultMetricSheet : DefaultImperialSheet;
+            }
+
+            return space.PaperBounds;
         }
 
         /// <summary>

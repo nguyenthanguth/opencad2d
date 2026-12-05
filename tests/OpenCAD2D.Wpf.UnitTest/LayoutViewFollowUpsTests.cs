@@ -82,8 +82,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(model.Open(path));
                 model.SelectSpace(model.Document.Spaces.Single(s => s.Name == "Layout1"));
 
-                Assert.Equal(10.0, ViewSize(model), 6);
+                Assert.Equal(8.993, ViewSize(model), 6);
                 Assert.Equal(expectedSize, ViewSize(model), 6);
+                Assert.Equal(5.25, model.View.CenterX, 6);
+                Assert.Equal(4.0, model.View.CenterY, 6);
                 Assert.Equal(expectedCenter[0], model.View.CenterX, 6);
                 Assert.Equal(expectedCenter[1], model.View.CenterY, 6);
 

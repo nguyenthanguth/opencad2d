@@ -43,9 +43,9 @@ namespace OpenCAD2D.UnitTest
         public void HeadlessLayoutView_AfterTilemode0_SeparatesSpaces_IsOrderIndependent_AndRestoresSavedViewportOne()
         {
             // AutoCAD 2021 (layout-mview.out): model ZOOM C 0,0 50 stays 50/(0,0,0) across TILEMODE 0 -> paper ZOOM
-            // C 100,50 200 -> TILEMODE 1 -> TILEMODE 0. On Blank(), OpenCAD2D's PaperBounds is Layout.Limits (0,0)-(12,9)
-            // fitted with CadView.ZoomTo's 5% margin (VIEWSIZE 10.0, VIEWCTR (6.0, 4.5, 0.0)), matching the window
-            // (AutoCAD synthesizes an ANSI A 11x8.5 sheet with 0.25" margins and 1.058 factor -> 8.993, (5.25, 4.0, 0.0)).
+            // C 100,50 200 -> TILEMODE 1 -> TILEMODE 0. On an unconfigured imperial layout (Blank()), AutoCAD
+            // synthesizes an ANSI A / Letter 11x8.5 sheet with 0.25" margins (-0.25,-0.25)-(10.75,8.25) and fits it
+            // with factor 1.058 -> VIEWSIZE = 8.5 * 1.058 = 8.993, VIEWCTR = (5.25, 4.0, 0.0).
             CadCommandSession session = Session(Blank());
             Assert.Null(session.View);
 
@@ -54,9 +54,9 @@ namespace OpenCAD2D.UnitTest
             AssertCenter(0.0, 0.0, session);
 
             Run(session, "TILEMODE", "0");
-            Assert.Equal(10.0, ViewSize(session), 6);
-            AssertCenter(6.0, 4.5, session);
-            Assert.Equal("(6.0 4.5 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+            Assert.Equal(8.993, ViewSize(session), 6);
+            AssertCenter(5.25, 4.0, session);
+            Assert.Equal("(5.25 4.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
 
             Run(session, "ZOOM", "C", "100,50", "200");
             Assert.Equal(200.0, ViewSize(session), 6);
@@ -78,8 +78,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.Document.CurrentSpace.IsModel);
             Assert.Equal(200.0, ViewSize(session), 6);
             Run(session, "U");
-            Assert.Equal(10.0, ViewSize(session), 6);
-            AssertCenter(6.0, 4.5, session);
+            Assert.Equal(8.993, ViewSize(session), 6);
+            AssertCenter(5.25, 4.0, session);
 
             // Order independence (AutoCAD 2021 layout-order.out): drawing a large line before reading VIEWSIZE/VIEWCTR
             // must give the exact same initial paper view as reading before drawing.
@@ -97,7 +97,7 @@ namespace OpenCAD2D.UnitTest
             AssertCenter(ctrBefore[0], ctrBefore[1], drawFirst);
 
             // Running MVIEW (or UCSICON) before the first read synthesizes viewport 1 via Layout.Initialize; the
-            // layout's initial headless view must still match reading before MVIEW (10.0, not viewport 1's 9.9).
+            // layout's initial headless view must still match reading before MVIEW (8.993, not viewport 1's 9.9).
             CadCommandSession mviewFirst = Session(Blank());
             Run(mviewFirst, "TILEMODE", "0");
             Run(mviewFirst, "MVIEW", "10,10", "60,30");
@@ -110,10 +110,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(sizeBefore, ViewSize(ucsiconFirst), 6);
             AssertCenter(ctrBefore[0], ctrBefore[1], ucsiconFirst);
 
-            // Configured metric sheet (ISO A3 420x297, PaperBounds (-5,-5)-(415,292)): matches window ZoomTo (297 / 0.9 = 330).
+            // Configured metric sheet (ISO A3 420x297, PaperBounds (-5,-5)-(415,292)): AutoCAD 1.058 factor (297 * 1.058 = 314.226).
             CadCommandSession metric = Session(CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf"));
             Run(metric, "TILEMODE", "0");
-            Assert.Equal(330.0, ViewSize(metric), 6);
+            Assert.Equal(314.226, ViewSize(metric), 6);
             AssertCenter(205.0, 143.5, metric);
 
             // Saved paper-space viewport 1 restores its saved ViewHeight and ViewCenter.
@@ -307,7 +307,7 @@ namespace OpenCAD2D.UnitTest
         public void LayoutRename_CarriesHadSavedSheetViewFlagAcrossSpaceRebuildAndUndo()
         {
             // MVIEW synthesizes viewport 1 (ViewHeight 9.9), then -LAYOUT Rename rebuilds the CadSpace; the first
-            // view read must still give PaperBounds' 10.0 (matching read-then-rename), not 9.9.
+            // view read must still give AutoCAD's default sheet fit (8.993, matching read-then-rename), not 9.9.
             CadCommandSession readFirst = Session(Blank());
             Run(readFirst, "TILEMODE", "0");
             double expectedSize = ViewSize(readFirst);
@@ -323,7 +323,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expectedSize, ViewSize(mviewThenRename), 6);
             AssertCenter(expectedCenter[0], expectedCenter[1], mviewThenRename);
 
-            // Undoing the rename rebuilds Layout1 via Rebind; switching back to Layout1 must still read 10.0, not 9.9.
+            // Undoing the rename rebuilds Layout1 via Rebind; switching back to Layout1 must still read 8.993, not 9.9.
             CadCommandSession mviewRenameUndo = Session(Blank());
             Run(mviewRenameUndo, "TILEMODE", "0");
             Run(mviewRenameUndo, "MVIEW", "10,10", "60,30");
@@ -510,7 +510,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(headlessView.CenterX, windowView.CenterX, 6);
             Assert.Equal(headlessView.CenterY, windowView.CenterY, 6);
 
-            // 2. Unconfigured layout with an entity outside limits: both headless and window fit PaperBounds.
+            // 2. Unconfigured layout with an entity outside limits: both headless and window fit the default sheet.
             var drawnDb = new DxfDatabase("AC1027");
             DxfLayout drawnLayout = drawnDb.Layouts.Single(l => l.LayoutName == "Layout1");
             drawnLayout.BlockTableRecord.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 500, 0)));
@@ -521,14 +521,137 @@ namespace OpenCAD2D.UnitTest
             var windowDrawn = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
             CadZoom.FitInitialView(drawnDoc, drawnSpace, headlessDrawn, headless: true);
             CadZoom.FitInitialView(drawnDoc, drawnSpace, windowDrawn, headless: false);
-            Assert.Equal(10.0, headlessDrawn.Height / headlessDrawn.PixelsPerUnit, 6);
+            Assert.Equal(8.993, headlessDrawn.Height / headlessDrawn.PixelsPerUnit, 6);
             Assert.Equal(
                 headlessDrawn.Height / headlessDrawn.PixelsPerUnit,
                 windowDrawn.Height / windowDrawn.PixelsPerUnit,
                 6
             );
+            Assert.Equal(5.25, headlessDrawn.CenterX, 6);
+            Assert.Equal(4.0, headlessDrawn.CenterY, 6);
             Assert.Equal(headlessDrawn.CenterX, windowDrawn.CenterX, 6);
             Assert.Equal(headlessDrawn.CenterY, windowDrawn.CenterY, 6);
+        }
+
+        [Fact]
+        public void FitLayoutInitialView_FollowsAutoCadSheetAndAspectRule_AcrossTemplatesSetupsAndScreenSizes()
+        {
+            // 1. Imperial template (unconfigured Layout1, $MEASUREMENT = 0): Letter 11x8.5 with 0.25" margins.
+            //    Wide 942x534 (height-limited) -> 8.5 * 1.058 = 8.993 at (5.25, 4.0).
+            //    Narrow 500x800 (width-limited, aspect 0.625) -> (11.0 / 0.625) * 1.058 = 18.6208 at (5.25, 4.0).
+            CadDocument imperialDoc = CadDocument.From(CadTemplate.CreateImperial(), "imperial.dxf");
+            CadSpace imperialLayout = imperialDoc.Spaces.Single(s => s.Name == "Layout1");
+
+            var impWide = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitLayoutInitialView(imperialLayout, impWide);
+            Assert.Equal(8.993, impWide.Height / impWide.PixelsPerUnit, 6);
+            Assert.Equal(5.25, impWide.CenterX, 6);
+            Assert.Equal(4.0, impWide.CenterY, 6);
+
+            var impNarrow = new CadView(500.0, 800.0);
+            CadZoom.FitLayoutInitialView(imperialLayout, impNarrow);
+            Assert.Equal(11.0 / (500.0 / 800.0) * 1.058, impNarrow.Height / impNarrow.PixelsPerUnit, 6);
+            Assert.Equal(5.25, impNarrow.CenterX, 6);
+            Assert.Equal(4.0, impNarrow.CenterY, 6);
+
+            // 2. Unconfigured metric ($MEASUREMENT = 1, PlotPaperSize = 0x0): ISO A4 297x210 with 20/7.5 mm margins
+            //    -> (-20,-7.5)-(277,202.5), height 210 * 1.058 = 222.18 at (128.5, 97.5) (AutoCAD acadiso.dwt).
+            var metricUnconfDb = new DxfDatabase("AC1027");
+            metricUnconfDb.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
+            CadDocument metricUnconfDoc = CadDocument.From(metricUnconfDb, "metric-unconf.dxf");
+            CadSpace metricUnconfLayout = metricUnconfDoc.Spaces.Single(s => s.Name == "Layout1");
+
+            var metUnconfView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitLayoutInitialView(metricUnconfLayout, metUnconfView);
+            Assert.Equal(222.18, metUnconfView.Height / metUnconfView.PixelsPerUnit, 6);
+            Assert.Equal(128.5, metUnconfView.CenterX, 6);
+            Assert.Equal(97.5, metUnconfView.CenterY, 6);
+
+            // 3. Configured ISO A3 landscape (CadTemplate.CreateMetric: 420x297 mm, 5 mm margins) at two SCREENSIZE values.
+            CadDocument a3Doc = CadDocument.From(CadTemplate.CreateMetric(), "a3.dxf");
+            CadSpace a3Layout = a3Doc.Spaces.Single(s => s.Name == "Layout1");
+
+            var a3Wide = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitLayoutInitialView(a3Layout, a3Wide);
+            Assert.Equal(297.0 * 1.058, a3Wide.Height / a3Wide.PixelsPerUnit, 6);
+            Assert.Equal(205.0, a3Wide.CenterX, 6);
+            Assert.Equal(143.5, a3Wide.CenterY, 6);
+
+            var a3Narrow = new CadView(500.0, 800.0);
+            CadZoom.FitLayoutInitialView(a3Layout, a3Narrow);
+            Assert.Equal(420.0 / (500.0 / 800.0) * 1.058, a3Narrow.Height / a3Narrow.PixelsPerUnit, 6);
+            Assert.Equal(205.0, a3Narrow.CenterX, 6);
+            Assert.Equal(143.5, a3Narrow.CenterY, 6);
+
+            // 4. Configured ISO A3 portrait (297x420 mm, 5 mm margins) -> 420 * 1.058 = 444.36 at (143.5, 205.0).
+            var a3PortDb = new DxfDatabase("AC1027");
+            DxfLayout a3Port = a3PortDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            a3Port.CanonicalMediaName = "ISO_A3_(297.00_x_420.00_MM)";
+            a3Port.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(5.0, 5.0), new GeoPoint2(5.0, 5.0));
+            a3Port.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
+            CadDocument a3PortDoc = CadDocument.From(a3PortDb, "a3-port.dxf");
+            var a3PortView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitLayoutInitialView(a3PortDoc.Spaces.Single(s => s.Name == "Layout1"), a3PortView);
+            Assert.Equal(420.0 * 1.058, a3PortView.Height / a3PortView.PixelsPerUnit, 6);
+            Assert.Equal(143.5, a3PortView.CenterX, 6);
+            Assert.Equal(205.0, a3PortView.CenterY, 6);
+
+            // 5. Configured Letter landscape (zero margins, rot=90) and Letter portrait (zero margins, rot=0),
+            //    matching AutoCAD 2021 Microsoft Print to PDF (8.993 @ (5.5, 4.25) and 11.638 @ (4.25, 5.5)).
+            var letterDb = new DxfDatabase("AC1027");
+            DxfLayout letter = letterDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            letter.CanonicalMediaName = "ANSI_A_(215.90_x_279.40_MM)";
+            letter.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(0.0, 0.0));
+            letter.PlotPaperUnits = DxfPlotPaperUnit.Inches;
+            letter.PlotRotation = DxfPlotRotation.Degrees090;
+            CadDocument letterLandDoc = CadDocument.From(letterDb, "letter-land.dxf");
+            var letterLandView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitLayoutInitialView(letterLandDoc.Spaces.Single(s => s.Name == "Layout1"), letterLandView);
+            Assert.Equal(8.5 * 1.058, letterLandView.Height / letterLandView.PixelsPerUnit, 6);
+            Assert.Equal(5.5, letterLandView.CenterX, 6);
+            Assert.Equal(4.25, letterLandView.CenterY, 6);
+
+            var letterPortDb = new DxfDatabase("AC1027");
+            DxfLayout letterPort = letterPortDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            letterPort.CanonicalMediaName = "ANSI_A_(215.90_x_279.40_MM)";
+            letterPort.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(0.0, 0.0));
+            letterPort.PlotPaperUnits = DxfPlotPaperUnit.Inches;
+            letterPort.PlotRotation = DxfPlotRotation.Degrees000;
+            CadDocument letterPortDoc = CadDocument.From(letterPortDb, "letter-port.dxf");
+            var letterPortView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitLayoutInitialView(letterPortDoc.Spaces.Single(s => s.Name == "Layout1"), letterPortView);
+            Assert.Equal(11.0 * 1.058, letterPortView.Height / letterPortView.PixelsPerUnit, 6);
+            Assert.Equal(4.25, letterPortView.CenterX, 6);
+            Assert.Equal(5.5, letterPortView.CenterY, 6);
+
+            // 6. Wide sheet (235x105 mm, aspect 2.238 > 942/534 = 1.764) is width-limited on 942x534 with 1.058 factor.
+            var wideDb = new DxfDatabase("AC1027");
+            DxfLayout wideLayout = wideDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            wideLayout.CanonicalMediaName = "Wide_(235.00_x_105.00_MM)";
+            wideLayout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(0.0, 0.0), new GeoPoint2(0.0, 0.0));
+            wideLayout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
+            CadDocument wideDoc = CadDocument.From(wideDb, "wide.dxf");
+            var wideView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitLayoutInitialView(wideDoc.Spaces.Single(s => s.Name == "Layout1"), wideView);
+            double expectedWideHeight = 235.0 / (CadZoom.ConsoleWidth / CadZoom.ConsoleHeight) * 1.058;
+            Assert.Equal(expectedWideHeight, wideView.Height / wideView.PixelsPerUnit, 6);
+            Assert.Equal(117.5, wideView.CenterX, 6);
+            Assert.Equal(52.5, wideView.CenterY, 6);
+
+            // 7. Asymmetric margins + PlotOrigin centre on the full paper sheet (not printable area), matching AutoCAD.
+            var offsetDb = new DxfDatabase("AC1027");
+            DxfLayout offsetLayout = offsetDb.Layouts.Single(l => l.LayoutName == "Layout1");
+            offsetLayout.CanonicalMediaName = "ISO_A3_(420.00_x_297.00_MM)";
+            offsetLayout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(10.0, 20.0), new GeoPoint2(30.0, 40.0));
+            offsetLayout.PlotOrigin = new GeoPoint2(15.0, 5.0);
+            offsetLayout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
+            CadDocument offsetDoc = CadDocument.From(offsetDb, "offset.dxf");
+            var offsetView = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+            CadZoom.FitLayoutInitialView(offsetDoc.Spaces.Single(s => s.Name == "Layout1"), offsetView);
+            // PaperBounds = (-25, -25) .. (395, 272) -> centre (185.0, 123.5), height 297 * 1.058 = 314.226.
+            Assert.Equal(297.0 * 1.058, offsetView.Height / offsetView.PixelsPerUnit, 6);
+            Assert.Equal(185.0, offsetView.CenterX, 6);
+            Assert.Equal(123.5, offsetView.CenterY, 6);
         }
     }
 }
