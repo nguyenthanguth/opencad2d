@@ -33,10 +33,26 @@ namespace OpenCAD2D
             public JsonObject Tables;
         }
 
+        private static DxfDatabase ParseFragment(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return null;
+            }
+
+            try
+            {
+                return DxfDatabase.Parse(text);
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                throw new Refusal("The member fragment is not a drawing: " + FirstLine(exception));
+            }
+        }
+
         private JsonObject Commit(CadDocument document, JsonObject request, CadRemoteToolRun run = null)
         {
-            string text = request.GetString("fragment");
-            DxfDatabase fragment = string.IsNullOrEmpty(text) ? null : DxfDatabase.Parse(text);
+            DxfDatabase fragment = ParseFragment(request.GetString("fragment"));
             var byReference = new Dictionary<string, DxfEntity>(StringComparer.Ordinal);
 
             if (fragment != null)
@@ -95,7 +111,10 @@ namespace OpenCAD2D
             var steps = new List<Step>();
             var planned = new List<CadEditRecord>();
             var edits = new List<EditStep>();
+            var editOps = new List<JsonObject>();
             var deleted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var modified = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+            var layerLocks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             var layersAdded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             HashSet<string> linetypesAdded = LinetypesAdded(request);
 
@@ -108,10 +127,24 @@ namespace OpenCAD2D
                 switch (kind)
                 {
                     case "addLayer":
-                        steps.Add(PlanNewLayer(document, operation.GetObject("layer"), layersAdded, linetypesAdded));
+                        Step addedLayer = PlanNewLayer(
+                            document,
+                            operation.GetObject("layer"),
+                            layersAdded,
+                            linetypesAdded
+                        );
+                        layerLocks[addedLayer.Layer.GetString("name").Trim()] = addedLayer.Layer.GetBool("locked");
+                        steps.Add(addedLayer);
                         break;
                     case "modifyLayer":
-                        steps.Add(PlanLayerLook(document, operation.GetObject("layer"), planned, linetypesAdded));
+                        Step changedLayer = PlanLayerLook(
+                            document,
+                            operation.GetObject("layer"),
+                            planned,
+                            linetypesAdded
+                        );
+                        layerLocks[changedLayer.Layer.GetString("name").Trim()] = changedLayer.Layer.GetBool("locked");
+                        steps.Add(changedLayer);
                         break;
                     case "records":
                         steps.Add(PlanRecords(fragment, operation.GetObject("tables")));
@@ -132,6 +165,7 @@ namespace OpenCAD2D
                         Existing(document, handle);
                         DxfEntity changed = Sent(byReference, operation);
                         CheckBlock(document, fragment, changed);
+                        modified[handle] = changed;
                         steps.Add(
                             new Step
                             {
@@ -155,16 +189,14 @@ namespace OpenCAD2D
                         break;
                     case "transform":
                     case "offset":
-                        EditStep edit = PlanEdit(document, session, operation);
-                        edits.Add(edit);
-                        planned.AddRange(edit.Plan.Planned);
+                        editOps.Add(operation);
                         break;
                     default:
                         throw new Refusal("OpenCAD2D does not know the change " + kind + ".");
                 }
             }
 
-            // An object modified or edited cannot be one the same commit erases: it would find nothing to write to.
+            // An object modified cannot be one the same commit erases: it would find nothing to write to.
             foreach (Step step in steps)
             {
                 if (step.Kind == StepKind.Modify && deleted.Contains(step.Handle))
@@ -173,15 +205,24 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (EditStep edit in edits)
+            // Plan edits after layers and object steps so effective layer locks, deletions, and geometry changes are checked.
+            var erasedByEdit = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var transformed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (JsonObject operation in editOps)
             {
-                foreach (string handle in edit.Handles)
-                {
-                    if (deleted.Contains(handle))
-                    {
-                        throw new Refusal("The object " + handle + " is erased by the same commit.");
-                    }
-                }
+                EditStep edit = PlanEdit(
+                    document,
+                    session,
+                    operation,
+                    deleted,
+                    erasedByEdit,
+                    modified,
+                    transformed,
+                    layerLocks
+                );
+                edits.Add(edit);
+                planned.AddRange(edit.Plan.Planned);
             }
 
             var records = steps.Where(s => s.Kind == StepKind.Records).ToList();
@@ -215,7 +256,16 @@ namespace OpenCAD2D
         /// its call, so that a refusal changes nothing: the objects are the drawing's, not erased, in a space and not on a locked
         /// layer, and the numbers are those the call takes. Its writing runs with the commit's, after the queued changes.
         /// </summary>
-        private static EditStep PlanEdit(CadDocument document, CadCommandSession session, JsonObject operation)
+        private static EditStep PlanEdit(
+            CadDocument document,
+            CadCommandSession session,
+            JsonObject operation,
+            HashSet<string> deleted,
+            HashSet<string> erasedByEdit,
+            Dictionary<string, DxfEntity> modified,
+            HashSet<string> transformed,
+            Dictionary<string, bool> layerLocks
+        )
         {
             string kind = operation.GetString("op");
             var handles = new List<string>();
@@ -232,11 +282,37 @@ namespace OpenCAD2D
                     throw new Refusal("The drawing " + document.Title + " has no object " + (item as string) + ".");
                 }
 
-                string refused = CadEdits.Unfit(document, entity);
-
-                if (refused != null)
+                if (deleted.Contains(entity.Handle) || erasedByEdit.Contains(entity.Handle))
                 {
-                    throw new Refusal(refused);
+                    throw new Refusal("The object " + entity.Handle + " is erased by the same commit.");
+                }
+
+                string effectiveLayer = modified.TryGetValue(entity.Handle, out DxfEntity modEntity)
+                    ? modEntity.Layer
+                    : entity.Layer;
+                bool effectiveLocked = layerLocks.TryGetValue(effectiveLayer, out bool plannedLock)
+                    ? plannedLock
+                    : CadLayerEditor.IsLocked(document.Database, effectiveLayer);
+
+                if (effectiveLocked)
+                {
+                    throw new Refusal(
+                        "The object " + entity.Handle + " is on the locked layer " + effectiveLayer + "."
+                    );
+                }
+
+                if (!CadLayerEditor.IsLocked(document.Database, entity.Layer))
+                {
+                    string refused = CadEdits.Unfit(document, entity);
+
+                    if (refused != null)
+                    {
+                        throw new Refusal(refused);
+                    }
+                }
+                else
+                {
+                    Existing(document, entity.Handle);
                 }
 
                 if (!handles.Contains(entity.Handle, StringComparer.OrdinalIgnoreCase))
@@ -245,10 +321,21 @@ namespace OpenCAD2D
                 }
             }
 
+            if (kind == "offset" && (modified.ContainsKey(handles[0]) || transformed.Contains(handles[0])))
+            {
+                throw new Refusal(
+                    "The object "
+                        + handles[0]
+                        + " is changed earlier in the same commit and cannot be offset until that change is committed."
+                );
+            }
+
             GeoPoint2 at = new GeoPoint2(operation.GetDouble("x"), operation.GetDouble("y"));
+            string how = kind == "offset" ? "offset" : operation.GetString("how");
+            bool eraseSource = operation.GetBool("eraseSource");
             CadEditPlan plan = Edit(() =>
             {
-                switch (kind == "offset" ? "offset" : operation.GetString("how"))
+                switch (how)
                 {
                     case "move":
                         return CadEdits.Move(
@@ -270,7 +357,7 @@ namespace OpenCAD2D
                             handles,
                             at,
                             new GeoPoint2(operation.GetDouble("x2"), operation.GetDouble("y2")),
-                            operation.GetBool("eraseSource")
+                            eraseSource
                         );
                     case "offset":
                         return CadEdits.OffsetBy(
@@ -278,7 +365,7 @@ namespace OpenCAD2D
                             document.FindEntity(handles[0]) as DxfCurve ?? throw new Refusal(CadEdits.CannotOffset),
                             operation.GetBool("through") ? (double?)null : operation.GetDouble("distance"),
                             at,
-                            operation.GetBool("eraseSource")
+                            eraseSource
                         );
                     default:
                         throw new Refusal(
@@ -288,6 +375,19 @@ namespace OpenCAD2D
                         );
                 }
             });
+
+            if (how == "offset" && eraseSource)
+            {
+                erasedByEdit.Add(handles[0]);
+            }
+            else if (how == "move" || how == "rotate" || how == "scale" || (how == "mirror" && eraseSource))
+            {
+                foreach (string h in handles)
+                {
+                    transformed.Add(h);
+                }
+            }
+
             return new EditStep { Plan = plan, Handles = handles };
         }
 
@@ -359,18 +459,14 @@ namespace OpenCAD2D
 
         private static CadSpace SpaceNamed(CadDocument document, string layout, string place = null)
         {
-            if (string.IsNullOrEmpty(layout))
+            try
             {
-                return document.ModelSpace;
+                return CadEntityQuery.SpaceOf(document, layout);
             }
-
-            CadSpace space = document.Spaces.FirstOrDefault(s =>
-                !s.IsBlockEditor && string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
-            );
-            return space
-                ?? throw new Refusal(
-                    (place ?? string.Empty) + "The drawing " + document.Title + " has no layout named " + layout + "."
-                );
+            catch (ArgumentException ex)
+            {
+                throw new Refusal((place ?? string.Empty) + FirstLine(ex));
+            }
         }
 
         /// <summary>

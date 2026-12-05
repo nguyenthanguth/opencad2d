@@ -104,7 +104,12 @@ namespace OpenCAD2D
         {
             // A record the drawing has is the drawing's own: the small drawing's is left out, as a merge leaves it.
             List<string> Names(string kind, DxfSymbolTable have) =>
-                tables.GetArray(kind).Select(n => (string)n).Where(n => !have.Has(n)).ToList();
+                tables
+                    .GetArray(kind)
+                    .Select(n => (string)n)
+                    .Where(n => !have.Has(n))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
             DxfDatabase target = document.Database;
             List<string> styles = Names("STYLE", target.TextStyleTable);
             List<string> linetypes = Names("LTYPE", target.LinetypeTable);
