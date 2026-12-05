@@ -1785,8 +1785,10 @@ origin, DIMTIH on, DIMTAD 0, has its line end at the point itself, (13.9808, 0.7
 middle (13.3614, 0.7327), a gap and half their width past it.
 The words are measured in the font of the dimension's text style, laid out as the canvas lays out an MTEXT, as AutoCAD
 measures them: "R20" of arial.ttf 2.5 high is 5.965 wide and 2.553 high, "100" of opencad2d 4.5 wide and widened 1.5
-times 6.75. A TrueType font is read from the Fonts folders of Windows, an SHX font where the fonts set on the document
-find it, the canvas's own opencad2d wherever fonts are on; the style's width factor and oblique angle count. An SHX
+times 6.75. A TrueType font is read from the Fonts folders of Windows (including its bold and italic faces, so `"100.0000"`
+at height 2.5 in Arial measures 14.0194 regular, 14.1183 bold and 14.0825 italic as in AutoCAD 2021), an SHX font where the
+fonts set on the document find it, the canvas's own opencad2d wherever fonts are on; the style's width factor and oblique
+angle count. An SHX
 letter is measured as AutoCAD measures its ink: an arc of less than a half circle reaches the rectangle of its chord
 and of the line along it touching the arc, a longer one the square about its circle, so that isocp.shx's 3 is 0.441421
 of the height wide where its strokes are 0.4; where the pen is put down counts though it moves no further (monotxt.shx's
@@ -4345,10 +4347,15 @@ annotative at where it has none.
 `Specify height of text or [Annotative] <0.0000>:`, the width factor, the obliquing angle, backwards, upside-down and, for an
 SHX font, `Vertical? [Yes/No] <No>:`. A new style starts from the defaults, txt with a height of 0 and a width of 1, whatever
 the current style is; an existing one offers its own font file, `<txt.shx>`, and says `Existing style.` (and `Full font name
-= Arial` for a TrueType font). A font typed with no extension is the SHX file of AutoCAD's own names (`romans` is
-`romans.shx`, `txt` is `txt.shx`; the TrueType files of the same names that Windows may hold are not taken), else a TrueType
-family of that exact name (`Arial`), else an SHX file of the name typed (`nosuch` is `nosuch.shx`, drawn in the presenter's
-own font where the drawing's font folders hold none). Annotative at the height asks `Create annotative text style [Yes/No]
+= Arial` for a TrueType font). A font typed without a `.shx`, `.ttf`, `.ttc` or `.otf` extension is the SHX file of
+AutoCAD's own names (`romans` is `romans.shx`, `txt` is `txt.shx`; the TrueType files of the same names that Windows may
+hold are not taken), else an installed TrueType family of that exact name (`Arial`, including every face of a `.ttc`
+collection such as `MS PGothic` or `Cambria Math`, written as `<family>.ttf` for faces after the first as AutoCAD 2021
+does), else an SHX file of the name typed (`nosuch` is `nosuch.shx` and `my.1` is `my.1.shx`, drawn in the presenter's
+own font where the drawing's font folders hold none; AutoCAD 2021's console refuses unknown names with `Font not
+available.` and creates no style). Typing a TrueType file name (such as `arialbd.ttf` or `arialbi.ttf`) records its
+family (`Arial`) and bold/italic flags as AutoCAD 2021 does; invalid path characters (such as `bad|name`) write `Font not
+available.` and end the command without creating a style. Annotative at the height asks `Create annotative text style [Yes/No]
 <Yes>:`, for Yes `Match text orientation to layout? [Yes/No] <No>:` (asked, not kept), and then the height again; the style
 has the extended data AcadAnnotative, and No adds nothing.
 
