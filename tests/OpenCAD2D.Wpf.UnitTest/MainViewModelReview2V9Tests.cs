@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Specialized;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows.Controls;
@@ -326,18 +325,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.History.CollectionChanged += onCollection;
                     box.LayoutUpdated += onLayout;
 
-                    var watch = Stopwatch.StartNew();
                     model.Execute("T1000");
-                    watch.Stop();
 
                     model.History.CollectionChanged -= onCollection;
                     box.LayoutUpdated -= onLayout;
                     host.Settle();
 
                     _output?.WriteLine(
-                        "1000-command CMDECHO 0 routine: "
-                            + watch.ElapsedMilliseconds
-                            + " ms, CollectionChanged="
+                        "1000-command CMDECHO 0 routine: CollectionChanged="
                             + collectionChanges
                             + ", LayoutUpdated="
                             + layouts
@@ -355,17 +350,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                             + collectionChanges
                             + " (layouts="
                             + layouts
-                            + ", elapsed="
-                            + watch.ElapsedMilliseconds
-                            + " ms)."
+                            + ")."
                     );
                     Assert.True(
                         layouts <= 2,
-                        "Expected at most 2 layouts during 1000-command routine, got "
-                            + layouts
-                            + " (elapsed="
-                            + watch.ElapsedMilliseconds
-                            + " ms)."
+                        "Expected at most 2 layouts during 1000-command routine, got " + layouts + "."
                     );
                 }
             });
