@@ -114,7 +114,11 @@ namespace OpenCAD2D
                 }
             }
 
-            var work = new Work { Settings = settings, Half = Math.Max(settings.Tolerance, 0.0) / 2.0 };
+            double tol =
+                double.IsNaN(settings.Tolerance) || double.IsInfinity(settings.Tolerance)
+                    ? 0.0
+                    : Math.Max(settings.Tolerance, 0.0);
+            var work = new Work { Settings = settings, Half = tol / 2.0 };
             Plan(entities, work);
 
             var planned = new List<CadEditRecord>();
@@ -283,7 +287,7 @@ namespace OpenCAD2D
 
             if ((ignore & CadOverkillIgnore.Layer) == 0)
             {
-                key.Append("L:").Append(e.Layer).Append('|');
+                key.Append("L:").Append((e.Layer ?? string.Empty).ToUpperInvariant()).Append('|');
             }
 
             if ((ignore & CadOverkillIgnore.Color) == 0)
@@ -293,7 +297,7 @@ namespace OpenCAD2D
 
             if ((ignore & CadOverkillIgnore.Linetype) == 0)
             {
-                key.Append("T:").Append(e.Linetype).Append('|');
+                key.Append("T:").Append((e.Linetype ?? string.Empty).ToUpperInvariant()).Append('|');
             }
 
             if ((ignore & CadOverkillIgnore.LinetypeScale) == 0)
@@ -586,28 +590,14 @@ namespace OpenCAD2D
                 var cells = new Dictionary<Tuple<long, long, long>, List<int>>();
                 var overflow = new List<int>();
 
-                bool TryBucket(double value, out long bucket)
-                {
-                    double scaled = value / bin;
-
-                    if (double.IsNaN(scaled) || double.IsInfinity(scaled) || Math.Abs(scaled) > 4.0E18)
-                    {
-                        bucket = 0;
-                        return false;
-                    }
-
-                    bucket = (long)Math.Round(scaled);
-                    return true;
-                }
-
                 for (int i = 0; i < n; i++)
                 {
                     Piece p = pieces[i];
 
                     if (
-                        !TryBucket(p.Center.X, out long a)
-                        || !TryBucket(p.Center.Y, out long b)
-                        || !TryBucket(p.Radius, out long z)
+                        !TryBucket(p.Center.X, bin, out long a)
+                        || !TryBucket(p.Center.Y, bin, out long b)
+                        || !TryBucket(p.Radius, bin, out long z)
                     )
                     {
                         foreach (int j in overflow)
@@ -1259,6 +1249,21 @@ namespace OpenCAD2D
 
         // ---- points ----
 
+        /// <summary>Converts a coordinate to a spatial-hash bucket index, returning false when scaling overflows 64-bit integer range.</summary>
+        private static bool TryBucket(double value, double bin, out long bucket)
+        {
+            double scaled = value / bin;
+
+            if (double.IsNaN(scaled) || double.IsInfinity(scaled) || Math.Abs(scaled) > 4.0E18)
+            {
+                bucket = 0;
+                return false;
+            }
+
+            bucket = (long)Math.Round(scaled);
+            return true;
+        }
+
         private static void ErasePointDuplicates(List<DxfDBPoint> points, List<DxfEntity> entities, Work w)
         {
             if (points.Count < 2)
@@ -1268,7 +1273,7 @@ namespace OpenCAD2D
 
             double bin = Math.Max(w.Half * 2.0, 1E-9);
             var cells = new Dictionary<Tuple<long, long, long>, List<DxfDBPoint>>();
-            var gone = new HashSet<DxfDBPoint>();
+            var overflow = new List<DxfDBPoint>();
 
             // The last of the points in the drawing stays, so each is compared with those after it.
             for (int i = points.Count - 1; i >= 0; i--)
@@ -1276,32 +1281,47 @@ namespace OpenCAD2D
                 DxfDBPoint p = points[i];
                 GeoPoint3 at = p.Position;
                 string key = Key(w.Settings, p);
-                long a = (long)Math.Round(at.X / bin);
-                long b = (long)Math.Round(at.Y / bin);
-                long z = (long)Math.Round(at.Z / bin);
                 bool same = false;
+                long a = 0,
+                    b = 0,
+                    z = 0;
+                bool bucketed =
+                    TryBucket(at.X, bin, out a) && TryBucket(at.Y, bin, out b) && TryBucket(at.Z, bin, out z);
 
-                for (int da = -1; da <= 1 && !same; da++)
+                if (bucketed)
                 {
-                    for (int db = -1; db <= 1 && !same; db++)
+                    for (int da = -1; da <= 1 && !same; da++)
                     {
-                        for (int dz = -1; dz <= 1 && !same; dz++)
+                        for (int db = -1; db <= 1 && !same; db++)
                         {
-                            if (cells.TryGetValue(Tuple.Create(a + da, b + db, z + dz), out List<DxfDBPoint> near))
+                            for (int dz = -1; dz <= 1 && !same; dz++)
                             {
-                                same = near.Any(q =>
-                                    Key(w.Settings, q) == key && Within(q.Position.DistanceTo(at), w.Half)
-                                );
+                                if (cells.TryGetValue(Tuple.Create(a + da, b + db, z + dz), out List<DxfDBPoint> near))
+                                {
+                                    same = near.Any(q =>
+                                        Key(w.Settings, q) == key && Within(q.Position.DistanceTo(at), w.Half)
+                                    );
+                                }
                             }
                         }
                     }
                 }
 
+                if (!same && overflow.Count > 0)
+                {
+                    same = overflow.Any(q => Key(w.Settings, q) == key && Within(q.Position.DistanceTo(at), w.Half));
+                }
+
                 if (same)
                 {
-                    gone.Add(p);
                     w.Duplicates++;
                     w.Erase.Add(p);
+                    continue;
+                }
+
+                if (!bucketed)
+                {
+                    overflow.Add(p);
                     continue;
                 }
 
@@ -1366,32 +1386,47 @@ namespace OpenCAD2D
 
             double bin = Math.Max(w.Half * 2.0, 1E-9);
             var cells = new Dictionary<Tuple<long, long, long>, List<Pline>>();
+            var overflow = new List<Pline>();
 
             for (int i = plines.Count - 1; i >= 0; i--)
             {
                 Pline p = plines[i];
                 GeoPoint2 mid = Middle(p);
-                long a = (long)Math.Round(mid.X / bin);
-                long b = (long)Math.Round(mid.Y / bin);
                 string key = Key(w.Settings, p.Entity);
                 bool same = false;
+                long a = 0,
+                    b = 0;
+                bool bucketed = TryBucket(mid.X, bin, out a) && TryBucket(mid.Y, bin, out b);
 
-                for (int da = -1; da <= 1 && !same; da++)
+                if (bucketed)
                 {
-                    for (int db = -1; db <= 1 && !same; db++)
+                    for (int da = -1; da <= 1 && !same; da++)
                     {
-                        if (
-                            cells.TryGetValue(
-                                Tuple.Create(a + da, b + db, (long)p.Segments.Count),
-                                out List<Pline> near
-                            )
-                        )
+                        for (int db = -1; db <= 1 && !same; db++)
                         {
-                            same = near.Any(q =>
-                                q.Closed == p.Closed && Key(w.Settings, q.Entity) == key && SamePolyline(p, q, w)
-                            );
+                            if (
+                                cells.TryGetValue(
+                                    Tuple.Create(a + da, b + db, (long)p.Segments.Count),
+                                    out List<Pline> near
+                                )
+                            )
+                            {
+                                same = near.Any(q =>
+                                    q.Closed == p.Closed && Key(w.Settings, q.Entity) == key && SamePolyline(p, q, w)
+                                );
+                            }
                         }
                     }
+                }
+
+                if (!same && overflow.Count > 0)
+                {
+                    same = overflow.Any(q =>
+                        q.Segments.Count == p.Segments.Count
+                        && q.Closed == p.Closed
+                        && Key(w.Settings, q.Entity) == key
+                        && SamePolyline(p, q, w)
+                    );
                 }
 
                 if (same)
@@ -1400,6 +1435,12 @@ namespace OpenCAD2D
                     w.Erase.Add(p.Entity);
                     p.Entity = null;
                     p.Segments.Clear();
+                    continue;
+                }
+
+                if (!bucketed)
+                {
+                    overflow.Add(p);
                     continue;
                 }
 

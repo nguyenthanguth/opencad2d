@@ -377,7 +377,10 @@ namespace OpenCAD2D
 
             DxfOsnapPointRef last = reference.LastPointReference;
             DxfEntity lastObject = last?.ObjectHandle == null ? null : document.FindEntity(last.ObjectHandle);
-            GeoPoint3? from = lastObject == null ? null : Evaluate(last, lastObject);
+            GeoPoint3? from =
+                lastObject == null ? null
+                : last.OsnapType == DxfOsnapType.Intersection ? Locate(document, dimension, last, lastObject, unchanged)
+                : Evaluate(last, lastObject);
             GeoPoint3 near = PointOf(dimension, reference.PointIndex) ?? reference.Point;
             GeoPoint2 at;
 
@@ -502,7 +505,8 @@ namespace OpenCAD2D
                     piece.IsRound = true;
                     piece.Center = new GeoPoint2(arc.Center.X, arc.Center.Y);
                     piece.Radius = arc.Radius;
-                    piece.Start = Normal(arc.StartAngle);
+                    GeoPoint3 startPt = arc.Normal.Z < 0.0 ? arc.EndPoint : arc.StartPoint;
+                    piece.Start = Normal(AngleOf(new GeoPoint2(startPt.X, startPt.Y), piece.Center));
                     piece.Sweep = Normal(arc.EndAngle - arc.StartAngle);
                     return true;
                 case DxfCircle circle:
@@ -520,9 +524,12 @@ namespace OpenCAD2D
                         return false;
                     }
 
-                    GeoPoint2 a = polyline.GetPoint2dAt(i);
-                    GeoPoint2 b = polyline.GetPoint2dAt((i + 1) % count);
-                    double bulge = polyline.GetBulgeAt(i);
+                    GeoPoint3 a3 = polyline.GetPoint3dAt(i);
+                    GeoPoint3 b3 = polyline.GetPoint3dAt((i + 1) % count);
+                    var a = new GeoPoint2(a3.X, a3.Y);
+                    var b = new GeoPoint2(b3.X, b3.Y);
+                    double rawBulge = polyline.GetBulgeAt(i);
+                    double bulge = polyline.Normal.Z < 0.0 ? -rawBulge : rawBulge;
                     piece.A = a;
                     piece.B = b;
 
@@ -940,7 +947,8 @@ namespace OpenCAD2D
             out DxfOsnapType endType
         )
         {
-            bool counter = polyline.GetBulgeAt(marker - 1) > 0.0;
+            double bulge = polyline.GetBulgeAt(marker - 1);
+            bool counter = (polyline.Normal.Z < 0.0 ? -bulge : bulge) > 0.0;
             GeoPoint3 first = polyline.GetPointAtParameter(marker - 1.0);
             GeoPoint3 last = polyline.GetPointAtParameter((double)marker);
             startPoint = counter ? first : last;
@@ -1513,6 +1521,13 @@ namespace OpenCAD2D
                             document.FindEntity(reference.LastPointReference.ObjectHandle) == null
                             || edited.Contains(reference.LastPointReference.ObjectHandle)
                         )
+                    )
+                    || (
+                        reference.LastPointReference?.IntersectionObjectHandle != null
+                        && (
+                            document.FindEntity(reference.LastPointReference.IntersectionObjectHandle) == null
+                            || edited.Contains(reference.LastPointReference.IntersectionObjectHandle)
+                        )
                     );
             }
 
@@ -1541,6 +1556,10 @@ namespace OpenCAD2D
                     || (
                         reference.LastPointReference?.ObjectHandle != null
                         && document.FindEntity(reference.LastPointReference.ObjectHandle) == null
+                    )
+                    || (
+                        reference.LastPointReference?.IntersectionObjectHandle != null
+                        && document.FindEntity(reference.LastPointReference.IntersectionObjectHandle) == null
                     )
                     || (reference.ViewportHandle != null && viewport == null)
                     || (objectsEdited && Lost(reference, entity))
@@ -1718,13 +1737,19 @@ namespace OpenCAD2D
 
                 double s = ((c.X - p.X) * d.X + (c.Y - p.Y) * d.Y) / dd;
                 GeoPoint2 foot = p + d * s;
-                double h = r * r - ((c - foot).X * (c - foot).X + (c - foot).Y * (c - foot).Y);
+                double dist = (c - foot).Length;
+                double eps = Tolerance.Default.EqualPoint;
 
-                if (h >= 0.0)
+                if (dist <= r + eps)
                 {
+                    double h = Math.Max(0.0, r * r - dist * dist);
                     GeoVector2 step = d * (Math.Sqrt(h) / Math.Sqrt(dd));
                     found.Add(foot - step);
-                    found.Add(foot + step);
+
+                    if (h > 0.0)
+                    {
+                        found.Add(foot + step);
+                    }
                 }
 
                 return found;
@@ -1736,8 +1761,9 @@ namespace OpenCAD2D
             double r2 = b.Radius;
             GeoVector2 between = c2 - c1;
             double far = between.Length;
+            double tol = Tolerance.Default.EqualPoint;
 
-            if (far <= 0.0 || far > r1 + r2 || far < Math.Abs(r1 - r2))
+            if (far <= tol || far > r1 + r2 + tol || far < Math.Abs(r1 - r2) - tol)
             {
                 return found;
             }
