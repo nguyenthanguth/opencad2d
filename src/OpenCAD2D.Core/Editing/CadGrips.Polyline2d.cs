@@ -183,6 +183,12 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 own = Own(point, heavy.Normal.Z < 0.0);
+
+            if (!own.IsValid)
+            {
+                return CadEditResult.Refuse("The vertex point is not valid.");
+            }
+
             int after = grip.Kind == CadGripKind.Vertex ? gripIndex : gripIndex - VerticesOf(heavy).Count;
             return Reshape(
                 document,

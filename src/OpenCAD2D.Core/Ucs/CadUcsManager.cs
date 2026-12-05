@@ -166,7 +166,7 @@ namespace OpenCAD2D
         internal bool IconAtOriginOf(CadSpace space, DxfViewport activeViewport = null) =>
             (IconBitsOf(space, activeViewport) & 2) != 0;
 
-        /// <summary>Copies model space's current UCSICON bits onto a newly created layout viewport, as AutoCAD 2021's MVIEW does.</summary>
+        /// <summary>Copies model space's current UCSICON bits and active tile's UCSFOLLOW onto a newly created layout viewport, and enables per-viewport UCS (UCSVP = 1), as AutoCAD 2021's MVIEW does.</summary>
         internal void CopyModelIconTo(DxfViewport viewport)
         {
             if (viewport == null)
@@ -176,6 +176,8 @@ namespace OpenCAD2D
 
             viewport.UcsIconVisible = (_modelIconBits & 1) != 0;
             viewport.UcsIconAtOrigin = (_modelIconBits & 2) != 0;
+            viewport.UcsPerViewport = true;
+            viewport.UcsFollowModeOn = _document.TiledViewports.Current.UcsFollowModeOn;
         }
 
         /// <summary>Sets <see cref="IconOn"/> and <see cref="IconAtOrigin"/> for the current space or active layout viewport from the UCSICON bits (0 to 3), raising <see cref="Changed"/> once if either changed.</summary>
@@ -424,82 +426,286 @@ namespace OpenCAD2D
 
         private bool _iconSelectable = true;
 
-        /// <summary>Gets or sets whether each viewport keeps its own UCS (UCSVP, "Save UCS with viewport" of the UCS dialog); on until set, as AutoCAD's. A space has one view here, so the setting is kept and changes nothing else.</summary>
+        /// <summary>Gets or sets whether the current viewport keeps its own UCS (UCSVP, "Save UCS with viewport" of the UCS dialog): VPORT <c>*Active</c> group 65 per model tile, or VIEWPORT group 71 for each layout's paper space (id 1) and each floating layout viewport; on until set, as AutoCAD's.</summary>
         public bool SaveWithViewport
         {
-            get => _saveWithViewport;
-            set => Change(ref _saveWithViewport, value);
+            get => ReadViewportFlag(CurrentViewportFlagTarget(), isFollow: false);
+            set => SetViewportFlag(CurrentViewportFlagTarget(), isFollow: false, value);
         }
 
-        private bool _saveWithViewport = true;
-
-        /// <summary>Gets or sets whether the view goes to the plan of the system when it changes (UCSFOLLOW, "Update view to Plan when UCS is changed" of the UCS dialog); off until set, as AutoCAD's. The view of the presenter is not turned, so the setting is kept and changes nothing else.</summary>
+        /// <summary>Gets or sets whether the current viewport goes to the plan of the UCS when it changes (UCSFOLLOW, "Update view to Plan when UCS is changed" of the UCS dialog): VPORT <c>*Active</c> group 71 bit 8 per model tile, or VIEWPORT group 90 bit 8 for each layout's paper space (id 1) and each floating layout viewport; off until set, as AutoCAD's. The view of the presenter is not turned, so the setting is kept per viewport in the drawing and changes nothing else.</summary>
         public bool FollowToPlan
         {
-            get => _followToPlan;
-            set => Change(ref _followToPlan, value);
+            get => ReadViewportFlag(CurrentViewportFlagTarget(), isFollow: true);
+            set => SetViewportFlag(CurrentViewportFlagTarget(), isFollow: true, value);
         }
 
-        private bool _followToPlan;
+        /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) for the current viewport or tile, initializing a layout's sheet viewport when needed.</summary>
+        internal void SetSaveWithViewport(bool value, CadEditScope scope = null) =>
+            SetViewportFlag(CurrentViewportFlagTarget(), isFollow: false, value, scope);
+
+        /// <summary>Sets <see cref="FollowToPlan"/> (UCSFOLLOW) for the current viewport or tile, initializing a layout's sheet viewport when needed.</summary>
+        internal void SetFollowToPlan(bool value, CadEditScope scope = null) =>
+            SetViewportFlag(CurrentViewportFlagTarget(), isFollow: true, value, scope);
+
+        /// <summary>The edit record that replays a change of <see cref="SaveWithViewport"/> (UCSVP) on undo and redo.</summary>
+        internal CadEditRecord SaveWithViewportRecord(bool value) => ViewportFlagRecord(isFollow: false, value);
+
+        /// <summary>The edit record that replays a change of <see cref="FollowToPlan"/> (UCSFOLLOW) on undo and redo.</summary>
+        internal CadEditRecord FollowToPlanRecord(bool value) => ViewportFlagRecord(isFollow: true, value);
 
         /// <summary>Sets <see cref="IconSelectable"/> (UCSSELECTMODE) as an undoable setting (or part of the group open).</summary>
-        internal CadEditResult ChangeIconSelectable(bool selectable, string stepName = "SETVAR") =>
-            ChangeUcsFlag(
-                "UCSSELECTMODE",
-                () => _iconSelectable,
-                v => IconSelectable = v,
-                (ucs, v) => ucs.IconSelectable = v,
-                selectable,
-                stepName,
-                marksModified: false
-            );
-
-        /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) as an undoable setting (or part of the group open).</summary>
-        internal CadEditResult ChangeSaveWithViewport(bool save, string stepName = "SETVAR") =>
-            ChangeUcsFlag(
-                "UCSVP",
-                () => _saveWithViewport,
-                v => SaveWithViewport = v,
-                (ucs, v) => ucs.SaveWithViewport = v,
-                save,
-                stepName,
-                marksModified: false
-            );
-
-        /// <summary>Sets <see cref="FollowToPlan"/> (UCSFOLLOW) as an undoable setting (or part of the group open).</summary>
-        internal CadEditResult ChangeFollowToPlan(bool follow, string stepName = "SETVAR") =>
-            ChangeUcsFlag(
-                "UCSFOLLOW",
-                () => _followToPlan,
-                v => FollowToPlan = v,
-                (ucs, v) => ucs.FollowToPlan = v,
-                follow,
-                stepName,
-                marksModified: true
-            );
-
-        private CadEditResult ChangeUcsFlag(
-            string property,
-            Func<bool> get,
-            Action<bool> set,
-            Action<CadUcsManager, bool> replay,
-            bool value,
-            string stepName,
-            bool marksModified
-        )
+        internal CadEditResult ChangeIconSelectable(bool selectable, string stepName = "SETVAR")
         {
-            bool was = get();
+            bool was = _iconSelectable;
             return _document.RecordSetting(
                 stepName,
-                property,
-                () => get() ? "1" : "0",
-                () => set(value),
-                (document, forward) => replay(document.Ucs, forward ? value : was),
+                "UCSSELECTMODE",
+                () => _iconSelectable ? "1" : "0",
+                () => IconSelectable = selectable,
+                (document, forward) => document.Ucs.IconSelectable = forward ? selectable : was,
                 false,
                 false,
-                inMemory: true,
-                marksModified: marksModified
+                true,
+                false
             );
+        }
+
+        /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) for the current viewport as one drawing-modifying undo step (or part of the group open).</summary>
+        internal CadEditResult ChangeSaveWithViewport(bool save, string stepName = "SETVAR") =>
+            ChangeViewportFlag(isFollow: false, save, stepName);
+
+        /// <summary>Sets <see cref="FollowToPlan"/> (UCSFOLLOW) for the current viewport as one drawing-modifying undo step (or part of the group open).</summary>
+        internal CadEditResult ChangeFollowToPlan(bool follow, string stepName = "SETVAR") =>
+            ChangeViewportFlag(isFollow: true, follow, stepName);
+
+        private CadEditResult ChangeViewportFlag(bool isFollow, bool value, string stepName)
+        {
+            IconTarget target = CurrentViewportFlagTarget();
+            bool was = ReadViewportFlag(target, isFollow);
+
+            if (NeedsSheetViewportForFlag(target, isFollow, value))
+            {
+                return _document.ApplyEdit(
+                    stepName,
+                    new[] { ViewportFlagRecord(target, isFollow, was, value, true) },
+                    s => SetViewportFlag(target, isFollow, value, s)
+                );
+            }
+
+            return _document.ApplySetting(
+                stepName,
+                isFollow ? "UCSFOLLOW" : "UCSVP",
+                () => ReadViewportFlag(target, isFollow) ? "1" : "0",
+                () => SetViewportFlag(target, isFollow, value),
+                ReplayFlag(target, isFollow, was, value),
+                false
+            );
+        }
+
+        private CadEditRecord ViewportFlagRecord(bool isFollow, bool value)
+        {
+            IconTarget target = CurrentViewportFlagTarget();
+            bool was = ReadViewportFlag(target, isFollow);
+            return ViewportFlagRecord(target, isFollow, was, value, NeedsSheetViewportForFlag(target, isFollow, value));
+        }
+
+        private static CadEditRecord ViewportFlagRecord(
+            IconTarget target,
+            bool isFollow,
+            bool was,
+            bool value,
+            bool addsViewport
+        ) =>
+            new CadEditRecord(
+                CadEditRecordKind.SettingChanged,
+                null,
+                isFollow ? "UCSFOLLOW" : "UCSVP",
+                was ? "1" : "0",
+                value ? "1" : "0"
+            )
+            {
+                Replay = addsViewport
+                    ? (Action<CadDocument, bool>)(
+                        (document, _) =>
+                        {
+                            document.Ucs.TouchDefaultLayout(target.LayoutKey);
+                            document.Ucs.Raise();
+                        }
+                    )
+                    : ReplayFlag(target, isFollow, was, value),
+            };
+
+        private static Action<CadDocument, bool> ReplayFlag(IconTarget target, bool isFollow, bool was, bool value) =>
+            (document, forward) => document.Ucs.ReplayViewportFlag(target, isFollow, forward ? value : was);
+
+        private IconTarget CurrentViewportFlagTarget()
+        {
+            DxfViewport active = _document.ActiveViewport;
+
+            if (active != null && !string.IsNullOrEmpty(active.Handle))
+            {
+                return IconTarget.ForViewport(active.Handle);
+            }
+
+            CadSpace space = _document.CurrentSpace ?? _document.ModelSpace;
+            return space == null || space.IsModel || space.Layout == null
+                ? IconTarget.ForModelTile(_document.TiledViewports.Current.Id)
+                : IconTarget.ForLayout(LayoutKey(space.Layout));
+        }
+
+        private bool ReadViewportFlag(IconTarget target, bool isFollow)
+        {
+            if (target.IsModel)
+            {
+                CadTiledViewport tile = _document.TiledViewports.FindById(target.TileId);
+                return isFollow ? tile.UcsFollowModeOn : tile.UcsPerViewport;
+            }
+
+            DxfViewport viewport =
+                target.ViewportHandle != null
+                    ? FindViewport(target.ViewportHandle)
+                    : SheetViewport(FindLayout(target.LayoutKey));
+
+            if (viewport == null)
+            {
+                return !isFollow;
+            }
+
+            return isFollow ? viewport.UcsFollowModeOn : viewport.UcsPerViewport;
+        }
+
+        private void SetViewportFlag(IconTarget target, bool isFollow, bool value, CadEditScope scope = null)
+        {
+            if (target.IsModel)
+            {
+                CadTiledViewport tile = _document.TiledViewports.FindById(target.TileId);
+                bool current = isFollow ? tile.UcsFollowModeOn : tile.UcsPerViewport;
+
+                if (current != value)
+                {
+                    if (isFollow)
+                    {
+                        tile.UcsFollowModeOn = value;
+                    }
+                    else
+                    {
+                        tile.UcsPerViewport = value;
+                    }
+
+                    _document.TiledViewports.MarkChanged();
+                    Raise();
+                }
+
+                return;
+            }
+
+            DxfViewport viewport;
+            DxfLayout layout = null;
+
+            if (target.ViewportHandle != null)
+            {
+                viewport = FindViewport(target.ViewportHandle);
+            }
+            else
+            {
+                layout = FindLayout(target.LayoutKey);
+
+                if (layout == null)
+                {
+                    return;
+                }
+
+                viewport = SheetViewport(layout);
+
+                if (viewport == null)
+                {
+                    if (value == !isFollow)
+                    {
+                        return;
+                    }
+
+                    viewport = InitializeSheetViewport(layout, scope);
+                }
+            }
+
+            if (viewport == null)
+            {
+                return;
+            }
+
+            if (layout != null)
+            {
+                TouchDefaultLayout(LayoutKey(layout));
+            }
+
+            bool was = isFollow ? viewport.UcsFollowModeOn : viewport.UcsPerViewport;
+
+            if (was != value)
+            {
+                if (isFollow)
+                {
+                    viewport.UcsFollowModeOn = value;
+                }
+                else
+                {
+                    viewport.UcsPerViewport = value;
+                }
+
+                Raise();
+            }
+        }
+
+        private void ReplayViewportFlag(IconTarget target, bool isFollow, bool value)
+        {
+            if (target.IsModel)
+            {
+                SetViewportFlag(target, isFollow, value);
+                return;
+            }
+
+            if (target.ViewportHandle == null)
+            {
+                TouchDefaultLayout(target.LayoutKey);
+            }
+
+            DxfViewport viewport =
+                target.ViewportHandle != null
+                    ? FindViewport(target.ViewportHandle)
+                    : SheetViewport(FindLayout(target.LayoutKey));
+
+            if (viewport == null)
+            {
+                Raise();
+                return;
+            }
+
+            bool was = isFollow ? viewport.UcsFollowModeOn : viewport.UcsPerViewport;
+
+            if (was != value)
+            {
+                if (isFollow)
+                {
+                    viewport.UcsFollowModeOn = value;
+                }
+                else
+                {
+                    viewport.UcsPerViewport = value;
+                }
+
+                Raise();
+            }
+        }
+
+        private bool NeedsSheetViewportForFlag(IconTarget target, bool isFollow, bool value)
+        {
+            if (target.IsModel || target.ViewportHandle != null || value == !isFollow)
+            {
+                return false;
+            }
+
+            DxfLayout layout = FindLayout(target.LayoutKey);
+            return layout != null && SheetViewport(layout) == null;
         }
 
         /// <summary>Gets whether the systems or the UCS icon of any space differ from those the drawing was opened or last saved with: a change taken back by U is none.</summary>
@@ -1157,8 +1363,6 @@ namespace OpenCAD2D
                 return false;
             }
 
-            Dictionary<string, string> layoutKeysByBlockHandle = null;
-
             foreach (KeyValuePair<string, SavedIcon> entry in _savedIcons)
             {
                 if (!_document.TryPeekKept(entry.Key, out DxfItem item))
@@ -1173,16 +1377,18 @@ namespace OpenCAD2D
 
                 if (viewport != null)
                 {
-                    if (layoutKeysByBlockHandle == null)
-                    {
-                        layoutKeysByBlockHandle = LayoutKeysByBlockHandle();
-                    }
+                    CadSpace ownerSpace = _document.FindSpace(entry.Key);
 
                     if (
                         (viewport.Id == 1) != entry.Value.FallbackToLayout
-                        || string.IsNullOrEmpty(viewport.OwnerHandle)
-                        || !layoutKeysByBlockHandle.TryGetValue(viewport.OwnerHandle, out string ownerLayoutKey)
-                        || !string.Equals(ownerLayoutKey, entry.Value.LayoutKey, StringComparison.OrdinalIgnoreCase)
+                        || ownerSpace == null
+                        || ownerSpace.IsModel
+                        || ownerSpace.Layout == null
+                        || !string.Equals(
+                            LayoutKey(ownerSpace.Layout),
+                            entry.Value.LayoutKey,
+                            StringComparison.OrdinalIgnoreCase
+                        )
                     )
                     {
                         viewport = null;
@@ -1216,29 +1422,6 @@ namespace OpenCAD2D
             {
                 _touchedDefaultLayouts.Add(layoutKey);
             }
-        }
-
-        private Dictionary<string, string> LayoutKeysByBlockHandle()
-        {
-            var map = new Dictionary<string, string>(_document.Spaces.Count, StringComparer.OrdinalIgnoreCase);
-
-            foreach (CadSpace space in _document.Spaces)
-            {
-                if (space.IsModel || space.Layout == null)
-                {
-                    continue;
-                }
-
-                DxfBlockTableRecord block =
-                    space.Block != null && !space.Block.IsErased ? space.Block : space.Layout.BlockTableRecord;
-
-                if (block != null && !string.IsNullOrEmpty(block.Handle))
-                {
-                    map[block.Handle] = LayoutKey(space.Layout);
-                }
-            }
-
-            return map;
         }
 
         private bool IsIconModifiedByLayout()
@@ -1422,6 +1605,7 @@ namespace OpenCAD2D
             }
 
             DxfViewport sheet = layout.Initialize();
+            sheet.UcsPerViewport = true;
 
             if (scope != null)
             {
@@ -1477,16 +1661,20 @@ namespace OpenCAD2D
         {
             public readonly string ViewportHandle;
             public readonly string LayoutKey;
+            public readonly int TileId;
 
-            private IconTarget(string viewportHandle, string layoutKey)
+            private IconTarget(string viewportHandle, string layoutKey, int tileId = 0)
             {
                 ViewportHandle = viewportHandle;
                 LayoutKey = layoutKey;
+                TileId = tileId;
             }
 
             public bool IsModel => ViewportHandle == null && LayoutKey == null;
 
             public static IconTarget Model => default;
+
+            public static IconTarget ForModelTile(int tileId) => new IconTarget(null, null, tileId);
 
             public static IconTarget ForViewport(string handle) => new IconTarget(handle, null);
 

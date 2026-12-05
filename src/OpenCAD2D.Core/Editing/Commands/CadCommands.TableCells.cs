@@ -58,6 +58,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // AutoCAD 2021 silently skips a destination cell on a locked layer and prompts again.
+                if (c.Document.FindEntity(handle) is DxfTable dest && CadLayerEditor.IsLocked(c.Database, dest.Layer))
+                {
+                    continue;
+                }
+
                 c.OpenUndoStep();
                 CadEditResult result = CadTableEditor.MatchCell(
                     c.Document,
@@ -92,8 +98,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // AutoCAD 2021 refuses edits on a locked-layer table silently.
+            if (c.Document.FindEntity(handle) is DxfTable target && CadLayerEditor.IsLocked(c.Database, target.Layer))
+            {
+                yield break;
+            }
+
             yield return CadPrompt.ForKeyword(
-                "Enter a formula [Sum/Average/Count/Cell/Equation]",
+                "Enter a formula",
                 new[] { "Sum", "Average", "Count", "Cell", "Equation" }
             );
 

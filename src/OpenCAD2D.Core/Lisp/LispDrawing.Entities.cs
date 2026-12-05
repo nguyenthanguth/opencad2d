@@ -870,14 +870,6 @@ namespace OpenCAD2D.Lisp
                         return;
                     }
 
-                    // A radius or diameter dimension put on its centre reads 0 as the list says; kept tied, the circle would fit it
-                    // back to its own radius at once, so the answer and the drawing would differ. It is let go of its circle here
-                    // only: any other edit of it, a SCALE of the dimension alone among them, leaves the tie as it was.
-                    if (target is DxfDimension round && round.DimAssoc != null && OnItsCentre(round))
-                    {
-                        round.ReleaseDimAssoc();
-                    }
-
                     // The layer a change names is made inside the edit, once it is sure to stay, so that an edit refused leaves no layer.
                     foreach (KeyValuePair<int, object> change in changes)
                     {
@@ -890,22 +882,6 @@ namespace OpenCAD2D.Lisp
             );
 
             return result.Succeeded && failure == null ? list : null;
-        }
-
-        /// <summary>Whether a radius or diameter dimension has its chord point on its centre, or on its far chord point, so that it reads 0.</summary>
-        private static bool OnItsCentre(DxfDimension dimension)
-        {
-            double least = Tolerance.Default.EqualPoint;
-
-            switch (dimension)
-            {
-                case DxfRadialDimension radial:
-                    return (radial.ChordPoint - radial.Center).Length <= least;
-                case DxfDiametricDimension diametric:
-                    return (diametric.ChordPoint - diametric.FarChordPoint).Length <= least;
-                default:
-                    return false;
-            }
         }
 
         /// <summary>The attribute of a block reference with a handle, found through the reference; null where it is not there or is erased.</summary>

@@ -65,15 +65,19 @@ namespace OpenCAD2D
                 return names;
             }
 
-            var parser = new Parser(expression, name =>
-            {
-                if (!names.Exists(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
+            var parser = new Parser(
+                expression,
+                name =>
                 {
-                    names.Add(name);
-                }
+                    if (!names.Exists(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        names.Add(name);
+                    }
 
-                return 1.0;
-            });
+                    return 1.0;
+                },
+                true
+            );
 
             try
             {
@@ -136,14 +140,27 @@ namespace OpenCAD2D
 
         private sealed class Parser
         {
+            private const int MaxDepth = 128;
+
             private readonly string _text;
             private readonly Func<string, double?> _lookup;
+            private readonly bool _collectOnly;
             private int _at;
+            private int _depth;
 
-            internal Parser(string text, Func<string, double?> lookup)
+            internal Parser(string text, Func<string, double?> lookup, bool collectOnly = false)
             {
                 _text = text;
                 _lookup = lookup;
+                _collectOnly = collectOnly;
+            }
+
+            private void Enter()
+            {
+                if (++_depth > MaxDepth)
+                {
+                    throw new FormatException("The expression is nested too deeply.");
+                }
             }
 
             internal double Run()
@@ -182,22 +199,31 @@ namespace OpenCAD2D
 
             private double Sum()
             {
-                double value = Product();
+                Enter();
 
-                while (true)
+                try
                 {
-                    if (Take('+'))
+                    double value = Product();
+
+                    while (true)
                     {
-                        value += Product();
+                        if (Take('+'))
+                        {
+                            value += Product();
+                        }
+                        else if (Take('-'))
+                        {
+                            value -= Product();
+                        }
+                        else
+                        {
+                            return value;
+                        }
                     }
-                    else if (Take('-'))
-                    {
-                        value -= Product();
-                    }
-                    else
-                    {
-                        return value;
-                    }
+                }
+                finally
+                {
+                    _depth--;
                 }
             }
 
@@ -217,6 +243,11 @@ namespace OpenCAD2D
 
                         if (by == 0.0)
                         {
+                            if (_collectOnly)
+                            {
+                                continue;
+                            }
+
                             throw new FormatException("The expression divides by zero.");
                         }
 
@@ -228,6 +259,11 @@ namespace OpenCAD2D
 
                         if (by == 0.0)
                         {
+                            if (_collectOnly)
+                            {
+                                continue;
+                            }
+
                             throw new FormatException("The expression divides by zero.");
                         }
 
@@ -255,17 +291,26 @@ namespace OpenCAD2D
 
             private double Unary()
             {
-                if (Take('-'))
-                {
-                    return -Unary();
-                }
+                Enter();
 
-                if (Take('+'))
+                try
                 {
-                    return Unary();
-                }
+                    if (Take('-'))
+                    {
+                        return -Unary();
+                    }
 
-                return Atom();
+                    if (Take('+'))
+                    {
+                        return Unary();
+                    }
+
+                    return Atom();
+                }
+                finally
+                {
+                    _depth--;
+                }
             }
 
             private double Atom()

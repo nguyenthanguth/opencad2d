@@ -83,7 +83,15 @@ namespace OpenCAD2D
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
             var own = new Affine2(cos, -sin, sin, cos, -((cos * at.X) + (sin * at.Y)), (sin * at.X) - (cos * at.Y));
-            return MTextParts(text, layout, new Frame(own), new DisplayStyle(rgb, 0.25, null), null, null, layerRgb);
+            return MTextParts(
+                text,
+                layout,
+                new Frame(own, _defaultWeight),
+                new DisplayStyle(rgb, 0.25, null),
+                null,
+                null,
+                layerRgb
+            );
         }
 
         /// <summary>
@@ -177,15 +185,7 @@ namespace OpenCAD2D
                 if (!ReferenceEquals(piece.Look, last))
                 {
                     last = piece.Look;
-                    int rgb =
-                        layerRgb.HasValue && last.ColorIndex >= 256 && !last.TrueColor.HasValue
-                            ? layerRgb.Value
-                            : RgbOf(last, style, layerName);
-                    int index = IndexOfRun(last, style, layerName, layerRgb);
-                    lastStyle =
-                        rgb == style.Rgb && index == style.ColorIndex
-                            ? plain
-                            : PlainStyleOf(rgb, style.LineWeight, index);
+                    lastStyle = StyleForRun(last, style, plain, layerName, layerRgb);
                 }
 
                 double x = piece.X * flip;
@@ -254,15 +254,7 @@ namespace OpenCAD2D
                 if (!ReferenceEquals(stroke.Look, last))
                 {
                     last = stroke.Look;
-                    int rgb =
-                        layerRgb.HasValue && last.ColorIndex >= 256 && !last.TrueColor.HasValue
-                            ? layerRgb.Value
-                            : RgbOf(last, style, layerName);
-                    int index = IndexOfRun(last, style, layerName, layerRgb);
-                    lastStyle =
-                        rgb == style.Rgb && index == style.ColorIndex
-                            ? plain
-                            : PlainStyleOf(rgb, style.LineWeight, index);
+                    lastStyle = StyleForRun(last, style, plain, layerName, layerRgb);
                 }
 
                 double x0 = stroke.X0 * flip;
@@ -287,6 +279,22 @@ namespace OpenCAD2D
             }
 
             return parts;
+        }
+
+        private DisplayStyle StyleForRun(
+            CadMTextLook look,
+            DisplayStyle style,
+            DisplayStyle plain,
+            string layerName,
+            int? layerRgb
+        )
+        {
+            int rgb =
+                layerRgb.HasValue && look.ColorIndex >= 256 && !look.TrueColor.HasValue
+                    ? layerRgb.Value
+                    : RgbOf(look, style, layerName);
+            int index = IndexOfRun(look, style, layerName, layerRgb);
+            return rgb == style.Rgb && index == style.ColorIndex ? plain : PlainStyleOf(rgb, style.LineWeight, index);
         }
 
         /// <summary>The colour index an MTEXT run is set by, as <see cref="RgbOf"/> finds its colour: nought for a true colour, and where an editor gives the layer's colour in place of the layer's own.</summary>

@@ -669,6 +669,16 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void SingleDrawingTransmittal_WithoutSheetSet_ThrowsArgumentException()
+        {
+            string drawing = Drawing(Root, "Standalone.dwg");
+            var transmittal = new CadTransmittal(drawing, Styles, null);
+
+            ArgumentException ex = Assert.Throws<ArgumentException>(() => new TransmittalViewModel(transmittal, null));
+            Assert.Equal("transmittal", ex.ParamName);
+        }
+
+        [Fact]
         public void TheStatesOfTheBoard_AreDrawnToPngFiles_WhereAFolderIsGiven()
         {
             OnSta(() =>

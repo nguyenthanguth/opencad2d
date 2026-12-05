@@ -16,6 +16,7 @@ namespace OpenCAD2D.UnitTest
     /// The program folder is made under the temporary folder and removed after; each file writes a mark so that the order
     /// shows in the history.
     /// </summary>
+    [Collection("LispSerial")]
     public sealed class LispLispsFolderTests : IDisposable
     {
         private readonly string _root = Path.Combine(

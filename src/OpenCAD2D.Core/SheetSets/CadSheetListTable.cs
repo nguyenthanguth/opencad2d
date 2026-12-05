@@ -231,6 +231,11 @@ namespace OpenCAD2D.SheetSets
             }
 
             Guard.Argument(settings.Columns.Count > 0, nameof(settings), "A sheet list table needs a column.");
+            Guard.Argument(
+                settings.Columns.All(c => c != null),
+                nameof(settings),
+                "A sheet list table column may not be null."
+            );
 
             if (document.CurrentSpace == null || document.CurrentSpace.IsModel)
             {
@@ -244,7 +249,7 @@ namespace OpenCAD2D.SheetSets
                 tableStyle ?? CadTableStyleEditor.Current(document.Database)
             ) ?? CadTableStyleEditor.Find(document.Database, "Standard");
             double[] widths = settings.Columns.Select(c => WidthOf(c.Data)).ToArray();
-            return Make(document, file, Copy(settings), corner, style, widths, null);
+            return Make(document, document.CurrentSpace, file, Copy(settings), corner, style, widths, null);
         }
 
         /// <summary>
@@ -302,6 +307,11 @@ namespace OpenCAD2D.SheetSets
             if (settings != null)
             {
                 Guard.Argument(settings.Columns.Count > 0, nameof(settings), "A sheet list table needs a column.");
+                Guard.Argument(
+                    settings.Columns.All(c => c != null),
+                    nameof(settings),
+                    "A sheet list table column may not be null."
+                );
             }
 
             CadTableStyleEditor.EnsureStandard(document.Database);
@@ -319,7 +329,8 @@ namespace OpenCAD2D.SheetSets
                 )
                 .ToArray();
             GeoPoint3 position = old.Position;
-            return Make(document, file, listed, new GeoPoint2(position.X, position.Y), style, widths, old);
+            CadSpace targetSpace = SpaceOf(document, old) ?? document.CurrentSpace;
+            return Make(document, targetSpace, file, listed, new GeoPoint2(position.X, position.Y), style, widths, old);
         }
 
         /// <summary>Reads the path of the sheet set a sheet list table was made from.</summary>
@@ -364,8 +375,22 @@ namespace OpenCAD2D.SheetSets
             return table == null ? null : Read(table)?.Settings;
         }
 
+        private static CadSpace SpaceOf(CadDocument document, DxfEntity entity)
+        {
+            foreach (CadSpace space in document.Spaces)
+            {
+                if (space.Block != null && space.Block.Contains(entity))
+                {
+                    return space;
+                }
+            }
+
+            return null;
+        }
+
         private static string Make(
             CadDocument document,
+            CadSpace targetSpace,
             CadSheetSetFile file,
             CadSheetListTableSettings settings,
             GeoPoint2 corner,
@@ -392,7 +417,7 @@ namespace OpenCAD2D.SheetSets
                     widths[0]
                 );
                 table.SetDatabaseDefaults(s.Database);
-                s.Append(document.CurrentSpace, table);
+                s.Append(targetSpace, table);
                 table.TableStyle = style;
                 table.SetRowHeight(0, Height(DxfRowType.TitleRow));
                 table.SetRowHeight(1, Height(DxfRowType.HeaderRow));
@@ -566,11 +591,14 @@ namespace OpenCAD2D.SheetSets
                         ? drawing
                         : CadFileReference.FromPath(drawing, drawingFolder).RelativeFileName ?? drawing;
                 string shown = data.Data == CadSheetListData.SheetNumber ? sheet.Number : sheet.Title;
-                link = path + "#," + layout.Name + "#" + shown + "#1";
+                link = EscapeHrefPart(path) + "#," + EscapeHrefPart(layout.Name) + "#" + EscapeHrefPart(shown) + "#1";
             }
 
             table.SetFieldCode(row, column, 0, Field(file, sheet.Id, property, link));
         }
+
+        private static string EscapeHrefPart(string value) =>
+            (value ?? string.Empty).Replace("\"", "\\\"").Replace("#", "%23");
 
         private static string PropertyOf(CadSheetListColumn column)
         {
@@ -669,18 +697,17 @@ namespace OpenCAD2D.SheetSets
                 data.Add(new DxfTypedValue(1, column.CustomName));
             }
 
+            string[] checkedIds = settings.CheckedIds?.Where(id => id != null).ToArray();
             data.Add(
                 new DxfTypedValue(
                     90,
-                    settings.CheckedIds == null
-                        ? "-1"
-                        : settings.CheckedIds.Count.ToString(CultureInfo.InvariantCulture)
+                    checkedIds == null ? "-1" : checkedIds.Length.ToString(CultureInfo.InvariantCulture)
                 )
             );
 
-            if (settings.CheckedIds != null)
+            if (checkedIds != null)
             {
-                data.AddRange(settings.CheckedIds.Select(id => new DxfTypedValue(1, id)));
+                data.AddRange(checkedIds.Select(id => new DxfTypedValue(1, id)));
             }
 
             table.CreateExtensionDictionary();
@@ -721,7 +748,7 @@ namespace OpenCAD2D.SheetSets
             kept.Settings.IncludeSubsetHeaders = Next() == "1";
             kept.Settings.Columns.Clear();
 
-            if (kept.SetFile == null || !Count(out int columns))
+            if (kept.SetFile == null || !Count(out int columns) || columns <= 0 || columns > (data.Count - at) / 3)
             {
                 return null;
             }
@@ -732,7 +759,13 @@ namespace OpenCAD2D.SheetSets
                 string heading = Next();
                 string custom = Next();
 
-                if (heading == null || custom == null || !Enum.TryParse(type, out CadSheetListData what))
+                if (
+                    heading == null
+                    || custom == null
+                    || !Enum.TryParse(type, out CadSheetListData what)
+                    || !Enum.IsDefined(typeof(CadSheetListData), what)
+                    || (what == CadSheetListData.CustomProperty && string.IsNullOrWhiteSpace(custom))
+                )
                 {
                     return null;
                 }
@@ -744,14 +777,14 @@ namespace OpenCAD2D.SheetSets
                 );
             }
 
-            if (!Count(out int checkedCount))
+            if (!Count(out int checkedCount) || checkedCount < -1 || checkedCount > data.Count - at)
             {
                 return null;
             }
 
             if (checkedCount >= 0)
             {
-                kept.Settings.CheckedIds = new List<string>();
+                kept.Settings.CheckedIds = new List<string>(checkedCount);
 
                 for (int i = 0; i < checkedCount; i++)
                 {

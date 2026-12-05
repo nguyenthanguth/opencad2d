@@ -138,13 +138,13 @@ namespace OpenCAD2D.Plugins
                     );
                 }
 
-                if (stated > required)
+                if (CompareApiVersion(stated, required) > 0)
                 {
                     required = stated;
                 }
             }
 
-            if (required > ApiVersion)
+            if (CompareApiVersion(required, ApiVersion) > 0)
             {
                 throw new CadPluginException(
                     name,
@@ -390,6 +390,7 @@ namespace OpenCAD2D.Plugins
 
             var refused = new List<string>();
             var registration = new Registration(registry);
+            var added = new List<CadPluginCommand>();
             var aliases = new List<KeyValuePair<string, string>>();
 
             foreach (CadPluginCommand command in Commands)
@@ -414,7 +415,11 @@ namespace OpenCAD2D.Plugins
 
                 registry.Add(command.Command);
                 registration.Commands.Add(command.Command);
+                added.Add(command);
+            }
 
+            foreach (CadPluginCommand command in added)
+            {
                 if (command.Alias == null)
                 {
                     continue;
@@ -423,22 +428,24 @@ namespace OpenCAD2D.Plugins
                 if (
                     registry.Shortcuts.Aliases.TryGetValue(command.Alias, out string owner)
                     || registry.Find(command.Alias) != null
+                    || registration.Aliases.ContainsKey(command.Alias)
                 )
                 {
+                    string takenBy = owner ?? registry.Find(command.Alias)?.Name ?? registration.Aliases[command.Alias];
                     refused.Add(
                         "The alias "
                             + command.Alias
                             + " of the command "
                             + command.Name
                             + " is not added: it is already the alias of "
-                            + (owner ?? registry.Find(command.Alias).Name)
+                            + takenBy
                             + "."
                     );
                     continue;
                 }
 
                 aliases.Add(new KeyValuePair<string, string>(command.Alias, command.Name));
-                registration.Aliases.Add(command.Alias);
+                registration.Aliases[command.Alias] = command.Name;
             }
 
             if (aliases.Count > 0)
@@ -482,16 +489,26 @@ namespace OpenCAD2D.Plugins
             if (registration.Aliases.Count > 0)
             {
                 var aliases = new List<KeyValuePair<string, string>>();
+                bool removed = false;
 
                 foreach (KeyValuePair<string, string> alias in registry.Shortcuts.Aliases)
                 {
-                    if (!registration.Aliases.Contains(alias.Key))
+                    if (
+                        registration.Aliases.TryGetValue(alias.Key, out string commandName)
+                        && string.Equals(alias.Value, commandName, StringComparison.OrdinalIgnoreCase)
+                    )
                     {
-                        aliases.Add(alias);
+                        removed = true;
+                        continue;
                     }
+
+                    aliases.Add(alias);
                 }
 
-                registry.Shortcuts = new CadShortcuts(aliases, registry.Shortcuts.Keys);
+                if (removed)
+                {
+                    registry.Shortcuts = new CadShortcuts(aliases, registry.Shortcuts.Keys);
+                }
             }
 
             return true;
@@ -528,7 +545,8 @@ namespace OpenCAD2D.Plugins
 
         private void Read(List<Assembly> assemblies)
         {
-            var commands = new SortedDictionary<string, CadPluginCommand>(StringComparer.OrdinalIgnoreCase);
+            var found = new List<PendingCommand>();
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var settings = new List<CadPluginSetting>();
             var problems = new List<string>();
 
@@ -536,8 +554,40 @@ namespace OpenCAD2D.Plugins
             {
                 foreach (Type type in TypesOf(assembly, problems))
                 {
-                    ReadType(type, commands, settings, problems);
+                    ReadType(type, found, names, settings, problems);
                 }
+            }
+
+            var commands = new SortedDictionary<string, CadPluginCommand>(StringComparer.OrdinalIgnoreCase);
+            var usedAliases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (PendingCommand pending in found)
+            {
+                string alias = pending.Alias;
+
+                if (alias != null && (names.Contains(alias) || !usedAliases.Add(alias)))
+                {
+                    problems.Add(
+                        "The alias "
+                            + alias
+                            + " of the command "
+                            + pending.Name
+                            + " is left out: the plugin uses it already."
+                    );
+                    alias = null;
+                }
+
+                commands.Add(
+                    pending.Name,
+                    new CadPluginCommand(
+                        this,
+                        pending.Name,
+                        alias,
+                        pending.Description,
+                        pending.UsesSelection,
+                        pending.Body
+                    )
+                );
             }
 
             Commands = new List<CadPluginCommand>(commands.Values);
@@ -548,7 +598,8 @@ namespace OpenCAD2D.Plugins
 
         private void ReadType(
             Type type,
-            SortedDictionary<string, CadPluginCommand> commands,
+            List<PendingCommand> found,
+            HashSet<string> names,
             List<CadPluginSetting> settings,
             List<string> problems
         )
@@ -609,8 +660,23 @@ namespace OpenCAD2D.Plugins
             object instance = null;
             bool needsInstance =
                 implementsApplication
-                || methods.Exists(m => !m.IsStatic)
-                || properties.Exists(p => !(p.GetGetMethod(true) ?? p.GetSetMethod(true)).IsStatic);
+                || methods.Exists(m =>
+                    !m.IsStatic
+                    && Unusable(
+                        m,
+                        (CadCommandAttribute)Attribute.GetCustomAttribute(m, typeof(CadCommandAttribute), false)
+                    ) == null
+                )
+                || properties.Exists(p =>
+                {
+                    MethodInfo get = p.GetGetMethod();
+                    MethodInfo set = p.GetSetMethod();
+                    return get != null
+                        && set != null
+                        && !get.IsStatic
+                        && CadPluginSetting.KindOf(p.PropertyType) != null
+                        && p.GetIndexParameters().Length == 0;
+                });
 
             if (needsInstance)
             {
@@ -620,15 +686,11 @@ namespace OpenCAD2D.Plugins
                 }
                 catch (Exception exception)
                 {
-                    Exception cause =
-                        exception is TargetInvocationException invocation && invocation.InnerException != null
-                            ? invocation.InnerException
-                            : exception;
                     problems.Add(
                         "The class "
                             + where
                             + " is left out: it could not be made with a public constructor that takes nothing ("
-                            + cause.Message
+                            + Unwrap(exception).Message
                             + ")."
                     );
                     return;
@@ -655,7 +717,7 @@ namespace OpenCAD2D.Plugins
 
                 string name = attribute.Name.Trim().ToUpperInvariant();
 
-                if (commands.ContainsKey(name))
+                if (!names.Add(name))
                 {
                     problems.Add(
                         "The command "
@@ -683,14 +745,6 @@ namespace OpenCAD2D.Plugins
                     alias = null;
                 }
 
-                if (alias != null && (commands.ContainsKey(alias) || AliasTaken(commands, alias)))
-                {
-                    problems.Add(
-                        "The alias " + alias + " of the command " + name + " is left out: the plugin uses it already."
-                    );
-                    alias = null;
-                }
-
                 var body =
                     (Func<CadCommandContext, IEnumerable<CadPrompt>>)(
                         method.IsStatic
@@ -701,10 +755,7 @@ namespace OpenCAD2D.Plugins
                                 method
                             )
                     );
-                commands.Add(
-                    name,
-                    new CadPluginCommand(this, name, alias, attribute.Description, attribute.UsesSelection, body)
-                );
+                found.Add(new PendingCommand(name, alias, attribute.Description, attribute.UsesSelection, body));
             }
 
             foreach (PropertyInfo property in properties)
@@ -735,10 +786,6 @@ namespace OpenCAD2D.Plugins
                 }
                 catch (Exception exception)
                 {
-                    Exception cause =
-                        exception is TargetInvocationException invocation && invocation.InnerException != null
-                            ? invocation.InnerException
-                            : exception;
                     problems.Add(
                         "The setting "
                             + attribute.Label
@@ -747,7 +794,7 @@ namespace OpenCAD2D.Plugins
                             + "."
                             + property.Name
                             + ") is left out: its value could not be read ("
-                            + cause.Message
+                            + Unwrap(exception).Message
                             + ")."
                     );
                 }
@@ -790,18 +837,22 @@ namespace OpenCAD2D.Plugins
             return null;
         }
 
-        private static bool AliasTaken(SortedDictionary<string, CadPluginCommand> commands, string alias)
-        {
-            foreach (CadPluginCommand command in commands.Values)
-            {
-                if (string.Equals(command.Alias, alias, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
+        /// <summary>Compares two plugin API versions, normalising missing Build and Revision components (-1) to 0 so 1.5 equals 1.5.0 and 1.5.0.0.</summary>
+        internal static int CompareApiVersion(Version a, Version b) =>
+            NormalizeVersion(a).CompareTo(NormalizeVersion(b));
 
-            return false;
-        }
+        private static Version NormalizeVersion(Version version) =>
+            new Version(
+                version.Major,
+                version.Minor,
+                version.Build < 0 ? 0 : version.Build,
+                version.Revision < 0 ? 0 : version.Revision
+            );
+
+        private static Exception Unwrap(Exception exception) =>
+            exception is TargetInvocationException invocation && invocation.InnerException != null
+                ? invocation.InnerException
+                : exception;
 
         /// <summary>The public types of an assembly, in ordinal order of their full names; those that cannot be read said in the problems.</summary>
         private static List<Type> TypesOf(Assembly assembly, List<string> problems)
@@ -857,6 +908,14 @@ namespace OpenCAD2D.Plugins
         /// <summary>Runs one command of the plugin: one undo step, a failure taken back with the plugin's name.</summary>
         internal IEnumerable<CadPrompt> Run(CadPluginCommand command, CadCommandContext context)
         {
+            if (!IsEnabled)
+            {
+                throw new CadPluginException(
+                    Name,
+                    "The plugin " + Name + " was unloaded while " + command.Name + " ran."
+                );
+            }
+
             // Opened first, so that an edit made through the document's own methods joins the step and a failure takes it back.
             context.OpenUndoStep();
             IEnumerable<CadPrompt> prompts;
@@ -875,7 +934,23 @@ namespace OpenCAD2D.Plugins
                 yield break;
             }
 
-            using (IEnumerator<CadPrompt> body = prompts.GetEnumerator())
+            IEnumerator<CadPrompt> body;
+
+            try
+            {
+                body = prompts.GetEnumerator();
+            }
+            catch (Exception exception)
+            {
+                throw Failed(command, exception);
+            }
+
+            if (body == null)
+            {
+                yield break;
+            }
+
+            try
             {
                 while (true)
                 {
@@ -888,10 +963,12 @@ namespace OpenCAD2D.Plugins
                     }
 
                     bool more;
+                    CadPrompt next;
 
                     try
                     {
                         more = body.MoveNext();
+                        next = more ? body.Current : null;
                     }
                     catch (Exception exception)
                     {
@@ -903,7 +980,18 @@ namespace OpenCAD2D.Plugins
                         yield break;
                     }
 
-                    yield return body.Current;
+                    yield return next;
+                }
+            }
+            finally
+            {
+                try
+                {
+                    body.Dispose();
+                }
+                catch (Exception exception)
+                {
+                    throw Failed(command, exception);
                 }
             }
         }
@@ -932,7 +1020,36 @@ namespace OpenCAD2D.Plugins
 
             internal List<CadCommand> Commands { get; } = new List<CadCommand>();
 
-            internal HashSet<string> Aliases { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            internal Dictionary<string, string> Aliases { get; } =
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        private sealed class PendingCommand
+        {
+            internal PendingCommand(
+                string name,
+                string alias,
+                string description,
+                bool usesSelection,
+                Func<CadCommandContext, IEnumerable<CadPrompt>> body
+            )
+            {
+                Name = name;
+                Alias = alias;
+                Description = description;
+                UsesSelection = usesSelection;
+                Body = body;
+            }
+
+            internal string Name { get; }
+
+            internal string Alias { get; }
+
+            internal string Description { get; }
+
+            internal bool UsesSelection { get; }
+
+            internal Func<CadCommandContext, IEnumerable<CadPrompt>> Body { get; }
         }
     }
 

@@ -150,8 +150,15 @@ namespace OpenCAD2D.SheetSets
             DxfDatabase made = CadCommands.TemplateOf(templateDrawing, chosen.LayoutName, true);
             DxfLayout layout = CadSheetSetDrawings.SheetLayouts(made).Single();
             string layoutName = CadSheetSetSheet.DefaultLayoutName(number, title);
+            if (layoutName.Length > 255)
+            {
+                layoutName = layoutName.Substring(0, 255).TrimEnd();
+            }
+
             layout.LayoutName =
-                CadSheetSetDrawings.WhyNotLayoutName(layoutName) == null ? layoutName : layoutName + "_";
+                CadSheetSetDrawings.WhyNotLayoutName(layoutName) == null ? layoutName
+                : layoutName.Length < 255 ? layoutName + "_"
+                : layoutName.Substring(0, 254) + "_";
             CadSheetSetHint.Write(made, File.Path, path, layout.LayoutName, layout.Handle, File.Clock());
             Directory.CreateDirectory(folder);
             CadSheetSetDrawings.Save(made, path, false);

@@ -101,7 +101,14 @@ namespace OpenCAD2D
                     c.Write(note);
                 }
             }
-            catch (Exception exception) when (exception is IOException || exception is FormatException)
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is FormatException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
             {
                 GeometryHelperLog.Warn("CadCommands: the sheet list " + file + " could not be read.", exception);
                 c.Write("Error reading list file.");

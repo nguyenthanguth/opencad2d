@@ -152,6 +152,7 @@ namespace OpenCAD2D
                 label.Length == 0
                 || label.Length > 255
                 || label.IndexOfAny(CadCommands.LayoutBadCharacters.ToCharArray()) >= 0
+                || label.Any(char.IsControl)
             )
             {
                 throw new ArgumentException(
@@ -412,7 +413,13 @@ namespace OpenCAD2D
                     CadCommands.RemoveLayout(s.Database, layout, deletedNames);
                 }
 
-                List<DxfLayout> left = OrderedLayouts(document).Where(l => !l.IsErased).ToList();
+                List<DxfLayout> left = s
+                    .Database.Layouts.Where(l =>
+                        !l.IsErased && !string.Equals(l.LayoutName, "Model", StringComparison.OrdinalIgnoreCase)
+                    )
+                    .OrderBy(l => l.TabOrder)
+                    .ThenBy(l => l.LayoutName, StringComparer.Ordinal)
+                    .ToList();
 
                 if (left.Count > 0)
                 {
@@ -743,9 +750,14 @@ namespace OpenCAD2D
                 Math.Max(frame[1], frame[3])
             );
 
-            if (!(box.Width > Tolerance.DefaultEqualPoint) || !(box.Height > Tolerance.DefaultEqualPoint))
+            if (
+                !(box.Width > Tolerance.DefaultEqualPoint)
+                || !(box.Height > Tolerance.DefaultEqualPoint)
+                || double.IsInfinity(box.Width)
+                || double.IsInfinity(box.Height)
+            )
             {
-                throw new ArgumentException("The frame of a viewport has a width and a height.");
+                throw new ArgumentException("The frame of a viewport has a finite width and height.");
             }
 
             if (string.Equals(scale.Trim(), "fit", StringComparison.OrdinalIgnoreCase))
@@ -755,6 +767,11 @@ namespace OpenCAD2D
 
             ParseScale(scale, out double sheet, out double units);
             double viewHeight = box.Height / (sheet / units);
+
+            if (double.IsNaN(viewHeight) || double.IsInfinity(viewHeight) || !(viewHeight > 0.0))
+            {
+                throw new ArgumentException("The viewport frame and scale produce a view height that is out of range.");
+            }
 
             if (center != null && (center.Length != 2 || center.Any(n => double.IsNaN(n) || double.IsInfinity(n))))
             {
@@ -888,6 +905,11 @@ namespace OpenCAD2D
             }
 
             double units = 1.0 / scale;
+
+            if (double.IsInfinity(units))
+            {
+                return null;
+            }
             return units >= 1.0
                 ? "1:" + Math.Round(units, 4).ToString("0.####", CultureInfo.InvariantCulture)
                 : Math.Round(scale, 4).ToString("0.####", CultureInfo.InvariantCulture) + ":1";

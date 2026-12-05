@@ -14,7 +14,7 @@ namespace OpenCAD2D
         {
             yield return CadPrompt.ForPoint("Specify first point");
 
-            var points = new List<GeoPoint2>();
+            var points = new List<GeoPoint3>();
             var made = new List<string>();
 
             // What was drawn last before this LINE and after each line of it, put back where U takes a line back: a line of no length
@@ -23,11 +23,9 @@ namespace OpenCAD2D
             var after = new List<Dictionary<string, double>>();
 
             // The line from a point to the next, added and remembered for ARC and the next LINE to go on from; false where none was.
-            bool Draw(GeoPoint2 last, GeoPoint2 next)
+            bool Draw(GeoPoint3 last, GeoPoint3 next)
             {
-                string handle = AddedHandle(
-                    c.Apply(null, s => s.Append(c.Space, Current(c, new DxfLine(P3(last), P3(next)))))
-                );
+                string handle = AddedHandle(c.Apply(null, s => s.Append(c.Space, Current(c, new DxfLine(last, next)))));
 
                 if (handle == null)
                 {
@@ -36,51 +34,53 @@ namespace OpenCAD2D
 
                 made.Add(handle);
                 points.Add(next);
-                RememberLast(c, next, next - last, false);
+                RememberLast(c, P2(next), P2(next) - P2(last), false, next.Z);
                 after.Add(KeepLastDrawn(c));
                 return true;
             }
 
             if (c.Input.IsPoint)
             {
-                points.Add(c.Input.Point);
+                points.Add(InputPoint3(c));
             }
             else if (c.Input.IsNone && c.Remembered("draw.last", 0.0) != 0.0)
             {
                 // On from the end of the line, arc or polyline drawn last, as AutoCAD 2021 goes on: from a line with the next point
                 // asked; from an arc with the length of the line asked, which leaves along the way the arc ended.
-                var from = new GeoPoint2(c.Remembered("draw.last.x", 0.0), c.Remembered("draw.last.y", 0.0));
+                var from2 = new GeoPoint2(c.Remembered("draw.last.x", 0.0), c.Remembered("draw.last.y", 0.0));
+                double fromZ = c.Remembered("draw.last.z", DrawingElevation(c));
+                GeoPoint3 from = P3(from2, fromZ);
                 GeoVector2 way = c.Session.LastSegment.Value;
                 points.Add(from);
-                c.Session.LastPoint = from;
+                c.Session.LastPoint = from2;
 
                 if (c.Remembered("draw.last.arc", 0.0) != 0.0)
                 {
-                    yield return CadPrompt.ForDistance("Length of line", from);
+                    yield return CadPrompt.ForDistance("Length of line", from2);
 
                     if (c.Input.Kind != CadInputKind.Number)
                     {
                         yield break;
                     }
 
-                    GeoPoint2 reached = from + way * c.Input.Number;
+                    GeoPoint2 reached2 = from2 + way * c.Input.Number;
 
-                    if (Draw(from, reached))
+                    if (Draw(from, P3(reached2, fromZ)))
                     {
                         if (Math.Abs(c.Input.Number) <= c.Session.Tolerance.EqualPoint)
                         {
                             c.Write(
                                 "Zero length line created at ("
-                                    + Length(from.X)
+                                    + Length(from2.X)
                                     + ", "
-                                    + Length(from.Y)
+                                    + Length(from2.Y)
                                     + ", "
-                                    + Length(0.0)
+                                    + Length(fromZ)
                                     + ")"
                             );
                         }
 
-                        c.Session.LastPoint = reached;
+                        c.Session.LastPoint = reached2;
                     }
                 }
             }
@@ -91,13 +91,13 @@ namespace OpenCAD2D
 
             while (true)
             {
-                GeoPoint2 last = points[points.Count - 1];
+                GeoPoint3 last = points[points.Count - 1];
                 string[] keywords = made.Count >= 2 ? new[] { "Close", "Undo" } : new[] { "Undo" };
-                yield return CadPrompt.ForPoint("Specify next point", last, keywords);
+                yield return CadPrompt.ForPoint("Specify next point", P2(last), keywords);
 
                 if (c.Input.IsPoint)
                 {
-                    Draw(last, c.Input.Point);
+                    Draw(last, InputPoint3(c));
                 }
                 else if (c.Input.Is("Undo"))
                 {
@@ -114,19 +114,18 @@ namespace OpenCAD2D
 
                     // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it, and the line left last the
                     // one the next LINE goes on from.
-                    c.Session.LastPoint = points[points.Count - 1];
+                    c.Session.LastPoint = P2(points[points.Count - 1]);
                     PutBackLastDrawn(c, made.Count >= 1 ? after[after.Count - 1] : before);
                 }
                 else if (c.Input.Is("Close"))
                 {
-                    GeoPoint2 first = points[0];
+                    GeoPoint3 first = points[0];
 
                     if (
-                        AddedHandle(c.Apply(null, s => s.Append(c.Space, Current(c, new DxfLine(P3(last), P3(first))))))
-                        != null
+                        AddedHandle(c.Apply(null, s => s.Append(c.Space, Current(c, new DxfLine(last, first))))) != null
                     )
                     {
-                        RememberLast(c, first, first - last, false);
+                        RememberLast(c, P2(first), P2(first) - P2(last), false, first.Z);
                     }
 
                     yield break;
@@ -227,6 +226,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 a = c.Input.Point;
+                elevation = PointElevation(c);
                 yield return CadPrompt
                     .ForPoint("Specify second end point of circle's diameter", a)
                     .Previewing(
@@ -310,6 +310,7 @@ namespace OpenCAD2D
             else if (c.Input.IsPoint)
             {
                 center = c.Input.Point;
+                elevation = PointElevation(c);
                 GeoPoint2 at = center;
                 double last = c.Remembered("circle", 0.0);
                 string offered = last > 0.0 ? Length(last) : null;
@@ -420,6 +421,7 @@ namespace OpenCAD2D
             GeoPoint2 center;
             GeoVector2 half;
             GeoVector2 axis;
+            double elevation;
 
             if (arc)
             {
@@ -436,6 +438,7 @@ namespace OpenCAD2D
                 }
 
                 center = c.Input.Point;
+                elevation = PointElevation(c);
                 yield return CadPrompt.ForPoint("Specify endpoint of axis", center);
 
                 if (!c.Input.IsPoint)
@@ -449,6 +452,7 @@ namespace OpenCAD2D
             else if (c.Input.IsPoint)
             {
                 GeoPoint2 a = c.Input.Point;
+                elevation = PointElevation(c);
                 yield return CadPrompt.ForPoint("Specify other endpoint of axis", a);
 
                 if (!c.Input.IsPoint)
@@ -495,7 +499,7 @@ namespace OpenCAD2D
                 DxfEllipse made = Current(
                     c,
                     new DxfEllipse(
-                        P3(middle),
+                        P3(middle, elevation),
                         new GeoVector3(0.0, 0.0, 1.0),
                         new GeoVector3(major.X, major.Y, 0.0),
                         RatioOf(length),
@@ -705,8 +709,8 @@ namespace OpenCAD2D
 
             if (c.Input.IsPoint)
             {
-                GeoPoint2 at = c.Input.Point;
-                c.Apply(null, s => s.Append(c.Space, Current(c, new DxfDBPoint(P3(at)))));
+                GeoPoint3 at = InputPoint3(c);
+                c.Apply(null, s => s.Append(c.Space, Current(c, new DxfDBPoint(at))));
             }
         }
 
@@ -744,6 +748,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 arrow = c.Input.Point;
+            double elevation = PointElevation(c);
             string style = CadMLeaderStyleEditor.Current(c.Database);
             DxfMLeaderStyle Style() =>
                 CadMLeaderStyleEditor.Find(c.Database, style) ?? CadMLeaderStyleEditor.StandardApart(c.Database);
@@ -773,8 +778,8 @@ namespace OpenCAD2D
                             CadMLeaderStyleEditor.MakeLanded(
                                 previewed,
                                 scale,
-                                P3(arrow),
-                                P3(input.Point),
+                                P3(arrow, elevation),
+                                P3(input.Point, elevation),
                                 previewed.ContentType == DxfContentType.NoneContent ? null : " "
                             )
                         );
@@ -844,7 +849,17 @@ namespace OpenCAD2D
             c.Apply(null, s =>
             {
                 DxfMLeaderStyle found = CadMLeaderStyleEditor.Find(s.Database, name);
-                BuildMLeader(s, c.Space, found, scale, P3(arrow), P3(landing), words, values, annotative);
+                BuildMLeader(
+                    s,
+                    c.Space,
+                    found,
+                    scale,
+                    P3(arrow, elevation),
+                    P3(landing, elevation),
+                    words,
+                    values,
+                    annotative
+                );
             });
         }
 
@@ -1176,8 +1191,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            // The viewport shows all of model space, as AutoCAD's MVIEW zooms a new viewport to the extents.
+            // The viewport shows all of model space, as AutoCAD's MVIEW zooms a new viewport to the extents (or to
+            // LIMMIN..LIMMAX when model space is empty).
             DisplayBox model = c.Document.GetDisplay(c.Document.ModelSpace).Bounds;
+
+            if (model.IsEmpty)
+            {
+                model = CadLimits.ModelBox(c.Document);
+            }
+
             double viewHeight = 1.0;
             var viewCenter = new GeoPoint2(0.0, 0.0);
 

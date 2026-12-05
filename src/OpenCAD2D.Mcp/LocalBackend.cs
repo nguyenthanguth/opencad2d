@@ -609,19 +609,7 @@ namespace OpenCAD2D.Mcp
 
             foreach (string line in lines.Take(count))
             {
-                if (line.TrimStart().StartsWith("(", StringComparison.Ordinal))
-                {
-                    session.Feed(line);
-                    continue;
-                }
-
-                if (line.Trim().Length == 0)
-                {
-                    session.Enter();
-                    continue;
-                }
-
-                // The words one at a time, but a prompt for text (TEXT, an attribute value) takes the rest of the line whole.
+                // The words one at a time, but a prompt that takes spaces (TEXT, -TEXT, -MTEXT, an attribute value) takes the rest of the line whole.
                 session.FeedLine(line);
             }
 

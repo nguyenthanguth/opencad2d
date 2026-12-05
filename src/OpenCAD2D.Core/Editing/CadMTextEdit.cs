@@ -215,7 +215,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>The style AutoCAD 2021's EXPLODE gives a run of an SHX font of its own: <c>MtXpl_txt_shx</c> for txt.shx.</summary>
-        internal static string ExplodedStyleName(string font) => "MtXpl_" + font.Replace('.', '_');
+        internal static string ExplodedStyleName(string font)
+        {
+            string source = font ?? string.Empty;
+            var cleaned = new System.Text.StringBuilder("MtXpl_", source.Length + 6);
+
+            foreach (char ch in source)
+            {
+                cleaned.Append(ch == '.' || char.IsControl(ch) || "<>/\\\":;?*|=,".IndexOf(ch) >= 0 ? '_' : ch);
+            }
+
+            return cleaned.ToString();
+        }
 
         /// <summary>Adds to a drawing the styles of the runs of SHX fonts of their own <see cref="Explode"/> made TEXTs of, those it has not.</summary>
         internal static void AddExplodedStyles(DxfDatabase database, IDictionary<string, string> styles)

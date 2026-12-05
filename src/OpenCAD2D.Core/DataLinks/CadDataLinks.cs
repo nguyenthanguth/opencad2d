@@ -478,10 +478,7 @@ namespace OpenCAD2D
 
             string target = newName.Trim();
 
-            if (
-                target.Length == 0
-                || target.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`' }) >= 0
-            )
+            if (!IsValidName(target))
             {
                 return CadEditResult.Refuse("Invalid data link name.");
             }
@@ -555,6 +552,11 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            if (!CanHold(document))
+            {
+                return CadEditResult.Refuse("Data links need a drawing of AutoCAD 2007 or later.");
+            }
+
             DxfDataLink link = Find(document, linkName ?? throw new ArgumentNullException(nameof(linkName)));
 
             if (link == null)
@@ -588,9 +590,12 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(exception.Message);
             }
 
-            for (int r = row; r < Math.Min(table.NumRows, row + data.RowCount); r++)
+            int spanRows = Math.Max(1, data.RowCount);
+            int spanCols = Math.Max(1, data.ColumnCount);
+
+            for (int r = row; r < Math.Min(table.NumRows, row + spanRows); r++)
             {
-                for (int c = column; c < Math.Min(table.NumColumns, column + data.ColumnCount); c++)
+                for (int c = column; c < Math.Min(table.NumColumns, column + spanCols); c++)
                 {
                     if (table.GetDataLink(r, c) != null)
                     {
@@ -855,7 +860,7 @@ namespace OpenCAD2D
 
                         if (range != null)
                         {
-                            CadDataSource.Write(link.ConnectionString, folder, CellsOf(table, range));
+                            CadDataSource.Write(DxfReader.Carets(link.ConnectionString), folder, CellsOf(table, range));
                         }
                     }
 
@@ -941,7 +946,7 @@ namespace OpenCAD2D
 
         /// <summary>The cells a link's source holds now, from its connection string.</summary>
         internal static CadSheet SheetOf(DxfDataLink link, string folder) =>
-            CadDataSource.Read(link.ConnectionString, folder);
+            CadDataSource.Read(DxfReader.Carets(link.ConnectionString), folder);
 
         /// <summary>
         /// Whether <see cref="Place"/> can make room for the rows and columns a link's data has grown by: after the block, where
@@ -1055,11 +1060,7 @@ namespace OpenCAD2D
                 {
                     DxfCellRange merged = table.GetMergeRange(r, c);
 
-                    if (
-                        merged.TopRow == r
-                        && merged.LeftColumn == c
-                        && (merged.BottomRow > r || merged.RightColumn > c)
-                    )
+                    if (merged.BottomRow > merged.TopRow || merged.RightColumn > merged.LeftColumn)
                     {
                         table.UnmergeCells(merged);
                     }
@@ -1087,9 +1088,11 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        if (!string.Equals(table.TextString(r, c), cell.Text, StringComparison.Ordinal))
+                        string escaped = Escape(cell.Text);
+
+                        if (!string.Equals(table.TextString(r, c), escaped, StringComparison.Ordinal))
                         {
-                            table.SetTextString(r, c, Escape(cell.Text));
+                            table.SetTextString(r, c, escaped);
                         }
                     }
 
@@ -1198,10 +1201,7 @@ namespace OpenCAD2D
 
             string name = (settings.Name ?? string.Empty).Trim();
 
-            if (
-                name.Length == 0
-                || name.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`' }) >= 0
-            )
+            if (!IsValidName(name))
             {
                 return CadEditResult.Refuse("Invalid data link name.");
             }
@@ -1555,8 +1555,12 @@ namespace OpenCAD2D
                     )
                     .Value;
 
-        /// <summary>A text as a DXF value keeps its line breaks, in the caret form of a control character.</summary>
-        private static string Caret(string text) => (text ?? string.Empty).Replace("\r", "^M").Replace("\n", "^J");
+        private static bool IsValidName(string name) =>
+            name.Length > 0
+            && name.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`' }) < 0;
+
+        /// <summary>A text as a DXF value keeps its line breaks and carets, in DXF caret form.</summary>
+        private static string Caret(string text) => DxfReader.InCaretForm(text ?? string.Empty);
 
         #endregion
     }

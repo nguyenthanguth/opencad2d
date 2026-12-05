@@ -491,7 +491,17 @@ namespace OpenCAD2D
         private DxfDatabase ImportedFrom(string file, out string problem)
         {
             problem = null;
-            string full = Path.GetFullPath(file);
+            string full;
+
+            try
+            {
+                full = Path.GetFullPath(file);
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                problem = CadPublishSheet.DrawingNotFound;
+                return null;
+            }
 
             if (_imported.TryGetValue(full, out DxfDatabase known))
             {
@@ -687,14 +697,19 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the sheet is null.</exception>
         public string SheetFile(CadPublishSheet sheet)
         {
-            string name = (sheet ?? throw new ArgumentNullException(nameof(sheet))).Name;
+            string name = SafeFileName((sheet ?? throw new ArgumentNullException(nameof(sheet))).Name);
+            return Path.Combine(OutputFolder(), name + ".pdf");
+        }
 
+        /// <summary>Replaces characters invalid in a file name with underscores.</summary>
+        internal static string SafeFileName(string name)
+        {
             foreach (char bad in Path.GetInvalidFileNameChars())
             {
                 name = name.Replace(bad, '_');
             }
 
-            return Path.Combine(OutputFolder(), name + ".pdf");
+            return name;
         }
 
         /// <summary>
@@ -927,7 +942,7 @@ namespace OpenCAD2D
                 }
             }
 
-            ReadTarget(dsd, notes);
+            ReadTarget(dsd, folder, notes);
             _kept = dsd;
             return notes;
         }
@@ -962,7 +977,7 @@ namespace OpenCAD2D
             }
         }
 
-        private void ReadTarget(CadDsdFile dsd, List<string> notes)
+        private void ReadTarget(CadDsdFile dsd, string folder, List<string> notes)
         {
             CadDsdSection target = dsd.Find("Target");
 
@@ -989,12 +1004,28 @@ namespace OpenCAD2D
                     notes.Add("DWF and DWFx files have no writer in the presenter: the sheets are published as PDF.");
                 }
 
-                string file = Unquote(target.Get("DWF"));
-                _options.FileName =
-                    _options.MultiSheet && file.Length > 0 && type != 2
-                        ? Path.ChangeExtension(file, ".pdf")
-                        : string.Empty;
-                _options.OutputFolder = Unquote(target.Get("OUT"));
+                string file = Absolute(Unquote(target.Get("DWF")), folder);
+
+                if (_options.MultiSheet && file.Length > 0 && type != 2)
+                {
+                    try
+                    {
+                        _options.FileName = Path.ChangeExtension(file, ".pdf");
+                    }
+                    catch (Exception e)
+                        when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+                    {
+                        _options.FileName = string.Empty;
+                        notes.Add("Target output file path is not valid: " + file);
+                    }
+                }
+                else
+                {
+                    _options.FileName = string.Empty;
+                }
+
+                string outDir = Unquote(target.Get("OUT"));
+                _options.OutputFolder = outDir.Length > 0 ? Absolute(outDir, folder) : string.Empty;
             }
 
             CadDsdSection properties = dsd.Find("SheetSet Properties");
@@ -1027,10 +1058,22 @@ namespace OpenCAD2D
 
         private static string Unquote(string value) => (value ?? string.Empty).Trim().Trim('"');
 
-        private static string Absolute(string path, string folder) =>
-            path.Length == 0 || path.StartsWith("<", StringComparison.Ordinal) || Path.IsPathRooted(path)
-                ? path
-                : Path.GetFullPath(Path.Combine(folder, path));
+        private static string Absolute(string path, string folder)
+        {
+            if (path.Length == 0 || path.StartsWith("<", StringComparison.Ordinal))
+            {
+                return path;
+            }
+
+            try
+            {
+                return Path.IsPathRooted(path) ? path : Path.GetFullPath(Path.Combine(folder, path));
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return path;
+            }
+        }
 
         /// <summary>
         /// Saves the sheets and the options to a sheet list file (.dsd), as Save List does, replacing a file of the name. Where
@@ -1070,15 +1113,32 @@ namespace OpenCAD2D
 
             CadDsdSection target = Copy(_kept?.Find("Target"), "Target");
             bool toPlotter = _options.PublishTo == CadPublishTo.PlotterNamedInPageSetup;
-            string folder = OutputFolder().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string rawFolder = OutputFolder();
+            string folder = rawFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+            if (folder.EndsWith(":", StringComparison.Ordinal))
+            {
+                folder += Path.DirectorySeparatorChar;
+            }
+
             target.Set(
                 "Type",
                 toPlotter ? "2"
                     : _options.MultiSheet ? "6"
                     : "5"
             );
-            target.Set("DWF", toPlotter || !_options.MultiSheet ? Path.Combine(folder, "plot.pdf") : MultiSheetFile());
-            target.Set("OUT", folder + Path.DirectorySeparatorChar);
+            target.Set(
+                "DWF",
+                toPlotter || !_options.MultiSheet
+                    ? (folder.Length == 0 ? "plot.pdf" : Path.Combine(folder, "plot.pdf"))
+                    : MultiSheetFile()
+            );
+            target.Set(
+                "OUT",
+                folder.Length == 0 ? string.Empty
+                    : folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) ? folder
+                    : folder + Path.DirectorySeparatorChar
+            );
             target.Set("PWD", target.Get("PWD") ?? string.Empty);
             dsd.Sections.Add(target);
 

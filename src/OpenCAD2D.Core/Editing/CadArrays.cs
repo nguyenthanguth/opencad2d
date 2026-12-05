@@ -557,8 +557,8 @@ namespace OpenCAD2D
         {
             double majorRadius = ellipse.MajorRadius;
             double minorRadius = ellipse.MinorRadius;
-            GeoVector3 major = ellipse.MajorAxis.Divide(majorRadius);
-            GeoVector3 minor = ellipse.MinorAxis.Divide(minorRadius);
+            GeoVector3 major = majorRadius > 1E-12 ? ellipse.MajorAxis.Divide(majorRadius) : GeoVector3.XAxis;
+            GeoVector3 minor = minorRadius > 1E-12 ? ellipse.MinorAxis.Divide(minorRadius) : GeoVector3.YAxis;
             GeoPoint3 centre = ellipse.Center;
             g.G(90, 17);
             g.P(10, centre.X, centre.Y, centre.Z);
@@ -653,7 +653,11 @@ namespace OpenCAD2D
                 GeoPoint2 b = polyline.GetPoint2dAt((i + 1) % count);
                 double bulge = polyline.GetBulgeAt(i);
 
-                if (Math.Abs(bulge) <= 1E-12)
+                double vx = b.X - a.X;
+                double vy = b.Y - a.Y;
+                double length = Math.Sqrt(vx * vx + vy * vy);
+
+                if (Math.Abs(bulge) <= 1E-12 || length <= 1E-12)
                 {
                     g.G(90, 23);
                     LineEdge(g, new GeoPoint3(a.X, a.Y, z), new GeoPoint3(b.X, b.Y, z));
@@ -661,9 +665,6 @@ namespace OpenCAD2D
                 }
 
                 double angle = 4.0 * Math.Atan(bulge);
-                double vx = b.X - a.X;
-                double vy = b.Y - a.Y;
-                double length = Math.Sqrt(vx * vx + vy * vy);
                 double half = length / 2.0 / Math.Tan(angle / 2.0);
                 var centre = new GeoPoint2(
                     (a.X + b.X) / 2.0 - vy / length * half,

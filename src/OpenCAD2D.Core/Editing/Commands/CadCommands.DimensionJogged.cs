@@ -158,6 +158,13 @@ namespace OpenCAD2D
                 textAngle,
                 out DxfDimension made
             );
+
+            if (picture == null || made == null)
+            {
+                c.Write("*Invalid* The dimension cannot be drawn there.");
+                yield break;
+            }
+
             // AutoCAD 2021 writes DIMJOGANG on every jogged radius, the style's own too: 1070 50, 1040 45.
             AddedHandle(Place(c, style, TextHeight(c, style), made, picture, always: 50));
         }
@@ -182,6 +189,23 @@ namespace OpenCAD2D
             out DxfDimension made
         )
         {
+            made = null;
+
+            if (
+                !IsFinitePoint(P3(center))
+                || !IsFinitePoint(P3(over))
+                || !IsFinitePoint(P3(location))
+                || !IsFinitePoint(P3(jogGiven))
+                || !IsFiniteSpan(center, over)
+                || !IsFiniteSpan(center, location)
+                || !IsFiniteSpan(center, jogGiven)
+                || !IsFiniteNumber(radius)
+                || radius <= 0.0
+            )
+            {
+                return null;
+            }
+
             double textHeight = TextHeight(c, style);
             var probe = new DxfRadialDimensionLarge(
                 P3(center),
@@ -224,6 +248,18 @@ namespace OpenCAD2D
                 out GeoPoint2 at
             );
 
+            if (
+                !IsFinitePoint(P3(chord))
+                || !IsFinitePoint(P3(jog))
+                || !IsFinitePoint(P3(at))
+                || !IsFiniteSpan(center, chord)
+                || !IsFiniteSpan(center, jog)
+                || !IsFiniteSpan(center, at)
+            )
+            {
+                return null;
+            }
+
             // AutoCAD 2021 writes nought for the jog's angle and draws it at DIMJOGANG.
             var jogged = new DxfRadialDimensionLarge(
                 P3(center),
@@ -237,12 +273,15 @@ namespace OpenCAD2D
             {
                 TextPosition = P3(at),
             };
+            List<DxfEntity> picture = Jogged(style, Dimscale(c), textHeight, center, chord, over, jog, at, words);
+
+            if (picture == null)
+            {
+                return null;
+            }
+
             made = jogged;
-            return WithTextAngle(
-                made,
-                Jogged(style, Dimscale(c), textHeight, center, chord, over, jog, at, words),
-                textAngle
-            );
+            return WithTextAngle(style, made, picture, textAngle);
         }
 
         /// <summary>
@@ -593,7 +632,8 @@ namespace OpenCAD2D
             switch (gripIndex)
             {
                 case 0:
-                    GeoVector2 turned = UnitOf(to - center);
+                    GeoVector2 delta0 = to - center;
+                    GeoVector2 turned = delta0.Length > 1E-12 ? delta0 / delta0.Length : u;
                     double turn = Math.Atan2(turned.Y, turned.X) - Math.Atan2(u.Y, u.X);
                     GeoVector2 off = words - center;
                     words =
@@ -612,7 +652,13 @@ namespace OpenCAD2D
                     break;
                 default:
                     words = to;
-                    u = UnitOf(to - center);
+                    GeoVector2 delta3 = to - center;
+
+                    if (delta3.Length > 1E-12)
+                    {
+                        u = delta3 / delta3.Length;
+                    }
+
                     break;
             }
 

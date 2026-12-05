@@ -132,7 +132,7 @@ namespace OpenCAD2D
             if ((mode & Color) != 0)
             {
                 DxfColor color = entity.Color;
-                key.Append('|')
+                key.Append('\0')
                     .Append((int)color.ColorMethod)
                     .Append(':')
                     .Append(color.ColorIndex.ToString(CultureInfo.InvariantCulture))
@@ -142,32 +142,33 @@ namespace OpenCAD2D
 
             if ((mode & Layer) != 0)
             {
-                key.Append('|').Append(entity.Layer.ToUpperInvariant());
+                key.Append('\0').Append((entity.Layer ?? string.Empty).ToUpperInvariant());
             }
 
             if ((mode & Linetype) != 0)
             {
-                key.Append('|').Append(entity.Linetype.ToUpperInvariant());
+                key.Append('\0').Append((entity.Linetype ?? string.Empty).ToUpperInvariant());
             }
 
             if ((mode & LinetypeScale) != 0)
             {
-                key.Append('|').Append(Math.Round(entity.LinetypeScale, 9).ToString("R", CultureInfo.InvariantCulture));
+                key.Append('\0')
+                    .Append(Math.Round(entity.LinetypeScale, 9).ToString("R", CultureInfo.InvariantCulture));
             }
 
             if ((mode & Lineweight) != 0)
             {
-                key.Append('|').Append((int)entity.LineWeight);
+                key.Append('\0').Append((int)entity.LineWeight);
             }
 
             if ((mode & ObjectStyle) != 0)
             {
-                key.Append('|').Append(StyleOf(entity).ToUpperInvariant());
+                key.Append('\0').Append(StyleOf(entity).ToUpperInvariant());
             }
 
             if ((mode & Name) != 0)
             {
-                key.Append('|').Append(NameOf(entity).ToUpperInvariant());
+                key.Append('\0').Append(NameOf(entity).ToUpperInvariant());
             }
 
             return key.ToString();

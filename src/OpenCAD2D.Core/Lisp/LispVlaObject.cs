@@ -24,6 +24,9 @@ namespace OpenCAD2D.Lisp
         /// <summary>An entity.</summary>
         Entity,
 
+        /// <summary>A non-entity database object (dictionary, xrecord, layout, or other table record).</summary>
+        Object,
+
         /// <summary>A selection set of the SelectionSets collection.</summary>
         SelectionSet,
 

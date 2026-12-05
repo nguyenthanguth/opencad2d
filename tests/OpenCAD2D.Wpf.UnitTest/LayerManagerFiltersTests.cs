@@ -477,6 +477,127 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void RenamingAMarkedFilterThenChoosingAll_SurvivesAnUnrelatedColourUndo_AndUndoingTheRenameRestoresTheOldMark()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Room(folder);
+                Assert.True(CadLayerFilters.AddProperty(model.Document, null, "Steel", "NAME==\"WALL*\"").Succeeded);
+
+                using (LayerManagerViewModel manager = model.CreateLayerManager())
+                {
+                    manager.SelectedFilter = manager.Find(new[] { "Steel" });
+                }
+
+                Assert.True(CadLayerFilters.Read(model.Document.Database).Single().IsCurrent);
+
+                using (LayerManagerViewModel manager = model.CreateLayerManager())
+                {
+                    LayerFilterNodeViewModel steel = manager.Find(new[] { "Steel" });
+                    Assert.Same(steel, manager.SelectedFilter);
+                    Assert.True(manager.BeginRenameFilter(steel));
+                    steel.EditName = "Beam";
+                    Assert.True(manager.CommitRenameFilter(steel));
+                    Assert.Equal(new[] { "Beam" }, model.Document.LayerFilterPath);
+
+                    // Unrelated colour edit while Beam is marked current in the drawing; user then chooses All.
+                    Row(manager, "WALLS").ColorName = "Red";
+                    manager.SelectedFilter = manager.FilterTree.Single();
+                    Assert.Empty(model.Document.LayerFilterPath);
+
+                    int raised = 0;
+                    model.Document.LayerFilterChanged += (s, e) => raised++;
+
+                    // Undoing the colour edit leaves the drawing's mark on Beam: All stays chosen and no change event fires.
+                    model.Undo();
+                    Assert.Empty(model.Document.LayerFilterPath);
+                    Assert.Equal("All", manager.SelectedFilter.Name);
+                    Assert.Equal(0, raised);
+
+                    // Undoing the rename reverts the drawing's mark from Beam back to Steel and raises the change event once.
+                    model.Undo();
+                    Assert.Equal(new[] { "Steel" }, model.Document.LayerFilterPath);
+                    Assert.Equal("Steel", manager.SelectedFilter.Name);
+                    Assert.Equal(1, raised);
+                }
+            }
+        }
+
+        [Fact]
+        public void UndoingARenameOrAdditionThatRemovesTheSelectedFilter_UpdatesThePathToTheRestoredMarkOrAll()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Room(folder);
+                Assert.True(CadLayerFilters.AddProperty(model.Document, null, "Steel", "NAME==\"WALL*\"").Succeeded);
+
+                // Unmarked filter renamed Steel -> Beam, then rename undone: Beam is gone and no mark changed, so All is chosen.
+                using (LayerManagerViewModel manager = model.CreateLayerManager())
+                {
+                    LayerFilterNodeViewModel steel = manager.Find(new[] { "Steel" });
+                    manager.SelectedFilter = steel;
+                    Assert.True(manager.BeginRenameFilter(steel));
+                    steel.EditName = "Beam";
+                    Assert.True(manager.CommitRenameFilter(steel));
+                    Assert.Equal(new[] { "Beam" }, model.Document.LayerFilterPath);
+
+                    int raised = 0;
+                    model.Document.LayerFilterChanged += (s, e) => raised++;
+
+                    model.Undo();
+                    Assert.Empty(model.Document.LayerFilterPath);
+                    Assert.Equal("All", manager.SelectedFilter.Name);
+                    Assert.Equal(1, raised);
+                }
+
+                // Marked filter renamed Steel -> Beam while selected, then rename undone: mark reverts to Steel, not stale Beam.
+                using (LayerManagerViewModel manager = model.CreateLayerManager())
+                {
+                    manager.SelectedFilter = manager.Find(new[] { "Steel" });
+                }
+
+                using (LayerManagerViewModel manager = model.CreateLayerManager())
+                {
+                    LayerFilterNodeViewModel steel = manager.Find(new[] { "Steel" });
+                    Assert.True(manager.BeginRenameFilter(steel));
+                    steel.EditName = "Beam";
+                    Assert.True(manager.CommitRenameFilter(steel));
+                    Assert.Equal(new[] { "Beam" }, model.Document.LayerFilterPath);
+
+                    int raised = 0;
+                    model.Document.LayerFilterChanged += (s, e) => raised++;
+
+                    model.Undo();
+                    Assert.Equal(new[] { "Steel" }, model.Document.LayerFilterPath);
+                    Assert.Equal("Steel", manager.SelectedFilter.Name);
+                    Assert.Equal(1, raised);
+
+                    model.Redo();
+                    Assert.Equal(new[] { "Beam" }, model.Document.LayerFilterPath);
+                    Assert.Equal("Beam", manager.SelectedFilter.Name);
+                    Assert.Equal(2, raised);
+                }
+
+                // New group filter selected, then its creation undone: the filter is gone, so All is chosen.
+                using (LayerManagerViewModel manager = model.CreateLayerManager())
+                {
+                    manager.SelectedFilter = manager.FilterTree.Single();
+                    Assert.Equal("Group Filter1", manager.NewGroupFilter());
+                    manager.CancelRenameFilter(manager.SelectedFilter);
+                    Assert.Equal(new[] { "Group Filter1" }, model.Document.LayerFilterPath);
+
+                    int raised = 0;
+                    model.Document.LayerFilterChanged += (s, e) => raised++;
+
+                    model.Undo();
+                    Assert.Empty(model.Document.LayerFilterPath);
+                    Assert.Equal("All", manager.SelectedFilter.Name);
+                    Assert.Equal(1, raised);
+                }
+            }
+        }
+
+        [Fact]
         public void TheLayerManagerWindow_ShowsTheFilterTreeWithEveryNodeADropTarget_AndTheNewColumnsInEveryRow()
         {
             Exception failure = null;

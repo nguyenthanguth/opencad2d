@@ -32,6 +32,7 @@ namespace OpenCAD2D.Wpf
             model.ShowCheckSpelling = dialog => CheckSpellingWindow.Show(Window.GetWindow(this), dialog);
             model.ShowBoundaryCreation = dialog => BoundaryCreationWindow.Show(Window.GetWindow(this), dialog);
             TilesView.Attach(model, CanvasView.Options);
+            TilesView.AttachHotGrips(() => CanvasView.HotGrips);
             model.TilesChanged += OnTilesChanged;
             model.PropertyChanged += OnViewUtilityChanged;
 

@@ -471,81 +471,187 @@ namespace OpenCAD2D
                 return x;
             }
 
-            double bin = Math.Max(half * 2.0, 1E-9);
-            var cells = new Dictionary<Tuple<long, long, long>, List<int>>();
-
-            for (int i = 0; i < n; i++)
+            void Union(int i, int j)
             {
-                Piece p = pieces[i];
-                long a;
-                long b;
-                long z;
-                double offset = 0.0;
-                double angle = 0.0;
+                int ra = Find(i);
+                int rb = Find(j);
 
-                if (lines)
+                if (ra != rb)
                 {
-                    angle = Math.Atan2(p.Uy, p.Ux);
-                    offset = (-p.A.X * p.Uy + p.A.Y * p.Ux) / bin;
-                    a = (long)Math.Round(angle / Parallel);
-                    b = (long)Math.Round(offset);
-                    z = (long)Math.Round(p.A.Z / bin);
+                    parent[Math.Max(ra, rb)] = Math.Min(ra, rb);
                 }
-                else
+            }
+
+            double eps = Math.Max(half, 1E-12);
+
+            if (lines)
+            {
+                var byAngle = new SortedDictionary<long, List<int>>();
+
+                for (int i = 0; i < n; i++)
                 {
-                    a = (long)Math.Round(p.Center.X / bin);
-                    b = (long)Math.Round(p.Center.Y / bin);
-                    z = (long)Math.Round(p.Radius / bin);
+                    double angle = Math.Atan2(pieces[i].Uy, pieces[i].Ux);
+                    long key = (long)Math.Round(angle / Parallel);
+
+                    if (!byAngle.TryGetValue(key, out List<int> bucket))
+                    {
+                        bucket = new List<int>();
+                        byAngle.Add(key, bucket);
+                    }
+
+                    bucket.Add(i);
                 }
 
-                void Meet(long ca, long cb, long cz)
+                void SweepLines(List<int> ids, double cx, double cy)
                 {
+                    var items = new List<(double Lo, double Hi, int Index)>(ids.Count);
+
+                    foreach (int idx in ids)
+                    {
+                        Piece p = pieces[idx];
+                        double da = -p.A.X * cy + p.A.Y * cx;
+                        double db = -p.B.X * cy + p.B.Y * cx;
+                        items.Add((Math.Min(da, db) - eps, Math.Max(da, db) + eps, idx));
+                    }
+
+                    items.Sort(
+                        (u, v) =>
+                        {
+                            int c = u.Lo.CompareTo(v.Lo);
+                            return c != 0 ? c : u.Index.CompareTo(v.Index);
+                        }
+                    );
+
+                    var active = new List<(double Hi, int Index)>();
+
+                    foreach ((double lo, double hi, int idx) in items)
+                    {
+                        Piece p = pieces[idx];
+                        int write = 0;
+
+                        for (int k = 0; k < active.Count; k++)
+                        {
+                            if (active[k].Hi >= lo)
+                            {
+                                int j = active[k].Index;
+
+                                if (SameLine(p, pieces[j], half))
+                                {
+                                    Union(idx, j);
+                                }
+
+                                active[write++] = active[k];
+                            }
+                        }
+
+                        active.RemoveRange(write, active.Count - write);
+                        active.Add((hi, idx));
+                    }
+                }
+
+                var keys = new List<long>(byAngle.Keys);
+
+                foreach (long key in keys)
+                {
+                    double theta = key * Parallel;
+                    double cx = Math.Cos(theta);
+                    double cy = Math.Sin(theta);
+                    var pool = new List<int>(byAngle[key]);
+
+                    if (byAngle.TryGetValue(key + 1, out List<int> next))
+                    {
+                        pool.AddRange(next);
+                    }
+
+                    if (Math.Abs(cx) <= 4.0 * Parallel)
+                    {
+                        double turned = theta > 0.0 ? theta - Math.PI : theta + Math.PI;
+                        long wrap = (long)Math.Round(turned / Parallel);
+
+                        for (long dw = -1; dw <= 1; dw++)
+                        {
+                            if (wrap + dw > key && byAngle.TryGetValue(wrap + dw, out List<int> wrapped))
+                            {
+                                pool.AddRange(wrapped);
+                            }
+                        }
+                    }
+
+                    SweepLines(pool, cx, cy);
+                }
+            }
+            else
+            {
+                double bin = Math.Max(half * 2.0, 1E-9);
+                var cells = new Dictionary<Tuple<long, long, long>, List<int>>();
+                var overflow = new List<int>();
+
+                bool TryBucket(double value, out long bucket)
+                {
+                    double scaled = value / bin;
+
+                    if (double.IsNaN(scaled) || double.IsInfinity(scaled) || Math.Abs(scaled) > 4.0E18)
+                    {
+                        bucket = 0;
+                        return false;
+                    }
+
+                    bucket = (long)Math.Round(scaled);
+                    return true;
+                }
+
+                for (int i = 0; i < n; i++)
+                {
+                    Piece p = pieces[i];
+
+                    if (
+                        !TryBucket(p.Center.X, out long a)
+                        || !TryBucket(p.Center.Y, out long b)
+                        || !TryBucket(p.Radius, out long z)
+                    )
+                    {
+                        foreach (int j in overflow)
+                        {
+                            if (SameCircle(p, pieces[j], half))
+                            {
+                                Union(i, j);
+                            }
+                        }
+
+                        overflow.Add(i);
+                        continue;
+                    }
+
                     for (int da = -1; da <= 1; da++)
                     {
                         for (int db = -1; db <= 1; db++)
                         {
                             for (int dz = -1; dz <= 1; dz++)
                             {
-                                if (cells.TryGetValue(Tuple.Create(ca + da, cb + db, cz + dz), out List<int> near))
+                                if (cells.TryGetValue(Tuple.Create(a + da, b + db, z + dz), out List<int> near))
                                 {
                                     foreach (int j in near)
                                     {
-                                        if (lines ? SameLine(p, pieces[j], half) : SameCircle(p, pieces[j], half))
+                                        if (SameCircle(p, pieces[j], half))
                                         {
-                                            int ra = Find(i);
-                                            int rb = Find(j);
-
-                                            if (ra != rb)
-                                            {
-                                                parent[Math.Max(ra, rb)] = Math.Min(ra, rb);
-                                            }
+                                            Union(i, j);
                                         }
                                     }
                                 }
                             }
                         }
                     }
+
+                    var own = Tuple.Create(a, b, z);
+
+                    if (!cells.TryGetValue(own, out List<int> list))
+                    {
+                        list = new List<int>();
+                        cells.Add(own, list);
+                    }
+
+                    list.Add(i);
                 }
-
-                Meet(a, b, z);
-
-                if (lines && Math.Abs(p.Ux) <= 4.0 * Parallel)
-                {
-                    // Near vertical, a hair either side of it is an angle of about +pi/2 or about -pi/2, pi apart on the
-                    // angle grid; so look across the wrap too, at the angle turned by pi and the offset's sign turned.
-                    double turned = angle > 0.0 ? angle - Math.PI : angle + Math.PI;
-                    Meet((long)Math.Round(turned / Parallel), (long)Math.Round(-offset), z);
-                }
-
-                var own = Tuple.Create(a, b, z);
-
-                if (!cells.TryGetValue(own, out List<int> list))
-                {
-                    list = new List<int>();
-                    cells.Add(own, list);
-                }
-
-                list.Add(i);
             }
 
             var groups = new List<List<Piece>>();
@@ -846,26 +952,96 @@ namespace OpenCAD2D
                 }
             }
 
-            // The last group may run on round to the first.
-            double first = groups[0][0].S + whole;
-            double last = reaches[reaches.Count - 1];
-            bool round =
-                (w.Settings.CombinePartialOverlaps && last > first + slack)
-                || (w.Settings.CombineEndToEnd && Math.Abs(last - first) <= slack);
-
-            if (round && groups.Count > 1)
+            // The last group may run on round to the first or further groups across 0 degrees.
+            if (groups.Count > 1)
             {
                 List<Piece> tail = groups[groups.Count - 1];
-                tail.AddRange(groups[0]);
-                groups.RemoveAt(0);
-                // The tail's own start stays its start: the pieces are listed from there.
-                double origin = tail[0].S;
-                tail.Sort((p, q) => Turn(p.S - origin).CompareTo(Turn(q.S - origin)));
+                double last = reaches[reaches.Count - 1];
+                bool merged = false;
+                int g = 0;
+
+                while (g < groups.Count - 1)
+                {
+                    double first = groups[g][0].S + whole;
+                    bool round =
+                        (w.Settings.CombinePartialOverlaps && last > first + slack)
+                        || (w.Settings.CombineEndToEnd && Math.Abs(last - first) <= slack);
+
+                    if (round)
+                    {
+                        tail.AddRange(groups[g]);
+                        last = Math.Max(last, reaches[g] + whole);
+                        groups.RemoveAt(g);
+                        reaches.RemoveAt(g);
+                        merged = true;
+                    }
+                    else
+                    {
+                        g++;
+                    }
+                }
+
+                if (merged)
+                {
+                    // The tail's own start stays its start: the pieces are listed from there with a full tie-break.
+                    double origin = tail[0].S;
+                    tail.Sort(
+                        (p, q) =>
+                        {
+                            int c = Turn(p.S - origin).CompareTo(Turn(q.S - origin));
+
+                            if (c != 0)
+                            {
+                                return c;
+                            }
+
+                            c = q.Sweep.CompareTo(p.Sweep);
+
+                            if (c != 0)
+                            {
+                                return c;
+                            }
+
+                            c = p.Order.CompareTo(q.Order);
+                            return c != 0 ? c : p.Part.CompareTo(q.Part);
+                        }
+                    );
+                }
             }
-            else if (round && groups[0].Count > 1)
+            else if (groups[0].Count > 1)
             {
-                // One group that closes on itself: a whole circle.
-                groups[0].Sort((p, q) => p.S.CompareTo(q.S));
+                double first = groups[0][0].S + whole;
+                double last = reaches[0];
+                bool round =
+                    (w.Settings.CombinePartialOverlaps && last > first + slack)
+                    || (w.Settings.CombineEndToEnd && Math.Abs(last - first) <= slack);
+
+                if (round)
+                {
+                    // One group that closes on itself: a whole circle.
+                    groups[0]
+                        .Sort(
+                            (p, q) =>
+                            {
+                                int c = p.S.CompareTo(q.S);
+
+                                if (c != 0)
+                                {
+                                    return c;
+                                }
+
+                                c = q.Sweep.CompareTo(p.Sweep);
+
+                                if (c != 0)
+                                {
+                                    return c;
+                                }
+
+                                c = p.Order.CompareTo(q.Order);
+                                return c != 0 ? c : p.Part.CompareTo(q.Part);
+                            }
+                        );
+                }
             }
 
             return groups;
@@ -877,10 +1053,11 @@ namespace OpenCAD2D
             if (group.All(p => p.InPolyline) && group.Select(p => p.Segment.Owner).Distinct().Count() == 1)
             {
                 List<Piece> inOrder = group.OrderBy(p => p.Segment.Index).ToList();
-                bool consecutive = true;
                 Pline owner = inOrder[0].Segment.Owner;
+                bool sameDirection = inOrder.All(p => p.Reversed == inOrder[0].Reversed);
+                bool consecutive = sameDirection;
 
-                for (int i = 1; i < inOrder.Count; i++)
+                for (int i = 1; i < inOrder.Count && consecutive; i++)
                 {
                     // Only segments dropped for being no length may lie between them.
                     for (int k = inOrder[i - 1].Segment.Index + 1; k < inOrder[i].Segment.Index; k++)
@@ -889,7 +1066,54 @@ namespace OpenCAD2D
                     }
 
                     consecutive &= inOrder[i].Segment.Index > inOrder[i - 1].Segment.Index;
-                    consecutive &= inOrder[i].Reversed == inOrder[0].Reversed;
+                }
+
+                // On a closed polyline, a collinear run may wrap across the seam from the last segment to segment 0;
+                // merging across the seam opens the polyline to match AutoCAD 2021 (-OVERKILL writes 70=0 with closing vertex).
+                bool seamWrap = false;
+
+                if (!consecutive && sameDirection && owner.Closed)
+                {
+                    int total = owner.Segments.Count;
+                    int gapIndex = -1;
+                    int activeGaps = 0;
+
+                    for (int i = 0; i < inOrder.Count; i++)
+                    {
+                        int from = inOrder[i].Segment.Index;
+                        int to = inOrder[(i + 1) % inOrder.Count].Segment.Index;
+                        bool hasActiveBetween = false;
+
+                        for (int k = (from + 1) % total; k != to; k = (k + 1) % total)
+                        {
+                            if (!owner.Segments[k].Dropped)
+                            {
+                                hasActiveBetween = true;
+                                break;
+                            }
+                        }
+
+                        if (hasActiveBetween)
+                        {
+                            activeGaps++;
+                            gapIndex = i;
+                        }
+                    }
+
+                    if (activeGaps == 1)
+                    {
+                        int runStart = (gapIndex + 1) % inOrder.Count;
+                        var rotated = new List<Piece>(inOrder.Count);
+
+                        for (int i = 0; i < inOrder.Count; i++)
+                        {
+                            rotated.Add(inOrder[(runStart + i) % inOrder.Count]);
+                        }
+
+                        inOrder = rotated;
+                        consecutive = true;
+                        seamWrap = true;
+                    }
                 }
 
                 if (consecutive)
@@ -901,6 +1125,11 @@ namespace OpenCAD2D
                     for (int i = 1; i < inOrder.Count; i++)
                     {
                         inOrder[i].Segment.Dropped = true;
+                    }
+
+                    if (seamWrap)
+                    {
+                        owner.Closed = false;
                     }
 
                     head.Owner.Touched = true;
@@ -1208,7 +1437,7 @@ namespace OpenCAD2D
         {
             int n = p.Segments.Count;
 
-            if (n != q.Segments.Count || !(Math.Abs(p.Elevation - q.Elevation) <= w.Half))
+            if (n != q.Segments.Count || p.Closed != q.Closed || !(Math.Abs(p.Elevation - q.Elevation) <= w.Half))
             {
                 return false;
             }

@@ -22,13 +22,21 @@ namespace OpenCAD2D
         /// <summary>Gets whether the space is an Indexed one, whose samples are positions in a table and not 0..1 amounts.</summary>
         public virtual bool IsIndexed => false;
 
+        /// <summary>Gives the default [min, max] range of one component for Indexed tables and image Decode arrays.</summary>
+        public virtual void ComponentRange(int component, out double min, out double max)
+        {
+            min = 0.0;
+            max = 1.0;
+        }
+
         /// <summary>Gives the red, green and blue of a colour as 0xRRGGBB.</summary>
         public abstract int ToRgb(double[] colour);
 
         /// <summary>Packs 0..1 red, green and blue into 0xRRGGBB.</summary>
         public static int Pack(double r, double g, double b) => (Byte(r) << 16) | (Byte(g) << 8) | Byte(b);
 
-        private static int Byte(double v) => (int)Math.Max(0.0, Math.Min(255.0, Math.Floor(v * 255.0 + 0.5)));
+        private static int Byte(double v) =>
+            double.IsNaN(v) ? 0 : (int)Math.Max(0.0, Math.Min(255.0, Math.Floor(v * 255.0 + 0.5)));
 
         public static readonly PdfColorSpace Gray = new GraySpace();
         public static readonly PdfColorSpace Rgb = new RgbSpace();
@@ -190,6 +198,25 @@ namespace OpenCAD2D
 
             public override int Components => 3;
 
+            public override void ComponentRange(int component, out double min, out double max)
+            {
+                if (component == 0)
+                {
+                    min = 0.0;
+                    max = 100.0;
+                }
+                else if (component == 1)
+                {
+                    min = _range[0];
+                    max = _range[1];
+                }
+                else
+                {
+                    min = _range[2];
+                    max = _range[3];
+                }
+            }
+
             public override int ToRgb(double[] c)
             {
                 if (c.Length < 3)
@@ -254,10 +281,11 @@ namespace OpenCAD2D
                 for (int i = 0; i < n; i++)
                 {
                     int at = index * n + i;
-                    base1[i] = at < _table.Length ? _table[at] / 255.0 : 0.0;
+                    _base.ComponentRange(i, out double min, out double max);
+                    double t = at < _table.Length ? _table[at] / 255.0 : 0.0;
+                    base1[i] = min + t * (max - min);
                 }
 
-                // A Lab base is scaled by its range, not by 255; the device kin are 0..1.
                 return _base.ToRgb(base1);
             }
         }

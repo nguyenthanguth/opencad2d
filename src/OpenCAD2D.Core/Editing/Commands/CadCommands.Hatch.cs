@@ -31,17 +31,17 @@ namespace OpenCAD2D
             var run = new HatchRun();
 
             // The area last found under the cursor, kept while the cursor stays in it and the drawing is as it was, which the
-            // pick index (made anew on every change) tells.
+            // display list (made anew on every patch or rebuild, even when the pick index updates in place) tells.
             IReadOnlyList<CadBoundaryLoop> region = null;
-            PickIndex regionIndex = null;
+            DisplayList2 regionList = null;
 
             IEnumerable<DxfEntity> Previewed(CadInput input)
             {
-                PickIndex index = c.Document.GetPickIndex(c.Space);
+                DisplayList2 list = c.Document.GetPickIndex(c.Space).List;
 
-                if (region == null || !ReferenceEquals(index, regionIndex) || !Within(region, input.Point))
+                if (region == null || !ReferenceEquals(list, regionList) || !Within(region, input.Point))
                 {
-                    regionIndex = index;
+                    regionList = list;
                     region = CadBoundaryFinder.Find(
                         c.Document,
                         c.Space,

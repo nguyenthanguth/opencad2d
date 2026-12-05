@@ -190,9 +190,12 @@ namespace OpenCAD2D
             }
 
             // Where the file waits for the user the line comes when it is done; a load asked while a routine waits is refused.
-            RaiseLispStarts("(load \"" + path.Replace("\\", "\\\\") + "\")");
             LispResult result = RunHosted(
-                () => Lisp.Load(path),
+                () =>
+                {
+                    RaiseLispStarts("(load \"" + path.Replace("\\", "\\\\") + "\")");
+                    return Lisp.Load(path);
+                },
                 done =>
                 {
                     if (!done.Failed)

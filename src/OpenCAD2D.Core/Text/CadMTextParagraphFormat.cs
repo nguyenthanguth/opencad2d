@@ -561,7 +561,14 @@ namespace OpenCAD2D
                 return false;
             }
 
-            stop = new CadMTextTabStop(place * unit, kind, separator);
+            double position = place * unit;
+
+            if (!(position > 0.0) || double.IsNaN(position) || double.IsInfinity(position))
+            {
+                return false;
+            }
+
+            stop = new CadMTextTabStop(position, kind, separator);
             return true;
         }
 
@@ -583,7 +590,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static bool Same(double a, double b) => Math.Abs(a - b) <= Tolerance.Default.EqualPoint;
+        internal static bool Same(double a, double b) => Math.Abs(a - b) <= Tolerance.Default.EqualPoint;
 
         private static string Number(double value) =>
             Math.Abs(value) < 5E-6 ? "0" : value.ToString("0.#####", CultureInfo.InvariantCulture);

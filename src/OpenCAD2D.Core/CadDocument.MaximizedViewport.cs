@@ -64,6 +64,28 @@ namespace OpenCAD2D
         /// <summary>Gets whether a viewport of the layout shown is maximized (<see cref="MaximizedViewportHandle"/>).</summary>
         public bool IsViewportMaximized => MaximizedViewportHandle != null;
 
+        /// <summary>
+        /// The handles of the other viewports of <paramref name="space"/> that VPMAX turned off while a viewport of that
+        /// layout is maximized; null when no viewport of the space is currently maximized.
+        /// </summary>
+        internal IReadOnlyList<string> MaximizedTurnedOff(DxfBlockTableRecord space)
+        {
+            if (space == null)
+            {
+                return null;
+            }
+
+            foreach (CadSpace candidate in Spaces)
+            {
+                if (ReferenceEquals(candidate.Block, space))
+                {
+                    return MaximizedOf(candidate)?.TurnedOff;
+                }
+            }
+
+            return null;
+        }
+
         /// <summary>What a space remembers of its maximized viewport, null where there is none or the viewport no longer stands as it was left.</summary>
         private CadMaximizedViewport MaximizedOf(CadSpace space)
         {
@@ -174,11 +196,13 @@ namespace OpenCAD2D
                 {
                     ((DxfViewport)s.Document.FindEntity(off)).On = false;
                 }
+
+                space.Maximized = state;
             });
 
-            if (result.Succeeded)
+            if (!result.Succeeded)
             {
-                space.Maximized = state;
+                space.Maximized = null;
             }
 
             return result;
@@ -369,11 +393,13 @@ namespace OpenCAD2D
                         other.On = true;
                     }
                 }
+
+                space.Maximized = null;
             });
 
-            if (result.Succeeded)
+            if (!result.Succeeded)
             {
-                space.Maximized = null;
+                space.Maximized = state;
             }
 
             return result;

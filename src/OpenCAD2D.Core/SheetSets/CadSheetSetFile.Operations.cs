@@ -218,6 +218,11 @@ namespace OpenCAD2D.SheetSets
                 {
                     foreach (CadSheetImportSource source in sources)
                     {
+                        if (source == null)
+                        {
+                            throw new ArgumentException("A sheet import source may not be null.", nameof(sources));
+                        }
+
                         CadSheetSubset into = SubsetOf(set, source, chosen);
                         into.ImportLayouts(source.DrawingFile, source.LayoutNames, chosen.PrefixTitleWithFileName);
                     }
@@ -229,7 +234,7 @@ namespace OpenCAD2D.SheetSets
                 {
                     File.Delete(file.Path);
                 }
-                catch (IOException)
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
                     // A set that cannot be deleted is left; the import failed for the reason that goes on.
                 }

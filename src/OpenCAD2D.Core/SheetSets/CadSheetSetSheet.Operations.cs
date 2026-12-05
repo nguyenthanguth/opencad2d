@@ -207,10 +207,27 @@ namespace OpenCAD2D.SheetSets
                 .ToList();
             DxfDatabase database = CadDrawingFile.Open(oldPath);
             DxfLayout layout = CadSheetSetDrawings.Find(database, found.LayoutHandle, found.LayoutName, out _);
+            if (layout == null)
+            {
+                throw new InvalidOperationException(
+                    "The sheet's layout is missing, so its layout and its drawing cannot be renamed."
+                );
+            }
+
             if (layoutName != null)
             {
                 DxfLayout other = CadSheetSetDrawings.Find(database, layoutName);
-                if (other != null && !string.Equals(other.Handle, layout.Handle, StringComparison.Ordinal))
+                bool same =
+                    other != null
+                    && (
+                        ReferenceEquals(other, layout)
+                        || (
+                            other.Handle != null
+                            && layout.Handle != null
+                            && string.Equals(other.Handle, layout.Handle, StringComparison.OrdinalIgnoreCase)
+                        )
+                    );
+                if (other != null && !same)
                 {
                     throw new InvalidOperationException(
                         "The drawing has a layout named \"" + layoutName + "\" already."

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -269,7 +270,11 @@ namespace OpenCAD2D
         {
             string layer = entity.Layer;
 
-            if (_on[LayerName] && !(_standard.AllowLayer0 != null && layer == "0") && layer != "Defpoints")
+            if (
+                _on[LayerName]
+                && !(_standard.AllowLayer0 != null && layer == "0")
+                && !string.Equals(layer, "Defpoints", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 _subjects[LayerName].Add(handle);
 
@@ -416,6 +421,11 @@ namespace OpenCAD2D
 
         private static string ColorText(DxfColor color)
         {
+            if (color == null)
+            {
+                return "none";
+            }
+
             if (color.IsByBlock)
             {
                 return "ByBlock";
@@ -442,6 +452,11 @@ namespace OpenCAD2D
             {
                 foreach (DxfTextStyleTableRecord record in _document.Database.TextStyleTable)
                 {
+                    if (record.IsShapeFile || string.IsNullOrEmpty(record.Name))
+                    {
+                        continue;
+                    }
+
                     StyleEntryOf(_standard.TextStyles, record.Name, out CadStandard.StyleEntry entry);
 
                     if (entry?.Font != null)
@@ -492,7 +507,7 @@ namespace OpenCAD2D
             string handle = record.Handle;
             _subjects[LayerProperties].Add(handle);
 
-            if (entry.Color != null && (record.Color.ColorValue & 0xFFFFFF) != (entry.Color.ColorValue & 0xFFFFFF))
+            if (entry.Color != null && !CadMLeaderStyleSettings.SameColor(record.Color, entry.Color))
             {
                 Mismatch(handle, "color " + ColorText(record.Color), "color " + ColorText(entry.Color));
             }
@@ -507,7 +522,7 @@ namespace OpenCAD2D
             if (entry.Lineweight != null)
             {
                 int raw = (int)record.LineWeight;
-                double weight = raw >= 0 ? raw / 100.0 : 0.25;
+                double weight = raw >= 0 ? raw / 100.0 : _document.DefaultLineWeight;
 
                 if (Math.Abs(weight - entry.Lineweight.Value) > 0.005)
                 {
@@ -790,6 +805,7 @@ namespace OpenCAD2D
 
             if (
                 string.IsNullOrWhiteSpace(text.Text)
+                || !Guard.IsFinite(text.Height)
                 || !(text.Height > 0.0)
                 || box.IsEmpty
                 || !view.Shows(box.MinX, box.MinY, box.MaxX, box.MaxY, text.Layer)
@@ -798,8 +814,14 @@ namespace OpenCAD2D
                 return;
             }
 
-            _subjects[TextHeight].Add(handle);
             double paper = text.Height * FactorFor(view, handle);
+
+            if (!Guard.IsFinite(paper) || !(paper > 0.0))
+            {
+                return;
+            }
+
+            _subjects[TextHeight].Add(handle);
             double nearest = double.NaN;
             double off = double.PositiveInfinity;
 
@@ -1216,16 +1238,7 @@ namespace OpenCAD2D
             double touch = _standard.ChainTolerance / view.Factor;
             double reach = _standard.ChainReach / view.Factor;
 
-            // An angle is kept in [0, pi): one a hair below pi lies the same way as one of 0, and is taken as a hair below 0 so that it
-            // sorts, and groups, beside it.
-            foreach (Chained dim in dims)
-            {
-                if (Math.PI - dim.Angle <= angleTolerance)
-                {
-                    dim.Angle -= Math.PI;
-                }
-            }
-
+            // Group circularly on [0, pi) starting right after the largest angular gap so pairs straddling 0/pi or pi-tol stay together.
             int[] order = Enumerable.Range(0, dims.Count).ToArray();
             Array.Sort(order, (a, b) =>
             {
@@ -1233,18 +1246,46 @@ namespace OpenCAD2D
                 return result != 0 ? result : a.CompareTo(b);
             });
 
+            int best = 0;
+            double widest = -1.0;
+
+            for (int i = 0; i < order.Length; i++)
+            {
+                double current = dims[order[i]].Angle;
+                double next = i + 1 < order.Length ? dims[order[i + 1]].Angle : dims[order[0]].Angle + Math.PI;
+                double gap = next - current;
+
+                if (gap > widest)
+                {
+                    widest = gap;
+                    best = i;
+                }
+            }
+
+            int start = (best + 1) % order.Length;
             var groups = new List<List<int>>();
 
-            foreach (int each in order)
+            for (int k = 0; k < order.Length; k++)
             {
-                if (groups.Count > 0 && dims[each].Angle - dims[groups[groups.Count - 1][0]].Angle <= angleTolerance)
+                int each = order[(start + k) % order.Length];
+
+                if (groups.Count > 0)
                 {
-                    groups[groups.Count - 1].Add(each);
+                    double diff = dims[each].Angle - dims[groups[groups.Count - 1][0]].Angle;
+
+                    if (diff < 0.0)
+                    {
+                        diff += Math.PI;
+                    }
+
+                    if (diff <= angleTolerance)
+                    {
+                        groups[groups.Count - 1].Add(each);
+                        continue;
+                    }
                 }
-                else
-                {
-                    groups.Add(new List<int> { each });
-                }
+
+                groups.Add(new List<int> { each });
             }
 
             foreach (List<int> group in groups)

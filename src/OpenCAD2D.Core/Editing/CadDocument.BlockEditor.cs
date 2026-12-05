@@ -23,6 +23,7 @@ namespace OpenCAD2D
     public sealed partial class CadDocument
     {
         private CadBlockEditor _blockEditor;
+        private bool _modifiedBeforeBlockEditor;
 
         /// <summary>Raised when the Block Editor opens, closes, or turns to another block (Save Block As).</summary>
         public event EventHandler BlockEditorChanged;
@@ -118,6 +119,7 @@ namespace OpenCAD2D
             }
 
             EnsureStart();
+            bool modifiedBeforeBlockEditor = _modifiedSinceSave;
             int start = _position;
 
             if (!whole && !exists)
@@ -142,6 +144,7 @@ namespace OpenCAD2D
             CadSpace space = whole
                 ? ModelSpace
                 : new CadSpace(this, CadBlockEditor.SpacePrefix + name, true, Database.BlockTable[name], null);
+            _modifiedBeforeBlockEditor = modifiedBeforeBlockEditor;
             Show(
                 new CadBlockEditor(
                     this,
@@ -604,6 +607,7 @@ namespace OpenCAD2D
             _states.RemoveRange(target + 1, _states.Count - target - 1);
 
             _position = target;
+            _modifiedSinceSave = _modifiedBeforeBlockEditor;
             ForgetUndoMarks();
 
             // Read as an undo reads it: the drawing read ahead taken where it is the one, and those of the new place read ahead.

@@ -793,7 +793,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the toggles of the status bar: GRID, SNAP, ORTHO, POLAR, OTRACK and OSNAP.</summary>
         public ObservableCollection<StatusToggleViewModel> Toggles { get; }
 
-        /// <summary>Gets whether the drawing shown differs from its file.</summary>
+        /// <summary>Gets whether the drawing has been changed since it was opened or last saved (stays true after U back to the saved point, as AutoCAD's DBMOD).</summary>
         public bool HasUnsavedChanges => _current?.Document.IsModified ?? false;
 
         /// <summary>
@@ -1477,29 +1477,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                if (line.Trim().Length == 0)
-                {
-                    session.Enter();
-                }
-                else
-                {
-                    // A line of AutoLISP goes in whole: its spaces are its own, and no word of it is an object snap.
-                    if (
-                        session.Prompt?.Kind == CadPromptKind.String
-                        || session.Prompt?.TakesSpaces == true
-                        || session.IsLispInput(line)
-                    )
-                    {
-                        session.Feed(line);
-                    }
-                    else
-                    {
-                        foreach (string word in line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
-                        {
-                            session.FeedTyped(word);
-                        }
-                    }
-                }
+                session.FeedLine(line);
             }
             finally
             {
@@ -4235,21 +4213,9 @@ namespace OpenCAD2D.Wpf
                 if (!Views.TryGetValue(space, out ViewState state))
                 {
                     var view = new CadView(width, height);
-                    view.ZoomTo(CadPicking.Extents(Document, space));
-                    state = new ViewState(view);
+                    CadTiledViewport tile = CadZoom.FitInitialView(Document, space, view, headless: false);
+                    state = new ViewState(view) { SavedTile = tile };
                     Views[space] = state;
-
-                    // A drawing saved with tiles of model space opens at the view of its current tile, as AutoCAD shows them.
-                    if (space == Document.ModelSpace && Document.BlockEditor == null)
-                    {
-                        CadTiledViewports tiles = Document.TiledViewports;
-
-                        if (tiles.IsTiled && tiles.Current.Height > 0.0)
-                        {
-                            state.SavedTile = tiles.Current;
-                            Fit(space, state);
-                        }
-                    }
                 }
 
                 return state;
@@ -4260,13 +4226,13 @@ namespace OpenCAD2D.Wpf
             {
                 CadTiledViewport tile = state.SavedTile;
 
-                if (tile != null && tile.Height > 0.0)
+                if (CadZoom.HasValidTile(tile))
                 {
                     state.View.ZoomToHeight(tile.Center.X, tile.Center.Y, tile.Height);
                 }
                 else
                 {
-                    state.View.ZoomTo(CadPicking.Extents(Document, space));
+                    state.View.ZoomTo(CadZoom.Extents(Document, space));
                 }
             }
 

@@ -162,8 +162,8 @@ namespace OpenCAD2D
                 MomentX = ixx,
                 MomentY = iyy,
                 ProductXY = -pxy,
-                RadiusX = Math.Sqrt(ixx / area),
-                RadiusY = Math.Sqrt(iyy / area),
+                RadiusX = Math.Sqrt(Math.Max(0.0, ixx / area)),
+                RadiusY = Math.Sqrt(Math.Max(0.0, iyy / area)),
                 PrincipalI = ixc * c * c + iyc * s * s - 2.0 * pc * s * c,
                 DirectionI = new GeoVector2(c, s),
                 PrincipalJ = ixc * s * s + iyc * c * c + 2.0 * pc * s * c,
@@ -250,6 +250,11 @@ namespace OpenCAD2D
         {
             var sums = new double[6];
 
+            if (curves == null || curves.Count == 0)
+            {
+                return sums;
+            }
+
             // The way round the loop: each curve is taken from the end that meets the one before it; the first from the end that
             // meets the second.
             GeoPoint3 at;
@@ -287,10 +292,29 @@ namespace OpenCAD2D
         {
             double t0 = curve.StartParam;
             double t1 = curve.EndParam;
+            double span = Math.Abs(t1 - t0);
+
+            if (!(span > 1E-12) || double.IsInfinity(span))
+            {
+                return;
+            }
+
             bool line = curve is DxfLine;
-            int pieces = line ? 1 : Math.Max(1, (int)Math.Ceiling(Math.Abs(t1 - t0) / (Math.PI / 6.0) - 1E-9));
+            int pieces;
+
+            if (line)
+            {
+                pieces = 1;
+            }
+            else
+            {
+                bool angular = curve is DxfArc || curve is DxfCircle || curve is DxfEllipse;
+                double rawPieces = angular ? Math.Ceiling(span / (Math.PI / 6.0) - 1E-9) : 64.0;
+                pieces = rawPieces >= 4096.0 ? 4096 : Math.Max(1, (int)rawPieces);
+            }
+
             double sign = forward ? 1.0 : -1.0;
-            GeoVector3 straight = line ? (curve.EndPoint - curve.StartPoint) / Math.Abs(t1 - t0) : default(GeoVector3);
+            GeoVector3 straight = line ? (curve.EndPoint - curve.StartPoint) / span : default(GeoVector3);
 
             for (int p = 0; p < pieces; p++)
             {
@@ -345,11 +369,18 @@ namespace OpenCAD2D
             {
                 double t0 = curve.StartParam;
                 double t1 = curve.EndParam;
-                int samples = Math.Max(8, (int)Math.Ceiling(Math.Abs(t1 - t0) / (2.0 * Math.PI) * 720.0));
+                double span = Math.Abs(t1 - t0);
 
-                for (int i = 1; i < samples; i++)
+                if (span > 1E-12 && !double.IsInfinity(span))
                 {
-                    points.Add(curve.GetPointAtParameter(t0 + (t1 - t0) * i / samples));
+                    bool angular = curve is DxfArc || curve is DxfCircle || curve is DxfEllipse;
+                    double rawSamples = angular ? Math.Ceiling(span / (2.0 * Math.PI) * 720.0) : 720.0;
+                    int samples = rawSamples >= 4096.0 ? 4096 : Math.Max(8, (int)rawSamples);
+
+                    for (int i = 1; i < samples; i++)
+                    {
+                        points.Add(curve.GetPointAtParameter(t0 + (t1 - t0) * i / samples));
+                    }
                 }
 
                 // The quarter turns of a circle or an arc, where it reaches furthest along an axis.

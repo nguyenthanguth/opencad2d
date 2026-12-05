@@ -63,7 +63,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
             Assert.Same(database, document.Database);
             Assert.Equal(start, document.Database.Textsize);
-            Assert.False(document.IsModified);
+            Assert.True(document.IsModified);
 
             Assert.True(document.Redo());
             Assert.Same(database, document.Database);

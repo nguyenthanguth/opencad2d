@@ -434,7 +434,7 @@ namespace OpenCAD2D
             return handles;
         }
 
-        /// <summary>Lists a handle last in a network's list of objects, both counts one more.</summary>
+        /// <summary>Lists a handle last in a network's list of objects, both counts one more, preserving any XData.</summary>
         internal static void List(DxfFile file, DxfItem network, int code, string handle)
         {
             List<KeyValuePair<int, string>> groups = Raw(network);
@@ -442,12 +442,15 @@ namespace OpenCAD2D
 
             if (
                 at < 0
+                || at + 2 >= groups.Count
                 || !int.TryParse(
                     groups[at + 1].Value.Trim(),
                     NumberStyles.Integer,
                     CultureInfo.InvariantCulture,
                     out int count
                 )
+                || count < 0
+                || at + 3 + count > groups.Count
             )
             {
                 return;
@@ -457,10 +460,11 @@ namespace OpenCAD2D
             string next = (count + 1).ToString(CultureInfo.InvariantCulture);
             groups[at + 1] = new KeyValuePair<int, string>(90, next);
             groups[at + 2] = new KeyValuePair<int, string>(90, next);
+            AppendXData(network, groups);
             file.ReplaceTail(network, 0, groups);
         }
 
-        /// <summary>Takes a handle out of a network's list, both counts one less.</summary>
+        /// <summary>Takes a handle out of a network's list, both counts one less, preserving any XData.</summary>
         internal static void Unlist(DxfFile file, DxfItem network, string handle)
         {
             List<KeyValuePair<int, string>> groups = Raw(network);
@@ -468,12 +472,15 @@ namespace OpenCAD2D
 
             if (
                 at < 0
+                || at + 2 >= groups.Count
                 || !int.TryParse(
                     groups[at + 1].Value.Trim(),
                     NumberStyles.Integer,
                     CultureInfo.InvariantCulture,
                     out int count
                 )
+                || count <= 0
+                || at + 3 + count > groups.Count
             )
             {
                 return;
@@ -487,8 +494,27 @@ namespace OpenCAD2D
                     string next = (count - 1).ToString(CultureInfo.InvariantCulture);
                     groups[at + 1] = new KeyValuePair<int, string>(90, next);
                     groups[at + 2] = new KeyValuePair<int, string>(90, next);
+                    AppendXData(network, groups);
                     file.ReplaceTail(network, 0, groups);
                     return;
+                }
+            }
+        }
+
+        private static void AppendXData(DxfItem item, List<KeyValuePair<int, string>> groups)
+        {
+            bool xdata = false;
+
+            foreach (DxfTypedValue group in item.Groups)
+            {
+                if (group.TypeCode == 1001)
+                {
+                    xdata = true;
+                }
+
+                if (xdata)
+                {
+                    groups.Add(new KeyValuePair<int, string>(group.TypeCode, group.Value));
                 }
             }
         }

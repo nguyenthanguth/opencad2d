@@ -49,7 +49,13 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the value is null.</exception>
         public CadFonts Fonts
         {
-            get => _fonts;
+            get
+            {
+                lock (_fontLock)
+                {
+                    return _fonts;
+                }
+            }
             set
             {
                 if (value == null)
@@ -57,16 +63,22 @@ namespace OpenCAD2D
                     throw new ArgumentNullException(nameof(value));
                 }
 
-                _fontReads++;
+                bool changed;
 
-                if (!value.IsSetAs(_fonts))
+                lock (_fontLock)
                 {
-                    lock (_fontLock)
+                    _fontReads++;
+                    changed = !value.IsSetAs(_fonts);
+
+                    if (changed)
                     {
                         _fonts = value;
                         _missingListed = false;
                     }
+                }
 
+                if (changed)
+                {
                     Regen();
                 }
             }
@@ -82,8 +94,17 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="path">The folders of the fonts, separated by semicolons, in the order they are looked in.</param>
         /// <returns>The scope; dispose it to put back what the drawing measured in before.</returns>
-        internal IDisposable BorrowFonts(string path) =>
-            Database.BorrowFonts(path.Trim().Length == 0 ? path : path + new string(';', _fontReads));
+        internal IDisposable BorrowFonts(string path)
+        {
+            int reads;
+
+            lock (_fontLock)
+            {
+                reads = _fontReads;
+            }
+
+            return Database.BorrowFonts(path.Trim().Length == 0 ? path : path + new string(';', reads));
+        }
 
         /// <summary>The folder of the drawing's file, looked in first for its fonts; null for a drawing of no file.</summary>
         internal string FontFolder =>
@@ -96,7 +117,7 @@ namespace OpenCAD2D
         /// or left to the replacement font.
         /// </summary>
         /// <returns>The fonts not found; empty where every one is found or fonts are off.</returns>
-        public IReadOnlyList<CadMissingFont> FindMissingFonts() => _fonts.Missing(Database, FontFolder, false);
+        public IReadOnlyList<CadMissingFont> FindMissingFonts() => Fonts.Missing(Database, FontFolder, false);
 
         /// <summary>
         /// Gets the TrueType families and files the drawing names that <see cref="Fonts"/> does not find: those of its text
@@ -105,7 +126,7 @@ namespace OpenCAD2D
         /// name is listed once whatever its case, and the list is in the order of the names.
         /// </summary>
         /// <returns>The names as the drawing writes them; empty where every one is found or fonts are off.</returns>
-        public IReadOnlyList<string> FindMissingTrueTypeFonts() => _fonts.MissingTrueType(Database, FontFolder);
+        public IReadOnlyList<string> FindMissingTrueTypeFonts() => Fonts.MissingTrueType(Database, FontFolder);
 
         /// <summary>
         /// Says a font not found, as the display builder meets it: the first time for the fonts set, the list of every SHX font
@@ -138,7 +159,7 @@ namespace OpenCAD2D
 
                 foreach (CadMissingFont font in listed)
                 {
-                    message = message.Replace(font.Line, string.Empty);
+                    message = RemoveMissingLine(message, font);
                 }
 
                 message = string.Join(" ", message.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
@@ -148,6 +169,50 @@ namespace OpenCAD2D
             {
                 FontMissing?.Invoke(this, new CadFontMissingEventArgs(message));
             }
+        }
+
+        private static string RemoveMissingLine(string message, CadMissingFont font)
+        {
+            message = RemoveIgnoreCase(message, font.Line);
+
+            if (!font.IsShx)
+            {
+                return message;
+            }
+
+            string prefix = font.IsBigFont ? "Big font " : "Font ";
+
+            if (
+                !font.Line.StartsWith(prefix, StringComparison.Ordinal)
+                || font.Line.Length < prefix.Length + font.Name.Length
+            )
+            {
+                return message;
+            }
+
+            string suffix = font.Line.Substring(prefix.Length + font.Name.Length);
+            string alternate = font.Name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
+                ? font.Name.Substring(0, font.Name.Length - 4)
+                : font.Name + ".shx";
+            return RemoveIgnoreCase(message, prefix + alternate + suffix);
+        }
+
+        private static string RemoveIgnoreCase(string text, string target)
+        {
+            if (target.Length == 0)
+            {
+                return text;
+            }
+
+            int index = text.IndexOf(target, StringComparison.OrdinalIgnoreCase);
+
+            while (index >= 0)
+            {
+                text = text.Remove(index, target.Length);
+                index = text.IndexOf(target, index, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return text;
         }
     }
 }

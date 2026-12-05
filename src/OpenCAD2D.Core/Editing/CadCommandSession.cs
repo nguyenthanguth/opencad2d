@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -127,6 +128,7 @@ namespace OpenCAD2D
         // A point a modifier gave is picking at "Select objects:": its line is written already, so the pick writes none of its own.
         private bool _quietPick;
         private CadCommand _gripCommand;
+        private IReadOnlyList<KeyValuePair<string, int>> _hotGrips = Array.Empty<KeyValuePair<string, int>>();
 
         // The grip whose options Ctrl cycles through while its grip command runs (its handle, its index and the place of the option
         // now on in the enabled items of its menu); null for none, as for several hot grips or a grip with one option.
@@ -207,14 +209,16 @@ namespace OpenCAD2D
         /// </summary>
         internal Func<CadSpace, CadView> ViewOfSpace { get; set; }
 
-        private CadView _consoleView;
+        private readonly ConditionalWeakTable<CadSpace, CadView> _consoleViews =
+            new ConditionalWeakTable<CadSpace, CadView>();
 
         /// <summary>
-        /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else a
-        /// view of this session's own, 942 by 534 pixels starting from the drawing's saved <c>*Active</c> VPORT centre and
-        /// height (falling back to 10 units of height about the origin when the drawing has none), as AutoCAD 2021's console
-        /// starts a drawing. <see cref="View"/> stays null, and what a drawing with no view does by that (a size in pixels it
-        /// has none of) is as it was.
+        /// The view ZOOM, PAN, -VIEW and headless <c>(osnap)</c> work on: <see cref="View"/> where the window gave one, else
+        /// one 942 by 534 pixel view per space of this session's own initialized through <see cref="CadZoom.FitInitialView"/>
+        /// (model space from the saved <c>*Active</c> VPORT or 10 units high about the origin; each layout from its saved
+        /// paper-space viewport 1 or its <see cref="CadSpace.PaperBounds"/>; Block Editor spaces from their extents) with any
+        /// cross-space <see cref="CadSpace.PendingView"/> applied via <see cref="CadZoom.ApplyPendingView"/>. <see cref="View"/>
+        /// stays null, and what a drawing with no view does by that (a size in pixels it has none of) is as it was.
         /// </summary>
         internal CadView CommandView
         {
@@ -225,31 +229,17 @@ namespace OpenCAD2D
                     return View;
                 }
 
-                if (_consoleView == null)
-                {
-                    _consoleView = new CadView(942.0, 534.0);
-                    CadTiledViewport saved = Document?.TiledViewports.Current;
+                CadSpace space = Document.CurrentSpace ?? Document.ModelSpace;
 
-                    if (
-                        saved != null
-                        && saved.Height > 0.0
-                        && !double.IsInfinity(saved.Height)
-                        && !double.IsNaN(saved.Height)
-                        && !double.IsInfinity(saved.Center.X)
-                        && !double.IsNaN(saved.Center.X)
-                        && !double.IsInfinity(saved.Center.Y)
-                        && !double.IsNaN(saved.Center.Y)
-                    )
-                    {
-                        _consoleView.ZoomToHeight(saved.Center.X, saved.Center.Y, saved.Height);
-                    }
-                    else
-                    {
-                        _consoleView.ZoomToHeight(0.0, 0.0, 10.0);
-                    }
+                if (!_consoleViews.TryGetValue(space, out CadView view))
+                {
+                    view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                    CadZoom.FitInitialView(Document, space, view, headless: true);
+                    _consoleViews.Add(space, view);
                 }
 
-                return _consoleView;
+                CadZoom.ApplyPendingView(space, view);
+                return view;
             }
         }
 
@@ -594,6 +584,7 @@ namespace OpenCAD2D
 
             // One hot grip with a menu of two or more items can be cycled with Ctrl, from its Stretch, the first item.
             _gripCommand = new CadCommand("GRIP", c => CadCommands.GripEdit(c, hot));
+            _hotGrips = hot;
             _cycleHandle = null;
 
             if (hot.Count == 1 && EnabledGripItems(hot[0].Key, hot[0].Value).Count >= 2)
@@ -642,6 +633,10 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the command running is a grip edit (<see cref="StartGripEdit"/>), whose hot grips the canvas keeps showing.</summary>
         public bool IsGripEditing => Current != null && ReferenceEquals(Current, _gripCommand);
+
+        /// <summary>Gets the hot grips of the running grip edit (empty while no grip edit runs).</summary>
+        internal IReadOnlyList<KeyValuePair<string, int>> HotGrips =>
+            IsGripEditing ? _hotGrips : Array.Empty<KeyValuePair<string, int>>();
 
         /// <summary>
         /// Ctrl cycling of a multi-functional grip, as AutoCAD 2021's help describes it: with the grip hot and the first point not
@@ -696,6 +691,7 @@ namespace OpenCAD2D
         private bool StartGripOption(string handle, int gripIndex, CadGripAction action, int at, bool cycled)
         {
             _gripCommand = new CadCommand("GRIP", c => CadCommands.GripAction(c, handle, gripIndex, action, cycled));
+            _hotGrips = new[] { new KeyValuePair<string, int>(handle, gripIndex) };
             _cycleHandle = handle;
             _cycleGrip = gripIndex;
             _cycleAt = at;
@@ -995,7 +991,14 @@ namespace OpenCAD2D
             switch (Prompt.Kind)
             {
                 case CadPromptKind.String:
-                    return Answer(new CadInput(CadInputKind.Text, default, 0.0, typed, null), echo, null);
+                {
+                    string candidate = ReferenceEquals(Prompt, _lispAskPrompt) ? typed : typed.Trim();
+                    string value =
+                        !Prompt.TakesSpaces && IsQuotedToken(candidate)
+                            ? candidate.Substring(1, candidate.Length - 2)
+                            : typed;
+                    return Answer(new CadInput(CadInputKind.Text, default, 0.0, value, null), echo, null);
+                }
                 case CadPromptKind.Integer:
                     if (int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int whole))
                     {
@@ -1087,7 +1090,12 @@ namespace OpenCAD2D
 
                     if (TryPoint(typed, out GeoPoint2 point))
                     {
-                        TypedSnapResult snapped = SnapTyped(ref point, echo, out string none);
+                        TypedSnapResult snapped = SnapTyped(
+                            ref point,
+                            echo,
+                            out string none,
+                            out CadSnapResult snapResult
+                        );
 
                         if (snapped == TypedSnapResult.Asking)
                         {
@@ -1105,7 +1113,11 @@ namespace OpenCAD2D
                             );
                         }
 
-                        return Answer(new CadInput(CadInputKind.Point, point, 0.0, typed, null), echo, point);
+                        return Answer(
+                            new CadInput(CadInputKind.Point, point, 0.0, typed, null) { Snap = snapResult },
+                            echo,
+                            point
+                        );
                     }
 
                     // With no base point, SETVAR's point takes a number as a distance from the last point, as AutoCAD 2021's.
@@ -1574,7 +1586,7 @@ namespace OpenCAD2D
         {
             if (!_grouped)
             {
-                Document.BeginGroup(name);
+                Document.BeginGroup(JoinOuterTransparentGroup(name));
                 _grouped = true;
             }
         }
@@ -1587,6 +1599,38 @@ namespace OpenCAD2D
                 Document.EndGroup();
                 _grouped = false;
             }
+        }
+
+        /// <summary>Cancels the command's open undo step, rolling back any edits made in it so far.</summary>
+        internal void CancelGroup()
+        {
+            if (_grouped)
+            {
+                Document.CancelGroup();
+                _grouped = false;
+            }
+        }
+
+        /// <summary>
+        /// Records a view move of <paramref name="space"/>; when the view actually moved inside a running command
+        /// (including a transparent <c>'ZOOM</c> or <c>'PAN</c>), opens the command's undo step lazily so the view move
+        /// joins it, as AutoCAD 2021 undoes a transparent zoom or pan together with the command it ran in.
+        /// </summary>
+        internal CadEditResult RecordSpaceView(
+            CadSpace space,
+            CadView view,
+            DisplayBox before,
+            string name,
+            bool realTime,
+            DisplayBox? taken = null
+        )
+        {
+            if (IsRunning && !before.IsEmpty && !CadDocument.IsSameViewBox(before, view.VisibleBox))
+            {
+                EnsureGroup(name);
+            }
+
+            return Document.RecordSpaceView(space, view, before, name, realTime, taken);
         }
 
         internal CadEditResult Apply(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)
@@ -1652,7 +1696,9 @@ namespace OpenCAD2D
         {
             var handles = new List<string>(_gathered);
             var pickOrder = new List<string>(_pickOrder);
-            List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p => !_whole.Contains(p.Key));
+            List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p =>
+                _gathered.Contains(p.Key) && !_whole.Contains(p.Key)
+            );
             List<Tuple<string, DisplayBox, bool>> windows = _windows.FindAll(w =>
                 _gathered.Contains(w.Item1) && !_unwindowed.Contains(w.Item1)
             );
@@ -1680,10 +1726,30 @@ namespace OpenCAD2D
         /// </summary>
         private bool Gather(List<string> handles, bool remove)
         {
-            // An interactive ssget with a filter counts only the objects that match it.
+            // An interactive ssget with a filter counts only the objects that match it; a command selection prompt with
+            // FiltersSelection (such as DIMBREAK Multiple's "Select dimensions:") likewise drops unlocked non-matching
+            // objects before "N found", keeping locked-layer objects for AfterFound ("1 was on a locked layer.") as
+            // AutoCAD 2021 does.
             if (!remove && _lispAsk?.Accepts != null)
             {
                 handles = handles.FindAll(h => _lispAsk.Accepts(h));
+            }
+            else if (!remove && Prompt != null && Prompt.FiltersSelection && Prompt.EntityFilter != null)
+            {
+                Func<string, bool> held = Prompt.AfterFound != null ? Document.RefEditLockTest() : null;
+                handles = handles.FindAll(h =>
+                {
+                    DxfEntity entity = Document.FindEntity(h);
+                    return entity != null
+                        && (
+                            Prompt.EntityFilter(entity)
+                            || (
+                                Prompt.AfterFound != null
+                                && (held == null || !held(h))
+                                && CadLayerEditor.IsLocked(Document.Database, entity.Layer)
+                            )
+                        );
+                });
             }
 
             // With :L the objects on a locked layer are found, and said to be, but not taken: AutoCAD 2021 (console, l2p pb).
@@ -2309,15 +2375,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Types a line on the command line as a program's text, one word after another, where a prompt that takes text
-        /// (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -MTEXT, an attribute value, a <c>getstring</c> with spaces) takes the rest
-        /// of the line whole, with its blanks, as a script does (<see cref="RunScript"/>). The blanks between the words of other
-        /// prompts, before the first word and after the last are passed over, not Enter, and a word the session refuses does
-        /// not stop the words after it. A line of nothing but blanks is for <see cref="Enter"/>, which the caller sends.
+        /// Types a line on the command line (used by the app's command line, Remote and MCP), one word after another: at a
+        /// prompt that takes spaces (<see cref="CadPrompt.TakesSpaces"/>: TEXT, -TEXT, -MTEXT, an attribute value, a
+        /// <c>getstring</c> with spaces), at <c>grread</c>, or at a non-raw String prompt for a name (<c>-LAYER</c>,
+        /// <c>-RENAME</c>, <c>SETVAR</c>, <c>-VIEW</c>, <c>LAYOUT</c>) the rest of the line is taken whole with its blanks, as
+        /// AutoCAD 2021 does when typed; raw prompts that end at a space (<c>getstring</c> without its first argument,
+        /// <c>getint</c>/<c>getreal</c>) split at spaces. A blank or whitespace-only line runs <see cref="Enter"/>; blanks
+        /// between the words of other prompts, before the first word and after the last are passed over, not Enter, and a word
+        /// the session refuses does not stop the words after it.
         /// </summary>
         /// <param name="line">One line, without its end of line.</param>
         /// <returns>Whether every word was taken.</returns>
-        internal bool FeedLine(string line) => FeedScriptLine(line, true);
+        internal bool FeedLine(string line)
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                Enter();
+                return true;
+            }
+
+            return FeedScriptLine(line, true);
+        }
 
         private bool FeedScriptLine(string line, bool asTyped)
         {
@@ -2327,7 +2405,7 @@ namespace OpenCAD2D
             while (true)
             {
                 string rest = line.Substring(at);
-                int length = ScriptWordLength(rest);
+                int length = ScriptWordLength(rest, asTyped);
 
                 // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
                 if (!(asTyped && length == 0) && !FeedTyped(rest.Substring(0, length)))
@@ -2355,15 +2433,34 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The length of the word at the start of the rest of a script line: all of it for a prompt that takes text, a form of AutoLISP to its closing parenthesis (or the whole rest where it stays open), else up to the next space or tab.</summary>
-        private int ScriptWordLength(string rest)
+        /// <summary>True when <paramref name="text"/> is one double-quoted token (<c>"..."</c> with no inner quote).</summary>
+        private static bool IsQuotedToken(string text) =>
+            text.Length >= 2
+            && text[0] == '"'
+            && text[text.Length - 1] == '"'
+            && text.IndexOf('"', 1) == text.Length - 1;
+
+        /// <summary>The length of the word at the start of the rest of a script or typed line: all of it for a prompt that takes spaces, for <c>grread</c>, or (when typed) for a non-raw String prompt; a parenthesized form to its closing parenthesis (or the whole rest where it stays open); a double-quoted token with its spaces; else up to the next space or tab.</summary>
+        private int ScriptWordLength(string rest, bool asTyped)
         {
-            if (_lispText == null && Prompt != null && Prompt.TakesSpaces)
+            if (
+                _lispText == null
+                && Prompt != null
+                && (
+                    Prompt.TakesSpaces
+                    || IsGrRead
+                    || (asTyped && Prompt.Kind == CadPromptKind.String && !Prompt.EndsAtSpaceWhenTyped)
+                )
+            )
             {
                 return rest.Length;
             }
 
-            if (_lispText != null || (rest.StartsWith("(", StringComparison.Ordinal) && IsLispInput(rest)))
+            if (
+                _lispText != null
+                || (rest.StartsWith("(", StringComparison.Ordinal) && (IsLispInput(rest) || _lispAsk != null))
+                || (rest.StartsWith("!(", StringComparison.Ordinal) && IsLispInput(rest))
+            )
             {
                 string open = _lispText == null ? string.Empty : _lispText + "\n";
 
@@ -2380,6 +2477,17 @@ namespace OpenCAD2D
                 }
 
                 return rest.Length;
+            }
+
+            if (rest.StartsWith("\"", StringComparison.Ordinal))
+            {
+                int close = rest.IndexOf('"', 1);
+
+                if (close > 0)
+                {
+                    int after = rest.IndexOfAny(new[] { ' ', '\t' }, close + 1);
+                    return after < 0 ? rest.Length : after;
+                }
             }
 
             int end = rest.IndexOfAny(new[] { ' ', '\t' });

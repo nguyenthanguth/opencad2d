@@ -282,27 +282,30 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="name">The name typed.</param>
         /// <returns>The reason, in a sentence; null where the name is a good one.</returns>
-        public static string CheckStyleName(string name)
+        public static string CheckStyleName(string name) => CheckSymbolName(name, "plot style");
+
+        /// <summary>Shared AutoCAD symbol-name check for plot styles and page setups.</summary>
+        internal static string CheckSymbolName(string name, string subject)
         {
             string trimmed = (name ?? string.Empty).Trim();
 
             if (trimmed.Length == 0)
             {
-                return "A plot style needs a name.";
+                return "A " + subject + " needs a name.";
             }
 
             if (trimmed.Length > 255)
             {
-                return "A plot style's name is 255 letters at most.";
+                return "A " + subject + "'s name is 255 letters at most.";
             }
 
             if (
                 trimmed.IndexOfAny(
-                    new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`', '\r', '\n' }
+                    new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', ',', '=', '`', '\r', '\n', '\0' }
                 ) >= 0
             )
             {
-                return "A plot style's name may not hold any of < > / \\ \" : ; ? * | , = `.";
+                return "A " + subject + "'s name may not hold any of < > / \\ \" : ; ? * | , = `.";
             }
 
             return null;
@@ -690,7 +693,9 @@ namespace OpenCAD2D
 
             if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
             {
-                name = named ? "Style_" + index.ToString(CultureInfo.InvariantCulture) : "Color_" + (index + 1);
+                name = named
+                    ? "Style_" + index.ToString(CultureInfo.InvariantCulture)
+                    : "Color_" + (index + 1).ToString(CultureInfo.InvariantCulture);
             }
 
             var style = new CadPlotStyle(name)
@@ -875,13 +880,19 @@ namespace OpenCAD2D
                 .Replace("\0", string.Empty);
 
         /// <summary>The text of a file: UTF-8 where it is, else Latin-1, which any byte is, and the nought that ends it taken off.</summary>
-        private static string Decode(byte[] text)
+        internal static string Decode(byte[] text) => Decode(text, true);
+
+        /// <summary>Decodes bytes as UTF-8 where valid, else Latin-1, optionally trimming trailing NUL bytes.</summary>
+        internal static string Decode(byte[] text, bool trimTrailingNul)
         {
             int length = text.Length;
 
-            while (length > 0 && text[length - 1] == 0)
+            if (trimTrailingNul)
             {
-                length--;
+                while (length > 0 && text[length - 1] == 0)
+                {
+                    length--;
+                }
             }
 
             try
@@ -913,7 +924,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The text packed as a zlib stream: its head, the deflated text and the Adler-32 of the text, high byte first.</summary>
-        private static byte[] Zlib(byte[] text)
+        internal static byte[] Zlib(byte[] text)
         {
             using (var packed = new MemoryStream())
             {
@@ -934,7 +945,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static uint Adler32(byte[] data)
+        internal static uint Adler32(byte[] data)
         {
             uint a = 1;
             uint b = 0;

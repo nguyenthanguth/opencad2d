@@ -116,6 +116,21 @@ namespace OpenCAD2D.SheetSets
                 }
             );
 
+            var unique = new List<Reference>(references.Count);
+            foreach (Reference item in references)
+            {
+                if (
+                    unique.Count == 0
+                    || unique[unique.Count - 1].Kind != item.Kind
+                    || !string.Equals(unique[unique.Count - 1].Text, item.Text, StringComparison.Ordinal)
+                )
+                {
+                    unique.Add(item);
+                }
+            }
+
+            references = unique;
+
             var fonts = new List<string>();
             foreach (DxfTextStyleTableRecord style in database.TextStyleTable)
             {

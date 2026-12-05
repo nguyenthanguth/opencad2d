@@ -729,26 +729,29 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Whole(
                         "UCSVP",
-                        false,
+                        true,
                         0,
                         1,
                         s => s.Document.Ucs.SaveWithViewport ? 1 : 0,
-                        (c, v) => c.Document.Ucs.SaveWithViewport = v != 0
+                        (c, s, v) => c.Document.Ucs.SetSaveWithViewport(v != 0, s),
+                        "UCSVP"
                     )
-                    .KeptIn(CadVariableStorage.NotSaved)
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .AlsoRecording((s, v) => s.Document.Ucs.SaveWithViewportRecord(v != 0), true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Whole(
                         "UCSFOLLOW",
-                        false,
+                        true,
                         0,
                         1,
                         s => s.Document.Ucs.FollowToPlan ? 1 : 0,
-                        (c, v) => c.Document.Ucs.FollowToPlan = v != 0
+                        (c, s, v) => c.Document.Ucs.SetFollowToPlan(v != 0, s),
+                        "UCSFOLLOW"
                     )
-                    .KeptIn(CadVariableStorage.NotSaved)
-                    .MarksDrawingModified()
+                    .KeptIn(CadVariableStorage.Drawing)
+                    .AlsoRecording((s, v) => s.Document.Ucs.FollowToPlanRecord(v != 0), true)
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
@@ -757,7 +760,9 @@ namespace OpenCAD2D
                 CadSystemVariable.ReadOnly("DWGPREFIX", CadVariableKind.Text, s => "\"" + Prefix(s.Document) + "\"")
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly("DATE", CadVariableKind.Real, s => JulianDate(DateTime.Now))
+                CadSystemVariable.ReadOnly("DATE", CadVariableKind.Real, s =>
+                    CadDocumentTimes.Julian(s.Document.Times.Clock())
+                )
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("CDATE", CadVariableKind.Real, s =>
@@ -1160,9 +1165,5 @@ namespace OpenCAD2D
 
         /// <summary>The three coordinates of a point, as CAL's getvar takes them.</summary>
         private static double[] CoordinatesOf(GeoPoint3 point) => new[] { point.X, point.Y, point.Z };
-
-        /// <summary>A time as AutoCAD's DATE gives it: the Julian day and the fraction of it, 2461355.60431713.</summary>
-        private static string JulianDate(DateTime time) =>
-            (time.ToOADate() + 2415018.5).ToString("0.00000000", CultureInfo.InvariantCulture);
     }
 }

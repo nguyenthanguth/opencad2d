@@ -548,5 +548,109 @@ namespace OpenCAD2D.UnitTest
                 .Single()
                 .TextString;
         }
+
+        [Fact]
+        public void SingleDrawing_PackagesTheDrawingItsXrefAndImage_WithRelativePaths_AndResolvesElsewhere()
+        {
+            string modelDir = Path.Combine(_folder, "Standalone", "Model");
+            string refDir = Path.Combine(modelDir, "Refs");
+            string fontsDir = Path.Combine(_folder, "Fonts");
+            Directory.CreateDirectory(refDir);
+            Directory.CreateDirectory(Outside);
+            Directory.CreateDirectory(Styles);
+            Directory.CreateDirectory(fontsDir);
+
+            string xrefInside = SheetSetTestDrawings.Write(refDir, "part.dwg", "Sheet");
+            string photoOutside = Path.Combine(Outside, "site-photo.jpg");
+            string pdfOutside = Path.Combine(Outside, "spec.pdf");
+            string fontFile = Path.Combine(fontsDir, "custom.shx");
+            string ctbFile = Path.Combine(Styles, "tower.ctb");
+            File.WriteAllBytes(photoOutside, Encoding.ASCII.GetBytes("image bytes"));
+            File.WriteAllBytes(pdfOutside, Encoding.ASCII.GetBytes("%PDF-1.4\n"));
+            File.WriteAllBytes(fontFile, Encoding.ASCII.GetBytes("font bytes"));
+            File.WriteAllBytes(ctbFile, Encoding.ASCII.GetBytes("plot style bytes"));
+
+            DxfDatabase main = SheetSetTestDrawings.Build("Sheet");
+            main.Layouts.Single(l => l.LayoutName == "Sheet").CurrentStyleSheet = "tower.ctb";
+            main.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Custom", FileName = "custom.shx" });
+            main.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(0, 0, 0), main.AttachXref("Refs\\part.dwg", "part"))
+            );
+            DxfRasterImageDef
+                .CreateImageDictionary(main)
+                .SetAt("photo", new DxfRasterImageDef(photoOutside, new GeoVector2(40, 30)));
+            DxfPdfDefinition.CreatePdfDictionary(main).SetAt("spec", new DxfPdfDefinition(pdfOutside, "1"));
+            string mainPath = Save(main, Path.Combine(modelDir, "plan.dwg"));
+
+            var transmittal = new CadTransmittal(mainPath, Styles, new[] { fontsDir }) { Clock = () => Noon };
+            Assert.Null(transmittal.SheetSetFile);
+            Assert.Equal(Path.GetFullPath(mainPath), transmittal.DrawingPath);
+            Assert.Equal(Path.Combine(modelDir, "Transmittals", "plan.zip"), transmittal.DefaultZipPath);
+
+            IReadOnlyList<CadTransmittalFile> files = transmittal.Gather(null);
+            Assert.Equal(
+                new[]
+                {
+                    "Sheet plan.dwg",
+                    "ExternalReference Refs\\part.dwg",
+                    "Image Files\\site-photo.jpg",
+                    "PdfUnderlay Files\\spec.pdf",
+                    "PlotStyleTable Files\\tower.ctb",
+                    "Font Files\\custom.shx",
+                },
+                files.Select(f => f.Kind + " " + f.PathInZip).ToArray()
+            );
+
+            string zip = ZipOf("standalone");
+            CadTransmittalResult result = transmittal.Write(files, zip);
+
+            Assert.Equal(
+                new[]
+                {
+                    "Files/custom.shx",
+                    "Files/site-photo.jpg",
+                    "Files/spec.pdf",
+                    "Files/tower.ctb",
+                    "plan.dwg",
+                    "Refs/part.dwg",
+                    "transmittal.txt",
+                },
+                Entries(zip)
+            );
+            Assert.Equal(6, result.FileCount);
+            Assert.Contains("Drawing:     " + Path.GetFullPath(mainPath), result.Report, StringComparison.Ordinal);
+            Assert.DoesNotContain("Sheet set:", result.Report, StringComparison.Ordinal);
+
+            // Unpack elsewhere with all originals deleted: the xref and image paths resolve relative to plan.dwg.
+            string elsewhere = Path.Combine(_folder, "UnpackedStandalone");
+            Extract(zip, elsewhere);
+            Directory.Delete(Path.Combine(_folder, "Standalone"), true);
+            Directory.Delete(Outside, true);
+            Directory.Delete(Styles, true);
+            Directory.Delete(fontsDir, true);
+
+            DxfDatabase unpacked = CadDrawingFile.Open(Path.Combine(elsewhere, "plan.dwg"));
+            DxfBlockTableRecord xref = unpacked.BlockTable.Single(b => b.IsFromExternalReference && !b.IsLayout);
+            Assert.Equal("Refs\\part.dwg", xref.PathName);
+            Assert.True(File.Exists(Path.Combine(elsewhere, xref.PathName)));
+
+            DxfRasterImageDef image = CadXrefManager
+                .Images(unpacked)
+                .OfType<DxfDBDictionaryEntry>()
+                .Select(e => e.Value)
+                .OfType<DxfRasterImageDef>()
+                .Single();
+            Assert.False(Path.IsPathRooted(image.SourceFileName));
+            Assert.True(File.Exists(Path.Combine(elsewhere, image.SourceFileName)));
+
+            DxfPdfDefinition pdf = CadXrefManager
+                .Pdfs(unpacked)
+                .OfType<DxfDBDictionaryEntry>()
+                .Select(e => e.Value)
+                .OfType<DxfPdfDefinition>()
+                .Single();
+            Assert.False(Path.IsPathRooted(pdf.SourceFileName));
+            Assert.True(File.Exists(Path.Combine(elsewhere, pdf.SourceFileName)));
+        }
     }
 }

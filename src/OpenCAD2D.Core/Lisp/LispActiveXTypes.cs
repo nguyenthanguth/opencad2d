@@ -83,6 +83,18 @@ namespace OpenCAD2D.Lisp
             );
         }
 
+        private static double Positive(object value)
+        {
+            double number = (double)value;
+
+            if (!(number > 0.0) || double.IsInfinity(number))
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return number;
+        }
+
         private void RegisterCircleMembers()
         {
             Func<LispVlaObject, bool> circle = OfInterfaces("IAcadCircle");
@@ -100,21 +112,33 @@ namespace OpenCAD2D.Lisp
                 circle,
                 o => Circle(o).Radius,
                 LispAxType.Double,
-                (o, v) => Set<DxfCircle>(o, "Radius", e => e.Radius = (double)v)
+                (o, v) =>
+                {
+                    double radius = Positive(v);
+                    Set<DxfCircle>(o, "Radius", e => e.Radius = radius);
+                }
             );
             Property(
                 "Diameter",
                 circle,
                 o => Circle(o).Diameter,
                 LispAxType.Double,
-                (o, v) => Set<DxfCircle>(o, "Diameter", e => e.Diameter = (double)v)
+                (o, v) =>
+                {
+                    double diameter = Positive(v);
+                    Set<DxfCircle>(o, "Diameter", e => e.Diameter = diameter);
+                }
             );
             Property(
                 "Circumference",
                 circle,
                 o => Circle(o).Circumference,
                 LispAxType.Double,
-                (o, v) => Set<DxfCircle>(o, "Circumference", e => e.Circumference = (double)v)
+                (o, v) =>
+                {
+                    double circumference = Positive(v);
+                    Set<DxfCircle>(o, "Circumference", e => e.Circumference = circumference);
+                }
             );
 
             // Area is writable on a circle: the radius that holds the area (AutoCAD 2021, GUI g2: 100.0 gives 5.6419).
@@ -154,7 +178,11 @@ namespace OpenCAD2D.Lisp
                 arc,
                 o => Arc(o).Radius,
                 LispAxType.Double,
-                (o, v) => Set<DxfArc>(o, "Radius", e => e.Radius = (double)v)
+                (o, v) =>
+                {
+                    double radius = Positive(v);
+                    Set<DxfArc>(o, "Radius", e => e.Radius = radius);
+                }
             );
             Property(
                 "StartAngle",
@@ -201,12 +229,8 @@ namespace OpenCAD2D.Lisp
 
                     return LispVariant.OfArray(LispSafeArray.Doubles(values));
                 },
-                LispAxType.Any,
-                (o, v) =>
-                {
-                    double[] values = CoordinatesOf(v);
-                    Set<DxfPolyline>(o, "Coordinates", e => SetCoordinates(e, values));
-                }
+                LispAxType.Coordinates,
+                (o, v) => Set<DxfPolyline>(o, "Coordinates", e => SetCoordinates(e, (double[])v))
             );
             Property(
                 "Closed",
@@ -230,32 +254,48 @@ namespace OpenCAD2D.Lisp
         /// The numbers of a variant or a safearray of doubles that a polyline's <c>Coordinates</c> is given: two for each vertex,
         /// at least two vertices (ours: AutoCAD's words for a count that does not fit are not known).
         /// </summary>
-        private static double[] CoordinatesOf(object given)
+        private static double[] CoordinatesOf(object given, bool legacy)
         {
             object held = given is LispVariant variant ? variant.Value : given;
+            IReadOnlyList<object> raw;
 
             if (held is LispCons)
             {
-                // The coercion error a list gets where a variant goes (AutoCAD 2021, GUI g2: a point); ours for the coordinates.
-                throw new LispException(
-                    "lisp value has no coercion to VARIANT with this type:  " + LispInterpreter.Print(given, true)
-                );
-            }
+                if (!legacy)
+                {
+                    // The coercion error a list gets where a variant goes (AutoCAD 2021, GUI g2: a point); ours for the coordinates.
+                    throw new LispException(
+                        "lisp value has no coercion to VARIANT with this type:  " + LispInterpreter.Print(given, true)
+                    );
+                }
 
-            if (!(held is LispSafeArray array) || array.Rank != 1)
+                raw = LispInterpreter.ItemsOf(held);
+            }
+            else if (held is LispSafeArray array && array.Rank == 1)
+            {
+                raw = array.Items;
+            }
+            else
             {
                 throw Mismatch();
             }
 
-            var values = new double[array.Items.Length];
+            var values = new double[raw.Count];
 
             for (int i = 0; i < values.Length; i++)
             {
-                object item = array.Items[i] is LispVariant inner ? inner.Value : array.Items[i];
-                values[i] =
+                object item = raw[i] is LispVariant inner ? inner.Value : raw[i];
+                double coordinate =
                     item is double real ? real
                     : item is int whole ? whole
                     : throw Mismatch();
+
+                if (double.IsNaN(coordinate) || double.IsInfinity(coordinate))
+                {
+                    throw Automation("Invalid argument");
+                }
+
+                values[i] = coordinate;
             }
 
             if (values.Length < 4 || values.Length % 2 != 0)
@@ -327,35 +367,10 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Changes a text, an MText or an attribute. A text that is not left on its baseline is worked out again from its words
-        /// in the document's fonts as the change is made (<see cref="MeasuringScope"/>); an attribute is changed through its
-        /// INSERT, whose edit the canvas draws again with its attributes, the attribute's own layer checked first.
+        /// in the document's fonts as the change is made (<see cref="MeasuringScope"/>); an attribute is routed through its
+        /// parent INSERT by <see cref="ChangeEntity"/>.
         /// </summary>
-        private void ChangeText(LispVlaObject target, string property, Action<DxfEntity> change)
-        {
-            DxfItem item = ItemOf(target);
-
-            if (item.Type == "ATTRIB")
-            {
-                RefuseLocked(item);
-                string handle = item.Handle;
-                string ownerHandle = OwnerHandleOf(target);
-                LispVlaObject owner = string.IsNullOrEmpty(ownerHandle) ? null : Wrap(ownerHandle);
-
-                if (owner != null && owner.Kind == LispVlaKind.Entity)
-                {
-                    ChangeEntity(owner, property, e =>
-                    {
-                        DxfEntity attribute = DxfEntity.Of(LispDrawing.FindItem(Document, handle));
-
-                        using (((DxfDBText)attribute).IsDefaultAlignment ? null : Measuring())
-                        {
-                            change(attribute);
-                        }
-                    });
-                    return;
-                }
-            }
-
+        private void ChangeText(LispVlaObject target, string property, Action<DxfEntity> change) =>
             ChangeEntity(target, property, e =>
             {
                 using (e is DxfDBText text && !text.IsDefaultAlignment ? Measuring() : null)
@@ -363,7 +378,6 @@ namespace OpenCAD2D.Lisp
                     change(e);
                 }
             });
-        }
 
         /// <summary>Gives a TEXT or MTEXT words, which make a field where they hold field codes (AutoCAD 2021, GUI g2: <c>%&lt;\AcVar Filename \f "%fn2"&gt;%</c> reads back the file's name and keeps its codes for <c>FieldCode</c>).</summary>
         private void SetWords(LispVlaObject target, string words) =>
@@ -529,22 +543,6 @@ namespace OpenCAD2D.Lisp
             Method("FieldCode", OfInterfaces("IAcadText", "IAcadMText"), 0, NoParameters, (o, a) =>
                 CadFields.CodesOf(EntityOf(o))
             );
-
-            // The box of a text is the box of its words in the document's fonts (D237): where a font is found, the same box the
-            // textbox function gives moved to the insertion point; where none is, the insertion point alone.
-            Method(
-                "GetBoundingBox",
-                OfInterfaces("IAcadText", "IAcadMText"),
-                2,
-                new[] { LispAxType.Symbol, LispAxType.Symbol },
-                (o, a) => TextBoundingBox(o, (LispSymbol)a[0], (LispSymbol)a[1])
-            );
-
-            // O1's GetBoundingBox of every entity was registered first and would be the one found: the one of texts goes before it.
-            List<LispAxMember> boxes = _members["GetBoundingBox"];
-            LispAxMember own = boxes[boxes.Count - 1];
-            boxes.RemoveAt(boxes.Count - 1);
-            boxes.Insert(0, own);
         }
 
         private void RegisterMTextMembers()
@@ -597,49 +595,18 @@ namespace OpenCAD2D.Lisp
                 mtext,
                 o => (int)MText(o).Attachment,
                 LispAxType.Int,
-                (o, v) => Set<DxfMText>(o, "Attachment", e => e.Attachment = (DxfAttachmentPoint)(int)v)
-            );
-        }
-
-        /// <summary>
-        /// <c>GetBoundingBox</c> of a TEXT or an MTEXT: the box of its words as the DXF layer measures them in the document's
-        /// fonts (<see cref="DxfDBText.GeometricExtents"/>, <see cref="DxfMText.GeometricExtents"/>), set in the two symbols as
-        /// safearrays (D216). A text whose font is not found has its insertion point for both corners.
-        /// </summary>
-        private object TextBoundingBox(LispVlaObject target, LispSymbol low, LispSymbol high)
-        {
-            GeoAabb3 box;
-
-            try
-            {
-                DxfEntity entity = EntityOf(target);
-
-                using (Measuring())
+                (o, v) =>
                 {
-                    box = entity.GeometricExtents;
+                    int attachment = (int)v;
+
+                    if (attachment < 1 || attachment > 9)
+                    {
+                        throw Automation("Invalid argument");
+                    }
+
+                    Set<DxfMText>(o, "Attachment", e => e.Attachment = (DxfAttachmentPoint)attachment);
                 }
-            }
-            catch (InvalidOperationException)
-            {
-                throw Automation("Invalid extents");
-            }
-
-            if (box.IsEmpty)
-            {
-                throw Automation("Invalid extents");
-            }
-
-            if (low != null)
-            {
-                low.Value = LispSafeArray.Doubles(box.Min.X + 0.0, box.Min.Y + 0.0, box.Min.Z + 0.0);
-            }
-
-            if (high != null)
-            {
-                high.Value = LispSafeArray.Doubles(box.Max.X + 0.0, box.Max.Y + 0.0, box.Max.Z + 0.0);
-            }
-
-            return null;
+            );
         }
 
         #endregion
@@ -719,7 +686,13 @@ namespace OpenCAD2D.Lisp
             );
         }
 
-        private void SetScale(LispVlaObject target, int axis, double factor) =>
+        private void SetScale(LispVlaObject target, int axis, double factor)
+        {
+            if (factor == 0.0 || double.IsNaN(factor) || double.IsInfinity(factor))
+            {
+                throw Automation("Invalid argument");
+            }
+
             Set<DxfBlockReference>(target, "Scale", e =>
             {
                 GeoVector3 now = e.ScaleFactors;
@@ -729,6 +702,7 @@ namespace OpenCAD2D.Lisp
                     axis == 2 ? factor : now.Z
                 );
             });
+        }
 
         /// <summary>The attributes a reference holds, in order: the ATTRIBs of its record that are not erased.</summary>
         private static List<DxfAttributeReference> AttributesOf(DxfBlockReference reference) =>

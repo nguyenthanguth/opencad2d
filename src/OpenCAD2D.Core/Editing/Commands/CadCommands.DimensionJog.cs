@@ -179,7 +179,7 @@ namespace OpenCAD2D
             {
                 stored = dimension.GetXDataForApplication(JogApplication);
             }
-            catch (Exception)
+            catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException)
             {
                 return null;
             }
@@ -188,15 +188,17 @@ namespace OpenCAD2D
 
             for (int i = 0; stored != null && i + 1 < stored.Count; i++)
             {
-                if (stored[i].TypeCode == 1070 && stored[i].Value.Trim() == "387" && stored[i + 1].TypeCode == 1070)
+                string code = (stored[i].Value ?? string.Empty).Trim();
+
+                if (stored[i].TypeCode == 1070 && code == "387" && stored[i + 1].TypeCode == 1070)
                 {
-                    on = stored[i + 1].Value.Trim() != "0";
+                    on = (stored[i + 1].Value ?? string.Empty).Trim() != "0";
                 }
 
                 if (
                     on
                     && stored[i].TypeCode == 1070
-                    && stored[i].Value.Trim() == "389"
+                    && code == "389"
                     && i + 3 < stored.Count
                     && stored[i + 1].TypeCode == 1010
                     && stored[i + 2].TypeCode == 1020
@@ -212,6 +214,8 @@ namespace OpenCAD2D
                         CultureInfo.InvariantCulture,
                         out double y
                     )
+                    && IsFiniteNumber(x)
+                    && IsFiniteNumber(y)
                 )
                 {
                     return new GeoPoint2(x, y);
@@ -239,7 +243,7 @@ namespace OpenCAD2D
                     {
                         if (
                             stored[i].TypeCode == 1070
-                            && stored[i].Value.Trim() == "388"
+                            && (stored[i].Value ?? string.Empty).Trim() == "388"
                             && stored[i + 1].TypeCode == 1040
                             && double.TryParse(
                                 stored[i + 1].Value,
@@ -247,6 +251,7 @@ namespace OpenCAD2D
                                 CultureInfo.InvariantCulture,
                                 out double value
                             )
+                            && IsFiniteNumber(value)
                             && value > 0.0
                         )
                         {
@@ -254,7 +259,7 @@ namespace OpenCAD2D
                         }
                     }
                 }
-                catch (Exception)
+                catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException)
                 {
                     // Data that cannot be read leaves the factor as it was.
                 }

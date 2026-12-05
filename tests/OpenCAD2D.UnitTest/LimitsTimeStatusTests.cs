@@ -1,4 +1,6 @@
 using System;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -165,14 +167,93 @@ namespace OpenCAD2D.UnitTest
             document.Times.OpenedAt = created;
             CadCommandSession session = Start(document, "TDCREATE");
 
-            Assert.Equal("TDCREATE = 2461361.85694444 (read only)", session.History.Last());
+            Assert.Equal("TDCREATE = 2461362.35694444 (read only)", session.History.Last());
             Assert.False(session.IsRunning);
             Run(session, "TDUPDATE");
-            Assert.Equal("TDUPDATE = 2461361.85694444 (read only)", session.History.Last());
+            Assert.Equal("TDUPDATE = 2461362.35694444 (read only)", session.History.Last());
             Run(session, "SETVAR", "TDINDWG");
             Assert.EndsWith("(read only)", session.History.Last(), StringComparison.Ordinal);
             Assert.NotNull(session.Registry.FindVariable("TDUUPDATE"));
             Assert.NotNull(session.Registry.FindVariable("TDUCREATE"));
+        }
+
+        [Fact]
+        public void DateAndTdupdate_AgreeWithinASecondAfterSave_AndMatchHeaderAndDiesel()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "opencad2d-date-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                DxfDatabase database = CadTemplate.CreateMetric();
+                database.SetHeader("$TDUPDATE", new DxfTypedValue(40, "2451545.75"));
+                CadDocument document = CadDocument.From(database, "plan.dxf");
+                document.SaveAs(Path.Combine(folder, "saved.dxf"));
+                CadCommandSession session = Start(document);
+
+                double date = (double)session.Registry.FindVariable("DATE").ValueForLisp(session);
+                double tdupdate = (double)session.Registry.FindVariable("TDUPDATE").ValueForLisp(session);
+                double headerTdupdate = double.Parse(
+                    document.Database.GetHeader("$TDUPDATE")[0].Value,
+                    CultureInfo.InvariantCulture
+                );
+                double dieselDate = double.Parse(
+                    new CadDiesel(null, DateTime.Now, CultureInfo.InvariantCulture).Evaluate("$(getvar,date)"),
+                    CultureInfo.InvariantCulture
+                );
+
+                // AutoCAD 2021: DATE, TDUPDATE, header $TDUPDATE and DIESEL $(getvar,date) use the same midnight-based Julian day.
+                const double oneSecondInDays = 1.0 / 86400.0;
+                Assert.InRange(Math.Abs(date - tdupdate), 0.0, oneSecondInDays);
+                Assert.InRange(Math.Abs(date - headerTdupdate), 0.0, oneSecondInDays);
+                Assert.InRange(Math.Abs(date - dieselDate), 0.0, oneSecondInDays);
+
+                // AutoLISP (getvar "DATE") and (getvar "TDUPDATE") agree within a second too.
+                Run(session, "!(rtos (abs (- (getvar \"DATE\") (getvar \"TDUPDATE\"))) 2 8)");
+                string lispDiff = session.History.Last().Trim().Trim('"');
+                Assert.InRange(double.Parse(lispDiff, CultureInfo.InvariantCulture), 0.0, oneSecondInDays);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Theory]
+        [InlineData(2026, 1, 1, 0, 0, 0, "2461042.00000000")]
+        [InlineData(2000, 1, 1, 0, 0, 0, "2451545.00000000")]
+        [InlineData(2000, 1, 1, 18, 0, 0, "2451545.75000000")]
+        [InlineData(2026, 11, 17, 8, 34, 0, "2461362.35694444")]
+        [InlineData(2026, 12, 5, 19, 29, 42, "2461380.81229167")]
+        public void DateAndTdVariables_GiveAutoCad2021JulianDateForKnownMoments(
+            int year,
+            int month,
+            int day,
+            int hour,
+            int minute,
+            int second,
+            string expected
+        )
+        {
+            var moment = new DateTime(year, month, day, hour, minute, second);
+            var database = new DxfDatabase("AC1027");
+            CadDocument document = CadDocument.From(database, "dates.dxf");
+            document.Times.Clock = () => moment;
+            document.Times.OpenedAt = moment;
+            CadCommandSession session = Start(document, "DATE");
+
+            Assert.Equal("DATE = " + expected + " (read only)", session.History.Last());
+            Run(session, "TDCREATE");
+            Assert.Equal("TDCREATE = " + expected + " (read only)", session.History.Last());
+            Run(session, "TDUPDATE");
+            Assert.Equal("TDUPDATE = " + expected + " (read only)", session.History.Last());
+
+            double expectedNumber = double.Parse(expected, CultureInfo.InvariantCulture);
+            Assert.Equal(expectedNumber, (double)session.Registry.FindVariable("DATE").ValueForLisp(session), 8);
+            Assert.Equal(expectedNumber, (double)session.Registry.FindVariable("TDUPDATE").ValueForLisp(session), 8);
+            Assert.Equal(
+                expected,
+                new CadDiesel(null, moment, CultureInfo.InvariantCulture).Evaluate("$(getvar,date)")
+            );
         }
 
         [Fact]

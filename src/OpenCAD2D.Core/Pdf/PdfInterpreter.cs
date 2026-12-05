@@ -15,6 +15,8 @@ namespace OpenCAD2D
     {
         private const int MostItems = 3_000_000;
         private const int DeepestForm = 12;
+        private const int MostFormCalls = 200_000;
+        private const int DeepestMarked = 256;
         private const double CapHeight = 0.716;
 
         private readonly PdfDocument _document;
@@ -25,8 +27,11 @@ namespace OpenCAD2D
         private readonly Dictionary<int, byte[]> _pictures = new Dictionary<int, byte[]>();
         private readonly Stack<PdfOc> _marked = new Stack<PdfOc>();
         private readonly Stack<State> _saved = new Stack<State>();
+        private readonly HashSet<PdfStream> _activeForms = new HashSet<PdfStream>();
         private State _state;
         private PdfOc _oc;
+        private int _markedOverflow;
+        private int _formCalls;
         private double[] _tm = Identity();
         private double[] _tlm = Identity();
         private int _inline;
@@ -37,6 +42,7 @@ namespace OpenCAD2D
         private List<double> _current = new List<double>();
         private double _startX;
         private double _startY;
+        private bool _afterClose;
         private int _pendingClip; // 0 none, 1 nonzero, 2 even-odd
 
         private sealed class State
@@ -164,6 +170,7 @@ namespace OpenCAD2D
             var operands = new List<object>();
             int savedDepth = _saved.Count;
             int markedDepth = _marked.Count;
+            int markedOverflow = _markedOverflow;
             PdfOc oc = _oc;
 
             while (_scene.Items.Count < MostItems)
@@ -231,6 +238,7 @@ namespace OpenCAD2D
                 _marked.Pop();
             }
 
+            _markedOverflow = markedOverflow;
             _oc = oc;
         }
 
@@ -292,10 +300,31 @@ namespace OpenCAD2D
                     break;
                 case "v":
                 {
-                    double cx = _current.Count >= 2 ? _current[_current.Count - 2] : 0.0;
-                    double cy = _current.Count >= 2 ? _current[_current.Count - 1] : 0.0;
-                    double[] inverse = Invert(_state.Ctm);
-                    CurveTo(X(inverse, cx, cy), Y(inverse, cx, cy), N(a, 0), N(a, 1), N(a, 2), N(a, 3));
+                    if (_current.Count == 0)
+                    {
+                        if (_afterClose)
+                        {
+                            _current.Add(_startX);
+                            _current.Add(_startY);
+                            _afterClose = false;
+                        }
+                        else
+                        {
+                            MoveTo(N(a, 0), N(a, 1));
+                        }
+                    }
+
+                    double cx = _current[_current.Count - 2];
+                    double cy = _current[_current.Count - 1];
+                    double[] m = _state.Ctm;
+                    CurveToPage(
+                        cx,
+                        cy,
+                        X(m, N(a, 0), N(a, 1)),
+                        Y(m, N(a, 0), N(a, 1)),
+                        X(m, N(a, 2), N(a, 3)),
+                        Y(m, N(a, 2), N(a, 3))
+                    );
                     break;
                 }
                 case "y":
@@ -499,15 +528,35 @@ namespace OpenCAD2D
                         oc = OcOf(property);
                     }
 
-                    _marked.Push(_oc);
-                    _oc = oc ?? _oc;
+                    if (_marked.Count < DeepestMarked)
+                    {
+                        _marked.Push(_oc);
+                        _oc = oc ?? _oc;
+                    }
+                    else
+                    {
+                        _markedOverflow++;
+                    }
+
                     break;
                 }
                 case "BMC":
-                    _marked.Push(_oc);
+                    if (_marked.Count < DeepestMarked)
+                    {
+                        _marked.Push(_oc);
+                    }
+                    else
+                    {
+                        _markedOverflow++;
+                    }
+
                     break;
                 case "EMC":
-                    if (_marked.Count > 0)
+                    if (_markedOverflow > 0)
+                    {
+                        _markedOverflow--;
+                    }
+                    else if (_marked.Count > 0)
                     {
                         _oc = _marked.Pop();
                     }
@@ -531,8 +580,6 @@ namespace OpenCAD2D
 
         private void SetDash(List<object> array, double phase)
         {
-            double scale = Scale(_state.Ctm);
-
             if (array == null || array.Count == 0)
             {
                 _state.Dash = null;
@@ -545,12 +592,12 @@ namespace OpenCAD2D
 
             for (int i = 0; i < dash.Length; i++)
             {
-                dash[i] = Math.Abs(_file.Number(array[i])) * scale;
+                dash[i] = Math.Abs(_file.Number(array[i]));
                 sum += dash[i];
             }
 
             _state.Dash = sum > 0.0 ? dash : null;
-            _state.Phase = phase * scale;
+            _state.Phase = phase;
         }
 
         private void ExtGState(PdfDict dictionary, PdfDict resources)
@@ -630,26 +677,6 @@ namespace OpenCAD2D
 
         private static double Scale(double[] m) => Math.Sqrt(Math.Abs(m[0] * m[3] - m[1] * m[2]));
 
-        private static double[] Invert(double[] m)
-        {
-            double det = m[0] * m[3] - m[1] * m[2];
-
-            if (Math.Abs(det) < 1E-12)
-            {
-                return Identity();
-            }
-
-            return new[]
-            {
-                m[3] / det,
-                -m[1] / det,
-                -m[2] / det,
-                m[0] / det,
-                (m[2] * m[5] - m[3] * m[4]) / det,
-                (m[1] * m[4] - m[0] * m[5]) / det,
-            };
-        }
-
         #endregion
 
         #region Paths
@@ -657,6 +684,7 @@ namespace OpenCAD2D
         private void MoveTo(double x, double y)
         {
             EndSubpath(false);
+            _afterClose = false;
             double[] m = _state.Ctm;
             _startX = X(m, x, y);
             _startY = Y(m, x, y);
@@ -670,8 +698,17 @@ namespace OpenCAD2D
 
             if (_current.Count == 0)
             {
-                MoveTo(x, y);
-                return;
+                if (_afterClose)
+                {
+                    _current.Add(_startX);
+                    _current.Add(_startY);
+                    _afterClose = false;
+                }
+                else
+                {
+                    MoveTo(x, y);
+                    return;
+                }
             }
 
             _current.Add(X(m, x, y));
@@ -684,17 +721,25 @@ namespace OpenCAD2D
 
             if (_current.Count == 0)
             {
-                MoveTo(x1, y1);
+                if (_afterClose)
+                {
+                    _current.Add(_startX);
+                    _current.Add(_startY);
+                    _afterClose = false;
+                }
+                else
+                {
+                    MoveTo(x1, y1);
+                }
             }
 
+            CurveToPage(X(m, x1, y1), Y(m, x1, y1), X(m, x2, y2), Y(m, x2, y2), X(m, x3, y3), Y(m, x3, y3));
+        }
+
+        private void CurveToPage(double ax, double ay, double bx, double by, double cx, double cy)
+        {
             double x0 = _current[_current.Count - 2];
             double y0 = _current[_current.Count - 1];
-            double ax = X(m, x1, y1);
-            double ay = Y(m, x1, y1);
-            double bx = X(m, x2, y2);
-            double by = Y(m, x2, y2);
-            double cx = X(m, x3, y3);
-            double cy = Y(m, x3, y3);
             double length = Dist(x0, y0, ax, ay) + Dist(ax, ay, bx, by) + Dist(bx, by, cx, cy);
             int pieces = Math.Max(4, Math.Min(48, 4 + (int)(length / 6.0)));
 
@@ -719,14 +764,14 @@ namespace OpenCAD2D
             if (_current.Count >= 2)
             {
                 EndSubpath(true);
-                _current.Add(_startX);
-                _current.Add(_startY);
+                _afterClose = true;
             }
         }
 
         private void Rectangle(double x, double y, double w, double h)
         {
             EndSubpath(false);
+            _afterClose = false;
             double[] m = _state.Ctm;
             var points = new[]
             {
@@ -786,6 +831,7 @@ namespace OpenCAD2D
             }
 
             _pendingClip = 0;
+            _afterClose = false;
             _lines.Clear();
             _closed.Clear();
             _current = new List<double>();
@@ -839,12 +885,28 @@ namespace OpenCAD2D
                 return;
             }
 
+            double scale = Scale(_state.Ctm);
+            double[] dash = null;
+            double phase = 0.0;
+
+            if (_state.Dash != null && scale > 0.0)
+            {
+                dash = new double[_state.Dash.Length];
+
+                for (int i = 0; i < dash.Length; i++)
+                {
+                    dash[i] = _state.Dash[i] * scale;
+                }
+
+                phase = _state.Phase * scale;
+            }
+
             var line = new PdfStroke
             {
                 Rgb = _state.StrokeRgb,
-                Width = _state.LineWidth * Scale(_state.Ctm),
-                Dash = _state.Dash,
-                Phase = _state.Phase,
+                Width = _state.LineWidth * scale,
+                Dash = dash,
+                Phase = phase,
                 Clip = _state.Clip,
                 Oc = _oc,
             };
@@ -942,6 +1004,7 @@ namespace OpenCAD2D
 
             var words = new StringBuilder();
             double[] origin = null;
+            double originXScale = 1.0;
             double advance = 0.0;
             bool outlines = font.HasOutlines;
             double size = _state.FontSize;
@@ -954,11 +1017,12 @@ namespace OpenCAD2D
                     _tm = Mul(new[] { 1.0, 0.0, 0.0, 1.0, shift, 0.0 }, _tm);
 
                     // A gap of a quarter of an em or more starts words of their own, as a table's columns are set in one TJ.
-                    if (shift > 0.25 * Math.Abs(size) * _state.Scale)
+                    if (size != 0.0 && _state.Scale != 0.0 && -adjust > 250.0)
                     {
-                        EmitWords(font, words.ToString(), origin, advance);
+                        EmitWords(font, words.ToString(), origin, originXScale, advance);
                         words.Clear();
                         origin = null;
+                        originXScale = 1.0;
                         advance = 0.0;
                     }
                     else
@@ -976,10 +1040,8 @@ namespace OpenCAD2D
 
                 foreach (int code in font.Codes(text.Bytes))
                 {
-                    double[] trm = Mul(
-                        new[] { size * _state.Scale, 0.0, 0.0, size, 0.0, _state.Rise },
-                        Mul(_tm, _state.Ctm)
-                    );
+                    double[] tmCtm = Mul(_tm, _state.Ctm);
+                    double[] trm = Mul(new[] { size * _state.Scale, 0.0, 0.0, size, 0.0, _state.Rise }, tmCtm);
 
                     if (outlines)
                     {
@@ -987,7 +1049,12 @@ namespace OpenCAD2D
                     }
                     else if (_state.Render != 3)
                     {
-                        origin = origin ?? trm;
+                        if (origin == null)
+                        {
+                            origin = trm;
+                            originXScale = Math.Sqrt(tmCtm[0] * tmCtm[0] + tmCtm[1] * tmCtm[1]);
+                        }
+
                         words.Append(font.TextOf(code));
                     }
 
@@ -1004,15 +1071,45 @@ namespace OpenCAD2D
                 }
             }
 
-            EmitWords(font, words.ToString(), origin, advance);
+            EmitWords(font, words.ToString(), origin, originXScale, advance);
         }
 
         /// <summary>Keeps the words of a font with no outlines, set at the pen's matrix of their first letter.</summary>
-        private void EmitWords(PdfFont font, string words, double[] origin, double advance)
+        private void EmitWords(PdfFont font, string words, double[] origin, double xScale, double advance)
         {
-            if (origin == null || words.Length == 0 || _state.FillAlpha <= 0.0 || font.IsType3)
+            if (origin == null || words.Length == 0 || font.IsType3)
             {
                 return;
+            }
+
+            int rgb;
+
+            if (_state.Render == 1)
+            {
+                if (_state.StrokeAlpha <= 0.0)
+                {
+                    return;
+                }
+
+                rgb = _state.StrokeRgb;
+            }
+            else if (_state.Render == 2)
+            {
+                if (_state.FillAlpha <= 0.0 && _state.StrokeAlpha <= 0.0)
+                {
+                    return;
+                }
+
+                rgb = _state.FillAlpha > 0.0 ? _state.FillRgb : _state.StrokeRgb;
+            }
+            else
+            {
+                if (_state.FillAlpha <= 0.0)
+                {
+                    return;
+                }
+
+                rgb = _state.FillRgb;
             }
 
             double ux = Math.Sqrt(origin[0] * origin[0] + origin[1] * origin[1]);
@@ -1032,9 +1129,9 @@ namespace OpenCAD2D
                     Y = origin[5],
                     Height = CapHeight * uy,
                     Rotation = Math.Atan2(origin[1], origin[0]),
-                    Width = Math.Abs(advance) * Scale(_state.Ctm),
+                    Width = Math.Abs(advance) * xScale,
                     Family = font.Family,
-                    Rgb = _state.FillRgb,
+                    Rgb = rgb,
                     Clip = _state.Clip,
                     Oc = _oc,
                 }
@@ -1080,7 +1177,7 @@ namespace OpenCAD2D
                         {
                             Rings = rings,
                             Rgb = _state.FillRgb,
-                            EvenOdd = true,
+                            EvenOdd = false,
                             Clip = _state.Clip,
                             Oc = _oc,
                         }
@@ -1088,7 +1185,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (_state.Render == 1 || _state.Render == 2)
+            if ((_state.Render == 1 || _state.Render == 2) && _state.StrokeAlpha > 0.0)
             {
                 var stroke = new PdfStroke
                 {
@@ -1129,11 +1226,7 @@ namespace OpenCAD2D
                 object groups = dictionary.TryGetValue("OCGs", out object g) ? g : null;
                 var numbers = new List<int>();
 
-                if (groups is PdfRef one)
-                {
-                    numbers.Add(one.Number);
-                }
-                else if (_file.Resolve(groups) is List<object> list)
+                if (_file.Resolve(groups) is List<object> list)
                 {
                     foreach (object item in list)
                     {
@@ -1142,6 +1235,10 @@ namespace OpenCAD2D
                             numbers.Add(r.Number);
                         }
                     }
+                }
+                else if (groups is PdfRef one)
+                {
+                    numbers.Add(one.Number);
                 }
 
                 return new PdfOc(numbers.ToArray(), _file.Name(_file.Get(dictionary, "P")), _oc);
@@ -1197,11 +1294,12 @@ namespace OpenCAD2D
 
         private void DoForm(PdfStream stream, PdfDict resources, int depth)
         {
-            if (depth >= DeepestForm)
+            if (depth >= DeepestForm || _formCalls >= MostFormCalls || !_activeForms.Add(stream))
             {
                 return;
             }
 
+            _formCalls++;
             State before = _state.Copy();
             PdfDict dictionary = stream.Dictionary;
             double[] matrix = _file.Numbers(_file.Get(dictionary, "Matrix"));
@@ -1242,6 +1340,7 @@ namespace OpenCAD2D
             finally
             {
                 _state = before;
+                _activeForms.Remove(stream);
             }
         }
 
@@ -1363,11 +1462,22 @@ namespace OpenCAD2D
                                 : null,
                             8
                         );
-                long length = (long)((width * components * bits + 7) / 8) * height;
 
-                if (start + length <= bytes.Length)
+                if (components > 0 && components <= 16 && bits > 0 && bits <= 16)
                 {
-                    end = (int)(start + length);
+                    int available = bytes.Length - start;
+                    long maxBits = (long)available * 8;
+                    long bitsPerPixel = (long)components * bits;
+
+                    if (width <= maxBits / bitsPerPixel)
+                    {
+                        long rowBytes = ((long)width * bitsPerPixel + 7) / 8;
+
+                        if (rowBytes > 0 && height <= available / rowBytes)
+                        {
+                            end = (int)(start + rowBytes * height);
+                        }
+                    }
                 }
             }
 
@@ -1406,7 +1516,7 @@ namespace OpenCAD2D
             Buffer.BlockCopy(bytes, start, data, 0, data.Length);
 
             // Past the data, up to and including the EI.
-            int p = Math.Min(end, bytes.Length);
+            int p = Math.Max(start, Math.Min(end, bytes.Length));
 
             while (p + 1 < bytes.Length && !(bytes[p] == 'E' && bytes[p + 1] == 'I'))
             {

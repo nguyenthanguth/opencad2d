@@ -193,7 +193,7 @@ namespace OpenCAD2D
             if (style == null)
             {
                 style = _sheet.IsNamed
-                    ? _sheet.Styles[0]
+                    ? _sheet.StyleNamed(CadPlotStyleSheet.NormalName) ?? _sheet.Styles[0]
                     : _sheet.StyleForColorIndex(
                         colorIndex >= 1 && colorIndex <= CadPlotStyleSheet.ColorCount ? colorIndex : IndexOf(rgb)
                     );
@@ -263,11 +263,7 @@ namespace OpenCAD2D
 
             if (style.Grayscale)
             {
-                int r = (color >> 16) & 0xFF;
-                int g = (color >> 8) & 0xFF;
-                int b = color & 0xFF;
-                int grey = (int)Math.Round(0.299 * r + 0.587 * g + 0.114 * b, MidpointRounding.AwayFromZero);
-                color = (grey << 16) | (grey << 8) | grey;
+                color = CadPlotStyles.Gray(color);
             }
 
             int screening = style.EffectiveScreening;

@@ -31,7 +31,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Spline(CadCommandContext c)
         {
-            GeoPoint2 first;
+            GeoPoint3 first;
 
             while (true)
             {
@@ -107,7 +107,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.IsPoint)
                 {
-                    first = c.Input.Point;
+                    first = InputPoint3(c);
                     break;
                 }
                 else
@@ -119,12 +119,12 @@ namespace OpenCAD2D
             bool cv = c.Remembered("spline.method", 0.0) != 0.0;
             int parameters = (int)c.Remembered("spline.knots", 0.0);
             int order = (int)c.Remembered("spline.degree", 3.0);
-            var points = new List<GeoPoint2> { first };
+            var points = new List<GeoPoint3> { first };
             GeoVector2? startTangent = null;
             GeoVector2? endTangent = null;
             double tolerance = 0.0;
 
-            DxfSpline Made(IReadOnlyList<GeoPoint2> through, bool close) =>
+            DxfSpline Made(IReadOnlyList<GeoPoint3> through, bool close) =>
                 cv
                     ? ControlSpline(c, through, order, close)
                     : FitSpline(c, through, parameters, tolerance, startTangent, endTangent, close);
@@ -144,16 +144,18 @@ namespace OpenCAD2D
                         : new[] { "end Tangency", "toLerance", "Undo", "Close" }
                     );
                 yield return CadPrompt
-                    .ForPoint("Enter next point", points[count - 1], words)
+                    .ForPoint("Enter next point", P2(points[count - 1]), words)
                     .Previewing(
-                        CadPreview.MakingOne(c, input => Made(points.Concat(new[] { input.Point }).ToList(), false))
+                        CadPreview.MakingOne(c, input =>
+                            Made(points.Concat(new[] { P3(input.Point, PointElevation(c, input)) }).ToList(), false)
+                        )
                     );
 
                 if (c.Input.IsPoint)
                 {
-                    GeoPoint2 next = c.Input.Point;
+                    GeoPoint3 next = InputPoint3(c);
 
-                    if (!next.IsEqualTo(points[count - 1], c.Session.Tolerance))
+                    if (!P2(next).IsEqualTo(P2(points[count - 1]), c.Session.Tolerance))
                     {
                         points.Add(next);
                     }
@@ -193,11 +195,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("start Tangency"))
                 {
-                    yield return CadPrompt.ForPoint("Specify start tangent", points[0]);
+                    yield return CadPrompt.ForPoint("Specify start tangent", P2(points[0]));
 
                     if (c.Input.IsPoint)
                     {
-                        startTangent = c.Input.Point - points[0];
+                        startTangent = c.Input.Point - P2(points[0]);
                     }
 
                     continue;
@@ -207,11 +209,14 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("end Tangency"))
                 {
-                    yield return CadPrompt.ForPoint("Specify end tangent", points[count - 1]);
+                    yield return CadPrompt.ForPoint("Specify end tangent", P2(points[count - 1]));
 
-                    if (c.Input.IsPoint && (c.Input.Point - points[count - 1]).Length > c.Session.Tolerance.EqualPoint)
+                    if (
+                        c.Input.IsPoint
+                        && (c.Input.Point - P2(points[count - 1])).Length > c.Session.Tolerance.EqualPoint
+                    )
                     {
-                        GeoVector2 way = c.Input.Point - points[count - 1];
+                        GeoVector2 way = c.Input.Point - P2(points[count - 1]);
                         endTangent = way / way.Length;
                     }
                 }
@@ -238,13 +243,37 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The cubic AutoCAD's SPLINE of the fit method makes through 2D points at <c>Z = 0</c>, delegating to
+        /// <see cref="FitSpline(CadCommandContext, IReadOnlyList{GeoPoint3}, int, double, GeoVector2?, GeoVector2?, bool)"/>.
+        /// </summary>
+        private static DxfSpline FitSpline(
+            CadCommandContext c,
+            IReadOnlyList<GeoPoint2> points,
+            int knots,
+            double tolerance,
+            GeoVector2? start,
+            GeoVector2? end,
+            bool close
+        )
+        {
+            var points3 = new GeoPoint3[points.Count];
+
+            for (int i = 0; i < points.Count; i++)
+            {
+                points3[i] = P3(points[i]);
+            }
+
+            return FitSpline(c, points3, knots, tolerance, start, end, close);
+        }
+
+        /// <summary>
         /// The cubic AutoCAD's SPLINE of the fit method makes through points: knots by the chord, the square root of it or one
         /// step each, the tolerance written, the start tangent as the vector it was given and the end tangent as given,
         /// closed through the first point where asked; null for fewer than two points, or three for a closed one.
         /// </summary>
         private static DxfSpline FitSpline(
             CadCommandContext c,
-            IReadOnlyList<GeoPoint2> points,
+            IReadOnlyList<GeoPoint3> points,
             int knots,
             double tolerance,
             GeoVector2? start,
@@ -258,7 +287,7 @@ namespace OpenCAD2D
             }
 
             var spline = new DxfSpline();
-            spline.FitData = new DxfFitData(points.Select(P3), 3, tolerance)
+            spline.FitData = new DxfFitData(points, 3, tolerance)
             {
                 KnotParam =
                     knots == 1 ? DxfKnotParameterizationEnum.SqrtChord
@@ -280,7 +309,7 @@ namespace OpenCAD2D
         /// </summary>
         private static DxfSpline ControlSpline(
             CadCommandContext c,
-            IReadOnlyList<GeoPoint2> points,
+            IReadOnlyList<GeoPoint3> points,
             int degree,
             bool close
         )
@@ -290,7 +319,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            List<GeoPoint3> polygon = points.Select(P3).ToList();
+            List<GeoPoint3> polygon = points.ToList();
             DxfSpline spline;
 
             if (close)

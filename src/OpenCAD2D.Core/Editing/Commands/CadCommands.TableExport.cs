@@ -64,10 +64,8 @@ namespace OpenCAD2D
                 while (true)
                 {
                     yield return CadPrompt.ForString("Enter file name", offered);
-                    file =
-                        c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
-                            ? c.Input.Text.Trim().Trim('"')
-                            : offered;
+                    string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
+                    file = typed.Length > 0 ? typed : offered;
 
                     if (file.IndexOfAny(Path.GetInvalidPathChars()) < 0)
                     {
@@ -83,7 +81,11 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!Path.HasExtension(file))
+            bool endsWithSeparator =
+                file.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                || file.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal);
+
+            if (!endsWithSeparator && !Path.HasExtension(file))
             {
                 file += ".csv";
             }

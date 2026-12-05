@@ -17,6 +17,7 @@ namespace OpenCAD2D
         private readonly Dictionary<int, object> _cache = new Dictionary<int, object>();
         private readonly Dictionary<int, List<KeyValuePair<int, object>>> _streams =
             new Dictionary<int, List<KeyValuePair<int, object>>>();
+        private readonly HashSet<int> _reading = new HashSet<int>();
         private bool _rebuilt;
 
         private struct Entry
@@ -206,7 +207,7 @@ namespace OpenCAD2D
                     return bytes;
                 }
 
-                bytes = PdfFilters.Apply(names[i], bytes, settings[i]);
+                bytes = PdfFilters.Apply(names[i], bytes, settings[i], this);
             }
 
             return bytes;
@@ -228,7 +229,7 @@ namespace OpenCAD2D
 
             object value = null;
 
-            if (_entries.TryGetValue(number, out Entry entry))
+            if (_entries.TryGetValue(number, out Entry entry) && entry.Kind != 0)
             {
                 try
                 {
@@ -258,55 +259,35 @@ namespace OpenCAD2D
 
         private object ReadAt(long offset, int number)
         {
-            if (offset < 0 || offset >= _data.Length)
+            if (offset < 0 || offset >= _data.Length || _reading.Count >= 32 || !_reading.Add(number))
             {
                 return null;
             }
 
-            var parser = new PdfParser(_data, (int)offset, _data.Length, true);
-            object n = parser.Read();
-            object g = parser.Read();
-            object keyword = parser.Read();
-
-            if (
-                !(n is double numberRead)
-                || !(g is double)
-                || !(keyword is PdfKeyword k)
-                || k.Value != "obj"
-                || (int)numberRead != number
-            )
+            try
             {
-                return null;
-            }
+                var parser = new PdfParser(_data, (int)offset, _data.Length, true);
+                object n = parser.Read();
+                object g = parser.Read();
+                object keyword = parser.Read();
 
-            object body = parser.Read();
-
-            if (body is PdfDict dictionary)
-            {
-                int mark = parser.Position;
-                parser.SkipWhite();
-
-                if (parser.Position + 6 <= _data.Length && Matches(parser.Position, "stream"))
+                if (
+                    !(n is double numberRead)
+                    || !(g is double)
+                    || !(keyword is PdfKeyword k)
+                    || k.Value != "obj"
+                    || (int)numberRead != number
+                )
                 {
-                    int start = parser.Position + 6;
-
-                    if (start < _data.Length && _data[start] == 13)
-                    {
-                        start++;
-                    }
-
-                    if (start < _data.Length && _data[start] == 10)
-                    {
-                        start++;
-                    }
-
-                    return new PdfStream(dictionary, _data, start, StreamLength(dictionary, start));
+                    return null;
                 }
 
-                parser.Position = mark;
+                return ReadBody(parser);
             }
-
-            return body;
+            finally
+            {
+                _reading.Remove(number);
+            }
         }
 
         private int StreamLength(PdfDict dictionary, int start)
@@ -375,23 +356,34 @@ namespace OpenCAD2D
                     byte[] bytes = Decode(s);
                     int count = (int)Number(s.Dictionary.TryGetValue("N", out object n) ? n : null);
                     int first = (int)Number(s.Dictionary.TryGetValue("First", out object fo) ? fo : null);
-                    var head = new PdfParser(bytes, 0, bytes.Length, false);
-                    var offsets = new List<KeyValuePair<int, int>>();
 
-                    for (int i = 0; i < count; i++)
+                    if (count > 0 && first >= 0 && first <= bytes.Length)
                     {
-                        if (!(head.Read() is double num) || !(head.Read() is double off))
+                        var head = new PdfParser(bytes, 0, bytes.Length, false);
+                        var offsets = new List<KeyValuePair<int, int>>();
+
+                        for (int i = 0; i < count; i++)
                         {
-                            break;
+                            if (!(head.Read() is double num) || !(head.Read() is double off))
+                            {
+                                break;
+                            }
+
+                            offsets.Add(new KeyValuePair<int, int>((int)num, (int)off));
                         }
 
-                        offsets.Add(new KeyValuePair<int, int>((int)num, (int)off));
-                    }
+                        foreach (KeyValuePair<int, int> pair in offsets)
+                        {
+                            long start = (long)first + pair.Value;
 
-                    foreach (KeyValuePair<int, int> pair in offsets)
-                    {
-                        var body = new PdfParser(bytes, first + pair.Value, bytes.Length, true);
-                        objects.Add(new KeyValuePair<int, object>(pair.Key, body.Read()));
+                            if (pair.Value < 0 || start < 0 || start >= bytes.Length)
+                            {
+                                continue;
+                            }
+
+                            var body = new PdfParser(bytes, (int)start, bytes.Length, true);
+                            objects.Add(new KeyValuePair<int, object>(pair.Key, body.Read()));
+                        }
                     }
                 }
             }
@@ -439,7 +431,7 @@ namespace OpenCAD2D
 
             while (next >= 0 && seen.Add(next))
             {
-                PdfDict trailer = ReadSection(next);
+                PdfDict trailer = ReadSection(next, seen);
 
                 if (first)
                 {
@@ -461,7 +453,7 @@ namespace OpenCAD2D
             }
         }
 
-        private PdfDict ReadSection(long offset)
+        private PdfDict ReadSection(long offset, HashSet<long> seen)
         {
             if (offset < 0 || offset >= _data.Length)
             {
@@ -474,7 +466,7 @@ namespace OpenCAD2D
             if (Matches(parser.Position, "xref"))
             {
                 parser.Position += 4;
-                return ReadTable(parser);
+                return ReadTable(parser, seen);
             }
 
             object n = parser.Read();
@@ -486,7 +478,7 @@ namespace OpenCAD2D
                 throw new PdfException("The cross-reference table is not where it says.");
             }
 
-            if (!(Load2(parser) is PdfStream stream))
+            if (!(ReadBody(parser) is PdfStream stream))
             {
                 throw new PdfException("The cross-reference stream is missing.");
             }
@@ -496,12 +488,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>Reads the object after "obj" at the parser, with its stream where it has one.</summary>
-        private object Load2(PdfParser parser)
+        private object ReadBody(PdfParser parser)
         {
             object body = parser.Read();
 
             if (body is PdfDict dictionary)
             {
+                int mark = parser.Position;
                 parser.SkipWhite();
 
                 if (Matches(parser.Position, "stream"))
@@ -520,13 +513,17 @@ namespace OpenCAD2D
 
                     return new PdfStream(dictionary, _data, start, StreamLength(dictionary, start));
                 }
+
+                parser.Position = mark;
             }
 
             return body;
         }
 
-        private PdfDict ReadTable(PdfParser parser)
+        private PdfDict ReadTable(PdfParser parser, HashSet<long> seen)
         {
+            var freed = new List<int>();
+
             while (true)
             {
                 parser.SkipWhite();
@@ -557,14 +554,21 @@ namespace OpenCAD2D
 
                     int number = (int)startNumber + i;
 
-                    if (k.Value == "n" && !_entries.ContainsKey(number))
+                    if (!_entries.ContainsKey(number))
                     {
-                        _entries[number] = new Entry
+                        if (k.Value == "n")
                         {
-                            Kind = 1,
-                            A = (long)o,
-                            B = (long)gen,
-                        };
+                            _entries[number] = new Entry
+                            {
+                                Kind = 1,
+                                A = (long)o,
+                                B = (long)gen,
+                            };
+                        }
+                        else if (k.Value == "f")
+                        {
+                            freed.Add(number);
+                        }
                     }
                 }
             }
@@ -574,15 +578,30 @@ namespace OpenCAD2D
                 throw new PdfException("The cross-reference table has no trailer.");
             }
 
-            if (trailer.TryGetValue("XRefStm", out object hybrid) && hybrid is double h)
+            // In a hybrid-reference section (ISO 32000-1 7.5.8.4), objects stored in an object stream are listed as 'f' in the
+            // classic table and as type 2 in this section's /XRefStm: read /XRefStm before recording this table's free marks.
+            if (trailer.TryGetValue("XRefStm", out object hybrid) && hybrid is double h && h >= 0.0 && h < _data.Length)
             {
-                try
+                long hybridOffset = (long)h;
+
+                if (seen.Add(hybridOffset))
                 {
-                    ReadSection((long)h);
+                    try
+                    {
+                        ReadSection(hybridOffset, seen);
+                    }
+                    catch (PdfException)
+                    {
+                        // The stream of a hybrid file is an extra: the table holds the rest.
+                    }
                 }
-                catch (PdfException)
+            }
+
+            foreach (int number in freed)
+            {
+                if (!_entries.ContainsKey(number))
                 {
-                    // The stream of a hybrid file is an extra: the table holds the rest.
+                    _entries[number] = new Entry { Kind = 0 };
                 }
             }
 
@@ -599,9 +618,31 @@ namespace OpenCAD2D
                 throw new PdfException("The cross-reference stream has no field widths.");
             }
 
+            if (
+                double.IsNaN(widths[0])
+                || double.IsNaN(widths[1])
+                || double.IsNaN(widths[2])
+                || widths[0] < 0.0
+                || widths[1] < 0.0
+                || widths[2] < 0.0
+                || widths[0] > 8.0
+                || widths[1] > 8.0
+                || widths[2] > 8.0
+            )
+            {
+                throw new PdfException("The cross-reference stream has invalid field widths.");
+            }
+
             int w0 = (int)widths[0];
             int w1 = (int)widths[1];
             int w2 = (int)widths[2];
+            int row = w0 + w1 + w2;
+
+            if (row <= 0)
+            {
+                throw new PdfException("The cross-reference stream has empty entries.");
+            }
+
             double[] index = Numbers(dictionary.TryGetValue("Index", out object ix) ? ix : null);
 
             if (index == null)
@@ -610,19 +651,33 @@ namespace OpenCAD2D
             }
 
             byte[] bytes = Decode(stream);
-            int row = w0 + w1 + w2;
-            int at = 0;
+            long at = 0;
 
             for (int s = 0; s + 1 < index.Length; s += 2)
             {
-                for (int i = 0; i < (int)index[s + 1] && at + row <= bytes.Length; i++, at += row)
+                int entriesCount =
+                    double.IsNaN(index[s + 1]) || index[s + 1] <= 0.0 ? 0 : (int)Math.Min(int.MaxValue, index[s + 1]);
+
+                for (int i = 0; i < entriesCount && at + row <= bytes.Length; i++, at += row)
                 {
-                    long type = w0 == 0 ? 1 : Field(bytes, at, w0);
-                    long a = Field(bytes, at + w0, w1);
-                    long b = Field(bytes, at + w0 + w1, w2);
+                    int pos = (int)at;
+                    long type = w0 == 0 ? 1 : Field(bytes, pos, w0);
+                    long a = Field(bytes, pos + w0, w1);
+                    long b = Field(bytes, pos + w0 + w1, w2);
                     int number = (int)index[s] + i;
 
-                    if (_entries.ContainsKey(number) || (type != 1 && type != 2))
+                    if (_entries.ContainsKey(number))
+                    {
+                        continue;
+                    }
+
+                    if (type == 0)
+                    {
+                        _entries[number] = new Entry { Kind = 0 };
+                        continue;
+                    }
+
+                    if (type != 1 && type != 2)
                     {
                         continue;
                     }
@@ -669,6 +724,14 @@ namespace OpenCAD2D
                     break;
                 }
 
+                int after = obj + 4;
+
+                if (after < _data.Length && !PdfParser.IsWhite(_data[after]) && !PdfParser.IsDelimiter(_data[after]))
+                {
+                    i = after;
+                    continue;
+                }
+
                 // Back over the generation and the number.
                 int p = obj - 1;
 
@@ -697,6 +760,11 @@ namespace OpenCAD2D
 
                     if (
                         numberStart < numberEnd
+                        && (
+                            numberStart == 0
+                            || PdfParser.IsWhite(_data[numberStart - 1])
+                            || PdfParser.IsDelimiter(_data[numberStart - 1])
+                        )
                         && int.TryParse(
                             Encoding.ASCII.GetString(_data, numberStart, numberEnd - numberStart),
                             NumberStyles.Integer,
@@ -772,6 +840,10 @@ namespace OpenCAD2D
                                         A = number,
                                         B = k,
                                     };
+                                }
+                                else
+                                {
+                                    break;
                                 }
                             }
                         }

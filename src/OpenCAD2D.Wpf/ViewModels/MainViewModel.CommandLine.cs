@@ -1372,12 +1372,17 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Starts a command and answers its first prompt with a name, spaces and all, as a line typed would.</summary>
+        /// <summary>Starts a command and answers its first prompt with one value, spaces kept intact.</summary>
         private void StartWithAnswer(string command, string answer)
         {
             StartCommand(command);
+            FeedPromptAnswer(answer);
+        }
 
-            if (_current.Session.IsRunning)
+        /// <summary>Feeds one programmatic answer (such as a layout or view name from a UI control) without splitting at spaces.</summary>
+        internal void FeedPromptAnswer(string answer)
+        {
+            if (_current != null && _current.Session.IsRunning)
             {
                 _current.Session.Feed(answer);
                 SyncHistory();

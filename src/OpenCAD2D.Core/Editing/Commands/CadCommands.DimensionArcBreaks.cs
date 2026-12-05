@@ -32,20 +32,52 @@ namespace OpenCAD2D
                     break;
                 case DxfPolyline polyline:
                     int n = polyline.NumberOfVertices;
+                    int segments = polyline.Closed ? (n >= 2 ? n : 0) : Math.Max(0, n - 1);
 
-                    for (int i = 0; i + 1 < n || (polyline.Closed && i < n && n > 2); i++)
+                    for (int i = 0; i < segments; i++)
                     {
-                        SegmentOnArc(
-                            centre,
-                            radius,
-                            start,
-                            sweep,
-                            polyline.GetPoint2dAt(i),
-                            polyline.GetPoint2dAt((i + 1) % n),
-                            0.0,
-                            1.0,
-                            found
-                        );
+                        GeoPoint2 p0 = polyline.GetPoint2dAt(i);
+                        GeoPoint2 p1 = polyline.GetPoint2dAt((i + 1) % n);
+                        double bulge = polyline.GetBulgeAt(i);
+
+                        if (
+                            Math.Abs(bulge) > 1E-12
+                            && DisplayItem2.TryBulgeArc(
+                                p0.X,
+                                p0.Y,
+                                p1.X,
+                                p1.Y,
+                                bulge,
+                                out double cx,
+                                out double cy,
+                                out double arcRadius,
+                                out double arcStart,
+                                out double arcSweep
+                            )
+                        )
+                        {
+                            if (arcSweep < 0.0)
+                            {
+                                arcStart += arcSweep;
+                                arcSweep = -arcSweep;
+                            }
+
+                            CircleOnArc(
+                                centre,
+                                radius,
+                                start,
+                                sweep,
+                                new GeoPoint2(cx, cy),
+                                arcRadius,
+                                arcStart,
+                                arcSweep,
+                                found
+                            );
+                        }
+                        else
+                        {
+                            SegmentOnArc(centre, radius, start, sweep, p0, p1, 0.0, 1.0, found);
+                        }
                     }
 
                     break;
@@ -300,24 +332,7 @@ namespace OpenCAD2D
         private static void CutArc(DxfBlockTableRecord picture, DxfArc arc, List<KeyValuePair<double, double>> gaps)
         {
             double sweep = CadGrips.Sweep(arc.StartAngle, arc.EndAngle);
-            gaps.Sort((x, y) => x.Key != y.Key ? x.Key.CompareTo(y.Key) : x.Value.CompareTo(y.Value));
-            var pieces = new List<KeyValuePair<double, double>>();
-            double from = 0.0;
-
-            foreach (KeyValuePair<double, double> gap in gaps)
-            {
-                if (gap.Key > from)
-                {
-                    pieces.Add(new KeyValuePair<double, double>(from, Math.Min(gap.Key, sweep)));
-                }
-
-                from = Math.Max(from, gap.Value);
-            }
-
-            if (from < sweep)
-            {
-                pieces.Add(new KeyValuePair<double, double>(from, sweep));
-            }
+            List<KeyValuePair<double, double>> pieces = SubtractGaps(sweep, gaps);
 
             foreach (KeyValuePair<double, double> piece in pieces)
             {

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -490,7 +492,7 @@ namespace OpenCAD2D
                         return BoundsUnbounded;
                     }
 
-                    double rotation = own.Rotation;
+                    double rotation = array.Rotation;
                     double cos = Math.Cos(rotation);
                     double sin = Math.Sin(rotation);
                     double maxDx = (columns - 1) * array.ColumnSpacing;
@@ -669,6 +671,18 @@ namespace OpenCAD2D
                     {
                         lineBreaks++;
                     }
+                    else if (code == 'p')
+                    {
+                        int end = contents.IndexOf(';', i + 2);
+
+                        if (end < 0 || ParagraphExpandsBounds(contents.Substring(i + 2, end - i - 2)))
+                        {
+                            return BoundsUnbounded;
+                        }
+
+                        i = end;
+                        continue;
+                    }
                     else if (
                         code == 'H'
                         || code == 'h'
@@ -699,6 +713,57 @@ namespace OpenCAD2D
             GeoPoint3 at = text.Location;
             box = new DisplayBox(at.X - reach, at.Y - reach, at.X + reach, at.Y + reach);
             return IsFiniteBox(box) ? BoundsText : BoundsUnbounded;
+        }
+
+        /// <summary>
+        /// Whether a <c>\p...;</c> MTEXT paragraph code carries anything that can move text outside the nominal local box
+        /// (indents, paragraph or line spacing, or tab stops), as opposed to alignment-only codes such as <c>\pxqc;</c>.
+        /// </summary>
+        private static bool ParagraphExpandsBounds(string group)
+        {
+            if (string.IsNullOrEmpty(group))
+            {
+                return false;
+            }
+
+            string body = group[0] == 'x' ? group.Substring(1) : group;
+
+            foreach (string item in CadMTextParagraphFormat.Items(body))
+            {
+                if (item.Length == 0)
+                {
+                    continue;
+                }
+
+                char kind = item[0];
+
+                // Alignment-only items (\pxql;, \pxqc;, \pxqr;, \pxqj;, \pxqd;, \pxq*;) stay inside the nominal box.
+                if (kind == 'q')
+                {
+                    continue;
+                }
+
+                // Explicit resets (\pi*, \ps*, \ptz) add no extent.
+                string rest = item.Substring(1);
+
+                if (rest == "*" || (kind == 't' && rest == "z"))
+                {
+                    continue;
+                }
+
+                if (
+                    (kind == 'i' || kind == 'l' || kind == 'r' || kind == 'b' || kind == 'a')
+                    && double.TryParse(rest, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                    && Math.Abs(value) <= Tolerance.Default.EqualPoint
+                )
+                {
+                    continue;
+                }
+
+                return true;
+            }
+
+            return false;
         }
 
         private sbyte ComputePointLocalBox(DxfDBPoint point, out DisplayBox box)

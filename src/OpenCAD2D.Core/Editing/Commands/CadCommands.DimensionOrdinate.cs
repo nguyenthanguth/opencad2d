@@ -117,13 +117,8 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle"))
                 {
-                    yield return CadPrompt.ForAngle("Specify angle of dimension text");
-
-                    if (c.Input.Kind == CadInputKind.Number)
-                    {
-                        turn = TextAngle(c, c.Input.Number);
-                    }
-
+                    yield return DimTextAnglePrompt();
+                    ReadDimTextAngle(c, ref turn);
                     continue;
                 }
 
@@ -234,6 +229,7 @@ namespace OpenCAD2D
             words = Words(style, made, measured, text, string.Empty);
             double textHeight = TextHeight(c, style);
             return WithTextAngle(
+                style,
                 made,
                 Ordinate(style, DrawnScale(c, style), textHeight, origin, feature, end, xDatum, turn, words),
                 textAngle
@@ -289,8 +285,7 @@ namespace OpenCAD2D
             double first = Math.Max(leg, Math.Abs(reach) - 2.0 * leg);
 
             // The words read along the leader as AutoCAD turns them, not turned to read from below: 120 degrees in a UCS turned 30.
-            double angle = turn + (xDatum ? Math.PI / 2.0 : 0.0);
-            angle -= Math.Floor(angle / (2.0 * Math.PI)) * 2.0 * Math.PI;
+            double angle = Turned(turn + (xDatum ? Math.PI / 2.0 : 0.0));
             DxfEntity text = Words(style, default, angle, height, words, scale);
             // The words laid out as high as the font measures them, past the height their text is written with.
             double width = WordsWidth(style, words, height, out height);
@@ -321,8 +316,10 @@ namespace OpenCAD2D
                 tad == 0 ? 0.0
                 : tad == 4 ? -(gap + height / 2.0)
                 : gap + height / 2.0;
-            ((DxfMText)text).Location = P3(end + way * (gap + width / 2.0) + above * lift);
+            GeoPoint2 wordsAt = end + way * (gap + width / 2.0) + above * lift;
+            ((DxfMText)text).Location = P3(wordsAt);
             picture.Add(text);
+            AddFrame(picture, style, wordsAt, angle, width, height, gap);
             picture.Add(Definition(feature));
             picture.Add(Definition(end));
             picture.Add(Definition(origin));
@@ -337,10 +334,20 @@ namespace OpenCAD2D
             DxfOrdinateDimension ordinate
         )
         {
+            if (
+                !IsFinitePoint(ordinate.Origin)
+                || !IsFinitePoint(ordinate.DefiningPoint)
+                || !IsFinitePoint(ordinate.LeaderEndPoint)
+                || !IsFiniteNumber(ordinate.HorizontalRotation)
+            )
+            {
+                return null;
+            }
+
             GeoPoint2 feature = P2(ordinate.DefiningPoint);
             GeoPoint2 end = P2(ordinate.LeaderEndPoint);
 
-            if ((end - feature).Length <= 1E-12)
+            if (!IsFiniteSpan(feature, end) || (end - feature).Length <= 1E-12)
             {
                 return null;
             }

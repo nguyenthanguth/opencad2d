@@ -95,6 +95,7 @@ namespace OpenCAD2D
             }
 
             var points = new List<GeoPoint2> { c.Input.Point };
+            double elevation = PointElevation(c);
 
             while (true)
             {
@@ -118,7 +119,7 @@ namespace OpenCAD2D
                     // Close, or Enter on the third point and after, makes the wipeout; Enter before that makes none.
                     if (c.Input.Is("Close") || (c.Input.IsNone && points.Count >= 3))
                     {
-                        MakeWipeout(c, points, 0.0, null);
+                        MakeWipeout(c, points, elevation, null);
                     }
 
                     yield break;

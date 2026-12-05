@@ -721,7 +721,7 @@ ViewFile=FALSE
 that drawing. `Type` is AutoCAD's `SheetType`: 0 single-sheet DWF, 1 multi-sheet DWF, 2 the plotter named in the page setup,
 3 single-sheet DWFx, 4 multi-sheet DWFx, 5 single-sheet PDF, 6 multi-sheet PDF (the values read from
 AutoCAD 2021's own `Autodesk.AutoCAD.PlottingServices.SheetType`). `DWF` is the multi-sheet file, `OUT` the output folder,
-`NoOfCopies` the copies and `ViewFile` Open in viewer when done. A relative `DWG` is taken from the list's folder; a quoted path
+`NoOfCopies` the copies and `ViewFile` Open in viewer when done. A relative `DWG`, `DWF` or `OUT` path is taken from the list's folder; a quoted path
 is unquoted; a sheet of a drawing that is not there stays in the list with its status. The other sections of a list AutoCAD wrote
 (`[PdfOptions]`, `[AutoCAD Block Data]`, `[MRU Local]` …) are kept and written back as they were. A sheet list that is no INI
 file (it has no `[DWF6Version]`) is told `Error reading list file.`
@@ -784,7 +784,7 @@ file). OK gives the session's stamp what was set; Cancel leaves it. The PLOT dia
 for this plot and, on OK, for the session, and its … button opens the Plot Stamp dialog. With no window PLOTSTAMP asks
 -PLOTSTAMP's questions. A .pss is AutoCAD's PIA file: the head `PIAFILEVERSION_2.0,plotstampcompress` and `pmzlibcodec`, the Adler-32 of a
 zlib stream, the lengths of the text and of the stream, and the stream of a text of blocks (`pstamp{ fields{ drawing_name=1 …`
-as AutoCAD 2021's mm.pss holds); `CadPlotStamp.SaveParameterFile` and `LoadParameterFile` write and read it, a file of another
+as AutoCAD 2021's mm.pss holds), encoded as UTF-8 with fallback to Latin-1 on read; `CadPlotStamp.SaveParameterFile` and `LoadParameterFile` write and read it, a file of another
 kind refused, `"other.pss" is not a plot stamp parameter file (.pss).`. The codes of location (0 lower left, then lower right,
 upper left, upper right), orientation and the user-field list (one `str` line a field) follow mm.pss for its defaults.
 Orientation is the place in AutoCAD 2021's own list of the Advanced Options, Vertical then Horizontal, so 0 vertical and 1

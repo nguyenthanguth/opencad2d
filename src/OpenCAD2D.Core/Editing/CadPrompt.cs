@@ -324,14 +324,26 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether an entity is eligible for this selection prompt, or null when the prompt accepts every entity. Used by
-        /// canvas selection preview so objects filtered out by the command do not highlight.
+        /// canvas selection preview so objects filtered out by the command do not highlight, and when
+        /// <see cref="FiltersSelection"/> is true also excludes non-matching unlocked entities during selection gathering.
         /// </summary>
         internal Func<DxfEntity, bool> EntityFilter { get; private set; }
 
-        /// <summary>Restricts selection preview to entities accepted by <paramref name="filter"/> (<see cref="EntityFilter"/>).</summary>
-        internal CadPrompt Filtering(Func<DxfEntity, bool> filter)
+        /// <summary>
+        /// Whether <see cref="EntityFilter"/> also filters objects gathered by a selection prompt (counting only matching
+        /// unlocked objects in "N found", as AutoCAD 2021's <c>DIMBREAK Multiple</c> does), rather than restricting canvas
+        /// selection preview alone.
+        /// </summary>
+        internal bool FiltersSelection { get; private set; }
+
+        /// <summary>
+        /// Restricts selection preview to entities accepted by <paramref name="filter"/> (<see cref="EntityFilter"/>), and
+        /// when <paramref name="gather"/> is true also excludes non-matching unlocked entities when gathering the selection.
+        /// </summary>
+        internal CadPrompt Filtering(Func<DxfEntity, bool> filter, bool gather = false)
         {
             EntityFilter = filter;
+            FiltersSelection = gather && filter != null;
             return this;
         }
 
@@ -447,6 +459,13 @@ namespace OpenCAD2D
         /// </summary>
         public bool TakesSpaces =>
             (Kind == CadPromptKind.String || (Kind == CadPromptKind.Keyword && AcceptsText)) && _takesSpaces;
+
+        /// <summary>
+        /// Gets whether a space ends the answer even when typed on the command line (as opposed to in a script): true for raw
+        /// prompts made with <see cref="AsRaw"/> and <c>endsAtSpace: true</c> (<c>getstring</c> without its first argument,
+        /// <c>getint</c>/<c>getreal</c>), excluding <c>grread</c> which reads every key directly.
+        /// </summary>
+        internal bool EndsAtSpaceWhenTyped => _raw && !_takesSpaces && !ReadsInput;
 
         /// <summary>
         /// Makes the prompt for text one where a space is part of the answer (<see cref="TakesSpaces"/>), as AutoCAD's own prompt

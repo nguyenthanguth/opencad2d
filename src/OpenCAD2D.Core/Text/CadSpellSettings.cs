@@ -50,9 +50,9 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (word.Any(char.IsDigit))
+            if (IgnoreWithNumbers && word.Any(char.IsDigit))
             {
-                return IgnoreWithNumbers;
+                return true;
             }
 
             if (IgnorePunctuation && word.Any(char.IsPunctuation))

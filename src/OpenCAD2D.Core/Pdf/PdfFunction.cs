@@ -155,7 +155,13 @@ namespace OpenCAD2D
                     functions.Add(f);
                 }
 
-                double[] domain = file.Numbers(file.Get(dictionary, "Domain")) ?? new[] { 0.0, 1.0 };
+                double[] domain = file.Numbers(file.Get(dictionary, "Domain"));
+
+                if (domain == null || domain.Length < 2)
+                {
+                    return null;
+                }
+
                 return new Stitching
                 {
                     _functions = functions,
@@ -201,14 +207,34 @@ namespace OpenCAD2D
                 double[] range = file.Numbers(file.Get(d, "Range"));
                 double[] domain = file.Numbers(file.Get(d, "Domain"));
 
-                if (size == null || range == null || domain == null || size.Length == 0 || size.Length > 4)
+                if (
+                    size == null
+                    || range == null
+                    || domain == null
+                    || size.Length == 0
+                    || size.Length > 4
+                    || domain.Length < 2 * size.Length
+                    || range.Length < 2
+                )
                 {
                     return null;
                 }
 
+                var sizes = new int[size.Length];
+
+                for (int i = 0; i < size.Length; i++)
+                {
+                    if (double.IsNaN(size[i]) || double.IsInfinity(size[i]) || size[i] > int.MaxValue)
+                    {
+                        return null;
+                    }
+
+                    sizes[i] = Math.Max(1, (int)size[i]);
+                }
+
                 var f = new Sampled
                 {
-                    _size = Array.ConvertAll(size, s => Math.Max(1, (int)s)),
+                    _size = sizes,
                     _bits = (int)file.Number(file.Get(d, "BitsPerSample"), 8),
                     _outputs = range.Length / 2,
                     _domain1 = domain,
@@ -225,36 +251,82 @@ namespace OpenCAD2D
                         f._encode[2 * i + 1] = f._size[i] - 1;
                     }
                 }
+                else if (f._encode.Length < 2 * size.Length)
+                {
+                    return null;
+                }
 
                 f._decode = file.Numbers(file.Get(d, "Decode")) ?? range;
+
+                if (f._decode.Length < 2 * f._outputs)
+                {
+                    return null;
+                }
+
                 return f._bits == 8 || f._bits == 16 || f._bits == 32 ? f : null;
             }
 
             private double Sample(int[] index, int output)
             {
+                int width = _bits / 8;
+
+                if (width <= 0 || _outputs <= 0 || _samples.Length < width)
+                {
+                    return 0.0;
+                }
+
+                long maxIndex = _samples.Length / width;
                 long at = 0;
                 long stride = 1;
 
                 for (int i = 0; i < _size.Length; i++)
                 {
-                    at += index[i] * stride;
-                    stride *= _size[i];
+                    int idx = index[i];
+
+                    if (idx < 0 || idx >= _size[i])
+                    {
+                        return 0.0;
+                    }
+
+                    if (idx > 0 && (stride > maxIndex || idx > (maxIndex - at) / stride))
+                    {
+                        return 0.0;
+                    }
+
+                    at += idx * stride;
+
+                    if (i + 1 < _size.Length)
+                    {
+                        if (stride > maxIndex / _size[i])
+                        {
+                            stride = maxIndex + 1;
+                        }
+                        else
+                        {
+                            stride *= _size[i];
+                        }
+                    }
                 }
 
-                long bit = (at * _outputs + output) * _bits;
-                int bytePosition = (int)(bit / 8);
-                int width = _bits / 8;
-
-                if (bytePosition + width > _samples.Length)
+                if (at > maxIndex / _outputs)
                 {
                     return 0.0;
                 }
 
+                long sampleIndex = at * _outputs + output;
+                long bytePosition = sampleIndex * width;
+
+                if (bytePosition < 0 || bytePosition > _samples.Length - width)
+                {
+                    return 0.0;
+                }
+
+                int pos = (int)bytePosition;
                 double value = 0.0;
 
                 for (int i = 0; i < width; i++)
                 {
-                    value = value * 256.0 + _samples[bytePosition + i];
+                    value = value * 256.0 + _samples[pos + i];
                 }
 
                 return value / (Math.Pow(2.0, _bits) - 1.0);
@@ -270,7 +342,8 @@ namespace OpenCAD2D
                 {
                     double d0 = _domain1[2 * i];
                     double d1 = _domain1[2 * i + 1];
-                    double t = d1 == d0 ? 0.0 : (x[Math.Min(i, x.Length - 1)] - d0) / (d1 - d0);
+                    double xi = x.Length > 0 ? x[Math.Min(i, x.Length - 1)] : d0;
+                    double t = d1 == d0 ? 0.0 : (xi - d0) / (d1 - d0);
                     double e = _encode[2 * i] + t * (_encode[2 * i + 1] - _encode[2 * i]);
                     e = Math.Max(0.0, Math.Min(_size[i] - 1, e));
                     low[i] = Math.Min((int)Math.Floor(e), Math.Max(0, _size[i] - 2));
@@ -311,6 +384,8 @@ namespace OpenCAD2D
 
         private sealed class Calculator : PdfFunction
         {
+            private const int MaxBlockDepth = 32;
+            private const int MaxStack = 1024;
             private List<object> _program;
 
             public static Calculator Make(PdfFile file, PdfStream stream)
@@ -323,11 +398,17 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                return new Calculator { _program = Block(parser) };
+                List<object> program = Block(parser, 0);
+                return program == null ? null : new Calculator { _program = program };
             }
 
-            private static List<object> Block(PdfParser parser)
+            private static List<object> Block(PdfParser parser, int depth)
             {
+                if (depth > MaxBlockDepth)
+                {
+                    return null;
+                }
+
                 var block = new List<object>();
 
                 while (true)
@@ -348,7 +429,14 @@ namespace OpenCAD2D
 
                         if (keyword.Value == "{")
                         {
-                            block.Add(Block(parser));
+                            List<object> nested = Block(parser, depth + 1);
+
+                            if (nested == null)
+                            {
+                                return null;
+                            }
+
+                            block.Add(nested);
                             continue;
                         }
                     }
@@ -364,6 +452,14 @@ namespace OpenCAD2D
                 var stack = new List<double>(x);
                 Run(_program, stack, 0);
                 return stack.ToArray();
+            }
+
+            private static void Push(List<double> stack, double value)
+            {
+                if (stack.Count < MaxStack)
+                {
+                    stack.Add(value);
+                }
             }
 
             private static double Pop(List<double> stack)
@@ -391,13 +487,13 @@ namespace OpenCAD2D
 
                     if (item is double number)
                     {
-                        stack.Add(number);
+                        Push(stack, number);
                         continue;
                     }
 
                     if (item is bool flag)
                     {
-                        stack.Add(flag ? 1.0 : 0.0);
+                        Push(stack, flag ? 1.0 : 0.0);
                         continue;
                     }
 
@@ -568,34 +664,43 @@ namespace OpenCAD2D
                             );
                             break;
                         case "bitshift":
+                        {
                             b = Pop(stack);
                             a = Pop(stack);
-                            stack.Add(b >= 0 ? (long)a << (int)b : (long)a >> (int)-b);
+                            int shift = (int)b;
+                            uint bits = unchecked((uint)(int)a);
+                            int shifted =
+                                shift >= 32 || shift <= -32 ? 0
+                                : shift > 0 ? unchecked((int)(bits << shift))
+                                : shift < 0 ? unchecked((int)(bits >> -shift))
+                                : unchecked((int)bits);
+                            Push(stack, shifted);
                             break;
+                        }
                         case "true":
-                            stack.Add(1.0);
+                            Push(stack, 1.0);
                             break;
                         case "false":
-                            stack.Add(0.0);
+                            Push(stack, 0.0);
                             break;
                         case "pop":
                             Pop(stack);
                             break;
                         case "dup":
                             a = Pop(stack);
-                            stack.Add(a);
-                            stack.Add(a);
+                            Push(stack, a);
+                            Push(stack, a);
                             break;
                         case "exch":
                             b = Pop(stack);
                             a = Pop(stack);
-                            stack.Add(b);
-                            stack.Add(a);
+                            Push(stack, b);
+                            Push(stack, a);
                             break;
                         case "copy":
                             int n = (int)Pop(stack);
 
-                            if (n > 0 && n <= stack.Count)
+                            if (n > 0 && n <= stack.Count && n <= MaxStack - stack.Count)
                             {
                                 stack.AddRange(stack.GetRange(stack.Count - n, n));
                             }
@@ -603,7 +708,7 @@ namespace OpenCAD2D
                             break;
                         case "index":
                             int k = (int)Pop(stack);
-                            stack.Add(k >= 0 && k < stack.Count ? stack[stack.Count - 1 - k] : 0.0);
+                            Push(stack, k >= 0 && k < stack.Count ? stack[stack.Count - 1 - k] : 0.0);
                             break;
                         case "roll":
                             int j = (int)Pop(stack);

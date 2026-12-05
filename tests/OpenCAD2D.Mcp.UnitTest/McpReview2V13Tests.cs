@@ -55,6 +55,34 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(3, lines["entities"].AsArray().Count);
         }
 
+        [Fact]
+        public async Task Run_command_on_a_file_matches_typed_string_rules_and_supports_minus_text_and_minus_mtext()
+        {
+            await using McpHarness harness = await Plate("v13spaces");
+
+            await harness.CallAsync("run_command", ("text", "-LAYER\nN\nL1 S L1\nS\nL1 S L1\n\n"));
+            JsonNode vars = await harness.CallAsync("get_variables", ("names", new[] { "CLAYER" }));
+            Assert.Equal("L1 S L1", (string)vars["variables"][0]["value"]);
+
+            JsonNode gs = await harness.CallAsync(
+                "run_command",
+                (
+                    "text",
+                    "(list (getstring \"A: \") (getstring \"B: \"))\nab cd\n(getstring \"Q: \")\n\"ab cd\"\n(getstring T \"T: \")\nab cd\n"
+                )
+            );
+            string output = (string)gs["output"];
+            Assert.Contains("(\"ab\" \"cd\")", output);
+            Assert.Contains("\"ab cd\"", output);
+
+            await harness.CallAsync("run_command", ("text", "-TEXT 0,0 2.5 0 Hello World\n"));
+            Assert.Equal(new[] { "Hello World", "PLATE" }, await Texts(harness));
+
+            await harness.CallAsync("run_command", ("text", "-MTEXT 0,20 50,10 One line MText\n\n"));
+            JsonNode mtexts = await harness.CallAsync("query_entities", ("kinds", new[] { "MTEXT" }));
+            Assert.Equal("One line MText", (string)mtexts["entities"][0]["geometry"]["text"]);
+        }
+
         [Theory]
         [InlineData("..\\")]
         [InlineData("sub\\")]

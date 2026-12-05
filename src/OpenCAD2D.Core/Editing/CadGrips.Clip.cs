@@ -233,7 +233,16 @@ namespace OpenCAD2D
                 minY = double.MaxValue,
                 maxX = double.MinValue,
                 maxY = double.MinValue;
-            GeoAabb3 box = insert.GeometricExtents;
+            GeoAabb3 box;
+
+            try
+            {
+                box = insert.GeometricExtents;
+            }
+            catch (InvalidOperationException)
+            {
+                box = GeoAabb3.Empty;
+            }
 
             if (!box.IsEmpty)
             {

@@ -321,6 +321,120 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        [Fact]
+        public void PickingTextLayerOrDimLayerFromTheRibbon_IsOneUndoStepEach_WithSameIsModifiedAsTyped()
+        {
+            // Compare with the typed path: SETVAR TEXTLAYER / DIMLAYER leaves IsModified false on a clean drawing.
+            bool typedTextModified = false;
+            bool typedDimModified = false;
+            OnTab(AnnotateTab, Full, (model, workspace, strip) =>
+            {
+                Assert.False(model.Document.IsModified);
+                model.Execute("SETVAR");
+                model.Execute("TEXTLAYER");
+                model.Execute("COLUMNS");
+                typedTextModified = model.Document.IsModified;
+                model.Execute("U");
+                Assert.False(model.Document.CanUndo);
+
+                model.Execute("SETVAR");
+                model.Execute("DIMLAYER");
+                model.Execute("COLUMNS");
+                typedDimModified = model.Document.IsModified;
+                model.Execute("U");
+                Assert.False(model.Document.CanUndo);
+            });
+
+            OnTab(AnnotateTab, Full, (model, workspace, strip) =>
+            {
+                RibbonPanel text = Panel(strip, "Text");
+                OpenSlideOut(text);
+                ComboBox textLayers = Assert.Single(SlideOutControls(text).OfType<ComboBox>());
+
+                RibbonPanel dimensions = Panel(strip, "Dimensions");
+                ComboBox dimLayers = Assert.IsType<ComboBox>(SmallRows(dimensions)[1][0]);
+
+                Assert.False(model.Document.CanUndo);
+                Assert.False(model.Document.IsModified);
+
+                // TEXTLAYER picked from the ribbon: one undo step, U restores old value, REDO restores new value.
+                textLayers.SelectedItem = textLayers.Items.Cast<object>().Single(i => ItemText(i) == "COLUMNS");
+                Pump(textLayers);
+                Assert.Equal("COLUMNS", model.CurrentTextLayer);
+                Assert.Equal("COLUMNS", model.Session.TextLayer);
+                Assert.True(model.Document.CanUndo);
+                Assert.True(model.UndoCommand.CanExecute(null));
+                Assert.Equal(typedTextModified, model.Document.IsModified);
+
+                model.Execute("U");
+                Pump(textLayers);
+                Assert.Equal(MainViewModel.UseCurrentLayer, model.CurrentTextLayer);
+                Assert.Null(model.Session.TextLayer);
+                Assert.False(model.Document.CanUndo);
+                Assert.Equal(typedTextModified, model.Document.IsModified);
+
+                model.Execute("REDO");
+                Pump(textLayers);
+                Assert.Equal("COLUMNS", model.CurrentTextLayer);
+                Assert.Equal("COLUMNS", model.Session.TextLayer);
+                Assert.Equal(typedTextModified, model.Document.IsModified);
+
+                // Switching back to Use Current is one undo step too.
+                textLayers.SelectedItem = textLayers
+                    .Items.Cast<object>()
+                    .First(i => Compact(ItemText(i)) == "usecurrent");
+                Pump(textLayers);
+                Assert.Equal(MainViewModel.UseCurrentLayer, model.CurrentTextLayer);
+                Assert.Null(model.Session.TextLayer);
+                model.Execute("U");
+                Pump(textLayers);
+                Assert.Equal("COLUMNS", model.CurrentTextLayer);
+                Assert.Equal("COLUMNS", model.Session.TextLayer);
+                model.Execute("U");
+                Pump(textLayers);
+                Assert.False(model.Document.CanUndo);
+
+                // DIMLAYER picked from the ribbon: one undo step, U restores old value, REDO restores new value.
+                dimLayers.SelectedItem = dimLayers.Items.Cast<object>().Single(i => ItemText(i) == "COLUMNS");
+                Pump(dimLayers);
+                Assert.Equal("COLUMNS", model.CurrentDimLayer);
+                Assert.Equal("COLUMNS", model.Session.DimLayer);
+                Assert.True(model.Document.CanUndo);
+                Assert.True(model.UndoCommand.CanExecute(null));
+                Assert.Equal(typedDimModified, model.Document.IsModified);
+
+                model.Execute("U");
+                Pump(dimLayers);
+                Assert.Equal(MainViewModel.UseCurrentLayer, model.CurrentDimLayer);
+                Assert.Null(model.Session.DimLayer);
+                Assert.False(model.Document.CanUndo);
+                Assert.Equal(typedDimModified, model.Document.IsModified);
+
+                model.Execute("REDO");
+                Pump(dimLayers);
+                Assert.Equal("COLUMNS", model.CurrentDimLayer);
+                Assert.Equal("COLUMNS", model.Session.DimLayer);
+                Assert.Equal(typedDimModified, model.Document.IsModified);
+
+                // Picking TEXTLAYER mid-LINE joins LINE's undo step, as 'SETVAR does in AutoCAD 2021.
+                model.Execute("U");
+                Assert.False(model.Document.CanUndo);
+                model.Execute("LINE");
+                model.Session.Feed(new GeoPoint2(0, 0));
+                textLayers.SelectedItem = textLayers.Items.Cast<object>().Single(i => ItemText(i) == "COLUMNS");
+                Pump(textLayers);
+                model.Session.Feed(new GeoPoint2(10, 0));
+                model.Session.Enter();
+                Assert.False(model.Session.IsRunning);
+                Assert.Equal("COLUMNS", model.Session.TextLayer);
+                model.Execute("U");
+                Pump(textLayers);
+                Assert.Null(model.Session.TextLayer);
+                Assert.Equal(MainViewModel.UseCurrentLayer, model.CurrentTextLayer);
+                Assert.False(model.Document.CanUndo);
+            });
+        }
+
         private static void WriteText(MainViewModel model, double y)
         {
             CadCommandSession session = model.Session;

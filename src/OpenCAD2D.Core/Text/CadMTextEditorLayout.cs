@@ -22,6 +22,7 @@ namespace OpenCAD2D
     {
         private readonly CadDocument _document;
         private readonly DxfMText _text;
+        private readonly CadMTextMask _initialMask;
         private CadMTextLayout _layout;
         private CadMTextFrame _frame;
         private IReadOnlyList<DisplayItem2> _parts = Array.Empty<DisplayItem2>();
@@ -62,6 +63,8 @@ namespace OpenCAD2D
                     _text.TextStyleName = edit.StyleName;
                 }
             }
+
+            _initialMask = CadMTextMask.Of(_text);
         }
 
         /// <summary>Gets the parts the words are drawn as, as the canvas draws an MTEXT (<see cref="DisplayText2.Parts"/>): the mask and the frame first, then the runs and their lines.</summary>
@@ -156,7 +159,7 @@ namespace OpenCAD2D
         {
             try
             {
-                mask?.ApplyTo(_text);
+                (mask ?? _initialMask).ApplyTo(_text);
             }
             catch (InvalidOperationException exception)
             {
@@ -199,6 +202,15 @@ namespace OpenCAD2D
                 {
                     _lineStart[n] = _lineStart[n] < 0 ? q : _lineStart[n];
                     _lineEnd[n] = q;
+                }
+            }
+
+            for (int n = 0; n < lines; n++)
+            {
+                if (_lineStart[n] < 0 && map.Lines[n].FirstPlace >= 0)
+                {
+                    _lineStart[n] = map.Lines[n].FirstPlace;
+                    _lineEnd[n] = map.Lines[n].LastPlace >= 0 ? map.Lines[n].LastPlace : map.Lines[n].FirstPlace;
                 }
             }
 

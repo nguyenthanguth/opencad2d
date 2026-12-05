@@ -15,11 +15,14 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     internal sealed class LispEnvironment
     {
-        // The prefix that keeps the entries of getcfg apart from the names of getenv, in one table.
+        // The prefix that marks getcfg entries when serialized into the Global settings file.
         private const string ConfigPrefix = "cfg:";
 
         private readonly object _lock = new object();
-        private readonly SortedDictionary<string, string> _values = new SortedDictionary<string, string>(
+        private readonly SortedDictionary<string, string> _environment = new SortedDictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        private readonly SortedDictionary<string, string> _config = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
 
@@ -36,7 +39,26 @@ namespace OpenCAD2D.Lisp
             {
                 lock (_lock)
                 {
-                    return new List<KeyValuePair<string, string>>(_values);
+                    var all = new List<KeyValuePair<string, string>>(_environment.Count + _config.Count);
+
+                    foreach (KeyValuePair<string, string> entry in _environment)
+                    {
+                        all.Add(entry);
+                    }
+
+                    foreach (KeyValuePair<string, string> entry in _config)
+                    {
+                        all.Add(new KeyValuePair<string, string>(ConfigPrefix + entry.Key, entry.Value));
+                    }
+
+                    all.Sort(
+                        (x, y) =>
+                        {
+                            int order = string.Compare(x.Key, y.Key, StringComparison.OrdinalIgnoreCase);
+                            return order != 0 ? order : string.CompareOrdinal(x.Key, y.Key);
+                        }
+                    );
+                    return all;
                 }
             }
         }
@@ -47,13 +69,28 @@ namespace OpenCAD2D.Lisp
         {
             lock (_lock)
             {
-                _values.Clear();
+                _environment.Clear();
+                _config.Clear();
 
                 foreach (KeyValuePair<string, string> entry in entries ?? Array.Empty<KeyValuePair<string, string>>())
                 {
-                    if (!string.IsNullOrEmpty(entry.Key) && entry.Value != null)
+                    if (string.IsNullOrEmpty(entry.Key) || entry.Value == null)
                     {
-                        _values[entry.Key] = entry.Value;
+                        continue;
+                    }
+
+                    if (entry.Key.StartsWith(ConfigPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        string path = entry.Key.Substring(ConfigPrefix.Length);
+
+                        if (path.Length > 0)
+                        {
+                            _config[path] = entry.Value;
+                        }
+                    }
+                    else
+                    {
+                        _environment[entry.Key] = entry.Value;
                     }
                 }
             }
@@ -66,7 +103,7 @@ namespace OpenCAD2D.Lisp
         {
             lock (_lock)
             {
-                return _values.TryGetValue(name, out string value) && value.Length > 0 ? value : null;
+                return _environment.TryGetValue(name, out string value) && value.Length > 0 ? value : null;
             }
         }
 
@@ -79,11 +116,11 @@ namespace OpenCAD2D.Lisp
             {
                 if (value.Length == 0)
                 {
-                    _values.Remove(name);
+                    _environment.Remove(name);
                 }
                 else
                 {
-                    _values[name] = value;
+                    _environment[name] = value;
                 }
             }
 
@@ -106,14 +143,14 @@ namespace OpenCAD2D.Lisp
 
             lock (_lock)
             {
-                if (_values.TryGetValue(ConfigPrefix + path, out string value))
+                if (_config.TryGetValue(path, out string value))
                 {
                     return value;
                 }
 
-                string below = ConfigPrefix + folder + "/";
+                string below = folder + "/";
 
-                foreach (string key in _values.Keys)
+                foreach (string key in _config.Keys)
                 {
                     if (key.StartsWith(below, StringComparison.OrdinalIgnoreCase))
                     {
@@ -138,7 +175,7 @@ namespace OpenCAD2D.Lisp
 
             lock (_lock)
             {
-                _values[ConfigPrefix + path] = value;
+                _config[path] = value;
             }
 
             Changed?.Invoke(this, EventArgs.Empty);

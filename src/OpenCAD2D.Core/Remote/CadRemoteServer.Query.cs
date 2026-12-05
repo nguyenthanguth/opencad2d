@@ -74,7 +74,11 @@ namespace OpenCAD2D
 
             foreach (object item in request.GetArray("points"))
             {
-                var at = (JsonObject)item;
+                if (!(item is JsonObject at))
+                {
+                    throw new Refusal("Each entry in points has to be an object {x, y}.");
+                }
+
                 points.Add(new GeoPoint2(at.GetDouble("x"), at.GetDouble("y")));
             }
 

@@ -407,6 +407,7 @@ namespace OpenCAD2D.Wpf
         private string _factor = "1";
         private bool _leading;
         private bool _trailing;
+        private int _otherZeros;
         private string _date = "Date";
 
         /// <summary>Makes the dialog, starting from a format of cells.</summary>
@@ -635,9 +636,11 @@ namespace OpenCAD2D.Wpf
                     text += "%pr0";
                 }
 
-                if (HasZeros && (_leading || _trailing))
+                int zeros = _otherZeros | (_leading ? 4 : 0) | (_trailing ? 8 : 0);
+
+                if (HasZeros && zeros != 0)
                 {
-                    text += "%zs" + ((_leading ? 1 : 0) | (_trailing ? 8 : 0)).ToString(CultureInfo.InvariantCulture);
+                    text += "%zs" + zeros.ToString(CultureInfo.InvariantCulture);
                 }
 
                 string prefix = _prefix;
@@ -860,13 +863,10 @@ namespace OpenCAD2D.Wpf
                 : text.Contains("%th46") ? "Period"
                 : text.Contains("%th32") ? "Space"
                 : "None";
-            System.Text.RegularExpressions.Match zeros = System.Text.RegularExpressions.Regex.Match(
-                text,
-                "%zs([0-9]{1,2})"
-            );
-            int flags = zeros.Success ? int.Parse(zeros.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
-            _leading = (flags & 1) != 0;
+            int flags = CadFieldFormat.Parse(text).Zeros;
+            _leading = (flags & 4) != 0;
             _trailing = (flags & 8) != 0;
+            _otherZeros = flags & ~12;
         }
     }
 

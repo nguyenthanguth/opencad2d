@@ -403,16 +403,7 @@ namespace OpenCAD2D.Lisp
                 }
                 else if (c == ';')
                 {
-                    if (i + 1 < text.Length && text[i + 1] == '|')
-                    {
-                        int end = text.IndexOf("|;", i + 2, StringComparison.Ordinal);
-                        i = end < 0 ? text.Length : end + 1;
-                    }
-                    else
-                    {
-                        int end = text.IndexOf('\n', i);
-                        i = end < 0 ? text.Length : end;
-                    }
+                    i = LispReader.SkipComment(text, i) - 1;
                 }
                 else if (c == '(')
                 {
@@ -593,10 +584,16 @@ namespace OpenCAD2D.Lisp
         private object[] EvalArguments(object list)
         {
             int count = 0;
+            object cell = list;
 
-            for (object cell = list; cell is LispCons c; cell = c.Cdr)
+            for (; cell is LispCons c; cell = c.Cdr)
             {
                 count++;
+            }
+
+            if (cell != null)
+            {
+                throw TypeError("consp", cell);
             }
 
             if (count == 0)
@@ -607,7 +604,7 @@ namespace OpenCAD2D.Lisp
             var values = new object[count];
             int i = 0;
 
-            for (object cell = list; cell is LispCons c; cell = c.Cdr)
+            for (cell = list; cell is LispCons c; cell = c.Cdr)
             {
                 values[i++] = Eval(c.Car);
             }
@@ -701,10 +698,16 @@ namespace OpenCAD2D.Lisp
                 }
 
                 object result = null;
+                object cell = function.Body;
 
-                for (object cell = function.Body; cell is LispCons c; cell = c.Cdr)
+                for (; cell is LispCons c; cell = c.Cdr)
                 {
                     result = Eval(c.Car);
+                }
+
+                if (cell != null)
+                {
+                    throw TypeError("consp", cell);
                 }
 
                 for (int i = bound.Length - 1; i >= 0; i--)
@@ -795,7 +798,23 @@ namespace OpenCAD2D.Lisp
                 throw new LispException("syntax error");
             }
 
+            ValidateProperList(head.Cdr);
             return new LispLambda(name, parameters, locals, head.Cdr);
+        }
+
+        private static void ValidateProperList(object list)
+        {
+            object cell = list;
+
+            while (cell is LispCons c)
+            {
+                cell = c.Cdr;
+            }
+
+            if (cell != null)
+            {
+                throw TypeError("consp", cell);
+            }
         }
 
         /// <summary>
@@ -1010,6 +1029,8 @@ namespace OpenCAD2D.Lisp
                 }
                 else
                 {
+                    bool wasHandling = _handlingError;
+                    bool couldCommand = _handlerMayCommand;
                     _handlingError = true;
                     _handlerMayCommand = mayCommand;
 
@@ -1036,7 +1057,8 @@ namespace OpenCAD2D.Lisp
                     }
                     finally
                     {
-                        _handlingError = false;
+                        _handlingError = wasHandling;
+                        _handlerMayCommand = couldCommand;
                     }
                 }
             }
@@ -1189,6 +1211,11 @@ namespace OpenCAD2D.Lisp
         {
             canceled = null;
 
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
             try
             {
                 string withExtension = Path.HasExtension(name) ? name : name + ".lsp";
@@ -1241,8 +1268,7 @@ namespace OpenCAD2D.Lisp
                     }
                 }
             }
-            catch (ArgumentException) { }
-            catch (NotSupportedException) { }
+            catch (Exception exception) when (IoFailure(exception)) { }
 
             return null;
         }

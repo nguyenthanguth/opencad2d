@@ -480,7 +480,7 @@ namespace OpenCAD2D
 
             double from = Math.Atan2(tips[0].Y - middle.Y, tips[0].X - middle.X);
             double turn = Turned(Math.Atan2(tips[1].Y - middle.Y, tips[1].X - middle.X) - from);
-            turn = turn <= 1E-12 ? 2.0 * Math.PI : turn;
+            turn = turn <= 1E-12 ? sweep : turn;
             WordsWidth(style, words, height, out double tall);
             double before = symbol == 0 ? 1.8 * tall : 0.0;
             double[] near = { radial ? radius : size, radial ? radius : size };
@@ -616,17 +616,35 @@ namespace OpenCAD2D
             double? radiusNow = null
         )
         {
-            GeoPoint2 center = P2(dimension.CenterPoint);
-            GeoPoint2 first = P2(dimension.XLine1Point);
-            GeoPoint2 second = P2(dimension.XLine2Point);
-            GeoPoint2 arcPoint = P2(dimension.ArcPoint);
-            radius = (first - center).Length;
+            radius = 0.0;
             start = 0.0;
             sweep = 0.0;
             distance = 0.0;
             rest = false;
 
-            if (radius <= 1E-12 || (arcPoint - center).Length <= 1E-12)
+            if (
+                !IsFinitePoint(dimension.CenterPoint)
+                || !IsFinitePoint(dimension.XLine1Point)
+                || !IsFinitePoint(dimension.XLine2Point)
+                || !IsFinitePoint(dimension.ArcPoint)
+            )
+            {
+                return false;
+            }
+
+            GeoPoint2 center = P2(dimension.CenterPoint);
+            GeoPoint2 first = P2(dimension.XLine1Point);
+            GeoPoint2 second = P2(dimension.XLine2Point);
+            GeoPoint2 arcPoint = P2(dimension.ArcPoint);
+
+            if (!IsFiniteSpan(center, first) || !IsFiniteSpan(center, second) || !IsFiniteSpan(center, arcPoint))
+            {
+                return false;
+            }
+
+            radius = (first - center).Length;
+
+            if (!(radius > 1E-12) || !((arcPoint - center).Length > 1E-12))
             {
                 return false;
             }
@@ -659,6 +677,29 @@ namespace OpenCAD2D
                 start += sweep;
                 sweep = 2.0 * Math.PI - sweep;
                 rest = true;
+            }
+            else if (2.0 * Math.PI - sweep < RadialFrom && (arcPoint - center).Length < radius)
+            {
+                // A partial arc (whose endpoints are written reversed) or the minor complement of a >270 deg arc moved
+                // inside along its bisector has its arc point shifted about that minor arc's displaced centre.
+                double compStart = start + sweep;
+                double compSweep = 2.0 * Math.PI - sweep;
+                GeoVector2 bisector = Heading(compStart + compSweep / 2.0);
+                GeoVector2 d = arcPoint - center;
+                double along = Dot(d, bisector);
+                double disc = along * along - Dot(d, d) + radius * radius;
+
+                if (along > 0.0 && disc >= 0.0)
+                {
+                    GeoPoint2 compAbout = center + bisector * (along - Math.Sqrt(disc));
+
+                    if (Turned(Math.Atan2(arcPoint.Y - compAbout.Y, arcPoint.X - compAbout.X) - compStart) <= compSweep)
+                    {
+                        start = compStart;
+                        sweep = compSweep;
+                        rest = true;
+                    }
+                }
             }
 
             // The distance the dimension was put at: its arc's radius, or, for one moved in along the bisector, the arc's radius

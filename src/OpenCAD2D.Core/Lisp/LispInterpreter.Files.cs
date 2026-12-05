@@ -74,13 +74,55 @@ namespace OpenCAD2D.Lisp
         {
             try
             {
-                if (name.Length == 0 || Path.IsPathRooted(name))
+                if (name.Length == 0)
                 {
                     return name;
                 }
 
                 string folder = CurrentFolder?.Invoke();
-                return string.IsNullOrEmpty(folder) ? name : Path.Combine(folder, name);
+
+                // UNC paths (\\server\share) or fully qualified drive paths (C:\..., C:/...) stay as given.
+                if (
+                    (
+                        name.Length >= 2
+                        && Array.IndexOf(Separators, name[0]) >= 0
+                        && Array.IndexOf(Separators, name[1]) >= 0
+                    ) || (name.Length >= 3 && name[1] == ':' && Array.IndexOf(Separators, name[2]) >= 0)
+                )
+                {
+                    return name;
+                }
+
+                if (string.IsNullOrEmpty(folder))
+                {
+                    return name;
+                }
+
+                // Root-relative (\foo or /foo): resolve against CurrentFolder's drive root when it has one.
+                if (Array.IndexOf(Separators, name[0]) >= 0)
+                {
+                    string root = Path.GetPathRoot(folder);
+                    return !string.IsNullOrEmpty(root) && root.Length >= 2 && root[1] == ':'
+                        ? root.Substring(0, 2) + name.Replace('/', '\\')
+                        : name;
+                }
+
+                // Drive-relative (C:foo): resolve against CurrentFolder when on the same drive.
+                if (name.Length >= 2 && name[1] == ':' && char.IsLetter(name[0]))
+                {
+                    if (
+                        folder.Length >= 2
+                        && folder[1] == ':'
+                        && char.ToUpperInvariant(folder[0]) == char.ToUpperInvariant(name[0])
+                    )
+                    {
+                        return Path.Combine(folder, name.Substring(2));
+                    }
+
+                    return name;
+                }
+
+                return Path.Combine(folder, name);
             }
             catch (ArgumentException)
             {
@@ -453,8 +495,8 @@ namespace OpenCAD2D.Lisp
             string pattern = a.Length > 0 && a[0] != null ? Str(a[0]) : "$VL~~";
             string folder = a.Length > 1 && a[1] != null ? Str(a[1]) : null;
             string extension = a.Length > 2 && a[2] != null ? Str(a[2]) : null;
-            int separator = pattern.LastIndexOfAny(Separators);
-            string file = pattern.Substring(separator + 1);
+            int fileStart = FileNameStart(pattern);
+            string file = pattern.Substring(fileStart);
             int dot = file.LastIndexOf('.');
             string stem = dot < 0 ? file : file.Substring(0, dot);
 
@@ -468,14 +510,43 @@ namespace OpenCAD2D.Lisp
                 extension = dot < 0 ? "" : file.Substring(dot);
             }
 
+            bool explicitRootSlash = false;
+
             if (folder == null)
             {
-                folder = separator > 0 ? pattern.Substring(0, separator) : Path.GetTempPath();
+                if (pattern.Length > 0 && Array.IndexOf(Separators, pattern[0]) >= 0 && fileStart == 1)
+                {
+                    folder = "";
+                    explicitRootSlash = true;
+                }
+                else
+                {
+                    string fromPattern = FileNameDirectory(pattern);
+                    folder = fromPattern.Length > 0 ? fromPattern : Path.GetTempPath();
+                }
+            }
+            else if (folder.Length == 0)
+            {
+                folder = Path.GetTempPath();
+            }
+            else if (folder.TrimEnd(Separators).Length == 0)
+            {
+                folder = "";
+                explicitRootSlash = true;
             }
 
-            if (folder.Length > 0 && Array.IndexOf(Separators, folder[folder.Length - 1]) >= 0)
+            if (!explicitRootSlash)
             {
-                folder = folder.Substring(0, folder.Length - 1);
+                folder = folder.TrimEnd(Separators);
+
+                if (folder.Length == 0)
+                {
+                    folder = Path.GetTempPath().TrimEnd(Separators);
+                }
+                else if (!FolderExists(folder))
+                {
+                    folder = Path.GetTempPath().TrimEnd(Separators);
+                }
             }
 
             while (true)
@@ -486,6 +557,23 @@ namespace OpenCAD2D.Lisp
                 {
                     return candidate;
                 }
+            }
+        }
+
+        private bool FolderExists(string folder)
+        {
+            try
+            {
+                if (folder.Length == 2 && folder[1] == ':' && char.IsLetter(folder[0]))
+                {
+                    return Directory.Exists(folder + "\\");
+                }
+
+                return Directory.Exists(Resolve(folder));
+            }
+            catch (Exception exception) when (IoFailure(exception))
+            {
+                return false;
             }
         }
 
@@ -566,14 +654,31 @@ namespace OpenCAD2D.Lisp
                     return (int)new FileInfo(target).Length;
                 }
 
-                byte[] bytes = LispFile.ReadAll(source);
+                long total = 0;
 
-                using (var stream = new FileStream(target, FileMode.Append, FileAccess.Write, FileShare.Read))
+                using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var output = new FileStream(target, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
                 {
-                    stream.Write(bytes, 0, bytes.Length);
+                    long remaining = input.Length;
+                    var buffer = new byte[81920];
+
+                    while (remaining > 0)
+                    {
+                        int ask = (int)Math.Min(buffer.Length, remaining);
+                        int read = input.Read(buffer, 0, ask);
+
+                        if (read <= 0)
+                        {
+                            break;
+                        }
+
+                        output.Write(buffer, 0, read);
+                        total += read;
+                        remaining -= read;
+                    }
                 }
 
-                return bytes.Length;
+                return (int)total;
             }
             catch (Exception exception) when (IoFailure(exception))
             {
@@ -613,9 +718,28 @@ namespace OpenCAD2D.Lisp
 
                 if (File.Exists(target))
                 {
-                    aside = full + ".~ren";
+                    if (CadSettingsFile.IsReadOnly(target))
+                    {
+                        return null;
+                    }
 
-                    if (CadSettingsFile.IsReadOnly(target) || File.Exists(aside))
+                    string directory = Path.GetDirectoryName(full);
+
+                    for (int attempt = 0; attempt < 8; attempt++)
+                    {
+                        string candidate = Path.Combine(
+                            directory,
+                            ".~r" + Guid.NewGuid().ToString("N").Substring(0, 8)
+                        );
+
+                        if (!File.Exists(candidate))
+                        {
+                            aside = candidate;
+                            break;
+                        }
+                    }
+
+                    if (aside == null)
                     {
                         return null;
                     }
@@ -624,33 +748,52 @@ namespace OpenCAD2D.Lisp
                 }
 
                 bool moved = false;
-                bool done = false;
 
                 try
                 {
                     File.Move(source, target);
                     moved = true;
-
-                    if (aside != null)
-                    {
-                        File.Delete(aside);
-                    }
-
-                    done = true;
                 }
                 finally
                 {
-                    if (!done)
+                    if (!moved && aside != null)
                     {
-                        if (moved)
-                        {
-                            File.Move(target, source);
-                        }
-
-                        if (aside != null)
+                        try
                         {
                             File.Move(aside, target);
                         }
+                        catch (Exception exception) when (IoFailure(exception)) { }
+                    }
+                }
+
+                if (aside != null)
+                {
+                    try
+                    {
+                        File.Delete(aside);
+                    }
+                    catch (Exception exception) when (IoFailure(exception))
+                    {
+                        try
+                        {
+                            File.Move(target, source);
+
+                            try
+                            {
+                                File.Move(aside, target);
+                            }
+                            catch (Exception restoreError) when (IoFailure(restoreError))
+                            {
+                                try
+                                {
+                                    File.Move(source, target);
+                                }
+                                catch (Exception putBackError) when (IoFailure(putBackError)) { }
+                            }
+                        }
+                        catch (Exception rollbackError) when (IoFailure(rollbackError)) { }
+
+                        return null;
                     }
                 }
 
@@ -742,10 +885,12 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                foreach (FileSystemInfo entry in new DirectoryInfo(path).GetFileSystemInfos())
+                var info = new DirectoryInfo(path);
+
+                foreach (FileSystemInfo entry in info.GetFileSystemInfos())
                 {
                     bool isFolder = entry is DirectoryInfo;
-                    bool wanted = flag == 1 ? !isFolder : flag != -1 || isFolder;
+                    bool wanted = flag > 0 ? !isFolder : flag >= 0 || isFolder;
 
                     if (wanted && fit.IsMatch(entry.Name))
                     {
@@ -767,7 +912,7 @@ namespace OpenCAD2D.Lisp
             );
             var result = new List<object>();
 
-            if (flag != 1)
+            if (flag <= 0 && new DirectoryInfo(path).Parent != null)
             {
                 foreach (string dots in new[] { ".", ".." })
                 {

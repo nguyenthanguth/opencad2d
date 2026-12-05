@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -48,7 +49,6 @@ namespace OpenCAD2D
         private bool _alsoAlone;
         private bool _noUndo;
         private bool _selfRecorded;
-        private bool _marksModified;
 
         private CadSystemVariable(
             string name,
@@ -151,17 +151,6 @@ namespace OpenCAD2D
         internal CadSystemVariable KeptIn(CadVariableStorage storage)
         {
             _storage = storage;
-            return this;
-        }
-
-        /// <summary>Gets whether changing this variable marks the drawing modified.</summary>
-        private bool MarksModified => _marksModified || Storage == CadVariableStorage.Drawing;
-
-        /// <summary>Marks changes to this variable as modifying the drawing even when <see cref="Storage"/> is not <see cref="CadVariableStorage.Drawing"/> (as AutoCAD 2021 sets DBMOD for UCSFOLLOW).</summary>
-        /// <returns>The variable.</returns>
-        internal CadSystemVariable MarksDrawingModified()
-        {
-            _marksModified = true;
             return this;
         }
 
@@ -321,7 +310,10 @@ namespace OpenCAD2D
             variable._rule = "A point: x,y.";
             variable._setFromLisp = (c, v) =>
                 v is double[] p
-                && p.Length >= 2
+                && (p.Length == 2 || p.Length == 3)
+                && Guard.IsFinite(p[0])
+                && Guard.IsFinite(p[1])
+                && (p.Length == 2 || Guard.IsFinite(p[2]))
                 && variable.TakePointWithUndo(c, new GeoPoint2(p[0], p[1]), read, write);
             return variable;
         }
@@ -879,7 +871,14 @@ namespace OpenCAD2D
             object given
         )
         {
-            if (!(given is double[] p) || p.Length < 2 || p.Length > 3)
+            if (
+                !(given is double[] p)
+                || p.Length < 2
+                || p.Length > 3
+                || !Guard.IsFinite(p[0])
+                || !Guard.IsFinite(p[1])
+                || (p.Length == 3 && !Guard.IsFinite(p[2]))
+            )
             {
                 return false;
             }
@@ -1027,6 +1026,11 @@ namespace OpenCAD2D
                 case 4:
                     double turned = degrees % 360.0;
                     turned = turned < 0.0 ? turned + 360.0 : turned;
+
+                    if (turned >= 360.0)
+                    {
+                        turned = 0.0;
+                    }
 
                     if (turned == 0.0 || turned == 90.0 || turned == 180.0 || turned == 270.0)
                     {
@@ -1632,7 +1636,7 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="MarksModified"/> is true, or applies it directly when <see cref="_noUndo"/> is set.</summary>
+        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="Storage"/> is <see cref="CadVariableStorage.Drawing"/>, or applies it directly when <see cref="_noUndo"/> is set.</summary>
         private void StoreMemory(
             CadCommandContext c,
             string record,
@@ -1667,7 +1671,7 @@ namespace OpenCAD2D
                 false,
                 true,
                 true,
-                MarksModified
+                Storage == CadVariableStorage.Drawing
             );
         }
 
@@ -1693,7 +1697,7 @@ namespace OpenCAD2D
                 c.OpenUndoStep();
             }
 
-            c.Document.RecordSetting(
+            CadEditResult recorded = c.Document.RecordSetting(
                 c.Command.Name,
                 Name,
                 () => GetValue(c.Session),
@@ -1702,9 +1706,9 @@ namespace OpenCAD2D
                 false,
                 false,
                 true,
-                MarksModified
+                Storage == CadVariableStorage.Drawing
             );
-            return refused;
+            return refused ?? (recorded.Succeeded ? null : recorded.Message);
         }
 
         private bool TakeBoolWithUndo(CadCommandContext c, string typed, Func<string> get, Func<string, bool> take)
@@ -1722,7 +1726,7 @@ namespace OpenCAD2D
                 c.OpenUndoStep();
             }
 
-            c.Document.RecordSetting(
+            CadEditResult recorded = c.Document.RecordSetting(
                 c.Command.Name,
                 Name,
                 () => GetValue(c.Session),
@@ -1731,9 +1735,9 @@ namespace OpenCAD2D
                 false,
                 false,
                 true,
-                MarksModified
+                Storage == CadVariableStorage.Drawing
             );
-            return accepted;
+            return recorded.Succeeded && accepted;
         }
 
         private bool TakePointWithUndo(
@@ -1756,18 +1760,18 @@ namespace OpenCAD2D
                 c.OpenUndoStep();
             }
 
-            c.Document.RecordSetting(
+            CadEditResult recorded = c.Document.RecordSetting(
                 c.Command.Name,
                 Name,
-                () => GetValue(c.Session),
+                () => EditPoint(P3(get()), false),
                 () => accepted = take(value),
                 (_, forward) => take(forward ? value : old),
                 false,
                 false,
                 true,
-                MarksModified
+                Storage == CadVariableStorage.Drawing
             );
-            return accepted;
+            return recorded.Succeeded && accepted;
         }
     }
 }
