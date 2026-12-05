@@ -33,7 +33,12 @@ namespace OpenCAD2D.Wpf.UnitTest
             AddStyle(database, "Korean", "malgun.ttf", new DxfFontDescriptor(Korean, false, false, 129, 34));
             AddStyle(database, "Malgun", "malgun.ttf", new DxfFontDescriptor("Malgun Gothic", false, false, 129, 34));
             AddStyle(database, "Plain", "arial.ttf", new DxfFontDescriptor("Arial", false, false, 0, 34));
-            AddStyle(database, "Absent", "dotumche.ttc", new DxfFontDescriptor("DotumChe", false, false, 129, 34));
+            AddStyle(
+                database,
+                "Absent",
+                "ghabsentche.ttc",
+                new DxfFontDescriptor("GhAbsentChe", false, false, 129, 34)
+            );
             var model = new MainViewModel();
             document = CadDocument.From(database, "names.dxf");
             model.OpenDocument(document);
@@ -380,8 +385,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void AMissingTrueTypeRow_ShowsJustWhatTheDrawingStores_WhereTheMachineLacksTheFamily()
         {
-            Assert.Equal(string.Empty, new MissingTrueTypeRowViewModel("DotumChe", null).LocalText);
-            Assert.Equal(string.Empty, new MissingTrueTypeRowViewModel("돋움체", null).LocalText);
+            // DotumChe is a face of gulim.ttc, which the font list now indexes face by face, so it is only absent on a
+            // machine without that collection.
+            if (!Has("DotumChe"))
+            {
+                Assert.Equal(string.Empty, new MissingTrueTypeRowViewModel("DotumChe", null).LocalText);
+                Assert.Equal(string.Empty, new MissingTrueTypeRowViewModel("돋움체", null).LocalText);
+            }
+
             Assert.Equal(string.Empty, new MissingTrueTypeRowViewModel("GhNoSuchFontFamily", null).LocalText);
 
             if (Has("Malgun Gothic"))

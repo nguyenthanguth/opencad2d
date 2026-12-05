@@ -637,7 +637,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.DoesNotContain("Parameter name", dialog.Notice);
             Assert.DoesNotContain("Parameter '", dialog.Notice);
-            Assert.StartsWith("A name cannot have a control character", dialog.Notice);
+            // AutoCAD 2021's words for a name it refuses (-STYLE `a,b`, misc51 probe).
+            Assert.Equal("Invalid text style name.", dialog.Notice);
             Assert.False(dialog.Notice.EndsWith("\n", StringComparison.Ordinal));
             Assert.DoesNotContain("\n", dialog.Notice);
         }
