@@ -11,9 +11,9 @@ using Xunit;
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
-    /// Window-free tests for U9 M1 (E1): layout tab right-click menu, Model tab menu (AutoCAD 2021 items only),
-    /// rename in place, choosing tabs, delete confirmation and last-layout refusal, Move or Copy dialog, drag-to-reorder,
-    /// Activate Previous Layout, Dock above Status Bar, and LAYOUTTAB / hidden-tab MODEL/PAPER menu.
+    /// Window-free tests for U9 M1 (E1): layout tab right-click menu (Hide before Dock), Model tab menu (layout-only
+    /// items omitted), rename in place, choosing tabs, delete confirmation and last-layout replacement, Move or Copy
+    /// dialog, copy message pairing, drag-to-reorder, Activate Previous Layout, Dock above Status Bar, and LAYOUTTAB.
     /// </summary>
     public sealed class LayoutTabMenuTests
     {
@@ -73,8 +73,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Plot…",
                         "Import Layout as Sheet…",
                         "Export Layout to Model…",
-                        "Dock above Status Bar",
                         "Hide Layout and Model tabs",
+                        "Dock above Status Bar",
                     },
                     layoutHeaders
                 );
@@ -86,7 +86,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadMenuItemViewModel import = FindItem(layoutMenu, "Import Layout as Sheet…");
                 Assert.False(import.IsEnabled);
 
-                // Lead decision D-E1: Model tab shows only AutoCAD's Model menu items (no layout-only items).
+                // Lead decision D-E1: layout-only items are omitted from the Model tab menu.
                 IReadOnlyList<CadMenuItemViewModel> modelMenu = model.SpaceTabs[0].Menu();
                 string[] modelHeaders = modelMenu.Where(i => !i.IsSeparator).Select(i => i.Header).ToArray();
                 Assert.Equal(
@@ -98,8 +98,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                         "Activate Previous Layout",
                         "Page Setup Manager…",
                         "Plot…",
-                        "Dock above Status Bar",
                         "Hide Layout and Model tabs",
+                        "Dock above Status Bar",
                     },
                     modelHeaders
                 );
@@ -166,27 +166,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void Delete_RefusesOnOnlyLayout_AndMultiDeleteAsksOnceAndUndoesInOneStep()
+        public void Delete_OnOnlyOrAllLayouts_AsksReplacesWithNewLayoutAndUndoesInOneStep()
         {
             using (var folder = new TestFolder())
             {
-                // Single layout: Delete refuses, no prompt, no undo step.
+                // Single layout: Delete confirms, deletes Layout1, leaves Layout2 (as LAYOUT Delete does), and one U restores Layout1.
                 MainViewModel single = OpenWithLayouts(folder.FullPath, 1);
-                bool asked = false;
-                single.ConfirmDeleteLayouts = _ =>
+                IReadOnlyList<string> singleAsked = null;
+                bool singleAnswer = false;
+                single.ConfirmDeleteLayouts = names =>
                 {
-                    asked = true;
-                    return true;
+                    singleAsked = names;
+                    return singleAnswer;
                 };
                 Assert.False(single.DeleteLayoutTabs(single.SpaceTabs[1]));
-                Assert.False(asked);
+                Assert.Equal(new[] { "Layout1" }, singleAsked);
                 Assert.Equal(new[] { "Model", "Layout1" }, single.SpaceTabs.Select(t => t.Name).ToArray());
-                Assert.Contains(single.History, h => h.Contains("last layout cannot be deleted"));
 
-                // Three layouts: Select All, unchoose Layout1 with Ctrl+click, Delete of 2 of 3 asks, then leaves 1.
+                singleAnswer = true;
+                Assert.True(single.DeleteLayoutTabs(single.SpaceTabs[1]));
+                Assert.Equal(new[] { "Model", "Layout2" }, single.SpaceTabs.Select(t => t.Name).ToArray());
+                Assert.Contains(single.History, h => h.Contains("Layout \"Layout1\" deleted."));
+                Assert.True(single.Undo());
+                Assert.Equal(new[] { "Model", "Layout1" }, single.SpaceTabs.Select(t => t.Name).ToArray());
+
+                // Three layouts: Select All > Delete confirms all three, leaves Layout4, and one U restores all three.
                 MainViewModel three = OpenWithLayouts(folder.FullPath, 3);
                 IReadOnlyList<string> askedNames = null;
-                bool answer = false;
+                bool answer = true;
                 three.ConfirmDeleteLayouts = names =>
                 {
                     askedNames = names;
@@ -199,18 +206,26 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(three.SpaceTabs[2].IsChosen);
                 Assert.True(three.SpaceTabs[3].IsChosen);
 
-                // Deleting all layouts at once refuses without asking.
-                Assert.False(three.DeleteLayoutTabs(three.SpaceTabs[1]));
-                Assert.Null(askedNames);
-                Assert.Equal(4, three.SpaceTabs.Count);
+                Assert.True(three.DeleteLayoutTabs(three.SpaceTabs[1]));
+                Assert.Equal(new[] { "Layout1", "Layout2", "Layout3" }, askedNames);
+                Assert.Equal(new[] { "Model", "Layout4" }, three.SpaceTabs.Select(t => t.Name).ToArray());
+                Assert.Contains(three.History, h => h.Contains("Layout \"Layout1\" deleted."));
+                Assert.Contains(three.History, h => h.Contains("Layout \"Layout2\" deleted."));
+                Assert.Contains(three.History, h => h.Contains("Layout \"Layout3\" deleted."));
+                Assert.True(three.Undo());
+                Assert.Equal(
+                    new[] { "Model", "Layout1", "Layout2", "Layout3" },
+                    three.SpaceTabs.Select(t => t.Name).ToArray()
+                );
 
-                // Unchoose Layout1 so Layout2 and Layout3 remain chosen.
+                // Select All, unchoose Layout1 with Ctrl+click, Cancel deletes nothing, OK deletes 2 of 3 in one undo step.
+                three.SelectAllLayouts();
                 three.ClickSpaceTab(three.SpaceTabs[1], ctrl: true, shift: false);
                 Assert.False(three.SpaceTabs[1].IsChosen);
                 Assert.True(three.SpaceTabs[2].IsChosen);
                 Assert.True(three.SpaceTabs[3].IsChosen);
 
-                // Cancel deletes nothing.
+                answer = false;
                 Assert.False(three.DeleteLayoutTabs(three.SpaceTabs[2]));
                 Assert.Equal(new[] { "Layout2", "Layout3" }, askedNames);
                 Assert.Equal(4, three.SpaceTabs.Count);
@@ -319,6 +334,25 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(300.0, window.Width);
                     Assert.NotNull(window.Body);
                 });
+            }
+        }
+
+        [Fact]
+        public void CopyLayoutTabs_GivenNamesOutOfTabOrder_PairsEachMessageWithItsOwnSource()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = OpenWithLayouts(folder.FullPath, 3);
+
+                Assert.True(model.CopyLayoutTabs(new[] { "Layout3", "Layout1" }, null));
+                Assert.Equal(
+                    new[] { "Model", "Layout1", "Layout2", "Layout3", "Layout1 (2)", "Layout3 (2)" },
+                    model.SpaceTabs.Select(t => t.Name).ToArray()
+                );
+                Assert.Contains(model.History, h => h == "Layout \"Layout1\" copied to \"Layout1 (2)\".");
+                Assert.Contains(model.History, h => h == "Layout \"Layout3\" copied to \"Layout3 (2)\".");
+                Assert.DoesNotContain(model.History, h => h == "Layout \"Layout3\" copied to \"Layout1 (2)\".");
+                Assert.DoesNotContain(model.History, h => h == "Layout \"Layout1\" copied to \"Layout3 (2)\".");
             }
         }
 

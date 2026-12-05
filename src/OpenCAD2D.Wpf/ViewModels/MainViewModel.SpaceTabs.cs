@@ -100,14 +100,15 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Builds the right-click menu for a Model or layout tab (AutoCAD 2021):
+        /// Builds the right-click menu for a Model or layout tab:
         /// layout tabs show New Layout, From Template…, Delete, Rename, Move or Copy…, Select All Layouts,
         /// Activate Previous Layout, Activate Model Tab, Page Setup Manager…, Plot…, Import Layout as Sheet…,
-        /// Export Layout to Model… (greyed), Dock above Status Bar (or inline), Hide Layout and Model tabs.
+        /// Export Layout to Model… (greyed), Hide Layout and Model tabs, and Dock above Status Bar (or inline),
+        /// following AutoCAD 2021's <c>acadres.dll</c> Layouts menu order.
         /// The Model tab omits layout-only items (Delete, Rename, Move or Copy…, Activate Model Tab, Import, Export).
         /// </summary>
         /// <param name="tab">The right-clicked tab.</param>
-        /// <returns>The menu items in AutoCAD order.</returns>
+        /// <returns>The menu items.</returns>
         public IReadOnlyList<CadMenuItemViewModel> SpaceTabMenu(SpaceTabViewModel tab)
         {
             if (tab == null || _current == null)
@@ -205,8 +206,8 @@ namespace OpenCAD2D.Wpf
             }
 
             items.Add(CadMenuItemViewModel.Separator());
-            items.Add(new CadMenuItemViewModel(dockHeader, () => AreSpaceTabsAbove = !AreSpaceTabsAbove));
             items.Add(new CadMenuItemViewModel("Hide Layout and Model tabs", () => SetSpaceTabsShown(false)));
+            items.Add(new CadMenuItemViewModel(dockHeader, () => AreSpaceTabsAbove = !AreSpaceTabsAbove));
             return items;
         }
 
@@ -415,7 +416,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Deletes the right-clicked layout tab (or the chosen layout set when the tab is chosen) in one undo step after
-        /// confirmation. Refuses to delete the last remaining layout.
+        /// confirmation; when the last remaining layout is deleted, a new <c>LayoutN</c> replaces it as <c>LAYOUT Delete</c> does.
         /// </summary>
         /// <param name="tab">The right-clicked tab.</param>
         /// <returns><see langword="true"/> when one or more layouts were deleted.</returns>
@@ -430,15 +431,6 @@ namespace OpenCAD2D.Wpf
 
             if (targets.Count == 0)
             {
-                return false;
-            }
-
-            int totalLayouts = _current.Document.Spaces.Count(s => !s.IsModel);
-
-            if (targets.Count >= totalLayouts)
-            {
-                _current.Session.Write("The last layout cannot be deleted.");
-                SyncHistory();
                 return false;
             }
 
@@ -467,7 +459,7 @@ namespace OpenCAD2D.Wpf
             SyncActiveSpaceTab();
             SyncHistory();
             RaiseModified();
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
+            RaiseUndoRedoCommands();
             return true;
         }
 
@@ -530,7 +522,7 @@ namespace OpenCAD2D.Wpf
             SyncActiveSpaceTab();
             SyncHistory();
             RaiseModified();
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
+            RaiseUndoRedoCommands();
             return true;
         }
 
@@ -549,7 +541,12 @@ namespace OpenCAD2D.Wpf
             }
 
             _current.Session.Escape();
-            CadEditResult result = CadLayouts.TryCopy(_current.Document, names, before, out List<string> createdNames);
+            CadEditResult result = CadLayouts.TryCopy(
+                _current.Document,
+                names,
+                before,
+                out List<KeyValuePair<string, string>> copiedPairs
+            );
 
             if (!result.Succeeded)
             {
@@ -558,10 +555,9 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            for (int i = 0; i < createdNames.Count; i++)
+            foreach (KeyValuePair<string, string> pair in copiedPairs)
             {
-                string from = i < names.Count ? names[i] : createdNames[i];
-                _current.Session.Write("Layout \"" + from + "\" copied to \"" + createdNames[i] + "\".");
+                _current.Session.Write("Layout \"" + pair.Key + "\" copied to \"" + pair.Value + "\".");
             }
 
             ClearChosenSpaceTabs();
@@ -569,8 +565,8 @@ namespace OpenCAD2D.Wpf
             SyncActiveSpaceTab();
             SyncHistory();
             RaiseModified();
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
-            return createdNames.Count > 0;
+            RaiseUndoRedoCommands();
+            return copiedPairs.Count > 0;
         }
 
         /// <summary>Switches back to the space shown before the current one.</summary>

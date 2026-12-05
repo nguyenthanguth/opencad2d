@@ -161,5 +161,158 @@ namespace OpenCAD2D.UnitTest
                 DeleteTempFolder(folder);
             }
         }
+
+        [Fact]
+        public void MovingLayouts_WhenLayoutRecordLacksGroup71_Inserts71InsideAcDbLayoutAndSurvivesDxfAndDwg()
+        {
+            string folder = NewTempFolder();
+
+            try
+            {
+                CadDocument seed = ThreeLayouts();
+                string seedPath = Path.Combine(folder, "seed.dxf");
+                seed.SaveAs(seedPath);
+                string dxf = File.ReadAllText(seedPath);
+
+                // Strip group 71 from every paper-space LAYOUT record's AcDbLayout subclass, and also add an AcDbObject
+                // subclass marker before AcDbPlotSettings on Layout2 to mimic foreign DXF writers.
+                string[] lines = dxf.Replace("\r\n", "\n").Split('\n');
+                var rebuilt = new System.Collections.Generic.List<string>(lines.Length);
+                bool inLayout = false;
+                bool inAcDbLayout = false;
+                int layoutIndex = 0;
+
+                for (int i = 0; i + 1 < lines.Length; i += 2)
+                {
+                    string code = lines[i].Trim();
+                    string value = lines[i + 1].Trim();
+
+                    if (code == "0")
+                    {
+                        inLayout = string.Equals(value, "LAYOUT", StringComparison.Ordinal);
+                        inAcDbLayout = false;
+
+                        if (inLayout)
+                        {
+                            layoutIndex++;
+                        }
+                    }
+                    else if (inLayout && code == "100")
+                    {
+                        if (layoutIndex == 3 && string.Equals(value, "AcDbPlotSettings", StringComparison.Ordinal))
+                        {
+                            rebuilt.Add("100");
+                            rebuilt.Add("AcDbObject");
+                        }
+
+                        inAcDbLayout = string.Equals(value, "AcDbLayout", StringComparison.Ordinal);
+                    }
+                    else if (inAcDbLayout && code == "71" && layoutIndex > 1)
+                    {
+                        continue;
+                    }
+
+                    rebuilt.Add(lines[i]);
+                    rebuilt.Add(lines[i + 1]);
+                }
+
+                if (lines.Length % 2 == 1)
+                {
+                    rebuilt.Add(lines[lines.Length - 1]);
+                }
+
+                DxfDatabase parsed = DxfDatabase.Parse(string.Join("\n", rebuilt));
+                CadDocument document = CadDocument.From(parsed, "no71.dxf");
+                Assert.Equal(new[] { "Model", "Layout1", "Layout2", "Layout3" }, SpaceNames(document));
+                Assert.All(document.Spaces.Skip(1), s => Assert.Equal(0, s.Layout.TabOrder));
+
+                CadLayouts.Move(document, "Layout1", null);
+
+                Assert.Equal(new[] { "Model", "Layout2", "Layout3", "Layout1" }, SpaceNames(document));
+                Assert.Equal(new[] { 1, 2, 3 }, document.Spaces.Skip(1).Select(s => s.Layout.TabOrder).ToArray());
+
+                // Save as DXF and verify group 71 landed inside AcDbLayout (before group 10) for every paper layout.
+                string dxfPath = Path.Combine(folder, "no71-reordered.dxf");
+                document.SaveAs(dxfPath);
+                string[] saved = File.ReadAllText(dxfPath).Replace("\r\n", "\n").Split('\n');
+                var layout71Locations = new System.Collections.Generic.Dictionary<string, bool>(StringComparer.Ordinal);
+                bool readingLayout = false;
+                bool readingAcDbLayout = false;
+                string currentName = null;
+                bool saw71 = false;
+                bool saw10Before71 = false;
+
+                for (int i = 0; i + 1 < saved.Length; i += 2)
+                {
+                    string code = saved[i].Trim();
+                    string value = saved[i + 1].Trim();
+
+                    if (code == "0")
+                    {
+                        if (readingLayout && currentName != null)
+                        {
+                            layout71Locations[currentName] = saw71 && !saw10Before71;
+                        }
+
+                        readingLayout = string.Equals(value, "LAYOUT", StringComparison.Ordinal);
+                        readingAcDbLayout = false;
+                        currentName = null;
+                        saw71 = false;
+                        saw10Before71 = false;
+                    }
+                    else if (readingLayout && code == "100")
+                    {
+                        readingAcDbLayout = string.Equals(value, "AcDbLayout", StringComparison.Ordinal);
+                    }
+                    else if (readingAcDbLayout)
+                    {
+                        if (code == "1" && currentName == null)
+                        {
+                            currentName = value;
+                        }
+                        else if (code == "71")
+                        {
+                            saw71 = true;
+                        }
+                        else if (code == "10" && !saw71)
+                        {
+                            saw10Before71 = true;
+                        }
+                    }
+                }
+
+                if (readingLayout && currentName != null)
+                {
+                    layout71Locations[currentName] = saw71 && !saw10Before71;
+                }
+
+                Assert.True(
+                    layout71Locations["Layout1"],
+                    "Layout1 must place group 71 inside AcDbLayout before group 10."
+                );
+                Assert.True(
+                    layout71Locations["Layout2"],
+                    "Layout2 must place group 71 inside AcDbLayout before group 10."
+                );
+                Assert.True(
+                    layout71Locations["Layout3"],
+                    "Layout3 must place group 71 inside AcDbLayout before group 10."
+                );
+
+                CadDocument reopenedDxf = CadDocument.Open(dxfPath);
+                Assert.Equal(new[] { "Model", "Layout2", "Layout3", "Layout1" }, SpaceNames(reopenedDxf));
+                Assert.Equal(new[] { 1, 2, 3 }, reopenedDxf.Spaces.Skip(1).Select(s => s.Layout.TabOrder).ToArray());
+
+                string dwgPath = Path.Combine(folder, "no71-reordered.dwg");
+                document.SaveAs(dwgPath);
+                CadDocument reopenedDwg = CadDocument.Open(dwgPath);
+                Assert.Equal(new[] { "Model", "Layout2", "Layout3", "Layout1" }, SpaceNames(reopenedDwg));
+                Assert.Equal(new[] { 1, 2, 3 }, reopenedDwg.Spaces.Skip(1).Select(s => s.Layout.TabOrder).ToArray());
+            }
+            finally
+            {
+                DeleteTempFolder(folder);
+            }
+        }
     }
 }

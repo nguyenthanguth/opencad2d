@@ -217,77 +217,6 @@ namespace OpenCAD2D
             return Describe(document, Find(document, label));
         }
 
-        // The groups of AcDbPlotSettings and AcDbLayout in AutoCAD's order, used only if a layout lacks group 71.
-        private static readonly IReadOnlyList<int> LayoutGroupOrder = Array.AsReadOnly(
-            new[]
-            {
-                100,
-                1,
-                2,
-                4,
-                6,
-                40,
-                41,
-                42,
-                43,
-                44,
-                45,
-                46,
-                47,
-                48,
-                49,
-                140,
-                141,
-                142,
-                143,
-                70,
-                72,
-                73,
-                74,
-                7,
-                75,
-                76,
-                77,
-                78,
-                147,
-                148,
-                149,
-                333,
-                100,
-                1,
-                70,
-                71,
-                10,
-                20,
-                11,
-                21,
-                12,
-                22,
-                32,
-                14,
-                24,
-                34,
-                15,
-                25,
-                35,
-                146,
-                13,
-                23,
-                33,
-                16,
-                26,
-                36,
-                17,
-                27,
-                37,
-                76,
-                330,
-                331,
-                345,
-                346,
-            }
-        );
-
         /// <summary>
         /// Moves a layout tab before another layout, or to the end when <paramref name="before"/> is null, as dragging a tab or
         /// Move or Copy does. Writes consecutive <see cref="DxfLayout.TabOrder"/> values (1..N; Model stays 0) in one undo step
@@ -381,16 +310,16 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentException">Thrown when <paramref name="names"/> is empty, names Model, or names a layout the drawing lacks.</exception>
         public static IReadOnlyList<CadLayoutInfo> Copy(CadDocument document, IEnumerable<string> names, string before)
         {
-            Written(TryCopy(document, names, before, out List<string> createdNames));
-            return createdNames.Select(n => Describe(document, Find(document, n))).ToList();
+            Written(TryCopy(document, names, before, out List<KeyValuePair<string, string>> copiedPairs));
+            return copiedPairs.Select(p => Describe(document, Find(document, p.Value))).ToList();
         }
 
-        /// <summary>Copies one or more layout tabs before <paramref name="before"/> in one <c>LAYOUT</c> undo step, returning refusal on a read-only drawing.</summary>
+        /// <summary>Copies one or more layout tabs before <paramref name="before"/> in one <c>LAYOUT</c> undo step, returning source/copy name pairs in tab order.</summary>
         internal static CadEditResult TryCopy(
             CadDocument document,
             IEnumerable<string> names,
             string before,
-            out List<string> createdNames
+            out List<KeyValuePair<string, string>> copiedPairs
         )
         {
             if (document == null)
@@ -413,7 +342,7 @@ namespace OpenCAD2D
                 insertAt = all.Count;
             }
 
-            var made = new List<string>(sources.Count);
+            var made = new List<KeyValuePair<string, string>>(sources.Count);
             CadEditResult result = document.ApplyEdit(
                 "LAYOUT",
                 new[]
@@ -432,9 +361,10 @@ namespace OpenCAD2D
 
                     foreach (DxfLayout source in sources)
                     {
-                        string copyName = CadCommands.NextCopyLayoutName(s.Database, source.LayoutName);
+                        string sourceName = source.LayoutName;
+                        string copyName = CadCommands.NextCopyLayoutName(s.Database, sourceName);
                         created.Add(CadCommands.CopyLayout(s.Database, source, copyName));
-                        made.Add(copyName);
+                        made.Add(new KeyValuePair<string, string>(sourceName, copyName));
                     }
 
                     var ordered = new List<DxfLayout>(all);
@@ -442,23 +372,20 @@ namespace OpenCAD2D
                     WriteTabOrders(ordered);
                 }
             );
-            createdNames = result.Succeeded ? made : new List<string>();
+            copiedPairs = result.Succeeded ? made : new List<KeyValuePair<string, string>>();
             return result;
         }
 
         /// <summary>
-        /// Deletes one or more layouts in one undo step named <c>LAYOUT</c>, leaving at least one layout in the drawing.
-        /// Layouts not holding <c>*Paper_Space</c> are removed first so <c>*Paper_Space</c> moves straight to a surviving sheet.
+        /// Deletes one or more layouts in one undo step named <c>LAYOUT</c>. Layouts not holding <c>*Paper_Space</c> are
+        /// removed first so <c>*Paper_Space</c> moves straight to a surviving sheet; when the last remaining sheet goes,
+        /// <see cref="CadCommands.RemoveLayout"/> leaves a new replacement <c>LayoutN</c> as <c>LAYOUT Delete</c> does.
         /// </summary>
         internal static CadEditResult DeleteLayouts(CadDocument document, IReadOnlyList<string> names)
         {
             List<DxfLayout> all = OrderedLayouts(document);
             List<DxfLayout> targets = ResolveLayouts(document, all, names, "delete");
-
-            if (targets.Count >= all.Count)
-            {
-                return CadEditResult.Refuse("The last layout cannot be deleted.");
-            }
+            string[] targetNames = targets.Select(l => l.LayoutName).ToArray();
 
             // Delete non-*Paper_Space layouts first so *Paper_Space hands off directly to a remaining layout.
             List<DxfLayout> ordered = targets
@@ -475,14 +402,8 @@ namespace OpenCAD2D
                 .ThenBy(l => l.LayoutName, StringComparer.Ordinal)
                 .ToList();
             HashSet<string> deletedNames = document.CopyOfDeletedLayoutNames();
-            CadEditRecord[] records = targets
-                .Select(l => new CadEditRecord(
-                    CadEditRecordKind.TableChanged,
-                    null,
-                    "Delete layout",
-                    l.LayoutName,
-                    null
-                ))
+            CadEditRecord[] records = targetNames
+                .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layout", n, null))
                 .ToArray();
             CadEditResult result = document.ApplyEdit("LAYOUT", records, s =>
             {
@@ -492,14 +413,18 @@ namespace OpenCAD2D
                 }
 
                 List<DxfLayout> left = OrderedLayouts(document).Where(l => !l.IsErased).ToList();
-                WriteTabOrders(left);
+
+                if (left.Count > 0)
+                {
+                    WriteTabOrders(left);
+                }
             });
 
             if (result.Succeeded)
             {
-                foreach (DxfLayout layout in targets)
+                foreach (string name in targetNames)
                 {
-                    document.NoteLayoutDeleted(layout.LayoutName);
+                    document.NoteLayoutDeleted(name);
                 }
             }
 
@@ -602,9 +527,11 @@ namespace OpenCAD2D
 
             DxfFile file = item.File;
             IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
+            string text = order.ToString(CultureInfo.InvariantCulture);
             bool braced = false;
             bool inside = false;
             int markerIndex = -1;
+            int insertAfter = -1;
 
             for (int i = 0; i < groups.Count; i++)
             {
@@ -632,21 +559,35 @@ namespace OpenCAD2D
                         markerIndex = i;
                     }
                 }
-                else if (!braced && inside && group.TypeCode == 71)
+                else if (!braced && inside)
                 {
-                    file.SetValueAt(item, i, order.ToString(CultureInfo.InvariantCulture));
-                    return;
+                    if (group.TypeCode == 71)
+                    {
+                        file.SetValueAt(item, i, text);
+                        return;
+                    }
+
+                    if (group.TypeCode == 1 || group.TypeCode == 70)
+                    {
+                        insertAfter = i;
+                    }
                 }
             }
 
             if (markerIndex >= 0)
             {
-                file.SetValues(
-                    item,
-                    new[] { new KeyValuePair<int, string>(71, order.ToString(CultureInfo.InvariantCulture)) },
-                    LayoutGroupOrder,
-                    false
-                );
+                int start = markerIndex + 1;
+                List<DxfTypedValue> tail = file.TailOf(item, start);
+                int insertAt = insertAfter >= start ? Math.Min(insertAfter - start + 1, tail.Count) : 0;
+                var updated = new List<KeyValuePair<int, string>>(tail.Count + 1);
+
+                for (int i = 0; i < tail.Count; i++)
+                {
+                    updated.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
+                }
+
+                updated.Insert(insertAt, new KeyValuePair<int, string>(71, text));
+                file.ReplaceTail(item, start, updated);
             }
         }
 
