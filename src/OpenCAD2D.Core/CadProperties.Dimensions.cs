@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -197,7 +198,10 @@ namespace OpenCAD2D
                 new DimensionRow(
                     "Primary Units",
                     "Decimal separator",
-                    (d, a) => d.Dimdsep == ' ' ? "Space" : d.Dimdsep.ToString(),
+                    (d, a) =>
+                        d.Dimdsep == ' ' ? "Space"
+                        : d.Dimdsep == '\0' ? "."
+                        : d.Dimdsep.ToString(),
                     ParseSeparator
                 ),
                 new DimensionRow(
@@ -213,13 +217,7 @@ namespace OpenCAD2D
                     (DxfDatabase db, string t, out Action<DxfDimension> w) => Post(t, false, out w)
                 ),
                 Distance("Primary Units", "Dim roundoff", d => d.Dimrnd, (d, v) => d.Dimrnd = v),
-                new DimensionRow(
-                    "Primary Units",
-                    "Dim scale linear",
-                    (d, a) => Length(d.Dimlfac),
-                    (DxfDatabase db, string t, out Action<DxfDimension> w) =>
-                        Real(t, true, true, (d, v) => d.Dimlfac = v, out w, "Dim scale linear")
-                ),
+                new DimensionRow("Primary Units", "Dim scale linear", (d, a) => Length(d.Dimlfac), ParseLinearScale),
                 Choice("Primary Units", "Dim units", UnitChoices, 1, d => d.Dimlunit, (d, v) => d.Dimlunit = v),
                 Switch(
                     "Primary Units",
@@ -238,7 +236,7 @@ namespace OpenCAD2D
                 new DimensionRow(
                     "Primary Units",
                     "Precision",
-                    (d, a) => PrecisionText(IsAngular(d) ? d.Dimadec : d.Dimdec),
+                    (d, a) => PrecisionText(IsAngular(d) && d.Dimadec >= 0 ? d.Dimadec : d.Dimdec),
                     ParsePrecision,
                     PrecisionChoices()
                 ),
@@ -470,6 +468,21 @@ namespace OpenCAD2D
             return error;
         }
 
+        private static string ParseLinearScale(DxfDatabase db, string text, out Action<DxfDimension> write)
+        {
+            bool number =
+                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                && Guard.IsFinite(value);
+            write = d => d.Dimlfac = value;
+
+            if (!number)
+            {
+                return "Dim scale linear is a number.";
+            }
+
+            return Math.Abs(value) > 0.0 ? null : "Dim scale linear is a non-zero number.";
+        }
+
         private static string Real(
             string text,
             bool positive,
@@ -631,7 +644,9 @@ namespace OpenCAD2D
         {
             int places =
                 text == "0" ? 0
-                : text.StartsWith("0.", StringComparison.Ordinal) && text.Substring(2).All(c => c == '0')
+                : text.Length > 2
+                && text.StartsWith("0.", StringComparison.Ordinal)
+                && text.Substring(2).All(c => c == '0')
                     ? text.Length - 2
                 : int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int typed) ? typed
                 : -1;

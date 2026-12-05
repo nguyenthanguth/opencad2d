@@ -5023,7 +5023,7 @@ several tiles it keeps the current one alone and the tiles as `*Multiple`; with 
 saying `Regenerating model.` four times where the others say it once; with one tile and some kept it brings them back, the first
 under the number of the tile that was alone. The tile left alone is numbered 3 where the current one was 2 and 2 where it was any
 other (CVPORT), as AutoCAD 2021's console numbers it.
-Each is one undo step, and an undo of VPMAX puts the viewport back (`CadDocument.IsViewportMaximized` and
+Each is one undo step: undoing VPMAX puts the viewport back, and undoing VPMIN restores the maximized state again (`CadDocument.IsViewportMaximized` and
 `MaximizedViewportHandle` say whether one is maximized). The sheet's other objects stay drawn behind the viewport, and a
 drawing saved, copied with DXFOUT, autosaved, plotted, printed, published, previewed or handed out by Remote while a viewport is maximized is written as the layout
 was before VPMAX (the frame and view of the viewport, the others on), the maximizing being a view and not saved; the drawing in

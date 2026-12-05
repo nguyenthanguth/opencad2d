@@ -298,8 +298,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                // A name that begins with * is AutoCAD's: refused, and asked for again.
-                if (name.StartsWith("*", StringComparison.Ordinal))
+                // Invalid symbol names (such as *Active or A|B) are refused and asked for again, matching AutoCAD 2021.
+                if (!CadLayerEditor.IsLayerName(name))
                 {
                     c.Write("Invalid viewport configuration name.");
                     continue;

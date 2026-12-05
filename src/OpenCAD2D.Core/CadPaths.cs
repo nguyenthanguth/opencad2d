@@ -47,12 +47,16 @@ namespace OpenCAD2D
         /// <param name="a">The first full path, with or without a closing separator.</param>
         /// <param name="b">The second full path.</param>
         /// <returns>True where both have the same root.</returns>
-        internal static bool SameRoot(string a, string b) =>
-            string.Equals(
-                Path.GetPathRoot(a.TrimEnd('\\', '/') + "\\"),
-                Path.GetPathRoot(b.TrimEnd('\\', '/') + "\\"),
+        internal static bool SameRoot(string a, string b)
+        {
+            string plainA = CadLoadSecurity.StripExtendedPrefix(a);
+            string plainB = CadLoadSecurity.StripExtendedPrefix(b);
+            return string.Equals(
+                Path.GetPathRoot(plainA.TrimEnd('\\', '/') + "\\"),
+                Path.GetPathRoot(plainB.TrimEnd('\\', '/') + "\\"),
                 StringComparison.OrdinalIgnoreCase
             );
+        }
 
         /// <summary>
         /// Compares an existing file path (such as an open drawing's file) against a target path three ways:
