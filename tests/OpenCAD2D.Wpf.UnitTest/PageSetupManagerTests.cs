@@ -411,21 +411,45 @@ namespace OpenCAD2D.Wpf.UnitTest
                     CadDocument document = PlotPdfTests.Plan();
                     Assert.True(OnA2().SaveAsPageSetup(document, "A2 plan", true).Succeeded);
                     var manager = new PageSetupManagerWindow(Manager(document));
-                    manager.Body.Measure(new System.Windows.Size(640, 440));
-                    manager.Body.Arrange(new System.Windows.Rect(0, 0, 640, 440));
-                    Assert.True(manager.Body.ActualWidth > 0);
+
+                    try
+                    {
+                        manager.Body.Measure(new System.Windows.Size(640, 440));
+                        manager.Body.Arrange(new System.Windows.Rect(0, 0, 640, 440));
+                        Assert.True(manager.Body.ActualWidth > 0);
+                    }
+                    finally
+                    {
+                        manager.Close();
+                    }
 
                     var name = new PageSetupNameWindow(
                         new PageSetupNameViewModel("New Page Setup", new[] { "A2 plan" }, new[] { "<None>", "*Model*" })
                     );
-                    name.Body.Measure(new System.Windows.Size(400, 400));
-                    name.Body.Arrange(new System.Windows.Rect(0, 0, 400, 400));
-                    Assert.True(name.Body.ActualHeight > 0);
+
+                    try
+                    {
+                        name.Body.Measure(new System.Windows.Size(400, 400));
+                        name.Body.Arrange(new System.Windows.Rect(0, 0, 400, 400));
+                        Assert.True(name.Body.ActualHeight > 0);
+                    }
+                    finally
+                    {
+                        name.Close();
+                    }
 
                     var import = new ImportPageSetupsWindow(new ImportPageSetupsViewModel("x.dxf", new[] { "A", "B" }));
-                    import.Body.Measure(new System.Windows.Size(420, 380));
-                    import.Body.Arrange(new System.Windows.Rect(0, 0, 420, 380));
-                    Assert.True(import.Body.ActualWidth > 0);
+
+                    try
+                    {
+                        import.Body.Measure(new System.Windows.Size(420, 380));
+                        import.Body.Arrange(new System.Windows.Rect(0, 0, 420, 380));
+                        Assert.True(import.Body.ActualWidth > 0);
+                    }
+                    finally
+                    {
+                        import.Close();
+                    }
 
                     var job = new CadPlotJob(document.ModelSpace, PlotPdfTests.AtOneToTwenty(), DisplayBox.Empty, null);
                     var dialog = new PlotDialogViewModel(
@@ -436,9 +460,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                     );
                     dialog.Device = dialog.Devices.Single(d => d.Name == "Office printer");
                     var plot = new PlotWindow(dialog);
-                    plot.Body.Measure(new System.Windows.Size(1040, 760));
-                    plot.Body.Arrange(new System.Windows.Rect(0, 0, 1040, 760));
-                    Assert.True(plot.Body.ActualWidth > 0);
+
+                    try
+                    {
+                        plot.Body.Measure(new System.Windows.Size(1040, 760));
+                        plot.Body.Arrange(new System.Windows.Rect(0, 0, 1040, 760));
+                        Assert.True(plot.Body.ActualWidth > 0);
+                    }
+                    finally
+                    {
+                        plot.Close();
+                    }
                 }
                 catch (System.Exception exception)
                 {

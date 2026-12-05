@@ -563,44 +563,61 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var dialog = new SelectTemplateViewModel(folder.FullPath, CadTemplate.FindIn(folder.FullPath));
                     var window = new SelectTemplateWindow(dialog);
-                    window.Body.Measure(new Size(520, 440));
-                    window.Body.Arrange(new Rect(0, 0, 520, 440));
-                    window.Body.UpdateLayout();
 
-                    List<FrameworkElement> named = Logical(window.Body)
-                        .OfType<FrameworkElement>()
-                        .Where(e => !string.IsNullOrEmpty(AutomationProperties.GetName(e)))
-                        .ToList();
-                    Assert.Equal(
-                        expected.OrderBy(n => n, StringComparer.Ordinal),
-                        named.Select(AutomationProperties.GetName).OrderBy(n => n, StringComparer.Ordinal)
-                    );
-                    Assert.True(named.Single(e => AutomationProperties.GetName(e) == "Open").IsEnabled);
+                    try
+                    {
+                        window.Body.Measure(new Size(520, 440));
+                        window.Body.Arrange(new Rect(0, 0, 520, 440));
+                        window.Body.UpdateLayout();
 
-                    // The description is the selected template's, shown under the list.
-                    var description = (TextBlock)named.Single(e => AutomationProperties.GetName(e) == "Description");
-                    Assert.Equal("Office plan, inches", description.Text);
+                        List<FrameworkElement> named = Logical(window.Body)
+                            .OfType<FrameworkElement>()
+                            .Where(e => !string.IsNullOrEmpty(AutomationProperties.GetName(e)))
+                            .ToList();
+                        Assert.Equal(
+                            expected.OrderBy(n => n, StringComparer.Ordinal),
+                            named.Select(AutomationProperties.GetName).OrderBy(n => n, StringComparer.Ordinal)
+                        );
+                        Assert.True(named.Single(e => AutomationProperties.GetName(e) == "Open").IsEnabled);
 
-                    var chosen = 0;
-                    window.Model.Chosen += (s, e) => chosen++;
-                    window.Model.OpenImperial();
-                    Assert.Equal(1, chosen);
+                        // The description is the selected template's, shown under the list.
+                        var description = (TextBlock)
+                            named.Single(e => AutomationProperties.GetName(e) == "Description");
+                        Assert.Equal("Office plan, inches", description.Text);
+
+                        var chosen = 0;
+                        window.Model.Chosen += (s, e) => chosen++;
+                        window.Model.OpenImperial();
+                        Assert.Equal(1, chosen);
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
 
                     var none = new SelectTemplateWindow(new SelectTemplateViewModel(folder.FullPath, new string[0]));
-                    none.Body.Measure(new Size(520, 440));
-                    none.Body.Arrange(new Rect(0, 0, 520, 440));
-                    none.Body.UpdateLayout();
-                    FrameworkElement open = Logical(none.Body)
-                        .OfType<FrameworkElement>()
-                        .Single(e => AutomationProperties.GetName(e) == "Open");
-                    Assert.False(open.IsEnabled);
-                    Assert.Equal(
-                        Visibility.Visible,
-                        Logical(none.Body)
-                            .OfType<TextBlock>()
-                            .Single(t => t.Text.StartsWith("No template in this folder", StringComparison.Ordinal))
-                            .Visibility
-                    );
+
+                    try
+                    {
+                        none.Body.Measure(new Size(520, 440));
+                        none.Body.Arrange(new Rect(0, 0, 520, 440));
+                        none.Body.UpdateLayout();
+                        FrameworkElement open = Logical(none.Body)
+                            .OfType<FrameworkElement>()
+                            .Single(e => AutomationProperties.GetName(e) == "Open");
+                        Assert.False(open.IsEnabled);
+                        Assert.Equal(
+                            Visibility.Visible,
+                            Logical(none.Body)
+                                .OfType<TextBlock>()
+                                .Single(t => t.Text.StartsWith("No template in this folder", StringComparison.Ordinal))
+                                .Visibility
+                        );
+                    }
+                    finally
+                    {
+                        none.Close();
+                    }
                 });
             }
         }

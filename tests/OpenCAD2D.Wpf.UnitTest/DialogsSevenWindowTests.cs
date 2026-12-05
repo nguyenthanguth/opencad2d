@@ -214,8 +214,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                     MainViewModel model = Open(folder, out string[] handles);
                     model.ShowObjectScale = dialog =>
                     {
-                        Lay(new ObjectScaleWindow(dialog).Body);
-                        Lay(new ObjectScaleAddWindow(new ObjectScaleAddViewModel(dialog.AddChoices)).Body);
+                        var scaleWindow = new ObjectScaleWindow(dialog);
+
+                        try
+                        {
+                            Lay(scaleWindow.Body);
+                        }
+                        finally
+                        {
+                            scaleWindow.Close();
+                        }
+
+                        var addWindow = new ObjectScaleAddWindow(new ObjectScaleAddViewModel(dialog.AddChoices));
+
+                        try
+                        {
+                            Lay(addWindow.Body);
+                        }
+                        finally
+                        {
+                            addWindow.Close();
+                        }
+
                         return false;
                     };
 
@@ -430,8 +450,27 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var dialog = new PlotStampViewModel(new CadPlotStamp { UserFields = new[] { "Project 2611" } });
-                Lay(new PlotStampWindow(dialog).Body);
-                Lay(new UserDefinedFieldsWindow(new UserDefinedFieldsViewModel(dialog.Stamp.UserFields)).Body);
+                var stampWindow = new PlotStampWindow(dialog);
+
+                try
+                {
+                    Lay(stampWindow.Body);
+                }
+                finally
+                {
+                    stampWindow.Close();
+                }
+
+                var fieldsWindow = new UserDefinedFieldsWindow(new UserDefinedFieldsViewModel(dialog.Stamp.UserFields));
+
+                try
+                {
+                    Lay(fieldsWindow.Body);
+                }
+                finally
+                {
+                    fieldsWindow.Close();
+                }
             });
         }
 

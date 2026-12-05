@@ -86,10 +86,18 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new DclDialogWindow(Make("ghedit"));
-                Lay(window);
 
-                Assert.Equal(433, window.Chrome.ActualWidth, 6);
-                Assert.Equal(109, window.Chrome.ActualHeight, 6);
+                try
+                {
+                    Lay(window);
+
+                    Assert.Equal(433, window.Chrome.ActualWidth, 6);
+                    Assert.Equal(109, window.Chrome.ActualHeight, 6);
+                }
+                finally
+                {
+                    window.Release();
+                }
             });
         }
 
@@ -100,17 +108,25 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new DclDialogWindow(Make("ghedit"));
-                Lay(window);
 
-                Point tile = At(window, "text");
-                Assert.Equal(16, tile.X, 6);
-                Assert.Equal(37, tile.Y, 6);
-                Point ok = At(window, "accept");
-                Assert.Equal(151, ok.X, 6);
-                Assert.Equal(73, ok.Y, 6);
-                Point cancel = At(window, "cancel");
-                Assert.Equal(228, cancel.X, 6);
-                Assert.Equal(73, cancel.Y, 6);
+                try
+                {
+                    Lay(window);
+
+                    Point tile = At(window, "text");
+                    Assert.Equal(16, tile.X, 6);
+                    Assert.Equal(37, tile.Y, 6);
+                    Point ok = At(window, "accept");
+                    Assert.Equal(151, ok.X, 6);
+                    Assert.Equal(73, ok.Y, 6);
+                    Point cancel = At(window, "cancel");
+                    Assert.Equal(228, cancel.X, 6);
+                    Assert.Equal(73, cancel.Y, 6);
+                }
+                finally
+                {
+                    window.Release();
+                }
             });
         }
 
@@ -122,13 +138,21 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new DclDialogWindow(Make("ghfields"));
-                Lay(window);
 
-                Assert.Equal(227, window.Chrome.ActualHeight, 6);
-                DclTileView text = Assert.Single(window.Views, view => view.Tile.Kind == "text");
-                Assert.Equal(35, text.Element.TranslatePoint(new Point(0, 0), window.Chrome).Y, 6);
-                Assert.Equal(59, At(window, "lst").Y, 6);
-                Assert.Equal(191, At(window, "accept").Y, 6);
+                try
+                {
+                    Lay(window);
+
+                    Assert.Equal(227, window.Chrome.ActualHeight, 6);
+                    DclTileView text = Assert.Single(window.Views, view => view.Tile.Kind == "text");
+                    Assert.Equal(35, text.Element.TranslatePoint(new Point(0, 0), window.Chrome).Y, 6);
+                    Assert.Equal(59, At(window, "lst").Y, 6);
+                    Assert.Equal(191, At(window, "accept").Y, 6);
+                }
+                finally
+                {
+                    window.Release();
+                }
             });
         }
 

@@ -295,6 +295,18 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 try
                 {
+                    void LayWindow(Window w, FrameworkElement body)
+                    {
+                        try
+                        {
+                            Lay(body);
+                        }
+                        finally
+                        {
+                            w.Close();
+                        }
+                    }
+
                     var page = new MlineStyleEditViewModel(
                         "New Multiline Style: A",
                         new DxfMlineStyleSettings(),
@@ -302,15 +314,30 @@ namespace OpenCAD2D.Wpf.UnitTest
                         null
                     );
                     var tools = new MlineEditToolsViewModel(new CadMlineEditRequest());
-                    Lay(new MlineStyleEditWindow(page).Body);
-                    Lay(new MlineEditToolsWindow(tools).Body);
+                    var editWindow = new MlineStyleEditWindow(page);
+                    LayWindow(editWindow, editWindow.Body);
+                    var toolsWindow = new MlineEditToolsWindow(tools);
+                    LayWindow(toolsWindow, toolsWindow.Body);
                     CadDocument blank = CadDocument.From(new DxfDatabase("AC1027"), "blank.dxf");
                     var hatch = new HatchSettingsViewModel(blank, new CadHatchSettings(), false);
-                    Lay(new HatchSettingsWindow(hatch).Body);
+                    var hatchWindow = new HatchSettingsWindow(hatch);
+                    LayWindow(hatchWindow, hatchWindow.Body);
 
-                    foreach (Window window in Windows())
+                    List<Window> windows = Windows().ToList();
+
+                    try
                     {
-                        Lay((FrameworkElement)window.Content);
+                        foreach (Window window in windows)
+                        {
+                            Lay((FrameworkElement)window.Content);
+                        }
+                    }
+                    finally
+                    {
+                        foreach (Window window in windows)
+                        {
+                            window.Close();
+                        }
                     }
                 }
                 catch (Exception e)
@@ -503,7 +530,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                     string handle = model.Document.ModelSpace.Block.OfType<DxfRasterImage>().Single().Handle;
                     model.ShowImageAdjust = dialog =>
                     {
-                        Lay(new ImageAdjustWindow(dialog).Body);
+                        var adjustWindow = new ImageAdjustWindow(dialog);
+
+                        try
+                        {
+                            Lay(adjustWindow.Body);
+                        }
+                        finally
+                        {
+                            adjustWindow.Close();
+                        }
+
                         Assert.False(dialog.HasPicture);
                         Assert.Equal("1 image selected.", dialog.Caption);
                         dialog.Brightness = 150;

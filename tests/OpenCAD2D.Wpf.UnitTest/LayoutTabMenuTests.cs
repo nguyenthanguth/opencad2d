@@ -332,8 +332,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                     _ = PackUriHelper.UriSchemePack;
                     var vm = new MoveCopyLayoutViewModel(new[] { "Layout1", "Layout2" }, new[] { "Layout1" });
                     var window = new MoveCopyLayoutWindow(vm);
-                    Assert.Equal(300.0, window.Width);
-                    Assert.NotNull(window.Body);
+
+                    try
+                    {
+                        Assert.Equal(300.0, window.Width);
+                        Assert.NotNull(window.Body);
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 });
             }
         }

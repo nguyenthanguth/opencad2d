@@ -483,28 +483,38 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Assert.True(model.Open(path));
                         model.Execute("-VPORTS");
                         model.Execute("4");
-                        var windows = new List<Window>
-                        {
-                            new ViewportsWindow(new ViewportsViewModel(model.ModelTiles)),
-                            new SelectionFiltersWindow(
-                                new SelectionFiltersViewModel(model.Document, new CadSelectionFilter())
-                            ),
-                            new QuickCalcWindow(new QuickCalcViewModel(null, null)),
-                            new QuickPropertiesWindow(model),
-                        };
+                        var windows = new List<Window>();
 
-                        foreach (Window window in windows)
+                        try
                         {
-                            var body = (FrameworkElement)window.Content;
-                            window.Content = null;
-                            body.DataContext = window.DataContext;
-                            double width = double.IsNaN(window.Width) ? 400 : window.Width;
-                            double height = double.IsNaN(window.Height) ? 400 : window.Height;
-                            body.Measure(new Size(width, height));
-                            body.Arrange(new Rect(0, 0, width, height));
-                            body.UpdateLayout();
-                            Assert.True(body.ActualWidth > 0, window.Title);
-                            window.Close();
+                            windows.Add(new ViewportsWindow(new ViewportsViewModel(model.ModelTiles)));
+                            windows.Add(
+                                new SelectionFiltersWindow(
+                                    new SelectionFiltersViewModel(model.Document, new CadSelectionFilter())
+                                )
+                            );
+                            windows.Add(new QuickCalcWindow(new QuickCalcViewModel(null, null)));
+                            windows.Add(new QuickPropertiesWindow(model));
+
+                            foreach (Window window in windows)
+                            {
+                                var body = (FrameworkElement)window.Content;
+                                window.Content = null;
+                                body.DataContext = window.DataContext;
+                                double width = double.IsNaN(window.Width) ? 400 : window.Width;
+                                double height = double.IsNaN(window.Height) ? 400 : window.Height;
+                                body.Measure(new Size(width, height));
+                                body.Arrange(new Rect(0, 0, width, height));
+                                body.UpdateLayout();
+                                Assert.True(body.ActualWidth > 0, window.Title);
+                            }
+                        }
+                        finally
+                        {
+                            foreach (Window window in windows)
+                            {
+                                window.Close();
+                            }
                         }
 
                         var tilesView = new CadTilesView();

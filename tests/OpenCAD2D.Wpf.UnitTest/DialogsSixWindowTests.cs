@@ -606,27 +606,47 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 try
                 {
+                    void LayWindow(System.Windows.Window w, System.Windows.FrameworkElement body)
+                    {
+                        try
+                        {
+                            Lay(body);
+                        }
+                        finally
+                        {
+                            w.Close();
+                        }
+                    }
+
                     CadDocument document = CadDocument.From(Drawing(), "windows.dxf");
                     string[] types = { "Picture (*.bmp;*.png)" };
                     var job = new CadExportJob("Insert Object", types, types[0], null);
-                    Lay(new InsertObjectWindow(new InsertObjectViewModel(job)).Body);
-                    Lay(new InsertObjectWindow(new InsertObjectViewModel(job) { IsCreateNew = true }).Body);
-                    Lay(new DrawingRecoveryWindow(new DrawingRecoveryViewModel(new BackupFileRow[0], _ => { })).Body);
-                    Lay(new CheckSpellingSettingsWindow(new CheckSpellingSettingsViewModel(null)).Body);
-                    Lay(new ViewportsWindow(new ViewportsViewModel(document)).Body);
-                    Lay(new ViewportsWindow(new ViewportsViewModel(document) { IsNamedTab = true }).Body);
-                    Lay(
-                        new HatchSettingsWindow(
-                            new HatchSettingsViewModel(document, new CadHatchSettings(), false)
-                        ).Body
+                    var insert1 = new InsertObjectWindow(new InsertObjectViewModel(job));
+                    LayWindow(insert1, insert1.Body);
+                    var insert2 = new InsertObjectWindow(new InsertObjectViewModel(job) { IsCreateNew = true });
+                    LayWindow(insert2, insert2.Body);
+                    var recovery = new DrawingRecoveryWindow(
+                        new DrawingRecoveryViewModel(new BackupFileRow[0], _ => { })
                     );
+                    LayWindow(recovery, recovery.Body);
+                    var spelling = new CheckSpellingSettingsWindow(new CheckSpellingSettingsViewModel(null));
+                    LayWindow(spelling, spelling.Body);
+                    var viewports1 = new ViewportsWindow(new ViewportsViewModel(document));
+                    LayWindow(viewports1, viewports1.Body);
+                    var viewports2 = new ViewportsWindow(new ViewportsViewModel(document) { IsNamedTab = true });
+                    LayWindow(viewports2, viewports2.Body);
+                    var hatch = new HatchSettingsWindow(
+                        new HatchSettingsViewModel(document, new CadHatchSettings(), false)
+                    );
+                    LayWindow(hatch, hatch.Body);
                     var style = new MlineStyleEditViewModel(
                         "New Multiline Style: A",
                         new DxfMlineStyleSettings(),
                         false,
                         null
                     );
-                    Lay(new MlineStyleEditWindow(style).Body);
+                    var mline = new MlineStyleEditWindow(style);
+                    LayWindow(mline, mline.Body);
                 }
                 catch (Exception e)
                 {

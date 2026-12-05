@@ -535,11 +535,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static TransmittalWindow Made(TransmittalViewModel dialog, out FrameworkElement body)
         {
             var window = new TransmittalWindow(dialog);
-            body = window.Body;
-            CadAppHost.TakeOut(window, body);
-            body.DataContext = dialog;
-            Layout(body, 720, 452);
-            return window;
+
+            try
+            {
+                body = window.Body;
+                CadAppHost.TakeOut(window, body);
+                body.DataContext = dialog;
+                Layout(body, 720, 452);
+                return window;
+            }
+            catch
+            {
+                window.Close();
+                throw;
+            }
         }
 
         private static string Png(FrameworkElement element, string name)
@@ -582,35 +591,41 @@ namespace OpenCAD2D.Wpf.UnitTest
                 dialog.Notes = "Issued for tender, 26 Nov 2026.";
                 TransmittalWindow window = Made(dialog, out FrameworkElement body);
 
-                Assert.Equal("Create Transmittal", window.Title);
-                List<string> words = Descendants(body).OfType<TextBlock>().Select(t => t.Text).ToList();
-                Assert.Contains("Create Transmittal", words);
-                Assert.Contains("Enter notes to be included with this transmittal package:", words);
-                Assert.Contains("Zip file:", words);
-                Assert.Contains("Example Tower", words);
-                Assert.Contains("A-202 - East and West Elevations", words);
-                Assert.Equal(
-                    new[] { "Sheets", "Files Table" },
-                    Descendants(body).OfType<RadioButton>().Select(r => (string)r.Content).ToArray()
-                );
-                Assert.Equal(
-                    new[] { "View Report…", "OK", "Cancel", "Help" },
-                    Descendants(body)
-                        .OfType<Button>()
-                        .Select(b => b.Content as string)
-                        .Where(c => c != null && c != "…")
-                        .ToArray()
-                );
-                Assert.Contains(Descendants(body).OfType<CheckBox>(), c =>
-                    c.Content as string == "Update fields in the copies first" && c.IsChecked == true
-                );
-                TextBox notes = Descendants(body)
-                    .OfType<TextBox>()
-                    .First(t => t.Text.StartsWith("Issued", StringComparison.Ordinal));
-                Assert.True(notes.AcceptsReturn);
-                ListBox sheets = Descendants(body).OfType<ListBox>().First(l => l.Items.Count == 8);
-                Assert.Equal(Visibility.Visible, sheets.Visibility);
-                window.Close();
+                try
+                {
+                    Assert.Equal("Create Transmittal", window.Title);
+                    List<string> words = Descendants(body).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    Assert.Contains("Create Transmittal", words);
+                    Assert.Contains("Enter notes to be included with this transmittal package:", words);
+                    Assert.Contains("Zip file:", words);
+                    Assert.Contains("Example Tower", words);
+                    Assert.Contains("A-202 - East and West Elevations", words);
+                    Assert.Equal(
+                        new[] { "Sheets", "Files Table" },
+                        Descendants(body).OfType<RadioButton>().Select(r => (string)r.Content).ToArray()
+                    );
+                    Assert.Equal(
+                        new[] { "View Report…", "OK", "Cancel", "Help" },
+                        Descendants(body)
+                            .OfType<Button>()
+                            .Select(b => b.Content as string)
+                            .Where(c => c != null && c != "…")
+                            .ToArray()
+                    );
+                    Assert.Contains(Descendants(body).OfType<CheckBox>(), c =>
+                        c.Content as string == "Update fields in the copies first" && c.IsChecked == true
+                    );
+                    TextBox notes = Descendants(body)
+                        .OfType<TextBox>()
+                        .First(t => t.Text.StartsWith("Issued", StringComparison.Ordinal));
+                    Assert.True(notes.AcceptsReturn);
+                    ListBox sheets = Descendants(body).OfType<ListBox>().First(l => l.Items.Count == 8);
+                    Assert.Equal(Visibility.Visible, sheets.Visibility);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -624,25 +639,32 @@ namespace OpenCAD2D.Wpf.UnitTest
                 File.Delete(Path.Combine(Outside, "site-photo.jpg"));
                 TransmittalViewModel dialog = Dialog(file, "Architectural");
                 dialog.IsFilesTab = true;
-                Made(dialog, out FrameworkElement body);
+                TransmittalWindow window = Made(dialog, out FrameworkElement body);
 
-                List<string> words = Descendants(body).OfType<TextBlock>().Select(t => t.Text).ToList();
-                Assert.Contains("File name", words);
-                Assert.Contains("Path in zip", words);
-                Assert.Contains("Size", words);
-                Assert.Contains("Example Tower.dst", words);
-                Assert.Contains("missing: referenced by A-101 Ground Floor Plan.dwg", words);
-                Assert.Contains("1 file not found; it is listed in the report and left out.", words);
-                ListBox sheets = Descendants(body).OfType<ListBox>().First(l => l.Name == "SheetList");
-                Assert.Equal(Visibility.Collapsed, sheets.Visibility);
-                Assert.Equal(
-                    Visibility.Visible,
-                    Descendants(body).OfType<ListBox>().Single(l => l.Name == "FileList").Visibility
-                );
-                TextBlock status = Descendants(body)
-                    .OfType<TextBlock>()
-                    .Single(t => System.Windows.Automation.AutomationProperties.GetName(t) == "Message");
-                Assert.Equal("#FFFF8A7A", ((SolidColorBrush)status.Foreground).Color.ToString());
+                try
+                {
+                    List<string> words = Descendants(body).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    Assert.Contains("File name", words);
+                    Assert.Contains("Path in zip", words);
+                    Assert.Contains("Size", words);
+                    Assert.Contains("Example Tower.dst", words);
+                    Assert.Contains("missing: referenced by A-101 Ground Floor Plan.dwg", words);
+                    Assert.Contains("1 file not found; it is listed in the report and left out.", words);
+                    ListBox sheets = Descendants(body).OfType<ListBox>().First(l => l.Name == "SheetList");
+                    Assert.Equal(Visibility.Collapsed, sheets.Visibility);
+                    Assert.Equal(
+                        Visibility.Visible,
+                        Descendants(body).OfType<ListBox>().Single(l => l.Name == "FileList").Visibility
+                    );
+                    TextBlock status = Descendants(body)
+                        .OfType<TextBlock>()
+                        .Single(t => System.Windows.Automation.AutomationProperties.GetName(t) == "Message");
+                    Assert.Equal("#FFFF8A7A", ((SolidColorBrush)status.Foreground).Color.ToString());
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -655,23 +677,47 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadSheetSetFile file = Tower();
                 TransmittalViewModel sheets = Dialog(file);
                 sheets.Notes = "Issued for tender, 26 Nov 2026.";
-                Made(sheets, out FrameworkElement sheetsBody);
-                Png(sheetsBody, "transmittal-sheets");
+                TransmittalWindow sheetsWindow = Made(sheets, out FrameworkElement sheetsBody);
+
+                try
+                {
+                    Png(sheetsBody, "transmittal-sheets");
+                }
+                finally
+                {
+                    sheetsWindow.Close();
+                }
 
                 File.Delete(Path.Combine(Outside, "site-photo.jpg"));
                 TransmittalViewModel table = Dialog(file);
                 table.Notes = "Issued for tender, 26 Nov 2026.";
                 table.IsFilesTab = true;
-                Made(table, out FrameworkElement tableBody);
-                Png(tableBody, "transmittal-files");
+                TransmittalWindow tableWindow = Made(table, out FrameworkElement tableBody);
+
+                try
+                {
+                    Png(tableBody, "transmittal-files");
+                }
+                finally
+                {
+                    tableWindow.Close();
+                }
 
                 string text = null;
                 table.ShowReport = report => text = report;
                 table.ViewReport();
                 var report = new TransmittalReportWindow(table.SetName, text);
-                CadAppHost.TakeOut(report, report.Body);
-                Layout(report.Body, 640, 480);
-                Png(report.Body, "transmittal-report");
+
+                try
+                {
+                    CadAppHost.TakeOut(report, report.Body);
+                    Layout(report.Body, 640, 480);
+                    Png(report.Body, "transmittal-report");
+                }
+                finally
+                {
+                    report.Close();
+                }
             });
         }
     }

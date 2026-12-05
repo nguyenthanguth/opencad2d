@@ -232,11 +232,19 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var request = new CadDimInspectRequest(new[] { (DxfDimension)model.Document.FindEntity(handle) });
                     var window = new DimInspectWindow(new DimInspectViewModel(request));
-                    FrameworkElement body = window.Body;
-                    body.Measure(new Size(460, 330));
-                    body.Arrange(new Rect(0, 0, 460, 330));
-                    body.UpdateLayout();
-                    Assert.True(body.ActualWidth > 0);
+
+                    try
+                    {
+                        FrameworkElement body = window.Body;
+                        body.Measure(new Size(460, 330));
+                        body.Arrange(new Rect(0, 0, 460, 330));
+                        body.UpdateLayout();
+                        Assert.True(body.ActualWidth > 0);
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 }
                 catch (Exception e)
                 {

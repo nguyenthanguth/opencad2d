@@ -635,28 +635,55 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 OnSta(() =>
                 {
-                    var excel = new ExcelDataLinkViewModel(model.Document, "Parts");
-                    Lay(new ExcelDataLinkWindow(excel).Body);
-                    Lay(new DataLinkManagerWindow(new DataLinkManagerViewModel(model.Document)).Body);
-                    Lay(new DataLinkManagerWindow(new DataLinkManagerViewModel(model.Document, true)).Body);
-                    Lay(new DataLinkNameWindow(null).Body);
-
-                    var wizard = new DataExtractionViewModel(new CadDataExtractionRequest(model.Document));
-                    var window = new DataExtractionWindow(wizard);
-                    wizard.AskSaveAs = offered => dxe;
-
-                    for (int page = 0; page < 8; page++)
+                    void LayWindow(Window w, FrameworkElement body)
                     {
-                        Lay(window.Body);
-
-                        if (page < 7)
+                        try
                         {
-                            wizard.Next();
+                            Lay(body);
+                        }
+                        finally
+                        {
+                            w.Close();
                         }
                     }
 
+                    var excel = new ExcelDataLinkViewModel(model.Document, "Parts");
+                    var excelWindow = new ExcelDataLinkWindow(excel);
+                    LayWindow(excelWindow, excelWindow.Body);
+                    var managerWindow = new DataLinkManagerWindow(new DataLinkManagerViewModel(model.Document));
+                    LayWindow(managerWindow, managerWindow.Body);
+                    var managerPickWindow = new DataLinkManagerWindow(
+                        new DataLinkManagerViewModel(model.Document, true)
+                    );
+                    LayWindow(managerPickWindow, managerPickWindow.Body);
+                    var nameWindow = new DataLinkNameWindow(null);
+                    LayWindow(nameWindow, nameWindow.Body);
+
+                    var wizard = new DataExtractionViewModel(new CadDataExtractionRequest(model.Document));
+                    var window = new DataExtractionWindow(wizard);
+
+                    try
+                    {
+                        wizard.AskSaveAs = offered => dxe;
+
+                        for (int page = 0; page < 8; page++)
+                        {
+                            Lay(window.Body);
+
+                            if (page < 7)
+                            {
+                                wizard.Next();
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
+
                     var insert = new InsertTableViewModel(new CadInsertTableRequest(model.Document));
-                    Lay(new InsertTableWindow(insert).Body);
+                    var insertWindow = new InsertTableWindow(insert);
+                    LayWindow(insertWindow, insertWindow.Body);
                 });
             }
         }

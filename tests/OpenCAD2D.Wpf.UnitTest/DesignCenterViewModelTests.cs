@@ -524,36 +524,46 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var model = new MainViewModel();
                 var palette = new DesignCenterViewModel(model, Array.Empty<string>());
                 var window = new DesignCenterWindow(palette);
-                var dock = (DockPanel)((Border)window.Body).Child;
-                Border previewPane = dock.Children.OfType<Border>().Single(b => Math.Abs(b.Height - 200.0) < 0.1);
-                Border descriptionPane = dock.Children.OfType<Border>().Single(b => Math.Abs(b.Height - 64.0) < 0.1);
-                DockPanel content = dock.Children.OfType<DockPanel>().Single();
 
-                void Layout()
+                try
                 {
-                    window.Body.Measure(new Size(window.Width, window.Height));
-                    window.Body.Arrange(new Rect(0, 0, window.Width, window.Height));
-                    window.Body.UpdateLayout();
+                    var dock = (DockPanel)((Border)window.Body).Child;
+                    Border previewPane = dock.Children.OfType<Border>().Single(b => Math.Abs(b.Height - 200.0) < 0.1);
+                    Border descriptionPane = dock
+                        .Children.OfType<Border>()
+                        .Single(b => Math.Abs(b.Height - 64.0) < 0.1);
+                    DockPanel content = dock.Children.OfType<DockPanel>().Single();
+
+                    void Layout()
+                    {
+                        window.Body.Measure(new Size(window.Width, window.Height));
+                        window.Body.Arrange(new Rect(0, 0, window.Width, window.Height));
+                        window.Body.UpdateLayout();
+                    }
+
+                    Layout();
+                    Assert.Equal(Visibility.Visible, previewPane.Visibility);
+                    Assert.Equal(Visibility.Collapsed, descriptionPane.Visibility);
+
+                    palette.ShowPreview = false;
+                    palette.ShowDescription = true;
+                    Layout();
+                    Assert.Equal(Visibility.Collapsed, previewPane.Visibility);
+                    Assert.Equal(Visibility.Visible, descriptionPane.Visibility);
+                    Assert.Equal(64.0, descriptionPane.ActualHeight, 6);
+                    double heightWithDescription = content.ActualHeight;
+
+                    palette.ShowDescription = false;
+                    Layout();
+                    Assert.Equal(Visibility.Collapsed, previewPane.Visibility);
+                    Assert.Equal(Visibility.Collapsed, descriptionPane.Visibility);
+                    Assert.Equal(0.0, descriptionPane.ActualHeight, 6);
+                    Assert.Equal(heightWithDescription + 64.0, content.ActualHeight, 6);
                 }
-
-                Layout();
-                Assert.Equal(Visibility.Visible, previewPane.Visibility);
-                Assert.Equal(Visibility.Collapsed, descriptionPane.Visibility);
-
-                palette.ShowPreview = false;
-                palette.ShowDescription = true;
-                Layout();
-                Assert.Equal(Visibility.Collapsed, previewPane.Visibility);
-                Assert.Equal(Visibility.Visible, descriptionPane.Visibility);
-                Assert.Equal(64.0, descriptionPane.ActualHeight, 6);
-                double heightWithDescription = content.ActualHeight;
-
-                palette.ShowDescription = false;
-                Layout();
-                Assert.Equal(Visibility.Collapsed, previewPane.Visibility);
-                Assert.Equal(Visibility.Collapsed, descriptionPane.Visibility);
-                Assert.Equal(0.0, descriptionPane.ActualHeight, 6);
-                Assert.Equal(heightWithDescription + 64.0, content.ActualHeight, 6);
+                finally
+                {
+                    window.Close();
+                }
             });
         }
     }

@@ -124,11 +124,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static SheetSetManagerWindow Made(SheetSetManagerViewModel palette, out FrameworkElement body)
         {
             var window = new SheetSetManagerWindow(palette);
-            body = window.Body;
-            CadAppHost.TakeOut(window, body);
-            body.DataContext = palette;
-            Layout(body, 320, 760);
-            return window;
+
+            try
+            {
+                body = window.Body;
+                CadAppHost.TakeOut(window, body);
+                body.DataContext = palette;
+                Layout(body, 320, 760);
+                return window;
+            }
+            catch
+            {
+                window.Close();
+                throw;
+            }
         }
 
         private static string Png(FrameworkElement element, string name)
@@ -252,37 +261,50 @@ namespace OpenCAD2D.Wpf.UnitTest
                 palette.OpenSet(Dst);
                 SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                Assert.Equal("Sheet Set Manager", window.Title);
-                List<string> words = Descendants(body).OfType<TextBlock>().Select(t => t.Text).ToList();
-                Assert.Contains("Sheet Set Manager", words);
-                Assert.Contains("Example Tower", words);
-                Assert.Equal(
-                    new[] { "Sheet List", "Sheet Views", "Model Views", "Details", "Preview" },
-                    Descendants(body).OfType<RadioButton>().Select(r => (string)r.Content).ToArray()
-                );
-                Assert.Equal(
-                    new[] { "Publish to PDF", "Publish to Plotter", "Publish Using Page Setup Override", "Publish" },
-                    Descendants(body)
-                        .OfType<Button>()
-                        .Select(b => (string)b.ToolTip)
-                        .Where(t => t != null && t != "Close (SHEETSETHIDE)")
-                        .ToArray()
-                );
-                Assert.All(Descendants(body).OfType<Button>().Where(b => b.ToolTip as string == "Publish to PDF"), b =>
-                    Assert.True(b.IsEnabled)
-                );
-                ListBox tree = Descendants(body).OfType<ListBox>().Single();
-                Assert.Equal(15, tree.Items.Count);
-                Assert.Equal(SelectionMode.Extended, tree.SelectionMode);
-                Assert.True(tree.AllowDrop);
-                Assert.Contains("Architectural", words);
-                Assert.Contains("A-101 - Ground Floor Plan", words);
+                try
+                {
+                    Assert.Equal("Sheet Set Manager", window.Title);
+                    List<string> words = Descendants(body).OfType<TextBlock>().Select(t => t.Text).ToList();
+                    Assert.Contains("Sheet Set Manager", words);
+                    Assert.Contains("Example Tower", words);
+                    Assert.Equal(
+                        new[] { "Sheet List", "Sheet Views", "Model Views", "Details", "Preview" },
+                        Descendants(body).OfType<RadioButton>().Select(r => (string)r.Content).ToArray()
+                    );
+                    Assert.Equal(
+                        new[]
+                        {
+                            "Publish to PDF",
+                            "Publish to Plotter",
+                            "Publish Using Page Setup Override",
+                            "Publish",
+                        },
+                        Descendants(body)
+                            .OfType<Button>()
+                            .Select(b => (string)b.ToolTip)
+                            .Where(t => t != null && t != "Close (SHEETSETHIDE)")
+                            .ToArray()
+                    );
+                    Assert.All(
+                        Descendants(body).OfType<Button>().Where(b => b.ToolTip as string == "Publish to PDF"),
+                        b => Assert.True(b.IsEnabled)
+                    );
+                    ListBox tree = Descendants(body).OfType<ListBox>().Single();
+                    Assert.Equal(15, tree.Items.Count);
+                    Assert.Equal(SelectionMode.Extended, tree.SelectionMode);
+                    Assert.True(tree.AllowDrop);
+                    Assert.Contains("Architectural", words);
+                    Assert.Contains("A-101 - Ground Floor Plan", words);
 
-                Button cross = Descendants(body)
-                    .OfType<Button>()
-                    .Single(b => b.Style == (Style)window.FindResource("GhTitleCloseButton"));
-                Assert.Equal("Close (SHEETSETHIDE)", cross.ToolTip);
-                window.Close();
+                    Button cross = Descendants(body)
+                        .OfType<Button>()
+                        .Single(b => b.Style == (Style)window.FindResource("GhTitleCloseButton"));
+                    Assert.Equal("Close (SHEETSETHIDE)", cross.ToolTip);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -301,20 +323,27 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(model.Open(Path.Combine(SetFolder, "A-101 Ground Floor Plan.dwg")));
                 var palette = new SheetSetManagerViewModel(model);
                 palette.OpenSet(Dst);
-                Made(palette, out FrameworkElement body);
+                SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                string[] glyphs = Descendants(body)
-                    .OfType<SheetSetIcon>()
-                    .Select(i => i.Glyph)
-                    .Where(g => !g.StartsWith("chevron", StringComparison.Ordinal))
-                    .ToArray();
+                try
+                {
+                    string[] glyphs = Descendants(body)
+                        .OfType<SheetSetIcon>()
+                        .Select(i => i.Glyph)
+                        .Where(g => !g.StartsWith("chevron", StringComparison.Ordinal))
+                        .ToArray();
 
-                Assert.Contains("set", glyphs);
-                Assert.Equal(3, glyphs.Count(g => g == "subset"));
-                Assert.Single(glyphs, g => g == "sheet-open");
-                Assert.Single(glyphs, g => g == "sheet-missing");
-                Assert.Single(glyphs, g => g == "sheet-excluded");
-                Assert.Equal(8, glyphs.Count(g => g == "sheet"));
+                    Assert.Contains("set", glyphs);
+                    Assert.Equal(3, glyphs.Count(g => g == "subset"));
+                    Assert.Single(glyphs, g => g == "sheet-open");
+                    Assert.Single(glyphs, g => g == "sheet-missing");
+                    Assert.Single(glyphs, g => g == "sheet-excluded");
+                    Assert.Equal(8, glyphs.Count(g => g == "sheet"));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -325,20 +354,27 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 _ = PackUriHelper.UriSchemePack;
                 var palette = new SheetSetManagerViewModel(new MainViewModel());
-                Made(palette, out FrameworkElement body);
+                SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                TextBlock hint = Descendants(body)
-                    .OfType<TextBlock>()
-                    .Single(t =>
-                        t.Text != null && t.Text.StartsWith("No sheet set is open.", StringComparison.Ordinal)
-                    );
-                Assert.Equal(Visibility.Visible, hint.Visibility);
-                Assert.Equal(Visibility.Collapsed, Descendants(body).OfType<ListBox>().Single().Visibility);
-                Assert.Contains("Open…", Descendants(body).OfType<TextBlock>().Select(t => t.Text));
-                Border toolbar = Descendants(body)
-                    .OfType<Border>()
-                    .Single(b => b.Child is StackPanel s && s.Children.OfType<Button>().Count() == 4);
-                Assert.False(toolbar.IsEnabled);
+                try
+                {
+                    TextBlock hint = Descendants(body)
+                        .OfType<TextBlock>()
+                        .Single(t =>
+                            t.Text != null && t.Text.StartsWith("No sheet set is open.", StringComparison.Ordinal)
+                        );
+                    Assert.Equal(Visibility.Visible, hint.Visibility);
+                    Assert.Equal(Visibility.Collapsed, Descendants(body).OfType<ListBox>().Single().Visibility);
+                    Assert.Contains("Open…", Descendants(body).OfType<TextBlock>().Select(t => t.Text));
+                    Border toolbar = Descendants(body)
+                        .OfType<Border>()
+                        .Single(b => b.Child is StackPanel s && s.Children.OfType<Button>().Count() == 4);
+                    Assert.False(toolbar.IsEnabled);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -355,11 +391,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var palette = new SheetSetManagerViewModel(new MainViewModel());
                     palette.OpenSet(Dst);
-                    Made(palette, out FrameworkElement body);
+                    SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                    SheetSetIcon lockIcon = Descendants(body).OfType<SheetSetIcon>().Single(i => i.Glyph == "lock");
-                    Assert.Equal(Visibility.Visible, lockIcon.Visibility);
-                    Assert.Contains("read-only", (string)lockIcon.ToolTip, StringComparison.Ordinal);
+                    try
+                    {
+                        SheetSetIcon lockIcon = Descendants(body).OfType<SheetSetIcon>().Single(i => i.Glyph == "lock");
+                        Assert.Equal(Visibility.Visible, lockIcon.Visibility);
+                        Assert.Contains("read-only", (string)lockIcon.ToolTip, StringComparison.Ordinal);
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 }
                 finally
                 {
@@ -377,21 +420,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Tower();
                 var palette = new SheetSetManagerViewModel(new MainViewModel());
                 palette.OpenSet(Dst);
-                Made(palette, out FrameworkElement body);
-                Node(palette, "A-101 - Ground Floor Plan").IsSelected = true;
-                body.UpdateLayout();
-                ItemsControl details = Descendants(body).OfType<ItemsControl>().Single(i => !(i is ListBox));
+                SheetSetManagerWindow window = Made(palette, out FrameworkElement body);
 
-                Assert.Equal(Visibility.Visible, details.Visibility);
-                Assert.Equal(9, details.Items.Count);
+                try
+                {
+                    Node(palette, "A-101 - Ground Floor Plan").IsSelected = true;
+                    body.UpdateLayout();
+                    ItemsControl details = Descendants(body).OfType<ItemsControl>().Single(i => !(i is ListBox));
 
-                palette.ShowPreview = true;
-                body.UpdateLayout();
+                    Assert.Equal(Visibility.Visible, details.Visibility);
+                    Assert.Equal(9, details.Items.Count);
 
-                Assert.Equal(Visibility.Collapsed, details.Visibility);
-                Image picture = Descendants(body).OfType<Image>().Single();
-                Assert.NotNull(picture.Source);
-                Assert.Equal(Visibility.Visible, ((UIElement)VisualTreeHelper.GetParent(picture)).Visibility);
+                    palette.ShowPreview = true;
+                    body.UpdateLayout();
+
+                    Assert.Equal(Visibility.Collapsed, details.Visibility);
+                    Image picture = Descendants(body).OfType<Image>().Single();
+                    Assert.NotNull(picture.Source);
+                    Assert.Equal(Visibility.Visible, ((UIElement)VisualTreeHelper.GetParent(picture)).Visibility);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -465,64 +516,88 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 // 1. No set open.
                 var empty = new SheetSetManagerViewModel(model);
-                Made(empty, out FrameworkElement noSet);
-                Png(noSet, "1-no-set");
+                SheetSetManagerWindow noSetWindow = Made(empty, out FrameworkElement noSet);
+
+                try
+                {
+                    Png(noSet, "1-no-set");
+                }
+                finally
+                {
+                    noSetWindow.Close();
+                }
 
                 // 2. The control opened: the palette with the list beside it.
                 var palette = new SheetSetManagerViewModel(model);
                 palette.OpenSet(other);
                 palette.OpenSet(Dst);
-                Made(palette, out FrameworkElement body);
-                FrameworkElement list = MenuPicture(palette.ControlMenu(), 190);
-                FrameworkElement recent = MenuPicture(
-                    palette.ControlMenu().Single(i => i.Header == "Recent").Items,
-                    200
-                );
-                Settle(list);
-                Settle(recent);
-                Png(Page(CopyOf(body), list, recent), "2-control");
-
-                // 3. A sheet selected, the Details pane.
-                Node(palette, "A-101 - Ground Floor Plan").IsSelected = true;
-                Layout(body, 320, 760);
-                Png(body, "3-details");
-
-                // 4. A missing sheet selected.
-                Node(palette, "A-101 - Ground Floor Plan").IsSelected = false;
-                Node(palette, "A-202 - East and West Elevations").IsSelected = true;
-                Layout(body, 320, 760);
-                Png(body, "4-missing");
-
-                // 5. The preview of a sheet.
-                Node(palette, "A-202 - East and West Elevations").IsSelected = false;
-                Node(palette, "A-101 - Ground Floor Plan").IsSelected = true;
-                palette.ShowPreview = true;
-                Layout(body, 320, 760);
-                Png(body, "5-preview");
-
-                // 6. A locked set.
-                File.SetAttributes(Dst, FileAttributes.ReadOnly);
+                SheetSetManagerWindow paletteWindow = Made(palette, out FrameworkElement body);
 
                 try
                 {
-                    var locked = new SheetSetManagerViewModel(model);
-                    locked.OpenSet(Dst);
-                    Made(locked, out FrameworkElement lockedBody);
-                    locked.Root.IsSelected = true;
-                    Layout(lockedBody, 320, 760);
-                    Png(lockedBody, "6-locked");
-                    // The menus, each with its Publish submenu open, and the locked set's.
+                    FrameworkElement list = MenuPicture(palette.ControlMenu(), 190);
+                    FrameworkElement recent = MenuPicture(
+                        palette.ControlMenu().Single(i => i.Header == "Recent").Items,
+                        200
+                    );
+                    Settle(list);
+                    Settle(recent);
+                    Png(Page(CopyOf(body), list, recent), "2-control");
 
-                    Png(Menu(locked, locked.Root, 220), "7-menu-set-locked");
+                    // 3. A sheet selected, the Details pane.
+                    Node(palette, "A-101 - Ground Floor Plan").IsSelected = true;
+                    Layout(body, 320, 760);
+                    Png(body, "3-details");
+
+                    // 4. A missing sheet selected.
+                    Node(palette, "A-101 - Ground Floor Plan").IsSelected = false;
+                    Node(palette, "A-202 - East and West Elevations").IsSelected = true;
+                    Layout(body, 320, 760);
+                    Png(body, "4-missing");
+
+                    // 5. The preview of a sheet.
+                    Node(palette, "A-202 - East and West Elevations").IsSelected = false;
+                    Node(palette, "A-101 - Ground Floor Plan").IsSelected = true;
+                    palette.ShowPreview = true;
+                    Layout(body, 320, 760);
+                    Png(body, "5-preview");
+
+                    // 6. A locked set.
+                    File.SetAttributes(Dst, FileAttributes.ReadOnly);
+
+                    try
+                    {
+                        var locked = new SheetSetManagerViewModel(model);
+                        locked.OpenSet(Dst);
+                        SheetSetManagerWindow lockedWindow = Made(locked, out FrameworkElement lockedBody);
+
+                        try
+                        {
+                            locked.Root.IsSelected = true;
+                            Layout(lockedBody, 320, 760);
+                            Png(lockedBody, "6-locked");
+                            // The menus, each with its Publish submenu open, and the locked set's.
+
+                            Png(Menu(locked, locked.Root, 220), "7-menu-set-locked");
+                        }
+                        finally
+                        {
+                            lockedWindow.Close();
+                        }
+                    }
+                    finally
+                    {
+                        File.SetAttributes(Dst, FileAttributes.Normal);
+                    }
+
+                    Png(Menu(palette, palette.Root, 220), "7-menu-set");
+                    Png(Menu(palette, Node(palette, "Architectural"), 200), "7-menu-subset");
+                    Png(Menu(palette, Node(palette, "A-101 - Ground Floor Plan"), 220), "7-menu-sheet");
                 }
                 finally
                 {
-                    File.SetAttributes(Dst, FileAttributes.Normal);
+                    paletteWindow.Close();
                 }
-
-                Png(Menu(palette, palette.Root, 220), "7-menu-set");
-                Png(Menu(palette, Node(palette, "Architectural"), 200), "7-menu-subset");
-                Png(Menu(palette, Node(palette, "A-101 - Ground Floor Plan"), 220), "7-menu-sheet");
             });
         }
 
