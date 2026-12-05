@@ -48,6 +48,12 @@ namespace OpenCAD2D
             double width = Math.Abs(grip.X - kept.X);
             double height = Math.Abs(grip.Y - kept.Y);
             double least = Tolerance.Default.EqualPoint;
+
+            if (!(width > least) || !(height > least))
+            {
+                return CadEditResult.Refuse("An OLE object needs a width and a height above nought.");
+            }
+
             double across = Math.Abs(to.X - kept.X) / width;
             double up = Math.Abs(to.Y - kept.Y) / height;
 

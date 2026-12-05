@@ -272,9 +272,18 @@ namespace OpenCAD2D
                     );
                 }
 
-                data.Add(new DxfTypedValue(layer.Key.TypeCode == 8 ? 2 : 1, "Color_" + Int(index)));
-                int alpha = (int)Math.Floor(255.0 * (100 - layer.Transparency) / 100.0);
-                data.Add(new DxfTypedValue(440, Int(layer.Transparency == 0 ? 0 : 0x02000000 | alpha)));
+                string existingPlotStyle = layer
+                    .Groups.Where(g => g.TypeCode == 1 || g.TypeCode == 2)
+                    .Select(g => g.Value)
+                    .FirstOrDefault();
+                data.Add(
+                    new DxfTypedValue(
+                        layer.Key.TypeCode == 8 ? 2 : 1,
+                        !string.IsNullOrEmpty(existingPlotStyle) ? existingPlotStyle : "Color_" + Int(index)
+                    )
+                );
+                DxfTransparency transparency = CadLayerEditor.TransparencyFromPercent(layer.Transparency);
+                data.Add(new DxfTypedValue(440, Int(CadLayerStates.TransparencyValue(transparency))));
 
                 if (layer.Color.IsByColor)
                 {
@@ -295,7 +304,7 @@ namespace OpenCAD2D
             }
 
             int alpha = value & 0xFF;
-            return Math.Max(0, Math.Min(90, (int)Math.Round((255 - alpha) * 100.0 / 255.0)));
+            return Math.Max(0, Math.Min(90, CadLayerEditor.TransparencyPercent(new DxfTransparency((byte)alpha))));
         }
 
         private static void Sort(List<CadLayerStateLayer> layers) =>

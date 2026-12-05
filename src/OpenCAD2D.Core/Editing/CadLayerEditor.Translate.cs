@@ -223,10 +223,12 @@ namespace OpenCAD2D
                 }
             }
 
-            // A viewport that freezes a layer is thawed first, so that the layer can be deleted.
+            // A viewport that freezes a layer is thawed inside the same edit, so that one undo restores it.
+            List<string> frozenIn = null;
+
             if (deleted.Count > 0)
             {
-                CadViewportLayerEditor.SetFrozenInAllViewports(document, deleted, false);
+                planned.AddRange(CadViewportLayerEditor.ThawRecords(document, deleted, out frozenIn));
             }
 
             string current = database.Clayer;
@@ -270,6 +272,11 @@ namespace OpenCAD2D
                 {
                     string next = goes[s.Database.LayerTable[current].Name];
                     s.Database.Clayer = s.Database.LayerTable[next].IsFrozen ? "0" : next;
+                }
+
+                if (frozenIn != null && frozenIn.Count > 0)
+                {
+                    CadViewportLayerEditor.ThawIn(s, frozenIn, deleted);
                 }
 
                 foreach (string name in deleted)
@@ -348,9 +355,7 @@ namespace OpenCAD2D
 
             if (modern && TransparencyPercent(layer.Transparency) != spec.TransparencyPercent)
             {
-                layer.Transparency = new DxfTransparency(
-                    (byte)Math.Floor(255.0 * (100 - Math.Max(0, Math.Min(90, spec.TransparencyPercent))) / 100.0)
-                );
+                layer.Transparency = TransparencyFromPercent(spec.TransparencyPercent);
             }
 
             DxfDBDictionary styles = database.PlotStyleNameDictionary;
@@ -365,54 +370,6 @@ namespace OpenCAD2D
             {
                 layer.PlotStyleName = plotStyle;
             }
-        }
-
-        /// <summary>
-        /// The objects on layers of the drawing, as <see cref="EntitiesOn(DxfDatabase, IEnumerable{DxfLayerTableRecord})"/> finds
-        /// them, those of the blocks' definitions left out where <paramref name="inBlocks"/> is false: only the objects of model
-        /// space and the layouts, and the attributes of the block references in them.
-        /// </summary>
-        private static List<DxfEntity> EntitiesOn(
-            DxfDatabase database,
-            IEnumerable<DxfLayerTableRecord> layers,
-            bool inBlocks
-        )
-        {
-            if (inBlocks)
-            {
-                return EntitiesOn(database, layers);
-            }
-
-            var wanted = new HashSet<string>(layers.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
-            var found = new List<DxfEntity>();
-
-            foreach (DxfBlockTableRecord block in database.BlockTable)
-            {
-                if (block.IsFromExternalReference || !block.IsLayout)
-                {
-                    continue;
-                }
-
-                foreach (DxfEntity entity in block)
-                {
-                    if (entity.IsErased)
-                    {
-                        continue;
-                    }
-
-                    if (wanted.Contains(entity.Layer))
-                    {
-                        found.Add(entity);
-                    }
-
-                    if (entity is DxfBlockReference reference)
-                    {
-                        found.AddRange(reference.AttributeCollection.Where(a => wanted.Contains(a.Layer)));
-                    }
-                }
-            }
-
-            return found;
         }
     }
 }

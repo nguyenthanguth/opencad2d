@@ -250,8 +250,36 @@ namespace OpenCAD2D
             return rule.Negated ? !matches : matches;
         }
 
-        // A comma between patterns is "or" in wcmatch; AutoCAD's filter matches the comma as it is.
-        private static string EscapeCommas(string pattern) => pattern.Replace(",", "`,");
+        // A comma between patterns is "or" in wcmatch; AutoCAD's filter matches the comma as it is, keeping already-escaped pairs.
+        private static string EscapeCommas(string pattern)
+        {
+            if (pattern.IndexOf(',') < 0)
+            {
+                return pattern;
+            }
+
+            var escaped = new System.Text.StringBuilder(pattern.Length + 4);
+
+            for (int i = 0; i < pattern.Length; i++)
+            {
+                char c = pattern[i];
+
+                if (c == '`' && i + 1 < pattern.Length)
+                {
+                    escaped.Append(c).Append(pattern[++i]);
+                }
+                else if (c == ',')
+                {
+                    escaped.Append("`,");
+                }
+                else
+                {
+                    escaped.Append(c);
+                }
+            }
+
+            return escaped.ToString();
+        }
 
         /// <summary>
         /// The most alternatives an expression may come to: AND is distributed over OR, so ten groups of two
@@ -470,7 +498,7 @@ namespace OpenCAD2D
 
                 int end = _at + word.Length;
 
-                if (end < _text.Length && char.IsLetterOrDigit(_text[end]))
+                if (end < _text.Length && (char.IsLetterOrDigit(_text[end]) || _text[end] == '_'))
                 {
                     return false;
                 }
