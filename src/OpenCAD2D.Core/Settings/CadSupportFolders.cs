@@ -101,14 +101,11 @@ namespace OpenCAD2D
                 System.Reflection.Assembly dll = typeof(CadSupportFolders).Assembly;
 
                 // Where the dll was loaded from, not where a host with shadow copying put the copy it runs: the copy is alone in its folder.
-                if (Uri.TryCreate(dll.CodeBase, UriKind.Absolute, out Uri origin) && origin.IsFile)
-                {
-                    string folder = Path.GetDirectoryName(origin.LocalPath);
+                string folder = FolderOfCodeBase(dll.CodeBase);
 
-                    if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                    {
-                        return folder;
-                    }
+                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                {
+                    return folder;
                 }
 
                 return string.IsNullOrEmpty(dll.Location) ? null : Path.GetDirectoryName(dll.Location);
@@ -118,6 +115,44 @@ namespace OpenCAD2D
             {
                 return null;
             }
+        }
+
+        internal static string FolderOfCodeBase(string codeBase)
+        {
+            if (string.IsNullOrEmpty(codeBase))
+            {
+                return null;
+            }
+
+            // Assembly.CodeBase does not percent-encode '#' or '%', so Uri.TryCreate truncates at '#' and unescapes '%XX'.
+            // Decode file:///C:/... and file://server/share/... directly first.
+            string direct = null;
+
+            if (codeBase.StartsWith("file:///", StringComparison.OrdinalIgnoreCase))
+            {
+                direct = Path.GetDirectoryName(codeBase.Substring(8).Replace('/', '\\'));
+            }
+            else if (codeBase.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+            {
+                direct = Path.GetDirectoryName(codeBase.Substring(5).Replace('/', '\\'));
+            }
+
+            if (!string.IsNullOrEmpty(direct) && Directory.Exists(direct))
+            {
+                return direct;
+            }
+
+            if (Uri.TryCreate(codeBase, UriKind.Absolute, out Uri origin) && origin.IsFile)
+            {
+                string fromUri = Path.GetDirectoryName(origin.LocalPath);
+
+                if (!string.IsNullOrEmpty(fromUri) && Directory.Exists(fromUri))
+                {
+                    return fromUri;
+                }
+            }
+
+            return direct;
         }
     }
 }

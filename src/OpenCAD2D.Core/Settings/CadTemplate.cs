@@ -397,12 +397,9 @@ namespace OpenCAD2D
 
         private static void SetUpSampleLayout(DxfDatabase database)
         {
-            // Layout1 of the library's new drawing becomes A3, on a sheet of 420 by 297 millimetres on its side.
-            DxfLayout layout = database.Layouts[1];
-            layout.LayoutName = "A3";
-            layout.CanonicalMediaName = "ISO_A3_(420.00_x_297.00_MM)";
-            layout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
-            layout.PlotType = DxfPlotType.Layout;
+            // Model and paper sheets match CreateMetric (ISO A3 in millimetres with 5 mm margins); Layout1 becomes A3.
+            UseMillimetreSheet(database);
+            database.Layouts[1].LayoutName = "A3";
         }
 
         /// <summary>The file types a template is chosen among, as the Select Template dialog lists them.</summary>
@@ -488,20 +485,19 @@ namespace OpenCAD2D
         /// <returns>The full path of the file; null where there is none.</returns>
         public static string Find(string typed, string folder)
         {
-            string name = (typed ?? string.Empty).Trim().Trim('"');
+            string name = (typed ?? string.Empty).Trim().Trim('"').Trim();
 
             if (name.Length == 0)
             {
                 return null;
             }
 
-            if (!Path.HasExtension(name))
-            {
-                name += ".dwt";
-            }
-
             try
             {
+                if (!Path.HasExtension(name))
+                {
+                    name += ".dwt";
+                }
                 if (File.Exists(name))
                 {
                     return Path.GetFullPath(name);

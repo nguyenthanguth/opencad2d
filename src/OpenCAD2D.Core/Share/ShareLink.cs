@@ -32,11 +32,7 @@ namespace OpenCAD2D.Share
             if (
                 string.IsNullOrWhiteSpace(link)
                 || !Uri.TryCreate(link.Trim(), UriKind.Absolute, out Uri address)
-                || address.Scheme != site.Scheme
-                || !(
-                    string.Equals(address.Host, site.Host, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(address.Host, "www." + site.Host, StringComparison.OrdinalIgnoreCase)
-                )
+                || !IsOnSite(address, site)
             )
             {
                 return false;
@@ -60,7 +56,19 @@ namespace OpenCAD2D.Share
             return true;
         }
 
-        /// <summary>Gets whether a text is a slug: one to 64 lower-case letters, digits and hyphens.</summary>
+        /// <summary>Gets whether <paramref name="address"/> uses the same scheme, host (allowing <c>www.</c>), and port as <paramref name="site"/> with no user info.</summary>
+        internal static bool IsOnSite(Uri address, Uri site) =>
+            address != null
+            && site != null
+            && string.Equals(address.Scheme, site.Scheme, StringComparison.OrdinalIgnoreCase)
+            && address.Port == site.Port
+            && string.IsNullOrEmpty(address.UserInfo)
+            && (
+                string.Equals(address.Host, site.Host, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(address.Host, "www." + site.Host, StringComparison.OrdinalIgnoreCase)
+            );
+
+        /// <summary>Gets whether a text is a slug: one to 64 lower-case letters, digits and hyphens, and not a Windows device name.</summary>
         /// <param name="text">The text.</param>
         /// <returns>True where it is.</returns>
         public static bool IsSlug(string text)
@@ -78,7 +86,7 @@ namespace OpenCAD2D.Share
                 }
             }
 
-            return true;
+            return !ShareInstaller.IsReserved(text);
         }
     }
 }

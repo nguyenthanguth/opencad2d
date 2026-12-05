@@ -79,7 +79,7 @@ namespace OpenCAD2D
                 bits = Le16(d, at + 10);
                 entry = 3;
             }
-            else if (size >= 40 && d.Length >= at + 40)
+            else if (size >= 40 && size <= d.Length - at)
             {
                 width = Le32(d, at + 4);
                 height = Le32(d, at + 8);
@@ -144,7 +144,7 @@ namespace OpenCAD2D
 
             if (compression == 3 || compression == 6)
             {
-                int count = compression == 6 ? 4 : 3;
+                int count = compression == 6 || size >= 56 ? 4 : 3;
                 int from = at + 40;
                 masks = new uint[4];
 
@@ -196,7 +196,7 @@ namespace OpenCAD2D
                     bitsOffset >= 0 && bitsOffset >= at + size && bitsOffset <= d.Length ? bitsOffset : palette;
             }
 
-            if (bitsOffset > d.Length)
+            if (bitsOffset < 0 || bitsOffset > d.Length)
             {
                 raster = null;
                 return false;
@@ -252,8 +252,7 @@ namespace OpenCAD2D
                     case 8:
                         for (int x = 0; x < width; x++)
                         {
-                            int bit = x * bits;
-                            int value = (d[s + (bit >> 3)] >> (8 - bits - (bit & 7))) & ((1 << bits) - 1);
+                            int value = IndexedPixel(d, s, x, bits);
                             Put(row, x, colours[value]);
                         }
 
@@ -314,7 +313,7 @@ namespace OpenCAD2D
 
             uint top = mask >> shift;
             uint part = (value & mask) >> shift;
-            return (int)((part * 255 + top / 2) / top);
+            return (int)(((ulong)part * 255UL + (ulong)(top / 2)) / top);
         }
 
         /// <summary>
@@ -360,8 +359,8 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    x += d[at++];
-                    y += d[at++];
+                    x = Math.Min(width, x + d[at++]);
+                    y = Math.Min(height, y + d[at++]);
                 }
                 else
                 {
@@ -374,9 +373,8 @@ namespace OpenCAD2D
                         if (x < width && y < height)
                         {
                             index[y * width + x] = four ? (byte)((i & 1) == 0 ? b >> 4 : b & 15) : (byte)b;
+                            x++;
                         }
-
-                        x++;
                     }
 
                     at += bytes + (bytes & 1);
@@ -386,10 +384,16 @@ namespace OpenCAD2D
             return index;
         }
 
+        internal static int IndexedPixel(byte[] d, int rowStart, int x, int bits)
+        {
+            long bit = (long)x * bits;
+            return (d[rowStart + (int)(bit >> 3)] >> (8 - bits - (int)(bit & 7))) & ((1 << bits) - 1);
+        }
+
         private static bool IsDepth(int bits) =>
             bits == 1 || bits == 2 || bits == 4 || bits == 8 || bits == 16 || bits == 24 || bits == 32;
 
-        private static int Le16(byte[] d, int at) => d[at] | (d[at + 1] << 8);
+        internal static int Le16(byte[] d, int at) => d[at] | (d[at + 1] << 8);
 
         private static int Le32(byte[] d, int at) => d[at] | (d[at + 1] << 8) | (d[at + 2] << 16) | (d[at + 3] << 24);
     }

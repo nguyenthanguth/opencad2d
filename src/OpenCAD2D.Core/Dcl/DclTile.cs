@@ -14,6 +14,7 @@ namespace OpenCAD2D.Dcl
     {
         private readonly Dictionary<string, DclAttribute> _attributes;
         private readonly List<DclTile> _children;
+        private bool _isEnabled = true;
 
         internal DclTile(
             string kind,
@@ -74,8 +75,23 @@ namespace OpenCAD2D.Dcl
         /// <summary>Gets or sets the value a dialog holds for the tile, as <c>get_tile</c> gives it; null until <c>new_dialog</c> sets it.</summary>
         internal string Value { get; set; }
 
-        /// <summary>Gets or sets whether the tile takes input; <c>mode_tile</c> 0 and 1 change it.</summary>
-        internal bool IsEnabled { get; set; } = true;
+        /// <summary>Gets or sets whether the tile takes input (false when this tile or any ancestor cluster is disabled); <c>mode_tile</c> 0 and 1 change it.</summary>
+        internal bool IsEnabled
+        {
+            get
+            {
+                for (DclTile current = this; current != null; current = current.Parent)
+                {
+                    if (!current._isEnabled)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            set => _isEnabled = value;
+        }
 
         /// <summary>Gets the items of a list box or a popup list.</summary>
         internal List<string> Items { get; } = new List<string>();
@@ -100,20 +116,40 @@ namespace OpenCAD2D.Dcl
         internal bool IsTrue(string attribute) =>
             string.Equals(Get(attribute), "true", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>Gets an attribute as an integer: an integer as written, a real truncated; null for anything else.</summary>
+        /// <summary>Gets an attribute as an integer: an integer as written, a real truncated and clamped to <see cref="int"/>; null for anything else.</summary>
         internal int? GetInteger(string attribute)
         {
             double? real = GetReal(attribute);
-            return real.HasValue ? (int)Math.Truncate(real.Value) : (int?)null;
+
+            if (!real.HasValue)
+            {
+                return null;
+            }
+
+            double truncated = Math.Truncate(real.Value);
+
+            if (truncated >= int.MaxValue)
+            {
+                return int.MaxValue;
+            }
+
+            if (truncated <= int.MinValue)
+            {
+                return int.MinValue;
+            }
+
+            return (int)truncated;
         }
 
-        /// <summary>Gets an attribute written as an integer or a real; null for anything else.</summary>
+        /// <summary>Gets an attribute written as a finite integer or real; null for anything else.</summary>
         internal double? GetReal(string attribute)
         {
             if (
                 _attributes.TryGetValue(attribute, out DclAttribute found)
                 && (found.Kind == DclValueKind.Integer || found.Kind == DclValueKind.Real)
                 && double.TryParse(found.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                && !double.IsNaN(value)
+                && !double.IsInfinity(value)
             )
             {
                 return value;
@@ -163,8 +199,18 @@ namespace OpenCAD2D.Dcl
         }
 
         /// <summary>Makes a deep copy with the same attributes and fresh run-time members.</summary>
-        internal DclTile Copy() =>
-            new DclTile(Kind, Name, _attributes.Values, _children.Select(child => child.Copy()), File, Line);
+        internal DclTile Copy(Action onTile = null)
+        {
+            onTile?.Invoke();
+            return new DclTile(
+                Kind,
+                Name,
+                _attributes.Values,
+                _children.Select(child => child.Copy(onTile)),
+                File,
+                Line
+            );
+        }
     }
 
     /// <summary>What an operation of an image's picture draws.</summary>

@@ -166,6 +166,10 @@ namespace OpenCAD2D
                     {
                         c.Write("Could not use object to define UCS.");
                     }
+                    else if (!aligned.IsPlanar)
+                    {
+                        c.Write(NotInPlan);
+                    }
                     else
                     {
                         systems.SetCurrent(aligned);
@@ -438,7 +442,9 @@ namespace OpenCAD2D
             string[] options = { "ON", "OFF", "All", "Noorigin", "ORigin", "Selectable", "Properties" };
             yield return CadPrompt.ForKeyword("Enter an option", options, systems.IconOn ? "ON" : "OFF");
 
-            if (c.Input.Is("All"))
+            bool all = c.Input.Is("All");
+
+            if (all)
             {
                 yield return CadPrompt.ForKeyword(
                     "Enter an option",
@@ -449,11 +455,25 @@ namespace OpenCAD2D
 
             if (c.Input.Is("ON") || c.Input.Is("OFF"))
             {
-                systems.ChangeIconOn(c.Input.Is("ON"));
+                if (all)
+                {
+                    systems.ChangeAllIconsOn(c.Input.Is("ON"));
+                }
+                else
+                {
+                    systems.ChangeIconOn(c.Input.Is("ON"));
+                }
             }
             else if (c.Input.Is("Noorigin") || c.Input.Is("ORigin"))
             {
-                systems.ChangeIconAtOrigin(c.Input.Is("ORigin"));
+                if (all)
+                {
+                    systems.ChangeAllIconsAtOrigin(c.Input.Is("ORigin"));
+                }
+                else
+                {
+                    systems.ChangeIconAtOrigin(c.Input.Is("ORigin"));
+                }
             }
             else if (c.Input.Is("Selectable") || c.Input.Is("Properties"))
             {
@@ -598,7 +618,19 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The system an object gives, as UCS OBject does; null for an object it takes none from.</summary>
+        private static readonly CadUcs NonPlanarSentinel = new CadUcs(
+            GeoPoint3.Origin,
+            GeoVector3.XAxis,
+            -GeoVector3.YAxis
+        );
+
+        private static bool IsPlanarNormal(GeoVector3 normal, Tolerance tolerance)
+        {
+            double length = normal.Length;
+            return length <= tolerance.EqualVector || (normal.Z / length) >= 1.0 - tolerance.EqualVector;
+        }
+
+        /// <summary>The system an object gives, as UCS OBject does; null for an object it takes none from, or a non-planar UCS when the object's plane is not parallel to the 2D view.</summary>
         private static CadUcs UcsOfObject(DxfEntity entity, GeoPoint2 picked, Tolerance tolerance)
         {
             switch (entity)
@@ -610,9 +642,19 @@ namespace OpenCAD2D
                     bool fromEnd = (picked - end).Length < (picked - start).Length;
                     return Through(fromEnd ? end : start, fromEnd ? start : end, tolerance);
                 case DxfCircle circle:
+                    if (!IsPlanarNormal(circle.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
                     // The origin at the centre, the X axis through the pick.
                     return Through(Flat(circle.Center), picked, tolerance) ?? CadUcs.InPlane(Flat(circle.Center), 0.0);
                 case DxfArc arc:
+                    if (!IsPlanarNormal(arc.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
                     // The origin at the centre, the X axis through the end nearer the pick.
                     GeoPoint2 centre = Flat(arc.Center);
                     GeoPoint2 first =
@@ -621,13 +663,33 @@ namespace OpenCAD2D
                         centre + new GeoVector2(Math.Cos(arc.EndAngle), Math.Sin(arc.EndAngle)) * arc.Radius;
                     return Through(centre, (picked - last).Length < (picked - first).Length ? last : first, tolerance);
                 case DxfPolyline polyline when polyline.NumberOfVertices >= 2:
+                    if (!IsPlanarNormal(polyline.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
                     // The origin at the start, the X axis along the first segment.
                     return Through(polyline.GetPoint2dAt(0), polyline.GetPoint2dAt(1), tolerance);
                 case DxfDBText text:
+                    if (!IsPlanarNormal(text.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
                     return CadUcs.InPlane(Flat(text.Position), text.Rotation);
                 case DxfMText mtext:
+                    if (!IsPlanarNormal(mtext.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
                     return CadUcs.InPlane(Flat(mtext.Location), mtext.Rotation);
                 case DxfBlockReference insert:
+                    if (!IsPlanarNormal(insert.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
                     return CadUcs.InPlane(Flat(insert.Position), insert.Rotation);
                 case DxfDBPoint point:
                     return CadUcs.InPlane(Flat(point.Position), 0.0);

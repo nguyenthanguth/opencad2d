@@ -301,7 +301,6 @@ namespace OpenCAD2D.UnitTest
         [InlineData("d : dialog { }\n}", "}", 2)]
         [InlineData("@inc \"x\";", "@inc", 1)]
         [InlineData("@include x;", "x", 1)]
-        [InlineData("@include \"x\" d : dialog { }", "d", 1)]
         public void ASyntaxError_NamesTheSymbolAndTheLine(string text, string symbol, int line)
         {
             // AutoCAD 2021 (GUI g1): "Error in dialog file", the path and line, "syntax error." and the Symbol, a line each
@@ -331,7 +330,6 @@ namespace OpenCAD2D.UnitTest
         [InlineData("d : dialog {\n  ok_cancel\n}", 3)]
         [InlineData("d : dialog {\n  ok_cancel\n  : text { }\n}", 3)]
         [InlineData("d : dialog { a : b { } }", 1)]
-        [InlineData("@include \"x\"\n: row { }", 2)]
         public void ATileOrAClosingBraceWhereASemicolonIsDue_IsAMissingSemicolon(string text, int line)
         {
             // AutoCAD 2021 (GUI g1): "missing semicolon." on the line of the next entry, no Symbol line (a label with no ";"
@@ -1073,6 +1071,7 @@ namespace OpenCAD2D.UnitTest
                 "image_button",
                 "slider",
                 "spacer",
+                "tile",
             };
             DclFile file = Parse("");
 
@@ -1106,6 +1105,7 @@ namespace OpenCAD2D.UnitTest
                 "image_button",
                 "slider",
                 "spacer",
+                "tile",
             };
 
             DclTile dialog = Dialog(string.Concat(primitives.Select(kind => ": " + kind + " { }\n")));

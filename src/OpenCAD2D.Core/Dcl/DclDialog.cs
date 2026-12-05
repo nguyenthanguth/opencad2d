@@ -125,9 +125,37 @@ namespace OpenCAD2D.Dcl
                 case "radio_button":
                     return tile.Get("value") ?? "0";
                 case "list_box":
-                    return tile.Get("value") ?? string.Empty;
+                {
+                    string raw = tile.Get("value");
+
+                    if (string.IsNullOrEmpty(raw))
+                    {
+                        return string.Empty;
+                    }
+
+                    int[] chosen = Indices(raw, tile.Items.Count).ToArray();
+
+                    if (chosen.Length == 0)
+                    {
+                        return string.Empty;
+                    }
+
+                    return tile.IsTrue("multiple_select")
+                        ? string.Join(" ", chosen.Select(item => item.ToString(CultureInfo.InvariantCulture)))
+                        : chosen[0].ToString(CultureInfo.InvariantCulture);
+                }
                 case "popup_list":
-                    return tile.Get("value") ?? (tile.Items.Count > 0 ? "0" : string.Empty);
+                {
+                    string raw = tile.Get("value");
+
+                    if (raw == null)
+                    {
+                        return tile.Items.Count > 0 ? "0" : string.Empty;
+                    }
+
+                    int[] chosen = Indices(raw, tile.Items.Count).ToArray();
+                    return chosen.Length > 0 ? chosen[0].ToString(CultureInfo.InvariantCulture) : string.Empty;
+                }
                 case "slider":
                     return Clamp(tile, tile.Get("value") ?? tile.Get("min_value") ?? "0");
                 case "text":

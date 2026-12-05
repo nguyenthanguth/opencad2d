@@ -216,6 +216,8 @@ namespace OpenCAD2D.Share
                 throw new ShareException("Share lists no file for " + tool.Name + ".");
             }
 
+            var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (ShareFile file in tool.Files)
             {
                 string unsafeName = Refusal(file.Name, true);
@@ -226,23 +228,44 @@ namespace OpenCAD2D.Share
                         unsafeName ?? "Share names a file \"" + file.Name + "\" that has a folder in its name."
                     );
                 }
+
+                if (!seenNames.Add(file.Name))
+                {
+                    throw new ShareException("The tool holds " + file.Name + " twice, so it was not installed.");
+                }
             }
 
             string folder = Path.GetFullPath(toolFolder).TrimEnd(Path.DirectorySeparatorChar);
             string root = StageOn(folder, stagingRoot);
             string work = Path.Combine(root, Guid.NewGuid().ToString("N"));
+            FileStream activeLock = null;
 
             try
             {
                 CleanLeftovers(root);
                 Directory.CreateDirectory(root);
                 Hide(root);
+                Directory.CreateDirectory(work);
+                activeLock = new FileStream(
+                    Path.Combine(work, ".active"),
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    1,
+                    FileOptions.DeleteOnClose
+                );
                 string downloads = Path.Combine(work, "download");
                 string ready = Path.Combine(work, "new");
                 Directory.CreateDirectory(downloads);
                 Directory.CreateDirectory(ready);
                 File.WriteAllText(Path.Combine(work, "target.txt"), folder);
                 ShareManifest before = ShareManifest.TryRead(folder);
+
+                if (before != null && !string.Equals(before.Slug, tool.Slug, StringComparison.OrdinalIgnoreCase))
+                {
+                    before = null;
+                }
+
                 var paths = new List<string>();
 
                 foreach (ShareFile file in tool.Files)
@@ -272,6 +295,11 @@ namespace OpenCAD2D.Share
                         Add(paths, file.Name);
                         File.Move(got, Path.Combine(ready, file.Name));
                     }
+                }
+
+                if (paths.Count == 0)
+                {
+                    throw new ShareException("The tool has no files, so it was not installed.");
                 }
 
                 paths.Sort(StringComparer.Ordinal);
@@ -320,6 +348,15 @@ namespace OpenCAD2D.Share
             }
             finally
             {
+                if (activeLock != null)
+                {
+                    try
+                    {
+                        activeLock.Dispose();
+                    }
+                    catch { }
+                }
+
                 Settle(work);
             }
         }
@@ -490,18 +527,38 @@ namespace OpenCAD2D.Share
         {
             try
             {
-                string old = Path.Combine(work, "old");
-                string targetFile = Path.Combine(work, "target.txt");
-
-                if (Directory.Exists(old) && File.Exists(targetFile))
+                if (!Directory.Exists(work))
                 {
-                    string target = File.ReadAllText(targetFile);
+                    return;
+                }
 
-                    if (!Directory.Exists(target))
+                // Skip any work folder whose active lock is currently held by a running install.
+                using (
+                    new FileStream(
+                        Path.Combine(work, ".active"),
+                        FileMode.OpenOrCreate,
+                        FileAccess.ReadWrite,
+                        FileShare.None,
+                        1,
+                        FileOptions.DeleteOnClose
+                    )
+                )
+                {
+                    string old = Path.Combine(work, "old");
+                    string targetFile = Path.Combine(work, "target.txt");
+
+                    if (Directory.Exists(old) && File.Exists(targetFile))
                     {
-                        Directory.CreateDirectory(Path.GetDirectoryName(target));
-                        Directory.Move(old, target);
+                        string target = File.ReadAllText(targetFile);
+
+                        if (!Directory.Exists(target))
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(target));
+                            Directory.Move(old, target);
+                        }
                     }
+
+                    ClearReadOnly(work);
                 }
 
                 if (Directory.Exists(work))
@@ -510,6 +567,37 @@ namespace OpenCAD2D.Share
                 }
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+        }
+
+        private static void ClearReadOnly(string folder)
+        {
+            foreach (string file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    FileAttributes attr = File.GetAttributes(file);
+
+                    if ((attr & FileAttributes.ReadOnly) != 0)
+                    {
+                        File.SetAttributes(file, attr & ~FileAttributes.ReadOnly);
+                    }
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            }
+
+            foreach (string sub in Directory.GetDirectories(folder, "*", SearchOption.AllDirectories))
+            {
+                try
+                {
+                    FileAttributes attr = File.GetAttributes(sub);
+
+                    if ((attr & FileAttributes.ReadOnly) != 0)
+                    {
+                        File.SetAttributes(sub, attr & ~FileAttributes.ReadOnly);
+                    }
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            }
         }
 
         // The first eight hex digits of a SHA-256 and an ellipsis: enough to tell two apart in a sentence.
@@ -587,7 +675,7 @@ namespace OpenCAD2D.Share
         }
 
         // A part of a path that Windows opens as a device: the name before its first dot, whatever follows.
-        private static bool IsReserved(string part)
+        internal static bool IsReserved(string part)
         {
             int dot = part.IndexOf('.');
             string stem = (dot < 0 ? part : part.Substring(0, dot)).TrimEnd(' ');

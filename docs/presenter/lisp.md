@@ -2736,19 +2736,23 @@ Cad suite and the 71 of the window take their expected values from those runs, a
 
 ### The language
 
-A DCL file is a list of definitions, `name : parent { ... }`, and `@include "file";` lines. Inside the braces come
+A DCL file is a list of definitions, `name : parent { ... }`, and `@include "file"` lines (a trailing `;` is optional, as in AutoCAD 2021). Inside the braces come
 attributes (`label = "Text:";`), tiles (`: edit_box { ... }`) and the names of tiles with nothing of their own added
 (`ok_cancel;`). Comments are `// ...` to the end of the line and `/* ... */`; white space is free; names are letters,
 digits and `_`, not starting with a digit, and, as in AutoCAD, **upper and lower case are different**: `get_tile "Text"`
-does not find the key `text`. A value is a string in double quotes (with `\"`, `\\`, `\n` and `\t`), a whole number, a real
-or a bare name (`true`, `centered`, `left`). A file is read as UTF-8, or as the machine's ANSI code page where it is not
-UTF-8, which is how `write-line` has written it.
+does not find the key `text`. A value is a string in double quotes (with `\"`, `\\`, `\n` and `\t`), a whole number
+(with optional `+`/`-`), a real (including scientific notation such as `5e-1` or `1.5e2`) or a bare name (`true`,
+`centered`, `left`). A file is read as UTF-16 (when marked by a UTF-16 BOM), UTF-8, or the machine's ANSI code page
+where it is not UTF-8, which is how `write-line` has written it.
 
 A definition's parent is a tile kind or another definition, and a tile takes its parent's attributes and children and
 lays its own over them: after `my_ok : ok_button { label = "Go"; }` the tile `my_ok;` is the OK button with the label
-`Go`, still with the key `accept`. `@include "other.dcl";` reads another file, looked for as the including file's folder
-first, then as `load_dialog` looks; `.dcl` is added where the name has no extension. `@include "base.dcl";` adds nothing,
-since the predefined tiles are always there, and `@include "acad.dcl";` reads AutoCAD's own `acad.dcl` where the
+`Go`, still with the key `accept`. `default_dcl_settings` is predefined alongside the standard tiles so
+`dcl_settings : default_dcl_settings { audit_level = 3; }` loads cleanly, and disabling a cluster disables every tile
+inside it. `@include "other.dcl"` reads another file, looked for as the including file's folder
+first, then as `load_dialog` looks, exposing definitions from earlier includes to later ones; `.dcl` is added where the
+name has no extension. `@include "base.dcl"` adds nothing,
+since the predefined tiles are always there, and `@include "acad.dcl"` reads AutoCAD's own `acad.dcl` where the
 support folders have one (the presenter ships none).
 
 The predefined tiles are written out for the presenter from the description in AutoCAD's help, not copied: `row`, `column`,

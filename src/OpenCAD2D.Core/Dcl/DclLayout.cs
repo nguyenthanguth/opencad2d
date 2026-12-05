@@ -146,8 +146,8 @@ namespace OpenCAD2D.Dcl
                     return known;
                 }
 
-                double minWidth = (tile.GetReal("width") ?? 0) * _metrics.CharWidth;
-                double minHeight = (tile.GetReal("height") ?? 0) * _metrics.CharHeight;
+                double minWidth = Math.Max(0, (tile.GetReal("width") ?? 0) * _metrics.CharWidth);
+                double minHeight = Math.Max(0, (tile.GetReal("height") ?? 0) * _metrics.CharHeight);
                 Size size;
 
                 switch (tile.Kind)
@@ -198,7 +198,7 @@ namespace OpenCAD2D.Dcl
                     case "list_box":
                         // Its label is inside its height: a list of height 6 with a label is a tile of 68, as without one.
                         size = new Size(
-                            (tile.GetReal("width") ?? 10) * _metrics.CharWidth,
+                            Math.Max(0, (tile.GetReal("width") ?? 10) * _metrics.CharWidth),
                             Math.Max(0, (tile.GetReal("height") ?? 10) * _metrics.ListLineHeight - _metrics.ListTrim)
                         );
                         break;
@@ -216,10 +216,10 @@ namespace OpenCAD2D.Dcl
                         size = string.Equals(tile.Get("layout"), "vertical", StringComparison.Ordinal)
                             ? new Size(
                                 Math.Max(_metrics.SliderThickness, minWidth),
-                                (tile.GetReal("height") ?? 10) * _metrics.CharHeight
+                                Math.Max(0, (tile.GetReal("height") ?? 10) * _metrics.CharHeight)
                             )
                             : new Size(
-                                (tile.GetReal("width") ?? 10) * _metrics.CharWidth,
+                                Math.Max(0, (tile.GetReal("width") ?? 10) * _metrics.CharWidth),
                                 Math.Max(_metrics.SliderThickness, minHeight)
                             );
                         break;
@@ -231,17 +231,17 @@ namespace OpenCAD2D.Dcl
                         // A character wide where no width is given; a line (SpacerLineHeight) high for each unit of height, a bare
                         // spacer SpacerHeight.
                         size = new Size(
-                            (tile.GetReal("width") ?? 1) * _metrics.CharWidth,
+                            Math.Max(0, (tile.GetReal("width") ?? 1) * _metrics.CharWidth),
                             tile.GetReal("height") is double lines
-                                ? lines * _metrics.SpacerLineHeight
+                                ? Math.Max(0, lines * _metrics.SpacerLineHeight)
                                 : _metrics.SpacerHeight
                         );
                         break;
                     default:
                         // A tile of a kind a hand-built dialog made up: its width and height, 1 by 1 where absent.
                         size = new Size(
-                            (tile.GetReal("width") ?? 1) * _metrics.CharWidth,
-                            (tile.GetReal("height") ?? 1) * _metrics.CharHeight
+                            Math.Max(0, (tile.GetReal("width") ?? 1) * _metrics.CharWidth),
+                            Math.Max(0, (tile.GetReal("height") ?? 1) * _metrics.CharHeight)
                         );
                         break;
                 }
@@ -376,7 +376,7 @@ namespace OpenCAD2D.Dcl
                         : _metrics.CharHeight;
                 }
 
-                return new Size(widthPixels, heightPixels);
+                return new Size(Math.Max(0, widthPixels), Math.Max(0, heightPixels));
             }
 
             private Size SlotOf(DclTile tile)

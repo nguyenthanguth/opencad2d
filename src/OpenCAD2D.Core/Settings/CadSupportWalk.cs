@@ -40,7 +40,7 @@ namespace OpenCAD2D
             {
                 found = new DirectoryInfo(folder).GetDirectories();
             }
-            catch (Exception e) when (IsNoAccess(e))
+            catch (Exception e) when (IsNoAccess(e) || e is ArgumentException || e is NotSupportedException)
             {
                 GeometryHelperLog.Debug("CadSupportWalk: " + folder + " was not listed (" + e.Message + ").");
                 return Array.Empty<string>();
@@ -60,7 +60,7 @@ namespace OpenCAD2D
                         walked.Add(directory);
                     }
                 }
-                catch (Exception e) when (IsNoAccess(e))
+                catch (Exception e) when (IsNoAccess(e) || e is ArgumentException || e is NotSupportedException)
                 {
                     GeometryHelperLog.Debug(
                         "CadSupportWalk: " + directory.FullName + " was passed over (" + e.Message + ")."
@@ -108,7 +108,7 @@ namespace OpenCAD2D
                     .ThenBy(p => Path.GetFileName(p), StringComparer.Ordinal)
                     .ToList();
             }
-            catch (Exception e) when (IsNoAccess(e) || e is ArgumentException)
+            catch (Exception e) when (IsNoAccess(e) || e is ArgumentException || e is NotSupportedException)
             {
                 GeometryHelperLog.Debug("CadSupportWalk: " + folder + " was not listed (" + e.Message + ").");
                 return Array.Empty<string>();
