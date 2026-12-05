@@ -35,7 +35,7 @@ namespace OpenCAD2D
             // plane of each of its sides as a height of the block's coordinates (the distance from the side's line, in the clip
             // system), and how a point of the block lands in the clip system (x and y each as three slopes and a shift).
             private bool _built;
-            private GeoPoint2[] _polygon;
+            private double[] _polygon;
             private DxfSpatialFilter.Slab[] _sides;
             private double[] _clipX;
             private double[] _clipY;
@@ -198,6 +198,11 @@ namespace OpenCAD2D
 
                 var real = new List<double>();
 
+                if (IsClosed(curve) && inside.Length > 1 && inside[0] != inside[inside.Length - 1])
+                {
+                    real.Add(from);
+                }
+
                 for (int i = 1; i < inside.Length; i++)
                 {
                     if (inside[i] != inside[i - 1])
@@ -232,7 +237,11 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        RememberCut(piece, curve);
+                        if (!ReferenceEquals(piece, curve))
+                        {
+                            RememberCut(piece, curve);
+                        }
+
                         parts.Add(piece);
                     }
                 }
@@ -245,21 +254,7 @@ namespace OpenCAD2D
             {
                 double x = _clipX[0] * point.X + _clipX[1] * point.Y + _clipX[2] * point.Z + _clipX[3];
                 double y = _clipY[0] * point.X + _clipY[1] * point.Y + _clipY[2] * point.Z + _clipY[3];
-                bool inside = false;
-                int n = _polygon.Length;
-
-                for (int i = 0, j = n - 1; i < n; j = i++)
-                {
-                    GeoPoint2 p = _polygon[i];
-                    GeoPoint2 q = _polygon[j];
-
-                    if ((p.Y > y) != (q.Y > y) && x < (q.X - p.X) * (y - p.Y) / (q.Y - p.Y) + p.X)
-                    {
-                        inside = !inside;
-                    }
-                }
-
-                return inside;
+                return DisplayItem2.PointInRing(_polygon, x, y);
             }
 
             /// <summary>Works out the prism once; false where the clip's matrices flatten space or its boundary is not a surface.</summary>
@@ -299,7 +294,13 @@ namespace OpenCAD2D
 
                 _clipX = new[] { ex.X - zero.X, ey.X - zero.X, ez.X - zero.X, zero.X };
                 _clipY = new[] { ex.Y - zero.Y, ey.Y - zero.Y, ez.Y - zero.Y, zero.Y };
-                _polygon = points.ToArray();
+                _polygon = new double[2 * points.Count];
+
+                for (int i = 0; i < points.Count; i++)
+                {
+                    _polygon[2 * i] = points[i].X;
+                    _polygon[2 * i + 1] = points[i].Y;
+                }
                 var sides = new List<DxfSpatialFilter.Slab>(points.Count);
 
                 for (int i = 0; i < points.Count; i++)

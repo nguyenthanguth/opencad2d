@@ -47,16 +47,39 @@ namespace OpenCAD2D
                 throw new ArgumentException("An outline has two or more vertices, each with a bulge.", nameof(xy));
             }
 
-            double least = double.MaxValue;
-            double most = double.MinValue;
+            _fine = Flatten(Math.Max(Span() * 1E-5, 1E-9));
+        }
 
-            foreach (double v in _xy)
+        private double Span()
+        {
+            double minX = double.MaxValue,
+                minY = double.MaxValue,
+                maxX = double.MinValue,
+                maxY = double.MinValue;
+
+            for (int i = 0; i + 1 < _xy.Length; i += 2)
             {
-                least = Math.Min(least, v);
-                most = Math.Max(most, v);
+                minX = Math.Min(minX, _xy[i]);
+                maxX = Math.Max(maxX, _xy[i]);
+                minY = Math.Min(minY, _xy[i + 1]);
+                maxY = Math.Max(maxY, _xy[i + 1]);
             }
 
-            _fine = Flatten(Math.Max((most - least) * 1E-5, 1E-9));
+            return Math.Max(maxX - minX, maxY - minY);
+        }
+
+        /// <summary>Gets this ring flattened for region clipping: exact vertices when straight, or scale-relative chords when curved.</summary>
+        internal double[] RegionRing()
+        {
+            for (int i = 0; i < _bulges.Length; i++)
+            {
+                if (Math.Abs(_bulges[i]) >= 1E-12)
+                {
+                    return Flatten(Math.Max(Span() * 1E-4, 1E-9));
+                }
+            }
+
+            return _fine;
         }
 
         /// <summary>
@@ -153,25 +176,37 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                double sweep = 4.0 * Math.Atan(bulge);
-                double dx = x1 - x0;
-                double dy = y1 - y0;
-                double chord = Math.Sqrt(dx * dx + dy * dy);
-
-                if (chord <= 0.0)
+                if (
+                    !DisplayItem2.TryBulgeArc(
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        bulge,
+                        out double cx,
+                        out double cy,
+                        out double radius,
+                        out double start,
+                        out double sweep
+                    )
+                )
                 {
                     continue;
                 }
 
-                double radius = chord / (2.0 * Math.Sin(Math.Abs(sweep) / 2.0));
-                double centre = chord / 2.0 / Math.Tan(sweep / 2.0);
-                double cx = (x0 + x1) / 2.0 - dy / chord * centre;
-                double cy = (y0 + y1) / 2.0 + dx / chord * centre;
-                double start = Math.Atan2(y0 - cy, x0 - cx);
-                double ratio = Math.Max(-1.0, Math.Min(1.0, 1.0 - tolerance / radius));
-                double step = 2.0 * Math.Acos(ratio);
-                int pieces = step > 0.0 ? (int)Math.Ceiling(Math.Abs(sweep) / step) : 1;
-                pieces = Math.Max(1, Math.Min(pieces, 4096));
+                double step;
+
+                if (!(tolerance > 0.0) || !(radius > 0.0))
+                {
+                    step = 2.0 * Math.PI / 4096.0;
+                }
+                else
+                {
+                    double ratio = Math.Max(-1.0, Math.Min(1.0, 1.0 - tolerance / radius));
+                    step = Math.Max(2.0 * Math.Acos(ratio), 2.0 * Math.PI / 4096.0);
+                }
+
+                int pieces = Math.Max(1, Math.Min(4096, (int)Math.Ceiling(Math.Abs(sweep) / step)));
 
                 for (int k = 1; k < pieces; k++)
                 {
@@ -200,26 +235,7 @@ namespace OpenCAD2D
             return inside;
         }
 
-        private bool Within(double x, double y)
-        {
-            int m = _fine.Length / 2;
-            bool inside = false;
-
-            for (int i = 0, j = m - 1; i < m; j = i++)
-            {
-                double xi = _fine[2 * i];
-                double yi = _fine[2 * i + 1];
-                double xj = _fine[2 * j];
-                double yj = _fine[2 * j + 1];
-
-                if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
-                {
-                    inside = !inside;
-                }
-            }
-
-            return inside;
-        }
+        private bool Within(double x, double y) => DisplayItem2.PointInRing(_fine, x, y);
 
         /// <summary>Gets the distance from a point to the nearest edge of the outline, inside it or out.</summary>
         /// <param name="x">The x, in paper units.</param>
@@ -244,17 +260,10 @@ namespace OpenCAD2D
 
             for (int i = 0, j = m - 1; i < m; j = i++)
             {
-                double ax = _fine[2 * j];
-                double ay = _fine[2 * j + 1];
-                double bx = _fine[2 * i];
-                double by = _fine[2 * i + 1];
-                double dx = bx - ax;
-                double dy = by - ay;
-                double length = dx * dx + dy * dy;
-                double t = length > 0.0 ? Math.Max(0.0, Math.Min(1.0, ((x - ax) * dx + (y - ay) * dy) / length)) : 0.0;
-                double px = ax + t * dx - x;
-                double py = ay + t * dy - y;
-                best = Math.Min(best, Math.Sqrt(px * px + py * py));
+                best = Math.Min(
+                    best,
+                    DisplayItem2.SegmentDistance(x, y, _fine[2 * j], _fine[2 * j + 1], _fine[2 * i], _fine[2 * i + 1])
+                );
             }
 
             return best;
