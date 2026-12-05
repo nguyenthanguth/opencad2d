@@ -526,9 +526,9 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        internal static bool IsAsciiLetter(char c) => (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 
-        private static bool IsSlash(char c) => c == '\\' || c == '/';
+        internal static bool IsSlash(char c) => c == '\\' || c == '/';
 
         internal static string StripExtendedPrefix(string path)
         {

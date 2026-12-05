@@ -270,6 +270,162 @@ namespace OpenCAD2D
             {
                 throw new Refusal(exception.Message);
             }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is NotSupportedException
+                )
+            {
+                throw new Refusal(exception.Message.Split('\n')[0].TrimEnd('\r'));
+            }
+        }
+
+        private static bool IsExtendedPrefix(string path) =>
+            path.Length >= 4
+            && CadLoadSecurity.IsSlash(path[0])
+            && CadLoadSecurity.IsSlash(path[1])
+            && path[2] == '?'
+            && CadLoadSecurity.IsSlash(path[3]);
+
+        private static bool IsDevicePrefix(string path) =>
+            path.Length >= 4
+            && CadLoadSecurity.IsSlash(path[0])
+            && CadLoadSecurity.IsSlash(path[1])
+            && path[2] == '.'
+            && CadLoadSecurity.IsSlash(path[3]);
+
+        private static bool IsDeviceDriveOrUnc(string path) =>
+            (
+                path.Length >= 7
+                && CadLoadSecurity.IsAsciiLetter(path[4])
+                && path[5] == ':'
+                && CadLoadSecurity.IsSlash(path[6])
+            )
+            || (
+                path.Length >= 8
+                && string.Equals(path.Substring(4, 3), "UNC", StringComparison.OrdinalIgnoreCase)
+                && CadLoadSecurity.IsSlash(path[7])
+            );
+
+        private static bool HasInvalidPathChars(string text, int startIndex)
+        {
+            for (int i = startIndex; i < text.Length; i++)
+            {
+                char c = text[i];
+
+                if (c < 0x20 || c == ':' || Array.IndexOf(CadLoadSecurity.InvalidPathChars, c) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Validates Win32 extended-length (<c>\\?\</c>) and device (<c>\\.\</c>) path forms before the filesystem is touched.</summary>
+        private static void ValidatePrefixedPath(string path, string extension)
+        {
+            if (IsExtendedPrefix(path))
+            {
+                if (path.IndexOf('/') >= 0)
+                {
+                    throw new Refusal("The extended path " + path + " cannot use forward slashes: use backslashes.");
+                }
+
+                string plain = CadLoadSecurity.StripExtendedPrefix(path);
+
+                if (ReferenceEquals(plain, path))
+                {
+                    throw new Refusal(
+                        "Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one."
+                    );
+                }
+
+                bool isUnc = plain.StartsWith(@"\\", StringComparison.Ordinal);
+                string rest = isUnc ? plain.Substring(2) : plain.Substring(3);
+                int minSegments = isUnc ? 3 : 1;
+
+                if (HasInvalidPathChars(rest, 0))
+                {
+                    throw new Refusal("The path " + path + " contains invalid characters.");
+                }
+
+                string[] segments = rest.Split('\\');
+
+                if (segments.Length < minSegments)
+                {
+                    throw new Refusal(
+                        "Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one."
+                    );
+                }
+
+                for (int i = 0; i < segments.Length; i++)
+                {
+                    string segment = segments[i];
+
+                    if (segment.Length == 0)
+                    {
+                        throw new Refusal("The extended path " + path + " is not valid: empty path segment.");
+                    }
+
+                    if (segment == "." || segment == "..")
+                    {
+                        throw new Refusal("The extended path " + path + " cannot contain relative segments (. or ..).");
+                    }
+
+                    if (
+                        segment.EndsWith(" ", StringComparison.Ordinal)
+                        || segment.EndsWith(".", StringComparison.Ordinal)
+                    )
+                    {
+                        throw new Refusal(
+                            "The extended path "
+                                + path
+                                + " is not valid: the name \""
+                                + segment
+                                + "\" ends in a space or dot."
+                        );
+                    }
+                }
+
+                return;
+            }
+
+            if (IsDevicePrefix(path))
+            {
+                if (!IsDeviceDriveOrUnc(path))
+                {
+                    throw new Refusal(
+                        "Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one."
+                    );
+                }
+
+                if (
+                    path.Length >= 8
+                    && string.Equals(path.Substring(4, 3), "UNC", StringComparison.OrdinalIgnoreCase)
+                    && CadLoadSecurity.IsSlash(path[7])
+                )
+                {
+                    string rest = path.Substring(8);
+                    string[] parts = rest.Split('\\', '/');
+
+                    if (parts.Length < 3 || parts[0].Length == 0 || parts[1].Length == 0)
+                    {
+                        throw new Refusal(
+                            "Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one."
+                        );
+                    }
+
+                    if (HasInvalidPathChars(rest, 0))
+                    {
+                        throw new Refusal("The path " + path + " contains invalid characters.");
+                    }
+                }
+                else if (HasInvalidPathChars(path, 6))
+                {
+                    throw new Refusal("The path " + path + " contains invalid characters.");
+                }
+            }
         }
 
         /// <summary>
@@ -285,23 +441,29 @@ namespace OpenCAD2D
                 throw new Refusal("Give the path of the " + extension + " file to write.");
             }
 
-            string root;
+            ValidatePrefixedPath(path, extension);
+
+            if (!IsExtendedPrefix(path) && !IsDevicePrefix(path))
+            {
+                int scanStart = path.Length >= 2 && CadLoadSecurity.IsAsciiLetter(path[0]) && path[1] == ':' ? 2 : 0;
+
+                if (HasInvalidPathChars(path, scanStart))
+                {
+                    throw new Refusal("The path " + path + " contains invalid characters.");
+                }
+            }
+
             string full;
 
             try
             {
-                root = Path.IsPathRooted(path) ? Path.GetPathRoot(path) : string.Empty;
+                string root = Path.IsPathRooted(path) ? Path.GetPathRoot(path) : string.Empty;
 
                 if (root.Length < 3 && !root.StartsWith("\\\\", StringComparison.Ordinal))
                 {
                     throw new Refusal(
                         "Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one."
                     );
-                }
-
-                if (CadLoadSecurity.StripExtendedPrefix(path).IndexOfAny(CadLoadSecurity.InvalidPathChars) >= 0)
-                {
-                    throw new Refusal("The path " + path + " contains invalid characters.");
                 }
 
                 full = Path.GetFullPath(path);
@@ -312,49 +474,60 @@ namespace OpenCAD2D
                 throw new Refusal("The path " + path + " is not valid: " + ex.Message.Split('\n')[0].TrimEnd('\r'));
             }
 
+            // Guard against a \\.\ path whose relative segments climbed out of its drive or share root.
+            if (IsDevicePrefix(full) && !IsDeviceDriveOrUnc(full))
+            {
+                throw new Refusal("Give a full path, as C:\\plans\\A-101" + extension + ": " + path + " is not one.");
+            }
+
             if (!string.Equals(Path.GetExtension(full), extension, StringComparison.OrdinalIgnoreCase))
             {
                 throw new Refusal("The file is " + extension + ", not " + Path.GetExtension(full) + ": " + full + ".");
             }
 
-            string wanted = LongPath(full);
-
-            if (
-                document.HasFile
-                && string.Equals(
-                    LongPath(Path.GetFullPath(document.FileName)),
-                    wanted,
-                    StringComparison.OrdinalIgnoreCase
-                )
-            )
+            if (document.HasFile)
             {
-                throw new Refusal(
-                    "That is the open drawing's own file, "
-                        + full
-                        + ": no request but save writes it. Give another path."
-                );
+                CadFileComparison ownMatch = CadPaths.CompareFiles(document.FileName, full);
+
+                if (ownMatch == CadFileComparison.Same)
+                {
+                    throw new Refusal(
+                        "That is the open drawing's own file, "
+                            + full
+                            + ": no request but save writes it. Give another path."
+                    );
+                }
+
+                if (ownMatch == CadFileComparison.Unknown)
+                {
+                    throw new Refusal("Cannot tell whether " + full + " is an open drawing's file: give another path.");
+                }
             }
 
             // The file of another drawing open in the app is no more to be overwritten than this one's: the app would hold a drawing its file no longer is.
             foreach (CadDocument other in _host.Documents)
             {
-                if (
-                    !ReferenceEquals(other, document)
-                    && other.HasFile
-                    && string.Equals(
-                        LongPath(Path.GetFullPath(other.FileName)),
-                        wanted,
-                        StringComparison.OrdinalIgnoreCase
-                    )
-                )
+                if (!ReferenceEquals(other, document) && other.HasFile)
                 {
-                    throw new Refusal(
-                        "That is the file of the drawing "
-                            + other.Title
-                            + ", open in the app, "
-                            + full
-                            + ": give another path."
-                    );
+                    CadFileComparison otherMatch = CadPaths.CompareFiles(other.FileName, full);
+
+                    if (otherMatch == CadFileComparison.Same)
+                    {
+                        throw new Refusal(
+                            "That is the file of the drawing "
+                                + other.Title
+                                + ", open in the app, "
+                                + full
+                                + ": give another path."
+                        );
+                    }
+
+                    if (otherMatch == CadFileComparison.Unknown)
+                    {
+                        throw new Refusal(
+                            "Cannot tell whether " + full + " is an open drawing's file: give another path."
+                        );
+                    }
                 }
             }
 
@@ -385,7 +558,21 @@ namespace OpenCAD2D
 
             if (created.Count > 0)
             {
-                Directory.CreateDirectory(folder);
+                try
+                {
+                    Directory.CreateDirectory(folder);
+                }
+                catch (Exception ex)
+                    when (ex is IOException
+                        || ex is UnauthorizedAccessException
+                        || ex is ArgumentException
+                        || ex is NotSupportedException
+                    )
+                {
+                    throw new Refusal(
+                        "The folder for " + full + " could not be created: " + ex.Message.Split('\n')[0].TrimEnd('\r')
+                    );
+                }
             }
 
             try
