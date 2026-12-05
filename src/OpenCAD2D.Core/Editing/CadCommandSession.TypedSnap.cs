@@ -92,9 +92,18 @@ namespace OpenCAD2D
         /// <param name="echo">The prompt and the point typed, written first where " and" is asked; null where it was written.</param>
         /// <param name="missing">The words said where the snap finds nothing ("No Endpoint found for specified point."); null otherwise.</param>
         /// <returns>Whether the point goes on, nothing was found, or the second object is asked for.</returns>
-        private TypedSnapResult SnapTyped(ref GeoPoint2 point, string echo, out string missing)
+        private TypedSnapResult SnapTyped(ref GeoPoint2 point, string echo, out string missing) =>
+            SnapTyped(ref point, echo, out missing, out _);
+
+        private TypedSnapResult SnapTyped(
+            ref GeoPoint2 point,
+            string echo,
+            out string missing,
+            out CadSnapResult snapped
+        )
         {
             missing = null;
+            snapped = null;
 
             if (CustomSnapOverride != null)
             {
@@ -142,6 +151,7 @@ namespace OpenCAD2D
                 .GetPickIndex(Document.WorkingSpace)
                 .Pick(point.X, point.Y, Math.Max(SnapAperture, 1E-9));
             GeoPoint2? best = null;
+            string bestHandle = null;
             double nearest = double.MaxValue;
 
             if (kind == CadSnapKind.Intersection || kind == CadSnapKind.ApparentIntersection)
@@ -160,12 +170,17 @@ namespace OpenCAD2D
                 {
                     for (int j = i + 1; j < objects.Length; j++)
                     {
-                        Consider(
-                            CadCalcSnap.Between(this, kind, objects[i], objects[j], point),
-                            point,
-                            ref best,
-                            ref nearest
-                        );
+                        if (
+                            Consider(
+                                CadCalcSnap.Between(this, kind, objects[i], objects[j], point),
+                                point,
+                                ref best,
+                                ref nearest
+                            )
+                        )
+                        {
+                            bestHandle = objects[i];
+                        }
                     }
                 }
             }
@@ -173,19 +188,26 @@ namespace OpenCAD2D
             {
                 foreach (string handle in near)
                 {
-                    Consider(CadCalcSnap.Snap(this, kind, handle, point, from), point, ref best, ref nearest);
+                    if (Consider(CadCalcSnap.Snap(this, kind, handle, point, from), point, ref best, ref nearest))
+                    {
+                        bestHandle = handle;
+                    }
                 }
             }
 
             // On a layout, the model space its viewports show is snapped to as well, the point taken to the sheet.
             foreach (GeoPoint2 shown in CadViewportSnap.TypedPoints(this, kind, point, from))
             {
-                Consider(shown, point, ref best, ref nearest);
+                if (Consider(shown, point, ref best, ref nearest))
+                {
+                    bestHandle = null;
+                }
             }
 
             if (best.HasValue)
             {
                 point = best.Value;
+                snapped = bestHandle != null ? new CadSnapResult(kind, best.Value, bestHandle) : null;
                 missing = null;
                 return TypedSnapResult.Point;
             }
@@ -305,13 +327,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>Keeps a snap point where it lies nearer the point typed than the one kept; the first of two as near stays.</summary>
-        private static void Consider(GeoPoint2? found, GeoPoint2 point, ref GeoPoint2? best, ref double nearest)
+        private static bool Consider(GeoPoint2? found, GeoPoint2 point, ref GeoPoint2? best, ref double nearest)
         {
             if (found.HasValue && (found.Value - point).Length < nearest)
             {
                 best = found;
                 nearest = (found.Value - point).Length;
+                return true;
             }
+
+            return false;
         }
 
         /// <summary>The words AutoCAD says where a snap finds nothing under a point typed: "No Endpoint found for specified point."; "No found for specified point." for a snap it gives no name.</summary>
@@ -375,13 +400,26 @@ namespace OpenCAD2D
                 return RefuseAs(outermost.Outer, null);
             }
 
+            CadSnapResult result = new CadSnapResult(asking.Snap, best.Value, asking.Object);
+
             if (_modifiers.Count > 0)
             {
                 LastPoint = best.Value;
-                return TakeModifierInput(new CadInput(CadInputKind.Point, best.Value, 0.0, null, null));
+                return TakeModifierInput(
+                    new CadInput(CadInputKind.Point, best.Value, 0.0, null, null) { Snap = result }
+                );
             }
 
-            return GivePoint(best.Value);
+            _snapFed = result;
+
+            try
+            {
+                return GivePoint(best.Value);
+            }
+            finally
+            {
+                _snapFed = null;
+            }
         }
 
         /// <summary>The kind of snap a typed point takes, and the name AutoCAD says it by in "No Endpoint found for specified point.": none for NEArest, TANgent, GCEnter, APPint, EXTension and PARallel.</summary>

@@ -170,6 +170,7 @@ namespace OpenCAD2D
                 break;
             }
 
+            double elevation = PointElevation(c);
             DxfMlineStyle style = CurrentOrApartMlineStyle(c.Database);
             var just = (DxfMlineJustification)c.Database.Cmljust;
             double scale = c.Database.Cmlscale;
@@ -184,7 +185,9 @@ namespace OpenCAD2D
                 yield return CadPrompt
                     .ForPoint("Specify next point", points[points.Count - 1], keywords)
                     .Previewing(
-                        CadPreview.Making(c, input => MlinePreview(c, style, just, scale, placed, input.Point))
+                        CadPreview.Making(c, input =>
+                            MlinePreview(c, style, just, scale, placed, input.Point, elevation)
+                        )
                     );
 
                 if (c.Input.Is("Undo"))
@@ -196,7 +199,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Close"))
                 {
-                    AppendMline(c, style, just, scale, points, true);
+                    AppendMline(c, style, just, scale, points, true, elevation);
                     yield break;
                 }
 
@@ -212,7 +215,7 @@ namespace OpenCAD2D
 
                 if (points.Count >= 2)
                 {
-                    AppendMline(c, style, just, scale, points, false);
+                    AppendMline(c, style, just, scale, points, false, elevation);
                 }
 
                 yield break;
@@ -225,7 +228,8 @@ namespace OpenCAD2D
             DxfMlineJustification justification,
             double scale,
             IReadOnlyList<GeoPoint2> points,
-            bool closed
+            bool closed,
+            double elevation
         )
         {
             var builder = new DxfMlineBuilder(style)
@@ -237,7 +241,7 @@ namespace OpenCAD2D
 
             foreach (GeoPoint2 point in points)
             {
-                builder.Points.Add(P3(point));
+                builder.Points.Add(P3(point, elevation));
             }
 
             return builder;
@@ -249,7 +253,8 @@ namespace OpenCAD2D
             DxfMlineJustification justification,
             double scale,
             IReadOnlyList<GeoPoint2> points,
-            bool closed
+            bool closed,
+            double elevation
         )
         {
             string styleName = style.Name;
@@ -257,7 +262,10 @@ namespace OpenCAD2D
             {
                 EnsureStandardMlineStyle(s.Database);
                 DxfMlineStyle inDrawing = FindMlineStyle(s.Database, styleName) ?? style;
-                s.Append(c.Space, Current(c, MlineBuilder(inDrawing, justification, scale, points, closed).Build()));
+                s.Append(
+                    c.Space,
+                    Current(c, MlineBuilder(inDrawing, justification, scale, points, closed, elevation).Build())
+                );
             });
         }
 
@@ -268,7 +276,8 @@ namespace OpenCAD2D
             DxfMlineJustification justification,
             double scale,
             List<GeoPoint2> placed,
-            GeoPoint2 cursor
+            GeoPoint2 cursor,
+            double elevation
         )
         {
             var through = new List<GeoPoint2>(placed);
@@ -283,7 +292,7 @@ namespace OpenCAD2D
                 return Array.Empty<DxfEntity>();
             }
 
-            DxfMlineBuilder builder = MlineBuilder(style, justification, scale, through, false);
+            DxfMlineBuilder builder = MlineBuilder(style, justification, scale, through, false, elevation);
             return builder.Explode(Current(c, builder.Build()));
         }
 

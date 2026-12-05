@@ -1534,7 +1534,7 @@ namespace OpenCAD2D
 
                     if (c.Input.IsPoint)
                     {
-                        placing.Point = P3(c.Input.Point);
+                        placing.Point = InputPoint3(c);
                         break;
                     }
 
@@ -2365,7 +2365,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                request.Point = P3(c.Input.Point);
+                request.Point = InputPoint3(c);
             }
 
             MakeAttributeDefinition(c, request);
@@ -2528,7 +2528,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    request.Point = P3(c.Input.Point);
+                    request.Point = InputPoint3(c);
                     break;
                 }
 
@@ -2553,7 +2553,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    request.Point = P3(c.Input.Point);
+                    request.Point = InputPoint3(c);
                     break;
                 }
 
@@ -2605,7 +2605,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                request.Second = P3(c.Input.Point);
+                request.Second = P3(c.Input.Point, request.Point.Z);
             }
 
             if (request.Justification != DxfAttachmentPoint.BaseAlign)

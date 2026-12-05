@@ -92,8 +92,21 @@ namespace OpenCAD2D
                     true,
                     CadSystemVariable.RealBound.Finite,
                     false,
-                    s => s.Document.Database.Elevation,
-                    (c, v) => c.Database.Elevation = v
+                    s =>
+                        s.Document.WorkingSpace.IsModel
+                            ? s.Document.Database.Elevation
+                            : s.Document.Database.Pelevation,
+                    (c, v) =>
+                    {
+                        if (c.Space.IsModel)
+                        {
+                            c.Database.Elevation = v;
+                        }
+                        else
+                        {
+                            c.Database.Pelevation = v;
+                        }
+                    }
                 )
             );
             registry.AddVariable(

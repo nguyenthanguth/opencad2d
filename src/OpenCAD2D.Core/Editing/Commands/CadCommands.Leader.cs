@@ -69,6 +69,7 @@ namespace OpenCAD2D
             }
 
             var points = new List<GeoPoint2> { c.Input.Point };
+            double elevation = PointElevation(c);
             bool spline = false;
             bool arrow = true;
 
@@ -141,7 +142,8 @@ namespace OpenCAD2D
                     arrow,
                     new LeaderWords { Text = LeaderText(c, lines), Typed = true },
                     false,
-                    0.0
+                    0.0,
+                    elevation
                 );
                 yield break;
             }
@@ -157,7 +159,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("None"))
                 {
-                    MakeLeader(c, points, spline, arrow, null, false, 0.0);
+                    MakeLeader(c, points, spline, arrow, null, false, 0.0, elevation);
                     yield break;
                 }
 
@@ -177,7 +179,8 @@ namespace OpenCAD2D
                         arrow,
                         framed == null ? null : new LeaderWords { Frame = framed },
                         false,
-                        0.0
+                        0.0,
+                        elevation
                     );
                     yield break;
                 }
@@ -193,7 +196,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    MakeLeader(c, points, spline, arrow, copied, false, 0.0);
+                    MakeLeader(c, points, spline, arrow, copied, false, 0.0, elevation);
                     yield break;
                 }
 
@@ -208,7 +211,7 @@ namespace OpenCAD2D
 
                     if (made.Block != null)
                     {
-                        MakeLeader(c, points, spline, arrow, made, false, 0.0);
+                        MakeLeader(c, points, spline, arrow, made, false, 0.0, elevation);
                     }
 
                     yield break;
@@ -232,7 +235,8 @@ namespace OpenCAD2D
                             arrow,
                             new LeaderWords { Text = LeaderText(c, text), Typed = true },
                             false,
-                            0.0
+                            0.0,
+                            elevation
                         );
                     }
                 }
@@ -275,6 +279,7 @@ namespace OpenCAD2D
 
             CadQLeaderSettings settings = CadQLeaderSettings.Read(c.Database);
             var points = new List<GeoPoint2> { c.Input.Point };
+            double elevation = PointElevation(c);
 
             // The Maximum number of points, the arrow's counted, or with No Limit until Enter; Enter ends them sooner.
             while (settings.NoLimit || points.Count < settings.MaxPoints)
@@ -328,6 +333,7 @@ namespace OpenCAD2D
                 words.Text == null && words.Block == null && words.Copy == null && words.Frame == null ? null : words,
                 true,
                 words.Width,
+                elevation,
                 settings
             );
         }
@@ -810,6 +816,7 @@ namespace OpenCAD2D
             LeaderWords words,
             bool quick,
             double width,
+            double elevation,
             CadQLeaderSettings settings = null
         )
         {
@@ -862,11 +869,11 @@ namespace OpenCAD2D
             {
                 if (world)
                 {
-                    return new GeoPoint3(end.X + alongX, end.Y + up, 0.0);
+                    return new GeoPoint3(end.X + alongX, end.Y + up, elevation);
                 }
 
                 GeoVector2 rise = upWorld ? new GeoVector2(0.0, up) : yAxis * up;
-                return new GeoPoint3(end.X + xAxis.X * alongX + rise.X, end.Y + xAxis.Y * alongX + rise.Y, 0.0);
+                return new GeoPoint3(end.X + xAxis.X * alongX + rise.X, end.Y + xAxis.Y * alongX + rise.Y, elevation);
             }
 
             if (text != null && !world)
@@ -921,7 +928,7 @@ namespace OpenCAD2D
 
                 foreach (GeoPoint2 vertex in vertices)
                 {
-                    leader.AppendVertex(P3(vertex));
+                    leader.AppendVertex(P3(vertex, elevation));
                 }
 
                 leader.HasArrowHead = arrow;
@@ -988,14 +995,27 @@ namespace OpenCAD2D
                 }
                 else if (copied != null && s.Document.FindEntity(copied) is DxfBlockReference source)
                 {
-                    leader.Annotation = CopyAtEnd(s, space, source, P3(end), ucs.Angle);
+                    leader.Annotation = CopyAtEnd(s, space, source, P3(end, elevation), ucs.Angle);
                 }
                 else if (framed)
                 {
                     DxfTolerance frame =
                         frameText != null
-                            ? AddFeatureFrame(c, s, space, frameText, P3(end), new GeoVector3(xAxis.X, xAxis.Y, 0.0))
-                            : FrameCopyAtEnd(s, space, (DxfTolerance)s.Document.FindEntity(copied), P3(end), xAxis);
+                            ? AddFeatureFrame(
+                                c,
+                                s,
+                                space,
+                                frameText,
+                                P3(end, elevation),
+                                new GeoVector3(xAxis.X, xAxis.Y, 0.0)
+                            )
+                            : FrameCopyAtEnd(
+                                s,
+                                space,
+                                (DxfTolerance)s.Document.FindEntity(copied),
+                                P3(end, elevation),
+                                xAxis
+                            );
                     CadToleranceFrame laid = FrameLaidOut(s.Document, frame);
                     double width = laid.Width;
 
@@ -1005,21 +1025,21 @@ namespace OpenCAD2D
                     // picked at (-163.66025, 263.46788) moved to (-163.78391, 263.92936), the frame at (-164.58321, 263.46788)).
                     if (left && world)
                     {
-                        frame.Location = P3(end).Add(new GeoVector3(xAxis.X, xAxis.Y, 0.0).Multiply(-width));
+                        frame.Location = P3(end, elevation).Add(new GeoVector3(xAxis.X, xAxis.Y, 0.0).Multiply(-width));
                     }
                     else if (left)
                     {
-                        frame.Location = new GeoPoint3(end.X - width, end.Y, 0.0);
+                        frame.Location = new GeoPoint3(end.X - width, end.Y, elevation);
                         var moved = new GeoPoint2(end.X - width + xAxis.X * width, end.Y + xAxis.Y * width);
                         int last = leader.NumVertices - 1;
-                        leader.SetVertexAt(last, P3(moved));
+                        leader.SetVertexAt(last, P3(moved, elevation));
 
                         if (hook)
                         {
                             double back = side * db.Dimasz * scale;
                             leader.SetVertexAt(
                                 last - 1,
-                                P3(new GeoPoint2(moved.X - back * xAxis.X, moved.Y - back * xAxis.Y))
+                                P3(new GeoPoint2(moved.X - back * xAxis.X, moved.Y - back * xAxis.Y), elevation)
                             );
                         }
                     }
