@@ -128,13 +128,13 @@ is `"256g"`, `(angtos 0.905 3 2)` is `"0.90r"`, and `(angtos 6.275 3 1)` is `"6.
 adds half a degree at precision 0 (`(angtos (* 11.5 (/ pi 180.0)) 1 0)` is `"11d"`), half a minute at precisions 1 and 2
 (`(angtos (* (/ 2.5 60.0) (/ pi 180.0)) 1 2)` is `"0d2'"`), and formats seconds through the decimal rounder from precision 3 on
 (`(angtos (* (/ 21.5 3600.0) (/ pi 180.0)) 1 4)` is `"0d0'22\""`). An angle rounding up to a full turn wraps to zero in modes 0
-and 1 (`(angtos (- (* 2 pi) 1e-12) 0 8)` is `"0.00000000"` and mode 1 is `"0d0'0.0000\""`), while grads and radians keep
+and 1 (`(angtos (- (* 2 pi) 1e-12) 0 8)` is `"0.00000000"` and `(angtos (- (* 2 pi) 1e-12) 1 8)` is `"0d0'0.0000\""`), while grads and radians keep
 `"400g"` (`(angtos (- (* 2 pi) 1e-12) 2 0)`) and `"6.2832r"` (`(angtos (- (* 2 pi) 1e-12) 3 4)`). At high precisions (16 and
 above), mode 1 writes up to 13 decimal places of seconds (from precision 17) and mode 4 up to 9 (from precision 13):
 `(angtos 1.4 1 16)` is `"80d12'50.728745934866\""`, `(angtos 1.4 1 17)` is `"80d12'50.7287459348663\""`,
 `(angtos 1.4 2 16)` is `"89.12676813146138g"`, and `(angtos 0.1 3 20)` is `"0.09999999999999998r"`.
 
-In surveyor's units (mode 4), `angtos` writes a bearing measured in radians from north or south: `(angtos 0.5 4 0)` is
+In surveyor's units (mode 4), `angtos` writes a bearing in degrees from north or south: `(angtos 0.5 4 0)` is
 `"N 61d E"`. From precision 1 a letter stands for the quarter where the bearing, rounded to the places the precision shows,
 is the quarter: `(angtos 0.0 4 2)` is `"E"`, `(angtos 0.0087 4 2)` is `"N 89d30' E"`. At precision 0 AutoCAD 2021 adds half
 a degree and writes a letter for east or west only where that lands on `90d0'` (bearings of 89d30' up to, not counting,
