@@ -291,6 +291,8 @@ namespace OpenCAD2D
                 "The size of a point as drawn: a positive number in drawing units, a negative one a percent of the screen, 0 a small dot.",
             ["TEXTSIZE"] = "The height new text takes, in drawing units: 2.5 for 2.5 mm letters.",
             ["TEXTSTYLE"] = "The text style new text takes.",
+            ["TEXTJUSTIFY"] =
+                "The default justification new single-line text uses; updated by Justify in TEXT and -TEXT (\".\" until set).",
             ["TEXTLAYER"] = "The layer new text goes on; \"use current\" takes the current layer.",
             ["DIMLAYER"] = "The layer new dimensions go on; \"use current\" takes the current layer.",
             ["CANNOSCALE"] = "The current annotation scale, such as 1:50, which annotative objects take when made.",

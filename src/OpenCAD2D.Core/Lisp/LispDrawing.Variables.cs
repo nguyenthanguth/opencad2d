@@ -100,7 +100,7 @@ namespace OpenCAD2D.Lisp
                         return false;
                     }
 
-                    if (variable.RecordsUndo)
+                    if (variable.RecordsLispUndo)
                     {
                         session.OpenLispStep();
                         session.HoldLispStep();

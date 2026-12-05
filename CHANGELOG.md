@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `TEXT` and `-TEXT` now store their remembered justification in the drawing's `TEXTJUSTIFY` system variable (`AcDbVariableDictionary` `DICTIONARYVAR`, initial value `"."`, read-only in `SETVAR`, direct command typing and `SYSVDLG`, writable as a string via AutoLISP `setvar` and rejecting non-strings), surviving DXF and DWG save/reopen and participating in undo (`TEXT J MC` followed by `Esc` or a text marks the drawing modified and `U` reverts `TEXTJUSTIFY`, matching AutoCAD 2021).
+
 - **NEW.** Option keywords inside the command line's live prompt brackets (such as `[Close/Undo]` or `[3P/2P/Ttr (tan tan radius)]`) are now clickable buttons with highlighted shortcut letters: clicking an option clears any half-typed text and answers the prompt without taking focus from the input box, long prompts wrap up to three lines while keeping room to type and shrinking the visible history lines so the bar height stays fixed, and the history stays plain text.
 
 - **NEW.** Right-click a status toggle (except `ORTHO` and `QP`, which have no menu), or click the small arrow on `SNAP`, `POLAR`, `ISODRAFT` and `OSNAP`, for its menu: `SNAP` switches Polar Snap and Grid Snap (`SNAPTYPE`), `POLAR` lists 90, 45, 30, 22.5, 18, 15, 10 and 5 degrees (plus any custom `POLARANG` as a ninth ticked row) and turns `POLAR` on while turning `ORTHO` off, `ISODRAFT` switches Isoplane Left, Top and Right (`SNAPISOPAIR`) and turns isometric snap on, and every Settings… item opens Drafting Settings (or Lineweight Settings for `LWT`) without cancelling a running command while picks echo their variable line on the command line.

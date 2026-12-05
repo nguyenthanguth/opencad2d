@@ -82,6 +82,9 @@ namespace OpenCAD2D
         /// <summary>Gets whether <see cref="CadSystemVariable"/> itself records a change of the variable as an undo step.</summary>
         internal bool RecordsUndo => !IsReadOnly && !_noUndo;
 
+        /// <summary>Gets whether an AutoLISP <c>setvar</c> change of the variable opens a LISP undo step.</summary>
+        internal bool RecordsLispUndo => RecordsUndo || (_setFromLisp != null && !_noUndo);
+
         /// <summary>Gets whether a change of the variable is an undo step (either recorded here or by its own setter), matching AutoCAD 2021.</summary>
         internal bool IsUndone => !IsReadOnly && (!_noUndo || _selfRecorded);
 
@@ -566,6 +569,16 @@ namespace OpenCAD2D
             Func<CadCommandSession, string> show,
             Func<CadCommandSession, double[]> numbers = null
         ) => new CadSystemVariable(name, kind, false, show) { _numbers = numbers };
+
+        /// <summary>
+        /// Allows AutoLISP <c>setvar</c> to write a variable that remains read-only in SETVAR and the System Variables
+        /// window, as AutoCAD 2021 allows <c>(setvar "TEXTJUSTIFY" "MC")</c> while reporting <c>TEXTJUSTIFY</c> read-only.
+        /// </summary>
+        internal CadSystemVariable AllowingLispSet(Func<CadCommandContext, object, bool> setter)
+        {
+            _setFromLisp = setter;
+            return this;
+        }
 
         /// <summary>
         /// The number or the point the variable holds, as CAL's <c>getvar</c> takes it: one value for a whole or real number
