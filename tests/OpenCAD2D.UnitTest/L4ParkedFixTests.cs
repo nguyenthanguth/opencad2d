@@ -58,8 +58,13 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("1", Value(session, "(getvar \"NOMUTT\")"));
 
-            // The session keeps it: no undo step, and the drawing is as it was.
-            Assert.False(document.CanUndo);
+            // AutoCAD 2021 undoes NOMUTT without marking the drawing modified.
+            Assert.True(document.CanUndo);
+            Assert.False(document.IsModified);
+            Assert.True(document.Undo());
+            Assert.Equal("0", Value(session, "(getvar \"NOMUTT\")"));
+            Assert.True(document.Redo());
+            Assert.Equal("1", Value(session, "(getvar \"NOMUTT\")"));
 
             Run(session, "NOMUTT");
             Assert.Equal("Enter new value for NOMUTT <1>:", session.PromptText);

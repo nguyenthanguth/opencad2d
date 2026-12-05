@@ -67,6 +67,19 @@ namespace OpenCAD2D
 
                     if (Draw(from, reached))
                     {
+                        if (Math.Abs(c.Input.Number) <= c.Session.Tolerance.EqualPoint)
+                        {
+                            c.Write(
+                                "Zero length line created at ("
+                                    + Length(from.X)
+                                    + ", "
+                                    + Length(from.Y)
+                                    + ", "
+                                    + Length(0.0)
+                                    + ")"
+                            );
+                        }
+
                         c.Session.LastPoint = reached;
                     }
                 }

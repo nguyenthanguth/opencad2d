@@ -771,8 +771,7 @@ shows it (DIMALTF is listed `0.0394` and held as `0.03937007874015748`, INSBASE 
 keeps the rest exact. Set with the box left as it was filled changes nothing and makes no undo step. Enter in the box, or Set, gives the text to the variable's own SETVAR prompt as if it were
 typed there, so the rules and the words are SETVAR's: OSMODE 40000 is refused with `Requires an integer between 0 and 32767.`,
 shown in red under the box with `OSMODE stays 4133.`, the text left selected and the row unchanged, and Esc puts the value back.
-The change is the one SETVAR makes: the reactors of AutoLISP hear it, a variable of the drawing is one undo step named SETVAR
-(U takes it back and the row follows) and one of the app's is set at once with no step. Nothing is written to the command line,
+The change is the one SETVAR makes: the reactors of AutoLISP hear it, and every variable AutoCAD 2021 undoes is one undo step named SETVAR (U takes it back and the row follows, and session or app variable steps leave the drawing unmodified as AutoCAD's `DBMOD = 0`; only ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE, POLARADDANG, USRTIMER and SMALLTEXTBARS are set with no step). Nothing is written to the command line,
 and SETVAR does not become the command Enter repeats; the commands of AutoLISP reactors are not told of it (as with `setvar`), though
 the variable reactors are, and what a reactor prints goes to the command line. The window takes the text of the box whole: a text
 with a space in it (a layer or style name) is one value here, where at the command line a Space ends the name; and a line of

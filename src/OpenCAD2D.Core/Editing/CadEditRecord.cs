@@ -101,6 +101,19 @@ namespace OpenCAD2D
         internal Action<CadDocument, bool> Replay { get; set; }
 
         /// <summary>
+        /// Gets or sets whether <see cref="Replay"/> puts back a value kept in memory (a session or app system variable, or a
+        /// window-cached drawing variable such as LWDISPLAY) that no reload of the drawing restores, so undo and redo replay it
+        /// even when the step also changed the drawing.
+        /// </summary>
+        internal bool InMemory { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether an <see cref="InMemory"/> record also wrote into the drawing (such as LWDISPLAY writing
+        /// <c>$LWDISPLAY</c> into the header) and therefore marks the drawing modified.
+        /// </summary>
+        internal bool MarksModified { get; set; }
+
+        /// <summary>
         /// Gets or sets what the step of a view did to a ZOOM Previous list, so that U and REDO move the list with the view; null
         /// for every other record.
         /// </summary>
@@ -121,6 +134,7 @@ namespace OpenCAD2D
             Name = name;
             Records = records;
             JoinsPrevious = joinsPrevious;
+            IsInMemoryOnly = AllInMemory(records);
         }
 
         /// <summary>Gets the name of what made the step: a command's name, as MOVE, or "Properties" or "Grip".</summary>
@@ -128,6 +142,27 @@ namespace OpenCAD2D
 
         /// <summary>Gets the edits of the step in the order they were made.</summary>
         public IReadOnlyList<CadEditRecord> Records { get; }
+
+        /// <summary>Gets whether every record of the step is an in-memory variable change that leaves the drawing unmodified.</summary>
+        internal bool IsInMemoryOnly { get; }
+
+        private static bool AllInMemory(IReadOnlyList<CadEditRecord> records)
+        {
+            if (records == null || records.Count == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < records.Count; i++)
+            {
+                if (!records[i].InMemory || records[i].MarksModified)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         /// <summary>
         /// Gets whether the step is taken back and put again together with the step before it, as AutoCAD's U takes F7 pressed

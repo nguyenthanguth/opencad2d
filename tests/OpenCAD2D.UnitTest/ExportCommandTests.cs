@@ -755,7 +755,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "D", "N", "m0.pdf");
             Assert.False(session.IsRunning);
             Assert.False(document.IsModified);
-            Assert.False(document.CanUndo);
+            Assert.NotEqual("-EXPORT", document.NextUndo?.Name);
 
             // 2. Cancelled (0,0)-(0,0) Window still updates EXPORTMODELSPACE to 2, marks the drawing modified
             //    (AutoCAD DBMOD = 4), and is undone by U under -EXPORT (and restored by REDO).
@@ -1120,7 +1120,7 @@ namespace OpenCAD2D.UnitTest
                 CadPlotJob job = Assert.IsType<CadPlotJob>(Assert.Single(written));
                 Assert.Equal(CadPlotArea.Extents, job.Settings.Area);
                 Assert.False(document.IsModified);
-                Assert.False(document.CanUndo);
+                Assert.NotEqual("-EXPORT", document.NextUndo?.Name);
 
                 var added = session.History.Skip(historyBefore).ToList();
                 Assert.DoesNotContain(added, line =>

@@ -933,7 +933,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Requires an integer between 0 and 90.", session.History.Last());
             Run(session, "40");
             Assert.Equal(40, document.XFadeControl);
-            Assert.False(document.CanUndo);
+            Assert.True(document.CanUndo);
+            Assert.True(document.Undo());
+            Assert.Equal(70, document.XFadeControl);
+            Assert.True(document.Redo());
+            Assert.Equal(40, document.XFadeControl);
 
             Run(session, "REFEDIT", P(1050, 0), Enter, "REFEDITNAME");
             Assert.Equal("REFEDITNAME = \"BOX\" (read only)", session.History.Last());

@@ -79,11 +79,14 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "0");
             Assert.False(session.IsRunning);
-            Assert.False(document.CanUndo);
+            Assert.True(document.CanUndo);
+            Assert.Equal("ARRAYASSOCIATIVITY", document.NextUndo.Name);
 
             Run(session, "ARRAYASSOCIATIVITY");
             Assert.Equal("Enter new value for ARRAYASSOCIATIVITY <0>:", session.PromptText);
             Run(session, Esc);
+            Assert.True(document.Undo());
+            Assert.Equal("1", session.Registry.FindVariable("ARRAYASSOCIATIVITY").GetValue(session));
         }
 
         [Fact]
@@ -221,11 +224,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
             Assert.Equal(6, All<DxfLine>(document.ModelSpace).Count);
 
+            document.Undo();
             Run(session, "ARRAYASSOCIATIVITY");
             Assert.Equal("Enter new value for ARRAYASSOCIATIVITY <1>:", session.PromptText);
             Run(session, "0");
 
-            document.Undo();
             Run(session, "-ARRAY", new[] { h[0] }, Enter, "P", P(20, 0), "4", "360", "Y");
             Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
             Assert.Equal(4, All<DxfLine>(document.ModelSpace).Count);

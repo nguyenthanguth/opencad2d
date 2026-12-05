@@ -43,7 +43,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(CadSnapModes.Endpoint | CadSnapModes.Midpoint | CadSnapModes.Center, model.SnapModes);
             Assert.Equal(model.SnapModes, model.Settings.Snaps);
             Assert.False(model.Toggles.Single(t => t.Name == "OSNAP").IsOn);
-            Assert.False(model.Document.CanUndo);
+            Assert.True(model.Document.CanUndo);
 
             model.Execute("SETVAR");
             model.Execute("OSMODE");
@@ -242,6 +242,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal("Requires an integer between 1 and 255.", model.History.Last());
                     model.Execute("1");
                     after = workspace.DrawingCanvas.Options.CustomGripColor;
+                    Assert.True(model.Document.CanUndo);
+                    Assert.Equal(1, model.Settings.GripDynamicColor);
+                    Assert.Null(model.Document.Database.GetHeader("$GRIPDYNCOLOR"));
+                    Assert.True(model.Document.Undo());
+                    Assert.Equal(140, model.Settings.GripDynamicColor);
+                    Assert.Equal(0x00BFFF, workspace.DrawingCanvas.Options.CustomGripColor);
                 }
                 catch (Exception ex)
                 {
@@ -255,10 +261,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Null(failure);
             Assert.Equal(0x00BFFF, before);
             Assert.Equal(0xFF0000, after);
-            Assert.Equal(1, model.Settings.GripDynamicColor);
             Assert.Equal(140, new GlobalSettings().GripDynamicColor);
-            Assert.Null(model.Document.Database.GetHeader("$GRIPDYNCOLOR"));
-            Assert.False(model.Document.CanUndo);
         }
 
         [Fact]
@@ -302,7 +305,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(8, model.Settings.PickboxPixels);
             Assert.Equal(12, model.Settings.AperturePixels);
             Assert.Equal(2, applied);
-            Assert.False(model.Document.CanUndo);
+            Assert.True(model.Document.CanUndo);
 
             // LWDISPLAY with a drawing open is the drawing's, kept in its $LWDISPLAY as AutoCAD keeps it, not in the settings.
             Assert.True(model.Settings.ShowLineWeights);

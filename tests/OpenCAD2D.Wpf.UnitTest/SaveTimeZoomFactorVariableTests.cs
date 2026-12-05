@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void Savetime_IsTheAutosaveInterval_ZeroToSixHundred_WithNoUndoStep()
+        public void Savetime_IsTheAutosaveInterval_ZeroToSixHundred_AndUndoneByU()
         {
             MainViewModel model = Room();
 
@@ -29,7 +29,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("25");
 
             Assert.Equal(25, model.Settings.AutosaveMinutes);
-            Assert.False(model.Document.CanUndo);
+            Assert.True(model.Document.CanUndo);
+            Assert.True(model.Document.Undo());
+            Assert.Equal(10, model.Settings.AutosaveMinutes);
+            Assert.True(model.Document.Redo());
+            Assert.Equal(25, model.Settings.AutosaveMinutes);
 
             model.Execute("SAVETIME");
             model.Execute("0");
@@ -56,7 +60,11 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(1.75, model.Settings.WheelZoomFactor, 9);
             Assert.Equal(1, applied);
-            Assert.False(model.Document.CanUndo);
+            Assert.True(model.Document.CanUndo);
+            Assert.True(model.Document.Undo());
+            Assert.Equal(1.5, model.Settings.WheelZoomFactor, 9);
+            Assert.True(model.Document.Redo());
+            Assert.Equal(1.75, model.Settings.WheelZoomFactor, 9);
 
             model.Execute("ZOOMFACTOR");
             Assert.Equal("Enter new value for ZOOMFACTOR <90>:", model.Prompt);

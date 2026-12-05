@@ -467,8 +467,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Sets a system variable as AutoLISP's <c>setvar</c> does, through the variable's own rules: a whole number may be given
-        /// as a real that is whole, a real as a whole number, an angle in radians. A variable the drawing keeps is one undo step
-        /// named SETVAR (none where the value is the one it has); one the app keeps is set at once.
+        /// as a real that is whole, a real as a whole number, an angle in radians. Every undoable variable (drawing, session or
+        /// app, matching AutoCAD 2021) is one undo step named SETVAR (none where the value is the one it has; session and app
+        /// steps leave <see cref="CadDocument.IsModified"/> false); only the variables AutoCAD does not undo (CONSTRAINTSOLVEMODE,
+        /// ERRNO, ANNOAUTOSCALE, POLARADDANG, plus USRTIMER and SMALLTEXTBARS) are set with no step.
         /// </summary>
         /// <param name="name">The name, letters of either case alike.</param>
         /// <param name="value">An <see cref="int"/>, a <see cref="double"/>, a <see cref="string"/>, or a <c>double[]</c> of two or three coordinates.</param>
@@ -488,7 +490,7 @@ namespace OpenCAD2D
                 throw new ArgumentException("The system variable " + variable.Name + " is read only.");
             }
 
-            bool taken = variable.IsInDrawing
+            bool taken = variable.RecordsUndo
                 ? InStep("SETVAR", () => variable.SetFromLisp(_session, value))
                 : variable.SetFromLisp(_session, value);
 

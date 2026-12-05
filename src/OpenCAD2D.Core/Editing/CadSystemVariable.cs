@@ -24,10 +24,12 @@ namespace OpenCAD2D
 
     /// <summary>
     /// A system variable, as AutoCAD's: a name SETVAR asks, or typed alone, and the value it reads and sets where the presenter
-    /// keeps it. One kept in the drawing (LTSCALE, $LTSCALE of the header) is changed as one step of undo, as AutoCAD records
-    /// a change of the header; one of the app (OSMODE, PICKBOX) is changed at once, with no step. "Enter new value for OSMODE
-    /// &lt;4133&gt;:" asks a whole number, 32 768 refused with "Requires an integer between 0 and 32767." and asked again;
-    /// Enter keeps the value. A variable read only says its value, "EXTMIN = 0.0000,0.0000,0.0000 (read only)".
+    /// keeps it. One kept in the drawing (LTSCALE, $LTSCALE of the header) is changed as one step of undo that marks the
+    /// drawing modified, as AutoCAD records a change of the header; one of the session or app (OSMODE, PICKBOX, PICKSTYLE)
+    /// records a lightweight in-memory replay undo step that leaves <see cref="CadDocument.IsModified"/> unchanged, matching
+    /// AutoCAD 2021 (unless marked <see cref="WithoutUndo"/>). "Enter new value for OSMODE &lt;4133&gt;:" asks a whole number,
+    /// 32 768 refused with "Requires an integer between 0 and 32767." and asked again; Enter keeps the value. A variable read
+    /// only says its value, "EXTMIN = 0.0000,0.0000,0.0000 (read only)".
     /// </summary>
     public sealed class CadSystemVariable
     {
@@ -44,6 +46,8 @@ namespace OpenCAD2D
         private CadVariableStorage? _storage;
         private Func<CadCommandSession, int, CadEditRecord> _alsoRecord;
         private bool _alsoAlone;
+        private bool _noUndo;
+        private bool _selfRecorded;
 
         private CadSystemVariable(
             string name,
@@ -74,6 +78,21 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether it can only be read, as EXTMIN and DWGNAME.</summary>
         public bool IsReadOnly => _ask == null;
+
+        /// <summary>Gets whether <see cref="CadSystemVariable"/> itself records a change of the variable as an undo step.</summary>
+        internal bool RecordsUndo => !IsReadOnly && !_noUndo;
+
+        /// <summary>Gets whether a change of the variable is an undo step (either recorded here or by its own setter), matching AutoCAD 2021.</summary>
+        internal bool IsUndone => !IsReadOnly && (!_noUndo || _selfRecorded);
+
+        /// <summary>Marks a variable whose change is not recorded as an undo step by <see cref="CadSystemVariable"/> (either because AutoCAD does not undo it or because its setter records its own step).</summary>
+        /// <param name="selfRecorded">True when the variable's own setter records its undo step (as TILEMODE, CTAB and the drafting toggles do).</param>
+        internal CadSystemVariable WithoutUndo(bool selfRecorded = false)
+        {
+            _noUndo = true;
+            _selfRecorded = selfRecorded;
+            return this;
+        }
 
         /// <summary>The words the System Variables window gives a variable that can only be read.</summary>
         internal const string ReadOnlyRule = "Read only: OpenCAD2D works this value out; it cannot be set.";
@@ -162,7 +181,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a whole number the app keeps, as OSMODE: asked "Enter new value for OSMODE &lt;4133&gt;:", a number outside
         /// <paramref name="least"/> to <paramref name="most"/> refused with AutoCAD's "Requires an integer between 0 and 32767."
-        /// and asked again; set at once, no step of undo.
+        /// and asked again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="least">The least value taken.</param>
@@ -182,7 +201,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a real number above nought the app keeps, as POLARANG: asked "Enter new value for POLARANG &lt;90&gt;:", shown
         /// to as few places as it needs; nought or less refused with "Value must be positive and nonzero.", one above
-        /// <paramref name="most"/> with "Value must be at most 360.", and asked again; set at once, no step of undo.
+        /// <paramref name="most"/> with "Value must be at most 360.", and asked again; recorded as a lightweight in-memory undo
+        /// step (leaving the drawing unmodified) unless marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="most">The greatest value taken, 360 for an angle in degrees.</param>
@@ -201,7 +221,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a text the app keeps that may be empty, as POLARADDANG: asked "Enter new value for POLARADDANG, or . for none
         /// &lt;""&gt;:", a period for an empty text; one refused written off with AutoCAD's "Cannot set POLARADDANG to that
-        /// value." and not asked again; set at once, no step of undo.
+        /// value." and not asked again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless
+        /// marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -214,8 +235,9 @@ namespace OpenCAD2D
             Func<string> read = get ?? throw new ArgumentNullException(nameof(get));
             Func<string, bool> write = take ?? throw new ArgumentNullException(nameof(take));
             var variable = new CadSystemVariable(name, CadVariableKind.Text, false, s => "\"" + read() + "\"");
-            variable._ask = c => AskOptionalText(c, variable, write);
-            variable._setFromLisp = (c, v) => v is string text && write(text == "." ? string.Empty : text);
+            variable._ask = c => AskOptionalText(c, variable, read, write);
+            variable._setFromLisp = (c, v) =>
+                v is string text && variable.TakeBoolWithUndo(c, text == "." ? string.Empty : text, read, write);
             variable._rule = "A text; a period (.) for none.";
             return variable;
         }
@@ -223,7 +245,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes an angle the app keeps, as SNAPANG: asked "Enter new value for SNAPANG &lt;30&gt;:" in the drawing's angle
         /// units (AUNITS, AUPREC), typed in them or given by two points, and kept from nought up to a whole turn, as AutoCAD
-        /// keeps 400 as 40 and -30 as 330; set at once, no step of undo.
+        /// keeps 400 as 40 and -30 as 330; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless
+        /// marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value, in radians.</param>
@@ -241,7 +264,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a point the app keeps, as SNAPBASE: asked "Enter new value for SNAPBASE &lt;0.0000,0.0000&gt;:", typed or
         /// picked, a number alone the point that far from the last point towards the cursor, as AutoCAD 2021 takes SNAPBASE
-        /// 5; set at once, no step of undo.
+        /// 5; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -262,7 +285,8 @@ namespace OpenCAD2D
         /// (GRIDUNIT 5 with the last point at (10, 20) and the cursor at (13, 24) is 13,24, as AutoCAD 2021 takes it), text
         /// that is no point refused with "Invalid 2D point." and asked again; a
         /// point the take refuses, as 0,5 for a snap spacing, written off with AutoCAD's "Cannot set SNAPUNIT to that value."
-        /// and not asked again; set at once, no step of undo.
+        /// and not asked again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless marked
+        /// <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -280,7 +304,10 @@ namespace OpenCAD2D
             variable._numbers = s => new[] { read().X, read().Y, 0.0 };
             variable._planar = true;
             variable._rule = "A point: x,y.";
-            variable._setFromLisp = (c, v) => v is double[] p && p.Length >= 2 && write(new GeoPoint2(p[0], p[1]));
+            variable._setFromLisp = (c, v) =>
+                v is double[] p
+                && p.Length >= 2
+                && variable.TakePointWithUndo(c, new GeoPoint2(p[0], p[1]), read, write);
             return variable;
         }
 
@@ -288,7 +315,7 @@ namespace OpenCAD2D
         /// Makes a distance the app keeps, of either sign, as POLARDIST: asked "Enter new value for POLARDIST &lt;0.0000&gt;:",
         /// shown to four places, typed or given by two points, 0,0 then 3,4 at "Specify second point:" setting 5 as AutoCAD
         /// 2021 does; text that is no number refused with AutoCAD's "Requires numeric distance or two points." and asked
-        /// again; set at once, no step of undo.
+        /// again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -306,7 +333,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a switch the app keeps, as LWDISPLAY: shown as OFF or ON, asked "Enter new value for LWDISPLAY &lt;OFF&gt;:",
         /// 0, 1, ON or OFF taken in either case, anything else refused with AutoCAD's "Requires 0 or 1 only, or option
-        /// keyword." and asked again; set at once, no step of undo.
+        /// keyword." and asked again; recorded as a lightweight in-memory undo step (leaving the drawing unmodified) unless
+        /// marked <see cref="WithoutUndo"/>.
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="get">Reads the value.</param>
@@ -433,7 +461,8 @@ namespace OpenCAD2D
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Text, inDrawing, s => "\"" + get(s) + "\"");
             variable._ask = c => AskText(c, variable, take);
-            variable._setFromLisp = (c, v) => v is string text && string.IsNullOrEmpty(take(c, text));
+            variable._setFromLisp = (c, v) =>
+                v is string text && string.IsNullOrEmpty(variable.TakeWithUndo(c, text, null, take));
             variable._rule = "A text.";
             return variable;
         }
@@ -485,7 +514,7 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                string why = take(c, text == "." ? string.Empty : text);
+                string why = variable.TakeWithUndo(c, text == "." ? string.Empty : text, none, take);
 
                 if (blocks && why != null && why.StartsWith("Block \"", StringComparison.Ordinal))
                 {
@@ -507,7 +536,7 @@ namespace OpenCAD2D
         ) => Point(name, true, withZ, get, set, record);
 
         /// <summary>A point, kept in the drawing or the app's, shown with its Z where it has one.</summary>
-        private static CadSystemVariable Point(
+        internal static CadSystemVariable Point(
             string name,
             bool inDrawing,
             bool withZ,
@@ -602,7 +631,8 @@ namespace OpenCAD2D
         /// Sets the value AutoLISP's <c>setvar</c> gave, through the variable's own rules, as SETVAR would take it typed: a whole
         /// number may be given as a real that is whole (2.0 for 2), a real as a whole number, an angle in radians; a value out
         /// of the variable's range, of another kind, or for a variable that is read only is refused. The change is made as
-        /// SETVAR makes it, an undo step in the drawing's name for one kept in the drawing, so the caller opens the step the
+        /// SETVAR makes it, an undo step for every variable with <see cref="RecordsUndo"/> (a lightweight in-memory step for
+        /// session and app variables, leaving <see cref="CadDocument.IsModified"/> false), so the caller opens the step the
         /// change joins first.
         /// </summary>
         /// <param name="session">The command line of the document whose variable it is.</param>
@@ -637,8 +667,9 @@ namespace OpenCAD2D
         /// Sets the value from text typed, through the variable's own prompt of SETVAR and the command line's own reading of what
         /// is typed there, so that a value SETVAR takes it takes and one SETVAR refuses it refuses in SETVAR's words, and the
         /// change is made as SETVAR makes it: the sysVarWillChange and sysVarChanged of the reactors, and one undo step named
-        /// SETVAR for a variable of the drawing. Nothing is written to the command line's history and no input is kept for
-        /// Recent Input. Used by the System Variables window, which sets while no command runs.
+        /// SETVAR for every undoable variable (leaving <see cref="CadDocument.IsModified"/> false for session and app variables).
+        /// Nothing is written to the command line's history and no input is kept for Recent Input. Used by the System Variables
+        /// window, which sets while no command runs.
         /// </summary>
         /// <param name="session">The command line of the document whose variable it is.</param>
         /// <param name="text">The text as typed after "Enter new value for OSMODE &lt;4133&gt;:".</param>
@@ -705,7 +736,8 @@ namespace OpenCAD2D
                     record,
                     old.ToString(CultureInfo.InvariantCulture),
                     value.ToString(CultureInfo.InvariantCulture),
-                    s => set(c, s, value)
+                    s => set(c, s, value),
+                    () => set(c, null, old)
                 );
             }
 
@@ -739,7 +771,14 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                variable.Store(c, record, CadCommands.Values(old), CadCommands.Values(value), () => set(c, value));
+                variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old),
+                    CadCommands.Values(value),
+                    () => set(c, value),
+                    () => set(c, old)
+                );
             }
 
             return true;
@@ -767,7 +806,14 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                variable.Store(c, record, CadCommands.Values(old), CadCommands.Values(value), () => set(c, value));
+                variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old),
+                    CadCommands.Values(value),
+                    () => set(c, value),
+                    () => set(c, old)
+                );
             }
 
             return true;
@@ -792,7 +838,7 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                variable.Store(c, record, old ? "1" : "0", value ? "1" : "0", () => set(c, value));
+                variable.Store(c, record, old ? "1" : "0", value ? "1" : "0", () => set(c, value), () => set(c, old));
             }
 
             return true;
@@ -818,8 +864,13 @@ namespace OpenCAD2D
             // A point within the tolerance of the one kept is the same point, and changes nothing.
             if ((value - new GeoPoint2(old.X, old.Y)).Length > c.Session.Tolerance.EqualPoint)
             {
-                variable.Store(c, record, CadCommands.Values(old.X, old.Y), CadCommands.Values(value.X, value.Y), () =>
-                    set(c, value)
+                variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old.X, old.Y),
+                    CadCommands.Values(value.X, value.Y),
+                    () => set(c, value),
+                    () => set(c, new GeoPoint2(old.X, old.Y))
                 );
             }
 
@@ -1196,7 +1247,8 @@ namespace OpenCAD2D
                         record,
                         old.ToString(CultureInfo.InvariantCulture),
                         value.ToString(CultureInfo.InvariantCulture),
-                        s => set(c, s, value)
+                        s => set(c, s, value),
+                        () => set(c, null, old)
                     );
                 }
 
@@ -1259,7 +1311,14 @@ namespace OpenCAD2D
 
                 if (value != old)
                 {
-                    variable.Store(c, record, CadCommands.Values(old), CadCommands.Values(value), () => set(c, value));
+                    variable.Store(
+                        c,
+                        record,
+                        CadCommands.Values(old),
+                        CadCommands.Values(value),
+                        () => set(c, value),
+                        () => set(c, old)
+                    );
                 }
 
                 yield break;
@@ -1302,7 +1361,14 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                variable.Store(c, record, CadCommands.Values(old), CadCommands.Values(value), () => set(c, value));
+                variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old),
+                    CadCommands.Values(value),
+                    () => set(c, value),
+                    () => set(c, old)
+                );
             }
         }
 
@@ -1336,7 +1402,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string refused = take(c, c.Input.Text.Trim().Trim('"'));
+            string refused = variable.TakeWithUndo(c, c.Input.Text.Trim().Trim('"'), null, take);
 
             // An edit refused has said why already; the reason given is written where there is one.
             if (!string.IsNullOrEmpty(refused))
@@ -1360,7 +1426,7 @@ namespace OpenCAD2D
             }
 
             string typed = c.Input.Text.Trim();
-            string refused = take(c, typed == "." ? string.Empty : typed.Trim('"'));
+            string refused = variable.TakeWithUndo(c, typed == "." ? string.Empty : typed.Trim('"'), none, take);
 
             if (!string.IsNullOrEmpty(refused))
             {
@@ -1371,6 +1437,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> AskOptionalText(
             CadCommandContext c,
             CadSystemVariable variable,
+            Func<string> get,
             Func<string, bool> take
         )
         {
@@ -1383,7 +1450,7 @@ namespace OpenCAD2D
 
             string typed = c.Input.Text.Trim();
 
-            if (!take(typed == "." ? string.Empty : typed))
+            if (!variable.TakeBoolWithUndo(c, typed == "." ? string.Empty : typed, get, take))
             {
                 c.Write("Cannot set " + variable.Name + " to that value.");
             }
@@ -1429,7 +1496,14 @@ namespace OpenCAD2D
 
                 if (value != old)
                 {
-                    variable.Store(c, record, old ? "1" : "0", value ? "1" : "0", () => set(c, value));
+                    variable.Store(
+                        c,
+                        record,
+                        old ? "1" : "0",
+                        value ? "1" : "0",
+                        () => set(c, value),
+                        () => set(c, old)
+                    );
                 }
 
                 yield break;
@@ -1452,7 +1526,7 @@ namespace OpenCAD2D
             // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
             c.Session.LastPoint = last;
 
-            if (c.Input.IsPoint && !take(c.Input.Point))
+            if (c.Input.IsPoint && !variable.TakePointWithUndo(c, c.Input.Point, get, take))
             {
                 c.Write("Cannot set " + variable.Name + " to that value.");
             }
@@ -1489,21 +1563,33 @@ namespace OpenCAD2D
             // A point within the tolerance of the one kept is the same point, and changes nothing.
             if ((value - new GeoPoint2(old.X, old.Y)).Length > c.Session.Tolerance.EqualPoint)
             {
-                variable.Store(c, record, CadCommands.Values(old.X, old.Y), CadCommands.Values(value.X, value.Y), () =>
-                    set(c, value)
+                variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old.X, old.Y),
+                    CadCommands.Values(value.X, value.Y),
+                    () => set(c, value),
+                    () => set(c, new GeoPoint2(old.X, old.Y))
                 );
             }
         }
 
-        /// <summary>Sets a value: in the drawing as one step of undo, recorded as a setting changed; of the app at once.</summary>
-        private void Store(CadCommandContext c, string record, string old, string value, Action set) =>
-            Store(c, record, old, value, _ => set());
+        /// <summary>Sets a value: in the drawing as one step of undo, recorded as a setting changed; of the session or app as a lightweight replay step unless <see cref="WithoutUndo"/>.</summary>
+        private void Store(CadCommandContext c, string record, string old, string value, Action set, Action revert) =>
+            Store(c, record, old, value, _ => set(), revert);
 
-        private void Store(CadCommandContext c, string record, string old, string value, Action<CadEditScope> set)
+        private void Store(
+            CadCommandContext c,
+            string record,
+            string old,
+            string value,
+            Action<CadEditScope> set,
+            Action revert
+        )
         {
             if (!IsInDrawing)
             {
-                set(null);
+                StoreMemory(c, record, old, value, () => set(null), revert);
                 return;
             }
 
@@ -1518,6 +1604,144 @@ namespace OpenCAD2D
                     : new[] { main, also },
                 set
             );
+        }
+
+        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="Storage"/> is <see cref="CadVariableStorage.Drawing"/>, or applies it directly when <see cref="_noUndo"/> is set.</summary>
+        private void StoreMemory(
+            CadCommandContext c,
+            string record,
+            string old,
+            string value,
+            Action applyNew,
+            Action applyOld
+        )
+        {
+            if (_noUndo)
+            {
+                applyNew();
+                return;
+            }
+
+            if (c.Session.IsRunning)
+            {
+                c.OpenUndoStep();
+            }
+
+            bool applied = false;
+            c.Document.RecordSetting(
+                c.Command.Name,
+                record ?? Name,
+                () => applied ? value : old,
+                () =>
+                {
+                    applied = true;
+                    applyNew();
+                },
+                (_, forward) => (forward ? applyNew : applyOld)(),
+                false,
+                true,
+                true,
+                Storage == CadVariableStorage.Drawing
+            );
+        }
+
+        private string TakeWithUndo(
+            CadCommandContext c,
+            string typed,
+            string none,
+            Func<CadCommandContext, string, string> take
+        )
+        {
+            if (IsInDrawing || _noUndo)
+            {
+                return take(c, typed);
+            }
+
+            string oldText = Unquoted(GetValue(c.Session));
+            string oldTyped =
+                none != null && string.Equals(oldText, none, StringComparison.Ordinal) ? string.Empty : oldText;
+            string refused = null;
+
+            if (c.Session.IsRunning)
+            {
+                c.OpenUndoStep();
+            }
+
+            c.Document.RecordSetting(
+                c.Command.Name,
+                Name,
+                () => GetValue(c.Session),
+                () => refused = take(c, typed),
+                (_, forward) => take(c, forward ? typed : oldTyped),
+                false,
+                false,
+                true,
+                Storage == CadVariableStorage.Drawing
+            );
+            return refused;
+        }
+
+        private bool TakeBoolWithUndo(CadCommandContext c, string typed, Func<string> get, Func<string, bool> take)
+        {
+            if (_noUndo)
+            {
+                return take(typed);
+            }
+
+            string oldValue = get();
+            bool accepted = false;
+
+            if (c.Session.IsRunning)
+            {
+                c.OpenUndoStep();
+            }
+
+            c.Document.RecordSetting(
+                c.Command.Name,
+                Name,
+                () => GetValue(c.Session),
+                () => accepted = take(typed),
+                (_, forward) => take(forward ? typed : oldValue),
+                false,
+                false,
+                true,
+                Storage == CadVariableStorage.Drawing
+            );
+            return accepted;
+        }
+
+        private bool TakePointWithUndo(
+            CadCommandContext c,
+            GeoPoint2 value,
+            Func<GeoPoint2> get,
+            Func<GeoPoint2, bool> take
+        )
+        {
+            if (_noUndo)
+            {
+                return take(value);
+            }
+
+            GeoPoint2 old = get();
+            bool accepted = false;
+
+            if (c.Session.IsRunning)
+            {
+                c.OpenUndoStep();
+            }
+
+            c.Document.RecordSetting(
+                c.Command.Name,
+                Name,
+                () => GetValue(c.Session),
+                () => accepted = take(value),
+                (_, forward) => take(forward ? value : old),
+                false,
+                false,
+                true,
+                Storage == CadVariableStorage.Drawing
+            );
+            return accepted;
         }
     }
 }
