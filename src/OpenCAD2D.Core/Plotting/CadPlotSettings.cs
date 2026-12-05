@@ -1504,32 +1504,10 @@ namespace OpenCAD2D
 
             DxfItem item = layout.Item;
             IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
-            bool braced = false;
-            bool inside = false;
 
-            for (int i = 0; i < groups.Count; i++)
+            foreach (int i in CadLayouts.SubclassGroups(groups, "AcDbPlotSettings", out _))
             {
-                DxfTypedValue group = groups[i];
-
-                if (group.TypeCode == 1001)
-                {
-                    break;
-                }
-
-                if (group.TypeCode == 102)
-                {
-                    braced = group.Value.Trim().StartsWith("{", StringComparison.Ordinal);
-                }
-                else if (!braced && group.TypeCode == 100)
-                {
-                    if (inside)
-                    {
-                        break;
-                    }
-
-                    inside = string.Equals(group.Value.Trim(), "AcDbPlotSettings", StringComparison.Ordinal);
-                }
-                else if (!braced && inside && group.TypeCode == 4)
+                if (groups[i].TypeCode == 4)
                 {
                     item.File.SetValueAt(item, i, paper.CanonicalName);
                     return;

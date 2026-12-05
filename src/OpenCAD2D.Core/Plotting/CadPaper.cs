@@ -469,17 +469,6 @@ namespace OpenCAD2D
 
             if (!(width > 0.0) || !(height > 0.0))
             {
-                if (trimmed.Length > 0)
-                {
-                    foreach (CadPaper standard in Standard)
-                    {
-                        if (string.Equals(standard.CanonicalName, trimmed, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return standard;
-                        }
-                    }
-                }
-
                 return null;
             }
 
