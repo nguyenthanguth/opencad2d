@@ -46,10 +46,13 @@ namespace OpenCAD2D
         /// <summary>Evaluates the functions in a text, the rest of it left as it is.</summary>
         /// <param name="text">The expression.</param>
         /// <returns>The text with each function in it worked out.</returns>
-        internal string Evaluate(string text)
+        internal string Evaluate(string text) => Evaluate(text, out _);
+
+        private string Evaluate(string text, out bool ok)
         {
             if (_depth >= MaxDepth)
             {
+                ok = true;
                 return string.Empty;
             }
 
@@ -57,7 +60,7 @@ namespace OpenCAD2D
 
             try
             {
-                return Run(text);
+                return Run(text, out ok);
             }
             finally
             {
@@ -65,7 +68,7 @@ namespace OpenCAD2D
             }
         }
 
-        private string Run(string text)
+        private string Run(string text, out bool ok)
         {
             var result = new StringBuilder();
             int at = 0;
@@ -119,6 +122,7 @@ namespace OpenCAD2D
                 }
             }
 
+            ok = !inQuote;
             return result.ToString();
         }
 
@@ -157,46 +161,94 @@ namespace OpenCAD2D
             return -1;
         }
 
-        /// <summary>The arguments of a call, cut at the commas outside brackets and quoted strings, the name first.</summary>
+        /// <summary>The arguments of a call, cut at the commas outside brackets and quoted strings, with one layer of top-level argument quotes stripped as DIESEL's parser does before evaluating each argument.</summary>
         private static List<string> Split(string call)
         {
             var parts = new List<string>();
+            var current = new StringBuilder();
             int depth = 0;
-            int start = 0;
             bool inQuote = false;
+            bool nestedQuote = false;
 
             for (int i = 0; i < call.Length; i++)
             {
-                if (call[i] == '"')
+                char ch = call[i];
+
+                if (depth > 0)
                 {
-                    if (inQuote && i + 1 < call.Length && call[i + 1] == '"')
+                    if (ch == '"')
                     {
-                        i++;
+                        if (nestedQuote && i + 1 < call.Length && call[i + 1] == '"')
+                        {
+                            current.Append("\"\"");
+                            i++;
+                        }
+                        else
+                        {
+                            nestedQuote = !nestedQuote;
+                            current.Append('"');
+                        }
                     }
                     else
                     {
-                        inQuote = !inQuote;
+                        if (!nestedQuote)
+                        {
+                            if (ch == '(')
+                            {
+                                depth++;
+                            }
+                            else if (ch == ')')
+                            {
+                                depth--;
+                            }
+                        }
+
+                        current.Append(ch);
+                    }
+
+                    continue;
+                }
+
+                if (inQuote)
+                {
+                    if (ch == '"')
+                    {
+                        if (i + 1 < call.Length && call[i + 1] == '"')
+                        {
+                            current.Append('"');
+                            i++;
+                        }
+                        else
+                        {
+                            inQuote = false;
+                        }
+                    }
+                    else
+                    {
+                        current.Append(ch);
                     }
                 }
-                else if (!inQuote)
+                else if (ch == '"')
                 {
-                    if (call[i] == '(')
-                    {
-                        depth++;
-                    }
-                    else if (call[i] == ')')
-                    {
-                        depth--;
-                    }
-                    else if (call[i] == ',' && depth == 0)
-                    {
-                        parts.Add(call.Substring(start, i - start));
-                        start = i + 1;
-                    }
+                    inQuote = true;
+                }
+                else if (ch == '(')
+                {
+                    depth++;
+                    current.Append(ch);
+                }
+                else if (ch == ',')
+                {
+                    parts.Add(current.ToString());
+                    current.Clear();
+                }
+                else
+                {
+                    current.Append(ch);
                 }
             }
 
-            parts.Add(call.Substring(start));
+            parts.Add(current.ToString());
             return parts;
         }
 
@@ -211,21 +263,45 @@ namespace OpenCAD2D
             // A condition is worked out first and only the branch taken after it.
             if (name == "if")
             {
-                if (count < 2 || !Integer(Evaluate(parts[1]), out int condition))
+                if (count < 2)
                 {
                     return Error(name);
                 }
 
-                return condition != 0 ? Evaluate(parts[2])
-                    : count > 2 ? Evaluate(parts[3])
-                    : string.Empty;
+                string condText = Evaluate(parts[1], out bool condOk);
+
+                if (!condOk || !Integer(condText, out int condition))
+                {
+                    return Error(name);
+                }
+
+                if (condition != 0)
+                {
+                    string taken = Evaluate(parts[2], out bool ok);
+                    return ok ? taken : Error(name);
+                }
+
+                if (count > 2)
+                {
+                    string fallback = Evaluate(parts[3], out bool ok);
+                    return ok ? fallback : Error(name);
+                }
+
+                return string.Empty;
             }
 
             var args = new List<string>();
 
             for (int i = 1; i < parts.Count; i++)
             {
-                args.Add(Evaluate(parts[i]));
+                string evaluated = Evaluate(parts[i], out bool ok);
+
+                if (!ok)
+                {
+                    return Error(name);
+                }
+
+                args.Add(evaluated);
             }
 
             switch (name)
@@ -789,16 +865,7 @@ namespace OpenCAD2D
 
             while (at < picture.Length)
             {
-                string matched = null;
-
-                foreach (string token in tokens)
-                {
-                    if (string.Compare(picture, at, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0)
-                    {
-                        matched = token;
-                        break;
-                    }
-                }
+                string matched = MatchEdTimeToken(picture, at, tokens);
 
                 if (matched == null)
                 {
@@ -871,22 +938,24 @@ namespace OpenCAD2D
             return text.ToString();
         }
 
+        private static string MatchEdTimeToken(string picture, int at, string[] tokens)
+        {
+            foreach (string token in tokens)
+            {
+                if (string.Compare(picture, at, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    return token;
+                }
+            }
+
+            return null;
+        }
+
         private static bool HasMeridiem(string picture, string[] tokens)
         {
-            int at = 0;
-
-            while (at < picture.Length)
+            for (int at = 0; at < picture.Length; )
             {
-                string matched = null;
-
-                foreach (string token in tokens)
-                {
-                    if (string.Compare(picture, at, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0)
-                    {
-                        matched = token;
-                        break;
-                    }
-                }
+                string matched = MatchEdTimeToken(picture, at, tokens);
 
                 if (matched == "AM/PM" || matched == "A/P")
                 {

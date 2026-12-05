@@ -764,7 +764,7 @@ namespace OpenCAD2D
             }
 
             Save();
-            CadMTextLook look = CurrentLook;
+            CadMTextLook look = TypingLook;
             RemoveSelection();
             text = text.Replace("\r\n", "\n").Replace('\r', '\n');
 
@@ -806,7 +806,7 @@ namespace OpenCAD2D
             }
 
             Save();
-            CadMTextLook look = CurrentLook;
+            CadMTextLook look = TypingLook;
             RemoveSelection();
             _cells.Insert(Caret, new Cell(shown, look, code));
             Caret++;
@@ -1294,7 +1294,7 @@ namespace OpenCAD2D
             }
 
             Save();
-            CadMTextLook typing = CurrentLook;
+            CadMTextLook typing = TypingLook;
             RemoveSelection();
 
             for (int p = 0; p < content.Paragraphs.Count; p++)

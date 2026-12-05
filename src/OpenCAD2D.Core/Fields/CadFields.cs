@@ -493,7 +493,7 @@ namespace OpenCAD2D
             }
 
             DxfFieldDraft draft = field.ToDraft();
-            PreserveShown(field, draft);
+            PreserveStored(field, draft);
             context.Entity = entity;
             string was = Words(entity);
             string words = Evaluate(draft, context, entity is DxfMText);
@@ -533,7 +533,7 @@ namespace OpenCAD2D
             }
 
             DxfFieldDraft draft = field.ToDraft();
-            PreserveShown(field, draft);
+            PreserveStored(field, draft);
             int changed = edit(draft);
 
             if (changed == 0)
@@ -626,8 +626,8 @@ namespace OpenCAD2D
             return changed;
         }
 
-        /// <summary>Copies each field's previously shown text from the stored <see cref="DxfField"/> tree into its draft so fields skipped by evaluation reason or missing sources keep what they showed.</summary>
-        private static void PreserveShown(DxfField field, DxfFieldDraft draft)
+        /// <summary>Copies each field's stored evaluation state, status, data, value and shown text from its <see cref="DxfField"/> tree into its draft so fields skipped by evaluation reason keep their cached record intact.</summary>
+        private static void PreserveStored(DxfField field, DxfFieldDraft draft)
         {
             if (field == null || draft == null)
             {
@@ -637,15 +637,336 @@ namespace OpenCAD2D
             if (draft.Evaluator != "_text")
             {
                 draft.Shown = field.ShownText();
+                CopyStoredRecord(field, draft);
             }
 
             DxfField[] children = field.GetChildren();
+            int childIndex = 0;
 
-            for (int i = 0; i < draft.Children.Count && i < children.Length; i++)
+            foreach (DxfField child in children)
             {
-                PreserveShown(children[i], draft.Children[i]);
+                if (child != null && childIndex < draft.Children.Count)
+                {
+                    PreserveStored(child, draft.Children[childIndex++]);
+                }
             }
         }
+
+        private static void CopyStoredRecord(DxfField field, DxfFieldDraft draft)
+        {
+            DxfItem item = field.Item;
+
+            if (item == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+            bool braced = false;
+            int from = groups.Count;
+
+            for (int g = 0; g < groups.Count; g++)
+            {
+                DxfTypedValue group = groups[g];
+
+                if (group.TypeCode == 102)
+                {
+                    braced = group.Value.Trim().StartsWith("{", StringComparison.Ordinal);
+                }
+                else if (!braced && group.TypeCode == 100 && group.Value.Trim() == "AcDbField")
+                {
+                    from = g + 1;
+                    break;
+                }
+            }
+
+            List<DxfTypedValue> own = item.File.TailOf(item, from);
+            int i = 0;
+
+            while (i < own.Count && own[i].TypeCode != 91)
+            {
+                i++;
+            }
+
+            if (i >= own.Count)
+            {
+                return;
+            }
+
+            // Skip group 91 (Option, already read by ToDraft).
+            i++;
+
+            if (i < own.Count && own[i].TypeCode == 92)
+            {
+                draft.Filing = ParseInt(own[i++].Value, draft.Filing);
+            }
+
+            if (i < own.Count && own[i].TypeCode == 94)
+            {
+                draft.State = ParseInt(own[i++].Value, draft.State);
+            }
+
+            if (i < own.Count && own[i].TypeCode == 95)
+            {
+                draft.Status = ParseInt(own[i++].Value, draft.Status);
+            }
+
+            if (i < own.Count && own[i].TypeCode == 96)
+            {
+                draft.Error = ParseInt(own[i++].Value, draft.Error);
+            }
+
+            if (i < own.Count && own[i].TypeCode == 300)
+            {
+                draft.Message = own[i++].Value;
+            }
+
+            if (i < own.Count && own[i].TypeCode == 93)
+            {
+                int count = ParseInt(own[i++].Value, 0);
+                draft.Data.Clear();
+
+                for (int d = 0; d < count && i < own.Count; d++)
+                {
+                    if (own[i].TypeCode != 6)
+                    {
+                        break;
+                    }
+
+                    string key = own[i++].Value;
+                    DxfFieldValue dataValue = ReadFieldValue(own, ref i, 2);
+                    draft.Data.Add(new KeyValuePair<string, DxfFieldValue>(key, dataValue));
+                }
+            }
+
+            while (i < own.Count && own[i].TypeCode != 7 && own[i].TypeCode != 301)
+            {
+                i++;
+            }
+
+            if (i < own.Count && own[i].TypeCode == 7)
+            {
+                i++;
+                draft.Value = ReadFieldValue(own, ref i, 4);
+            }
+
+            if (string.IsNullOrEmpty(draft.Format))
+            {
+                draft.Format = !string.IsNullOrEmpty(draft.Value.Format)
+                    ? draft.Value.Format
+                    : DxfField.FormatOf(draft.Code);
+            }
+
+            for (int s = i; s < own.Count; s++)
+            {
+                if (own[s].TypeCode == 301)
+                {
+                    draft.Shown = own[s].Value;
+                }
+            }
+        }
+
+        private static DxfFieldValue ReadFieldValue(
+            IReadOnlyList<DxfTypedValue> groups,
+            ref int index,
+            int defaultFlags
+        )
+        {
+            var value = new DxfFieldValue();
+            bool r2007 = false;
+
+            if (index < groups.Count && groups[index].TypeCode == 93)
+            {
+                r2007 = true;
+                value.Flags = ParseInt(groups[index++].Value, value.Flags);
+            }
+
+            if (index < groups.Count && groups[index].TypeCode == 90)
+            {
+                value.Type = ParseInt(groups[index++].Value, 0);
+            }
+
+            if (!r2007)
+            {
+                value.Flags = value.Type == 0 ? 1 : defaultFlags;
+            }
+
+            if (index < groups.Count && (!r2007 || (value.Flags & 1) == 0))
+            {
+                switch (value.Type)
+                {
+                    case 0:
+                    case 1:
+                        if (groups[index].TypeCode == 91)
+                        {
+                            value.Long = ParseInt(groups[index++].Value, 0);
+                        }
+
+                        break;
+                    case 2:
+                        if (groups[index].TypeCode == 140)
+                        {
+                            value.Double = ParseDouble(groups[index++].Value, 0.0);
+                        }
+
+                        break;
+                    case 8:
+                        if (groups[index].TypeCode == 92)
+                        {
+                            index++;
+                        }
+
+                        var hex = new StringBuilder();
+
+                        while (index < groups.Count && groups[index].TypeCode == 310)
+                        {
+                            hex.Append(groups[index++].Value.Trim());
+                        }
+
+                        value.Date = DecodeFieldDate(hex.ToString());
+                        break;
+                    case 16:
+                    case 32:
+                        if (groups[index].TypeCode == 11)
+                        {
+                            value.X = ParseDouble(groups[index++].Value, 0.0);
+                        }
+
+                        if (index < groups.Count && groups[index].TypeCode == 21)
+                        {
+                            value.Y = ParseDouble(groups[index++].Value, 0.0);
+                        }
+
+                        if (value.Type == 32 && index < groups.Count && groups[index].TypeCode == 31)
+                        {
+                            value.Z = ParseDouble(groups[index++].Value, 0.0);
+                        }
+
+                        break;
+                    case 64:
+                        if (groups[index].TypeCode == 330)
+                        {
+                            value.Handle = groups[index++].Value.Trim();
+                        }
+
+                        break;
+                    default:
+                        if (groups[index].TypeCode == 1)
+                        {
+                            value.Text = groups[index++].Value;
+                        }
+
+                        break;
+                }
+            }
+
+            if (r2007)
+            {
+                while (index < groups.Count)
+                {
+                    int code = groups[index].TypeCode;
+
+                    if (code == 94)
+                    {
+                        value.Unit = ParseInt(groups[index++].Value, 0);
+                    }
+                    else if (code == 300)
+                    {
+                        value.Format = groups[index++].Value;
+                    }
+                    else if (code == 302)
+                    {
+                        value.Shown = groups[index++].Value;
+                    }
+                    else if (code == 304)
+                    {
+                        index++;
+                        break;
+                    }
+                    else if (code == 6 || code == 7 || code == 301 || code == 98)
+                    {
+                        break;
+                    }
+                    else
+                    {
+                        index++;
+                    }
+                }
+            }
+
+            return value;
+        }
+
+        private static DateTime DecodeFieldDate(string hex)
+        {
+            if (string.IsNullOrEmpty(hex) || (hex.Length & 1) != 0)
+            {
+                return default(DateTime);
+            }
+
+            var bytes = new byte[hex.Length / 2];
+
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                if (
+                    !byte.TryParse(
+                        hex.Substring(i * 2, 2),
+                        NumberStyles.HexNumber,
+                        CultureInfo.InvariantCulture,
+                        out bytes[i]
+                    )
+                )
+                {
+                    return default(DateTime);
+                }
+            }
+
+            if (bytes.Length >= 16)
+            {
+                int year = bytes[0] | (bytes[1] << 8);
+                int month = bytes[2] | (bytes[3] << 8);
+                int day = bytes[6] | (bytes[7] << 8);
+                int hour = bytes[8] | (bytes[9] << 8);
+                int minute = bytes[10] | (bytes[11] << 8);
+                int second = bytes[12] | (bytes[13] << 8);
+                int millisecond = bytes[14] | (bytes[15] << 8);
+
+                if (
+                    year >= 1
+                    && year <= 9999
+                    && month >= 1
+                    && month <= 12
+                    && day >= 1
+                    && day <= DateTime.DaysInMonth(year, month)
+                    && hour <= 23
+                    && minute <= 59
+                    && second <= 59
+                    && millisecond <= 999
+                )
+                {
+                    return new DateTime(year, month, day, hour, minute, second, millisecond);
+                }
+
+                return default(DateTime);
+            }
+
+            if (bytes.Length >= 4)
+            {
+                uint seconds = BitConverter.ToUInt32(bytes, 0);
+                DateTime utc = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(seconds);
+                return TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local);
+            }
+
+            return default(DateTime);
+        }
+
+        private static int ParseInt(string text, int fallback) =>
+            int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value) ? value : fallback;
+
+        private static double ParseDouble(string text, double fallback) =>
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                ? value
+                : fallback;
 
         /// <summary>Whether any field of a draft is evaluated for a reason.</summary>
         private static bool Holds(DxfFieldDraft draft, int reason)
@@ -940,7 +1261,10 @@ namespace OpenCAD2D
 
             foreach (DxfFieldDraft nested in field.Children)
             {
-                EvaluateOne(nested, context, depth + 1);
+                if (context.Reason == CadFieldContexts.Demand || Holds(nested, context.Reason))
+                {
+                    EvaluateOne(nested, context, depth + 1);
+                }
             }
 
             if (field.Evaluator == "AcSm")
@@ -1298,18 +1622,7 @@ namespace OpenCAD2D
         {
             if (name == "PLOTDATE")
             {
-                if (context.Reason != CadFieldContexts.Plot)
-                {
-                    Nothing(field, format);
-                    return;
-                }
-
-                Done(
-                    field,
-                    format,
-                    new DxfFieldValue { Type = 8, Date = context.Now },
-                    CadFieldFormat.Date(context.Now, format, context.Culture)
-                );
+                Nothing(field, format);
                 return;
             }
 

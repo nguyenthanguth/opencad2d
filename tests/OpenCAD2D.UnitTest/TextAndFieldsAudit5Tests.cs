@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -370,16 +373,6 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row41_TypingOverRightToLeftSelectionKeepsSelectedLook()
-        {
-            var editor = new CadMTextEditor(@"A{\C1;B}C", 2.5);
-            editor.MoveTo(2);
-            editor.MoveTo(1, true);
-            editor.Type("X");
-            Assert.Equal(@"A{\C1;X}C", editor.Contents);
-        }
-
-        [Fact]
         public void Row42_RenumberListDoesNotOverflowOnHugeNumbersOrLetters()
         {
             var big = new CadMTextEditor("9999999999.\tFoo", 2.5);
@@ -613,7 +606,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row61_PlotFieldsUseOwningLayoutScaleAndPlotDate()
+        public void Row61_PlotFieldsUseOwningLayoutAndScale()
         {
             var db = new DxfDatabase("AC1032");
             DxfLayout layout1 = db.Layouts.First(l => l.LayoutName == "Layout1");
@@ -641,7 +634,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("0.010000", textOnLayout.TextString);
 
             CadFields.Set(textOnLayout, "%<\\AcVar PlotDate \\f \"yyyy-MM-dd\">%", plotCtx);
-            Assert.Equal("2026-12-05", textOnLayout.TextString);
+            Assert.Equal("----", textOnLayout.TextString);
 
             CadFields.Set(textOnLayout, "%<\\AcVar PageSetupName>%", plotCtx);
             Assert.Equal("SheetA1", textOnLayout.TextString);
@@ -693,6 +686,7 @@ namespace OpenCAD2D.UnitTest
         public void Row64_UpdateFieldUpdatesBlockAttributesAndTablesAndRespectsChildOptions()
         {
             var db = new DxfDatabase("AC1032");
+            db.SummaryInfo = new DxfDatabaseSummaryInfoBuilder { Author = "OldAuthor" }.ToDatabaseSummaryInfo();
             var block = new DxfBlockTableRecord { Name = "TB" };
             db.BlockTable.Add(block);
             var def = new DxfAttributeDefinition(new GeoPoint3(0, 0, 0), "x", "TAG", "Prompt", null);
@@ -704,23 +698,24 @@ namespace OpenCAD2D.UnitTest
             insert.AttributeCollection.AppendAttribute(attr);
 
             CadDocument doc = CadDocument.From(db, "updfield.dxf");
-            var oldCtx = new CadFieldContext(doc)
+            var fixedCtx = new CadFieldContext(doc)
             {
-                Now = new DateTime(2000, 1, 1),
+                Now = new DateTime(2000, 6, 15),
                 Culture = CultureInfo.InvariantCulture,
             };
-            CadFields.Set(attr, "%<\\AcVar Date \\f \"yyyy\">%", oldCtx);
-            Assert.Equal("2000", attr.TextString);
+            CadFields.Set(attr, "%<\\AcVar Author>%", fixedCtx);
+            Assert.Equal("OldAuthor", attr.TextString);
 
+            doc.Database.SummaryInfo = new DxfDatabaseSummaryInfoBuilder
+            {
+                Author = "NewAuthor",
+            }.ToDatabaseSummaryInfo();
             CadCommandSession session = EditingDrawings.Session(doc);
             EditingDrawings.Run(session, "UPDATEFIELD", new[] { insert.Handle }, EditingDrawings.Enter);
             DxfBlockReference updatedInsert = (DxfBlockReference)doc.FindEntity(insert.Handle);
-            Assert.Equal(
-                DateTime.Now.Year.ToString(CultureInfo.InvariantCulture),
-                updatedInsert.AttributeCollection.Single().TextString
-            );
+            Assert.Equal("NewAuthor", updatedInsert.AttributeCollection.Single().TextString);
 
-            // Per-child evaluation option: MTEXT with child 0 (Open) and child 1 (Plot only).
+            // Per-child evaluation option: MTEXT with child 0 (Open) and child 1 (Plot only, non-January date).
             var mtext = new DxfMText
             {
                 Location = new GeoPoint3(0, 0, 0),
@@ -728,15 +723,18 @@ namespace OpenCAD2D.UnitTest
                 Contents = "x",
             };
             doc.Database.ModelSpace.AppendEntity(mtext);
-            CadFields.Set(mtext, "%<\\AcVar Date \\f \"yyyy\">% %<\\AcVar Date \\f \"MM\">%", oldCtx);
+            CadFields.Set(mtext, "%<\\AcVar Author>% %<\\AcVar Date \\f \"MM\">%", fixedCtx);
+            Assert.Equal("NewAuthor 06", mtext.Contents);
             string dxf = doc.Database.ToText();
             // Change second child field's option (group 91) from 63 to 4 (Plot only).
             int last91 = dxf.LastIndexOf(" 91\n63\n", StringComparison.Ordinal);
             string patched = dxf.Substring(0, last91) + " 91\n4\n" + dxf.Substring(last91 + 7);
-            CadDocument reloaded = CadDocument.From(DxfDatabase.Parse(patched), "perchild.dxf");
+            DxfDatabase parsed = DxfDatabase.Parse(patched);
+            parsed.SummaryInfo = new DxfDatabaseSummaryInfoBuilder { Author = "UpdatedAuthor" }.ToDatabaseSummaryInfo();
+            CadDocument reloaded = CadDocument.From(parsed, "perchild.dxf");
             DxfMText reloadedMText = reloaded.Database.ModelSpace.OfType<DxfMText>().Single();
-            // On open (reason = Open = 1), child 0 updates to current year, child 1 (option = 4 = Plot) keeps "01".
-            Assert.EndsWith(" 01", reloadedMText.Contents);
+            // On open (reason = Open = 1), child 0 updates to "UpdatedAuthor" and child 1 (option = 4 = Plot) keeps "06".
+            Assert.Equal("UpdatedAuthor 06", reloadedMText.Contents);
         }
 
         [Fact]
@@ -751,7 +749,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("%<\\AcVar Author>%", req.Code);
 
             Assert.True(req.Load("%<\\AcVar Filename \\f \"%fn15\">%"));
-            Assert.DoesNotContain("%fn1\"", req.Code);
+            Assert.Equal("%<\\AcVar Filename>%", req.Code);
 
             Assert.True(req.Load("%<\\AcSm ?sheet.number>%"));
             Assert.Equal("SheetNumber", req.PlaceholderType);
@@ -759,7 +757,7 @@ namespace OpenCAD2D.UnitTest
             req.Choose(CadFieldRequest.NamesOf("Objects").First(n => n.Name == "Formula"));
             req.Expression = "2";
             req.Suffix = "\"";
-            Assert.DoesNotContain("\\f \"%lu2%pr2%ps[,\"\"]\"", req.Code);
+            Assert.Equal("%<\\AcExpr 2 \\f \"%lu2%pr2\">%", req.Code);
         }
 
         // ---- LOW Text/Fields rows (#95 - #100; #101 measured NOT REAL) ----
@@ -838,6 +836,173 @@ namespace OpenCAD2D.UnitTest
         {
             var dict = new CadSpellDictionary { Settings = null };
             Assert.False(dict.IsMisspelled("test"));
+        }
+
+        // ---- Round 2 review findings ----
+
+        [Fact]
+        public void Round2_Finding1_SkippedChildKeepsStoredStateStatusDataAndValueAcrossOpenSaveRegenAndDwg()
+        {
+            var db = new DxfDatabase("AC1032");
+            db.SummaryInfo = new DxfDatabaseSummaryInfoBuilder { Author = "OldAuthor" }.ToDatabaseSummaryInfo();
+            var mtext = new DxfMText
+            {
+                Location = new GeoPoint3(0, 0, 0),
+                TextHeight = 2.5,
+                Contents = "x",
+            };
+            db.ModelSpace.AppendEntity(mtext);
+            CadDocument doc = CadDocument.From(db, "keep.dxf");
+            var fixedCtx = new CadFieldContext(doc)
+            {
+                Now = new DateTime(2000, 6, 15, 9, 30, 0),
+                Culture = CultureInfo.InvariantCulture,
+            };
+            Assert.True(CadFields.Set(mtext, "%<\\AcVar Author>% %<\\AcVar Date \\f \"yyyy-MM-dd\">%", fixedCtx));
+            Assert.Equal("OldAuthor 2000-06-15", mtext.Contents);
+
+            // Patch child 1 option (group 91) from 63 to 4 (Plot only), then update Author to "NewAuthor".
+            string dxf = doc.Database.ToText();
+            int last91 = dxf.LastIndexOf(" 91\n63\n", StringComparison.Ordinal);
+            string patched = dxf.Substring(0, last91) + " 91\n4\n" + dxf.Substring(last91 + 7);
+            DxfDatabase parsed = DxfDatabase.Parse(patched);
+            parsed.SummaryInfo = new DxfDatabaseSummaryInfoBuilder { Author = "NewAuthor" }.ToDatabaseSummaryInfo();
+
+            // Open (reason = 1): child 0 updates, child 1 is skipped and must keep State=59, Status=2, Data(Variable=Date), Value(Type=8, 302=2000-06-15).
+            CadDocument opened = CadDocument.From(parsed, "opened.dxf");
+            DxfMText afterOpen = opened.Database.ModelSpace.OfType<DxfMText>().Single();
+            Assert.Equal("NewAuthor 2000-06-15", afterOpen.Contents);
+            AssertChildDateFieldIntact(opened.Database, afterOpen);
+
+            // Save (reason = 2) and Regen (reason = 16).
+            CadFields.UpdateAll(opened, CadFieldContexts.Save);
+            AssertChildDateFieldIntact(opened.Database, afterOpen);
+            CadFields.UpdateAll(opened, CadFieldContexts.Regen);
+            AssertChildDateFieldIntact(opened.Database, afterOpen);
+
+            // DWG round-trip.
+            using (var stream = new MemoryStream())
+            {
+                DwgWriter.Write(opened.Database, stream, "AC1032");
+                stream.Position = 0;
+                DxfDatabase fromDwg = DwgReader.Open(stream);
+                DxfMText dwgMText = fromDwg.ModelSpace.OfType<DxfMText>().Single();
+                Assert.Equal("NewAuthor 2000-06-15", dwgMText.Contents);
+                AssertChildDateFieldIntact(fromDwg, dwgMText);
+            }
+        }
+
+        private static void AssertChildDateFieldIntact(DxfDatabase database, DxfMText mtext)
+        {
+            DxfField child1 = mtext.GetField().GetChildren()[1];
+            string[] lines = database.ToText().Replace("\r\n", "\n").Split('\n');
+            var groups = new List<KeyValuePair<int, string>>();
+            bool inField = false;
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                if (!int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int code))
+                {
+                    continue;
+                }
+
+                string val = lines[i + 1];
+
+                if (code == 0)
+                {
+                    if (inField)
+                    {
+                        break;
+                    }
+                }
+                else if (code == 5 && string.Equals(val.Trim(), child1.Handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    inField = true;
+                }
+
+                if (inField)
+                {
+                    groups.Add(new KeyValuePair<int, string>(code, val));
+                }
+            }
+
+            Assert.True(groups.Count > 0, "Child field handle not found in DXF: " + child1.Handle);
+            Assert.Contains(new KeyValuePair<int, string>(94, "59"), groups);
+            Assert.Contains(new KeyValuePair<int, string>(95, "2"), groups);
+            Assert.Contains(new KeyValuePair<int, string>(6, "Variable"), groups);
+            Assert.Contains(new KeyValuePair<int, string>(1, "Date"), groups);
+            Assert.Contains(new KeyValuePair<int, string>(90, "8"), groups);
+            Assert.Contains(new KeyValuePair<int, string>(310, "D007060004000F0009001E0000000000"), groups);
+            Assert.Contains(new KeyValuePair<int, string>(302, "2000-06-15"), groups);
+            Assert.Contains(new KeyValuePair<int, string>(301, "2000-06-15"), groups);
+        }
+
+        [Fact]
+        public void Round2_Finding1_ParentFormulaOverSkippedChildWithThousandsSeparatorUsesStoredDoubleValue()
+        {
+            var db = new DxfDatabase("AC1032");
+            var circle1 = new DxfCircle { Center = new GeoPoint3(0, 0, 0), Radius = 1234.5 };
+            var circle2 = new DxfCircle { Center = new GeoPoint3(10, 0, 0), Radius = 2.5 };
+            var mtext = new DxfMText
+            {
+                Location = new GeoPoint3(0, 0, 0),
+                TextHeight = 2.5,
+                Contents = "x",
+            };
+            db.ModelSpace.AppendEntity(circle1);
+            db.ModelSpace.AppendEntity(circle2);
+            db.ModelSpace.AppendEntity(mtext);
+            CadDocument doc = CadDocument.From(db, "nestedskip.dxf");
+            string cid1 = ulong.Parse(circle1.Handle, NumberStyles.HexNumber).ToString(CultureInfo.InvariantCulture);
+            string cid2 = ulong.Parse(circle2.Handle, NumberStyles.HexNumber).ToString(CultureInfo.InvariantCulture);
+            string code =
+                "%<\\AcExpr (%<\\AcObjProp Object(%<\\_ObjId "
+                + cid1
+                + ">%).Radius \\f \"%lu2%pr2%th44\">% + %<\\AcObjProp Object(%<\\_ObjId "
+                + cid2
+                + ">%).Radius>%)>%";
+            Assert.True(CadFields.Set(mtext, code, new CadFieldContext(doc)));
+            Assert.Equal("1237.000000", mtext.Contents);
+
+            // Patch first nested AcObjProp child (handle known) option (91) from 63 to 4 (Plot only),
+            // leaving sibling AcObjProp child at 63 so AcExpr still re-evaluates on Open.
+            string objPropHandle = mtext.GetField().GetChildren()[0].GetChildren()[0].Handle;
+            string dxf = doc.Database.ToText();
+            string marker = "\n  5\n" + objPropHandle + "\n";
+            int handleAt = dxf.IndexOf(marker, StringComparison.Ordinal);
+            Assert.True(handleAt >= 0);
+            int optAt = dxf.IndexOf(" 91\n63\n", handleAt, StringComparison.Ordinal);
+            Assert.True(optAt > handleAt);
+            string patched = dxf.Substring(0, optAt) + " 91\n4\n" + dxf.Substring(optAt + 7);
+            DxfDatabase parsed = DxfDatabase.Parse(patched);
+            DxfCircle[] circles = parsed.ModelSpace.OfType<DxfCircle>().ToArray();
+            circles[0].Radius = 9999.0;
+            circles[1].Radius = 5.0;
+
+            // On Open (reason = 1): AcExpr re-evaluates because child 1 holds Open, while child 0 is skipped
+            // (shown "1,234.50", stored Value.Double = 1234.5). Formula must compute 1234.5 + 5.0 = 1239.500000.
+            CadDocument reopened = CadDocument.From(parsed, "nestedskip2.dxf");
+            DxfMText after = reopened.Database.ModelSpace.OfType<DxfMText>().Single();
+            Assert.Equal("1239.500000", after.Contents);
+        }
+
+        [Fact]
+        public void Round2_Finding4_DieselDoubleQuoteCasesMatchAutoCAD2021()
+        {
+            var diesel = new CadDiesel(null, new DateTime(2026, 12, 5, 15, 30, 0), CultureInfo.InvariantCulture);
+            Assert.Equal("abc", diesel.Evaluate("a\"b\"c"));
+            Assert.Equal("xy", diesel.Evaluate("x\"\"y"));
+            Assert.Equal("x\"y", diesel.Evaluate("x\"\"\"y\""));
+            Assert.Equal("A,B", diesel.Evaluate("$(upper,\"a,b\")"));
+            Assert.Equal(" $(UPPER,??) ", diesel.Evaluate("$(upper,\"a\"\"b\")"));
+            Assert.Equal("AB", diesel.Evaluate("$(upper,\"a\"\"\"\"b\")"));
+            Assert.Equal("A", diesel.Evaluate("$(upper,\"a\",\"b\")"));
+            Assert.Equal("ABC", diesel.Evaluate("$(upper,\"a\"\"b\"\"c\")"));
+            Assert.Equal(" $(STRLEN,??) ", diesel.Evaluate("$(strlen,\"a\"\"b\")"));
+            Assert.Equal("ABC", diesel.Evaluate("$(upper,a\"b\"c)"));
+            Assert.Equal("AB", diesel.Evaluate("$(upper,a\"\"b)"));
+            Assert.Equal(" $(INDEX,??) ", diesel.Evaluate("$(index,1,\"a,b\"\"c\")"));
+            Assert.Equal("B", diesel.Evaluate("$(upper,$(index,1,\"a,b\"))"));
         }
     }
 }

@@ -4192,7 +4192,7 @@ question here is the presenter's own.
 FIELD, UPDATEFIELD and the variables FIELDEVAL and FIELDDISPLAY make and keep fields as AutoCAD 2021 does (what a field gives for
 each format and the FIELD objects written were probed through its console; the console has no FIELD or UPDATEFIELD, so their prompts
 are the presenter's). A field is evaluated code in the words of a TEXT or an MTEXT, `%<\AcVar Date \f "dd/MM/yyyy">%`: the date
-and time (Date, CreateDate, SaveDate, PlotDate when plotting), the properties of the drawing (Author, Title, Subject, Keywords, Comments, HyperlinkBase,
+and time (Date, CreateDate, SaveDate), the properties of the drawing (Author, Title, Subject, Keywords, Comments, HyperlinkBase,
 LastSavedBy, Filename, Filesize, Login; empty summary properties show `----`), the owning layout's page setup (PageSetupName, PaperSize, PlotOrientation, PlotDeviceName, PlotStyleTable,
 PlotScale), a system variable (`\AcVar CTAB`, with numeric formats such as `\AcVar DIMSCALE \f "%lu2%pr2"`), a property of an object (`\AcObjProp` or AutoCAD's `\AcObjProp.16.2` `Object(%<\_ObjId 122>%).Area`, the object by its
 handle in decimal: the Area, Center, Radius, Length, Angle, Layer, Color and ObjectName of a line, circle, arc, ellipse, polyline,
