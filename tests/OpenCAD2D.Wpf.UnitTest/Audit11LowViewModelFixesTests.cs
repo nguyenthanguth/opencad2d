@@ -32,11 +32,17 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void MainViewModel_ActOnContent_WhileOpening_DoesNotMutateHatchSettings()
+        public void MainViewModel_ActOnContent_WhileOpening_DoesNotMutateHatchOrDimStyle()
         {
             var main = new MainViewModel();
             main.NewDrawing();
             string beforePattern = main.Document.HatchSettings.PatternName;
+            string otherPattern = string.Equals(beforePattern, "ANGLE", StringComparison.OrdinalIgnoreCase)
+                ? "CROSS"
+                : "ANGLE";
+            var extraDim = new DxfDimStyleTableRecord { Name = "CustomDimStyle" };
+            main.Document.Database.DimStyleTable.Add(extraDim);
+            string beforeDimStyle = CadDimStyleEditor.Current(main.Document.Database);
 
             FieldInfo openingField = typeof(MainViewModel).GetField(
                 "_opening",
@@ -54,8 +60,67 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "ActOnContent",
                     BindingFlags.Instance | BindingFlags.NonPublic
                 );
-                actOnContent.Invoke(main, new object[] { "Hatch", "ANSI31" });
+                actOnContent.Invoke(main, new object[] { "Hatch", otherPattern });
+                actOnContent.Invoke(main, new object[] { "Dim Style", "CustomDimStyle" });
                 Assert.Equal(beforePattern, main.Document.HatchSettings.PatternName);
+                Assert.Equal(beforeDimStyle, CadDimStyleEditor.Current(main.Document.Database));
+            }
+            finally
+            {
+                openingField.SetValue(main, null);
+            }
+        }
+
+        [Fact]
+        public void MainViewModel_SelectedLayerState_WhileOpening_DoesNotFeedIdleSession()
+        {
+            var main = new MainViewModel();
+            main.NewDrawing();
+
+            FieldInfo openingField = typeof(MainViewModel).GetField(
+                "_opening",
+                BindingFlags.Instance | BindingFlags.NonPublic
+            );
+            Assert.NotNull(openingField);
+            object fakeOpening = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(
+                openingField.FieldType
+            );
+            openingField.SetValue(main, fakeOpening);
+
+            try
+            {
+                main.SelectedLayerState = "MySavedState";
+                Assert.DoesNotContain(main.History, line =>
+                    line.IndexOf("Unknown command", StringComparison.OrdinalIgnoreCase) >= 0
+                );
+            }
+            finally
+            {
+                openingField.SetValue(main, null);
+            }
+        }
+
+        [Fact]
+        public void MainViewModel_EditTextAt_ToleranceWhileOpening_ReturnsFalse()
+        {
+            var main = new MainViewModel();
+            main.NewDrawing();
+            var tol = new DxfTolerance { Location = GeoPoint3.Origin, Text = "{\\Fgdt;j}%%v0.1" };
+            main.Document.ModelSpace.Block.AppendEntity(tol);
+
+            FieldInfo openingField = typeof(MainViewModel).GetField(
+                "_opening",
+                BindingFlags.Instance | BindingFlags.NonPublic
+            );
+            Assert.NotNull(openingField);
+            object fakeOpening = System.Runtime.Serialization.FormatterServices.GetUninitializedObject(
+                openingField.FieldType
+            );
+            openingField.SetValue(main, fakeOpening);
+
+            try
+            {
+                Assert.False(main.EditTextAt(tol.Handle));
             }
             finally
             {

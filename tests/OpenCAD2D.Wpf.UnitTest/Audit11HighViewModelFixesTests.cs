@@ -162,22 +162,32 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void NewSheetSet_AddDrawingFolder_SkipsDirectoryJunctionLoop()
+        public void NewSheetSet_AddDrawingFolder_ScansSiblingJunctionAndSkipsParentCycle()
         {
             string root = Path.Combine(_folder.FullPath, "junction-root");
+            string sibling = Path.Combine(_folder.FullPath, "junction-sibling");
             Directory.CreateDirectory(root);
+            Directory.CreateDirectory(sibling);
+
             CadDocument drawing = CadDocument.From(new DxfDatabase("AC1032"), "plan.dwg");
             drawing.SaveAs(Path.Combine(root, "plan.dwg"));
+            CadDocument siblingDrawing = CadDocument.From(new DxfDatabase("AC1032"), "sibling.dwg");
+            siblingDrawing.SaveAs(Path.Combine(sibling, "sibling.dwg"));
 
             string loop = Path.Combine(root, "loop");
+            string siblingLink = Path.Combine(root, "sibling-link");
             CreateJunction(loop, root);
             _junctions.Add(loop);
+            CreateJunction(siblingLink, sibling);
+            _junctions.Add(siblingLink);
 
             var main = new MainViewModel();
             using (var wizard = new NewSheetSetViewModel(main, _folder.FullPath))
             {
                 Assert.True(wizard.AddDrawingFolder(root));
                 Assert.DoesNotContain(wizard.LayoutRows, r => r.Text == "loop");
+                Assert.Contains(wizard.LayoutRows, r => r.Text == "sibling-link");
+                Assert.Contains(wizard.LayoutRows, r => r.Text == "sibling.dwg");
             }
         }
 

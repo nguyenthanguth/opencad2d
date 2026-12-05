@@ -71,7 +71,9 @@ namespace OpenCAD2D.Wpf
                 StringComparer.OrdinalIgnoreCase
             );
             var unreadable = new List<string>();
-            NewSheetSetLayoutNode root = Scan(full, null, full, seen, unreadable);
+            var active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            NewSheetSetLayoutNode root = Scan(full, null, full, seen, unreadable, active, visited);
 
             if (root == null)
             {
@@ -128,68 +130,91 @@ namespace OpenCAD2D.Wpf
             NewSheetSetLayoutNode parent,
             string text,
             HashSet<string> seen,
-            List<string> unreadable
+            List<string> unreadable,
+            HashSet<string> active,
+            HashSet<string> visited
         )
         {
-            var node = new NewSheetSetLayoutNode(
-                NewSheetSetNodeKind.Folder,
-                text,
-                folder,
-                null,
-                parent,
-                null,
-                OnTicked,
-                RebuildRows
-            );
-            string[] files;
-            string[] folders;
+            string canonical = CanonicalDirectory(folder) ?? NormalizeFolder(folder);
+
+            if (!active.Add(canonical))
+            {
+                return null;
+            }
+
+            visited.Add(canonical);
 
             try
             {
-                files = Directory.GetFiles(folder);
-                folders = Directory.GetDirectories(folder);
-            }
-            catch (Exception ex) when (IsProblem(ex))
-            {
-                unreadable.Add(folder + ": " + ex.Message);
-                Detach(node);
-                return null;
-            }
+                var node = new NewSheetSetLayoutNode(
+                    NewSheetSetNodeKind.Folder,
+                    text,
+                    folder,
+                    null,
+                    parent,
+                    null,
+                    OnTicked,
+                    RebuildRows
+                );
+                string[] files;
+                string[] folders;
 
-            foreach (
-                string file in files
-                    .Where(f => string.Equals(Path.GetExtension(f), ".dwg", StringComparison.OrdinalIgnoreCase))
-                    .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(f => f, StringComparer.Ordinal)
-            )
-            {
-                if (seen.Add(file))
+                try
                 {
-                    ScanDrawing(file, node, unreadable);
+                    files = Directory.GetFiles(folder);
+                    folders = Directory.GetDirectories(folder);
                 }
-            }
-
-            foreach (
-                string below in folders
-                    .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
-                    .ThenBy(f => f, StringComparer.Ordinal)
-            )
-            {
-                if (IsReparsePoint(below))
+                catch (Exception ex) when (IsProblem(ex))
                 {
-                    continue;
+                    unreadable.Add(folder + ": " + ex.Message);
+                    Detach(node);
+                    return null;
                 }
 
-                Scan(below, node, Path.GetFileName(below), seen, unreadable);
-            }
+                foreach (
+                    string file in files
+                        .Where(f => string.Equals(Path.GetExtension(f), ".dwg", StringComparison.OrdinalIgnoreCase))
+                        .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(f => f, StringComparer.Ordinal)
+                )
+                {
+                    if (seen.Add(file))
+                    {
+                        ScanDrawing(file, node, unreadable);
+                    }
+                }
 
-            if (node.Children.Count == 0)
+                foreach (
+                    string below in folders
+                        .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(f => f, StringComparer.Ordinal)
+                )
+                {
+                    if (IsReparsePoint(below))
+                    {
+                        string target = CanonicalDirectory(below);
+
+                        if (target != null && visited.Contains(target))
+                        {
+                            continue;
+                        }
+                    }
+
+                    Scan(below, node, Path.GetFileName(below), seen, unreadable, active, visited);
+                }
+
+                if (node.Children.Count == 0)
+                {
+                    Detach(node);
+                    return null;
+                }
+
+                return node;
+            }
+            finally
             {
-                Detach(node);
-                return null;
+                active.Remove(canonical);
             }
-
-            return node;
         }
 
         private void ScanDrawing(string file, NewSheetSetLayoutNode folder, List<string> unreadable)
@@ -255,7 +280,26 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception ex) when (IsProblem(ex))
             {
-                return true;
+                return false;
+            }
+        }
+
+        private static string CanonicalDirectory(string folder)
+        {
+            string resolved = CadSettingsFile.ResolveDirectory(folder);
+
+            if (resolved == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return NormalizeFolder(resolved);
+            }
+            catch (Exception ex) when (IsProblem(ex))
+            {
+                return resolved.TrimEnd('\\', '/');
             }
         }
 

@@ -458,6 +458,7 @@ namespace OpenCAD2D.Wpf
             if (!wasCurrent)
             {
                 RebuildRows();
+                RaiseOpenDocumentsChanged();
                 return;
             }
 
@@ -470,6 +471,7 @@ namespace OpenCAD2D.Wpf
             if (next != null)
             {
                 Show(next);
+                RaiseOpenDocumentsChanged();
                 return;
             }
 
@@ -505,6 +507,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsPickAddOn));
             SyncBlockEditor();
             Revision++;
+            RaiseOpenDocumentsChanged();
         }
 
         /// <summary>CLOSE: the window closes the document once the command has ended; with no window listening, it says so.</summary>

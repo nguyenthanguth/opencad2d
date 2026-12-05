@@ -353,7 +353,7 @@ namespace OpenCAD2D.Wpf
             {
                 _factor = value ?? string.Empty;
 
-                if (TryFiniteDouble(_factor, out double factor) && factor != 0.0)
+                if (BlockNumbers.TryRead(_factor, out double factor) && factor != 0.0)
                 {
                     Request.Factor = factor;
                     Updated();

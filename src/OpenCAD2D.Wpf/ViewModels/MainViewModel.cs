@@ -387,6 +387,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Raised by PROPERTIES; the window shows the Properties panel.</summary>
         public event EventHandler PropertiesRequested;
 
+        /// <summary>Raised when the set of open documents changes (opened, created, reloaded, closed).</summary>
+        internal event EventHandler OpenDocumentsChanged;
+
+        private void RaiseOpenDocumentsChanged() => OpenDocumentsChanged?.Invoke(this, EventArgs.Empty);
+
         /// <summary>Gets the rows of the DRAWINGS list as filtered: folder headers and files.</summary>
         public ObservableCollection<FileRowViewModel> FileRows { get; } = new ObservableCollection<FileRowViewModel>();
 
@@ -2133,10 +2138,12 @@ namespace OpenCAD2D.Wpf
                 file.Path = full;
                 file.Folder = System.IO.Path.GetDirectoryName(full);
 
+                bool replacedOther = false;
                 bool replacedCurrent = false;
 
                 if (_files.TryGetValue(full, out KnownFile other) && other != file && other.Document != null)
                 {
+                    replacedOther = true;
                     replacedCurrent = other == _current;
 
                     if (replacedCurrent)
@@ -2158,6 +2165,11 @@ namespace OpenCAD2D.Wpf
                 if (replacedCurrent)
                 {
                     Show(file);
+                }
+
+                if (replacedOther)
+                {
+                    RaiseOpenDocumentsChanged();
                 }
                 ListFolder(file.Folder);
 
@@ -2608,6 +2620,7 @@ namespace OpenCAD2D.Wpf
             document.LayerFilterChanged += OnLayerFilterChanged;
             document.RefEditChanged += OnRefEditChanged;
             WatchReferences(document);
+            RaiseOpenDocumentsChanged();
 
             // acad.lsp, acaddoc.lsp, the files of the Lisps folder, the Startup Suite of the settings and S::STARTUP; what they write waits in the history until the drawing is shown.
             _lispStartup.StartupSuite.Clear();

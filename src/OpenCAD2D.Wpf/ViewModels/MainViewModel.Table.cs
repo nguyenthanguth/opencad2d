@@ -93,7 +93,6 @@ namespace OpenCAD2D.Wpf
             if (
                 session == null
                 || session.IsRunning
-                || RefusedWhileOpening("TABLEDIT")
                 || !CadTableEditor.TryCellAt(_current.Document.CurrentSpace, point, out _, out _, out _)
             )
             {
@@ -101,12 +100,6 @@ namespace OpenCAD2D.Wpf
             }
 
             StartCommand("TABLEDIT");
-
-            if (!session.IsRunning)
-            {
-                return false;
-            }
-
             session.Feed(point);
             return session.Prompt?.InPlace != null;
         }

@@ -241,7 +241,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _set(_text);
                 }
-                else if (TryFiniteDouble(_text, out double number))
+                else if (BlockNumbers.TryRead(_text, out double number))
                 {
                     _set(number);
                 }
@@ -255,7 +255,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets whether the text typed reads as a number, for a number field; true for the others.</summary>
-        public bool IsValid => Kind != MLeaderFieldKind.Number || TryFiniteDouble(_text, out _);
+        public bool IsValid => Kind != MLeaderFieldKind.Number || BlockNumbers.TryRead(_text, out _);
 
         /// <summary>Gets or sets the item of a list field: that of the value the field reads.</summary>
         public MLeaderChoice SelectedChoice

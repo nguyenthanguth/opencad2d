@@ -181,8 +181,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the cell style of the other rows: the data.</summary>
         public string OtherRowStyle => "Data";
 
-        private const int MaxTableCount = 32767;
-
         /// <summary>Gets whether every number typed is one a table takes: whole columns and rows of 1 to 32767, a width above nought.</summary>
         public bool IsValid =>
             _startFrom == 2
@@ -191,13 +189,13 @@ namespace OpenCAD2D.Wpf
                 _startFrom == 0
                 && Whole(_columns) is int cols
                 && cols >= 1
-                && cols <= MaxTableCount
+                && cols <= CadCommands.MaxTableCount
                 && Whole(_dataRows) is int rows
                 && rows >= 1
-                && rows <= MaxTableCount
+                && rows <= CadCommands.MaxTableCount
                 && Whole(_rowLines) is int lines
                 && lines >= 1
-                && lines <= MaxTableCount
+                && lines <= CadCommands.MaxTableCount
                 && Real(_columnWidth) > 0.0
             );
 

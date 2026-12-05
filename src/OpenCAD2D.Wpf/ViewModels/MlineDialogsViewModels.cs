@@ -764,7 +764,7 @@ namespace OpenCAD2D.Wpf
             {
                 Set(ref _offset, value ?? string.Empty);
 
-                if (_element != null && TryFiniteDouble(_offset, out double offset))
+                if (_element != null && BlockNumbers.TryRead(_offset, out double offset))
                 {
                     _element.Offset = offset;
                     Sort();

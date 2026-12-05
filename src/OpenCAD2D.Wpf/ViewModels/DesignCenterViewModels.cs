@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Windows.Media;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Wpf
 {
@@ -301,8 +302,12 @@ namespace OpenCAD2D.Wpf
         private readonly List<string> _forward = new List<string>();
         private readonly Dictionary<
             (CadDesignCenterDrawing Drawing, int Width, int Height),
-            BlockPictures
-        > _blockPictures = new Dictionary<(CadDesignCenterDrawing Drawing, int Width, int Height), BlockPictures>();
+            (DxfDatabase Copy, BlockPictures Pictures)
+        > _blockPictures =
+            new Dictionary<
+                (CadDesignCenterDrawing Drawing, int Width, int Height),
+                (DxfDatabase Copy, BlockPictures Pictures)
+            >();
         private string _tab = TabNames[0];
         private DesignCenterNode _selected;
         private bool _showTree = true;
@@ -331,29 +336,99 @@ namespace OpenCAD2D.Wpf
             BackCommand = new DelegateCommand(_ => Back(), _ => _back.Count > 0);
             ForwardCommand = new DelegateCommand(_ => Forward(), _ => _forward.Count > 0);
             UpCommand = new DelegateCommand(_ => Up(), _ => UpPath() != null);
-            System.Collections.Specialized.CollectionChangedEventManager.AddHandler(
-                _model.FileRows,
-                OnModelFilesChanged
-            );
+            var weak = new WeakReference<DesignCenterViewModel>(this);
+            EventHandler onOpenDocumentsChanged = null;
+            onOpenDocumentsChanged = (s, e) =>
+            {
+                if (weak.TryGetTarget(out DesignCenterViewModel target))
+                {
+                    target.SyncOpenDrawings();
+                }
+                else
+                {
+                    _model.OpenDocumentsChanged -= onOpenDocumentsChanged;
+                }
+            };
+            _model.OpenDocumentsChanged += onOpenDocumentsChanged;
             Refill();
         }
 
-        private void OnModelFilesChanged(
-            object sender,
-            System.Collections.Specialized.NotifyCollectionChangedEventArgs e
-        )
+        private void SyncOpenDrawings()
         {
-            if (_tab == TabNames[1])
+            if (_tab != TabNames[1])
             {
-                Refill();
+                return;
+            }
 
-                if (_selected != null && !Roots.Any(r => ReferenceEquals(r, _selected)))
+            IReadOnlyList<CadDocument> open = _model.OpenDocuments;
+            var openSet = new HashSet<CadDocument>(open);
+
+            for (int i = Roots.Count - 1; i >= 0; i--)
+            {
+                CadDocument doc = Roots[i].Drawing?.OpenDocument;
+                string expectedPath = doc != null && doc.HasFile ? doc.FileName : null;
+
+                if (
+                    doc == null
+                    || !openSet.Contains(doc)
+                    || !string.Equals(Roots[i].Text, doc.Title, StringComparison.Ordinal)
+                    || !string.Equals(Roots[i].Path, expectedPath, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    RemoveBlockPicturesOf(Roots[i].Drawing);
+                    Roots.RemoveAt(i);
+                }
+            }
+
+            var existing = new HashSet<CadDocument>(Roots.Select(r => r.Drawing?.OpenDocument).Where(d => d != null));
+
+            foreach (CadDocument document in open)
+            {
+                if (!existing.Contains(document))
+                {
+                    Roots.Add(OpenDrawingRoot(document));
+                }
+            }
+
+            if (_selected != null)
+            {
+                CadDocument selectedDoc = _selected.Drawing?.OpenDocument;
+
+                if (selectedDoc != null && !openSet.Contains(selectedDoc))
                 {
                     _selected = null;
                     Items.Clear();
                     SetSelectedItems(Array.Empty<DesignCenterItemViewModel>());
                     Raise(nameof(Selected));
                 }
+            }
+        }
+
+        private DesignCenterNode OpenDrawingRoot(CadDocument document)
+        {
+            string title = document.Title;
+            return new DesignCenterNode(
+                this,
+                null,
+                DesignCenterNodeKind.Drawing,
+                title,
+                document.HasFile ? document.FileName : null
+            )
+            {
+                Drawing = CadDesignCenterDrawing.Of(document, title),
+            };
+        }
+
+        private void RemoveBlockPicturesOf(CadDesignCenterDrawing drawing)
+        {
+            if (drawing == null || _blockPictures.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var key in _blockPictures.Keys.Where(k => ReferenceEquals(k.Drawing, drawing)).ToList())
+            {
+                _blockPictures.Remove(key);
             }
         }
 
@@ -460,7 +535,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_tab == "Open Drawings")
             {
-                Refill();
+                SyncOpenDrawings();
             }
         }
 
@@ -665,15 +740,7 @@ namespace OpenCAD2D.Wpf
 
                 if (item.Kind == DesignCenterItemKind.Item && item.ContentKind == CadDesignCenterKind.Blocks)
                 {
-                    var key = (item.Drawing, width, height);
-
-                    if (!_blockPictures.TryGetValue(key, out BlockPictures pictures))
-                    {
-                        pictures = new BlockPictures(item.Drawing.WorkingCopy(), fonts, width, height);
-                        _blockPictures[key] = pictures;
-                    }
-
-                    return pictures.Draw(item.Name);
+                    return PicturesFor(item.Drawing, fonts, width, height).Draw(item.Name);
                 }
             }
             catch (Exception exception)
@@ -688,6 +755,20 @@ namespace OpenCAD2D.Wpf
             }
 
             return null;
+        }
+
+        internal BlockPictures PicturesFor(CadDesignCenterDrawing drawing, CadFonts fonts, int width, int height)
+        {
+            DxfDatabase working = drawing.WorkingCopy();
+            var key = (drawing, width, height);
+
+            if (!_blockPictures.TryGetValue(key, out var cached) || !ReferenceEquals(cached.Copy, working))
+            {
+                cached = (working, new BlockPictures(working, fonts, width, height));
+                _blockPictures[key] = cached;
+            }
+
+            return cached.Pictures;
         }
 
         /// <summary>What a double click does on a row: a folder, drawing or kind is shown, a block inserted, a layer, style, linetype or layout copied in, a reference attached.</summary>
@@ -1024,18 +1105,7 @@ namespace OpenCAD2D.Wpf
                 case "Open Drawings":
                     foreach (CadDocument document in _model.OpenDocuments)
                     {
-                        string title = document.Title;
-                        var node = new DesignCenterNode(
-                            this,
-                            null,
-                            DesignCenterNodeKind.Drawing,
-                            title,
-                            document.HasFile ? document.FileName : null
-                        )
-                        {
-                            Drawing = CadDesignCenterDrawing.Of(document, title),
-                        };
-                        Roots.Add(node);
+                        Roots.Add(OpenDrawingRoot(document));
                     }
 
                     break;

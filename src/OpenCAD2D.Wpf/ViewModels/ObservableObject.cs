@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
@@ -37,12 +36,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>Raises <see cref="PropertyChanged"/> for a property.</summary>
         /// <param name="name">The name of the property.</param>
         protected void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-
-        /// <summary>Reads a finite invariant floating-point number from text, rejecting NaN and infinities.</summary>
-        internal static bool TryFiniteDouble(string text, out double value) =>
-            double.TryParse((text ?? string.Empty).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && !double.IsNaN(value)
-            && !double.IsInfinity(value);
 
         /// <summary>
         /// Reads a raster image preview from a file path via a file stream (avoiding URI parsing pitfalls with

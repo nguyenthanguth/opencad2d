@@ -61,20 +61,45 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void DesignCenter_OpenDrawingsTab_RemovesClosedDocumentFromRoots()
+        public void DesignCenter_OpenDrawingsTab_RemovesClosedDocumentAndPreservesSelectionOnSearchOrOtherClose()
         {
             var main = new MainViewModel();
             main.NewDrawing();
-            CadDocument doc = main.Document;
+            CadDocument doc1 = main.Document;
+            var b1 = new DxfBlockTableRecord { Name = "B1", Origin = GeoPoint3.Origin };
+            doc1.Database.BlockTable.Add(b1);
+            b1.AppendEntity(new DxfCircle(GeoPoint3.Origin, GeoVector3.ZAxis, 5));
+
+            main.NewDrawing();
+            CadDocument doc2 = main.Document;
 
             var dc = new DesignCenterViewModel(main, new[] { _folder.FullPath });
             dc.Tab = "Open Drawings";
-            Assert.Single(dc.Roots);
+            Assert.Equal(2, dc.Roots.Count);
 
+            DesignCenterNode doc1Node = dc.Roots[0];
+            doc1Node.IsExpanded = true;
+            DesignCenterNode blocks = doc1Node.Children.Single(c => c.ContentKind == CadDesignCenterKind.Blocks);
+            blocks.IsSelected = true;
+            Assert.Single(dc.Items);
+
+            // Typing in the DRAWINGS search box must not clear DesignCenter's selection or items.
+            main.SearchText = "D";
+            Assert.Same(blocks, dc.Selected);
+            Assert.Single(dc.Items);
+
+            // Closing another open drawing removes only that drawing and keeps doc1's selection intact.
             main.AskSaveChanges = _ => CadSaveChoice.DontSave;
-            Assert.True(main.CloseDocument(doc));
+            Assert.True(main.CloseDocument(doc2));
+            Assert.Single(dc.Roots);
+            Assert.Same(blocks, dc.Selected);
+            Assert.Single(dc.Items);
 
+            // Closing the selected drawing removes it and clears the selection and items.
+            Assert.True(main.CloseDocument(doc1));
             Assert.Empty(dc.Roots);
+            Assert.Null(dc.Selected);
+            Assert.Empty(dc.Items);
         }
 
         [Fact]
@@ -316,7 +341,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         // ---- #46: DesignCenter caches BlockPictures per drawing
 
         [Fact]
-        public void DesignCenter_BlockPictures_ReusesCacheAcrossBlocksInSameDrawing()
+        public void DesignCenter_BlockPictures_ReusesCacheWhileUneditedAndRefreshesAfterEdit()
         {
             var main = new MainViewModel();
             main.NewDrawing();
@@ -338,18 +363,29 @@ namespace OpenCAD2D.Wpf.UnitTest
             blocks.IsSelected = true;
 
             Assert.Equal(2, dc.Items.Count);
-            ImageSource p1 = dc.PictureOf(dc.Items[0], 64, 64);
-            ImageSource p2 = dc.PictureOf(dc.Items[1], 64, 64);
-            Assert.NotNull(p1);
-            Assert.NotNull(p2);
+            BlockPictures firstCache = dc.PicturesFor(drawing.Drawing, doc.Fonts, 64, 64);
+            Assert.NotNull(dc.PictureOf(dc.Items[0], 64, 64));
+            BlockPictures secondCache = dc.PicturesFor(drawing.Drawing, doc.Fonts, 64, 64);
+            Assert.NotNull(dc.PictureOf(dc.Items[1], 64, 64));
+            Assert.Same(firstCache, secondCache);
 
-            FieldInfo cacheField = typeof(DesignCenterViewModel).GetField(
-                "_blockPictures",
-                BindingFlags.Instance | BindingFlags.NonPublic
+            // Edit the open drawing by creating a new block B3; DesignCenter must refresh its cache and draw B3.
+            main.Execute("CIRCLE");
+            main.Execute("0,0");
+            main.Execute("5");
+            main.Execute("-BLOCK");
+            main.Execute("B3");
+            main.Execute("0,0");
+            main.Execute("L");
+            main.Execute(string.Empty);
+
+            dc.Select(blocks);
+            DesignCenterItemViewModel b3Item = dc.Items.Single(i =>
+                string.Equals(i.Name, "B3", StringComparison.OrdinalIgnoreCase)
             );
-            Assert.NotNull(cacheField);
-            object cache = cacheField.GetValue(dc);
-            Assert.NotNull(cache);
+            BlockPictures refreshedCache = dc.PicturesFor(drawing.Drawing, doc.Fonts, 64, 64);
+            Assert.NotSame(firstCache, refreshedCache);
+            Assert.NotNull(dc.PictureOf(b3Item, 64, 64));
         }
 
         // ---- #47: SheetSetManager Change reopens already-closed drawings if a later drawing fails to close
