@@ -2222,7 +2222,9 @@ namespace OpenCAD2D
             }
         }
 
-        // The most scripts that may follow one another, each calling the next with SCRIPT; a script that calls itself ends here.
+        // The most scripts that may follow one another, each calling the next with SCRIPT; AutoCAD 2021 has no fixed chain
+        // limit (measured at 300 chained scripts in accoreconsole), and 100 is kept as a safety guard on this synchronous loop
+        // so a script calling itself cannot hang the UI thread.
         private const int ScriptChainLimit = 100;
 
         // The script a SCRIPT read inside a script asked for, which takes the place of the one running.

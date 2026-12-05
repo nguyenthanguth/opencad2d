@@ -375,6 +375,59 @@ namespace OpenCAD2D
 
         private bool _followToPlan;
 
+        /// <summary>Sets <see cref="IconSelectable"/> (UCSSELECTMODE) as an undoable setting (or part of the group open).</summary>
+        internal CadEditResult ChangeIconSelectable(bool selectable, string stepName = "SETVAR") =>
+            ChangeUcsFlag(
+                "UCSSELECTMODE",
+                () => _iconSelectable,
+                v => IconSelectable = v,
+                (ucs, v) => ucs.IconSelectable = v,
+                selectable,
+                stepName
+            );
+
+        /// <summary>Sets <see cref="SaveWithViewport"/> (UCSVP) as an undoable setting (or part of the group open).</summary>
+        internal CadEditResult ChangeSaveWithViewport(bool save, string stepName = "SETVAR") =>
+            ChangeUcsFlag(
+                "UCSVP",
+                () => _saveWithViewport,
+                v => SaveWithViewport = v,
+                (ucs, v) => ucs.SaveWithViewport = v,
+                save,
+                stepName
+            );
+
+        /// <summary>Sets <see cref="FollowToPlan"/> (UCSFOLLOW) as an undoable setting (or part of the group open).</summary>
+        internal CadEditResult ChangeFollowToPlan(bool follow, string stepName = "SETVAR") =>
+            ChangeUcsFlag(
+                "UCSFOLLOW",
+                () => _followToPlan,
+                v => FollowToPlan = v,
+                (ucs, v) => ucs.FollowToPlan = v,
+                follow,
+                stepName
+            );
+
+        private CadEditResult ChangeUcsFlag(
+            string property,
+            Func<bool> get,
+            Action<bool> set,
+            Action<CadUcsManager, bool> replay,
+            bool value,
+            string stepName
+        )
+        {
+            bool was = get();
+            return _document.ApplySetting(
+                stepName,
+                property,
+                () => get() ? "1" : "0",
+                () => set(value),
+                (document, forward) => replay(document.Ucs, forward ? value : was),
+                false
+            );
+        }
+
         /// <summary>Gets whether the systems or the UCS icon of any space differ from those the drawing was opened or last saved with: a change taken back by U is none.</summary>
         public bool IsModified => !Capture().SameAs(_saved) || IsIconModified();
 

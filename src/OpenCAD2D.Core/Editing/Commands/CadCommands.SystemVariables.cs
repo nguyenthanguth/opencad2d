@@ -709,6 +709,42 @@ namespace OpenCAD2D
                     .AlsoRecording((s, v) => s.Document.Ucs.IconBitsRecord(v), true)
             );
             registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "UCSSELECTMODE",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.Ucs.IconSelectable ? 1 : 0,
+                        (c, v) => c.Document.Ucs.ChangeIconSelectable(v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "UCSVP",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.Ucs.SaveWithViewport ? 1 : 0,
+                        (c, v) => c.Document.Ucs.ChangeSaveWithViewport(v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "UCSFOLLOW",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.Ucs.FollowToPlan ? 1 : 0,
+                        (c, v) => c.Document.Ucs.ChangeFollowToPlan(v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(
                 CadSystemVariable.ReadOnly("DWGNAME", CadVariableKind.Text, s => "\"" + s.Document.Title + "\"")
             );
             registry.AddVariable(
