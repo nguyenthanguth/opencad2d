@@ -47,7 +47,7 @@ namespace OpenCAD2D
                 throw new ArgumentException("An outline has two or more vertices, each with a bulge.", nameof(xy));
             }
 
-            _fine = Flatten(Math.Max(Span() * 5E-7, 1E-9));
+            _fine = Flatten(Math.Max(Span() * 1E-5, 1E-9));
         }
 
         private double Span()

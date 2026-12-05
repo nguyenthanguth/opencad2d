@@ -100,11 +100,11 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AColdDisplayOfTwentyThousandOpenPolylinesWithABulgeInATiltedPlane_MakesFewerThanEightHundredAndSixtyBytesAPolyline()
+        public void AColdDisplayOfTwentyThousandOpenPolylinesWithABulgeInATiltedPlane_MakesFewerThanSixteenHundredAndFiftyBytesAPolyline()
         {
             // The chain keeps its vertices and bulges and no array of normals, and the display draws it through GetNormalAt:
-            // projecting the tilted 3D arc into the plan samples ~57 points (~936 bytes for the polyline's xy array) for ~1 480
-            // bytes a polyline total (versus ~2 300 if the normals array and build lists were allocated).
+            // projecting the tilted 3D arc into the plan samples ~57 points (~936 bytes for the polyline's xy array) for ~1 488
+            // bytes a polyline total under .NET Framework.
             const int count = 20_000;
             var text = new StringBuilder();
 

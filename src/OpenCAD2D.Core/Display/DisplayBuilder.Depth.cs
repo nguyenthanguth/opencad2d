@@ -695,6 +695,12 @@ namespace OpenCAD2D
 
                 if (pieces.Count < 2)
                 {
+                    if (!IsClosed(curve))
+                    {
+                        into.Add(curve);
+                        return;
+                    }
+
                     pieces = new[] { curve };
                 }
             }
@@ -714,11 +720,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                // An unsplit curve that merely touched a plane at one point (which might fall on the midpoint)
+                // An unsplit closed curve that merely touched a plane at one point (which might fall on the midpoint)
                 // is only kept when the rest of the curve also lies between the planes.
                 if (
                     pieces.Count == 1
                     && cuts.Count > 0
+                    && IsClosed(curve)
                     && (
                         !IsInsideSlab(
                             slab,
@@ -755,9 +762,9 @@ namespace OpenCAD2D
             && (!slab.Back.HasValue || h >= slab.Back.Value - tolerance);
 
         /// <summary>
-        /// The piece of a closed curve cut at the planes that runs on round the place its parameter starts: the last, which
-        /// <c>GetSplitCurves</c> takes from the last cut round to the first. -1 for any other curve, and where a cut stands at the
-        /// start, so that no piece runs past it.
+        /// Gets whether a curve is closed, reading the derived <c>new bool Closed</c> on <see cref="DxfPolyline"/>,
+        /// <see cref="DxfPolyline2d"/> and <see cref="DxfPolyline3d"/> because <see cref="DxfCurve.Closed"/> reads the
+        /// underlying GeCurve, which is false for a closed non-planar <see cref="DxfPolyline3d"/>.
         /// </summary>
         private static bool IsClosed(DxfCurve curve)
         {
@@ -774,6 +781,11 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The piece of a closed curve cut at the planes that runs on round the place its parameter starts: the last, which
+        /// <c>GetSplitCurves</c> takes from the last cut round to the first. -1 for any other curve, and where a cut stands at the
+        /// start, so that no piece runs past it.
+        /// </summary>
         private static int WrapIndex(DxfCurve curve, IReadOnlyList<DxfCurve> pieces)
         {
             if (pieces.Count < 2 || !IsClosed(curve))

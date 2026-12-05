@@ -191,6 +191,28 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row05_OpenCurveWhoseSplitFails_IsShownWholeAsBefore()
+        {
+            // Open arc in XZ plane (Normal = (0, 1, 0), radius 10, angles 0..pi/2): starts at z = 0 and rises to z = 10,
+            // crossing Front = 1e-9 at angle ~1e-10 (arc length 1e-9, within EqualPoint of the start) so GetSplitCurves
+            // returns fewer than 2 pieces while the midpoint (z = 7.07) is above Front. Open curves whose split fails are
+            // shown whole, unlike closed curves touching from outside.
+            var arc = new DxfArc(new GeoPoint3(0, 0, 0), new GeoVector3(0, 1, 0), 10.0, 0.0, 0.5 * Math.PI);
+
+            CadDocument document = ClippedWithDepth(
+                block => block.AppendEntity(arc),
+                GeoTransform3.Identity,
+                new GeoPoint2(-50, -50),
+                new GeoPoint2(50, 50),
+                front: 1e-9,
+                back: -100.0,
+                out string handle
+            );
+
+            Assert.Single(DrawnOf(document, handle));
+        }
+
+        [Fact]
         public void Row06_ClosedTiltedPolylineWithVertexZeroOnPrismWall_IsCutAndDoesNotHangOnDashedLinetype()
         {
             // Tilted XCLIP prism (30 deg about X, clip y in [-40, 40]): across(y, z) = y * cos30 + z * 0.5.
@@ -319,10 +341,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row10_DisplayFill2_ContainingOnlyTopLeftOrBottomRightBoxCorner_TouchesBox()
+        public void Row10_DisplayFill2_WithEdgeThroughBoxCorners_TouchesBox()
         {
             var box = new DisplayBox(2, 2, 8, 8);
-            // Triangle (0,0)-(0,10)-(10,10): (2,8) is inside, (2,2) and (8,8) are on hypotenuse.
+            // Triangle (0,0)-(0,10)-(10,10): hypotenuse passes through (2,2) and (8,8), matching AutoCAD SOLID crossing.
             var upperLeft = new DisplayFill2(
                 new[] { new[] { 0.0, 0.0, 0.0, 10.0, 10.0, 10.0 } },
                 false,
@@ -332,7 +354,7 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.True(upperLeft.Touches(box));
 
-            // Triangle (0,0)-(10,0)-(10,10): (8,2) is inside, (2,2) and (8,8) are on hypotenuse.
+            // Triangle (0,0)-(10,0)-(10,10): hypotenuse passes through (2,2) and (8,8).
             var lowerRight = new DisplayFill2(
                 new[] { new[] { 0.0, 0.0, 10.0, 0.0, 10.0, 10.0 } },
                 false,

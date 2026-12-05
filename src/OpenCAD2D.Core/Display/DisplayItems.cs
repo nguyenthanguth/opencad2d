@@ -1255,12 +1255,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (
-                Contains(box.MinX, box.MinY)
-                || Contains(box.MaxX, box.MinY)
-                || Contains(box.MaxX, box.MaxY)
-                || Contains(box.MinX, box.MaxY)
-            )
+            if (Contains(box.MinX, box.MinY) || Contains(box.MaxX, box.MaxY))
             {
                 return true;
             }

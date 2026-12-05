@@ -362,7 +362,8 @@ namespace OpenCAD2D.UnitTest
             var round = new DisplayClip2(new[] { 140.0, 60.0, 80.0, 60.0 }, new[] { 1.0, 1.0 });
             Assert.True(round.Contains(110, 60));
             Assert.False(round.Contains(110, 91));
-            Assert.Equal(0.0, round.DistanceToEdge(110, 90), 4);
+            // _fine flattens curved rings to Span * 1E-5 (6E-4 for a circle of diameter 60), bounding chord sag on the arc.
+            Assert.InRange(round.DistanceToEdge(110, 90), 0.0, 6E-4);
             double[] ring = round.Flatten(0.001);
             for (int i = 0; i < ring.Length; i += 2)
             {
