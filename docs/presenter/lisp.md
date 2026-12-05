@@ -1022,8 +1022,7 @@ rotation 0, width factor 1, style Standard, justification left, and the normal `
 made, the entity goes into the current space, and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
 none where CELTYPE is ByLayer, and a list with no group `62` takes CECOLOR, `(62 . 1)` for colour 1 and `(62 . 0)` for
 ByBlock, listed before the `6` (AutoCAD 2021, console, probe ph); a `(6 . "ByLayer")` or `(62 . 256)` the list gives is
-dropped, as AutoCAD drops it, and the entity lists neither. A list straight from `entget` is taken: the leading
-`-1`, and the `5` and `330` groups, are ignored, and a two-dimensional point is completed. The presenter makes LINE, POINT,
+dropped, as AutoCAD drops it, and the entity lists neither. A list straight from `entget` is taken: the leading `-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending `(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The presenter makes LINE, POINT,
 CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, SPLINE and INSERT in one call, and
 by several calls what AutoCAD 2021 makes by several (probe pa). An ELLIPSE whose `41` or `42` is outside 0 to 2 pi is `nil`,
 as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
@@ -1041,7 +1040,7 @@ while the polyline is pending writes `Invalid complex object.` (with no line bre
 is pending. What is pending is kept for the drawing, not for a routine: it stays after the routine ends, until the next
 `entmake`.
 
-An INSERT with `(66 . 1)` is begun the same way and takes `ATTRIB` lists (a tag, a value, a point and a height are needed) up
+An INSERT with `(66 . 1)` is begun the same way and takes `ATTRIB` lists (a tag, a value, a point and a height are needed; extrusion normal `210` and field length `73` are preserved, and an unknown linetype `6` or oversized extended data refuses the attribute and drops the pending insert) up
 to the `SEQEND`, which makes the reference with its attributes; one with no ATTRIB is made too. An ATTRIB with no INSERT
 pending gives `nil`. Of an attribute's flags the presenter keeps the invisible one. An ATTRIB takes CELTYPE and CECOLOR
 as any entity does where its list gives no `6` or `62`, and the SEQEND takes the CELTYPE and CECOLOR of the moment it is made,
@@ -1079,8 +1078,8 @@ description, length, dashes and name (not Continuous), a dimension style its var
 a UCS or a view its groups and name, an application nothing but the list back, and the active viewport `*Active` is `nil`. Each is one
 step of undo with the form, and the layer box and the Layer manager follow. A DICTIONARY and a BLOCK_RECORD are not changed (parked).
 
-**A VERTEX** of an old-style POLYLINE is changed by `entmod` and is at its new point at once, for `entget` and the curve functions alike;
-its bulge `42` and widths `40` and `41` too. The SEQEND is `nil`.
+**A VERTEX** of an old-style POLYLINE (in a space or inside a block definition) is changed by `entmod` and is at its new point at once, for `entget` and the curve functions alike;
+its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` inside a block definition is changed the same way. The SEQEND is `nil`.
 
 `(entdel e)` gives the name and erases; a second `entdel` of the same entity restores it, as AutoCAD's does. The ATTRIB of a
 block reference is not erased that way: `(entdel att)` gives `nil` and leaves it, as many times as it is asked, which is what
