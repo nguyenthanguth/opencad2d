@@ -918,20 +918,33 @@ namespace OpenCAD2D.Wpf
         public GlobalSettingsViewModel CreateGlobalSettings(string category = null) =>
             new GlobalSettingsViewModel(this, category);
 
+        /// <summary>Gets whether the shortcuts table gives <paramref name="gesture"/> a command or toggle.</summary>
+        internal bool HasKeyShortcut(string gesture) => TryGetKeyShortcut(gesture, out _);
+
+        private bool TryGetKeyShortcut(string gesture, out string target)
+        {
+            if (string.IsNullOrEmpty(gesture))
+            {
+                target = null;
+                return false;
+            }
+
+            return (Session?.Registry.Shortcuts.Keys ?? _settings.Keys).TryGetValue(gesture, out target);
+        }
+
         /// <summary>
         /// Runs what a key pressed is given in the shortcuts, as "Ctrl+1": a toggle of the status bar, or a command started on the
         /// command line; nothing for a key given nothing, but Ctrl+9, which shows or hides the command line as in AutoCAD,
         /// Ctrl+Shift+H, which hides Properties, the Drawings list and the command line and, pressed again, shows them as they
         /// were (HIDEPALETTES, SHOWPALETTES), Ctrl+R, which works through the next viewport of the layout shown while one is worked through, and F5 and Ctrl+E,
         /// which turn to the next isometric plane (SNAPISOPAIR), a command running going on, F1, which opens the guide at the page of the command running (HELP) and does not end it, and Ctrl+0, which hides the ribbon, Properties and the Drawings list and, pressed again, shows them as they were (CLEANSCREENON, CLEANSCREENOFF).
+        /// U, REDO, QSAVE and ERASE get the window's own handling only on Ctrl+Z, Ctrl+Y, Ctrl+S and Delete; given to any other key they run as typed on the command line (QSAVE then asks there, and REDO ends a running command even with nothing to redo).
         /// </summary>
         /// <param name="gesture">The key, as the shortcuts write it: Ctrl+1, F3, Ctrl+Shift+P.</param>
         /// <returns>Whether the key was given something, and it ran.</returns>
         public bool RunKey(string gesture)
         {
-            IReadOnlyDictionary<string, string> keys = Session?.Registry.Shortcuts.Keys ?? _settings.Keys;
-
-            if (string.IsNullOrEmpty(gesture) || !keys.TryGetValue(gesture, out string target))
+            if (!TryGetKeyShortcut(gesture, out string target))
             {
                 if (string.Equals(gesture, "Ctrl+9", StringComparison.OrdinalIgnoreCase))
                 {
@@ -1066,6 +1079,34 @@ namespace OpenCAD2D.Wpf
 
                 OpenGuide?.Invoke(CadHelp.Index);
                 return OpenGuide != null;
+            }
+
+            // The built-in defaults (Ctrl+Z for U, Ctrl+Y for REDO, Ctrl+S for QSAVE, Delete for ERASE) keep the
+            // window's own behaviour: committing a pending wheel view first, leaving a running command alone on an
+            // empty Redo, cancelling a running command before Save As on an untitled drawing, and erasing only when
+            // objects are selected. Another key assigned to U, REDO, QSAVE or ERASE runs the command as typed below.
+            if (target == "U" && string.Equals(gesture, "Ctrl+Z", StringComparison.OrdinalIgnoreCase))
+            {
+                Undo();
+                return true;
+            }
+
+            if (target == "REDO" && string.Equals(gesture, "Ctrl+Y", StringComparison.OrdinalIgnoreCase))
+            {
+                Redo();
+                return true;
+            }
+
+            if (target == "QSAVE" && string.Equals(gesture, "Ctrl+S", StringComparison.OrdinalIgnoreCase))
+            {
+                Save();
+                return true;
+            }
+
+            if (target == "ERASE" && string.Equals(gesture, "Delete", StringComparison.OrdinalIgnoreCase))
+            {
+                EraseSelection();
+                return true;
             }
 
             StatusToggleViewModel toggle = FindToggle(target);

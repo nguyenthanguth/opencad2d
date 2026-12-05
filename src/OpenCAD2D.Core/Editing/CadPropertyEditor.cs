@@ -347,6 +347,25 @@ namespace OpenCAD2D
                     return null;
                 }
 
+                case "Plot style":
+                {
+                    if (db.PlotStyleMode)
+                    {
+                        return "Plot style is ByColor in a color-dependent drawing.";
+                    }
+
+                    string error = ResolvePlotStyle(db, text, out string styleName, out string styleHandle);
+
+                    if (error != null)
+                    {
+                        return error;
+                    }
+
+                    normal = styleName;
+                    write = e => e.Item.File.SetCommon(e.Item, 390, styleHandle);
+                    return null;
+                }
+
                 case "Lineweight":
                 {
                     string error = ParseLineWeight(text, out DxfLineWeight weight);
@@ -359,6 +378,46 @@ namespace OpenCAD2D
                     string error = ParseTransparency(text, out DxfTransparency transparency);
                     write = e => e.Transparency = transparency;
                     return error;
+                }
+
+                case "Hyperlink":
+                {
+                    if (text.Length == 0)
+                    {
+                        write = e => e.Hyperlinks.Clear();
+                        return null;
+                    }
+
+                    DxfHyperLink link = CadHyperlinks.Make(text, string.Empty, string.Empty);
+                    string problem = CadHyperlinks.TooLong(link);
+
+                    if (problem != null)
+                    {
+                        return problem;
+                    }
+
+                    write = e =>
+                    {
+                        e.Hyperlinks.Clear();
+                        e.Hyperlinks.Add(link);
+                    };
+                    return null;
+                }
+
+                case "Thickness":
+                {
+                    if (!TryGetThickness(entity, out _))
+                    {
+                        return "A " + CadDocument.KindName(entity) + " has no thickness.";
+                    }
+
+                    if (!Number(text, out double depth))
+                    {
+                        return "Thickness is a number.";
+                    }
+
+                    write = e => TrySetThickness(e, depth);
+                    return null;
                 }
 
                 case "Text override" when entity is DxfDimension:
@@ -639,8 +698,11 @@ namespace OpenCAD2D
                 case DxfOle2Frame _ when OleRowLabels.Contains(label):
                     return OleRow(label, text, ref write);
                 case DxfViewport viewport
-                    when label == "Display locked" || label == "Standard scale" || label == "Custom scale":
-                    return ViewportRow(label, text, viewport, ref write);
+                    when label == "Display locked"
+                        || label == "Annotation scale"
+                        || label == "Standard scale"
+                        || label == "Custom scale":
+                    return ViewportRow(db, label, text, viewport, ref write);
             }
 
             if (More(db, label, text, vertex, entity, out write, out string error))
@@ -657,7 +719,13 @@ namespace OpenCAD2D
         /// Custom scale, the paper units to the model unit above nought, each making the view's height the frame's over the
         /// scale about the same centre, as AutoCAD's palette does; a viewport whose display is locked keeps its scale.
         /// </summary>
-        private static string ViewportRow(string label, string text, DxfViewport viewport, ref Action<DxfEntity> write)
+        private static string ViewportRow(
+            DxfDatabase db,
+            string label,
+            string text,
+            DxfViewport viewport,
+            ref Action<DxfEntity> write
+        )
         {
             switch (label)
             {
@@ -674,12 +742,30 @@ namespace OpenCAD2D
                     return null;
                 }
 
+                case "Annotation scale":
                 case "Standard scale":
                 case "Custom scale":
                 {
                     double scale;
 
-                    if (label == "Standard scale")
+                    if (label == "Annotation scale")
+                    {
+                        DxfAnnotationScale named = CadCommands.ScaleNamed(db, text);
+
+                        if (named != null)
+                        {
+                            scale = named.Scale;
+                        }
+                        else if (!CadAnnotationScale.HasScales(db) && CadViewports.TryReadScale(text, out scale))
+                        {
+                            // A pre-R2007 drawing without ACAD_SCALELIST takes a ratio such as 1:50.
+                        }
+                        else
+                        {
+                            return "The drawing has no annotation scale \"" + text + "\".";
+                        }
+                    }
+                    else if (label == "Standard scale")
                     {
                         if (!CadViewports.StandardScales.Contains(text) || !CadViewports.TryReadScale(text, out scale))
                         {
@@ -961,6 +1047,104 @@ namespace OpenCAD2D
             double radians = degrees * Math.PI / 180.0;
             radians -= Math.Floor(radians / (2.0 * Math.PI)) * 2.0 * Math.PI;
             return radians >= 2.0 * Math.PI ? 0.0 : radians;
+        }
+
+        /// <summary>Reads an entity's thickness (group 39) where its kind holds one: line, circle, arc, text, point, solid or polyline.</summary>
+        internal static bool TryGetThickness(DxfEntity entity, out double thickness)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                    thickness = line.Thickness;
+                    return true;
+                case DxfCircle circle:
+                    thickness = circle.Thickness;
+                    return true;
+                case DxfArc arc:
+                    thickness = arc.Thickness;
+                    return true;
+                case DxfDBText text:
+                    thickness = text.Thickness;
+                    return true;
+                case DxfDBPoint point:
+                    thickness = point.Thickness;
+                    return true;
+                case DxfSolid solid:
+                    thickness = solid.Thickness;
+                    return true;
+                case DxfPolyline polyline:
+                    thickness = polyline.Thickness;
+                    return true;
+                case DxfPolyline2d polyline2d:
+                    thickness = polyline2d.Thickness;
+                    return true;
+                default:
+                    thickness = 0.0;
+                    return false;
+            }
+        }
+
+        /// <summary>Gives an entity the thickness where its kind holds one; false for any other kind.</summary>
+        internal static bool TrySetThickness(DxfEntity entity, double depth)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                    line.Thickness = depth;
+                    return true;
+                case DxfCircle circle:
+                    circle.Thickness = depth;
+                    return true;
+                case DxfArc arc:
+                    arc.Thickness = depth;
+                    return true;
+                case DxfDBText text:
+                    text.Thickness = depth;
+                    return true;
+                case DxfDBPoint point:
+                    point.Thickness = depth;
+                    return true;
+                case DxfSolid solid:
+                    solid.Thickness = depth;
+                    return true;
+                case DxfPolyline polyline:
+                    polyline.Thickness = depth;
+                    return true;
+                case DxfPolyline2d polyline2d:
+                    polyline2d.Thickness = depth;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Resolves a named plot style (or ByLayer) in a drawing's plot-style dictionary: null on success, else the refusal.</summary>
+        internal static string ResolvePlotStyle(DxfDatabase db, string text, out string name, out string handle)
+        {
+            name = "ByLayer";
+            handle = null;
+
+            if (string.Equals(text, "ByLayer", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            DxfDBDictionary names = db.PlotStyleNameDictionary;
+
+            if (names != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in names)
+                {
+                    if (string.Equals(entry.Key, text, StringComparison.OrdinalIgnoreCase))
+                    {
+                        name = entry.Key;
+                        handle = entry.Value?.Handle;
+                        return null;
+                    }
+                }
+            }
+
+            return "Plot style \"" + text + "\" not found.";
         }
 
         private static bool Number(string text, out double value) =>

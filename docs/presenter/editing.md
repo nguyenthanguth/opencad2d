@@ -634,7 +634,7 @@ of (0, 0, 0), (10, 0, 0), (10, 10, 5) given Delta 3 goes to (10, 12.6833, 6.3416
 a 3D polyline on as well, as AutoCAD 2021 does (checked in its console): the end of (0, 0), (10, 0), (10, 10) picked at (10, 9)
 goes to (10, 30) on a line at y 30, the handle kept; a curve-fit old-style 2D polyline moves its end vertex and updates its
 end bulge along the end arc or line segment, keeping its fit, and a spline-fit old-style 2D polyline or 3D polyline adds the intersection
-along the end control-frame segment and refits by the drawing's `SPLINETYPE` and `SPLINESEGS` (for example, a cubic spline-fit 3D polyline through `(0, 0, 0)`, `(10, 5, 0)`, `(20, 0, 0)`, `(30, 0, 0)` at `SPLINESEGS 8` extended to `x = 50` gains control vertex `(50, 0, 0)` and 17 spline vertices ending at `(50, 0, 0)`). EXTEND also extends linear, rotated and aligned dimensions (`DIMLINEAR`, `DIMROTATED`, `DIMALIGNED`, including via `Fence`, `Crossing`, `Edge=Extend` and hover preview, and Shift-select in `TRIM`) by treating the segment between the two extension-line origins (groups 13 and 14) as the extended line, moving the origin nearer the pick along that line to the nearest boundary, updating group 10 when the second origin moves, keeping any custom text position, untying only the moved origin on an associative dimension (writing `Dimension extension disassociated.` while keeping the unmoved origin tied to its object), and redrawing and re-measuring in one undo step (writing `No edge in that direction.` when a boundary lies only behind the picked end or `Path does not intersect with the bounding edge.` otherwise). When the run-on path misses
+along the end control-frame segment and refits by the drawing's `SPLINETYPE` and `SPLINESEGS` (for example, a cubic spline-fit 3D polyline through `(0, 0, 0)`, `(10, 5, 0)`, `(20, 0, 0)`, `(30, 0, 0)` at `SPLINESEGS 8` extended to `x = 50` gains control vertex `(50, 0, 0)` and 17 spline vertices ending at `(50, 0, 0)`). EXTEND also extends linear, rotated and aligned dimensions (`DIMLINEAR`, `DIMROTATED`, `DIMALIGNED`, including via `Fence`, `Crossing`, `Edge=Extend` and hover preview, and Shift-select in `TRIM`) by treating the segment between the two extension-line origins (groups 13 and 14) as the extended line, moving the origin nearer the pick along that line to the nearest boundary, updating group 10 when the second origin moves, keeping any custom text position, untying only the moved origin on an associative dimension (writing `Dimension extension disassociated.` while keeping the unmoved origin tied to its object, or `Dimension disassociated.` when the last tie is dropped), and redrawing and re-measuring in one undo step (writing `No edge in that direction.` when a boundary lies only behind the picked end or `Path does not intersect with the bounding edge.` otherwise). When the run-on path misses
 every bounding edge, `LINE`, `ARC`, `LWPOLYLINE`, old-style 2D polylines and 3D polylines write `Path does not intersect with
 the bounding edge.`, while elliptical arcs, rays, open splines and zero-length end segments write `Object does not intersect an edge.`. EXTEND
 also runs a ray's start end back to the nearest boundary behind its base point (a ray from (0, 0) along (1, 0) picked at
@@ -644,7 +644,7 @@ does (keeping its handle and every old control point, elevating a curved quadrat
 curvature-decay cubic span and/or straight tangent span — a natural fit spline through (0, 0), (10, 10) and (20, 0) extended to
 x = 25 goes from 5 to 8 control points ending at (25, -7.5) with group 70 1288 and fit points cleared, and a degree-3 CV spline
 through (0, 0), (5, 10), (15, 10) and (20, 0) over [0, 1] extended to x = 22 goes from 4 to 7 control points ending at
-(22, -5.504) with end knot 1.15841 — or writing `Object does not intersect an edge.` when the path misses every boundary or when extending a degree-1 spline with 3 or more control points at its end). For objects that cannot be extended, EXTEND uses AutoCAD
+(22, -5.504) with end knot 1.15841 — or writing `Object does not intersect an edge.` when the path misses every boundary or when extending a degree-1 spline with 3 or more control points at its end). EXTEND also extends a `DIMORDINATE` dimension (including via `Fence`, `Crossing`, `Edge=Extend` and hover preview, and Shift-select in `TRIM`) along the chord between its feature point (13) and leader endpoint (14), moving whichever end lies nearer the pick to the nearest boundary edge ahead and redrawing the dimension in one undo step (an X-datum `(10, 0)`–`(10, 10)` picked at `(10, 8)` with a boundary at `y = 20` moves `14` to `(10, 20)` and keeps associativity; a jogged `(10, 0)`–`(15, 10)` picked at `(10, 2)` with `y = -10` moves `13` to `(5, -10)` with measurement `5.0`, disassociating an associative ordinate with `Dimension disassociated.`; a boundary only past the opposite end writes `No edge in that direction.`, and any other miss writes `Path does not intersect with the bounding edge.`). TRIM trims linear dimensions (`DIMLINEAR`, `DIMALIGNED`, and `DIMROTATED`) by intersecting cutting edges with the origin chord (`13`–`14`), moving the picked side's origin to the cut, updating `DimLinePoint` (`10`, honouring oblique extension lines), re-measuring and redrawing in one undo step (trimming `(0, 2)`–`(20, 4)` at `y = 10` by `x = 12` on the right moves `14` to `(12, 3.2)` and `10` to `(12, 10)` with value `12.0`; trimming an associative dimension drops only that extension's tie with `Dimension extension disassociated.` — or `Dimension disassociated.` when none remains — restored on `U`; picking between two cutting edges refuses with `Dimensions may not be split`; missing every edge writes `Does not intersect with the cutting edge.` in Standard mode or with explicit cutting edges and erases in Quick mode; in Quick mode a linear dimension that a nearby edge crosses is trimmed to it rather than erased, and a `Fence` or `Crossing` over a linear dimension leaves it unchanged without writing AutoCAD's `Cannot TRIM this object.`). For objects that cannot be extended, EXTEND uses AutoCAD
 2021's wording per kind, without the library's exception words: `Cannot EXTEND this object.` in capitals for a circle, a
 construction line, a closed lightweight polyline, a closed ellipse, a closed spline, and non-curve objects (text, MTEXT,
 block reference, hatch, point, solid, leader, wipeout, attribute definition, radial/diameter/angular dimension), and `Cannot extend
@@ -1369,12 +1369,27 @@ rotated lies on the axis of rotation`). `xof`, `yof` and `zof` keep one coordina
 `xyof` two, and `rxof`, `ryof` and `rzof` give one as a real number; each says `Function Xof requires one argument` or
 `requires vector argument` as AutoCAD's does. Units Conversion, Variables and feet and inches are not built.
 
-QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the objects selected (asking `Select objects:`
-where none are): the kind and count, then Color, Layer and Linetype, edited as in Properties, one undo step each. QPMODE starts
-at -1, as AutoCAD 2021's does; above nought the panel comes up whenever objects are picked with no command running, and
-Ctrl+Shift+P switches its sign, saying `<Quick Properties panel on>` or `<Quick Properties panel off>`. QPLOCATION starts at 0 and takes 0 or 1 (`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does, but is only kept: the panel is always
-placed by the cursor and clamped inside the work area of the monitor the window is on so it stays clear of the monitor edges and taskbar. The panel's customization (the CUI's lists by object kind) is not built; QPMODE and QPLOCATION last for the
-session.
+QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the objects selected (asking
+`Select objects:` where none are): the kind and count in its title drop-down, then the properties of that kind in the
+order of AutoCAD 2021's CUIX lists (for example Color, Layer, Linetype and Length for a line; 9 rows for a circle; Dim
+style, Annotative, Measurement and Text override for a dimension, with no Color or Layer except 3-point angular
+dimensions (which include Color and Layer as in AutoCAD's CUIX); Layer, Name, Rotation, Annotative scale, dynamic
+properties and then attributes in block order for a block reference; Color and Layer for a mixed selection or an
+unknown kind, switching to a kind's own list when chosen in the title drop-down), edited in place (drop-downs, typed
+boxes and check boxes) as in Properties, one undo step each. At most 12 rows show at once before the list scrolls.
+When `GlobalSettings.QuickPropertiesCollapse` is on (the default, `panels.quickPropertiesCollapse`), a panel with more
+rows than `GlobalSettings.QuickPropertiesMinRows` (1 to 30, 3 by default, `panels.quickPropertiesMinRows`) opens
+collapsed to the first N rows with a grip at the bottom, unrolls when the mouse enters it and rolls back up 1 s after
+the mouse leaves. QPMODE starts at -1, as AutoCAD 2021's does; 1 shows the panel for every selection with no command
+running, 2 shows it only for kinds that have their own quick-property list (not the General fallback), 0 and below keep
+it off, and Ctrl+Shift+P switches its sign, saying `<Quick Properties panel on>` or `<Quick Properties panel off>`.
+QPLOCATION starts at 0 and takes 0 or 1 (`Requires 0 or 1 only.` for the rest) as AutoCAD 2021's does: 0 places the
+panel by the cursor using `GlobalSettings.QuickPropertiesQuadrant` (`Top-Right`, `Top-Left`, `Bottom-Right`,
+`Bottom-Left`, default `Top-Right`) and `GlobalSettings.QuickPropertiesDistance` (0 to 400 px, default 50), and 1 keeps
+it at its static position (updated when dragged); either way it clamps inside the work area of the monitor the window
+is on so it stays clear of the monitor edges and taskbar. The lists cannot be edited (no CUI); QPMODE and QPLOCATION
+last for the session, and Drafting Settings › Quick Properties edits them alongside the placement and collapse
+settings.
 
 A dimension's picture is laid out from its style as AutoCAD 2021 lays it out: DIMTAD puts the words on the line, which
 is broken about them by DIMGAP (0), above it (1, and JIS, 3), on the side away from the points measured (2) or below it
@@ -2642,7 +2657,7 @@ takes the whole of a selectable group, and Ctrl+Shift+A switches that off and on
 what AutoCAD keeps: layer 0 and Defpoints, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the
 current ones, the blocks of the spaces, the plot style Normal and every visual style; a group it deletes when the group
 holds nothing, named or unnamed (`Deleting group "*A1".`), whether it was never given a member or its members were all
-erased; with "Verify each name to be purged?" Yes (`[Yes/No] <Y>:`) it asks `Purge layer "EMPTY1"? <N>` of each. -PURGE says `Nested items = Off    Orphaned data = Off` first, as AutoCAD 2021 does (it purges nested items all the same), and at the end each kind in AutoCAD's order says what it deleted or `No unreferenced layers found.`: blocks, layers, linetypes, text styles, shape files, dimension styles, mlinestyles, plotstyles, table styles, materials, visual styles, multileader styles, groups, Detail view styles, Section view styles; `Regapps` (by its own option, left out of `All` as AutoCAD leaves it, and in the PURGE dialog's Registered Applications row) deletes registered applications whose names no extended data in the drawing uses in AutoCAD 2021's string-sort order (apostrophe and hyphen before spaces and other ASCII punctuation, `+` after `~`, then digits and letters, e.g. `A'B`, `A-B`, `A B`, `A.B`, `A_B`, `A+B`, `A0`, `AB`, without machine-locale lookups) and keeps `ACAD`; Orphaned data says `No orphaned data found.` The presenter purges none of the mlinestyles, materials, Detail view styles and Section view styles, which it says it found none of. It purges pass after pass until nothing more is
+erased; with "Verify each name to be purged?" Yes (`[Yes/No] <Y>:`) it asks `Purge layer "EMPTY1"? <N>` of each. -PURGE says `Nested items = Off    Orphaned data = Off` first, as AutoCAD 2021 does (it purges nested items all the same), and at the end each kind in AutoCAD's order says what it deleted or `No unreferenced layers found.`: blocks, layers, linetypes, text styles, shape files, dimension styles, mlinestyles, plotstyles, table styles, materials, visual styles, multileader styles, groups, Detail view styles, Section view styles; `Regapps` (by its own option, left out of `All` as AutoCAD leaves it, and in the PURGE dialog's Registered Applications row) deletes registered applications whose names no extended data in the drawing uses and keeps `ACAD`, listed in AutoCAD 2021's `SORT_STRINGSORT` order across ASCII punctuation (`'`, `-`, spaces and other punctuation, `+<=>`, digits, letters) and non-ASCII letters (folding the accented letters of Latin-1, Latin Extended-A and Vietnamese such as `É`, `Ä`, `Ö`, `Đ` and `Ư` to their base letters with fixed diacritic tie-breaks; other letters such as `Ș` and `Ț`, decomposed accents and fullwidth forms are not folded and keep their code order and placing non-Latin scripts such as Greek `Ω`, Cyrillic and CJK after `Z`, while `-LAYER ?` and `VPLAYER` `?` keep their ordinal-class order); Orphaned data says `No orphaned data found.` The presenter purges none of the mlinestyles, materials, Detail view styles and Section view styles, which it says it found none of. It purges pass after pass until nothing more is
 unused, so that a block OUTER inserted nowhere, holding the only INSERT of INNER, takes INNER with it, and the layer only
 INNER's circle was on; a name answered No is not asked again. PURGE shows the Purge dialog where there is a window (the
 typed form otherwise): the named objects nothing uses by kind, with Confirm each item (which asks of each object in
@@ -2741,8 +2756,8 @@ AutoCAD's does while SORTENTS holds its bit 1 (its default 127 does): of all the
 in the draw order wins, however much nearer the others lie, so a line sent to the back with DRAWORDER is no longer the one
 picked. Under SORTENTS without that bit the one drawn first wins. AutoCAD 2021's `(ssget pt)` on two level lines, one
 through the point and one drawn later 0.9 of the pickbox above it, picks the later one; 1.1 of the pickbox above, outside
-the box, the other; under SORTENTS 0, the one drawn first. Ctrl+W
-switches cycling between 0 and 2, as in AutoCAD.
+the box, the other; under SORTENTS 0, the one drawn first. Ctrl+W negates SELECTIONCYCLING (2 ↔ -2, 1 ↔ -1, and 0 → 2),
+preserving the list-box choice as in AutoCAD 2021.
 
 XATTACH and -XREF Attach or Overlay attach a DXF as an external reference: a block flagged 4 (12 overlaid) naming the
 file, and an INSERT of it, one undo step. The presenter reads the file and draws its model space under the INSERT, its
@@ -4396,7 +4411,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 |---|---|---|
 | the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE, PSLTSCALE, MSLTSCALE, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE, FILLETRAD, CHAMFERA, CHAMFERB, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, IMAGEFRAME, WIPEOUTFRAME, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX | one undo step |
 | the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDAPPROXARCLEN, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEFRAME, OLEHIDE, OLEQUALITY | at once, no undo step |
-| the window: the status bar, the snaps and Global settings | OSMODE, POLARANG, POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | at once, no undo step; kept in the settings file |
+| the window: the status bar, the snaps and Global settings | OSMODE, POLARANG, POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | at once, no undo step; kept in the settings file |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle | LWDISPLAY | at once, no undo step; written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
@@ -4458,14 +4473,31 @@ selected, MOVE asks for objects rather than its base point. PICKADD 0 makes what
 adding to it, at `Select objects:` and on the canvas: a click on line A, then on line B, leaves B alone; 1, the default,
 and 2 add, Shift taking out. ATTREQ 0 makes INSERT give each attribute its default without asking; ATTDIA 1, 0 by
 default, makes it ask them in the Edit Attributes dialog where there is a window. DYNMODE keeps -3 to
-3, negative while DYN is off, so that F12 brings the same value back; the one box of dynamic input shows both pointer and
-dimensional input whichever of 1 to 3 is set. GRIPDYNCOLOR, the colour of a dynamic block's custom grips, takes an
+3, negative while DYN is off, so that F12 brings the same value back: bit 1 enables Pointer Input (X, Y coordinate
+fields at the cursor), bit 2 enables Dimension Input where possible (length and angle fields beside the rubber band), 3
+enables both, and 0 turns both off. DYNPROMPT takes 0 or 1 (1 by default, `Requires 0 or 1 only.` for anything else,
+saved as `canvas.dynamicPrompt`): 1 shows command prompting and command input near the crosshairs while dynamic input is
+on, 0 hides them. SELECTIONCYCLING takes -2 to 2 (`Requires an integer between -2 and 2.` for anything else): 2 (the
+default) shows the selection cycling list box placed by `GlobalSettings.SelectionCyclingQuadrant`,
+`SelectionCyclingDistance`, `SelectionCyclingStatic` (reusing the position of its first static open for the session) and
+`SelectionCyclingTitleBar`, 1 cycles with Shift+Space without the list box, and 0 or negative values turn cycling off
+(negative values preserving the 1/2 list-box choice, and Ctrl+W toggling the sign). GRIPDYNCOLOR, the colour of a
+dynamic block's custom grips, takes an
 index of AutoCAD's colours from 1 to 255, 140 (#00BFFF) by default as AutoCAD 2021 starts; AutoCAD keeps it in the
 registry and writes none into a drawing (probe GhDb1), and the window keeps it in the settings file
 (`"gripDynamicColor": 140`). GRIPSIZE, 1 to 255 and 5 by default, is the size of the grips (`"gripSize": 5`): a plain grip is a
 square 2 × size + 5 pixels across, 15 at 5 and 25 at 10 (see [Hover menus](#hover-menus)).
 GRIPMULTIFUNCTIONAL, 0 to 3 and 3 by default (`"gripMultifunctional": 3`), turns the hover menu of a multi-functional
 grip on with its bit 2, and its bit 1 turns on Ctrl cycling (see [Hover menus](#hover-menus)): 3 has both, 2 the menu alone, 1 Ctrl alone, 0 neither.
+SELECTIONPREVIEW, 0 to 3 and 3 by default (`"selectionPreview": 3`), controls live selection preview on the canvas as
+AutoCAD 2021 does: bit 1 previews when no command is active, bit 2 when a command asks for objects (`Select objects:` or
+a single-object prompt), 3 both and 0 off; prompts that do not ask for objects (such as point prompts) show no preview
+whatever its value. Both bits are also exposed as the two ticks under Global settings › Canvas and cursor › Selection
+("Selection preview: when a command is active" and "Selection preview: when no command is active"). While a window or
+crossing selection box (or a closed lasso) is dragged on the canvas, each render tick runs the same window/crossing
+query as final selection, excludes objects on locked layers and objects filtered out by the active prompt, caps the
+preview at 2 000 handles (first in ordinal handle order), and draws previewed and hovered items in their colour mixed
+halfway to the selection colour and one device pixel thicker on the canvas only (never in plots or PDF output).
 The window keeps PICKBOX, GRIPSIZE, APERTURE, LWDISPLAY and POLARANG in
 the settings file as it keeps DYN and the snaps, POLARANG 30 written `"polarAngle": 30`, and POLARMODE too: its 2 runs
 the lines of object snap tracking on every polar angle (0, AutoCAD's default, runs them level and upright alone), and its 8
@@ -5206,6 +5238,8 @@ canvas): a light popup, rows of 22 pixels, the row under the cursor highlighted,
 | extension line origin of a linear dimension | Stretch, Continue Dimension, Baseline Dimension |
 | arrowhead (end of the dimension line) of a linear dimension | Stretch, Continue Dimension, Baseline Dimension, Flip Arrow |
 | words of a dimension | Stretch, Move Text Only, Move with Leader, Move with Dim Line, Above Dim Line, Center Vertically, Reset Text Position |
+| landing grip of a multileader | Stretch, Lengthen Landing, Add Leader, Remove Leader |
+| arrowhead (leader end) of a multileader | Stretch, Add Leader, Remove Leader |
 
 The words, the command line texts and the prompts are those of AutoCAD 2021's grip table, read from the string tables of
 `acdb24res.dll` and `acadres.dll` (the console cannot show a menu: its `MultiModesGripPE` is not loaded, so the table was read
@@ -5298,6 +5332,7 @@ undo step named GRIP, and Esc at its prompt changes nothing:
   along a linear dimension back onto its line; and Reset Text Position (`** RESET TEXT POSITION **`, `Pick to reset text to
   default location:`), which puts them where the style does. AutoCAD's menu is not in the console, so what each item writes
   into the dimension is the presenter's reading of the words, not checked in the GUI.
+- A multileader's landing grips (dogleg start and end) offer Stretch, Lengthen Landing (`** LENGTHEN LEADER LANDING **`, `Specify leader landing endpoint:`), Add Leader (`** ADD LEADER **`, `Specify leader arrowhead location:`) and Remove Leader (`** REMOVE LEADER **`, `Pick to remove leader:`); its leader arrowhead grips offer Stretch, Add Leader and Remove Leader. Lengthen Landing projects the picked point along the dogleg direction (keeping the words in place from the landing start and keeping the landing start in place from the landing end) and is grey when the multileader has no dogleg or uses splined leaders; Add Leader adds leader lines until Enter or Esc and Remove Leader removes a picked leader line (reusing `MLEADEREDIT`'s helpers, grey when only one leader line remains). All support Ctrl cycling and commit as one undo step named GRIP.
 - A 2D POLYLINE fitted with a curve or a spline has a grip on each vertex of its frame alone, as AutoCAD 2021's `GetGripPoints`
   gives them (four for the frame (0, 0), (100, 0), (100, 60), (0, 60), whatever the curve has added), and no menu. Dragging
   one straightens the polyline, moves the vertex and fits it again as AutoCAD does (a curve as before, a spline by SPLINETYPE
@@ -5331,13 +5366,13 @@ The static members are `CadGrips.AddVertex`, `RemoveVertex`, `ConvertToArc`, `Co
 [`CadProperties.Describe(document, space, handles)`](xref:OpenCAD2D.CadProperties) gives what the Properties panel shows for a selection, a
 [`CadSelectionInfo`](xref:OpenCAD2D.CadSelectionInfo) with the text of the selection box ("Circle (1)") and
 [`CadPropertyGroup`](xref:OpenCAD2D.CadPropertyGroup)s of [`CadPropertyRow`](xref:OpenCAD2D.CadPropertyRow)s.
-For the circle: General (Color ByLayer, Layer Steel, Linetype ByLayer, Linetype scale 1.0000, Lineweight ByLayer) and Geometry
+For the circle: General (Color ByLayer, Layer Steel, Linetype ByLayer, Linetype scale 1.0000, Plot style ByColor, Lineweight ByLayer, Transparency ByLayer, Hyperlink, Thickness 0.0000) and Geometry
 (Center X 50.0000, Center Y 30.0000, Radius 10.0000, Diameter 20.0000, Circumference 62.8319, Area 314.1593, read only). Entities that differ in a row
-show `*Varies*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
+show `*VARIES*`; with nothing selected the panel shows the drawing's current colour, layer, linetype, linetype scale,
 lineweight and transparency, the plot style and the view.
 
 **The selection box.** With objects of several kinds selected the box reads `All (7)` and shows only the General rows, the
-values that differ as `*Varies*`. It is a list, as AutoCAD 2021's is: `All (7)` first, then one row for each kind with its
+values that differ as `*VARIES*`. It is a list, as AutoCAD 2021's is: `All (7)` first, then one row for each kind with its
 count, in the order of the kinds' names, so that five MTEXTs and two OLE frames give `All (7)`, `MText (5)` and `OLE Object (2)`
 ([`CadProperties.Kinds(document, handles)`](xref:OpenCAD2D.CadProperties) gives the rows, each a
 [`CadSelectionKind`](xref:OpenCAD2D.CadSelectionKind) with the handles of its objects). Choosing `MText (5)`
@@ -5359,8 +5394,8 @@ CadPropertyEditor.Set(document, new[] { handle }, "Radius", "12.5");     // Done
 ```
 
 The rows that can be set are Color (ByLayer, ByBlock, Red to White, an index 1 to 255, or `255,128,0`), Layer, Linetype,
-Linetype scale, Lineweight and Transparency (ByLayer, ByBlock, or 0 to 90 per cent) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
-circle; the centre, radius and start and end angles of an arc; the contents, style, height, rotation, width factor, obliquing
+Linetype scale, Plot style (in named-plot-style drawings; read-only `ByColor` in color-dependent drawings), Lineweight, Transparency (ByLayer, ByBlock, or 0 to 90 per cent), Hyperlink, and Thickness (for lines, circles, arcs, texts, points, 2D solids and 2D/light polylines) of every entity; the ends of a line; the centre, radius, diameter and circumference of a
+circle; the centre, radius and start and end angles of an arc; the contents, style, justify (AutoCAD 2021's 15 justifications, moving the alignment point so the text stays in place), height, rotation, width factor, obliquing
 (degrees, -85 to 85) and position of a text. A line also reads Delta X, Y and Z, a circle its Area and an arc its Total angle and
 Area (between the arc and its chord: 28.5398 for radius 10 over 90 degrees), each read only. A value
 that cannot be taken, a row that cannot be set and an entity on a locked layer are refused with the reason: with Steel
@@ -5376,7 +5411,7 @@ and a viewport, Position X, Y and Z of a point, a text, an MTEXT, a block refere
 polyline or a 2D polyline, Vertex X, Y and Z of a 3D polyline, a 2D solid or a 3D face. A click asks `Pick a point in the drawing:` on the command line, with a rubber band from the point, and writes no
 line of history for the point picked; Esc leaves the point. The pick sets X and Y together as one undo step, the Z each object
 has kept: a circle about (50, 30, 0) picked at (120.5, 80.25) has its centre there, and one undo puts it back. With several
-objects selected, whatever their *Varies* rows say, all of them are set to the point picked. The button is grey while a command
+objects selected, whatever their `*VARIES*` rows say, all of them are set to the point picked. The button is grey while a command
 runs, and an object on a locked layer is refused on the command line as a typed value is. Radius, Scale X, Origin X of a hatch,
 Text position X of a dimension and the read-only rows have no button.
 [`CadPropertyEditor.SetPoint`](xref:OpenCAD2D.CadPropertyEditor) does the setting for the window.
@@ -5399,8 +5434,8 @@ a 3D solid, a mesh or a surface) shows the General group alone:
 | Dimension | Dim style; the Lines & Arrows, Text, Fit and Primary Units rows of the Dimension Style dialog's variables; Text override; Ext line fixed and Ext line fixed length (DIMFXLON, DIMFXL), Fill color, Fractional type, Text position X and Y, Text view direction | Measurement |
 | MTEXT | Contents, Style, Justify, Direction, Text height, Rotation, Line space factor, distance and style, Defined width, Columns, Position | |
 | Block reference | Position, Scale X, Y and Z, Rotation, each attribute by its tag, the Custom rows of a dynamic block | Name (a dynamic block's own for its anonymous copy) |
-| Viewport | Center, Height, Width, On, Display locked, Standard scale, Custom scale | Clipped, Visual style |
-| Multileader | Multileader style, Leader type, Arrowhead, Horizontal landing, Landing distance, Contents, Text style, Text height | |
+| Viewport | Center, Height, Width, On, Display locked, Annotation scale, Standard scale, Custom scale, UCS per viewport, Shade plot | Clipped, Visual style |
+| Multileader | Multileader style, Overall scale, Content type, Leader type, Leader color, Leader lineweight, Arrowhead, Arrowhead Size, Horizontal landing, Landing distance, Extend leader to text; Text: Contents, Text style, Justify, Text height, Rotation, Defined width, Text color, Text frame, Landing gap, Attachment type, Left/Right or Top/Bottom Attachment; Block: Source block, Attachment (Center Extents or Insertion point), Block color, Block scale, Block rotation | Leader linetype |
 | Point | Position X, Y and Z | |
 | Spline | | Control points, Fit points, Degree, Length, Method (Fit or Control vertices), Closed |
 | Xline, Ray | Basepoint, Second point and Direction vector, each X, Y and Z | |

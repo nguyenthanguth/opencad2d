@@ -74,7 +74,6 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 held = frame.At(across, level);
-                GeoPoint2 start = frame.At(0, 0);
                 planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Justify", null, option));
                 moves.Add(new KeyValuePair<string, Action<DxfEntity>>(handle, target =>
                     {
@@ -85,20 +84,7 @@ namespace OpenCAD2D
                             return;
                         }
 
-                        var dbText = (DxfDBText)target;
-                        double z = dbText.Position.Z;
-                        dbText.Justify = text;
-
-                        // Left, Align and Fit hold the first point, which is where the words start.
-                        if (text == DxfAttachmentPoint.BaseLeft || option == "Align" || option == "Fit")
-                        {
-                            dbText.Position = new GeoPoint3(start.X, start.Y, z);
-                        }
-
-                        if (text != DxfAttachmentPoint.BaseLeft)
-                        {
-                            dbText.AlignmentPoint = new GeoPoint3(held.X, held.Y, z);
-                        }
+                        ApplyDbTextJustify((DxfDBText)target, text, frame, across, level);
                     }));
             }
 

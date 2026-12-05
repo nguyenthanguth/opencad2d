@@ -141,23 +141,26 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var dubai = new FontItemViewModel("Dubai", true, true, new string[0]);
                 var gothic = new FontItemViewModel("MS Gothic", true, true, new[] { "ＭＳ ゴシック" });
                 var box = new ComboBox { ItemsSource = new[] { dotum, dubai, gothic } };
+                DateTime now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+                FontSearch.SetClock(box, () => now);
                 FontSearch.SetIsEnabled(box, true);
 
                 Type(box, "돋");
                 Assert.Same(dotum, box.SelectedItem);
 
                 box.SelectedItem = null;
-                Thread.Sleep(1100);
+                now += TimeSpan.FromMilliseconds(1100);
                 Type(box, "d");
                 Assert.Same(dotum, box.SelectedItem);
+                now += TimeSpan.FromMilliseconds(500);
                 Type(box, "u");
                 Assert.Same(dubai, box.SelectedItem);
 
-                Thread.Sleep(1100);
+                now += TimeSpan.FromMilliseconds(1100);
                 Type(box, "Ｍ");
                 Assert.Same(gothic, box.SelectedItem);
 
-                Thread.Sleep(1100);
+                now += TimeSpan.FromMilliseconds(1100);
                 Type(box, "m");
                 Assert.Same(gothic, box.SelectedItem);
                 Type(box, "q");

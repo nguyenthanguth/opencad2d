@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -318,6 +319,19 @@ namespace OpenCAD2D
         internal CadPrompt MissingQuietly()
         {
             QuietMiss = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Whether an entity is eligible for this selection prompt, or null when the prompt accepts every entity. Used by
+        /// canvas selection preview so objects filtered out by the command do not highlight.
+        /// </summary>
+        internal Func<DxfEntity, bool> EntityFilter { get; private set; }
+
+        /// <summary>Restricts selection preview to entities accepted by <paramref name="filter"/> (<see cref="EntityFilter"/>).</summary>
+        internal CadPrompt Filtering(Func<DxfEntity, bool> filter)
+        {
+            EntityFilter = filter;
             return this;
         }
 

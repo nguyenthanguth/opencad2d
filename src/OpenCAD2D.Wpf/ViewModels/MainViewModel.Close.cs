@@ -471,7 +471,7 @@ namespace OpenCAD2D.Wpf
             UpdateProperties();
             Raise(nameof(HasDocument));
             RaiseSpaceTabsLayout();
-            ((DelegateCommand)RedoCommand).RaiseCanExecuteChanged();
+            RaiseUndoRedoCommands();
             Raise(nameof(IsRefEditOpen));
             Raise(nameof(Document));
             Raise(nameof(Session));

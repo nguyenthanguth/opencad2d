@@ -642,12 +642,346 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(written);
             Assert.Equal("Invalid Window Area", session.History.Last());
 
-            // Width or height within the session's explicit Tolerance is refused the same way.
-            session.Tolerance = new Tolerance(1e-3, 1e-3);
-            Run(session, "-EXPORT", "P", "W", "20,20", "20.0005,60", "N", "tolw.pdf");
+            // Width at or above AutoCAD 2021's 1e-6 plot window limit (including 0.0005 and 1e-6) plots,
+            // while width below 1e-6 (such as 0.999999e-6 and 1e-7) prints "Invalid Window Area".
+            Run(session, "-EXPORT", "P", "W", "20,20", "20.0000001,60", "N", "sub1e7.pdf");
             Assert.False(session.IsRunning);
             Assert.Empty(written);
             Assert.Equal("Invalid Window Area", session.History.Last());
+
+            Run(session, "-EXPORT", "P", "W", "0,0", "0.000000999999,40", "N", "sub1e6.pdf");
+            Assert.False(session.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
+
+            // Non-origin coinciding corners (20,20)-(20,20) with no earlier valid window continue through
+            // Detailed and file name and print "Invalid Window Area" (only (0,0)-(0,0) ends silently).
+            Run(session, "-EXPORT", "P", "W", "20,20", "20,20", "N", "coinc20.pdf");
+            Assert.False(session.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("Invalid Window Area", session.History.Last());
+
+            Run(session, "-EXPORT", "P", "W", "20,20", "20.0005,60", "N", "half-thou.pdf");
+            Assert.False(session.IsRunning);
+            CadPlotJob halfThou = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(0.0005, halfThou.Settings.Window.Width, 9);
+
+            written.Clear();
+            Run(session, "-EXPORT", "P", "W", "20,20", "20.000001,60", "N", "at-limit.pdf");
+            Assert.False(session.IsRunning);
+            CadPlotJob atLimit = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(1e-6, atLimit.Settings.Window.Width, 12);
+        }
+
+        [Fact]
+        public void DashExport_LayoutSavedWindow_FollowsAutoCads1e6Limit()
+        {
+            // AutoCAD 2021 (accoreconsole): Layout1 saved Window with width 0.999999e-6 prints "Invalid Window Area",
+            // while width 1e-6 and 0.0005 plot.
+            CadDocument below = LayoutWithWindow(0.0, 0.0, 0.000000999999, 40.0);
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            CadCommandSession belowSession = Stubbed(
+                below,
+                j => Path.Combine(_folder, "l1-below.pdf"),
+                null,
+                written,
+                asked
+            );
+            Run(belowSession, "-EXPORT", "P", "C", "N");
+            Assert.False(belowSession.IsRunning);
+            Assert.Empty(written);
+            Assert.Equal("Invalid Window Area", belowSession.History.Last());
+
+            CadDocument atLimit = LayoutWithWindow(20.0, 20.0, 20.000001, 60.0);
+            CadCommandSession atSession = Stubbed(
+                atLimit,
+                j => Path.Combine(_folder, "l1-at.pdf"),
+                null,
+                written,
+                asked
+            );
+            Run(atSession, "-EXPORT", "P", "C", "N");
+            Assert.False(atSession.IsRunning);
+            CadPlotJob atJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(CadPlotArea.Window, atJob.Settings.Area);
+            Assert.Equal(1e-6, atJob.Settings.Window.Width, 12);
+
+            written.Clear();
+            CadDocument halfThou = LayoutWithWindow(20.0, 20.0, 20.0005, 60.0);
+            CadCommandSession halfSession = Stubbed(
+                halfThou,
+                j => Path.Combine(_folder, "l1-half.pdf"),
+                null,
+                written,
+                asked
+            );
+            Run(halfSession, "-EXPORT", "P", "C", "N");
+            Assert.False(halfSession.IsRunning);
+            CadPlotJob halfJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(0.0005, halfJob.Settings.Window.Width, 9);
+        }
+
+        [Fact]
+        public void DashExport_PersistsPlotAreaInDrawingDictionaryVarsWithUndo_AcrossDxfAndDwg_AsAutoCad()
+        {
+            // AutoCAD 2021 (accoreconsole): -EXPORT keeps Model's plot area default in the drawing's
+            // AcDbVariableDictionary as DICTIONARYVAR EXPORTMODELSPACE (0 Display, 1 Extents, 2 Window) and
+            // layouts' default as EXPORTPAPERSPACE (0 Current Layout, 1 All layouts), independently of the layout's
+            // saved PlotType, marking the drawing modified (DBMOD bit 4) and recording an undo step under -EXPORT.
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(10, 20, 0), new GeoPoint3(190, 80, 0)));
+            DxfLayout modelLayout = database.Layouts.Single(l => l.LayoutName == "Model");
+            modelLayout.PlotType = DxfPlotType.Extents;
+            DxfExtents2d savedWindowBefore = modelLayout.PlotWindowArea;
+            var layout2 = new DxfLayout { LayoutName = "Layout2" };
+            layout2.AddToLayoutDictionary(database, null);
+            layout2.Initialize();
+            string dxfPath = Path.Combine(_folder, "remember-area.dxf");
+            string dwgPath = Path.Combine(_folder, "remember-area.dwg");
+            CadDocument document = CadDocument.From(database, dxfPath);
+            document.SaveAs(dxfPath);
+            Assert.False(document.IsModified);
+
+            var written = new List<object>();
+            var asked = new List<CadExportJob>();
+            CadCommandSession session = Stubbed(document, j => Path.Combine(_folder, "out.pdf"), null, written, asked);
+            Run(session, "FILEDIA", "0");
+
+            // 1. Even with Model's saved PlotType = Extents, initial -EXPORT offers <Display>; choosing the same
+            //    default Display leaves the drawing unmodified and records no undo step.
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Display/Extents/Window] <Display>:", session.PromptText);
+            Run(session, "D", "N", "m0.pdf");
+            Assert.False(session.IsRunning);
+            Assert.False(document.IsModified);
+            Assert.False(document.CanUndo);
+
+            // 2. Cancelled (0,0)-(0,0) Window still updates EXPORTMODELSPACE to 2, marks the drawing modified
+            //    (AutoCAD DBMOD = 4), and is undone by U under -EXPORT (and restored by REDO).
+            written.Clear();
+            Run(session, "-EXPORT", "P", "W", "0,0", "0,0");
+            Assert.False(session.IsRunning);
+            Assert.True(document.IsModified);
+            Assert.True(document.CanUndo);
+            Assert.Equal("-EXPORT", document.NextUndo.Name);
+
+            Run(session, "U");
+            Assert.False(document.IsModified);
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Display/Extents/Window] <Display>:", session.PromptText);
+            session.Escape();
+
+            Run(session, "REDO");
+            Assert.True(document.IsModified);
+
+            // 3. Next -EXPORT offers <Window>; pressing Enter picks Window and asks both corners.
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Display/Extents/Window] <Window>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Specify first corner:", session.PromptText);
+            Run(session, "0,0", "100,100", "N", "m1.pdf");
+            Assert.False(session.IsRunning);
+            CadPlotJob wJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
+            Assert.Equal(CadPlotArea.Window, wJob.Settings.Area);
+            Assert.Equal(new DisplayBox(0.0, 0.0, 100.0, 100.0), wJob.Settings.Window);
+            // Model's saved DXF PlotType and PlotWindowArea are untouched.
+            DxfLayout currentModelLayout = document.Database.Layouts.Single(l => l.LayoutName == "Model");
+            Assert.Equal(DxfPlotType.Extents, currentModelLayout.PlotType);
+            Assert.Equal(savedWindowBefore, currentModelLayout.PlotWindowArea);
+            Assert.False(CadPlotSettings.Read(document, document.ModelSpace).HasValidWindow);
+
+            // 4. Switch to Layout1: initial default is <Current Layout>; All layouts sets EXPORTPAPERSPACE = 1
+            //    with undo, shared across Layout1 and Layout2, without affecting Model's <Window>.
+            document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout1");
+            written.Clear();
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Current layout/All layouts] <Current Layout>:", session.PromptText);
+            Run(session, "A", "all1.pdf");
+            Assert.IsType<CadPlotBook>(Assert.Single(written));
+            Assert.Equal("-EXPORT", document.NextUndo.Name);
+
+            Run(session, "U");
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Current layout/All layouts] <Current Layout>:", session.PromptText);
+            session.Escape();
+            Run(session, "REDO");
+
+            document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout2");
+            written.Clear();
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Current layout/All layouts] <All layouts>:", session.PromptText);
+            Run(session, Enter, "all2.pdf");
+            Assert.IsType<CadPlotBook>(Assert.Single(written));
+
+            // 5. Save and reopen in both DXF and DWG in fresh sessions: EXPORTMODELSPACE = 2 (<Window>) and
+            //    EXPORTPAPERSPACE = 1 (<All layouts>) survive save and reopen.
+            document.SaveAs(dxfPath);
+            document.SaveAs(dwgPath);
+            string savedDxfText = File.ReadAllText(dxfPath);
+            Assert.Contains("AcDbVariableDictionary", savedDxfText);
+            Assert.Contains("EXPORTMODELSPACE", savedDxfText);
+            Assert.Contains("EXPORTPAPERSPACE", savedDxfText);
+            Assert.Contains("DICTIONARYVAR", savedDxfText);
+
+            foreach (string savedPath in new[] { dxfPath, dwgPath })
+            {
+                CadDocument reopened = CadDocument.Open(savedPath);
+                var reopenedWritten = new List<object>();
+                var reopenedAsked = new List<CadExportJob>();
+                CadCommandSession reopenedSession = Stubbed(
+                    reopened,
+                    j => Path.Combine(_folder, "reopen.pdf"),
+                    null,
+                    reopenedWritten,
+                    reopenedAsked
+                );
+                Run(reopenedSession, "FILEDIA", "0");
+
+                reopened.CurrentSpace = reopened.ModelSpace;
+                Run(reopenedSession, "-EXPORT", "P");
+                Assert.Equal("Enter plot area [Display/Extents/Window] <Window>:", reopenedSession.PromptText);
+                reopenedSession.Escape();
+
+                reopened.CurrentSpace = reopened.Spaces.Single(s => s.Name == "Layout1");
+                Run(reopenedSession, "-EXPORT", "P");
+                Assert.Equal("Enter plot area [Current layout/All layouts] <All layouts>:", reopenedSession.PromptText);
+                reopenedSession.Escape();
+            }
+
+            // 6. Changing back to Extents, Display, and Current Layout updates both variables cleanly.
+            CadDocument reloaded = CadDocument.Open(dxfPath);
+            var reloadedWritten = new List<object>();
+            CadCommandSession reloadedSession = Stubbed(
+                reloaded,
+                j => Path.Combine(_folder, "reloaded.pdf"),
+                null,
+                reloadedWritten,
+                new List<CadExportJob>()
+            );
+            Run(reloadedSession, "FILEDIA", "0");
+
+            reloaded.CurrentSpace = reloaded.ModelSpace;
+            Run(reloadedSession, "-EXPORT", "P", "E", "N", "m2.pdf");
+            reloadedWritten.Clear();
+            Run(reloadedSession, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Display/Extents/Window] <Extents>:", reloadedSession.PromptText);
+            Run(reloadedSession, Enter, "N", "m3.pdf");
+            Assert.Equal(CadPlotArea.Extents, Assert.IsType<CadPlotJob>(Assert.Single(reloadedWritten)).Settings.Area);
+
+            Run(reloadedSession, "-EXPORT", "P", "D", "N", "m4.pdf");
+            Run(reloadedSession, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Display/Extents/Window] <Display>:", reloadedSession.PromptText);
+            reloadedSession.Escape();
+
+            reloaded.CurrentSpace = reloaded.Spaces.Single(s => s.Name == "Layout1");
+            Run(reloadedSession, "-EXPORT", "P", "C", "N", "cur1.pdf");
+            Run(reloadedSession, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Current layout/All layouts] <Current Layout>:", reloadedSession.PromptText);
+            reloadedSession.Escape();
+        }
+
+        [Fact]
+        public void DashExport_ReadsAutoCadAuthoredExportAreaDictionaryVars()
+        {
+            // Build an AcDbVariableDictionary with DICTIONARYVAR entries the exact way AutoCAD 2021 writes them:
+            // root dictionary entry 3 AcDbVariableDictionary / 350 <dictHandle>, dictionary entries
+            // 3 EXPORTMODELSPACE / 350 <h1} and 3 EXPORTPAPERSPACE / 350 <h2}, and DICTIONARYVAR objects with
+            // 100 DictionaryVariables, 280 0, 1 <value>.
+            string text = CadTemplate.CreateMetric().ToText().Replace("\r\n", "\n");
+            string classes = "  0\nSECTION\n  2\nCLASSES\n";
+            Assert.Contains(classes, text);
+            if (!text.Contains("DICTIONARYVAR"))
+            {
+                text = text.Replace(
+                    classes,
+                    classes
+                        + "  0\nCLASS\n  1\nDICTIONARYVAR\n  2\nAcDbDictionaryVar\n  3\nObjectDBX Classes\n"
+                        + " 90\n0\n 91\n2\n280\n0\n281\n0\n"
+                );
+            }
+
+            // Pick handles well above the template's $HANDSEED.
+            const string dictHandle = "F001";
+            const string msHandle = "F002";
+            const string psHandle = "F003";
+            const string newSeed = "F010";
+
+            int seedIndex = text.IndexOf("$HANDSEED\n  5\n", StringComparison.Ordinal);
+            Assert.True(seedIndex >= 0);
+            int seedValueStart = seedIndex + "$HANDSEED\n  5\n".Length;
+            int seedValueEnd = text.IndexOf('\n', seedValueStart);
+            text = text.Substring(0, seedValueStart) + newSeed + text.Substring(seedValueEnd);
+
+            // Insert AcDbVariableDictionary into the root named object dictionary (first DICTIONARY in OBJECTS).
+            int objectsStart = text.IndexOf("  0\nSECTION\n  2\nOBJECTS\n", StringComparison.Ordinal);
+            Assert.True(objectsStart >= 0);
+            int rootDictHandleTag = text.IndexOf("  0\nDICTIONARY\n  5\n", objectsStart, StringComparison.Ordinal);
+            Assert.True(rootDictHandleTag >= 0);
+            int rootHandleStart = rootDictHandleTag + "  0\nDICTIONARY\n  5\n".Length;
+            int rootHandleEnd = text.IndexOf('\n', rootHandleStart);
+            string rootHandle = text.Substring(rootHandleStart, rootHandleEnd - rootHandleStart).Trim();
+            int nextObjectAfterRoot = text.IndexOf("\n  0\n", rootHandleEnd, StringComparison.Ordinal);
+            Assert.True(nextObjectAfterRoot >= 0);
+            text =
+                text.Substring(0, nextObjectAfterRoot)
+                + "\n  3\nAcDbVariableDictionary\n350\n"
+                + dictHandle
+                + text.Substring(nextObjectAfterRoot);
+
+            int objectsEnd = text.IndexOf("  0\nENDSEC\n", objectsStart, StringComparison.Ordinal);
+            Assert.True(objectsEnd >= 0);
+            string dictionaryObjects =
+                "  0\nDICTIONARY\n  5\n"
+                + dictHandle
+                + "\n102\n{ACAD_REACTORS\n330\n"
+                + rootHandle
+                + "\n102\n}\n330\n"
+                + rootHandle
+                + "\n100\nAcDbDictionary\n281\n1\n"
+                + "  3\nEXPORTMODELSPACE\n350\n"
+                + msHandle
+                + "\n  3\nEXPORTPAPERSPACE\n350\n"
+                + psHandle
+                + "\n"
+                + "  0\nDICTIONARYVAR\n  5\n"
+                + msHandle
+                + "\n102\n{ACAD_REACTORS\n330\n"
+                + dictHandle
+                + "\n102\n}\n330\n"
+                + dictHandle
+                + "\n100\nDictionaryVariables\n280\n     0\n  1\n2\n"
+                + "  0\nDICTIONARYVAR\n  5\n"
+                + psHandle
+                + "\n102\n{ACAD_REACTORS\n330\n"
+                + dictHandle
+                + "\n102\n}\n330\n"
+                + dictHandle
+                + "\n100\nDictionaryVariables\n280\n     0\n  1\n1\n";
+            text = text.Substring(0, objectsEnd) + dictionaryObjects + text.Substring(objectsEnd);
+
+            string acadDxf = Path.Combine(_folder, "autocad-export-vars.dxf");
+            File.WriteAllText(acadDxf, text);
+
+            CadDocument document = CadDocument.Open(acadDxf);
+            CadCommandSession session = Stubbed(
+                document,
+                j => Path.Combine(_folder, "out.pdf"),
+                null,
+                new List<object>(),
+                new List<CadExportJob>()
+            );
+            Run(session, "FILEDIA", "0");
+
+            document.CurrentSpace = document.ModelSpace;
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Display/Extents/Window] <Window>:", session.PromptText);
+            session.Escape();
+
+            document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout1");
+            Run(session, "-EXPORT", "P");
+            Assert.Equal("Enter plot area [Current layout/All layouts] <All layouts>:", session.PromptText);
+            session.Escape();
         }
 
         [Fact]
@@ -734,6 +1068,67 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Invalid window specification.", savedSession.History);
             CadPlotJob savedJob = Assert.IsType<CadPlotJob>(Assert.Single(written));
             Assert.Equal(new DisplayBox(0.0, 0.0, 60.0, 60.0), savedJob.Settings.Window);
+        }
+
+        [Fact]
+        public void DashExport_OnEntitiesOnlyAc1015AndAc1009Drawings_SkipsVariableWriteQuietlyAndPlots()
+        {
+            const string entitiesOnlyAc1015Dxf =
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1015\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nENTITIES\n"
+                + "  0\nLINE\n  8\n0\n 10\n0\n 20\n0\n 30\n0\n 11\n100\n 21\n50\n 31\n0\n"
+                + "  0\nENDSEC\n  0\nEOF\n";
+            const string entitiesOnlyNoHeaderDxf =
+                "  0\nSECTION\n  2\nENTITIES\n"
+                + "  0\nLINE\n  8\n0\n 10\n0\n 20\n0\n 30\n0\n 11\n100\n 21\n50\n 31\n0\n"
+                + "  0\nENDSEC\n  0\nEOF\n";
+            const string r12Dxf =
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1009\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nENTITIES\n"
+                + "  0\nLINE\n  8\n0\n 10\n0\n 20\n0\n 30\n0\n 11\n100\n 21\n50\n 31\n0\n"
+                + "  0\nENDSEC\n  0\nEOF\n";
+
+            var cases = new[]
+            {
+                (Name: "entities-only-ac1015.dxf", Content: entitiesOnlyAc1015Dxf, Version: (string)"AC1015"),
+                (Name: "entities-only-no-header.dxf", Content: entitiesOnlyNoHeaderDxf, Version: (string)null),
+                (Name: "r12.dxf", Content: r12Dxf, Version: (string)"AC1009"),
+            };
+
+            foreach (var testCase in cases)
+            {
+                string path = Path.Combine(_folder, testCase.Name);
+                File.WriteAllText(path, testCase.Content);
+                CadDocument document = CadDocument.Open(path);
+                Assert.Equal(testCase.Version, document.Database.Version);
+                Assert.Null(document.Database.NamedObjectsDictionary);
+
+                var written = new List<object>();
+                var asked = new List<CadExportJob>();
+                CadCommandSession session = Stubbed(
+                    document,
+                    j => Path.Combine(_folder, "out.pdf"),
+                    null,
+                    written,
+                    asked
+                );
+                Run(session, "FILEDIA", "0");
+
+                int historyBefore = session.History.Count;
+                Run(session, "-EXPORT", "P", "E", "N", "min.pdf");
+                Assert.False(session.IsRunning);
+                CadPlotJob job = Assert.IsType<CadPlotJob>(Assert.Single(written));
+                Assert.Equal(CadPlotArea.Extents, job.Settings.Area);
+                Assert.False(document.IsModified);
+                Assert.False(document.CanUndo);
+
+                var added = session.History.Skip(historyBefore).ToList();
+                Assert.DoesNotContain(added, line =>
+                    line.IndexOf("named object dictionary", StringComparison.OrdinalIgnoreCase) >= 0
+                    || line.IndexOf("CLASSES", StringComparison.OrdinalIgnoreCase) >= 0
+                    || line.IndexOf("has no", StringComparison.OrdinalIgnoreCase) >= 0
+                );
+            }
         }
     }
 }

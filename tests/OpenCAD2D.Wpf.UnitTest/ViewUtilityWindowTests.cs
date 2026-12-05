@@ -429,7 +429,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Document.Selection.Clear();
                 model.Document.Selection.Set(new[] { line });
                 Assert.True(model.IsQuickPropertiesShown);
-                Assert.Equal(new[] { "Color", "Layer", "Linetype" }, model.QuickPropertyRows.Select(r => r.Label));
+                Assert.Equal(
+                    new[] { "Color", "Layer", "Linetype", "Length" },
+                    model.QuickPropertyRows.Select(r => r.Label)
+                );
                 Assert.Equal("WALLS", model.QuickPropertyRows[1].Value);
 
                 model.QuickPropertyRows[1].Value = "DOORS";

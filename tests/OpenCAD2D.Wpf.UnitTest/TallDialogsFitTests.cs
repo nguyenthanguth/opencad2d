@@ -262,9 +262,242 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(hasBodyScroll, fileName + " is missing ScrollViewer x:Name=\"BodyScroll\"");
         }
 
+        [Theory]
+        [InlineData("AppLoad", 900)]
+        [InlineData("Blocks", 440)]
+        [InlineData("Xref", 460)]
+        [InlineData("Plot", 1040)]
+        [InlineData("Purge", 640)]
+        [InlineData("QuickCalc", 300)]
+        [InlineData("FindReplace", 720)]
+        [InlineData("LayerTranslator", 920)]
+        [InlineData("PlotStyleEditor", 1200)]
+        [InlineData("PlotStyleEditor-Table", 1200)]
+        [InlineData("PlotStyleEditor-Form", 1200)]
+        [InlineData("PlotStyleEditor-FormStb", 1200)]
+        [InlineData("SelectionFilters", 640)]
+        public void AllTenDialogs_At360High_RenderBodyWithinScrollExtent(string dialogKey, double designWidth)
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    model.OpenDocument(
+                        CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(folder.FullPath, "plan.dxf"))
+                    );
+
+                    Tuple<Window, FrameworkElement> created = CreateDialog(dialogKey, model, folder.FullPath);
+                    Window window = created.Item1;
+                    FrameworkElement root = created.Item2;
+
+                    try
+                    {
+                        Layout(root, designWidth, 360);
+
+                        ScrollViewer scroll = RibbonWave4Harness
+                            .Descendants(root)
+                            .OfType<ScrollViewer>()
+                            .FirstOrDefault(s => s.Name == "BodyScroll");
+                        Assert.NotNull(scroll);
+
+                        var content = scroll.Content as FrameworkElement;
+                        Assert.NotNull(content);
+
+                        double availableExtent = scroll.ExtentHeight - content.Margin.Top - content.Margin.Bottom;
+                        Assert.True(
+                            content.ActualHeight <= availableExtent + 0.5,
+                            $"{dialogKey} at {designWidth}x360 clipped body content: ActualHeight={content.ActualHeight:F1} > ExtentHeight-Margins={availableExtent:F1} (ExtentHeight={scroll.ExtentHeight:F1})"
+                        );
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
+                }
+            });
+        }
+
+        [Fact]
+        public void BlocksPaletteWindow_KeepsTheGridAtLeast84HighAndScrollsTheBodyBelowIt()
+        {
+            TextWindowTextBoxTests.OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    _ = PackUriHelper.UriSchemePack;
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    model.OpenDocument(
+                        CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(folder.FullPath, "blocks.dxf"))
+                    );
+
+                    var window = new BlocksPaletteWindow(
+                        new BlocksPaletteViewModel(new CadInsertRequest(model.Document), null)
+                    );
+                    FrameworkElement root = window.Body;
+
+                    try
+                    {
+                        // At 688 and 560 high, the block grid shrinks to fit and the outer body does not scroll.
+                        Layout(root, 440, 688);
+                        ScrollViewer bodyScroll = RibbonWave4Harness
+                            .Descendants(root)
+                            .OfType<ScrollViewer>()
+                            .FirstOrDefault(s => s.Name == "BodyScroll");
+                        ScrollViewer tilesScroll = RibbonWave4Harness
+                            .Descendants(root)
+                            .OfType<ScrollViewer>()
+                            .FirstOrDefault(s => s.Name == "TilesScroll");
+                        Assert.NotNull(bodyScroll);
+                        Assert.NotNull(tilesScroll);
+                        Assert.Equal(0.0, bodyScroll.ScrollableHeight, 1);
+                        Assert.True(
+                            tilesScroll.ActualHeight >= 84.0,
+                            "TilesScroll height at 688: " + tilesScroll.ActualHeight
+                        );
+
+                        Layout(root, 440, 560);
+                        Assert.Equal(0.0, bodyScroll.ScrollableHeight, 1);
+                        Assert.True(
+                            tilesScroll.ActualHeight >= 84.0,
+                            "TilesScroll height at 560: " + tilesScroll.ActualHeight
+                        );
+
+                        // At 360 high, the block grid keeps its 84 DIP minimum height and the outer body scrolls.
+                        Layout(root, 440, 360);
+                        Assert.True(
+                            tilesScroll.ActualHeight >= 84.0,
+                            $"Expected TilesScroll ActualHeight >= 84 at 360 high, got {tilesScroll.ActualHeight:F1}"
+                        );
+                        Assert.True(
+                            bodyScroll.ScrollableHeight > 0.0,
+                            $"Expected BodyScroll to scroll at 360 high, got ScrollableHeight={bodyScroll.ScrollableHeight:F1}"
+                        );
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
+                }
+            });
+        }
+
+        private static Tuple<Window, FrameworkElement> CreateDialog(
+            string dialogKey,
+            MainViewModel model,
+            string folderPath
+        )
+        {
+            switch (dialogKey)
+            {
+                case "AppLoad":
+                {
+                    var w = new AppLoadWindow(new AppLoadViewModel(model));
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "Blocks":
+                {
+                    var w = new BlocksPaletteWindow(
+                        new BlocksPaletteViewModel(new CadInsertRequest(model.Document), null)
+                    );
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "Xref":
+                {
+                    var w = new ExternalReferencesWindow(new ExternalReferencesViewModel(model));
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "Plot":
+                {
+                    PlotDialogViewModel plotVm = null;
+                    model.ShowPlot = vm =>
+                    {
+                        plotVm = vm;
+                        return false;
+                    };
+                    model.Execute("PLOT");
+                    var w = new PlotWindow(plotVm);
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "Purge":
+                {
+                    PurgeViewModel purgeVm = null;
+                    model.ShowPurge = vm =>
+                    {
+                        purgeVm = vm;
+                        return true;
+                    };
+                    model.Execute("PURGE");
+                    var w = new PurgeWindow(purgeVm);
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "QuickCalc":
+                {
+                    var w = new QuickCalcWindow(new QuickCalcViewModel(null, null));
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "FindReplace":
+                {
+                    var w = new FindReplaceWindow(new FindReplaceViewModel(model.Document, null, null, null));
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "LayerTranslator":
+                {
+                    var w = new LayerTranslatorWindow(
+                        new LayerTranslatorViewModel(new CadLayerTranslatorRequest(model.Document))
+                    );
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "PlotStyleEditor":
+                {
+                    var w = new PlotStyleEditorWindow(
+                        new PlotStyleEditorViewModel(CadPlotStyleFolder.BuiltIn("monochrome.ctb"), folderPath)
+                    );
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "PlotStyleEditor-Table":
+                {
+                    var v = new PlotStyleEditorViewModel(CadPlotStyleFolder.BuiltIn("monochrome.ctb"), folderPath)
+                    {
+                        Tab = PlotStyleEditorViewModel.TableViewTab,
+                    };
+                    var w = new PlotStyleEditorWindow(v);
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "PlotStyleEditor-Form":
+                {
+                    var v = new PlotStyleEditorViewModel(CadPlotStyleFolder.BuiltIn("monochrome.ctb"), folderPath)
+                    {
+                        Tab = PlotStyleEditorViewModel.FormViewTab,
+                    };
+                    var w = new PlotStyleEditorWindow(v);
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "PlotStyleEditor-FormStb":
+                {
+                    var v = new PlotStyleEditorViewModel(CadPlotStyleFolder.BuiltIn("acad.stb"), folderPath)
+                    {
+                        Tab = PlotStyleEditorViewModel.FormViewTab,
+                    };
+                    var w = new PlotStyleEditorWindow(v);
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                case "SelectionFilters":
+                {
+                    var w = new SelectionFiltersWindow(
+                        new SelectionFiltersViewModel(model.Document, new CadSelectionFilter())
+                    );
+                    return Tuple.Create<Window, FrameworkElement>(w, w.Body);
+                }
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(dialogKey), dialogKey, "Unknown dialog key.");
+            }
+        }
+
         private static void Layout(FrameworkElement element, double width, double height)
         {
-            for (int pass = 0; pass < 3; pass++)
+            for (int pass = 0; pass < 4; pass++)
             {
                 element.Measure(new Size(width, height));
                 element.Arrange(new Rect(0, 0, width, height));

@@ -26,6 +26,9 @@ namespace OpenCAD2D.Wpf
         // DYNMODE as last set, its sign aside: which of pointer and dimensional input F12 brings back.
         private int _dynamicMode = 3;
 
+        // SELECTIONCYCLING kept while no drawing is open.
+        private int _selectionCycling = 2;
+
         /// <summary>Adds the variables of the window to a command line's registry, ORTHOMODE and LWDISPLAY of the drawing replaced by those the window draws by.</summary>
         private void AddWindowVariables(CadCommandRegistry registry)
         {
@@ -149,6 +152,11 @@ namespace OpenCAD2D.Wpf
             registry.AddVariable(
                 CadSystemVariable.Integer("DYNMODE", -3, 3, DynamicMode, SetDynamicMode).KeptIn(CadVariableStorage.App)
             );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer("DYNPROMPT", 0, 1, () => _settings.DynamicPrompt ? 1 : 0, SetDynamicPrompt)
+                    .KeptIn(CadVariableStorage.App)
+            );
             registry.AddVariable(QuickPropertiesVariable());
             registry.AddVariable(QuickPropertiesLocationVariable());
             registry.AddVariable(
@@ -175,6 +183,17 @@ namespace OpenCAD2D.Wpf
                         3,
                         () => _settings.GripMultifunctional,
                         v => ChangeSettings(s => s.GripMultifunctional = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "SELECTIONPREVIEW",
+                        0,
+                        3,
+                        () => _settings.SelectionPreview,
+                        v => ChangeSettings(s => s.SelectionPreview = v)
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -418,12 +437,52 @@ namespace OpenCAD2D.Wpf
             return DynamicInput.IsOn ? (kept == 0 ? 3 : kept) : -kept;
         }
 
+        /// <summary>Gets DYNMODE as currently active, including its sign while DYN is off.</summary>
+        internal int DynamicModeValue => DynamicMode();
+
         /// <summary>DYNMODE set: DYN on for 1 to 3, off for 0 and below, the value kept for F12.</summary>
-        private void SetDynamicMode(int value)
+        internal void SetDynamicMode(int value)
         {
-            _dynamicMode = value;
-            SetToggle(DynamicInput, value > 0);
+            _dynamicMode = Math.Max(-3, Math.Min(3, value));
+            SetToggle(DynamicInput, _dynamicMode > 0);
+            RaiseDynamicInput();
         }
+
+        /// <summary>DYNPROMPT set: 1 shows command prompting and input near the crosshairs, 0 hides them.</summary>
+        internal void SetDynamicPrompt(int value)
+        {
+            bool on = value != 0;
+            ChangeSettings(s => s.DynamicPrompt = on);
+
+            if (!on)
+            {
+                CloseDynamicInputMenu();
+            }
+
+            RaiseDynamicInput();
+        }
+
+        /// <summary>
+        /// Gets or sets SELECTIONCYCLING (-2 to 2) on the open drawing, or on the window while no drawing is open.
+        /// Positive turns selection cycling on (1 Shift+Space, 2 also shows the list box); 0 and negative keep it off.
+        /// </summary>
+        internal int SelectionCycling
+        {
+            get => _current != null ? _current.Document.SelectionCycling : _selectionCycling;
+            set
+            {
+                int clamped = Math.Max(-2, Math.Min(2, value));
+                _selectionCycling = clamped;
+
+                if (_current != null)
+                {
+                    _current.Document.SelectionCycling = clamped;
+                }
+            }
+        }
+
+        /// <summary>Applies a settings change from an auxiliary dialog such as Drafting Settings and raises notifications to save.</summary>
+        internal void UpdateGlobalSettings(Action<GlobalSettings> change) => ChangeSettings(change);
 
         /// <summary>A switch of the status bar as a variable of 0 and 1.</summary>
         private CadSystemVariable ToggleVariable(string name, string toggle) =>

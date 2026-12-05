@@ -974,7 +974,7 @@
 
     <!--
     An entry of the list of a colour row, as AutoCAD 2021 draws it: a 12 by 12 swatch with a thin dark outline before the name,
-    the wheel before Select Color... and More colors..., and none before *Varies*. The row the list belongs to (the data
+    the wheel before Select Color... and More colors..., and none before *VARIES*. The row the list belongs to (the data
     context of its combo box, the view model for the colour box of the ribbon) gives the colour of the layer that ByLayer is
     drawn in.
     -->
