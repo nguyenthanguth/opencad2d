@@ -29,14 +29,20 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 var window = new DataFormatWindow(model);
 
-                Assert.Same(model, window.DataContext);
-                Assert.NotNull(window.FindResource("Show"));
-                Assert.NotNull(window.FindResource("GhPanel"));
-                window.Body.Measure(new Size(window.Width, window.Height));
-                window.Body.Arrange(new Rect(0, 0, window.Width, window.Height));
-                window.Body.UpdateLayout();
-                Assert.True(window.Body.ActualWidth > 0);
-                window.Close();
+                try
+                {
+                    Assert.Same(model, window.DataContext);
+                    Assert.NotNull(window.FindResource("Show"));
+                    Assert.NotNull(window.FindResource("GhPanel"));
+                    window.Body.Measure(new Size(window.Width, window.Height));
+                    window.Body.Arrange(new Rect(0, 0, window.Width, window.Height));
+                    window.Body.UpdateLayout();
+                    Assert.True(window.Body.ActualWidth > 0);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -64,8 +70,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     offered = format;
                     var window = new DataFormatWindow(format);
-                    window.Close();
-                    return false;
+
+                    try
+                    {
+                        return false;
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 };
 
                 modify.CellStyle = "Header";

@@ -475,15 +475,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 OnSta(() =>
                 {
                     var none = new SelectTemplateWindow(new SelectTemplateViewModel(folder.FullPath, new string[0]));
-                    none.Body.Measure(new Size(520, 440));
-                    none.Body.Arrange(new Rect(0, 0, 520, 440));
-                    none.Body.UpdateLayout();
 
-                    TextBlock hint = Descendants(none.Body)
-                        .OfType<TextBlock>()
-                        .Single(t => t.Text.StartsWith("No template in this folder", StringComparison.Ordinal));
-                    Assert.Contains("SAVEAS", hint.Text);
-                    Assert.Contains(".dwt", hint.Text);
+                    try
+                    {
+                        none.Body.Measure(new Size(520, 440));
+                        none.Body.Arrange(new Rect(0, 0, 520, 440));
+                        none.Body.UpdateLayout();
+
+                        TextBlock hint = Descendants(none.Body)
+                            .OfType<TextBlock>()
+                            .Single(t => t.Text.StartsWith("No template in this folder", StringComparison.Ordinal));
+                        Assert.Contains("SAVEAS", hint.Text);
+                        Assert.Contains(".dwt", hint.Text);
+                    }
+                    finally
+                    {
+                        none.Close();
+                    }
                 });
             }
         }

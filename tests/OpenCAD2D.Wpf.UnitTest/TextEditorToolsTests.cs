@@ -522,31 +522,44 @@ namespace OpenCAD2D.Wpf.UnitTest
             Sta(() =>
             {
                 TextEditorViewModel editor = Edited("AB", out _, out _);
-                var find = new MTextFindReplaceWindow(editor);
-                var map = new CharacterMapWindow(new CharacterMapViewModel("Arial"));
-                var dictionaries = new SpellDictionariesWindow(
-                    new SpellDictionariesViewModel(new CadSpellDictionary())
-                );
+                var windows = new List<Window>();
 
-                foreach (Window window in new Window[] { find, map, dictionaries })
+                try
                 {
-                    Assert.NotNull(window.Content);
-                    Assert.NotNull(window.DataContext);
+                    var find = new MTextFindReplaceWindow(editor);
+                    windows.Add(find);
+                    var map = new CharacterMapWindow(new CharacterMapViewModel("Arial"));
+                    windows.Add(map);
+                    var dictionaries = new SpellDictionariesWindow(
+                        new SpellDictionariesViewModel(new CadSpellDictionary())
+                    );
+                    windows.Add(dictionaries);
+
+                    foreach (Window window in windows)
+                    {
+                        Assert.NotNull(window.Content);
+                        Assert.NotNull(window.DataContext);
+                    }
+
+                    Assert.Equal(470.0, find.Width);
+                    Assert.Equal(560.0, map.Width);
+                    Assert.Equal(500.0, map.Height);
+                    Assert.Equal(440.0, dictionaries.Width);
+                    Assert.Equal(420.0, dictionaries.Height);
+
+                    // Closing the editor closes the Find and Replace that is open beside it.
+                    bool closed = false;
+                    find.Closed += (s, e) => closed = true;
+                    editor.RaiseClosed();
+                    Assert.True(closed);
                 }
-
-                Assert.Equal(470.0, find.Width);
-                Assert.Equal(560.0, map.Width);
-                Assert.Equal(500.0, map.Height);
-                Assert.Equal(440.0, dictionaries.Width);
-                Assert.Equal(420.0, dictionaries.Height);
-
-                // Closing the editor closes the Find and Replace that is open beside it.
-                bool closed = false;
-                find.Closed += (s, e) => closed = true;
-                editor.RaiseClosed();
-                Assert.True(closed);
-                map.Close();
-                dictionaries.Close();
+                finally
+                {
+                    foreach (Window window in windows)
+                    {
+                        window.Close();
+                    }
+                }
             });
         }
 

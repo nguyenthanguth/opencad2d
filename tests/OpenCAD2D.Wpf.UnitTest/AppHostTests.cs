@@ -33,11 +33,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(model.Open(room));
                     var window = new CadAppWindow(model, "OpenCAD2D");
 
-                    // The bindings are let run, as they run before a window shown is drawn.
-                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
-                    title = window.Title;
-                    workspaceName = window.WorkspaceView.AppName;
-                    defaultName = new CadWorkspace().AppName;
+                    try
+                    {
+                        // The bindings are let run, as they run before a window shown is drawn.
+                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                        title = window.Title;
+                        workspaceName = window.WorkspaceView.AppName;
+                        defaultName = new CadWorkspace().AppName;
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 });
 
                 Assert.Equal("OpenCAD2D  room.dxf", title);

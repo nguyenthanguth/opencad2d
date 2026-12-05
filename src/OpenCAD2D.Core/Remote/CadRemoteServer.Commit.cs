@@ -70,15 +70,9 @@ namespace OpenCAD2D
                 );
             }
 
-            if (run == null && (document.IsInGroup || (session != null && session.IsRunning)))
+            if (run == null)
             {
-                throw new Refusal(
-                    "The drawing "
-                        + document.Title
-                        + " is busy with the command "
-                        + (session?.Current?.Name ?? "running in it")
-                        + ": end it, then commit the changes again."
-                );
+                RefuseIfBusy(document, session, "Nothing was changed.");
             }
 
             // A block the client read as its attribute definitions alone (objectsShallow) is only a name for the drawing that has the

@@ -81,7 +81,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 ResourceDictionary theme = Theme();
                 var settings = new GlobalSettingsWindow(new MainViewModel().CreateGlobalSettings("Text and fonts"));
-                AssertAccentButton(theme, (Style)settings.FindResource("Primary"));
+
+                try
+                {
+                    AssertAccentButton(theme, (Style)settings.FindResource("Primary"));
+                }
+                finally
+                {
+                    settings.Close();
+                }
 
                 using (var folder = new TestFolder())
                 using (
@@ -96,7 +104,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                     var model = new MainViewModel();
                     model.UsePlugins(plugins, loadAtStart: false);
                     var window = new AppLoadWindow(new AppLoadViewModel(model));
-                    AssertAccentButton(theme, (Style)window.FindResource("Primary"));
+
+                    try
+                    {
+                        AssertAccentButton(theme, (Style)window.FindResource("Primary"));
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 }
             });
         }
@@ -108,12 +124,20 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 ResourceDictionary theme = Theme();
                 var question = new CadQuestionWindow("Title", "Text", "Detail", "Load", "Do not load");
-                FrameworkElement body = question.Body;
-                question.Content = null;
-                Layout(body);
-                Button yes = Descendants(body).OfType<Button>().Single(b => "Load".Equals(b.Content));
-                Assert.Same(question.FindResource("GhAccentButton"), yes.Style);
-                Assert.Equal(Colour(theme, "GhAccent"), ((SolidColorBrush)yes.Background).Color);
+
+                try
+                {
+                    FrameworkElement body = question.Body;
+                    question.Content = null;
+                    Layout(body);
+                    Button yes = Descendants(body).OfType<Button>().Single(b => "Load".Equals(b.Content));
+                    Assert.Same(question.FindResource("GhAccentButton"), yes.Style);
+                    Assert.Equal(Colour(theme, "GhAccent"), ((SolidColorBrush)yes.Background).Color);
+                }
+                finally
+                {
+                    question.Close();
+                }
             });
         }
 

@@ -46,7 +46,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static CadSnapModes ModeOf(CadSnapKind kind)
+        internal static CadSnapModes ModeOf(CadSnapKind kind)
         {
             switch (kind)
             {
@@ -94,6 +94,65 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The object-snap search half-width in drawing units, as AutoCAD 2021 sizes it for <c>(osnap)</c> and CAL's snap
+        /// functions: <c>APERTURE</c> pixels (default 10) divided by the current view's pixels per unit.
+        /// </summary>
+        internal static double Aperture(CadCommandSession session)
+        {
+            double pixels = 10.0;
+            CadSystemVariable variable = session.Registry.FindVariable("APERTURE");
+
+            if (variable != null)
+            {
+                double[] numbers = variable.GetNumbers(session);
+
+                if (numbers != null && numbers.Length > 0 && numbers[0] > 0.0)
+                {
+                    pixels = numbers[0];
+                }
+            }
+
+            CadView view = session.WorkView ?? session.CommandView;
+
+            if (view != null && view.PixelsPerUnit > 0.0)
+            {
+                return Math.Max(pixels / view.PixelsPerUnit, 1E-9);
+            }
+
+            return Math.Max(session.SnapAperture, 1E-9);
+        }
+
+        /// <summary>
+        /// The nearest snap point of <paramref name="modes"/> from any object whose visible geometry enters the APERTURE box
+        /// around <paramref name="at"/> at the current view's scale, however far from <paramref name="at"/> the snap point
+        /// lies (AutoCAD 2021's <c>(osnap)</c> and CAL's <c>int</c>).
+        /// </summary>
+        internal static GeoPoint2? SnapAt(
+            CadCommandSession session,
+            CadSnapModes modes,
+            GeoPoint2 at,
+            GeoPoint2? from,
+            PickIndex space = null
+        )
+        {
+            if (modes == CadSnapModes.None)
+            {
+                return null;
+            }
+
+            PickIndex whole = space ?? session.Document.GetPickIndex(session.Document.WorkingSpace);
+            double aperture = Aperture(session);
+            var snap = new ObjectSnap(session.Tolerance)
+            {
+                IsOn = true,
+                Override = modes,
+                SnapOnHit = true,
+            };
+            CadSnapResult found = snap.SnapToObjects(whole, at, aperture, from, null);
+            return found != null && found.Kind != CadSnapKind.None ? found.Point : (GeoPoint2?)null;
+        }
+
+        /// <summary>
         /// The point a kind of snap gives on an object near a pick, as <see cref="Snap(CadCommandSession, string, string, GeoPoint2)"/>
         /// does, with the point <c>per</c> and <c>tan</c> run from given: a typed point after an object snap override takes the
         /// object under it so.
@@ -114,26 +173,22 @@ namespace OpenCAD2D
             PickIndex space = null
         )
         {
-            CadDocument document = session.Document;
-            PickIndex whole = space ?? document.GetPickIndex(document.WorkingSpace);
-            PickIndex index;
-            double aperture;
-
             if (kind == CadSnapKind.Intersection)
             {
-                // Two objects meet at an intersection: the ones under the pick.
-                index = whole;
-                aperture = Math.Max(session.PickAperture, 1E-9);
+                // Two objects meet at an intersection: any crossing of objects entering the APERTURE box around the pick,
+                // however far from the pick the crossing lies (measured in AutoCAD 2021 CAL int).
+                return SnapAt(session, CadSnapModes.Intersection, pick, from, space);
             }
-            else
-            {
-                // The object alone, however far from the pick its points lie.
-                index = Only(whole, new[] { handle }, pick, out aperture);
 
-                if (index == null)
-                {
-                    return null;
-                }
+            CadDocument document = session.Document;
+            PickIndex whole = space ?? document.GetPickIndex(document.WorkingSpace);
+
+            // The object alone, however far from the pick its points lie.
+            PickIndex index = Only(whole, new[] { handle }, pick, out double aperture);
+
+            if (index == null)
+            {
+                return null;
             }
 
             var snap = new ObjectSnap(session.Tolerance) { IsOn = true, Override = ModeOf(kind) };

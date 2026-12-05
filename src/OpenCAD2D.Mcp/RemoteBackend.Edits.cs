@@ -22,16 +22,19 @@ namespace OpenCAD2D.Mcp
         /// <param name="nothing">What did not happen, as <c>Nothing was typed.</c>.</param>
         internal void RefuseWhileRunning(string nothing = "Nothing was typed.")
         {
-            if (Document.GetHistory(1).IsRunning)
+            CadRemoteHistory history = Document.GetHistory(1);
+
+            if (history.IsRunning)
             {
-                throw new InvalidOperationException(BusyWords(Document, nothing));
+                throw new InvalidOperationException(BusyWords(Document, nothing, history.IsProgramRun));
             }
         }
 
-        /// <summary>The sentence a tool is refused with while a command of the user runs in the drawing: the one the app's own operations answer in.</summary>
+        /// <summary>The sentence a tool is refused with while a command runs in the drawing: the one the app's own operations answer in.</summary>
         /// <param name="document">The drawing of the app.</param>
         /// <param name="nothing">What did not happen, as <c>Nothing was typed.</c>.</param>
-        internal static string BusyWords(CadRemoteDocument document, string nothing)
+        /// <param name="programRun">Whether the running command is a program's own run; null to ask the app.</param>
+        internal static string BusyWords(CadRemoteDocument document, string nothing, bool? programRun = null)
         {
             string name;
 
@@ -47,7 +50,21 @@ namespace OpenCAD2D.Mcp
                 name = null;
             }
 
-            return CadRemoteServer.BusyWords(name, nothing);
+            bool isProgramRun = programRun ?? false;
+
+            if (!programRun.HasValue)
+            {
+                try
+                {
+                    isProgramRun = document.GetHistory(1).IsProgramRun;
+                }
+                catch (CadRemoteException)
+                {
+                    isProgramRun = false;
+                }
+            }
+
+            return CadRemoteServer.BusyWords(name, nothing, isProgramRun);
         }
 
         /// <summary>The commands of the app as the core registers them, to ask which of them take the selection made before them.</summary>

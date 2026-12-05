@@ -147,6 +147,7 @@ namespace OpenCAD2D
             );
             GeoPoint2 center;
             double radius;
+            double elevation = DrawingElevation(c);
 
             if (c.Input.Is("Ttr (tan tan radius)"))
             {
@@ -213,6 +214,8 @@ namespace OpenCAD2D
                     c.Write("Circle does not exist.");
                     yield break;
                 }
+
+                elevation = CircleElevation(c, touches);
             }
             else if (c.Input.Is("2P"))
             {
@@ -232,7 +235,8 @@ namespace OpenCAD2D
                                 ? MakeCircle(
                                     c,
                                     new GeoPoint2((a.X + input.Point.X) / 2.0, (a.Y + input.Point.Y) / 2.0),
-                                    (input.Point - a).Length / 2.0
+                                    (input.Point - a).Length / 2.0,
+                                    elevation
                                 )
                                 : null
                         )
@@ -264,7 +268,7 @@ namespace OpenCAD2D
                 {
                     var three = new List<Touch>(touches) { third };
                     return CircleOf(three, c.Session.Tolerance, out GeoPoint2 at, out double r) && r > 0.0
-                        ? MakeCircle(c, at, r)
+                        ? MakeCircle(c, at, r, CircleElevation(c, three))
                         : null;
                 }
 
@@ -300,6 +304,8 @@ namespace OpenCAD2D
                     c.Write("Circle does not exist.");
                     yield break;
                 }
+
+                elevation = CircleElevation(c, touches);
             }
             else if (c.Input.IsPoint)
             {
@@ -317,7 +323,7 @@ namespace OpenCAD2D
                         .Previewing(
                             CadPreview.MakingOne(
                                 c,
-                                input => input.Number > 0.0 ? MakeCircle(c, at, input.Number) : null,
+                                input => input.Number > 0.0 ? MakeCircle(c, at, input.Number, elevation) : null,
                                 true
                             )
                         );
@@ -338,7 +344,8 @@ namespace OpenCAD2D
                             .Previewing(
                                 CadPreview.MakingOne(
                                     c,
-                                    input => input.Number > 0.0 ? MakeCircle(c, at, input.Number / 2.0) : null,
+                                    input =>
+                                        input.Number > 0.0 ? MakeCircle(c, at, input.Number / 2.0, elevation) : null,
                                     true
                                 )
                             );
@@ -365,7 +372,8 @@ namespace OpenCAD2D
             c.Remember("circle", radius);
             GeoPoint2 middle = center;
             double r = radius;
-            c.Apply(null, s => s.Append(c.Space, MakeCircle(c, middle, r)));
+            double z = elevation;
+            c.Apply(null, s => s.Append(c.Space, MakeCircle(c, middle, r, z)));
         }
 
         /// <summary>
@@ -383,9 +391,9 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>The circle CIRCLE makes, and previews, of a centre and a radius, in the current layer and colour.</summary>
-        private static DxfCircle MakeCircle(CadCommandContext c, GeoPoint2 center, double radius) =>
-            Current(c, new DxfCircle(P3(center), Up, radius));
+        /// <summary>The circle CIRCLE makes, and previews, of a centre, radius and world elevation, in the current layer and colour.</summary>
+        private static DxfCircle MakeCircle(CadCommandContext c, GeoPoint2 center, double radius, double z) =>
+            Current(c, new DxfCircle(new GeoPoint3(center.X, center.Y, z), Up, radius));
 
         /// <summary>The circle through three points, or through some and touching the objects of the others.</summary>
         private static bool CircleOf(
@@ -740,18 +748,14 @@ namespace OpenCAD2D
             DxfMLeaderStyle Style() =>
                 CadMLeaderStyleEditor.Find(c.Database, style) ?? CadMLeaderStyleEditor.StandardApart(c.Database);
 
-            // The scale MLEADERSCALE gives, the style's own until the variable is set, as AutoCAD 2021 draws in it.
-            double scale = CadMLeaderStyleEditor.NewScale(c.Database, Style(), c.Document.ActiveViewport);
-
-            // A style that is annotative draws at the annotation scale of the space and makes the multileader annotative, as AutoCAD
-            // 2021 does: scale 50 at 1:50 (probe GHAN4: 40 of 50 in the context).
-            DxfAnnotationScale annotation =
-                Style().Annotative == DxfAnnotativeStates.True ? CurrentScale(c.Database, c.Space.IsModel) : null;
-
-            if (annotation != null && 1.0 / annotation.Scale > 0.0 && !double.IsInfinity(1.0 / annotation.Scale))
-            {
-                scale = 1.0 / annotation.Scale;
-            }
+            // The scale MLEADERSCALE gives (or the annotation scale for an annotative style), as AutoCAD 2021 draws in it.
+            double scale = MLeaderScale(
+                c.Database,
+                Style(),
+                c.Document.ActiveViewport,
+                c.Space.IsModel,
+                out bool annotative
+            );
 
             // The leader and its landing to the cursor, made as the multileader is but of no words yet, as AutoCAD drags them.
             yield return CadPrompt
@@ -840,63 +844,201 @@ namespace OpenCAD2D
             c.Apply(null, s =>
             {
                 DxfMLeaderStyle found = CadMLeaderStyleEditor.Find(s.Database, name);
-                DxfMLeader mleader = CadMLeaderStyleEditor.Make(found, scale, P3(arrow), P3(landing), words);
-                s.Append(c.Space, Current(c, mleader));
-                mleader.MLeaderStyle = name;
+                BuildMLeader(s, c.Space, found, scale, P3(arrow), P3(landing), words, values, annotative);
+            });
+        }
 
-                // The block taken first, so that the style gives it its scale, colour and connection, then placed past the
-                // landing and given its leader and the values of its attributes.
-                DxfBlockTableRecord record = block == null ? null : s.Database.BlockTable[block];
+        /// <summary>
+        /// Resolves the drawing scale and annotative state for a new multileader in <paramref name="style"/>:
+        /// <paramref name="explicitScale"/> where given, else <see cref="CadMLeaderStyleEditor.ScaleOf"/> when
+        /// <paramref name="useStyleScale"/> is set (falling back to the viewport scale or 1), else
+        /// <see cref="CadMLeaderStyleEditor.NewScale"/>; an annotative style draws at the annotation scale of
+        /// <paramref name="isModel"/> (probe GHAN4: 40 of 50 at 1:50).
+        /// </summary>
+        internal static double MLeaderScale(
+            DxfDatabase database,
+            DxfMLeaderStyle style,
+            DxfViewport through,
+            bool isModel,
+            out bool annotative,
+            double? explicitScale = null,
+            bool useStyleScale = false
+        )
+        {
+            double scale;
 
-                if (record != null)
+            if (explicitScale.HasValue)
+            {
+                scale = explicitScale.Value;
+            }
+            else if (useStyleScale)
+            {
+                double styleScale = CadMLeaderStyleEditor.ScaleOf(style);
+
+                if (styleScale > 0.0 && !double.IsInfinity(styleScale))
                 {
-                    mleader.BlockContent = record;
+                    scale = styleScale;
                 }
-
-                mleader.SetFromStyle();
-
-                if (record != null)
+                else
                 {
-                    CadMLeaderStyleEditor.PlaceBlock(mleader, record, P3(arrow), P3(landing));
-                    List<DxfAttributeDefinition> definitions = Definitions(record);
+                    double paper = through?.CustomScale ?? 0.0;
+                    scale =
+                        style.Annotative != DxfAnnotativeStates.True && paper > 0.0 && !double.IsInfinity(1.0 / paper)
+                            ? 1.0 / paper
+                            : 1.0;
+                }
+            }
+            else
+            {
+                scale = CadMLeaderStyleEditor.NewScale(database, style, through);
+            }
 
-                    for (int i = 0; i < definitions.Count; i++)
+            DxfAnnotationScale annotation =
+                style.Annotative == DxfAnnotativeStates.True ? CurrentScale(database, isModel) : null;
+            annotative = annotation != null;
+
+            if (annotation != null && 1.0 / annotation.Scale > 0.0 && !double.IsInfinity(1.0 / annotation.Scale))
+            {
+                scale = 1.0 / annotation.Scale;
+            }
+
+            return scale;
+        }
+
+        /// <summary>
+        /// Builds and appends a multileader in <paramref name="space"/> using <paramref name="found"/>, setting block content,
+        /// attribute references, scale override, landed words, block matrix and annotative state as <c>MLEADER</c> does,
+        /// keeping the value of the <c>CMLEADERSTYLE</c> variable without creating <c>Standard</c> (an unset variable can leave an
+        /// empty <c>AcDbVariableDictionary</c> and its <c>DICTIONARYVAR</c> class, which AutoCAD drawings carry anyway). Used by
+        /// both <c>MLEADER</c> and <see cref="CadMake"/> <c>add_mleader</c>.
+        /// </summary>
+        internal static DxfMLeader BuildMLeader(
+            CadEditScope scope,
+            CadSpace space,
+            DxfMLeaderStyle found,
+            double scale,
+            GeoPoint3 arrow,
+            GeoPoint3 landing,
+            string text,
+            IReadOnlyList<string> attributeValues,
+            bool annotative
+        )
+        {
+            bool none = found.ContentType == DxfContentType.NoneContent;
+            string blockName =
+                found.ContentType == DxfContentType.BlockContent && found.Block != null ? found.Block.Name : null;
+            string words = !none && blockName == null ? text : null;
+            DxfMLeader mleader = CadMLeaderStyleEditor.Make(found, scale, arrow, landing, words);
+            mleader.SetDatabaseDefaults(scope.Database);
+
+            string effectiveStyle;
+
+            try
+            {
+                effectiveStyle = scope.Database.MLeaderstyle;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                effectiveStyle = null;
+            }
+
+            bool swapStyle = !string.Equals(effectiveStyle, found.Name, StringComparison.OrdinalIgnoreCase);
+            string storedStyle = swapStyle ? scope.Database.Variable("CMLEADERSTYLE") : null;
+
+            if (swapStyle)
+            {
+                scope.Database.MLeaderstyle = found.Name;
+            }
+
+            try
+            {
+                scope.Append(space, mleader);
+            }
+            finally
+            {
+                if (swapStyle)
+                {
+                    if (storedStyle != null)
                     {
-                        mleader.SetBlockAttribute(
-                            definitions[i],
-                            new DxfAttributeReference { Tag = definitions[i].Tag, TextString = values[i] }
-                        );
+                        scope.Database.SetVariable("CMLEADERSTYLE", storedStyle);
+                    }
+                    else
+                    {
+                        DxfDBDictionary named = scope.Database.NamedObjectsDictionary;
+
+                        if (
+                            named != null
+                            && named.Contains("AcDbVariableDictionary")
+                            && named["AcDbVariableDictionary"] is DxfDBDictionary vars
+                            && vars.Contains("CMLEADERSTYLE")
+                        )
+                        {
+                            vars.Remove("CMLEADERSTYLE");
+                        }
                     }
                 }
+            }
 
-                if (none)
-                {
-                    mleader.ContentType = DxfContentType.NoneContent;
-                }
+            mleader.MLeaderStyle = found.Name;
 
-                if (!scale.Equals(found.Scale))
-                {
-                    mleader.Scale = scale;
-                }
+            // The block taken first, so that the style gives it its scale, colour and connection, then placed past the
+            // landing and given its leader and the values of its attributes.
+            DxfBlockTableRecord record = blockName == null ? null : scope.Database.BlockTable[blockName];
 
-                // The words, at their scale, landed where the second point says, measured by the drawing's fonts.
-                if (words != null)
-                {
-                    CadMLeaderStyleEditor.LandWords(mleader, P3(arrow), P3(landing), s.Database);
-                    mleader.AsTheCommandMakesIt(found.Scale, annotation != null);
-                }
+            if (record != null)
+            {
+                mleader.BlockContent = record;
+            }
 
-                // A block's matrix holds the scale and the place it stands at, as AutoCAD 2021's MLEADER writes it.
-                if (record != null)
-                {
-                    mleader.WriteBlockMatrix();
-                }
+            mleader.SetFromStyle();
 
-                if (annotation != null)
+            if (record != null)
+            {
+                CadMLeaderStyleEditor.PlaceBlock(mleader, record, arrow, landing);
+                List<DxfAttributeDefinition> definitions = Definitions(record);
+
+                for (int i = 0; i < definitions.Count; i++)
                 {
-                    mleader.Annotative = DxfAnnotativeStates.True;
+                    string value =
+                        attributeValues != null && i < attributeValues.Count
+                            ? attributeValues[i]
+                            : definitions[i].TextString;
+                    mleader.SetBlockAttribute(
+                        definitions[i],
+                        new DxfAttributeReference { Tag = definitions[i].Tag, TextString = value }
+                    );
                 }
-            });
+            }
+
+            if (none)
+            {
+                mleader.ContentType = DxfContentType.NoneContent;
+            }
+
+            if (!scale.Equals(found.Scale))
+            {
+                mleader.Scale = scale;
+            }
+
+            // The words, at their scale, landed where the second point says, measured by the drawing's fonts.
+            if (words != null)
+            {
+                CadMLeaderStyleEditor.LandWords(mleader, arrow, landing, scope.Database);
+                mleader.AsTheCommandMakesIt(found.Scale, annotative);
+            }
+
+            // A block's matrix holds the scale and the place it stands at, as AutoCAD 2021's MLEADER writes it.
+            if (record != null)
+            {
+                mleader.WriteBlockMatrix();
+            }
+
+            if (annotative)
+            {
+                mleader.Annotative = DxfAnnotativeStates.True;
+            }
+
+            return mleader;
         }
 
         /// <summary>MLEADERSTYLE (MLS): the window's Multileader Style Manager; with no window, the current style said.</summary>

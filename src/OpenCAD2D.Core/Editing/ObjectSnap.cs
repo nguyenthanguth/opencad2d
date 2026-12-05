@@ -771,6 +771,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets or sets whether an item whose visible geometry meets the aperture box yields its snap points however far from
+        /// the cursor they lie, as AutoCAD 2021's <c>(osnap)</c> and CAL's snap functions snap to what enters the APERTURE box.
+        /// False for the cursor's running snaps.
+        /// </summary>
+        internal bool SnapOnHit { get; set; }
+
+        /// <summary>
         /// The layers whose objects the snaps leave out: those frozen in the viewport model space is worked in through, whose
         /// objects it does not show; null for none. Set by the window around a snap and cleared after it.
         /// </summary>
@@ -1452,7 +1459,7 @@ namespace OpenCAD2D
         /// The insertion points of the block or text an item is drawn for: near the cursor, or wherever they lie with the cursor
         /// on the item, as AutoCAD takes a block's base point from any of its lines.
         /// </summary>
-        private static void AddInsertion(
+        private void AddInsertion(
             DisplayList2 list,
             DisplayItem2 item,
             GeoPoint2 cursor,
@@ -1469,12 +1476,25 @@ namespace OpenCAD2D
             }
 
             double reach = item.DistanceTo(cursor.X, cursor.Y);
+            bool hit = SnapOnHit ? ItemMeetsBox(item, cursor, aperture) : reach <= aperture;
+            DisplayClipRegion clip = item.BlockClip;
 
             foreach (GeoPoint2 point in points)
             {
-                Near(near, CadSnapKind.Insertion, point, item.Handle, cursor, aperture);
+                if (
+                    !SnapOnHit
+                    || hit
+                    || (
+                        Math.Abs(point.X - cursor.X) <= aperture
+                        && Math.Abs(point.Y - cursor.Y) <= aperture
+                        && (clip == null || InClip(clip, point.X, point.Y))
+                    )
+                )
+                {
+                    Near(near, CadSnapKind.Insertion, point, item.Handle, cursor, aperture);
+                }
 
-                if (reach <= aperture)
+                if (hit)
                 {
                     onObject.Add(new Candidate(CadSnapKind.Insertion, point, item.Handle, reach));
                 }
@@ -1510,7 +1530,10 @@ namespace OpenCAD2D
             {
                 var pt = new GeoPoint2(xy[0], xy[1]);
 
-                if (clip != null && !InClip(clip, pt.X, pt.Y))
+                if (
+                    (clip != null && !InClip(clip, pt.X, pt.Y))
+                    || (SnapOnHit && (Math.Abs(pt.X - cursor.X) > aperture || Math.Abs(pt.Y - cursor.Y) > aperture))
+                )
                 {
                     return;
                 }
@@ -1528,7 +1551,7 @@ namespace OpenCAD2D
             // AutoCAD 2021 gives them (a line through a frame meets the sides of its rows, no wall; a wall meets no side).
             bool inside = item.IsFrameInside;
 
-            if (clip == null && !inside && Has(CadSnapModes.Endpoint))
+            if (!SnapOnHit && clip == null && !inside && Has(CadSnapModes.Endpoint))
             {
                 for (int i = 0; i < count; i++)
                 {
@@ -1557,7 +1580,7 @@ namespace OpenCAD2D
                 int j = (i + 1) % count;
                 var b = new GeoPoint2(xy[2 * j], xy[2 * j + 1]);
 
-                if (clip == null && !sampled && !inside && Has(CadSnapModes.Midpoint))
+                if (!SnapOnHit && clip == null && !sampled && !inside && Has(CadSnapModes.Midpoint))
                 {
                     Near(
                         near,
@@ -1572,28 +1595,38 @@ namespace OpenCAD2D
                 GeoPoint2 foot = Foot(cursor, a, b, out double tFoot);
                 double reach = (foot - cursor).Length;
 
-                if (clip == null && ends != null && !sampled && !inside)
+                if (!SnapOnHit && clip == null && ends != null && !sampled && !inside)
                 {
                     AddEnd(ends, a, b, item.Handle, cursor, aperture, reach);
                     AddEnd(ends, b, a, item.Handle, cursor, aperture, reach);
                 }
 
-                if (reach > aperture)
+                if (SnapOnHit)
                 {
-                    continue;
+                    if (!LineVisibleInBox(clip, a, b - a, 0.0, 1.0, cursor, aperture))
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    if (reach > aperture)
+                    {
+                        continue;
+                    }
+
+                    if (
+                        clip != null
+                        && !LineVisibleInAperture(clip, a, b - a, false, 0.0, 1.0, cursor, aperture, foot, tFoot)
+                    )
+                    {
+                        continue;
+                    }
                 }
 
-                if (
-                    clip != null
-                    && !LineVisibleInAperture(clip, a, b - a, false, 0.0, 1.0, cursor, aperture, foot, tFoot)
-                )
-                {
-                    continue;
-                }
-
-                // For a clipped block reference, a segment whose visible part meets the aperture yields its true endpoints,
-                // midpoint and extension ends, matching AutoCAD 2021.
-                if (clip != null && !inside)
+                // For a clipped block/PDF reference or SnapOnHit (LISP osnap / CAL), a segment whose visible part meets
+                // the aperture yields its true endpoints, midpoint and extension ends, matching AutoCAD 2021.
+                if ((clip != null || SnapOnHit) && !inside)
                 {
                     if (Has(CadSnapModes.Endpoint))
                     {
@@ -1686,7 +1719,7 @@ namespace OpenCAD2D
                 && Centroid(xy, count, out GeoPoint2 centroid)
             )
             {
-                if (clip == null || under)
+                if ((clip == null && !SnapOnHit) || under)
                 {
                     Near(near, CadSnapKind.GeometricCenter, centroid, item.Handle, cursor, aperture);
                 }
@@ -1751,7 +1784,14 @@ namespace OpenCAD2D
             double reach = arc.DistanceTo(cursor.X, cursor.Y);
             DisplayClipRegion clip = arc.BlockClip;
 
-            if (clip != null && (reach > aperture || !ArcVisibleInAperture(clip, arc, cursor, aperture)))
+            if (SnapOnHit)
+            {
+                if (!ArcVisibleInBox(clip, arc, cursor, aperture, reach))
+                {
+                    return;
+                }
+            }
+            else if (clip != null && (reach > aperture || !ArcVisibleInAperture(clip, arc, cursor, aperture)))
             {
                 return;
             }
@@ -1804,7 +1844,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (reach > aperture)
+            if (!SnapOnHit && reach > aperture)
             {
                 return;
             }
@@ -1912,7 +1952,14 @@ namespace OpenCAD2D
             GeoPoint2 foot = Foot(cursor, origin, way, least, out double tLine);
             double reach = (foot - cursor).Length;
 
-            if (
+            if (SnapOnHit)
+            {
+                if (!LineVisibleInBox(ray.BlockClip, origin, way, least, double.PositiveInfinity, cursor, aperture))
+                {
+                    return;
+                }
+            }
+            else if (
                 ray.BlockClip != null
                 && (
                     reach > aperture
@@ -1965,12 +2012,12 @@ namespace OpenCAD2D
                 }
             }
 
-            if (reach > aperture)
+            if (!SnapOnHit && reach > aperture)
             {
                 return;
             }
 
-            curves.Add(Curve.Ray(origin, way, least, ray.Handle, reach, foot));
+            curves.Add(Curve.Ray(origin, way, least, ray.Handle, reach, foot, ray));
 
             if (Has(CadSnapModes.Nearest))
             {
@@ -2292,6 +2339,58 @@ namespace OpenCAD2D
 
             if (count < 2)
             {
+                return;
+            }
+
+            if (SnapOnHit)
+            {
+                // AutoCAD 2021's (osnap) and CAL int return the crossing of any two curves passing through the aperture
+                // box, however far from the probe point the crossing lies.
+                Candidate bestFar = null;
+
+                for (int i = 0; i < count; i++)
+                {
+                    Curve a = curves[i];
+
+                    for (int j = i + 1; j < count; j++)
+                    {
+                        Curve b = curves[j];
+
+                        if (NeighbourPieces(a, b))
+                        {
+                            continue;
+                        }
+
+                        int points = Cross(a, b, false, out GeoPoint2 point0, out GeoPoint2 point1);
+
+                        for (int k = 0; k < points; k++)
+                        {
+                            GeoPoint2 point = k == 0 ? point0 : point1;
+                            double reach = (point - cursor).Length;
+
+                            if (bestFar == null || reach <= bestFar.Reach)
+                            {
+                                var candidate = new Candidate(
+                                    CadSnapKind.Intersection,
+                                    point,
+                                    string.CompareOrdinal(a.Handle, b.Handle) <= 0 ? a.Handle : b.Handle,
+                                    reach
+                                );
+
+                                if (bestFar == null || Compare(candidate, bestFar) < 0)
+                                {
+                                    bestFar = candidate;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (bestFar != null)
+                {
+                    near.Add(bestFar);
+                }
+
                 return;
             }
 
@@ -2692,6 +2791,35 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether one curve is a clipped PDF underlay stroke and the other is that same underlay's own marked clip frame:
+        /// AutoCAD 2021 never reports a fake intersection there, while nested XCLIP blocks and other lines in the same block
+        /// still intersect normally.
+        /// </summary>
+        private static bool IsOwnPdfClipFrame(Curve a, Curve b) =>
+            IsClippedByPdfFrame(a.Source as DisplayItem2, b.Source as DisplayItem2)
+            || IsClippedByPdfFrame(b.Source as DisplayItem2, a.Source as DisplayItem2);
+
+        private static bool IsClippedByPdfFrame(DisplayItem2 item, DisplayItem2 frame)
+        {
+            DisplayClipRegion frameClip = frame?.PdfClipFrame;
+
+            if (frameClip == null || item == null)
+            {
+                return false;
+            }
+
+            for (DisplayClipRegion region = item.BlockClip; region != null; region = region.Parent)
+            {
+                if (ReferenceEquals(region, frameClip))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Where two curves cross, as up to two points, the number of them returned; <paramref name="extended"/>, where they
         /// would cross run on, segments as endless lines and arcs as whole circles.
         /// </summary>
@@ -2699,6 +2827,11 @@ namespace OpenCAD2D
         {
             first = default;
             second = default;
+
+            if (IsOwnPdfClipFrame(a, b))
+            {
+                return 0;
+            }
 
             if (a.Radius < 0.0 && b.Radius < 0.0)
             {
@@ -2891,7 +3024,7 @@ namespace OpenCAD2D
             return Math.Min(toStart, toEnd) <= Tolerance.EqualPoint;
         }
 
-        private static void Near(
+        private void Near(
             List<Candidate> list,
             CadSnapKind kind,
             GeoPoint2 point,
@@ -2902,10 +3035,264 @@ namespace OpenCAD2D
         {
             double reach = (point - cursor).Length;
 
-            if (reach <= aperture)
+            if (SnapOnHit || reach <= aperture)
             {
                 list.Add(new Candidate(kind, point, handle, reach));
             }
+        }
+
+        /// <summary>
+        /// Whether any part of <paramref name="origin"/> + t * <paramref name="run"/> (<paramref name="least"/> &lt;= t &lt;=
+        /// <paramref name="most"/>) inside the square aperture box around <paramref name="cursor"/> is visible in
+        /// <paramref name="clip"/> (or exists when <paramref name="clip"/> is null). Reuses
+        /// <see cref="DisplayClipRegion.SegmentMeets"/> and <see cref="DisplayClipRegion.ClipLine"/>.
+        /// </summary>
+        private bool LineVisibleInBox(
+            DisplayClipRegion clip,
+            GeoPoint2 origin,
+            GeoVector2 run,
+            double least,
+            double most,
+            GeoPoint2 cursor,
+            double aperture
+        )
+        {
+            var box = new DisplayBox(
+                cursor.X - aperture,
+                cursor.Y - aperture,
+                cursor.X + aperture,
+                cursor.Y + aperture
+            );
+
+            if (clip == null && least == 0.0 && most == 1.0)
+            {
+                return DisplayClipRegion.SegmentMeets(box, origin.X, origin.Y, origin.X + run.X, origin.Y + run.Y);
+            }
+
+            double t0 = least;
+            double t1 = most;
+
+            if (!DisplayClipRegion.ClipLine(box, origin.X, origin.Y, run.X, run.Y, ref t0, ref t1))
+            {
+                return false;
+            }
+
+            return clip == null || SegmentMeetsClip(clip, origin + run * t0, origin + run * t1);
+        }
+
+        /// <summary>
+        /// Whether any part of <paramref name="arc"/> inside the square aperture box around <paramref name="cursor"/> is
+        /// visible in <paramref name="clip"/> (or exists when <paramref name="clip"/> is null).
+        /// </summary>
+        private bool ArcVisibleInBox(
+            DisplayClipRegion clip,
+            DisplayArc2 arc,
+            GeoPoint2 cursor,
+            double aperture,
+            double reach
+        )
+        {
+            if (clip == null && reach <= aperture)
+            {
+                return true;
+            }
+
+            if (reach > aperture * 1.4142135623730951 + Tolerance.EqualPoint)
+            {
+                return false;
+            }
+
+            double minX = cursor.X - aperture;
+            double maxX = cursor.X + aperture;
+            double minY = cursor.Y - aperture;
+            double maxY = cursor.Y + aperture;
+
+            if (clip != null)
+            {
+                var box = new DisplayBox(minX, minY, maxX, maxY);
+
+                if (!arc.VisibleBounds.Intersects(box.Inflate(Tolerance.EqualPoint)))
+                {
+                    return false;
+                }
+            }
+
+            double pad = Tolerance.EqualPoint;
+            bool InBox(double x, double y) => x >= minX - pad && x <= maxX + pad && y >= minY - pad && y <= maxY + pad;
+
+            GeoPoint2 nearest = NearestOnArc(arc, cursor);
+
+            if (InBox(nearest.X, nearest.Y) && (clip == null || InClip(clip, nearest.X, nearest.Y)))
+            {
+                return true;
+            }
+
+            double arcStart = arc.IsCircle ? 0.0 : (arc.Sweep >= 0.0 ? arc.Start : arc.Start + arc.Sweep);
+            double arcSpan = arc.IsCircle ? 2.0 * Math.PI : Math.Abs(arc.Sweep);
+            double arcEnd = arcStart + arcSpan;
+            double twoPi = 2.0 * Math.PI;
+            var angles = new List<double>(10) { arcStart, arcEnd };
+
+            void AddAngle(double x, double y)
+            {
+                if (!InBox(x, y))
+                {
+                    return;
+                }
+
+                double angle = Math.Atan2(y - arc.Cy, x - arc.Cx);
+                double offset = angle - arcStart;
+                offset -= Math.Floor(offset / twoPi) * twoPi;
+
+                if (offset <= arcSpan + Tolerance.EqualAngleRad)
+                {
+                    angles.Add(arcStart + Math.Min(arcSpan, offset));
+                }
+                else if (twoPi - offset <= Tolerance.EqualAngleRad)
+                {
+                    angles.Add(arcStart);
+                }
+            }
+
+            double r2 = arc.Radius * arc.Radius;
+
+            foreach (double x in new[] { minX, maxX })
+            {
+                double dx = x - arc.Cx;
+                double dy2 = r2 - dx * dx;
+
+                if (dy2 >= 0.0)
+                {
+                    double dy = Math.Sqrt(dy2);
+                    AddAngle(x, arc.Cy - dy);
+
+                    if (dy > 0.0)
+                    {
+                        AddAngle(x, arc.Cy + dy);
+                    }
+                }
+            }
+
+            foreach (double y in new[] { minY, maxY })
+            {
+                double dy = y - arc.Cy;
+                double dx2 = r2 - dy * dy;
+
+                if (dx2 >= 0.0)
+                {
+                    double dx = Math.Sqrt(dx2);
+                    AddAngle(arc.Cx - dx, y);
+
+                    if (dx > 0.0)
+                    {
+                        AddAngle(arc.Cx + dx, y);
+                    }
+                }
+            }
+
+            angles.Sort();
+
+            for (int i = 0; i < angles.Count; i++)
+            {
+                arc.PointAt(angles[i], out double px, out double py);
+
+                if (InBox(px, py) && (clip == null || InClip(clip, px, py)))
+                {
+                    return true;
+                }
+
+                if (i + 1 < angles.Count)
+                {
+                    double a0 = angles[i];
+                    double a1 = angles[i + 1];
+
+                    if (a1 - a0 > Tolerance.EqualAngleRad)
+                    {
+                        arc.PointAt((a0 + a1) * 0.5, out double mx, out double my);
+
+                        if (InBox(mx, my) && (clip == null || ArcSpanMeetsClip(clip, arc, a0, a1)))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private bool ItemMeetsBox(DisplayItem2 item, GeoPoint2 cursor, double aperture)
+        {
+            var box = new DisplayBox(
+                cursor.X - aperture,
+                cursor.Y - aperture,
+                cursor.X + aperture,
+                cursor.Y + aperture
+            );
+            DisplayClipRegion clip = item.BlockClip;
+
+            switch (item)
+            {
+                case DisplayPolyline2 chain:
+                    return ChainMeetsBox(chain.Xy, chain.Count, chain.Closed, clip, cursor, aperture);
+                case DisplayFill2 fill:
+                    foreach (double[] ring in fill.Rings)
+                    {
+                        if (ChainMeetsBox(ring, ring.Length / 2, true, clip, cursor, aperture))
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                case DisplayArc2 arc:
+                    return ArcVisibleInBox(clip, arc, cursor, aperture, arc.DistanceTo(cursor.X, cursor.Y));
+                case DisplayRay2 ray:
+                    var origin = new GeoPoint2(ray.X, ray.Y);
+                    var way = new GeoVector2(ray.Dx, ray.Dy);
+                    double least = ray.IsBothWays ? double.NegativeInfinity : 0.0;
+                    return LineVisibleInBox(clip, origin, way, least, double.PositiveInfinity, cursor, aperture);
+                default:
+                    return item.Bounds.Intersects(box) && (clip == null || clip.Meets(box));
+            }
+        }
+
+        private bool ChainMeetsBox(
+            IReadOnlyList<double> xy,
+            int count,
+            bool closed,
+            DisplayClipRegion clip,
+            GeoPoint2 cursor,
+            double aperture
+        )
+        {
+            if (count == 0)
+            {
+                return false;
+            }
+
+            if (count == 1)
+            {
+                return Math.Abs(xy[0] - cursor.X) <= aperture
+                    && Math.Abs(xy[1] - cursor.Y) <= aperture
+                    && (clip == null || InClip(clip, xy[0], xy[1]));
+            }
+
+            int segments = closed && count > 2 ? count : count - 1;
+
+            for (int i = 0; i < segments; i++)
+            {
+                var a = new GeoPoint2(xy[2 * i], xy[2 * i + 1]);
+                int j = (i + 1) % count;
+                var b = new GeoPoint2(xy[2 * j], xy[2 * j + 1]);
+
+                if (LineVisibleInBox(clip, a, b - a, 0.0, 1.0, cursor, aperture))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static GeoPoint2 Foot(GeoPoint2 p, GeoPoint2 a, GeoPoint2 b, out double t)
@@ -3107,7 +3494,8 @@ namespace OpenCAD2D
                 double least,
                 string handle,
                 double reach,
-                GeoPoint2 foot
+                GeoPoint2 foot,
+                object source = null
             ) =>
                 new Curve
                 {
@@ -3120,6 +3508,7 @@ namespace OpenCAD2D
                     Handle = handle,
                     Reach = reach,
                     Foot = foot,
+                    Source = source,
                 };
 
             public static Curve Arc(DisplayArc2 arc, double reach) =>
@@ -3130,6 +3519,7 @@ namespace OpenCAD2D
                     Radius = arc.Radius,
                     Handle = arc.Handle,
                     Reach = reach,
+                    Source = arc,
                 };
 
             /// <summary>The point of the curve nearest a point: the foot on a segment, on an arc the point at its angle, else the nearer end.</summary>

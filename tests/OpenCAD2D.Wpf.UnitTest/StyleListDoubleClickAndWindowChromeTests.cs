@@ -44,24 +44,32 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(CadDimStyleEditor.Add(document, "OC_25", start, null).Succeeded);
                 DimStyleManagerViewModel manager = model.CreateDimStyleManager();
                 var window = new DimStyleManagerWindow(manager);
-                bool modified = false;
-                manager.ShowEditor = editor =>
+
+                try
                 {
-                    modified = true;
-                    return false;
-                };
-                manager.SelectedStyle = manager.Styles.Single(s => s.Name == "OC_25");
+                    bool modified = false;
+                    manager.ShowEditor = editor =>
+                    {
+                        modified = true;
+                        return false;
+                    };
+                    manager.SelectedStyle = manager.Styles.Single(s => s.Name == "OC_25");
 
-                ListBox list = StyleList(window);
-                DoubleClickOutsideTheRows(list);
-                Assert.Equal(start, CadDimStyleEditor.Current(document.Database));
-                DoubleClick(list);
+                    ListBox list = StyleList(window);
+                    DoubleClickOutsideTheRows(list);
+                    Assert.Equal(start, CadDimStyleEditor.Current(document.Database));
+                    DoubleClick(list);
 
-                Assert.False(modified);
-                Assert.Equal("OC_25", CadDimStyleEditor.Current(document.Database));
-                Assert.Contains(manager.Styles, s => s.IsCurrent && s.Name == "OC_25");
-                Assert.True(document.Undo());
-                Assert.Equal(start, CadDimStyleEditor.Current(document.Database));
+                    Assert.False(modified);
+                    Assert.Equal("OC_25", CadDimStyleEditor.Current(document.Database));
+                    Assert.Contains(manager.Styles, s => s.IsCurrent && s.Name == "OC_25");
+                    Assert.True(document.Undo());
+                    Assert.Equal(start, CadDimStyleEditor.Current(document.Database));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -75,16 +83,24 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(CadTextStyleEditor.Add(document, "PLAN", start).Succeeded);
                 TextStyleViewModel dialog = model.CreateTextStyle();
                 var window = new TextStyleWindow(dialog);
-                dialog.SelectedStyle = dialog.Styles.Single(s => s.Name == "PLAN");
 
-                ListBox list = StyleList(window);
-                DoubleClickOutsideTheRows(list);
-                Assert.Equal(start, CadTextStyleEditor.Current(document.Database));
-                DoubleClick(list);
+                try
+                {
+                    dialog.SelectedStyle = dialog.Styles.Single(s => s.Name == "PLAN");
 
-                Assert.Equal("PLAN", CadTextStyleEditor.Current(document.Database));
-                Assert.True(document.Undo());
-                Assert.Equal(start, CadTextStyleEditor.Current(document.Database));
+                    ListBox list = StyleList(window);
+                    DoubleClickOutsideTheRows(list);
+                    Assert.Equal(start, CadTextStyleEditor.Current(document.Database));
+                    DoubleClick(list);
+
+                    Assert.Equal("PLAN", CadTextStyleEditor.Current(document.Database));
+                    Assert.True(document.Undo());
+                    Assert.Equal(start, CadTextStyleEditor.Current(document.Database));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -98,23 +114,31 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(CadMLeaderStyleEditor.Add(document, "NOTES", start).Succeeded);
                 MLeaderStyleManagerViewModel manager = model.CreateMLeaderStyleManager();
                 var window = new MLeaderStyleManagerWindow(manager);
-                bool modified = false;
-                manager.ShowEditor = editor =>
+
+                try
                 {
-                    modified = true;
-                    return false;
-                };
-                manager.SelectedStyle = manager.Styles.Single(s => s.Name == "NOTES");
+                    bool modified = false;
+                    manager.ShowEditor = editor =>
+                    {
+                        modified = true;
+                        return false;
+                    };
+                    manager.SelectedStyle = manager.Styles.Single(s => s.Name == "NOTES");
 
-                ListBox list = StyleList(window);
-                DoubleClickOutsideTheRows(list);
-                Assert.Equal(start, CadMLeaderStyleEditor.Current(document.Database));
-                DoubleClick(list);
+                    ListBox list = StyleList(window);
+                    DoubleClickOutsideTheRows(list);
+                    Assert.Equal(start, CadMLeaderStyleEditor.Current(document.Database));
+                    DoubleClick(list);
 
-                Assert.False(modified);
-                Assert.Equal("NOTES", CadMLeaderStyleEditor.Current(document.Database));
-                Assert.True(document.Undo());
-                Assert.Equal(start, CadMLeaderStyleEditor.Current(document.Database));
+                    Assert.False(modified);
+                    Assert.Equal("NOTES", CadMLeaderStyleEditor.Current(document.Database));
+                    Assert.True(document.Undo());
+                    Assert.Equal(start, CadMLeaderStyleEditor.Current(document.Database));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -128,23 +152,31 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(CadTableStyleEditor.Add(document, "SCHEDULE", start).Succeeded);
                 TableStyleManagerViewModel manager = model.CreateTableStyleManager();
                 var window = new TableStyleWindow(manager);
-                bool modified = false;
-                manager.ShowModify = modify =>
+
+                try
                 {
-                    modified = true;
-                    return false;
-                };
-                manager.SelectedStyle = manager.Styles.Single(s => s.Name == "SCHEDULE");
+                    bool modified = false;
+                    manager.ShowModify = modify =>
+                    {
+                        modified = true;
+                        return false;
+                    };
+                    manager.SelectedStyle = manager.Styles.Single(s => s.Name == "SCHEDULE");
 
-                ListBox list = StyleList(window);
-                DoubleClickOutsideTheRows(list);
-                Assert.Equal(start, CadTableStyleEditor.Current(document.Database));
-                DoubleClick(list);
+                    ListBox list = StyleList(window);
+                    DoubleClickOutsideTheRows(list);
+                    Assert.Equal(start, CadTableStyleEditor.Current(document.Database));
+                    DoubleClick(list);
 
-                Assert.False(modified);
-                Assert.Equal("SCHEDULE", CadTableStyleEditor.Current(document.Database));
-                Assert.True(document.Undo());
-                Assert.Equal(start, CadTableStyleEditor.Current(document.Database));
+                    Assert.False(modified);
+                    Assert.Equal("SCHEDULE", CadTableStyleEditor.Current(document.Database));
+                    Assert.True(document.Undo());
+                    Assert.Equal(start, CadTableStyleEditor.Current(document.Database));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -163,27 +195,35 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     shown = true;
                     var window = new MlineStyleWindow(dialog);
-                    dialog.AskNewStyle = naming =>
+
+                    try
                     {
-                        naming.Name = "Wall";
-                        return naming.TryContinue();
-                    };
-                    dialog.EditStyle = editing => editing.TryAccept();
-                    dialog.New();
-                    before = dialog.Selected + " " + dialog.CurrentName;
-                    dialog.EditStyle = editing =>
-                    {
-                        modified = true;
+                        dialog.AskNewStyle = naming =>
+                        {
+                            naming.Name = "Wall";
+                            return naming.TryContinue();
+                        };
+                        dialog.EditStyle = editing => editing.TryAccept();
+                        dialog.New();
+                        before = dialog.Selected + " " + dialog.CurrentName;
+                        dialog.EditStyle = editing =>
+                        {
+                            modified = true;
+                            return false;
+                        };
+
+                        ListBox list = StyleList(window);
+                        DoubleClickOutsideTheRows(list);
+                        outside = dialog.CurrentName;
+                        DoubleClick(list);
+
+                        after = dialog.CurrentName;
                         return false;
-                    };
-
-                    ListBox list = StyleList(window);
-                    DoubleClickOutsideTheRows(list);
-                    outside = dialog.CurrentName;
-                    DoubleClick(list);
-
-                    after = dialog.CurrentName;
-                    return false;
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 };
 
                 model.Execute("MLSTYLE");
@@ -204,28 +244,37 @@ namespace OpenCAD2D.Wpf.UnitTest
                 MainViewModel model = Opened(out CadDocument document);
                 MLeaderStyleManagerViewModel leaders = model.CreateMLeaderStyleManager();
                 Assert.True(CadTableStyleEditor.Add(document, "SCHEDULE", "Standard").Succeeded);
-                var windows = new Window[]
-                {
-                    new DimStyleEditWindow(model.CreateDimStyleManager().CreateModify()),
-                    new MLeaderStyleEditWindow(leaders.CreateModify()),
-                    new TableStyleModifyWindow(new TableStyleModifyViewModel(document, "SCHEDULE", false)),
-                    new SheetSetManagerWindow(new SheetSetManagerViewModel(model)),
-                    new TransmittalReportWindow("Example Tower", "report"),
-                };
+                var windows = new List<Window>();
 
-                foreach (Window window in windows)
+                try
                 {
-                    string name = window.GetType().Name;
-                    Assert.Equal(WindowStyle.None, window.WindowStyle);
-                    Assert.NotEqual(ResizeMode.NoResize, window.ResizeMode);
-                    WindowChrome chrome = WindowChrome.GetWindowChrome(window);
-                    Assert.True(
-                        chrome != null,
-                        name + " has no WindowChrome, so Windows draws a light line on its top edge"
-                    );
-                    Assert.Equal(new Thickness(0), chrome.GlassFrameThickness);
-                    Assert.Equal(0.0, chrome.CaptionHeight);
-                    Assert.True(chrome.ResizeBorderThickness.Top > 0.0, name);
+                    windows.Add(new DimStyleEditWindow(model.CreateDimStyleManager().CreateModify()));
+                    windows.Add(new MLeaderStyleEditWindow(leaders.CreateModify()));
+                    windows.Add(new TableStyleModifyWindow(new TableStyleModifyViewModel(document, "SCHEDULE", false)));
+                    windows.Add(new SheetSetManagerWindow(new SheetSetManagerViewModel(model)));
+                    windows.Add(new TransmittalReportWindow("Example Tower", "report"));
+
+                    foreach (Window window in windows)
+                    {
+                        string name = window.GetType().Name;
+                        Assert.Equal(WindowStyle.None, window.WindowStyle);
+                        Assert.NotEqual(ResizeMode.NoResize, window.ResizeMode);
+                        WindowChrome chrome = WindowChrome.GetWindowChrome(window);
+                        Assert.True(
+                            chrome != null,
+                            name + " has no WindowChrome, so Windows draws a light line on its top edge"
+                        );
+                        Assert.Equal(new Thickness(0), chrome.GlassFrameThickness);
+                        Assert.Equal(0.0, chrome.CaptionHeight);
+                        Assert.True(chrome.ResizeBorderThickness.Top > 0.0, name);
+                    }
+                }
+                finally
+                {
+                    foreach (Window window in windows)
+                    {
+                        window.Close();
+                    }
                 }
             });
         }

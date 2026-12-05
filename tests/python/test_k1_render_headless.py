@@ -293,11 +293,21 @@ def test_a_pdf_is_one_page_of_a_sheet_in_points_with_the_drawing_fitted_to_it(tm
     assert top == pytest.approx(841.89, abs=0.01)
 
 
-def test_a_pdf_of_a_layout_with_nothing_to_plot_raises_the_net_exception(tmp_path: Path) -> None:
-    from System import InvalidOperationException
+def test_a_pdf_of_an_empty_drawing_is_one_blank_page_of_its_sheet(tmp_path: Path) -> None:
+    path = tmp_path / "blank.pdf"
 
-    with pytest.raises(InvalidOperationException):
-        new_file().render_pdf(str(tmp_path / "none.pdf"))
+    new_file().render_pdf(str(path))
+
+    data = path.read_bytes()
+    assert data.startswith(b"%PDF-")
+    text = data.decode("latin-1")
+    assert len(re.findall(r"/Type\s*/Page\b(?!s)", text)) == 1
+    box = re.search(r"/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]", text)
+    assert box is not None
+    left, bottom, right, top = (float(g) for g in box.groups())
+    assert (left, bottom) == (0.0, 0.0)
+    assert right == pytest.approx(1190.55, abs=0.01)
+    assert top == pytest.approx(841.89, abs=0.01)
 
 
 def test_a_pdf_of_a_layout_that_is_not_there_is_a_value_error(tmp_path: Path) -> None:

@@ -29,7 +29,7 @@ namespace OpenCAD2D
                             new JsonArray(CadLayouts.List(document).Select(info => (object)info.ToObject()))
                         );
                     case "add":
-                        Busy(document, "add the layout");
+                        RefuseIfBusy(document, _host.SessionOf(document), "The layout was not added.");
                         return new JsonObject().Set(
                             "layout",
                             CadLayouts
@@ -42,7 +42,7 @@ namespace OpenCAD2D
                                 .ToObject()
                         );
                     case "setup":
-                        Busy(document, "set up the layout");
+                        RefuseIfBusy(document, _host.SessionOf(document), "The layout was not set up.");
                         return new JsonObject().Set(
                             "layout",
                             CadLayouts
@@ -58,7 +58,7 @@ namespace OpenCAD2D
                                 .ToObject()
                         );
                     case "viewport":
-                        Busy(document, "add the viewport");
+                        RefuseIfBusy(document, _host.SessionOf(document), "The viewport was not added.");
                         double[] frame = request.GetArray("frame").Select(AsNumber).ToArray();
                         JsonArray at = request.GetArray("center");
                         double[] center = at.Count == 0 ? null : at.Select(AsNumber).ToArray();

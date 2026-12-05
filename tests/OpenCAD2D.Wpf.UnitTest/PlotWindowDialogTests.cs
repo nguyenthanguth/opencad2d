@@ -53,23 +53,31 @@ namespace OpenCAD2D.Wpf.UnitTest
                     null
                 );
                 var window = new PlotWindow(new PlotDialogViewModel(document, job, false, null));
-                // A window never shown reads Collapsed; what matters is that Preview… leaves it as it was.
-                Visibility before = window.Visibility;
-                Visibility? seen = null;
-                bool asked = false;
-                window.Model.ShowPreview = preview =>
+
+                try
                 {
-                    asked = true;
-                    seen = window.Visibility;
-                    return false;
-                };
+                    // A window never shown reads Collapsed; what matters is that Preview… leaves it as it was.
+                    Visibility before = window.Visibility;
+                    Visibility? seen = null;
+                    bool asked = false;
+                    window.Model.ShowPreview = preview =>
+                    {
+                        asked = true;
+                        seen = window.Visibility;
+                        return false;
+                    };
 
-                var button = (ButtonBase)FindByContent(window.Body, "Preview…");
-                button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                    var button = (ButtonBase)FindByContent(window.Body, "Preview…");
+                    button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
-                Assert.True(asked);
-                Assert.Equal(before, seen);
-                Assert.Equal(before, window.Visibility);
+                    Assert.True(asked);
+                    Assert.Equal(before, seen);
+                    Assert.Equal(before, window.Visibility);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 

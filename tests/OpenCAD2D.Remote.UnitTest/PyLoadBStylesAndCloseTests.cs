@@ -79,10 +79,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.False(remote.SendCommand("LINE", TimeSpan.Zero).Completed);
 
                 CadRemoteException refused = Assert.Throws<CadRemoteException>(() => remote.Close(true));
-                Assert.Equal(
-                    "The drawing A-101.dxf is busy with the command LINE: end it, then close the drawing again.",
-                    refused.Message
-                );
+                Assert.Equal(CadRemoteServer.BusyWords("LINE", "Nothing was closed."), refused.Message);
                 Assert.Single(host.Documents);
             }
         }

@@ -418,6 +418,41 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>The current construction plane's world Z: the active UCS origin's Z plus the drawing's <c>ELEVATION</c>.</summary>
+        private static double DrawingElevation(CadCommandContext c) => c.Session.Ucs.Origin.Z + c.Database.Elevation;
+
+        /// <summary>
+        /// The world Z of a circle made by CIRCLE Ttr or 3P, matching AutoCAD 2021: the common elevation of the touched
+        /// objects when the first pick is a flat tangent object and every touched object lies at that same elevation
+        /// (within the session's point tolerance), or <see cref="DrawingElevation"/> otherwise (including when 3P starts
+        /// with a plain point or when touched objects differ in elevation).
+        /// </summary>
+        private static double CircleElevation(CadCommandContext c, List<Touch> touches)
+        {
+            double fallback = DrawingElevation(c);
+
+            if (touches.Count == 0 || !touches[0].Elevation.HasValue)
+            {
+                return fallback;
+            }
+
+            double z = touches[0].Elevation.Value;
+            double equal = c.Session.Tolerance.EqualPoint;
+
+            for (int i = 1; i < touches.Count; i++)
+            {
+                if (touches[i].IsObject)
+                {
+                    if (!touches[i].Elevation.HasValue || Math.Abs(touches[i].Elevation.Value - z) > equal)
+                    {
+                        return fallback;
+                    }
+                }
+            }
+
+            return z;
+        }
+
         /// <summary>One thing a circle of CIRCLE passes through or touches: the point picked, and the line, arc or circle picked where it touches one.</summary>
         private sealed class Touch
         {
@@ -439,6 +474,11 @@ namespace OpenCAD2D
 
                 Shape = Shape.Of(entity);
                 IsObject = true;
+
+                if (Flat(entity))
+                {
+                    Elevation = Height(entity);
+                }
 
                 if (entity is DxfLine line)
                 {
@@ -465,6 +505,9 @@ namespace OpenCAD2D
 
             /// <summary>Whether it is an object touched rather than a point passed through.</summary>
             public bool IsObject { get; }
+
+            /// <summary>The world Z of the flat object touched; null for a plain point or a non-flat line.</summary>
+            public double? Elevation { get; }
 
             /// <summary>
             /// The condition of touching and its slopes by x, y and r: a point at the radius from the centre; a line at the radius

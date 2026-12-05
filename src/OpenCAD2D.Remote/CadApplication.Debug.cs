@@ -35,12 +35,19 @@ namespace OpenCAD2D.Remote
     /// <summary>The last lines of a drawing's command line, as <see cref="CadRemoteDocument.GetHistory"/> reads them.</summary>
     public sealed class CadRemoteHistory
     {
-        internal CadRemoteHistory(IReadOnlyList<string> lines, int total, bool running, string prompt)
+        internal CadRemoteHistory(
+            IReadOnlyList<string> lines,
+            int total,
+            bool running,
+            string prompt,
+            bool programRun = false
+        )
         {
             Lines = lines;
             Total = total;
             IsRunning = running;
             Prompt = prompt;
+            IsProgramRun = programRun;
         }
 
         /// <summary>Gets the lines asked for, the oldest first: each command, each prompt with its answer, each message.</summary>
@@ -54,6 +61,9 @@ namespace OpenCAD2D.Remote
 
         /// <summary>Gets the prompt a running command waits at; empty where none runs.</summary>
         public string Prompt { get; }
+
+        /// <summary>Gets whether the running command is a program's own run rather than a command of the user.</summary>
+        internal bool IsProgramRun { get; }
     }
 
     /// <summary>One fault of the app: an exception its crash log holds, or a request it could not answer.</summary>

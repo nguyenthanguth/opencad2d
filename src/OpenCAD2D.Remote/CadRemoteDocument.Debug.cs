@@ -36,7 +36,8 @@ namespace OpenCAD2D.Remote
                 lines,
                 (int)answer.GetLong("total"),
                 answer.GetBool("running"),
-                answer.GetString("prompt") ?? string.Empty
+                answer.GetString("prompt") ?? string.Empty,
+                answer.GetBool("programRun")
             );
         }
     }

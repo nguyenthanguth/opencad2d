@@ -428,7 +428,8 @@ namespace OpenCAD2D
         /// <summary>VIEWCTR: the point of the drawing at the centre of the view worked in, in the user coordinate system.</summary>
         private static GeoPoint3 ViewCentre(CadCommandSession session)
         {
-            // With no window the view is the session's own (CommandView), the origin until a ZOOM or a PAN moves it.
+            // With no window the view is the session's own (CommandView): the drawing's saved active view (the origin
+            // when it has none) until a ZOOM or a PAN moves it.
             CadView view = session.WorkView ?? session.CommandView;
             return session.Ucs.ToUcs(new GeoPoint3(view.CenterX, view.CenterY, 0.0));
         }

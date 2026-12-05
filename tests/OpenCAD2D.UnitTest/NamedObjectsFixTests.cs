@@ -984,6 +984,128 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        [Fact]
+        public void PurgeRegapps_FoldsGreekTonosAndDialytika_AsAutoCadDoes()
+        {
+            // Measured in AutoCAD 2021 (misc44-acad/greek-prompt.txt & greek-full.txt):
+            // - Greek tonos/dialytika/polytonic forms fold to their base Greek letter (Α..Ω) in primary pass,
+            //   then order by combining-mark weights in pass 2 (e.g. ΑA < ΆA < ΑB < ΈA, ΑA < άa < ΑB < ΈA,
+            //   Α < Ά < Ὰ < Ἀ < Ἁ, Ι < Ί < Ϊ < ΐ, ΑΑ < ΑΆ < ΆΑ < ΆΆ < ΑΒ).
+            // ΆA and άa collide case-insensitively in one APPID table, so test the lowercase prompt case in its own drawing.
+            CadDocument lowerDoc = Blank();
+            CadCommandSession lowerSession = Session(lowerDoc);
+            lowerSession.Tolerance = Tolerance.Default;
+
+            string[] promptLowerExpected = { "\u0391A", "\u03ACa", "\u0391B", "\u0388A" };
+
+            for (int i = promptLowerExpected.Length - 1; i >= 0; i--)
+            {
+                RegisterApp(lowerSession, promptLowerExpected[i]);
+            }
+
+            int beforeLower = lowerSession.History.Count;
+            Run(lowerSession, "-PURGE", "R", "*", "N");
+            List<string> lowerPurged = lowerSession
+                .History.Skip(beforeLower)
+                .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                promptLowerExpected
+                    .Select(n => "Deleting registered application \"" + n + "\".")
+                    .Concat(new[] { promptLowerExpected.Length + " registered applications deleted." }),
+                lowerPurged
+            );
+
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            string[] expected =
+            {
+                "\u0391", // Α
+                "\u0386", // Ά
+                "\u1FBA", // Ὰ
+                "\u1F08", // Ἀ
+                "\u1F09", // Ἁ
+                "\u0391_1", // Α_1
+                "\u0386_2", // Ά_2
+                "\u03AC_3", // ά_3
+                "\u0391\u0301_4", // Α + U+0301 _4
+                "\u1F08_5", // Ἀ_5
+                "\u1F09_6", // Ἁ_6
+                "\u1FBA_7", // Ὰ_7
+                "\u1FBB_8", // Ά_8
+                "\u0391_9", // Α_9
+                "\u0391A", // ΑA
+                "\u0386A", // ΆA
+                "\u0391B", // ΑB
+                "\u0391\u0391", // ΑΑ
+                "\u0391\u0386", // ΑΆ
+                "\u0386\u0391", // ΆΑ
+                "\u0386\u0386", // ΆΆ
+                "\u0391\u0392", // ΑΒ
+                "\u0392_0", // Β_0
+                "\u0395A", // ΕA
+                "\u0388A", // ΈA
+                "\u0395B", // ΕB
+                "\u0388B", // ΈB
+                "\u0396A", // ΖA
+                "\u0397A", // ΗA
+                "\u0389A", // ΉA
+                "\u0397B", // ΗB
+                "\u0399", // Ι
+                "\u038A", // Ί
+                "\u03AA", // Ϊ
+                "\u0390", // ΐ
+                "\u0399_1", // Ι_1
+                "\u038A_2", // Ί_2
+                "\u03AA_3", // Ϊ_3
+                "\u0390_4", // ΐ_4
+                "\u03CA_5", // ϊ_5
+                "\u0399_6", // Ι_6
+                "\u0399A", // ΙA
+                "\u038AA", // ΊA
+                "\u03AAA", // ΪA
+                "\u0390A", // ΐA
+                "\u0399B", // ΙB
+                "\u039AA", // ΚA
+                "\u039FA", // ΟA
+                "\u038CA", // ΌA
+                "\u039FB", // ΟB
+                "\u03A3_1", // Σ_1
+                "\u03C2_2", // ς_2
+                "\u03C3_3", // σ_3
+                "\u03A3_4", // Σ_4
+                "\u03A3A", // ΣA
+                "\u03A5A", // ΥA
+                "\u038EA", // ΎA
+                "\u03ABA", // ΫA
+                "\u03B0A", // ΰA
+                "\u03A5B", // ΥB
+                "\u03A9A", // ΩA
+                "\u038FA", // ΏA
+                "\u03A9B", // ΩB
+            };
+
+            for (int i = expected.Length - 1; i >= 0; i--)
+            {
+                RegisterApp(session, expected[i]);
+            }
+
+            int beforePurge = session.History.Count;
+            Run(session, "-PURGE", "R", "*", "N");
+            List<string> purgedLines = session
+                .History.Skip(beforePurge)
+                .SkipWhile(l => !l.StartsWith("Deleting registered application ", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(
+                expected
+                    .Select(n => "Deleting registered application \"" + n + "\".")
+                    .Concat(new[] { expected.Length + " registered applications deleted." }),
+                purgedLines
+            );
+        }
+
         #endregion
     }
 }

@@ -53,8 +53,12 @@ namespace OpenCAD2D.Wpf.UnitTest
             TextWindowTextBoxTests.OnSta(() =>
             {
                 CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "Drawing1.dxf");
+                document.Database.Limmin = new GeoPoint2(0, 0);
+                document.Database.Limmax = new GeoPoint2(0, 0);
                 CadSpace model = document.ModelSpace;
-                var job = new CadPlotJob(model, CadPlotSettings.Read(document, model), DisplayBox.Empty, null);
+                CadPlotSettings emptyLimits = CadPlotSettings.Read(document, model);
+                emptyLimits.Area = CadPlotArea.Limits;
+                var job = new CadPlotJob(model, emptyLimits, DisplayBox.Empty, null);
                 var pageSetup = new PlotDialogViewModel(document, job, isPageSetup: true, editsPageSetup: "S1")
                 {
                     OpenedFromManager = true,

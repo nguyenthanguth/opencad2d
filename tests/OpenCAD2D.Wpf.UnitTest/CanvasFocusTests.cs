@@ -121,9 +121,18 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             OnSta(() =>
             {
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, null, false));
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, null, true));
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(new Window(), null, false));
+                var window = new Window();
+
+                try
+                {
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, null, false));
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, null, true));
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(window, null, false));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -345,20 +354,29 @@ namespace OpenCAD2D.Wpf.UnitTest
                     panel.UpdateLayout();
                     Assert.True(box.IsVisible);
 
-                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new Button(), false));
-                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new ItemsControl(), true));
-                    Assert.False(CadWorkspace.CanvasTakesKeyboard(null, box, false));
-                    Assert.False(CadWorkspace.CanvasTakesKeyboard(null, box, true));
-                    Assert.False(CadWorkspace.CanvasTakesKeyboard(new Window(), combo, false));
-                    Assert.False(CadWorkspace.CanvasTakesKeyboard(null, password, false));
-                    Assert.False(CadWorkspace.CanvasTakesKeyboard(new Button(), box, false));
+                    var window = new Window();
 
-                    // The same box, collapsed or disabled, cannot take the keyboard back: it keeps nothing.
-                    box.Visibility = Visibility.Collapsed;
-                    password.IsEnabled = false;
-                    panel.UpdateLayout();
-                    Assert.True(CadWorkspace.CanvasTakesKeyboard(new Window(), box, true));
-                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, password, false));
+                    try
+                    {
+                        Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new Button(), false));
+                        Assert.True(CadWorkspace.CanvasTakesKeyboard(null, new ItemsControl(), true));
+                        Assert.False(CadWorkspace.CanvasTakesKeyboard(null, box, false));
+                        Assert.False(CadWorkspace.CanvasTakesKeyboard(null, box, true));
+                        Assert.False(CadWorkspace.CanvasTakesKeyboard(window, combo, false));
+                        Assert.False(CadWorkspace.CanvasTakesKeyboard(null, password, false));
+                        Assert.False(CadWorkspace.CanvasTakesKeyboard(new Button(), box, false));
+
+                        // The same box, collapsed or disabled, cannot take the keyboard back: it keeps nothing.
+                        box.Visibility = Visibility.Collapsed;
+                        password.IsEnabled = false;
+                        panel.UpdateLayout();
+                        Assert.True(CadWorkspace.CanvasTakesKeyboard(window, box, true));
+                        Assert.True(CadWorkspace.CanvasTakesKeyboard(null, password, false));
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 }
             });
         }
@@ -391,8 +409,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(editor.IsVisible);
 
                     // The keyboard is nowhere for a moment and the focus scope still remembers the editor.
-                    Assert.False(CadWorkspace.CanvasTakesKeyboard(null, editor, false));
-                    Assert.False(CadWorkspace.CanvasTakesKeyboard(new Window(), editor, false));
+                    var window = new Window();
+
+                    try
+                    {
+                        Assert.False(CadWorkspace.CanvasTakesKeyboard(null, editor, false));
+                        Assert.False(CadWorkspace.CanvasTakesKeyboard(window, editor, false));
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
 
                     // A drawing shown while the editor holds the keyboard does not take it either.
                     Assert.False(CadWorkspace.CanvasTakesKeyboard(editor, editor, true));
@@ -472,9 +499,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var disabled = new TextBox { IsEnabled = false };
 
                 // Neither is in a window, so neither is visible: a box that is not shown or not enabled holds nothing.
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(new Window(), collapsed, true));
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, collapsed, false));
-                Assert.True(CadWorkspace.CanvasTakesKeyboard(null, disabled, true));
+                var window = new Window();
+
+                try
+                {
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(window, collapsed, true));
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, collapsed, false));
+                    Assert.True(CadWorkspace.CanvasTakesKeyboard(null, disabled, true));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -485,18 +521,27 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 var workspace = new StackPanel();
 
-                // Window present and active, the keyboard nowhere or on the Window, nothing remembered, a drawing shown.
-                Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, null, null, workspace));
-                Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, new Window(), null, workspace));
+                var window = new Window();
 
-                // A collapsed command line remembered (COMMANDLINEHIDE) changes nothing.
-                var collapsed = new TextBox { Visibility = Visibility.Collapsed };
-                Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, new Window(), collapsed, workspace));
-                Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, false, false, null, collapsed, workspace));
+                try
+                {
+                    // Window present and active, the keyboard nowhere or on the Window, nothing remembered, a drawing shown.
+                    Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, null, null, workspace));
+                    Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, window, null, workspace));
 
-                // A window not active, or a box visible and enabled in use, keeps it.
-                Assert.False(CadWorkspace.ShouldTakeCanvas(true, false, true, false, null, null, workspace));
-                Assert.False(CadWorkspace.ShouldTakeCanvas(true, true, true, true, new TextBox(), null, workspace));
+                    // A collapsed command line remembered (COMMANDLINEHIDE) changes nothing.
+                    var collapsed = new TextBox { Visibility = Visibility.Collapsed };
+                    Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, true, false, window, collapsed, workspace));
+                    Assert.True(CadWorkspace.ShouldTakeCanvas(true, true, false, false, null, collapsed, workspace));
+
+                    // A window not active, or a box visible and enabled in use, keeps it.
+                    Assert.False(CadWorkspace.ShouldTakeCanvas(true, false, true, false, null, null, workspace));
+                    Assert.False(CadWorkspace.ShouldTakeCanvas(true, true, true, true, new TextBox(), null, workspace));
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 

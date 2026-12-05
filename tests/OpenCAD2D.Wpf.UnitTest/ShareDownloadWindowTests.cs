@@ -599,30 +599,39 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new ShareDownloadWindow(dialog);
-                FrameworkElement body = window.Body;
-                window.Content = null;
-                body.DataContext = dialog;
-                dialog.OpenBrowser = address => opened = address;
-                window.Content = null;
-                Layout(body);
 
-                List<DependencyObject> all = Descendants(body).ToList();
-                Assert.Equal(Visibility.Visible, ((FrameworkElement)Named(all, "Details")).Visibility);
-                Assert.Equal("Stairs", Assert.Single(all.OfType<TextBlock>(), t => t.Text == "Stairs").Text);
-                Assert.Contains(all.OfType<TextBlock>(), t => t.Text == "Not on this PC");
-                Assert.Contains(all.OfType<TextBlock>(), t => t.Text == "Approved by the Share reviewers, 2026-11-20");
-                Assert.Equal("Download and load", ((Button)Named(all, "DownloadButton")).Content);
-                Assert.Equal("Close", ((Button)Named(all, "CloseButton")).Content);
-                Assert.Equal("Find", ((Button)Named(all, "FindButton")).Content);
-                Assert.Equal(Path.Combine(Program, "Plugins", "stairs"), ((TextBox)Named(all, "SaveToBox")).Text);
-                Assert.True(((TextBox)Named(all, "SaveToBox")).IsReadOnly);
-                Assert.True(((CheckBox)Named(all, "LoadNowBox")).IsChecked);
-                Assert.Equal("Load it now, and at every start", ((CheckBox)Named(all, "LoadNowBox")).Content);
-                Assert.Equal("https://opencad2d.com/share/stairs", ((TextBox)Named(all, "LinkBox")).Text);
-                Assert.Equal(Visibility.Collapsed, ((FrameworkElement)Named(all, "ResultLine")).Visibility);
+                try
+                {
+                    FrameworkElement body = window.Body;
+                    window.Content = null;
+                    body.DataContext = dialog;
+                    dialog.OpenBrowser = address => opened = address;
+                    Layout(body);
 
-                Hyperlink link = all.OfType<Hyperlink>().Single();
-                link.Command.Execute(null);
+                    List<DependencyObject> all = Descendants(body).ToList();
+                    Assert.Equal(Visibility.Visible, ((FrameworkElement)Named(all, "Details")).Visibility);
+                    Assert.Equal("Stairs", Assert.Single(all.OfType<TextBlock>(), t => t.Text == "Stairs").Text);
+                    Assert.Contains(all.OfType<TextBlock>(), t => t.Text == "Not on this PC");
+                    Assert.Contains(all.OfType<TextBlock>(), t =>
+                        t.Text == "Approved by the Share reviewers, 2026-11-20"
+                    );
+                    Assert.Equal("Download and load", ((Button)Named(all, "DownloadButton")).Content);
+                    Assert.Equal("Close", ((Button)Named(all, "CloseButton")).Content);
+                    Assert.Equal("Find", ((Button)Named(all, "FindButton")).Content);
+                    Assert.Equal(Path.Combine(Program, "Plugins", "stairs"), ((TextBox)Named(all, "SaveToBox")).Text);
+                    Assert.True(((TextBox)Named(all, "SaveToBox")).IsReadOnly);
+                    Assert.True(((CheckBox)Named(all, "LoadNowBox")).IsChecked);
+                    Assert.Equal("Load it now, and at every start", ((CheckBox)Named(all, "LoadNowBox")).Content);
+                    Assert.Equal("https://opencad2d.com/share/stairs", ((TextBox)Named(all, "LinkBox")).Text);
+                    Assert.Equal(Visibility.Collapsed, ((FrameworkElement)Named(all, "ResultLine")).Visibility);
+
+                    Hyperlink link = all.OfType<Hyperlink>().Single();
+                    link.Command.Execute(null);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
 
             Assert.Equal("https://opencad2d.com/share", opened.AbsoluteUri);
@@ -681,17 +690,25 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new ShareDownloadWindow(dialog);
-                FrameworkElement body = window.Body;
-                window.Content = null;
-                body.DataContext = dialog;
-                Layout(body);
-                List<DependencyObject> all = Descendants(body).ToList();
 
-                Assert.Equal(Visibility.Collapsed, ((FrameworkElement)Named(all, "Details")).Visibility);
-                Assert.Equal(Visibility.Visible, ((FrameworkElement)Named(all, "ResultLine")).Visibility);
-                Assert.Equal("Share has no tool called \"nothing\".", ((TextBlock)Named(all, "ResultText")).Text);
-                Color ground = ((SolidColorBrush)((Border)Named(all, "ResultLine")).Background).Color;
-                Assert.True(ground.R > ground.G, "The error line is reddish: " + ground);
+                try
+                {
+                    FrameworkElement body = window.Body;
+                    window.Content = null;
+                    body.DataContext = dialog;
+                    Layout(body);
+                    List<DependencyObject> all = Descendants(body).ToList();
+
+                    Assert.Equal(Visibility.Collapsed, ((FrameworkElement)Named(all, "Details")).Visibility);
+                    Assert.Equal(Visibility.Visible, ((FrameworkElement)Named(all, "ResultLine")).Visibility);
+                    Assert.Equal("Share has no tool called \"nothing\".", ((TextBlock)Named(all, "ResultText")).Text);
+                    Color ground = ((SolidColorBrush)((Border)Named(all, "ResultLine")).Background).Color;
+                    Assert.True(ground.R > ground.G, "The error line is reddish: " + ground);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 

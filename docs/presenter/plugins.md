@@ -697,7 +697,8 @@ code the command runs, so what it shows is what the typed command shows and U ta
 
 Points are of the world (WCS), not of the UCS, as AutoCAD's .NET API takes them, and in the units of the drawing. A drawing
 shown in the window is zoomed on the canvas; a session with no window (a test of your plugin) has a view of its own, 942
-by 534 pixels showing 10 units of height about the origin, which the view calls work on, and `HasWindow` says false. On a
+by 534 pixels starting from the drawing's saved `*Active` VPORT centre and height (falling back to 10 units of height about
+the origin when the drawing has none), which the view calls work on, and `HasWindow` says false. On a
 drawing with a line from (0, 0) to (100, 0) and a circle about (50, 50) of radius 25, that view after `ZoomExtents()` shows
 (-23.502, -4.167) to (123.502, 79.167); after `ZoomWindow(new GeoPoint2(0, 0), new GeoPoint2(10, 10))`, (-3.820, 0) to
 (13.820, 10); then `Pan(new GeoVector2(10, 0))` shows (-13.820, 0) to (3.820, 10); `ZoomCenter(new GeoPoint2(50, 50), 20)`

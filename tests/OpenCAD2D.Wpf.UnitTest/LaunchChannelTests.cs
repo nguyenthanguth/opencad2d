@@ -285,5 +285,90 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(new[] { "a", "b" }, opened);
             Assert.Equal(0, files.Waiting);
         }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void DisposeWithNoClientConnected_ReturnsWithinTheLimit_LeavesNoThreadRunning_AndFreesTheName()
+        {
+            string name = NewName();
+            CadLaunchChannel owner = CadLaunchChannel.TryClaim(name, _ => { });
+            Assert.NotNull(owner);
+            Thread[] threads = owner.SnapshotThreads();
+            Assert.Single(threads);
+
+            var watch = Stopwatch.StartNew();
+            owner.Dispose();
+            watch.Stop();
+
+            Assert.True(watch.ElapsedMilliseconds < 2000, "Dispose took " + watch.ElapsedMilliseconds + " ms.");
+            Assert.All(threads, t => Assert.False(t.IsAlive));
+
+            using (CadLaunchChannel again = CadLaunchChannel.TryClaim(name, _ => { }))
+            {
+                Assert.NotNull(again);
+            }
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void DisposeWithAClientConnected_ReturnsWithinTheLimit_LeavesNoThreadRunning_AndFreesTheNameWhileTheClientStaysOpen()
+        {
+            string name = NewName();
+            var sink = new BlockingCollection<string>();
+            CadLaunchChannel owner = CadLaunchChannel.TryClaim(name, sink.Add);
+            Assert.NotNull(owner);
+
+            using (var idle = new NamedPipeClientStream(".", name, PipeDirection.InOut))
+            {
+                idle.Connect(1000);
+
+                // Forwarding a second path confirms the listener has already handed the idle client to its Serve thread.
+                Assert.True(CadLaunchChannel.TryForward(name, @"D:\a.dxf", 1000, 3000));
+                Assert.True(sink.TryTake(out string got, 5000));
+                Assert.Equal(@"D:\a.dxf", got);
+                Thread.Sleep(100);
+
+                Thread[] threads = owner.SnapshotThreads();
+                Assert.True(threads.Length >= 2, "Expected listener and Serve thread, got " + threads.Length);
+
+                var watch = Stopwatch.StartNew();
+                owner.Dispose();
+                watch.Stop();
+
+                Assert.True(watch.ElapsedMilliseconds < 2000, "Dispose took " + watch.ElapsedMilliseconds + " ms.");
+                Assert.All(threads, t => Assert.False(t.IsAlive));
+
+                // The Serve thread must have exited and closed its pipe, freeing the name even while the client holds its end.
+                using (CadLaunchChannel again = CadLaunchChannel.TryClaim(name, sink.Add))
+                {
+                    Assert.NotNull(again);
+                }
+            }
+        }
+
+        [Fact]
+        public void DisposeWithAnIdleClientAndReclaimRepeatedly_NeverFindsThePipeTakenOrAThreadAlive()
+        {
+            string name = NewName();
+
+            for (int i = 0; i < 15; i++)
+            {
+                CadLaunchChannel owner = CadLaunchChannel.TryClaim(name, _ => { });
+                Assert.NotNull(owner);
+
+                using (var idle = new NamedPipeClientStream(".", name, PipeDirection.InOut))
+                {
+                    idle.Connect(1000);
+                    Thread[] threads = owner.SnapshotThreads();
+                    owner.Dispose();
+                    Assert.All(threads, t => Assert.False(t.IsAlive));
+
+                    using (CadLaunchChannel again = CadLaunchChannel.TryClaim(name, _ => { }))
+                    {
+                        Assert.NotNull(again);
+                    }
+                }
+            }
+        }
     }
 }

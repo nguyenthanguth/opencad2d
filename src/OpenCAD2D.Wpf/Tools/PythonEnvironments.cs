@@ -345,19 +345,7 @@ namespace OpenCAD2D.Wpf
                 );
                 PythonRun installed = PythonRun.Start(
                     python.Executable,
-                    new[]
-                    {
-                        "-m",
-                        "pip",
-                        "--python",
-                        venvPython,
-                        "install",
-                        "--no-deps",
-                        "-r",
-                        Path.Combine(staging, RequirementsFile),
-                    }
-                        .Concat(_pipOptions)
-                        .Concat(OnlyWheels),
+                    ApprovedInstallArguments(venvPython, Path.Combine(staging, RequirementsFile)),
                     PipMilliseconds,
                     staging
                 );
@@ -393,6 +381,13 @@ namespace OpenCAD2D.Wpf
 
             return PythonEnvironment.Ready(target, packages);
         }
+
+        /// <summary>Builds the pip argument list for installing the approved exact-version package set into a tool's venv.</summary>
+        internal string[] ApprovedInstallArguments(string venvPython, string requirementsFile) =>
+            new[] { "-m", "pip", "--python", venvPython, "install", "--no-deps", "-r", requirementsFile }
+                .Concat(_pipOptions)
+                .Concat(OnlyWheels)
+                .ToArray();
 
         /// <summary>Lists what pip would install, with the pins of <see cref="PythonRequirement"/> taken back one at a time where pip cannot install them; null with the lines to show where pip cannot resolve the file at all.</summary>
         private IReadOnlyList<PythonPackage> Resolve(

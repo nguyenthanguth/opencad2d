@@ -268,6 +268,9 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                // The Publish dialog runs synchronously on the UI thread and may add more sheets of the open drawing.
+                publish.List.Session = _current?.Session;
+
                 if (!ShowPublish(new PublishViewModel(publish.List)))
                 {
                     Say("The publishing operation was canceled.");
@@ -338,7 +341,7 @@ namespace OpenCAD2D.Wpf
                     Document
                 );
                 publish.List.Options.PublishTo = to;
-                publish.List.Session = _current?.Session;
+                publish.List.SnapshotDisplays(_current?.Session);
                 Say(publish.Summary);
 
                 foreach (string line in publish.Skipped)

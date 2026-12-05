@@ -566,8 +566,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                         Dynamic(new Version(2, 1, 1, 0), "Copyright © 2026 Nguyen Thang"),
                         "OpenCAD2D"
                     );
-                    window.Apply(new CadStartStep("Loading plugins…", 50));
-                    picture = Draw(window.Body, png);
+
+                    try
+                    {
+                        window.Apply(new CadStartStep("Loading plugins…", 50));
+                        picture = Draw(window.Body, png);
+                    }
+                    finally
+                    {
+                        window.Close();
+                    }
                 });
 
                 Assert.Equal(600, picture.PixelWidth);

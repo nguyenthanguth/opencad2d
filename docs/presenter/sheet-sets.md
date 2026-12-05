@@ -188,7 +188,9 @@ Publish Using Page Setup Override publishes every sheet by a page setup of the p
 Reverse Order writes the pages, and their bookmarks, in the reverse of set order. Sheet Set PDF Publish Options keeps
 Location, Prompt for name and Multi-sheet file in the .dst; Include hyperlinks, Create bookmarks and File name last for
 the session. While it runs a small window shows "Sheet 4 of 9: A-103 Roof Plan"; Cancel stops at the next sheet, and a
-PDF of several sheets that was not finished is not written. Publish to Plotter runs with no progress window. While a
+PDF of several sheets that was not finished is not written. Before the worker starts, the live views of any `Display`
+sheets of the open drawing are captured as plain boxes on the UI thread, so the worker never reads the session or view
+state and changes to the view afterwards do not alter the publish plan. Publish to Plotter runs with no progress window. While a
 publish to PDF runs, its progress window is modal over the main window, work sent from another program (Remote, MCP, Python) waits
 for it to end, autosave writes nothing until the next time it is due, and if Windows ends the session (logoff, shutdown or restart)
 OpenCAD2D asks whether to wait for the publish to finish, cancel it, or keep open.

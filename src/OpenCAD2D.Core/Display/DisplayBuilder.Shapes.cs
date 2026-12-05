@@ -408,17 +408,10 @@ namespace OpenCAD2D
                 GeoPoint3 p0 = vertices[i];
                 GeoPoint3 p1 = vertices[(i + 1) % n];
                 double bulge = bulges[i];
-
-                if (
-                    (
-                        normals != null ? normals[i]
-                        : loop != null ? loop.GetNormalAt(i)
-                        : chain.GetNormalAt(i)
-                    ).Z < 0.0
-                )
-                {
-                    bulge = -bulge;
-                }
+                GeoVector3 normal =
+                    normals != null ? normals[i]
+                    : loop != null ? loop.GetNormalAt(i)
+                    : chain.GetNormalAt(i);
 
                 if (run.Count == 0)
                 {
@@ -433,18 +426,37 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                Bulge(
-                    p0.X,
-                    p0.Y,
-                    p1.X,
-                    p1.Y,
-                    bulge,
-                    out double cx,
-                    out double cy,
-                    out double radius,
-                    out double start,
-                    out double sweep
-                );
+                if (!IsFlat(normal))
+                {
+                    sampled = true;
+                    SampleBulge3d(p0, p1, bulge, normal, m, run, true);
+                    continue;
+                }
+
+                if (normal.Z < 0.0)
+                {
+                    bulge = -bulge;
+                }
+
+                if (
+                    !DisplayItem2.TryBulgeArc(
+                        p0.X,
+                        p0.Y,
+                        p1.X,
+                        p1.Y,
+                        bulge,
+                        out double cx,
+                        out double cy,
+                        out double radius,
+                        out double start,
+                        out double sweep
+                    )
+                )
+                {
+                    run.Add(m.X(p1.X, p1.Y));
+                    run.Add(m.Y(p1.X, p1.Y));
+                    continue;
+                }
 
                 if (m.IsSimilarity)
                 {
@@ -532,7 +544,7 @@ namespace OpenCAD2D
         /// A LWPOLYLINE with a width, as AutoCAD fills it: each segment of a width a band about its centre line, straight or along
         /// its arc, from its start width to its end width, and a segment of none a line. A band wider than twice its arc's
         /// radius crosses the centre, as the dot of AutoCAD's arrowhead _Dot fills a disc. False, nothing added, for a polyline
-        /// whose normal is not the world's Z, which is drawn by its centre line.
+        /// whose plane is tilted out of the world's XY plane, which is drawn by its centre line.
         /// </summary>
         private bool AddWide(
             DxfPolyline polyline,
@@ -546,20 +558,21 @@ namespace OpenCAD2D
             GeoVector3 normal = polyline.Normal;
             int n = polyline.NumberOfVertices;
 
-            if (n < 2 || !(normal.Z > 0.0) || !IsFlat(normal))
+            if (n < 2 || !(Math.Abs(normal.Z) > 0.0) || !IsFlat(normal))
             {
                 return false;
             }
 
             int edges = polyline.Closed ? n : n - 1;
+            bool inverted = normal.Z < 0.0;
 
             for (int i = 0; i < edges; i++)
             {
-                GeoPoint2 p0 = polyline.GetPoint2dAt(i);
-                GeoPoint2 p1 = polyline.GetPoint2dAt((i + 1) % n);
+                GeoPoint3 p0 = polyline.GetPoint3dAt(i);
+                GeoPoint3 p1 = polyline.GetPoint3dAt((i + 1) % n);
                 double w0 = polyline.GetStartWidthAt(i) / 2.0;
                 double w1 = polyline.GetEndWidthAt(i) / 2.0;
-                double bulge = polyline.GetBulgeAt(i);
+                double bulge = inverted ? -polyline.GetBulgeAt(i) : polyline.GetBulgeAt(i);
                 double dx = p1.X - p0.X;
                 double dy = p1.Y - p0.Y;
                 double chord = Math.Sqrt(dx * dx + dy * dy);
@@ -597,18 +610,23 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    Bulge(
-                        p0.X,
-                        p0.Y,
-                        p1.X,
-                        p1.Y,
-                        bulge,
-                        out double cx,
-                        out double cy,
-                        out double radius,
-                        out double start,
-                        out double sweep
-                    );
+                    if (
+                        !DisplayItem2.TryBulgeArc(
+                            p0.X,
+                            p0.Y,
+                            p1.X,
+                            p1.Y,
+                            bulge,
+                            out double cx,
+                            out double cy,
+                            out double radius,
+                            out double start,
+                            out double sweep
+                        )
+                    )
+                    {
+                        continue;
+                    }
                     int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
 
                     if (w0 <= 0.0 && w1 <= 0.0)
@@ -793,31 +811,83 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The arc a bulge draws from one vertex to the next: its centre, radius, start angle and signed sweep.</summary>
-        private static void Bulge(
-            double x0,
-            double y0,
-            double x1,
-            double y1,
+        /// <summary>Appends intermediate (and optionally end) points of a 3D circular arc defined by bulge and plane normal, projected into the plan under a matrix.</summary>
+        private static void SampleBulge3d(
+            GeoPoint3 p0,
+            GeoPoint3 p1,
             double bulge,
-            out double cx,
-            out double cy,
-            out double radius,
-            out double start,
-            out double sweep
+            GeoVector3 normal,
+            Affine2 m,
+            List<double> into,
+            bool includeEnd
         )
         {
-            sweep = 4.0 * Math.Atan(bulge);
-            double dx = x1 - x0;
-            double dy = y1 - y0;
-            double chord = Math.Sqrt(dx * dx + dy * dy);
+            double dx = p1.X - p0.X;
+            double dy = p1.Y - p0.Y;
+            double dz = p1.Z - p0.Z;
+            double chord = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            double nLen = normal.Length;
+
+            if (!(chord > 0.0) || !(nLen > 1E-12))
+            {
+                if (includeEnd)
+                {
+                    into.Add(m.X(p1.X, p1.Y));
+                    into.Add(m.Y(p1.X, p1.Y));
+                }
+
+                return;
+            }
+
+            double nx = normal.X / nLen;
+            double ny = normal.Y / nLen;
+            double nz = normal.Z / nLen;
+            double ux = dx / chord;
+            double uy = dy / chord;
+            double uz = dz / chord;
+            double vx = ny * uz - nz * uy;
+            double vy = nz * ux - nx * uz;
+            double vz = nx * uy - ny * ux;
+            double vLen = Math.Sqrt(vx * vx + vy * vy + vz * vz);
+
+            if (!(vLen > 1E-12))
+            {
+                if (includeEnd)
+                {
+                    into.Add(m.X(p1.X, p1.Y));
+                    into.Add(m.Y(p1.X, p1.Y));
+                }
+
+                return;
+            }
+
+            vx /= vLen;
+            vy /= vLen;
+            vz /= vLen;
+            double sweep = 4.0 * Math.Atan(bulge);
             double h = chord / 2.0 / Math.Tan(sweep / 2.0);
-            double ux = chord > 0.0 ? dx / chord : 1.0;
-            double uy = chord > 0.0 ? dy / chord : 0.0;
-            cx = (x0 + x1) / 2.0 - uy * h;
-            cy = (y0 + y1) / 2.0 + ux * h;
-            radius = Math.Sqrt((x0 - cx) * (x0 - cx) + (y0 - cy) * (y0 - cy));
-            start = Math.Atan2(y0 - cy, x0 - cx);
+            double cx = 0.5 * (p0.X + p1.X) + vx * h;
+            double cy = 0.5 * (p0.Y + p1.Y) + vy * h;
+            double cz = 0.5 * (p0.Z + p1.Z) + vz * h;
+            double r0x = p0.X - cx;
+            double r0y = p0.Y - cy;
+            double r0z = p0.Z - cz;
+            double r90x = ny * r0z - nz * r0y;
+            double r90y = nz * r0x - nx * r0z;
+            double r90z = nx * r0y - ny * r0x;
+            int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
+            int last = includeEnd ? steps : steps - 1;
+
+            for (int k = 1; k <= last; k++)
+            {
+                double angle = sweep * k / steps;
+                double cos = Math.Cos(angle);
+                double sin = Math.Sin(angle);
+                double x = cx + r0x * cos + r90x * sin;
+                double y = cy + r0y * cos + r90y * sin;
+                into.Add(m.X(x, y));
+                into.Add(m.Y(x, y));
+            }
         }
 
         /// <summary>Appends a shape's points, in the drawing's plane under a transformation, to a chain; a curve is sampled finely.</summary>
@@ -912,33 +982,50 @@ namespace OpenCAD2D
             {
                 GeoPoint3 p0 = vertices[i];
                 GeoPoint3 p1 = vertices[(i + 1) % n];
-                double bulge = normals[i].Z < 0.0 ? -bulges[i] : bulges[i];
+                GeoVector3 normal = normals[i];
+                double bulge = bulges[i];
                 xy.Add(m.X(p0.X, p0.Y));
                 xy.Add(m.Y(p0.X, p0.Y));
 
                 if (Math.Abs(bulge) >= 1E-12)
                 {
-                    Bulge(
-                        p0.X,
-                        p0.Y,
-                        p1.X,
-                        p1.Y,
-                        bulge,
-                        out double cx,
-                        out double cy,
-                        out double radius,
-                        out double start,
-                        out double sweep
-                    );
-                    int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
-
-                    for (int k = 1; k < steps; k++)
+                    if (!IsFlat(normal))
                     {
-                        double angle = start + sweep * k / steps;
-                        double x = cx + radius * Math.Cos(angle);
-                        double y = cy + radius * Math.Sin(angle);
-                        xy.Add(m.X(x, y));
-                        xy.Add(m.Y(x, y));
+                        SampleBulge3d(p0, p1, bulge, normal, m, xy, false);
+                    }
+                    else
+                    {
+                        if (normal.Z < 0.0)
+                        {
+                            bulge = -bulge;
+                        }
+
+                        if (
+                            DisplayItem2.TryBulgeArc(
+                                p0.X,
+                                p0.Y,
+                                p1.X,
+                                p1.Y,
+                                bulge,
+                                out double cx,
+                                out double cy,
+                                out double radius,
+                                out double start,
+                                out double sweep
+                            )
+                        )
+                        {
+                            int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
+
+                            for (int k = 1; k < steps; k++)
+                            {
+                                double angle = start + sweep * k / steps;
+                                double x = cx + radius * Math.Cos(angle);
+                                double y = cy + radius * Math.Sin(angle);
+                                xy.Add(m.X(x, y));
+                                xy.Add(m.Y(x, y));
+                            }
+                        }
                     }
                 }
             }

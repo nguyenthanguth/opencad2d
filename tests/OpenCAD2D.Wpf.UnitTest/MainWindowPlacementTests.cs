@@ -274,16 +274,24 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new Window { MinWidth = 960, MinHeight = 600 };
-                double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
 
-                CadWindowPlacer.Apply(window, new CadFittedWindow(120, 90, 1400, 900, false), scale);
+                try
+                {
+                    double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
 
-                Assert.Equal(WindowStartupLocation.Manual, window.WindowStartupLocation);
-                Assert.Equal(WindowState.Normal, window.WindowState);
-                Assert.Equal(120.0 / scale, window.Left, 6);
-                Assert.Equal(90.0 / scale, window.Top, 6);
-                Assert.Equal(1400.0 / scale, window.Width, 6);
-                Assert.Equal(900.0 / scale, window.Height, 6);
+                    CadWindowPlacer.Apply(window, new CadFittedWindow(120, 90, 1400, 900, false), scale);
+
+                    Assert.Equal(WindowStartupLocation.Manual, window.WindowStartupLocation);
+                    Assert.Equal(WindowState.Normal, window.WindowState);
+                    Assert.Equal(120.0 / scale, window.Left, 6);
+                    Assert.Equal(90.0 / scale, window.Top, 6);
+                    Assert.Equal(1400.0 / scale, window.Width, 6);
+                    Assert.Equal(900.0 / scale, window.Height, 6);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -298,22 +306,42 @@ namespace OpenCAD2D.Wpf.UnitTest
                     MinHeight = 600,
                     WindowState = WindowState.Minimized,
                 };
-                double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
 
-                CadWindowPlacer.Apply(window, new CadFittedWindow(120, 90, 1400, 900, true), scale);
+                try
+                {
+                    double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
 
-                Assert.Equal(WindowState.Maximized, window.WindowState);
-                Assert.Equal(1400.0 / scale, window.Width, 6);
+                    CadWindowPlacer.Apply(window, new CadFittedWindow(120, 90, 1400, 900, true), scale);
 
-                CadWindowPlacer.Apply(window, new CadFittedWindow(120, 90, 1400, 900, false), scale);
-                Assert.Equal(WindowState.Normal, window.WindowState);
+                    Assert.Equal(WindowState.Maximized, window.WindowState);
+                    Assert.Equal(1400.0 / scale, window.Width, 6);
+
+                    CadWindowPlacer.Apply(window, new CadFittedWindow(120, 90, 1400, 900, false), scale);
+                    Assert.Equal(WindowState.Normal, window.WindowState);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
         [Fact]
         public void AWindowNotShownYet_HasNoRectangleToNote()
         {
-            OnSta(() => Assert.Null(CadWindowPlacer.Capture(new Window())));
+            OnSta(() =>
+            {
+                var window = new Window();
+
+                try
+                {
+                    Assert.Null(CadWindowPlacer.Capture(window));
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
         }
 
         [Fact]
@@ -425,14 +453,21 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 var window = new CadAppWindow(new MainViewModel(), "OpenCAD2D");
 
-                Assert.Equal(new Thickness(0), window.WorkspaceView.Margin);
-                window.WindowState = WindowState.Maximized;
-                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                Assert.Equal(new Thickness(7), window.WorkspaceView.Margin);
+                try
+                {
+                    Assert.Equal(new Thickness(0), window.WorkspaceView.Margin);
+                    window.WindowState = WindowState.Maximized;
+                    window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Assert.Equal(new Thickness(7), window.WorkspaceView.Margin);
 
-                window.WindowState = WindowState.Normal;
-                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                Assert.Equal(new Thickness(0), window.WorkspaceView.Margin);
+                    window.WindowState = WindowState.Normal;
+                    window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Assert.Equal(new Thickness(0), window.WorkspaceView.Margin);
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 
@@ -442,23 +477,31 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new CadAppWindow(new MainViewModel(), "OpenCAD2D");
-                string maximise = Geometry.Parse(CadAppWindow.MaximiseGlyph).ToString();
-                string restore = Geometry.Parse(CadAppWindow.RestoreGlyph).ToString();
 
-                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                Assert.Equal("Maximise", window.MaximiseButton.ToolTip);
-                Assert.Equal(maximise, window.MaximiseIcon.Data.ToString());
+                try
+                {
+                    string maximise = Geometry.Parse(CadAppWindow.MaximiseGlyph).ToString();
+                    string restore = Geometry.Parse(CadAppWindow.RestoreGlyph).ToString();
 
-                // The window the app puts back maximised is made so before it is shown, with no StateChanged.
-                window.WindowState = WindowState.Maximized;
-                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                Assert.Equal("Restore Down", window.MaximiseButton.ToolTip);
-                Assert.Equal(restore, window.MaximiseIcon.Data.ToString());
+                    window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Assert.Equal("Maximise", window.MaximiseButton.ToolTip);
+                    Assert.Equal(maximise, window.MaximiseIcon.Data.ToString());
 
-                window.WindowState = WindowState.Normal;
-                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                Assert.Equal("Maximise", window.MaximiseButton.ToolTip);
-                Assert.Equal(maximise, window.MaximiseIcon.Data.ToString());
+                    // The window the app puts back maximised is made so before it is shown, with no StateChanged.
+                    window.WindowState = WindowState.Maximized;
+                    window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Assert.Equal("Restore Down", window.MaximiseButton.ToolTip);
+                    Assert.Equal(restore, window.MaximiseIcon.Data.ToString());
+
+                    window.WindowState = WindowState.Normal;
+                    window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Assert.Equal("Maximise", window.MaximiseButton.ToolTip);
+                    Assert.Equal(maximise, window.MaximiseIcon.Data.ToString());
+                }
+                finally
+                {
+                    window.Close();
+                }
             });
         }
 

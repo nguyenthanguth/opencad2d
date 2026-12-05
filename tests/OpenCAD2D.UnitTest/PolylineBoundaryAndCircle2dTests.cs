@@ -483,9 +483,23 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5.0, circle.Radius, 6);
         }
 
+        private static CadDocument WithLwRectangle(double elevation = 0.0)
+        {
+            var database = new DxfDatabase("AC1027");
+            var poly = new DxfPolyline { Closed = true, Elevation = elevation };
+            poly.AddVertexAt(0, P(0, 0), 0.0, 0.0, 0.0);
+            poly.AddVertexAt(1, P(50, 0), 0.0, 0.0, 0.0);
+            poly.AddVertexAt(2, P(50, 30), 0.0, 0.0, 0.0);
+            poly.AddVertexAt(3, P(0, 30), 0.0, 0.0, 0.0);
+            database.ModelSpace.AppendEntity(poly);
+            return CadDocument.From(database, "lwpoly.dxf");
+        }
+
         [Fact]
         public void CircleTtr_TouchesTwoSidesOfA2dPolylineAtAnElevation_JustAsAnLwpolyline()
         {
+            // Measured in AutoCAD 2021 (accoreconsole): both LWPOLYLINE (group 38 = 5) and heavy 2D POLYLINE (vertices Z = 5)
+            // put a CIRCLE Ttr touching two of their sides at Z = 5, normal (0, 0, 1).
             CadDocument document = With2dRectangle(elevation: 5.0);
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
@@ -493,8 +507,225 @@ namespace OpenCAD2D.UnitTest
             Run(session, "CIRCLE", "T", P(25, 0), P(0, 15), "5");
 
             DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
-            Near(new GeoPoint3(5, 5, 0), circle.Center, 1E-6);
+            Near(new GeoPoint3(5, 5, 5), circle.Center, 1E-6);
             Assert.Equal(5.0, circle.Radius, 6);
+            Assert.Equal(0.0, (circle.Normal - GeoVector3.ZAxis).Length, 9);
+        }
+
+        [Fact]
+        public void CircleTtr_OnLwpolylineAndHeavyPolylineAtElevation5_KeepsElevationAndNormalAsInAutoCAD()
+        {
+            // Measured in AutoCAD 2021 (accoreconsole): LWPOLYLINE (38 = 5) and heavy POLYLINE (vertices Z = 5),
+            // CIRCLE Ttr radius 2 -> (10 2.0 2.0 5.0), (40 . 2.0), (210 0.0 0.0 1.0).
+            foreach (CadDocument document in new[] { WithLwRectangle(5.0), With2dRectangle(5.0) })
+            {
+                CadCommandSession session = Session(document);
+                session.Tolerance = Tolerance.Default;
+
+                Run(session, "CIRCLE", "T", P(25, 0), P(0, 15), "2");
+
+                DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
+                Near(new GeoPoint3(2, 2, 5), circle.Center, 1E-6);
+                Assert.Equal(2.0, circle.Radius, 6);
+                Assert.Equal(0.0, (circle.Normal - GeoVector3.ZAxis).Length, 9);
+            }
+
+            // Mixed straight + arc segments at elevation 5 (both LWPOLYLINE and heavy 2D POLYLINE):
+            // AutoCAD 2021: (10 25.8579 15.0 5.0), r = 5.
+            var lwDb = new DxfDatabase("AC1027");
+            var lwMix = new DxfPolyline { Closed = true, Elevation = 5.0 };
+            lwMix.AddVertexAt(0, P(0, 0), 0.0, 0.0, 0.0);
+            lwMix.AddVertexAt(1, P(40, 0), 1.0, 0.0, 0.0);
+            lwMix.AddVertexAt(2, P(40, 20), 0.0, 0.0, 0.0);
+            lwMix.AddVertexAt(3, P(0, 20), 0.0, 0.0, 0.0);
+            lwDb.ModelSpace.AppendEntity(lwMix);
+
+            var heavyDb = new DxfDatabase("AC1027");
+            heavyDb.ModelSpace.AppendEntity(
+                new DxfPolyline2d(
+                    DxfPoly2dType.SimplePoly,
+                    new[]
+                    {
+                        new GeoPoint3(0, 0, 5),
+                        new GeoPoint3(40, 0, 5),
+                        new GeoPoint3(40, 20, 5),
+                        new GeoPoint3(0, 20, 5),
+                    },
+                    5.0,
+                    true,
+                    0.0,
+                    0.0,
+                    new[] { 0.0, 1.0, 0.0, 0.0 }
+                )
+            );
+
+            foreach (DxfDatabase db in new[] { lwDb, heavyDb })
+            {
+                CadDocument doc = CadDocument.From(db, "mix5.dxf");
+                CadCommandSession session = Session(doc);
+                session.Tolerance = Tolerance.Default;
+
+                Run(session, "CIRCLE", "T", P(50, 10), P(20, 20), "5");
+
+                DxfCircle circle = Assert.Single(All<DxfCircle>(doc.ModelSpace));
+                Near(new GeoPoint3(40.0 - Math.Sqrt(200.0), 15.0, 5.0), circle.Center, 1E-6);
+                Assert.Equal(5.0, circle.Radius, 6);
+                Assert.Equal(0.0, (circle.Normal - GeoVector3.ZAxis).Length, 9);
+            }
+        }
+
+        [Theory]
+        [InlineData(0.0, 0.0, 0.0, true)]
+        [InlineData(0.0, 0.0, 0.0, false)]
+        [InlineData(3.0, 0.0, 3.0, true)]
+        [InlineData(3.0, 0.0, 3.0, false)]
+        [InlineData(0.0, 4.0, 4.0, true)]
+        [InlineData(3.0, 4.0, 7.0, true)]
+        public void CircleTtr_WhenTwoObjectsDifferInElevation_FallsBackToUcsPlusElevationInEitherOrder(
+            double ucsZ,
+            double elevation,
+            double expectedZ,
+            bool polylineFirst
+        )
+        {
+            // Measured in AutoCAD 2021 (accoreconsole): LWPOLYLINE at Z=5 + vertical LINE at x=60, Z=0, radius 5 ->
+            // center (55, 5, ucsZ + elevation) regardless of pick order.
+            CadDocument document = WithLwRectangle(5.0);
+            document.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(60, -10, 0), new GeoPoint3(60, 40, 0)));
+            document.Database.Elevation = elevation;
+
+            if (ucsZ != 0.0)
+            {
+                document.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, ucsZ), GeoVector3.XAxis, GeoVector3.YAxis));
+            }
+
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            GeoPoint2 first = polylineFirst ? P(25, 0) : P(60, 15);
+            GeoPoint2 second = polylineFirst ? P(60, 15) : P(25, 0);
+            Run(session, "CIRCLE", "T", first, second, "5");
+
+            DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
+            Near(new GeoPoint3(55, 5, expectedZ), circle.Center, 1E-6);
+            Assert.Equal(5.0, circle.Radius, 6);
+            Assert.Equal(0.0, (circle.Normal - GeoVector3.ZAxis).Length, 9);
+        }
+
+        [Fact]
+        public void CircleTtr_InUcsWithOriginAtZ3_KeepsCommonObjectElevationAndPlainCircleUsesUcsZ()
+        {
+            // Measured in AutoCAD 2021 (accoreconsole): UCS Origin (0,0,3), ELEVATION=0:
+            // - LWPOLYLINE at WCS Z=5 -> CIRCLE Ttr puts circle at WCS Z=5 (also when UCS rotated 90 deg about Z).
+            // - LWPOLYLINE at WCS Z=0 -> CIRCLE Ttr puts circle at WCS Z=0.
+            // - Plain CIRCLE center (10,10) r=2 -> WCS Z=3.
+            CadDocument doc5 = WithLwRectangle(5.0);
+            doc5.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession s5 = Session(doc5);
+            s5.Tolerance = Tolerance.Default;
+            Run(s5, "CIRCLE", "T", P(25, 0), P(0, 15), "2");
+            Near(new GeoPoint3(2, 2, 5), Assert.Single(All<DxfCircle>(doc5.ModelSpace)).Center, 1E-6);
+
+            // Same under UCS origin (0,0,3) rotated 90 deg around Z.
+            CadDocument docRot = WithLwRectangle(5.0);
+            docRot.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.YAxis, -GeoVector3.XAxis));
+            CadCommandSession sRot = Session(docRot);
+            sRot.Tolerance = Tolerance.Default;
+            Run(sRot, "CIRCLE", "T", P(25, 0), P(0, 15), "2");
+            Near(new GeoPoint3(2, 2, 5), Assert.Single(All<DxfCircle>(docRot.ModelSpace)).Center, 1E-6);
+
+            // LWPOLYLINE at WCS Z=0 under UCS origin (0,0,3) keeps Z=0.
+            CadDocument doc0 = WithLwRectangle(0.0);
+            doc0.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession s0 = Session(doc0);
+            s0.Tolerance = Tolerance.Default;
+            Run(s0, "CIRCLE", "T", P(25, 0), P(0, 15), "2");
+            Near(new GeoPoint3(2, 2, 0), Assert.Single(All<DxfCircle>(doc0.ModelSpace)).Center, 1E-6);
+
+            // Plain CIRCLE under UCS origin (0,0,3) uses UCS Z=3.
+            CadDocument docPlain = Blank();
+            docPlain.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession sPlain = Session(docPlain);
+            sPlain.Tolerance = Tolerance.Default;
+            Run(sPlain, "CIRCLE", P(10, 10), "2");
+            Near(new GeoPoint3(10, 10, 3), Assert.Single(All<DxfCircle>(docPlain.ModelSpace)).Center, 1E-6);
+        }
+
+        [Fact]
+        public void Circle2PAtElevation4AndDiameterInUcsAtZ3WithElevation4_LandOnUcsZPlusElevation()
+        {
+            // The construction plane UCS.Origin.Z + ELEVATION, as for the plain CIRCLE above (AutoCAD 2021).
+            CadDocument twoPoints = Blank();
+            twoPoints.Database.Elevation = 4.0;
+            CadCommandSession s2 = Session(twoPoints);
+            s2.Tolerance = Tolerance.Default;
+            Run(s2, "CIRCLE", "2P", P(0, 0), P(10, 0));
+            DxfCircle c2 = Assert.Single(All<DxfCircle>(twoPoints.ModelSpace));
+            Near(new GeoPoint3(5, 0, 4), c2.Center, 1E-6);
+            Assert.Equal(5.0, c2.Radius, 6);
+
+            CadDocument diameter = Blank();
+            diameter.Database.Elevation = 4.0;
+            diameter.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession sD = Session(diameter);
+            sD.Tolerance = Tolerance.Default;
+            Run(sD, "CIRCLE", P(10, 10), "D", "4");
+            DxfCircle cD = Assert.Single(All<DxfCircle>(diameter.ModelSpace));
+            Near(new GeoPoint3(10, 10, 7), cD.Center, 1E-6);
+            Assert.Equal(2.0, cD.Radius, 6);
+        }
+
+        [Fact]
+        public void Circle3P_WithTanSnaps_MatchesAutoCadElevationRulesForCommonMixedAndPointFirstInputs()
+        {
+            // Measured in AutoCAD 2021 (accoreconsole):
+            // 1. 3 _tan on LWPOLYLINE or heavy 2D POLYLINE at Z=5 (under WCS or UCS Z=3) -> Z=5.
+            foreach (CadDocument doc in new[] { WithLwRectangle(5.0), With2dRectangle(5.0) })
+            {
+                doc.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+                CadCommandSession session = Session(doc);
+                session.Tolerance = Tolerance.Default;
+                Run(session, "CIRCLE", "3P", "_tan", P(25, 0), "_tan", P(0, 15), "_tan", P(25, 30));
+                DxfCircle circle = Assert.Single(All<DxfCircle>(doc.ModelSpace));
+                Near(new GeoPoint3(15, 15, 5), circle.Center, 1E-6);
+                Assert.Equal(15.0, circle.Radius, 6);
+            }
+
+            // 2. _tan Z=5 first + _tan Z=5 + plain point (under UCS Z=3) -> Z=5.
+            CadDocument docTanFirst = WithLwRectangle(5.0);
+            docTanFirst.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession sTanFirst = Session(docTanFirst);
+            sTanFirst.Tolerance = Tolerance.Default;
+            Run(sTanFirst, "CIRCLE", "3P", "_tan", P(25, 0), "_tan", P(0, 15), P(10, 10));
+            Assert.Equal(5.0, Assert.Single(All<DxfCircle>(docTanFirst.ModelSpace)).Center.Z, 6);
+
+            // 3. Plain point first + _tan Z=5 + _tan Z=5 (under UCS Z=3) -> Z=3 (first point fixes Z).
+            CadDocument docPtFirst = WithLwRectangle(5.0);
+            docPtFirst.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession sPtFirst = Session(docPtFirst);
+            sPtFirst.Tolerance = Tolerance.Default;
+            Run(sPtFirst, "CIRCLE", "3P", P(10, 10), "_tan", P(25, 0), "_tan", P(0, 15));
+            Assert.Equal(3.0, Assert.Single(All<DxfCircle>(docPtFirst.ModelSpace)).Center.Z, 6);
+
+            // 4. _tan Z=5 first + two plain points (under UCS Z=3) -> Z=5.
+            CadDocument docOneTan = WithLwRectangle(5.0);
+            docOneTan.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession sOneTan = Session(docOneTan);
+            sOneTan.Tolerance = Tolerance.Default;
+            Run(sOneTan, "CIRCLE", "3P", "_tan", P(25, 0), P(10, 10), P(20, 10));
+            Near(new GeoPoint3(15, 6.25, 5), Assert.Single(All<DxfCircle>(docOneTan.ModelSpace)).Center, 1E-6);
+
+            // 5. Three _tan lines at differing Z (5, 5, 9) under UCS Z=3 -> falls back to UCS Z=3.
+            var dbMixed = new DxfDatabase("AC1027");
+            dbMixed.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 5), new GeoPoint3(50, 0, 5)));
+            dbMixed.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 5), new GeoPoint3(0, 30, 5)));
+            dbMixed.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 30, 9), new GeoPoint3(50, 30, 9)));
+            CadDocument docMixed = CadDocument.From(dbMixed, "mixed3p.dxf");
+            docMixed.Ucs.SetCurrent(new CadUcs(new GeoPoint3(0, 0, 3), GeoVector3.XAxis, GeoVector3.YAxis));
+            CadCommandSession sMixed = Session(docMixed);
+            sMixed.Tolerance = Tolerance.Default;
+            Run(sMixed, "CIRCLE", "3P", "_tan", P(25, 0), "_tan", P(0, 15), "_tan", P(25, 30));
+            Near(new GeoPoint3(15, 15, 3), Assert.Single(All<DxfCircle>(docMixed.ModelSpace)).Center, 1E-6);
         }
 
         [Fact]
@@ -537,22 +768,33 @@ namespace OpenCAD2D.UnitTest
             database.ModelSpace.AppendEntity(splined);
             splined.SplineFit();
             database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(-10, 40, 0), new GeoPoint3(160, 40, 0)));
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(90, -15, 5), new GeoPoint3(160, -15, 5)));
 
             CadDocument document = CadDocument.From(database, "poly2d_fit.dxf");
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
 
-            // Curve-fit 2D polyline at elevation 5 (top around y=24.14) + line at y=40 (gap ~15.86, so radius 10 fits).
+            // Curve-fit 2D polyline at elevation 5 (top around y=24.14) + line at y=40, Z=0 -> mismatched Z falls back to 0.
             GeoPoint3 onFit = fitted.GetClosestPointTo(new GeoPoint3(10, 25, 5), false);
             Run(session, "CIRCLE", "T", P(onFit.X, onFit.Y), P(10, 40), "10");
             DxfCircle fitCircle = Assert.Single(All<DxfCircle>(document.ModelSpace));
             Assert.Equal(10.0, fitCircle.Radius, 6);
+            Assert.Equal(0.0, fitCircle.Center.Z, 6);
 
-            // Spline-fit 2D polyline at elevation 5 + line at y=40.
+            // Spline-fit 2D polyline at elevation 5 + line at y=40, Z=0 -> mismatched Z falls back to 0.
             GeoPoint3 onSpline = splined.GetClosestPointTo(new GeoPoint3(125, 0, 5), false);
             Run(session, "CIRCLE", "T", P(onSpline.X, onSpline.Y), P(125, 40), "15");
             Assert.Equal(2, All<DxfCircle>(document.ModelSpace).Count);
-            Assert.Equal(15.0, All<DxfCircle>(document.ModelSpace).Last().Radius, 6);
+            DxfCircle splineMixed = All<DxfCircle>(document.ModelSpace).Last();
+            Assert.Equal(15.0, splineMixed.Radius, 6);
+            Assert.Equal(0.0, splineMixed.Center.Z, 6);
+
+            // Spline-fit 2D polyline at elevation 5 + line at y=-15, Z=5 -> matching Z keeps Z=5.
+            Run(session, "CIRCLE", "T", P(onSpline.X, onSpline.Y), P(125, -15), "10");
+            Assert.Equal(3, All<DxfCircle>(document.ModelSpace).Count);
+            DxfCircle splineAt5 = All<DxfCircle>(document.ModelSpace).Last();
+            Assert.Equal(10.0, splineAt5.Radius, 6);
+            Assert.Equal(5.0, splineAt5.Center.Z, 6);
         }
 
         [Fact]

@@ -507,8 +507,11 @@ namespace OpenCAD2D
         /// </summary>
         private JsonObject Close(CadDocument document, bool discard)
         {
-            // The words are the ones a plugin's CadDocuments.Close is refused with.
-            string refusal = CadDocuments.CloseRefusal(document, _host.SessionOf(document), discard);
+            CadCommandSession session = _host.SessionOf(document);
+            RefuseIfBusy(document, session, "Nothing was closed.");
+
+            // Unsaved-changes check and IsLispWaiting check (BusyWith does not cover IsLispWaiting).
+            string refusal = CadDocuments.CloseRefusal(document, session, discard);
 
             if (refusal != null)
             {

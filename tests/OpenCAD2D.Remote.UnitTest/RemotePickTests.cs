@@ -308,7 +308,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     scene.Drawing.PickPoint("Pick the corner")
                 );
 
-                Assert.Contains("busy with the command LINE", busy.Message, StringComparison.Ordinal);
+                Assert.Equal(CadRemoteServer.BusyWords("LINE", "Nothing was picked."), busy.Message);
                 Assert.False(busy.IsCancelled);
                 Assert.Equal("LINE", scene.OnApp(() => scene.Session.Current.Name));
             }

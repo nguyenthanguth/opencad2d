@@ -333,6 +333,13 @@ namespace OpenCAD2D.UnitTest
         {
             DxfDatabase empty = CadTemplate.CreateMetric();
             CadDocument bare = CadDocument.From(empty, Path.Combine(_folder, "bare.dxf"));
+            CadLayouts.Add(bare, "BadWindow", "ISO A3", true);
+            CadSpace badWindowSpace = bare.Spaces.Single(s => s.Name == "BadWindow");
+            CadPlotSettings badWindow = CadPlotSettings.Read(bare, badWindowSpace);
+            badWindow.Area = CadPlotArea.Window;
+            badWindow.Window = new DisplayBox(0, 0, 0, 0);
+            Assert.True(badWindow.ApplyTo(bare, badWindowSpace).Succeeded);
+
             var list = new CadPublishList(bare);
             list.AddCurrentDrawing();
             string dsd = Path.Combine(_folder, "gone.dsd");
@@ -346,15 +353,24 @@ namespace OpenCAD2D.UnitTest
 
             IReadOnlyList<CadPublishStep> steps = list.Plan(null);
 
-            Assert.Equal("Nothing to plot: the plot area is empty.", steps[0].Skipped);
-            Assert.Equal("Drawing not found", steps.Last().Skipped);
-            Assert.Equal(new[] { "bare-Model", "bare-Layout1", "gone-Model" }, steps.Select(s => s.Sheet.Name));
+            Assert.Equal(
+                new[] { "bare-Model", "bare-Layout1", "bare-BadWindow", "gone-Model" },
+                steps.Select(s => s.Sheet.Name)
+            );
 
-            // Layout1 of the new drawing is a sheet of A3 (the plot area is the layout), a blank page as AutoCAD publishes it.
+            // Empty Model (Display) and empty Layout1 (Layout) of a new drawing both publish as blank A3 pages, matching AutoCAD 2021.
+            Assert.Null(steps[0].Skipped);
+            Assert.NotNull(steps[0].Settings);
+            Assert.NotNull(steps[0].File);
             Assert.Null(steps[1].Skipped);
             Assert.NotNull(steps[1].Settings);
-            Assert.All(new[] { steps[0], steps[2] }, s => Assert.Null(s.File));
-            Assert.All(new[] { steps[0], steps[2] }, s => Assert.Null(s.Settings));
+            Assert.NotNull(steps[1].File);
+
+            // An invalid saved Window area and a missing drawing file are passed over.
+            Assert.Equal("Nothing to plot: the plot area is empty.", steps[2].Skipped);
+            Assert.Equal("Drawing not found", steps[3].Skipped);
+            Assert.All(new[] { steps[2], steps[3] }, s => Assert.Null(s.File));
+            Assert.All(new[] { steps[2], steps[3] }, s => Assert.Null(s.Settings));
         }
 
         [Fact]
@@ -842,6 +858,51 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(exported);
             Assert.Equal(l1Live.VisibleBox, exported.Pages.Single(p => p.Space.Name == "Layout1").Display);
             Assert.Equal(l2Live.VisibleBox, exported.Pages.Single(p => p.Space.Name == "Layout2").Display);
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task CaptureDisplays_ReadsSessionViewsUpFront_SoPlanOnWorkerIgnoresLaterSessionChanges()
+        {
+            CadDocument document = Site("worker-views.dxf");
+            CadSpace layout1 = document.Spaces.Single(s => s.Name == "Layout1");
+            CadSpace sheet2 = document.Spaces.Single(s => s.Name == "Sheet 2");
+            document.CurrentSpace = layout1;
+
+            var beforeL1 = new CadView(800, 600);
+            beforeL1.ZoomTo(new DisplayBox(10, 20, 110, 80), 0.0);
+            var beforeS2 = new CadView(800, 600);
+            beforeS2.ZoomTo(new DisplayBox(30, 40, 130, 100), 0.0);
+            var beforeModel = new CadView(800, 600);
+            beforeModel.ZoomTo(new DisplayBox(50, 60, 150, 120), 0.0);
+
+            CadCommandSession session = Session(document);
+            session.View = beforeL1;
+            session.ViewOfSpace = s =>
+                ReferenceEquals(s, sheet2) ? beforeS2
+                : ReferenceEquals(s, document.ModelSpace) ? beforeModel
+                : null;
+
+            var list = new CadPublishList(document) { Session = session };
+            list.AddCurrentDrawing();
+
+            DisplayBox expectedL1 = beforeL1.VisibleBox;
+            DisplayBox expectedS2 = beforeS2.VisibleBox;
+            DisplayBox expectedModel = beforeModel.VisibleBox;
+
+            IReadOnlyDictionary<CadPublishSheet, DisplayBox> captured = list.CaptureDisplays();
+
+            // Mutate session state and forbid ViewOfSpace reads before planning on a worker thread.
+            beforeL1.ZoomTo(new DisplayBox(500, 500, 900, 900), 0.0);
+            beforeS2.ZoomTo(new DisplayBox(500, 500, 900, 900), 0.0);
+            session.ViewOfSpace = _ => throw new InvalidOperationException("Worker thread must not read session.");
+
+            IReadOnlyList<CadPublishStep> steps = await System.Threading.Tasks.Task.Run(() =>
+                list.PlanWithDisplays(null, captured)
+            );
+
+            Assert.Equal(expectedModel, steps.Single(s => s.Sheet.Space.IsModel).Display);
+            Assert.Equal(expectedL1, steps.Single(s => s.Sheet.LayoutName == "Layout1").Display);
+            Assert.Equal(expectedS2, steps.Single(s => s.Sheet.LayoutName == "Sheet 2").Display);
         }
     }
 }

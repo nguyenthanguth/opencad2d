@@ -316,6 +316,29 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     CadStandardRun, CadSpatial.Free, CadToolRun, CadPlugin incl. the HIGH ApiVersion "1.5.0" refusal). Held until
     running jobs finish (CPU 100 %, commit 51.5/67.8 GB). After misc41/misc36 merge: the DisplayBuilder.Pdf rows (8,
     9, 38, 73) and the CadTextInk/CadDimensionWords/CadTrueTypeFonts rows (45, 46, 56, 80, 90, 93, 101, 107).
+  - fix3/int15 (worktree .claude/worktrees/fix3-int15, from main 8316f8a5): misc47 (test windows closed in finally),
+    misc48 (CIRCLE Ttr/3P _tan elevation; plain CIRCLE on UCS Z + ELEVATION, nits bdb5896a: CHANGED line, 2 tests red
+    first), misc41 (osnap aperture, clipped PDF underlay snaps, window-less view from the saved active view; nits
+    e59345b7), misc42 (DRAWINGRECOVERY 8.3/UNC duplicates and offline shares; nit: 5 s palette wait), misc44 (Greek
+    -PURGE order, launch channel stop, pip --no-deps; nits aec8a686), misc45 (busy wording, add_table/add_mleader by
+    the engine; nits 449dc121), misc50 (audit2 display geometry; nits c10744b1: curved clips ask Meets about 1.4x
+    slower, 200 000 asks on a circle clip 181-230 ms against 125-145 ms, straight clips the same), misc40 (empty Model
+    plots a blank page, Sheet Set Publish views read off the worker; nits f9fdab4a). Built clean; PyStubs 77/77;
+    filtered UnitTest 1962/1962 and 699/699, Wpf 414/414, Remote 403/403. F3INT15 full check green at 770fce15 (unit 18727,
+    plugins, remote 403, pystubs 77, mcp 700, python 1815 coreclr+netfx, csharpier; Wpf 4627/4630 with 2 skipped, the
+    1 failure the AutoCadReferencePicturesTests menu load flake, 9/9 alone). MERGED to main.
+  - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
+    could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).
+  - NOTE (int15 merge): Liang-Barsky ClipAxis is now in DisplayClipRegion (misc41, ClipLine/SegmentMeets) and in
+    DisplayItems (misc50, SegmentTouchesBox, NaN-safe); share one later.
+  - PARKED (misc42 review): the reported folder spelling keeps the case of whichever spelling claims first when a recent
+    entry differs in case outside the expanded 8.3 part (MainViewModel.PgpR32.cs:1027-1055); no test pins that the
+    3 s folder limit starts inside the work item.
+  - Running (Gemini, launched by the leader 2026-12-05 16:40-17:30): misc52 (G4, audit2 linetypes/fonts/standards/
+    plugins incl. HIGH ApiVersion), misc51 (G3, audit2 Styles), misc53 (G3, audit2 font rows 45,46,56,80,90,93,101,107),
+    misc54 (G3, tiles draw grips as the canvas, from fix3/misc47), misc55 (G3, every draw command on UCS Z + ELEVATION,
+    PELEVATION, from fix3/misc48), misc56 (G3, VIEWSIZE with no window, from fix3/misc41). Done awaiting review:
+    misc49 (1997flowersshopp), misc50 (G2).
   - fix3/int14 MERGED into main (misc31-39, F3INT14 full check 17:37): UnitTest 18682 passed 1 skipped, Wpf 4608
     passed 2 skipped 2 failed (AutoCadReferencePictures menu: known load flake, passed alone; PrintWriterBands: misc39's
     native circles widen band-edge antialiasing, bounds raised in 623c890e, 11/11 alone), Plugins 149, Remote 400,

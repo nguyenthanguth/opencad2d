@@ -526,7 +526,7 @@ namespace OpenCAD2D
                 sheet.Add(page.SheetHeight);
                 var area = new JsonArray();
 
-                if (!page.Area.IsEmpty)
+                if (!page.Area.IsEmpty && !page.IsBlank)
                 {
                     area.Add(page.Area.MinX);
                     area.Add(page.Area.MinY);

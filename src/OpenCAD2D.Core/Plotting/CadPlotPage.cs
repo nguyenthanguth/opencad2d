@@ -29,7 +29,8 @@ namespace OpenCAD2D
             double scale,
             double offsetX,
             double offsetY,
-            Affine2 drawingToSheet
+            Affine2 drawingToSheet,
+            bool isBlank
         )
         {
             SheetWidth = width;
@@ -40,6 +41,7 @@ namespace OpenCAD2D
             OffsetX = offsetX;
             OffsetY = offsetY;
             DrawingToSheet = drawingToSheet;
+            IsBlank = isBlank;
         }
 
         /// <summary>Gets the width of the sheet as it lies, in millimetres: 420 for ISO A3 on its side, 297 upright.</summary>
@@ -76,6 +78,12 @@ namespace OpenCAD2D
         public bool IsEmpty => Area.IsEmpty || !(Scale > 0.0);
 
         /// <summary>
+        /// Gets whether this page was laid out from the blank-sheet fallback for an empty space plotted by Extents or
+        /// Display (so callers such as Remote and MCP report no drawing area box instead of the synthetic fallback box).
+        /// </summary>
+        internal bool IsBlank { get; }
+
+        /// <summary>
         /// Gets the transform from the drawing to the points of a PDF page, its Y downward from the top as a canvas draws: the
         /// sheet's transform then millimetres to points, turned over.
         /// </summary>
@@ -86,8 +94,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Lays a plot of a space on its sheet, as AutoCAD's plot places it. The sheet lies on its side where the settings are
-        /// landscape, its margins turning with it; the area is what the view shows (<paramref name="display"/>), the extents
-        /// of the space's display list, the limits (LIMMIN and LIMMAX of model space, a layout's own), the window, the window of a named view, or a layout's
+        /// landscape, its margins turning with it; the area is what the view shows (<paramref name="display"/>, or the extents,
+        /// or a blank page of the chosen sheet when both are empty, as AutoCAD 2021 plots empty Display), the extents
+        /// of the space's display list (or a blank page of the chosen sheet when the space has nothing drawn, as AutoCAD 2021
+        /// plots empty Extents), the limits (LIMMIN and LIMMAX of model space, a layout's own), the window, the window of a named view, or a layout's
         /// sheet; a viewport VPMAX has maximized is laid as it was before. Fitted, the scale is the larger that keeps the area in the printable area; else the settings' own. The plot
         /// is centred in the printable area where asked, else moved by the offset from its corner; a layout's sheet plotted as
         /// the layout is placed by its origin, the paper's (0, 0) at the printable corner plus the offset. Upside down turns the
@@ -136,20 +146,9 @@ namespace OpenCAD2D
             DisplayBox display
         )
         {
-            CadPaper paper = settings.Paper;
-            bool wide = paper.Width >= paper.Height;
-            bool turned = settings.Landscape != wide;
-            double width = turned ? paper.Height : paper.Width;
-            double height = turned ? paper.Width : paper.Height;
-
-            // A sheet turned a quarter has its margins turn with it, as the layout's paper is drawn: its bottom margin at the left.
-            double left = turned ? paper.MarginBottom : paper.MarginLeft;
-            double bottom = turned ? paper.MarginLeft : paper.MarginBottom;
-            double right = turned ? paper.MarginTop : paper.MarginRight;
-            double top = turned ? paper.MarginRight : paper.MarginTop;
-            var printable = new DisplayBox(left, bottom, width - right, height - top);
+            DisplayBox printable = PrintableOf(settings, out double width, out double height);
             bool layout = settings.Area == CadPlotArea.Layout && !space.IsModel;
-            DisplayBox area = AreaOf(document, space, settings, display);
+            DisplayBox area = AreaOf(document, space, settings, display, printable, width, height, out bool isBlank);
             double scale = settings.Scale;
 
             if (settings.FitToPaper)
@@ -187,7 +186,81 @@ namespace OpenCAD2D
             Affine2 toSheet = settings.UpsideDown
                 ? new Affine2(-scale, 0.0, 0.0, -scale, width - e, height - f)
                 : new Affine2(scale, 0.0, 0.0, scale, e, f);
-            return new CadPlotPage(width, height, printable, area, scale, offsetX, offsetY, toSheet);
+            return new CadPlotPage(width, height, printable, area, scale, offsetX, offsetY, toSheet, isBlank);
+        }
+
+        private static DisplayBox PrintableOf(CadPlotSettings settings, out double width, out double height)
+        {
+            CadPaper paper = settings.Paper;
+            bool wide = paper.Width >= paper.Height;
+            bool turned = settings.Landscape != wide;
+            width = turned ? paper.Height : paper.Width;
+            height = turned ? paper.Width : paper.Height;
+
+            // A sheet turned a quarter has its margins turn with it, as the layout's paper is drawn: its bottom margin at the left.
+            double left = turned ? paper.MarginBottom : paper.MarginLeft;
+            double bottom = turned ? paper.MarginLeft : paper.MarginBottom;
+            double right = turned ? paper.MarginTop : paper.MarginRight;
+            double top = turned ? paper.MarginRight : paper.MarginTop;
+            return new DisplayBox(left, bottom, width - right, height - top);
+        }
+
+        /// <summary>
+        /// The fallback plot area for an empty space plotted by Extents or Display: Model's drawing limits when valid
+        /// (positive width and height), a layout's paper bounds when valid, else the sheet's printable size (or full sheet
+        /// size) so a blank page of the chosen sheet is laid out, matching AutoCAD 2021.
+        /// </summary>
+        private static DisplayBox BlankAreaForSheet(
+            CadDocument document,
+            CadSpace space,
+            DisplayBox printable,
+            double sheetWidth,
+            double sheetHeight
+        )
+        {
+            if (space.IsModel)
+            {
+                DisplayBox limits = LimitsOf(document, space);
+
+                if (limits.Width > 0.0 && limits.Height > 0.0)
+                {
+                    return limits;
+                }
+            }
+            else if (space.PaperBounds.Width > 0.0 && space.PaperBounds.Height > 0.0)
+            {
+                return space.PaperBounds;
+            }
+
+            if (printable.Width > 0.0 && printable.Height > 0.0)
+            {
+                return new DisplayBox(0.0, 0.0, printable.Width, printable.Height);
+            }
+
+            return new DisplayBox(0.0, 0.0, sheetWidth, sheetHeight);
+        }
+
+        private static DisplayBox LimitsOf(CadDocument document, CadSpace space)
+        {
+            if (space.IsModel)
+            {
+                GeoPoint2 min = document.Database.Limmin;
+                GeoPoint2 max = document.Database.Limmax;
+                return new DisplayBox(
+                    Math.Min(min.X, max.X),
+                    Math.Min(min.Y, max.Y),
+                    Math.Max(min.X, max.X),
+                    Math.Max(min.Y, max.Y)
+                );
+            }
+
+            DxfExtents2d limits = space.Layout.Limits;
+            return new DisplayBox(
+                Math.Min(limits.MinPoint.X, limits.MaxPoint.X),
+                Math.Min(limits.MinPoint.Y, limits.MaxPoint.Y),
+                Math.Max(limits.MinPoint.X, limits.MaxPoint.X),
+                Math.Max(limits.MinPoint.Y, limits.MaxPoint.Y)
+            );
         }
 
         /// <summary>The part of a space a plot takes, in drawing units, its corners in order.</summary>
@@ -195,43 +268,58 @@ namespace OpenCAD2D
             CadDocument document,
             CadSpace space,
             CadPlotSettings settings,
-            DisplayBox display
+            DisplayBox display,
+            DisplayBox printable,
+            double sheetWidth,
+            double sheetHeight,
+            out bool isBlank
         )
         {
+            isBlank = false;
             DisplayBox extents = document.GetDisplay(space).Bounds;
 
             switch (settings.Area)
             {
                 case CadPlotArea.Display:
-                    return display.IsEmpty ? extents : display;
+                    if (!display.IsEmpty)
+                    {
+                        return display;
+                    }
+
+                    if (!extents.IsEmpty)
+                    {
+                        return extents;
+                    }
+
+                    isBlank = true;
+                    return BlankAreaForSheet(document, space, printable, sheetWidth, sheetHeight);
                 case CadPlotArea.Window:
                     return settings.HasValidWindow ? settings.Window : DisplayBox.Empty;
                 case CadPlotArea.Layout:
-                    return space.IsModel ? extents : space.PaperBounds;
+                    if (!space.IsModel)
+                    {
+                        return space.PaperBounds;
+                    }
+
+                    if (!extents.IsEmpty)
+                    {
+                        return extents;
+                    }
+
+                    isBlank = true;
+                    return BlankAreaForSheet(document, space, printable, sheetWidth, sheetHeight);
                 case CadPlotArea.View:
                     return ViewWindow(document, space, settings.ViewName) ?? extents;
                 case CadPlotArea.Limits:
-                    if (space.IsModel)
+                    return LimitsOf(document, space);
+                default:
+                    if (!extents.IsEmpty)
                     {
-                        GeoPoint2 min = document.Database.Limmin;
-                        GeoPoint2 max = document.Database.Limmax;
-                        return new DisplayBox(
-                            Math.Min(min.X, max.X),
-                            Math.Min(min.Y, max.Y),
-                            Math.Max(min.X, max.X),
-                            Math.Max(min.Y, max.Y)
-                        );
+                        return extents;
                     }
 
-                    DxfExtents2d limits = space.Layout.Limits;
-                    return new DisplayBox(
-                        Math.Min(limits.MinPoint.X, limits.MaxPoint.X),
-                        Math.Min(limits.MinPoint.Y, limits.MaxPoint.Y),
-                        Math.Max(limits.MinPoint.X, limits.MaxPoint.X),
-                        Math.Max(limits.MinPoint.Y, limits.MaxPoint.Y)
-                    );
-                default:
-                    return extents;
+                    isBlank = true;
+                    return BlankAreaForSheet(document, space, printable, sheetWidth, sheetHeight);
             }
         }
 
