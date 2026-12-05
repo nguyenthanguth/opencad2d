@@ -672,20 +672,19 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether a point added to a chain of points would make its last side or the closing side cross or touch a side that does not share that corner, or fold back along the previous side.</summary>
+        /// <summary>
+        /// Whether a point added to a chain of points would make its last side or the closing side strictly cross a side that
+        /// does not share that corner (matching AutoCAD 2021: proper crossings are refused at pick time, while touching
+        /// T-junctions and collinear fold-backs are caught on Enter by <see cref="IsSelfIntersecting"/>).
+        /// </summary>
         private static bool Crosses(IReadOnlyList<GeoPoint2> points, GeoPoint2 next, double tolerance)
         {
             int n = points.Count;
 
-            if (n >= 2 && SidesOverlapAdjacent(points[n - 2], points[n - 1], next, tolerance))
-            {
-                return true;
-            }
-
             // The side from the last point to the new one against the sides before the last.
             for (int j = 0; j + 2 < n; j++)
             {
-                if (SidesCross(points[n - 1], next, points[j], points[j + 1], tolerance))
+                if (SidesStrictlyCross(points[n - 1], next, points[j], points[j + 1], tolerance))
                 {
                     return true;
                 }
@@ -694,19 +693,9 @@ namespace OpenCAD2D
             // The closing side from the new point to the first, against the sides between, once there are three corners.
             if (n >= 2)
             {
-                if (SidesOverlapAdjacent(points[n - 1], next, points[0], tolerance))
-                {
-                    return true;
-                }
-
-                if (SidesOverlapAdjacent(next, points[0], points[1], tolerance))
-                {
-                    return true;
-                }
-
                 for (int j = 1; j + 1 < n; j++)
                 {
-                    if (SidesCross(next, points[0], points[j], points[j + 1], tolerance))
+                    if (SidesStrictlyCross(next, points[0], points[j], points[j + 1], tolerance))
                     {
                         return true;
                     }
@@ -753,6 +742,17 @@ namespace OpenCAD2D
         private static bool SidesOverlapAdjacent(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, double tolerance) =>
             OnSegment(a, b, c, tolerance) || OnSegment(b, c, a, tolerance);
 
+        /// <summary>Whether two sides strictly cross one another.</summary>
+        private static bool SidesStrictlyCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolerance)
+        {
+            double d1 = Side(a, b, c);
+            double d2 = Side(a, b, d);
+            double d3 = Side(c, d, a);
+            double d4 = Side(c, d, b);
+            return ((d1 > tolerance && d2 < -tolerance) || (d1 < -tolerance && d2 > tolerance))
+                && ((d3 > tolerance && d4 < -tolerance) || (d3 < -tolerance && d4 > tolerance));
+        }
+
         /// <summary>Whether two sides cross one another, or one ends on or overlaps the other.</summary>
         private static bool SidesCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolerance)
         {
@@ -766,15 +766,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            double d1 = Side(a, b, c);
-            double d2 = Side(a, b, d);
-            double d3 = Side(c, d, a);
-            double d4 = Side(c, d, b);
-
-            if (
-                ((d1 > tolerance && d2 < -tolerance) || (d1 < -tolerance && d2 > tolerance))
-                && ((d3 > tolerance && d4 < -tolerance) || (d3 < -tolerance && d4 > tolerance))
-            )
+            if (SidesStrictlyCross(a, b, c, d, tolerance))
             {
                 return true;
             }

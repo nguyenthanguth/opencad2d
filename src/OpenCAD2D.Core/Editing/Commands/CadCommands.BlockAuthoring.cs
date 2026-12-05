@@ -1671,13 +1671,15 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (
-                    double.IsNaN(c.Input.Number)
-                    || double.IsInfinity(c.Input.Number)
-                    || c.Input.Number <= c.Session.Tolerance.EqualPoint
-                )
+                if (double.IsNaN(c.Input.Number) || double.IsInfinity(c.Input.Number) || c.Input.Number <= 0.0)
                 {
                     c.Write("Value must be positive and nonzero.");
+                    continue;
+                }
+
+                if (c.Input.Number <= c.Session.Tolerance.EqualPoint)
+                {
+                    c.Write("The value must be above the point tolerance.");
                     continue;
                 }
 

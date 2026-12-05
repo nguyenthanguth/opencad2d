@@ -482,7 +482,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = WithReference(out CadCommandSession session, out string handle);
 
-            // T-junction: (5,0) lies on the non-adjacent edge (0,0)-(10,0).
+            // AutoCAD 2021 (probe1): T-junction points are accepted at the prompt and refused on Enter.
             Run(
                 session,
                 "XCLIP",
@@ -494,9 +494,27 @@ namespace OpenCAD2D.UnitTest
                 P(10, 0),
                 P(10, 10),
                 P(5, 0),
-                Esc
+                P(0, 10),
+                Enter
             );
-            Assert.Contains("Invalid point, polygon segments cannot intersect.", session.History);
+            Assert.Equal("Self-intersecting clip boundaries are not acceptable.", session.History.Last());
+            Assert.Null(Reference(document, handle).SpatialFilter);
+
+            // AutoCAD 2021 (probe6): collinear fold-back is likewise refused on Enter.
+            Run(
+                session,
+                "XCLIP",
+                new[] { handle },
+                Enter,
+                "New boundary",
+                "Polygonal",
+                P(0, 0),
+                P(10, 0),
+                P(5, 0),
+                P(5, 10),
+                Enter
+            );
+            Assert.Equal("Self-intersecting clip boundaries are not acceptable.", session.History.Last());
             Assert.Null(Reference(document, handle).SpatialFilter);
 
             // Bowtie polyline with non-zero signed area.

@@ -1187,9 +1187,9 @@ namespace OpenCAD2D
                 && (CadDrawingFile.IsDrawingName(typed) || typed.IndexOfAny(new[] { '\\', '/' }) >= 0)
             )
             {
-                file = typed;
+                file = DrawingFileWithDefault(typed);
 
-                if (!TryFileStem(typed, out block))
+                if (!TryFileStem(file, out block))
                 {
                     c.Write("\"" + typed + "\": Invalid file name.");
                     yield break;
@@ -1230,9 +1230,24 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!c.Database.BlockTable.Has(name) || c.Database.BlockTable[name].IsLayout)
+            if (!c.Database.BlockTable.Has(name))
             {
                 c.Write("Block \"" + name + "\" not found.");
+                yield break;
+            }
+
+            if (c.Database.BlockTable[name].IsLayout)
+            {
+                if (name.StartsWith("*", StringComparison.Ordinal))
+                {
+                    c.Write("\"" + name + ".dwg\": Invalid file name.");
+                    c.Write("*Invalid*");
+                }
+                else
+                {
+                    c.Write("Block \"" + name + "\" not found.");
+                }
+
                 yield break;
             }
 
@@ -1602,9 +1617,6 @@ namespace OpenCAD2D
 
             double nought = c.Session.Tolerance.EqualPoint;
 
-            bool IsNonZeroScale(double value) =>
-                !double.IsNaN(value) && !double.IsInfinity(value) && Math.Abs(value) > nought;
-
             if (
                 !askScale
                 && (
@@ -1779,6 +1791,7 @@ namespace OpenCAD2D
                     double? x = null;
                     double? y = null;
                     double? z = null;
+                    bool fromCorner = false;
 
                     if (c.Input.Is("Corner"))
                     {
@@ -1852,6 +1865,7 @@ namespace OpenCAD2D
                         GeoVector2 corner = c.Session.Ucs.ToUcs(c.Input.Point - at);
                         x = corner.X;
                         y = corner.Y;
+                        fromCorner = true;
                     }
                     else if (x == null && c.Input.Kind == CadInputKind.Text)
                     {
@@ -1898,7 +1912,12 @@ namespace OpenCAD2D
                     // A corner on a UCS axis gives a side of nought to the tolerance, not exactly (a turned UCS leaves 1E-16).
                     double zScale = z ?? Math.Abs(x.Value);
 
-                    if (!IsNonZeroScale(x.Value) || !IsNonZeroScale(y.Value) || !IsNonZeroScale(zScale))
+                    if (
+                        (fromCorner && (Math.Abs(x.Value) <= nought || Math.Abs(y.Value) <= nought))
+                        || !IsNonZeroScale(x.Value)
+                        || !IsNonZeroScale(y.Value)
+                        || !IsNonZeroScale(zScale)
+                    )
                     {
                         c.Write("Value must be nonzero.");
                         yield break;
@@ -2026,6 +2045,10 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether a scale factor is finite and not zero; scale factors are dimensionless so small positive factors such as 0.0005 are accepted.</summary>
+        private static bool IsNonZeroScale(double value) =>
+            !double.IsNaN(value) && !double.IsInfinity(value) && value != 0.0;
+
         /// <summary>Asks a finite nonzero scale factor, repeating with "Value must be nonzero." when zero is given; returns <paramref name="defaultValue"/> on Enter when provided.</summary>
         private static IEnumerable<CadPrompt> AskNonZeroScale(
             CadCommandContext c,
@@ -2036,8 +2059,6 @@ namespace OpenCAD2D
             Action<double> got
         )
         {
-            double nought = c.Session.Tolerance.EqualPoint;
-
             while (true)
             {
                 CadPrompt prompt = CadPrompt.ForDistance(message, null, null, defaultText);
@@ -2064,11 +2085,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (
-                    double.IsNaN(c.Input.Number)
-                    || double.IsInfinity(c.Input.Number)
-                    || Math.Abs(c.Input.Number) <= nought
-                )
+                if (!IsNonZeroScale(c.Input.Number))
                 {
                     c.Write("Value must be nonzero.");
                     continue;
@@ -2553,7 +2570,12 @@ namespace OpenCAD2D
             // Convert to block makes a block of the file's name of the objects in this drawing too, and places it where they were.
             if (request.ObjectAction == CadBlockObjectAction.ConvertToBlock)
             {
-                string name = Path.GetFileNameWithoutExtension(path);
+                if (!TryFileStem(DrawingFileWithDefault(path), out string name))
+                {
+                    c.Write("\"" + path + "\": Invalid file name.");
+                    return;
+                }
+
                 MakeBlock(
                     c,
                     new CadBlockDefinitionRequest(c.Document)

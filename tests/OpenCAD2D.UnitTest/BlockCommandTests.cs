@@ -870,7 +870,92 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Contains("\"*Paper_Space.dwg\": Invalid file name.", session.History);
+            Assert.Contains("*Invalid*", session.History);
             Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void InsertAcceptsSmallNonZeroScalesAcrossPresetUniformTypedXAndDialogPaths()
+        {
+            CadDocument document = WithGridBubble();
+
+            // Preset S 0.0005.
+            CadCommandSession session = Start(document, "-INSERT", "GB", "S", "0.0005", P(0, 0), "0", Enter);
+            Assert.False(session.IsRunning);
+            DxfBlockReference preset = All<DxfBlockReference>(document.ModelSpace).Single();
+            Assert.Equal(0.0005, preset.ScaleFactors.X, 9);
+            Assert.Equal(0.0005, preset.ScaleFactors.Y, 9);
+            Assert.Equal(0.0005, preset.ScaleFactors.Z, 9);
+
+            // Typed X 0.0005 with default Y.
+            session = Start(document, "-INSERT", "GB", P(10, 0), "0.0005", Enter, "0", Enter);
+            Assert.False(session.IsRunning);
+            DxfBlockReference typedX = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(0.0005, typedX.ScaleFactors.X, 9);
+            Assert.Equal(0.0005, typedX.ScaleFactors.Y, 9);
+
+            // XYZ 0.0005 0.0005 0.0005.
+            session = Start(document, "-INSERT", "GB", P(20, 0), "XYZ", "0.0005", "0.0005", "0.0005", "0", Enter);
+            Assert.False(session.IsRunning);
+            DxfBlockReference xyz = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(0.0005, xyz.ScaleFactors.Z, 9);
+
+            // Uniform block at 0.001.
+            document.Database.BlockTable["GB"].BlockScaling = DxfBlockScaling.Uniform;
+            session = Start(document, "-INSERT", "GB", P(30, 0), "0.001", "0", Enter);
+            Assert.False(session.IsRunning);
+            DxfBlockReference uniform = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(0.001, uniform.ScaleFactors.X, 9);
+            Assert.Equal(0.001, uniform.ScaleFactors.Y, 9);
+            Assert.Equal(0.001, uniform.ScaleFactors.Z, 9);
+
+            // INSERT dialog with SpecifyScaleOnScreen = false and Scale = (0.001, 0.001, 0.001).
+            session = Session(document);
+            Answer<CadInsertRequest>(session, "INSERT", r =>
+            {
+                r.Name = "GB";
+                r.SpecifyPointOnScreen = false;
+                r.SpecifyScaleOnScreen = false;
+                r.SpecifyRotationOnScreen = false;
+                r.Point = new GeoPoint3(40, 0, 0);
+                r.Scale = new GeoVector3(0.001, 0.001, 0.001);
+                r.Action = CadDialogAction.Ok;
+            });
+            Run(session, "INSERT", Enter);
+            Assert.False(session.IsRunning);
+            DxfBlockReference dialog = All<DxfBlockReference>(document.ModelSpace).Last();
+            Assert.Equal(0.001, dialog.ScaleFactors.X, 9);
+            Assert.Equal(0.001, dialog.ScaleFactors.Y, 9);
+            Assert.Equal(0.001, dialog.ScaleFactors.Z, 9);
+        }
+
+        [Fact]
+        public void InsertOfADottedFileStem_NamesTheBlockAfterTheFullStem()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-a9blk-stem-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument source = Bubble();
+                string stem = Path.Combine(folder, "plan.v2");
+                Start(source, "-WBLOCK", stem, Enter, P(0, 0), Handles(source), Enter);
+                Assert.True(File.Exists(stem + ".dxf"));
+
+                CadDocument target = Blank();
+                CadCommandSession session = Start(target, "-INSERT", stem, P(0, 0), "1", "1", "0");
+                Assert.False(session.IsRunning);
+                Assert.True(target.Database.BlockTable.Has("plan.v2"));
+                DxfBlockReference insert = All<DxfBlockReference>(target.ModelSpace).Single();
+                Assert.Equal("plan.v2", insert.Name);
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
         }
     }
 }
