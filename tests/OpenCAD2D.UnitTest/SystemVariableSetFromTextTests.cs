@@ -290,6 +290,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("EXTMIN", CadSystemVariable.ReadOnlyRule, "Point", "Drawing")]
         [InlineData("DWGNAME", CadSystemVariable.ReadOnlyRule, "Text", "NotSaved")]
         [InlineData("VIEWCTR", CadSystemVariable.ReadOnlyRule, "Point", "Drawing")]
+        [InlineData("VIEWSIZE", CadSystemVariable.ReadOnlyRule, "Real number", "Drawing")]
         [InlineData("LASTPOINT", "A point: x,y,z.", "Point", "NotSaved")]
         [InlineData("REVCLOUDMINARCLENGTH", "A real number.", "Real number", "App")]
         [InlineData("FRAME", "A whole number from 0 to 2.", "Whole number", "NotSaved")]

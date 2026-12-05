@@ -503,6 +503,7 @@ namespace OpenCAD2D.UnitTest
                     "USERR5",
                     "USRTIMER",
                     "VIEWCTR",
+                    "VIEWSIZE",
                     "WIPEOUTFRAME",
                     "WMFBKGND",
                     "WMFFOREGND",

@@ -363,6 +363,16 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VIEWSIZE",
+                        CadVariableKind.Real,
+                        s => CadSystemVariable.Show(ViewSize(s), false),
+                        s => new[] { ViewSize(s) }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
                 CadSystemVariable.ReadOnly(
                     "UNDOCTL",
                     CadVariableKind.Integer,
@@ -425,13 +435,28 @@ namespace OpenCAD2D
         private static int CommandsActive(CadCommandSession session) =>
             (session.IsRunning ? 1 : 0) | (session.IsRunning && session.IsTransparent ? 2 : 0);
 
+        /// <summary>The view VIEWCTR and VIEWSIZE read from: the canvas's work view, or the session's headless console view.</summary>
+        private static CadView ActiveView(CadCommandSession session) => session.WorkView ?? session.CommandView;
+
         /// <summary>VIEWCTR: the point of the drawing at the centre of the view worked in, in the user coordinate system.</summary>
         private static GeoPoint3 ViewCentre(CadCommandSession session)
         {
             // With no window the view is the session's own (CommandView): the drawing's saved active view (the origin
             // when it has none) until a ZOOM or a PAN moves it.
-            CadView view = session.WorkView ?? session.CommandView;
+            CadView view = ActiveView(session);
             return session.Ucs.ToUcs(new GeoPoint3(view.CenterX, view.CenterY, 0.0));
+        }
+
+        /// <summary>VIEWSIZE: the height of the view worked in, in drawing units (the active viewport's view height in MSPACE).</summary>
+        private static double ViewSize(CadCommandSession session)
+        {
+            if (session.Document.ActiveViewport is DxfViewport viewport && viewport.ViewHeight > 0.0)
+            {
+                return viewport.ViewHeight;
+            }
+
+            CadView view = ActiveView(session);
+            return view.Height / view.PixelsPerUnit;
         }
 
         /// <summary>UNDOCTL: the bits of UNDO's state, 0 where Control is None.</summary>
