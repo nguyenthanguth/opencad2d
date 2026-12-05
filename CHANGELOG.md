@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The start screen no longer clips the title and Open/New buttons on shorter or 150 %-scaled windows (such as 1 280 × 688 or 960 × 600 with 9 recent drawings): it stays vertically centred with no scrollbar while it fits (as at 1 920 × 1 050), pins the header and wrapping action buttons at the top while scrolling Recent Documents inside its box with an 8-pixel scrollbar when taller than the canvas cell, tightens margins/gaps from 24/20 to 16/12 under 700 wide or 360 high, and hands over to an outer scroll viewer once the recent list reaches its 84-pixel (two-row) minimum height.
+
 - **CHANGED.** Tool Palette command tools now distinguish transparent macros (`'…` with no leading `^C`, such as `'_zoom _w` or `_'zoom _w`) from cancelling macros (`^C^C…`, `^C^C'_…`, or bare macros with no `^C^C`, which intentionally end the running command first): a transparent macro runs inside a running command with `>>` prompts when the command is transparent (or writes `** That command may not be invoked transparently **` and leaves the running command untouched when it is not, and runs normally when idle), and command tool tooltips now show `"Ends the running command first"` or `"Runs inside the running command"` above the macro in monospace grey.
 
 - **NEW.** View › Palettes now includes a **Sheet Set Manager** tile (`SHEETSET` / `SHEETSETHIDE`, reusing `MainViewModel.IsSheetSetShown` for its lit toggle state and adding the `GhIconSheetSet.Color` ribbon icon), enabled even with no drawing open and toggling the palette without cancelling a running command.

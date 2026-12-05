@@ -965,7 +965,12 @@ and the errors.
 With no drawing open the canvas shows the start screen: the name of the app, Open… (Ctrl+O), New, and Recent
 Documents with the same files and pins as the application menu, under PINNED and RECENT headings, each row with its
 preview, folder and when it was opened (`today 09:14`, `yesterday 16:40`, `2026-10-30`); the two buttons at its top right
-show the files as a list or as large pictures. Matching AutoCAD's Start tab, the Properties panel and the status bar's
+show the files as a list or as large pictures. When the start screen fits the canvas cell (such as at 1 920 × 1 050),
+it is vertically centred with no scrollbar; on shorter windows (such as 1 280 × 688 at 150 % scaling or 960 × 600), the
+title, subtitle and wrapping action buttons stay at the top while Recent Documents fills the remaining height and
+scrolls inside its box with a thin 8-pixel scrollbar. Margins and gaps tighten from 24 / 20 to 16 / 12 when the canvas
+cell is narrower than 700 or shorter than 360, and once the recent list reaches its 84-pixel minimum height (two rows)
+an outer scroll viewer takes over so Open remains reachable. Matching AutoCAD's Start tab, the Properties panel and the status bar's
 cursor coordinates are hidden while no drawing is open (and View › Palettes › Properties, Ctrl+1 and typed `PROPERTIES` /
 `PROPERTIESCLOSE` are off there); when a drawing opens, Properties returns in the state it was last left in. OpenCAD2D, which has no extension, offers `New ·
 Ctrl+N` (QNEW), then `New from template · Ctrl+Shift+N` (Select Template in the `DrawingTemplates` folder), and says "Ctrl+O opens a drawing, Ctrl+N starts a new drawing." on the command line. An extension may offer a new
