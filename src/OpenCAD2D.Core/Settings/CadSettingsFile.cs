@@ -26,6 +26,81 @@ namespace OpenCAD2D
 
         private const int ReadPause = 150;
 
+        /// <summary>How long <see cref="WithLock"/> waits for another thread or process holding the lock file before giving up.</summary>
+        private const int LockWaitMilliseconds = 3000;
+
+        /// <summary>
+        /// Runs <paramref name="work"/> while holding an exclusive lock file (<c>&lt;path&gt;.lock</c>) beside
+        /// <paramref name="path"/>, so concurrent saves from two threads or two copies of the app are serialized and never lose
+        /// each other's changes. The lock file uses <see cref="FileOptions.DeleteOnClose"/> so no stale lock file stays behind.
+        /// </summary>
+        /// <param name="path">The settings file being updated.</param>
+        /// <param name="work">The work to run under the lock.</param>
+        internal static void WithLock(string path, Action work)
+        {
+            string full = ResolveLink(Path.GetFullPath(path));
+            string folder = Path.GetDirectoryName(full);
+
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(folder);
+            }
+
+            string lockPath = full + ".lock";
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int pause = 5;
+
+            while (true)
+            {
+                try
+                {
+                    using (
+                        new FileStream(
+                            lockPath,
+                            FileMode.OpenOrCreate,
+                            FileAccess.ReadWrite,
+                            FileShare.None,
+                            1,
+                            FileOptions.DeleteOnClose
+                        )
+                    )
+                    {
+                        work();
+                        return;
+                    }
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // DeleteOnClose briefly leaves the lock file in delete-pending state (ERROR_ACCESS_DENIED) as another holder
+                    // closes it; retry briefly, then fall back on a read-only-folder ACL when the target file already exists.
+                    if (watch.ElapsedMilliseconds < 150)
+                    {
+                        System.Threading.Thread.Sleep(pause);
+                        pause = Math.Min(pause * 2, 25);
+                        continue;
+                    }
+
+                    if (!File.Exists(lockPath) && File.Exists(full))
+                    {
+                        work();
+                        return;
+                    }
+
+                    throw;
+                }
+                catch (IOException)
+                {
+                    if (watch.ElapsedMilliseconds >= LockWaitMilliseconds)
+                    {
+                        throw;
+                    }
+
+                    System.Threading.Thread.Sleep(pause);
+                    pause = Math.Min(pause * 2, 30);
+                }
+            }
+        }
+
         /// <summary>
         /// Writes a file in one piece: a temporary file beside it, then the file replaced by it, or moved in where there is none
         /// yet. A file that is a symbolic link is written where the link leads (the link stays). Where the replace is refused (the

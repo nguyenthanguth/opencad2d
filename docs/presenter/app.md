@@ -1038,13 +1038,12 @@ one of its elements as focused. Activating the window and closing the applicatio
 
 The main window opens where it was closed: its size and place, and whether it was maximised. It is kept in the settings file
 as `mainWindow` when the window closes, a close the user cancels at the
-question about unsaved drawings keeping nothing. The settings file is written on every close, as AutoCAD writes its profile on exit,
-but only its `mainWindow` is changed: the file is read again at the close, so a setting another running copy of OpenCAD2D saved (a
-second one started from the Start menu, a hand edit made while the app runs) stays. That holds for a close with no command use
-waiting to be saved: the question about drawings with changes at exit and the one-minute timer write the whole copy of the
-settings this run holds, as does any change made in a dialog, so settings another copy saved are kept only until this one
-writes next. Where there is no file yet, where the file does not read (cut off, a hand edit left it broken) and where a save of
-this run failed, the settings in use are written. The rectangle is the one the window has when not maximised, so a window
+question about unsaved drawings keeping nothing. Every automatic settings save — closing the window (`mainWindow`), the
+one-minute `SaveCommandUse` timer, `SettingsChanged` (variables, toggles, recent files, preferences), and clicking OK in Global
+Settings — now read-modify-writes only the keys that changed since this copy last loaded or saved under an exclusive file lock
+(`settings.json.lock`, deleted on close), merging `commandUses` counts additively so settings saved by another running copy of
+OpenCAD2D (or a hand edit made while the app runs) are preserved. Where there is no file yet or where the file does not read
+(cut off, a hand edit left it broken), the settings in use are written. The rectangle is the one the window has when not maximised, so a window
 closed maximised comes back maximised and, restored, to its old size; it is in pixels of the whole screen (all monitors side by
 side, so a monitor left of the main one has negative values), with the system scale it stood at (1 at 96 dpi, 1.5 at 144: the app is system-DPI aware, so the one
 scale holds on every monitor), which keeps its size the same in device-independent units where the Windows scale has changed since. A file with no `mainWindow`, or one

@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Saving settings from `SaveCommandUse`, `SettingsChanged`, `DynamicInput`/`SnapModes` changes, `ChangeSettings`, `CadWindowPlacer.OnClosing`, and Global Settings OK now read-modify-writes only the keys changed since load/save under an exclusive `.lock` file (`CadSettingsFile.WithLock` / `GlobalSettings.SaveChanged`, with additive `commandUses` merging), so a second running copy of OpenCAD2D no longer loses another copy's saved settings.
+
 - **FIXED.** Command-history sync (`MainViewModel.SyncHistory`) is now batched across `Execute(...)` and active AutoLISP evaluation (`LispInterpreter.IsPumping` / `CadCommandSession.IsPumpingLisp`, flushing immediately before modal UI requests and once when the routine ends or pauses for input), so a `CMDECHO 0` routine no longer appends/removes echo lines and lays out the Text Window or command history box on every `(command)` call without losing any printed lines (1 000-command `CMDECHO 0` routine with the Text Window open and scrolled up drops from 12 236 ms / 4 001 `CollectionChanged` / 4 000 layouts to 564 ms / 1 `CollectionChanged` / 1 layout at settle).
 
 - **FIXED.** Setting app-kept or session-only system variables over Remote (`CadEditor.SetVariable`, such as `OSMODE`, `DYNMODE`, `ARRAYASSOCIATIVITY`, `REVCLOUDMINARCLENGTH`, or `CMDECHO`) now raises `CadCommandSession.SystemVariableChanged` — the same signal raised by `SETVAR`, typed variable names, and AutoLISP `setvar` — so `SYSVDLG` and other listeners update and flash live instead of missing those changes.

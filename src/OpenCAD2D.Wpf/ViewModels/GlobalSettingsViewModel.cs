@@ -1423,9 +1423,9 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                _working.Save(_model.SettingsPath);
+                _model.Settings.SaveChanged(_model.SettingsPath);
 
-                if (_working.LastSaveSkipped)
+                if (_model.Settings.LastSaveSkipped)
                 {
                     _model.NoteSettingsSaveSkipped(_model.SettingsPath);
                 }
