@@ -39,8 +39,40 @@ namespace OpenCAD2D
             double longer = Math.Max(Math.Max(box.Width, box.Height), 1E-9);
             double pixelsPerUnit = LongerPixels / longer;
             double minUnit = 1.0 / pixelsPerUnit;
-            double width = Math.Max(box.Width, minUnit);
-            double height = Math.Max(box.Height, minUnit);
+            double padX = 0.0;
+            double padY = 0.0;
+
+            if (box.Width < minUnit || box.Height < minUnit)
+            {
+                double maxStroke = 0.0;
+
+                foreach (CadVectorItem item in picture.Items)
+                {
+                    if (item is CadVectorStroke stroke)
+                    {
+                        maxStroke = Math.Max(maxStroke, StrokeWidth(stroke, pixelsPerUnit));
+                    }
+                }
+
+                double minSpan = Math.Max(minUnit, maxStroke);
+
+                if (box.Width < minUnit)
+                {
+                    padX = Math.Max(maxStroke / 2.0, (minSpan - box.Width) / 2.0);
+                }
+
+                if (box.Height < minUnit)
+                {
+                    padY = Math.Max(maxStroke / 2.0, (minSpan - box.Height) / 2.0);
+                }
+            }
+
+            DisplayBox renderBox =
+                padX > 0.0 || padY > 0.0
+                    ? new DisplayBox(box.MinX - padX, box.MinY - padY, box.MaxX + padX, box.MaxY + padY)
+                    : box;
+            double width = renderBox.Width;
+            double height = renderBox.Height;
             var svg = new StringBuilder();
             svg.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
             svg.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"")
@@ -58,13 +90,13 @@ namespace OpenCAD2D
                 switch (item)
                 {
                     case CadVectorStroke stroke:
-                        WriteStroke(svg, stroke, box, pixelsPerUnit);
+                        WriteStroke(svg, stroke, renderBox, pixelsPerUnit);
                         break;
                     case CadVectorFill fill:
-                        WriteFill(svg, fill, box);
+                        WriteFill(svg, fill, renderBox);
                         break;
                     case CadVectorText text:
-                        WriteText(svg, text, box);
+                        WriteText(svg, text, renderBox);
                         break;
                 }
             }
@@ -134,9 +166,12 @@ namespace OpenCAD2D
             return escaped.ToString();
         }
 
+        private static double StrokeWidth(CadVectorStroke stroke, double pixelsPerUnit) =>
+            Math.Max(stroke.Weight / 25.4 * 96.0, 0.5) / pixelsPerUnit;
+
         private static void WriteStroke(StringBuilder svg, CadVectorStroke stroke, DisplayBox box, double pixelsPerUnit)
         {
-            double weight = Math.Max(stroke.Weight / 25.4 * 96.0, 0.5) / pixelsPerUnit;
+            double weight = StrokeWidth(stroke, pixelsPerUnit);
             svg.Append(stroke.Closed ? "<polygon points=\"" : "<polyline points=\"");
 
             for (int i = 0; i + 1 < stroke.Xy.Length; i += 2)

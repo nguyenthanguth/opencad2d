@@ -457,5 +457,142 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("paper units", session.Prompt.Message, StringComparison.OrdinalIgnoreCase);
             session.Escape();
         }
+
+        // Round 2 #1: Rooted OUT path in .dsd is kept as written (using Absolute) across Load and Save.
+        [Fact]
+        public void PublishList_RootedOutPath_PreservedVerbatimOnLoadAndSave()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 100, 0)));
+            string dwgPath = Path.Combine(_folder, "plan.dxf");
+            db.Save(dwgPath);
+            CadDocument doc = CadDocument.Open(dwgPath);
+
+            string dsdPath = Path.Combine(_folder, "rooted-out.dsd");
+            File.WriteAllText(
+                dsdPath,
+                "[DWF6Version]\r\nVer=1\r\n[DWF6MinorVersion]\r\nMinorVer=1\r\n"
+                    + "[DWF6Sheet:S1]\r\nDWG="
+                    + dwgPath
+                    + "\r\nLayout=Model\r\n"
+                    + "[Target]\r\nType=5\r\nDWF=C:/Plans/out/plot.pdf\r\nOUT=C:/Plans/out\r\n",
+                new UTF8Encoding(false)
+            );
+
+            var list = new CadPublishList(doc);
+            list.Load(dsdPath, false);
+            Assert.Equal("C:/Plans/out", list.Options.OutputFolder);
+
+            string savedPath = Path.Combine(_folder, "saved.dsd");
+            list.Save(savedPath);
+            CadDsdFile saved = CadDsdFile.Read(savedPath);
+            string savedOut = saved.Find("Target").Get("OUT");
+            Assert.StartsWith("C:/Plans/out", savedOut, StringComparison.Ordinal);
+        }
+
+        // Round 2 #3: A sheet whose imported page-setup file was initially missing succeeds when retried once the file exists.
+        [Fact]
+        public void PublishList_SettingsOfAndPlan_RetryAfterTransientPageSetupFailure()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 100, 0)));
+            string dwgPath = Path.Combine(_folder, "sheet.dxf");
+            db.Save(dwgPath);
+            CadDocument doc = CadDocument.Open(dwgPath);
+
+            string setupDwg = Path.Combine(_folder, "setups.dxf");
+            string dsdPath = Path.Combine(_folder, "retry.dsd");
+            File.WriteAllText(
+                dsdPath,
+                "[DWF6Version]\r\nVer=1\r\n[DWF6MinorVersion]\r\nMinorVer=1\r\n"
+                    + "[DWF6Sheet:S1]\r\nDWG="
+                    + dwgPath
+                    + "\r\nLayout=Layout1\r\nSetup=ExtPaper|"
+                    + setupDwg
+                    + "\r\n"
+                    + "[Target]\r\nType=6\r\nDWF="
+                    + Path.Combine(_folder, "out.pdf")
+                    + "\r\nOUT="
+                    + _folder
+                    + "\\\r\n",
+                new UTF8Encoding(false)
+            );
+
+            var list = new CadPublishList(doc);
+            list.Load(dsdPath, false);
+            CadPublishSheet sheet = Assert.Single(list.Sheets);
+            Assert.False(sheet.IsLoaded);
+            Assert.Null(list.SettingsOf(sheet));
+            Assert.NotNull(list.Plan(null)[0].Skipped);
+
+            // Now create the external setup drawing with a paper-space page setup named ExtPaper.
+            DxfDatabase extDb = CadTemplate.CreateMetric();
+            CadDocument extDoc = CadDocument.From(extDb, setupDwg);
+            var paperSetup = new CadPlotSettings { Area = CadPlotArea.Layout, FitToPaper = false };
+            Assert.True(paperSetup.SaveAsPageSetup(extDoc, "ExtPaper", false).Succeeded);
+            extDoc.SaveAs(setupDwg);
+
+            CadPlotSettings retried = list.SettingsOf(sheet);
+            Assert.NotNull(retried);
+            Assert.True(sheet.IsLoaded);
+            CadPublishStep step = Assert.Single(list.Plan(null));
+            Assert.Null(step.Skipped);
+            Assert.NotNull(step.Settings);
+        }
+
+        // Round 2 #4: Raster-pixel fallback to DefaultPixels still applies saved PlotRotation (Landscape/UpsideDown).
+        [Fact]
+        public void PlotSettingsRead_RasterLayoutWithOutOfRangePixels_PreservesPlotRotation()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            DxfLayout layout = db
+                .LayoutDictionary.Cast<DxfDBDictionaryEntry>()
+                .Select(e => e.Value)
+                .OfType<DxfLayout>()
+                .First(l => !l.ModelType);
+            layout.PlotConfigurationName = CadPlotSettings.PngDevice;
+            layout.PlotPaperUnits = DxfPlotPaperUnit.Pixels;
+            layout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(0, 0), new GeoPoint2(0, 0));
+            layout.CanonicalMediaName = "User_(10.00_x_10.00_MM)";
+            layout.PlotRotation = DxfPlotRotation.Degrees270;
+
+            CadDocument doc = CadDocument.From(db, "raster-rot.dxf");
+            CadSpace layoutSpace = doc.Spaces.First(s => !s.IsModel);
+
+            CadPlotSettings settings = CadPlotSettings.Read(doc, layoutSpace);
+
+            Assert.True(settings.Paper.IsPixels);
+            Assert.False(settings.Landscape);
+            Assert.True(settings.UpsideDown);
+        }
+
+        // Round 2 #5: A 1D line in SVG gets a viewBox padded by at least half the stroke width so nothing is clipped.
+        [Fact]
+        public void SvgWriter_1DLine_PadsViewBoxByHalfStrokeSoNothingIsCut()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            db.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0))
+                {
+                    LineWeight = DxfLineWeight.LineWeight200,
+                }
+            );
+            CadDocument doc = CadDocument.From(db, "wide1d.dxf");
+            CadVectorPicture pic = CadVectorPicture.Of(doc, doc.ModelSpace, null, DisplayBox.Empty);
+            string svg = Encoding.UTF8.GetString(CadSvgWriter.Write(pic));
+
+            XDocument xml = XDocument.Parse(svg);
+            XNamespace ns = "http://www.w3.org/2000/svg";
+            string[] vb = xml.Root.Attribute("viewBox").Value.Split(' ');
+            double vbH = double.Parse(vb[3], CultureInfo.InvariantCulture);
+            XElement poly = Assert.Single(xml.Root.Elements(ns + "polyline"));
+            double sw = double.Parse(poly.Attribute("stroke-width").Value, CultureInfo.InvariantCulture);
+            string[] firstPt = poly.Attribute("points").Value.Split(' ')[0].Split(',');
+            double y = double.Parse(firstPt[1], CultureInfo.InvariantCulture);
+
+            Assert.True(vbH >= sw - 1e-4, $"Expected viewBox height {vbH} >= stroke-width {sw}");
+            Assert.True(y >= sw / 2.0 - 1e-4, $"Expected line y {y} >= half stroke {sw / 2.0}");
+            Assert.True(y + sw / 2.0 <= vbH + 1e-4, $"Expected line bottom {y + sw / 2.0} <= viewBox height {vbH}");
+        }
     }
 }

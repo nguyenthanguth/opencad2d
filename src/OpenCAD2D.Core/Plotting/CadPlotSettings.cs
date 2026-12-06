@@ -1162,15 +1162,10 @@ namespace OpenCAD2D
                         && rh >= CadPaper.MinPixels
                         && rh <= CadPaper.MaxPixels
                             ? CadPaper.Pixels((int)rw, (int)rh)
-                            : null;
+                            : CadPaper.DefaultPixels;
                     settings.DeviceName = string.Equals(saved, JpgDevice, StringComparison.OrdinalIgnoreCase)
                         ? JpgDevice
                         : PngDevice;
-
-                    if (paper == null)
-                    {
-                        settings.Paper = CadPaper.DefaultPixels;
-                    }
                 }
                 else
                 {

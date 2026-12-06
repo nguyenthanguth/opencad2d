@@ -81,7 +81,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Extents | the extents of the space's display list; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
-| Limits | LIMMIN to LIMMAX in model space, `$PLIMMIN` to `$PLIMMAX` on the primary layout (`Layout1`) and the layout's own limits on other layouts |
+| Limits | LIMMIN to LIMMAX in model space, `$PLIMMIN` to `$PLIMMAX` on the current paper-space layout (`*Paper_Space`) and the layout's own limits on other layouts |
 | Display | what the view shows, the extents where no view is given, or a blank page of the chosen sheet where those are empty too (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size, matching AutoCAD 2021); PLOT, -PLOT, -EXPORT, EXPORTPDF, PUBLISH, -PUBLISH, multi-layout tab-menu Publish, and attached-app `CadLiveOutput` (`plotPdf` / `publishPdf` through the app host) share one lookup that takes the open drawing's live view first (the canvas's view of the current space, else the window's kept view of another space — Model from Layout1 plots Model's live view, Layout1 from Model or Layout2 plots Layout1's live view), else for a layout its paper-space viewport 1's saved view (centre via `CadViewports.FromView`, height and aspect) where the window has not shown it, in a windowless session, or for a closed drawing read from disk, else its extents; headless `CadOutputJobs.PlotPdf` (`CadPlot.WritePdf`), `CadOutputJobs.PublishPdf`, and `CadRender.WritePdf` reuse the same lookup with no session, so they use paper-space viewport 1's saved view (or extents) |
 | View | the window of a named view of the space's kind (`CadPlotSettings.ViewName`): a view 2 000 wide and 1 000 high about (3 000, 2 000) plots (2 000, 1 500) to (4 000, 2 500), at 0.205 on A3 fitted; a view the drawing lacks plots the extents; a twist is not applied |
 
@@ -589,9 +589,9 @@ octal code of Latin-1, which a base font's own encoding may show as another glyp
 
 **SVGOUT** is the presenter's own: AutoCAD 2021 writes no SVG. It asks the file, then `Select objects or <all objects and
 viewports>:`, and writes an SVG 1.1 file in UTF-8 whose viewBox is the box of the objects in drawing units with y turned
-down, and whose width and height are in pixels, the longer side 1 333.33 of them (13.9 inches at 96 to the inch) and any zero-length axis of 1D geometry given at least 1 pixel so the viewBox stays visible. Lines
+down, and whose width and height are in pixels, the longer side 1 333.33 of them (13.9 inches at 96 to the inch) and any zero-length axis of 1D geometry padded by at least half the stroke width (and at least 1 pixel) so the stroke sits inside the viewBox without clipping. Lines
 are polylines of their colour and a stroke as wide as their line weight would be on that page (0.25 millimetres is 0.94
-pixel, keeping positive significant digits for very small drawings so strokes never round to zero), fills are paths of the even-odd rule, and a text is a `text` element with its font family, size, weight, style,
+pixel, keeping positive significant digits for sizes and stroke widths below 0.00005 drawing units so they never round to zero), fills are paths of the even-odd rule, and a text is a `text` element with its font family, size, weight, style,
 anchor, angle, width factor and slant.
 
 **EXPORT** goes on as these do after its file: Metafile as WMFOUT (`Select objects:`), Encapsulated PS as PSOUT (from `What

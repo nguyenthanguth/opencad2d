@@ -616,22 +616,26 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(sheet));
             }
 
-            if (!sheet.IsLoaded || sheet.Space == null || sheet.Document == null)
+            if (sheet.Space == null || sheet.Document == null)
             {
                 return null;
             }
 
             if (sheet.PageSetup.Length == 0)
             {
+                RefreshStatus(sheet);
                 return CadPlotSettings.Read(sheet.Document, sheet.Space);
             }
 
+            string problem = null;
             DxfDatabase source =
-                sheet.PageSetupFile.Length == 0 ? sheet.Document.Database : ImportedFrom(sheet.PageSetupFile, out _);
+                sheet.PageSetupFile.Length == 0
+                    ? sheet.Document.Database
+                    : ImportedFrom(sheet.PageSetupFile, out problem);
 
             if (source == null)
             {
-                sheet.Status = CadPublishSheet.PageSetupNotFound;
+                sheet.Status = problem ?? CadPublishSheet.PageSetupNotFound;
                 return null;
             }
 
@@ -661,6 +665,10 @@ namespace OpenCAD2D
             if (settings == null)
             {
                 sheet.Status = CadPublishSheet.PageSetupNotFound;
+            }
+            else
+            {
+                RefreshStatus(sheet);
             }
 
             return settings;
@@ -694,8 +702,23 @@ namespace OpenCAD2D
             return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         }
 
-        private static bool IsValidPath(string path) =>
-            !string.IsNullOrWhiteSpace(path) && path.IndexOfAny(Path.GetInvalidPathChars()) < 0;
+        private static bool IsValidPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                Path.GetFullPath(path);
+                return true;
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return false;
+            }
+        }
 
         /// <summary>
         /// Gets the multi-sheet PDF: <see cref="CadPublishOptions.FileName"/> in the output folder, <c>.pdf</c> added; with no name
@@ -1084,14 +1107,13 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    try
+                    string resolved = Absolute(outDir, folder);
+
+                    if (IsValidPath(resolved))
                     {
-                        _options.OutputFolder = Path.IsPathRooted(outDir)
-                            ? Path.GetFullPath(outDir)
-                            : Path.GetFullPath(Path.Combine(folder, outDir));
+                        _options.OutputFolder = resolved;
                     }
-                    catch (Exception e)
-                        when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+                    else
                     {
                         _options.OutputFolder = string.Empty;
                         notes.Add("Target output folder path is not valid: " + outDir);
