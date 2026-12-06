@@ -302,12 +302,12 @@ namespace OpenCAD2D
         /// <summary>
         /// Writes variables as overrides of the dimensions given, as AutoCAD's DIMOVERRIDE writes them into a dimension's
         /// extended data (ACAD, DSTYLE), each dimension then drawn again; the style is left as it is. A dimension an owner keeps is
-        /// refused through the document's edit gate. Where no dimension is given the variables are overrides of the current
-        /// style, as the Override of the Dimension Style Manager sets them: written into the header's dimension variables, which
-        /// the dimensions drawn next take, the style left as it is.
+        /// refused through the document's edit gate. Duplicate handles are deduplicated; a non-empty list containing no dimension
+        /// does nothing. Where <paramref name="handles"/> is null or empty, the variables are written as overrides of the current
+        /// style into the header's dimension variables, which the dimensions drawn next take, the style left as it is.
         /// </summary>
         /// <param name="document">The document.</param>
-        /// <param name="handles">The dimensions; none for the overrides of the current style.</param>
+        /// <param name="handles">The dimensions; null or empty for overrides of the current style.</param>
         /// <param name="values">The variables that differ from their style, by name.</param>
         /// <returns>What came of it.</returns>
         public static CadEditResult Override(
@@ -462,7 +462,11 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Deletes a style, as the Manager's Delete: refused for Standard, the current style and a style dimensions are drawn in, saying how many.</summary>
+        /// <summary>
+        /// Deletes a style, as the Manager's Delete and AutoCAD's PURGE: refused for Standard, the current style, a style
+        /// dimensions, leaders or tolerances are drawn in (including its per-kind child styles <c>Parent$0</c>..<c>$7</c>,
+        /// saying how many), and a parent style that still has child styles in the table.
+        /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The style's name.</param>
         /// <returns>What came of it.</returns>
@@ -499,22 +503,22 @@ namespace OpenCAD2D
                 );
             }
 
+            if (ChildStyles(document.Database, set).Count > 0)
+            {
+                return CadEditResult.Refuse("Style \"" + set + "\" has child styles and cannot be deleted.");
+            }
+
             return document.ApplyEdit(
                 "DIMSTYLE",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete dimension style", set, null) },
-                s =>
-                {
-                    foreach (DxfDimStyleTableRecord child in ChildStyles(s.Database, set))
-                    {
-                        child.Erase();
-                    }
-
-                    s.Database.DimStyleTable[set].Erase();
-                }
+                s => s.Database.DimStyleTable[set].Erase()
             );
         }
 
-        /// <summary>Renames a style with the dimensions drawn in it, as the Manager's Rename; Standard keeps its name.</summary>
+        /// <summary>
+        /// Renames a style with the dimensions drawn in it, as the Manager's Rename; Standard keeps its name, and renaming to
+        /// the exact same name is a no-op.
+        /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The style's name.</param>
         /// <param name="newName">The new name.</param>
@@ -563,34 +567,13 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("Dimension style \"" + trimmed + "\" already exists.");
             }
 
-            if (!string.Equals(trimmed, set, StringComparison.OrdinalIgnoreCase))
-            {
-                foreach (DxfDimStyleTableRecord child in ChildStyles(document.Database, set))
-                {
-                    string targetChild = trimmed + child.Name.Substring(set.Length);
-
-                    if (document.Database.DimStyleTable.Has(targetChild))
-                    {
-                        return CadEditResult.Refuse("Dimension style \"" + targetChild + "\" already exists.");
-                    }
-                }
-            }
-
             return document.ApplyEdit(
                 "DIMSTYLE",
                 new[]
                 {
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename dimension style", set, trimmed),
                 },
-                s =>
-                {
-                    foreach (DxfDimStyleTableRecord child in ChildStyles(s.Database, set))
-                    {
-                        child.Name = trimmed + child.Name.Substring(set.Length);
-                    }
-
-                    s.Database.DimStyleTable[set].Name = trimmed;
-                }
+                s => s.Database.DimStyleTable[set].Name = trimmed
             );
         }
 

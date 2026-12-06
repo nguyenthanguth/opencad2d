@@ -185,8 +185,9 @@ namespace OpenCAD2D
         /// <param name="linetype">The linetype.</param>
         /// <returns>The record added.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the drawing or the linetype is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when the linetype could not be read, the drawing has one of its name, a
-        /// text names a style the drawing has not, or an element carries a shape, which is loaded from its file alone.</exception>
+        /// <exception cref="ArgumentException">Thrown when the linetype could not be read, its name is reserved by AutoCAD
+        /// (<c>ByLayer</c>, <c>ByBlock</c> or <c>Continuous</c>), the drawing has one of its name, a text names a style the
+        /// drawing has not, or an element carries a shape, which is loaded from its file alone.</exception>
         public static DxfLinetypeTableRecord Add(DxfDatabase database, CadLinetypeDefinition linetype)
         {
             if (database == null)

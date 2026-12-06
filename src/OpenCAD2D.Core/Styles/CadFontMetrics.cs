@@ -13,22 +13,9 @@ namespace OpenCAD2D
     {
         private const int MaxCacheEntries = 256;
 
-        private static readonly Dictionary<string, CachedMetrics> Cache = new Dictionary<string, CachedMetrics>(
+        private static readonly Dictionary<string, CadFontMetrics> Cache = new Dictionary<string, CadFontMetrics>(
             StringComparer.OrdinalIgnoreCase
         );
-
-        private readonly struct CachedMetrics
-        {
-            internal CachedMetrics(long lastWriteTicks, CadFontMetrics metrics)
-            {
-                LastWriteTicks = lastWriteTicks;
-                Metrics = metrics;
-            }
-
-            internal long LastWriteTicks { get; }
-
-            internal CadFontMetrics Metrics { get; }
-        }
 
         private readonly int _units;
         private readonly int[] _advances;
@@ -91,45 +78,25 @@ namespace OpenCAD2D
 
             string wanted = string.IsNullOrWhiteSpace(family) ? null : family.Trim();
             string key = wanted == null ? path : path + "|" + wanted;
-            long stamp = SafeLastWriteTicks(path);
 
             lock (Cache)
             {
-                if (Cache.TryGetValue(key, out CachedMetrics cached) && cached.LastWriteTicks == stamp)
+                if (!Cache.TryGetValue(key, out CadFontMetrics metrics))
                 {
-                    return cached.Metrics;
-                }
+                    metrics = Read(path, wanted, out bool readFailed);
 
-                CadFontMetrics metrics = Read(path, wanted, out bool readFailed);
-
-                if (!readFailed)
-                {
-                    if (Cache.Count >= MaxCacheEntries)
+                    if (!readFailed)
                     {
-                        Cache.Clear();
-                    }
+                        if (Cache.Count >= MaxCacheEntries)
+                        {
+                            Cache.Clear();
+                        }
 
-                    Cache[key] = new CachedMetrics(stamp, metrics);
+                        Cache[key] = metrics;
+                    }
                 }
 
                 return metrics;
-            }
-        }
-
-        private static long SafeLastWriteTicks(string path)
-        {
-            try
-            {
-                return File.Exists(path) ? File.GetLastWriteTimeUtc(path).Ticks : -1L;
-            }
-            catch (Exception exception)
-                when (exception is IOException
-                    || exception is UnauthorizedAccessException
-                    || exception is ArgumentException
-                    || exception is NotSupportedException
-                )
-            {
-                return -1L;
             }
         }
 

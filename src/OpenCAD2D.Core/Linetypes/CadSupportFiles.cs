@@ -167,17 +167,15 @@ namespace OpenCAD2D
 
                 if (own != null)
                 {
-                    folders.Add(NormalizeFolder(own));
+                    folders.Add(own);
                 }
             }
 
             foreach (string folder in document.SupportFolders)
             {
-                string normalized = NormalizeFolder(folder);
-
-                if (!folders.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                if (!folders.Contains(folder, FolderPathComparer.Instance))
                 {
-                    folders.Add(normalized);
+                    folders.Add(folder);
                 }
             }
 
@@ -185,16 +183,30 @@ namespace OpenCAD2D
             {
                 foreach (string folder in document.SupportRoots.SearchFoldersOf(kind.Value))
                 {
-                    string normalized = NormalizeFolder(folder);
-
-                    if (!folders.Contains(normalized, StringComparer.OrdinalIgnoreCase))
+                    if (!folders.Contains(folder, FolderPathComparer.Instance))
                     {
-                        folders.Add(normalized);
+                        folders.Add(folder);
                     }
                 }
             }
 
             return folders;
+        }
+
+        /// <summary>Compares support folder paths case-insensitively while ignoring trailing directory separators.</summary>
+        internal sealed class FolderPathComparer : IEqualityComparer<string>
+        {
+            internal static readonly FolderPathComparer Instance = new FolderPathComparer();
+
+            public bool Equals(string x, string y) =>
+                string.Equals(
+                    NormalizeFolder(x ?? string.Empty),
+                    NormalizeFolder(y ?? string.Empty),
+                    StringComparison.OrdinalIgnoreCase
+                );
+
+            public int GetHashCode(string obj) =>
+                StringComparer.OrdinalIgnoreCase.GetHashCode(NormalizeFolder(obj ?? string.Empty));
         }
 
         /// <summary>Trims whitespace and trailing directory separators (preserving root paths like <c>C:\</c>).</summary>
@@ -243,8 +255,8 @@ namespace OpenCAD2D
             set =>
                 _supportFolders = (value ?? throw new ArgumentNullException(nameof(value)))
                     .Where(f => !string.IsNullOrWhiteSpace(f))
-                    .Select(CadSupportFiles.NormalizeFolder)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Select(f => f.Trim())
+                    .Distinct(CadSupportFiles.FolderPathComparer.Instance)
                     .ToList()
                     .AsReadOnly();
         }

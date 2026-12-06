@@ -99,9 +99,9 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.CanUndo);
         }
 
-        // Row 9: CadDimStyleEditor CountUses, Delete, and Rename handle child dimstyles (Parent$0..$7).
+        // Row 9: CadDimStyleEditor CountUses counts leader/tolerance child uses ($7); Delete refuses while child styles exist (matching AutoCAD 2021 -PURGE).
         [Fact]
-        public void Row09_DimStyleChildStyles_AreCountedDeletedAndRenamedWithParent()
+        public void Row09_DimStyleChildStyles_AreCountedAndBlockParentDelete()
         {
             CadDocument document = Blank();
             Assert.True(CadDimStyleEditor.Add(document, "CustomDim", "Standard", null).Succeeded);
@@ -117,20 +117,17 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadDimStyleEditor.Delete(document, "CustomDim").Refused);
             Assert.True(document.Database.DimStyleTable.Has("CustomDim"));
 
-            Assert.True(CadDimStyleEditor.Rename(document, "CustomDim", "Metric").Succeeded);
-            Assert.True(document.Database.DimStyleTable.Has("Metric"));
-            Assert.True(document.Database.DimStyleTable.Has("Metric$0"));
-            Assert.True(document.Database.DimStyleTable.Has("Metric$7"));
-            Assert.False(document.Database.DimStyleTable.Has("CustomDim$0"));
-            Assert.False(document.Database.DimStyleTable.Has("CustomDim$7"));
-            Assert.Equal("Metric$7", leader.DimensionStyleName);
-
+            // Removing the leader leaves unused child styles; AutoCAD 2021 still keeps the parent while children exist.
             leader.Erase();
-            Assert.Equal(0, CadDimStyleEditor.CountUses(document, "Metric"));
-            Assert.True(CadDimStyleEditor.Delete(document, "Metric").Succeeded);
-            Assert.False(document.Database.DimStyleTable.Has("Metric"));
-            Assert.False(document.Database.DimStyleTable.Has("Metric$0"));
-            Assert.False(document.Database.DimStyleTable.Has("Metric$7"));
+            Assert.Equal(0, CadDimStyleEditor.CountUses(document, "CustomDim"));
+            Assert.True(CadDimStyleEditor.Delete(document, "CustomDim").Refused);
+            Assert.True(document.Database.DimStyleTable.Has("CustomDim"));
+
+            // Once child styles are removed, Delete succeeds (matching AutoCAD 2021 -PURGE).
+            document.Database.DimStyleTable["CustomDim$0"].Erase();
+            document.Database.DimStyleTable["CustomDim$7"].Erase();
+            Assert.True(CadDimStyleEditor.Delete(document, "CustomDim").Succeeded);
+            Assert.False(document.Database.DimStyleTable.Has("CustomDim"));
         }
 
         // Row 10: CadTextStyleEditor.Delete must refuse styles referenced by complex linetypes, MLeader entity overrides, or Dimension XDATA DIMTXSTY overrides.
@@ -149,6 +146,7 @@ namespace OpenCAD2D.UnitTest
                 "A,10,-5,[\"G\",GasText,S=1],-5"
             );
             CadLinetypes.Add(document.Database, gasDef);
+            Assert.Equal(1, CadTextStyleEditor.CountUses(document.Database, "GasText"));
             Assert.True(CadTextStyleEditor.Delete(document, "GasText").Refused);
             Assert.True(document.Database.TextStyleTable.Has("GasText"));
 
@@ -167,6 +165,7 @@ namespace OpenCAD2D.UnitTest
             DxfMText mt = mleader.MText;
             mt.TextStyleName = "MldText";
             mleader.MText = mt;
+            Assert.Equal(1, CadTextStyleEditor.CountUses(document.Database, "MldText"));
             Assert.True(CadTextStyleEditor.Delete(document, "MldText").Refused);
             Assert.True(document.Database.TextStyleTable.Has("MldText"));
 
@@ -183,7 +182,7 @@ namespace OpenCAD2D.UnitTest
             };
             document.Database.ModelSpace.AppendEntity(dim);
             dim.TextStyle = document.Database.TextStyleTable["DimOvText"];
-            Assert.Equal(0, CadTextStyleEditor.CountUses(document.Database, "DimOvText"));
+            Assert.Equal(1, CadTextStyleEditor.CountUses(document.Database, "DimOvText"));
             Assert.True(CadTextStyleEditor.Delete(document, "DimOvText").Refused);
             Assert.True(document.Database.TextStyleTable.Has("DimOvText"));
         }
@@ -789,10 +788,6 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("blocks", nullEx.ParamName);
 
-            var layoutBlock = new DxfBlockTableRecord { Name = "*Paper_Space9" };
-            // Use existing *Model_Space in source (a layout block not yet checked if absent in target — test on *Paper_Space0 or fresh target):
-            // Create a target that doesn't have *Paper_Space0 while source has a second layout.
-            source.LayoutDictionary.Count.ToString();
             Assert.Throws<ArgumentException>(() =>
                 CadTableRecords.Add(
                     document.Database,

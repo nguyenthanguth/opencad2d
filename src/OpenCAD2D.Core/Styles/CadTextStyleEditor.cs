@@ -107,12 +107,13 @@ namespace OpenCAD2D
     public static class CadTextStyleEditor
     {
         /// <summary>
-        /// Gets how many texts are written in a style: the TEXTs, MTEXTs and attribute definitions of model space, the layouts
-        /// and the blocks, as AutoCAD counts what keeps a style from being deleted.
+        /// Gets how many uses keep a text style from being deleted: TEXT, MTEXT and attribute references in every space and
+        /// block, plus references from dimension, table and multileader styles, complex linetypes, table cells, multileaders,
+        /// dimensions and the <c>$DIMTXSTY</c> header variable.
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <param name="name">The style's name.</param>
-        /// <returns>The number of texts.</returns>
+        /// <returns>The number of uses.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the drawing is null.</exception>
         public static int CountUses(DxfDatabase database, string name)
         {
@@ -126,6 +127,11 @@ namespace OpenCAD2D
                 return 0;
             }
 
+            return CountTextUses(database, name) + CountReferences(database, name, out _);
+        }
+
+        private static int CountTextUses(DxfDatabase database, string name)
+        {
             int count = 0;
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
@@ -395,8 +401,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Deletes a style, as Delete of the Text Style dialog: refused for Standard, the current style, a style texts are
-        /// written in (saying how many) and one a dimension style or a table style points at.
+        /// Deletes a style, as Delete of the Text Style dialog: refused for Standard, the current style, a style texts or
+        /// attributes are written in (saying how many), and one referenced by another style, a complex linetype, a table cell,
+        /// a multileader, a dimension or the <c>$DIMTXSTY</c> header variable.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The style's name.</param>
@@ -422,7 +429,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The current style cannot be deleted: make another current first.");
             }
 
-            int uses = CountUses(document.Database, set);
+            int uses = CountTextUses(document.Database, set);
 
             if (uses > 0)
             {
@@ -436,7 +443,7 @@ namespace OpenCAD2D
                 );
             }
 
-            string holder = ReferencedBy(document.Database, set);
+            CountReferences(document.Database, set, out string holder);
 
             if (holder != null)
             {
@@ -580,8 +587,21 @@ namespace OpenCAD2D
             return null;
         }
 
-        private static string ReferencedBy(DxfDatabase database, string name)
+        private static int CountReferences(DxfDatabase database, string name, out string firstHolder)
         {
+            int count = 0;
+            string holder = null;
+
+            void Note(string kind)
+            {
+                count++;
+
+                if (holder == null)
+                {
+                    holder = kind;
+                }
+            }
+
             foreach (DxfDimStyleTableRecord dimStyle in database.DimStyleTable)
             {
                 try
@@ -590,7 +610,7 @@ namespace OpenCAD2D
 
                     if (tx != null && string.Equals(tx.Name, name, StringComparison.OrdinalIgnoreCase))
                     {
-                        return "another style";
+                        Note("another style");
                     }
                 }
                 catch (Exception exception)
@@ -612,7 +632,8 @@ namespace OpenCAD2D
                         {
                             if (string.Equals(tableStyle.TextStyleName(kind), name, StringComparison.OrdinalIgnoreCase))
                             {
-                                return "another style";
+                                Note("another style");
+                                break;
                             }
                         }
                     }
@@ -631,7 +652,7 @@ namespace OpenCAD2D
                         && string.Equals(mleaderStyle.TextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
                     )
                     {
-                        return "another style";
+                        Note("another style");
                     }
                 }
             }
@@ -644,7 +665,8 @@ namespace OpenCAD2D
 
                     if (shapeStyle != null && string.Equals(shapeStyle.Name, name, StringComparison.OrdinalIgnoreCase))
                     {
-                        return "a linetype";
+                        Note("a linetype");
+                        break;
                     }
                 }
             }
@@ -655,7 +677,9 @@ namespace OpenCAD2D
                 {
                     if (entity is DxfTable table)
                     {
-                        for (int r = 0; r < table.NumRows; r++)
+                        bool usedByTable = false;
+
+                        for (int r = 0; r < table.NumRows && !usedByTable; r++)
                         {
                             for (int col = 0; col < table.NumColumns; col++)
                             {
@@ -666,7 +690,9 @@ namespace OpenCAD2D
                                     && string.Equals(cellStyle.Name, name, StringComparison.OrdinalIgnoreCase)
                                 )
                                 {
-                                    return "a table cell";
+                                    Note("a table cell");
+                                    usedByTable = true;
+                                    break;
                                 }
                             }
                         }
@@ -678,26 +704,28 @@ namespace OpenCAD2D
                             && string.Equals(mleader.MText.TextStyleName, name, StringComparison.OrdinalIgnoreCase)
                         )
                         {
-                            return "a multileader";
+                            Note("a multileader");
                         }
-
-                        try
+                        else
                         {
-                            var effective = new DxfMLeaderStyle();
-                            mleader.GetOverridedMLeaderStyle(effective);
-
-                            if (
-                                effective.TextStyle != null
-                                && string.Equals(effective.TextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
-                            )
+                            try
                             {
-                                return "a multileader";
+                                var effective = new DxfMLeaderStyle();
+                                mleader.GetOverridedMLeaderStyle(effective);
+
+                                if (
+                                    effective.TextStyle != null
+                                    && string.Equals(effective.TextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
+                                )
+                                {
+                                    Note("a multileader");
+                                }
                             }
-                        }
-                        catch (Exception exception)
-                            when (exception is InvalidOperationException || exception is ArgumentException)
-                        {
-                            // Skip multileader without a resolvable style.
+                            catch (Exception exception)
+                                when (exception is InvalidOperationException || exception is ArgumentException)
+                            {
+                                // Skip multileader without a resolvable style.
+                            }
                         }
                     }
                     else if (entity is DxfDimension dimension)
@@ -711,7 +739,7 @@ namespace OpenCAD2D
                                 && string.Equals(dimTextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
                             )
                             {
-                                return "a dimension";
+                                Note("a dimension");
                             }
                         }
                         catch (Exception exception)
@@ -729,7 +757,7 @@ namespace OpenCAD2D
 
                 if (header != null && string.Equals(header.Name, name, StringComparison.OrdinalIgnoreCase))
                 {
-                    return "the DIMTXSTY header variable";
+                    Note("the DIMTXSTY header variable");
                 }
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
@@ -737,7 +765,8 @@ namespace OpenCAD2D
                 // Older file without $DIMTXSTY.
             }
 
-            return null;
+            firstHolder = holder;
+            return count;
         }
 
         private static DxfTextStyleTableRecord Find(CadDocument document, string name, out CadEditResult refused)
