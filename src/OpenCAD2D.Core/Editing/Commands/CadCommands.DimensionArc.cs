@@ -51,48 +51,53 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select arc or polyline arc segment");
-
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
-            DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+            DxfEntity picked;
             GeoPoint2 center;
             double radius;
             double start;
             double sweep;
             int marker = 0;
 
-            if (picked is DxfArc arc && arc.Radius > c.Session.Tolerance.EqualPoint)
+            while (true)
             {
-                center = new GeoPoint2(arc.Center.X, arc.Center.Y);
-                radius = arc.Radius;
-                start = arc.StartAngle;
-                sweep = Turned(arc.EndAngle - arc.StartAngle);
-                sweep = sweep <= 1E-12 ? 2.0 * Math.PI : sweep;
-            }
-            else if (
-                picked is DxfPolyline polyline
-                && CadDimAssociation.ArcSegmentAt(
-                    polyline,
-                    c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null,
-                    out center,
-                    out radius,
-                    out start,
-                    out sweep,
-                    out marker
+                yield return CadPrompt.ForEntity("Select arc or polyline arc segment").MissingQuietly();
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                picked = c.Document.FindEntity(c.Input.Handles[0]);
+
+                if (picked is DxfArc arc && arc.Radius > c.Session.Tolerance.EqualPoint)
+                {
+                    center = new GeoPoint2(arc.Center.X, arc.Center.Y);
+                    radius = arc.Radius;
+                    start = arc.StartAngle;
+                    sweep = Turned(arc.EndAngle - arc.StartAngle);
+                    sweep = sweep <= 1E-12 ? 2.0 * Math.PI : sweep;
+                    break;
+                }
+
+                if (
+                    picked is DxfPolyline polyline
+                    && CadDimAssociation.ArcSegmentAt(
+                        polyline,
+                        c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null,
+                        out center,
+                        out radius,
+                        out start,
+                        out sweep,
+                        out marker
+                    )
                 )
-            )
-            {
-                // The arc segment of a polyline picked, measured as an arc: a segment of a polyline runs the way its bulge says,
-                // but the arc is taken counter-clockwise from its start, as AutoCAD 2021 writes it.
-            }
-            else
-            {
+                {
+                    // The arc segment of a polyline picked, measured as an arc: a segment of a polyline runs the way its bulge says,
+                    // but the arc is taken counter-clockwise from its start, as AutoCAD 2021 writes it.
+                    break;
+                }
+
                 c.Write("Object selected is not an arc or polyline arc segment.");
-                yield break;
             }
 
             double arcStart = start;
@@ -136,11 +141,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle"))
                 {
-                    yield return CadPrompt.ForAngle("Specify angle of dimension text");
+                    var askedAngle = new Ref<double?>();
 
-                    if (c.Input.Kind == CadInputKind.Number)
+                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
                     {
-                        textAngle = TextAngle(c, c.Input.Number);
+                        yield return prompt;
+                    }
+
+                    if (askedAngle.Value.HasValue)
+                    {
+                        textAngle = TextAngle(c, askedAngle.Value.Value);
                     }
 
                     continue;

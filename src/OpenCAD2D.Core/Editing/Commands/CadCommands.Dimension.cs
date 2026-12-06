@@ -777,6 +777,56 @@ namespace OpenCAD2D
             return picture;
         }
 
+        /// <summary>
+        /// Prompts for an arc or circle until a valid one is selected or the prompt ends (Enter/Esc), writing
+        /// <c>Object selected is not a circle or arc.</c> on any other entity. Reused by DIMRADIUS, DIMDIAMETER,
+        /// DIMJOGGED and DIMCENTER.
+        /// </summary>
+        private static IEnumerable<CadPrompt> PickArcOrCircle(
+            CadCommandContext c,
+            string missText,
+            Action<DxfEntity, GeoPoint3, double, GeoPoint2?> found
+        )
+        {
+            while (true)
+            {
+                CadPrompt prompt = CadPrompt.ForEntity("Select arc or circle");
+
+                if (missText == null)
+                {
+                    prompt.MissingQuietly();
+                }
+                else
+                {
+                    prompt.MissingWith(missText);
+                }
+
+                yield return prompt;
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+                GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
+
+                if (picked is DxfCircle circle && circle.Radius > c.Session.Tolerance.EqualPoint)
+                {
+                    found(picked, circle.Center, circle.Radius, pickedAt);
+                    yield break;
+                }
+
+                if (picked is DxfArc arc && arc.Radius > c.Session.Tolerance.EqualPoint)
+                {
+                    found(picked, arc.Center, arc.Radius, pickedAt);
+                    yield break;
+                }
+
+                c.Write("Object selected is not a circle or arc.");
+            }
+        }
+
         private static IEnumerable<CadPrompt> DimRadial(CadCommandContext c, bool diameter)
         {
             DxfDimStyleTableRecord style = DimStyle(c);
@@ -790,39 +840,23 @@ namespace OpenCAD2D
             // AutoCAD 2021 makes each radius and diameter with DIMUPT on, and writes it: 288 1.
             style.Keep(DxfDimVariable.Named("Dimupt"), true);
 
-            DxfEntity picked;
-            GeoPoint2? pickedAt;
-            GeoPoint2 center;
-            double radius;
+            DxfEntity picked = null;
+            GeoPoint2? pickedAt = null;
+            GeoPoint2 center = default;
+            double radius = 0.0;
 
-            while (true)
+            foreach (CadPrompt prompt in PickArcOrCircle(c, null, (entity, origin, r, at) =>
+                {
+                    picked = entity;
+                    center = new GeoPoint2(origin.X, origin.Y);
+                    radius = r;
+                    pickedAt = at;
+                }))
             {
-                yield return CadPrompt.ForEntity("Select arc or circle");
-
-                if (c.Input.Kind != CadInputKind.Selection)
-                {
-                    yield break;
-                }
-
-                picked = c.Document.FindEntity(c.Input.Handles[0]);
-                pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
-
-                if (picked is DxfCircle circle)
-                {
-                    center = new GeoPoint2(circle.Center.X, circle.Center.Y);
-                    radius = circle.Radius;
-                    break;
-                }
-
-                if (picked is DxfArc arc)
-                {
-                    center = new GeoPoint2(arc.Center.X, arc.Center.Y);
-                    radius = arc.Radius;
-                    break;
-                }
+                yield return prompt;
             }
 
-            if (!(radius > c.Session.Tolerance.EqualPoint))
+            if (picked == null)
             {
                 yield break;
             }
@@ -2034,12 +2068,14 @@ namespace OpenCAD2D
             }
 
             string number;
+            string dimpost = null;
 
             try
             {
                 if (style != null)
                 {
                     dimension.DimensionStyleName = style.Name;
+                    dimpost = style.Dimpost;
 
                     // A dimension in no drawing yet reads AutoCAD's own variables, not its style's: the measurement is written by a
                     // copy given the style's variables as its own, as the dimension reads them once it is in the drawing.
@@ -2049,6 +2085,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    dimpost = dimension.GetDimstyleData()?.Dimpost;
                     number = dimension.FormatMeasurement(measured, string.Empty);
                 }
             }
@@ -2060,7 +2097,15 @@ namespace OpenCAD2D
                 number = fallback.ToString("0.##", CultureInfo.InvariantCulture);
             }
 
-            number = prefix + number;
+            // AutoCAD 2021 suppresses the default R / diameter prefix whenever DIMPOST contains "<>" (even with an
+            // empty prefix such as "<> mm" or "<>"), keeping it only when DIMPOST is a plain suffix without "<>".
+            if (
+                !string.IsNullOrEmpty(prefix)
+                && (string.IsNullOrEmpty(dimpost) || dimpost.IndexOf("<>", StringComparison.Ordinal) < 0)
+            )
+            {
+                number = prefix + number;
+            }
 
             if (string.IsNullOrEmpty(typed))
             {

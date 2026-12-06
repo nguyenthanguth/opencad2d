@@ -1428,8 +1428,7 @@ a landing on to the words. Words DIMTOH keeps level stand DIMEXE, half DIMGAP an
 the middle of the line and level at any angle of it: that "4" 6.5625 below, and the "0.5000" of a continued dimension
 of 0.5 in acad.dwt's Standard on a leader straight up from the middle to 0.4088 (Arial's 0.1838 high words, acad.dwt's Standard text style being Arial), a level
 landing two gaps long on away from the line, the words a gap past it; DIMTEDIT draws a leader to words at or beyond a DIMGAP plus the larger of an arrowhead and half the words' height with DIMEXE from the line (probed over arrowheads of 1.5 to 6, words 2.5 and 4 high, gaps of 0.3 to 1.5 and DIMEXE 0 to 2.5), 3.15 with ISO-25's sizes and 4.625 with arrowheads of 4, the words starting at the point, and none to words nearer.
-DIMTEDIT Left and Right put the words an arrowhead and a gap in from the extension line on that side as they read (the
-top of a vertical line is its left), with a gap about them, respecting DIMTAD (on the line for 0, below for 4, above for 1) and DIMTVP under DIMTMOVE 2: "100" of Arial on a line at 30 degrees stands 6.733 in. On a radial or diametric dimension, DIMTEDIT Home resets the leader length back to 0 as AutoCAD 2021 does. Under
+DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under
 DIMTIH they stand level, centred on the line, which is broken about them: 6.895 in on that line. Under DIMTMOVE 1 words
 put past an end of the line, on its way, have the line run on from the end to them, to the near edge of words on it and
 to the far edge of words above it, a gap past each: "100" 5 wide put 20 past the end of a line 100 long has it run on to
@@ -1444,7 +1443,7 @@ Under DIMTMOVE 2 the leader stays where it ends and does not run on under the wo
 
 DIMLINEAR asks `Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:`, DIMALIGNED asks
 `Specify dimension line location or\n[Mtext/Text/Angle]:` (putting `[Mtext/Text/Angle]` on a second line after both two
-origins and `<select object>`), DIMRADIUS and DIMDIAMETER ask `Specify dimension line location or [Mtext/Text/Angle]:`
+origins and `<select object>`), DIMRADIUS and DIMDIAMETER ask `Select arc or circle:` (repeating after an ineligible pick with `Object selected is not a circle or arc.` or quietly after a miss, as DIMJOGGED does, while DIMCENTER repeats with `No Object Found.` on a miss and DIMARC repeats `Select arc or polyline arc segment:` with `Object selected is not an arc or polyline arc segment.` or quietly after a miss) and `Specify dimension line location or [Mtext/Text/Angle]:`
 on one line, and DIMANGULAR asks `Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:` on one line
 (each refusing unrecognised text with `Invalid point input.`, and DIMANGULAR's `Quadrant` asking `Specify quadrant:` —
 re-asking silently on invalid text or Enter — to lock the measured sector, offer that sector's angle at `Enter
@@ -1460,12 +1459,8 @@ DIMLFAC (negative factors applying only in paper space), DIMLUNIT (6 as decimal)
 DIMLUNIT 3 DIMDEC 2), and angles follow DIMAUNIT, DIMADEC (DIMDEC at -1) and DIMZIN (`<45>` at DIMAUNIT 0
 DIMADEC 0, `<45d30'>` at DIMAUNIT 1 DIMADEC 2, `<50.00g>` at DIMAUNIT 2 DIMADEC 2, `<0.785r>` at DIMAUNIT 3
 DIMADEC 3), omitting DIMPOST, DIMDSEP, DIMRND, DIMALT and prefix/degree symbols as AutoCAD 2021 does
-(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Typing a single space (`" "`)
-suppresses the dimension text and leaves the dimension line unbroken; `<>` is replaced only at its first occurrence;
-`\X` splits the override into separate texts above and below the dimension line (breaking the line under `DIMTAD 0` and
-following the layout when the words move outside, as in AutoCAD 2021); and `DIMRADIUS`/`DIMDIAMETER` print the plain
-measurement (`Dimension text = 10.0000`) on the command line. Angle turns the words
-(`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`):
+(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Typing a single space (`" "`) suppresses the dimension text and leaves the dimension line unbroken; `<>` is replaced only at its first occurrence; `\X` splits the override into separate texts above and below the dimension line (breaking the line under `DIMTAD 0` and following the layout when the words move outside, as in AutoCAD 2021); and `DIMRADIUS`/`DIMDIAMETER` print the plain measurement (`Dimension text = 10.0000`) on the command line. On radial, diameter and jogged dimensions (`DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED` and `QDIM` Radius/Diameter), any `DIMPOST` containing `<>` (such as `L=<> mm` or `<> mm`) replaces the default `R` / diameter prefix, whereas a plain suffix without `<>` (such as `mm`) keeps it, matching AutoCAD 2021. Angle turns the words
+(`Specify angle of dimension text:`, refusing invalid text with `Invalid Input.`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`, refusing invalid text with `Invalid Input.`):
 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
 Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
 R + 90 when the location lies outside (or on the edge of) the origins' span along R and strictly inside their span
@@ -1478,10 +1473,10 @@ corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QD
 rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
 strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees) and stores upright dimensions at 270
 degrees in the UCS (normalised to [0, 360) in world space, e.g. 300 degrees in a UCS turned 30 degrees) with the same
-drawn picture, stepping upright Baseline and Staggered rows outward. Explicit Horizontal and Vertical never flip,
+drawn picture, stepping upright Baseline and Staggered rows outward (with Staggered keeping the innermost dimension centred and alternating `DIMJUST` 2 and 1 on each outer nested dimension, matching AutoCAD 2021). Explicit Horizontal and Vertical never flip,
 creating a 0 dimension when the origins have zero projection along them, and drop Horizontal/Vertical/Rotated and the
 line break from the prompt (`Specify dimension line location or [Mtext/Text/Angle]:`), while Rotated keeps all six
-options until Horizontal or Vertical is chosen, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
+options until Horizontal or Vertical is chosen, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR, DIMALIGNED and 3-point DIMANGULAR say `Non-associative dimension created.` before asking the line's place (DIMASSOC 2); their origin/vertex point prompts refuse invalid text with `Invalid point input.`, and `Dimension text = ...` echoes the measured value even when overridden via `Text`/`Mtext`. `DIMEDIT` `Rotate` and `DIMTEDIT` `Angle` write `Assigning default text angle.` when given `0` (or `360`), and `DIMTEDIT` keeps prompting `Select dimension:` on non-dimensions (`Selected object is not a dimension.`) and misses (`No object selected.`), refusing invalid angle input with `Invalid Input.`. Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
 and the gap cross it: "100" 5.25 wide and 2.5 high turned 45 breaks it 2.65 each side of the middle. Turned words
 fit between the extension lines by the reach of their box, grown by DIMGAP, along the line (its width over the cosine of
 the turn and its height over the sine: "100" turned 30 needs 7.55, turned 60 6.56, turned 90 3.8), more than the chord the
@@ -1910,7 +1905,7 @@ reads its distance from the arc point it holds and the radius the arc has come t
 the radius of the point it held, not 0.8.
 DIMORDINATE
 (DOR) measures a point from the origin of the UCS along X where its leader runs up or down, along Y where it runs aside:
-(300, 40) with its leader ending at (310, 80) is an X datum of 300, the leader jogged two arrowheads before its end.
+(300, 40) with its leader ending at (310, 80) is an X datum of 300, the leader jogged two arrowheads before its end; both point prompts refuse unrecognised text with `Invalid point input.`, and an unsnapped feature point writes `Non-associative dimension created.` under `DIMASSOC 2`.
 Under DIMFXLON its first leg runs DIMFXL up to the jog, no nearer the point than DIMEXO: a jog at 30 and DIMFXL 10 start
 it at 20.
 DIMCONTINUE, DIMBASELINE and QDIM's Ordinate go on from an ordinate dimension, each leader ending level with the last.
@@ -3968,8 +3963,8 @@ to override:" after the first, Enter, and "Select objects:". The current value i
 `<1.0000>`, a flag `<On>` or `<Off>`, a whole number `<0>`, a colour `<BYBLOCK>`, an arrowhead `<ClosedFilled>`. A name AutoCAD
 does not know says `Variable "XYZ" not found.`, and so do the variables of R2007 and after (DIMJOGANG, DIMLTYPE, DIMLTEX1,
 DIMLTEX2, DIMFXL, DIMFXLON, DIMTFILL, DIMTFILLCLR, DIMARCSYM); a whole number out of its range says `Requires an integer
-between 0 and 4.` (DIMTAD 7), a size below nought `Value must be positive.`, a flag that is neither On nor Off `Invalid option
-keyword.`, and each asks again. The values are written one at a time in the order of their groups as overrides of the dimension
+between 0 and 4.` (DIMTAD 7), a strictly positive size (`DIMTXT`, `DIMTFAC`, `DIMALTF`) at or below nought `Value must be positive and nonzero.`, `DIMLFAC` at nought `Value must be nonzero.`, a non-negative size (`DIMSCALE`, `DIMASZ`, `DIMEXO`, `DIMEXE`, `DIMDLE`, `DIMDLI`, `DIMTSZ`, `DIMRND`, `DIMALTRND`) below nought `Value must be positive.`, a flag that is neither On nor Off `Invalid option
+keyword.`, and each asks again (while typing those real dimension variables at `SETVAR` or directly refuses out-of-range values with `Cannot set <NAME> to that value.`, and setting `DIMADEC` to `-1` resolves immediately to the drawing's current `DIMDEC`). The values are written one at a time in the order of their groups as overrides of the dimension
 style on the dimensions, leaders and feature control frames selected, each dimension drawn anew, one undo step: DIMTAD 0 and
 DIMSCALE 2 typed in that order give a linear dimension of the overrides `40 77`, and its words 5 high where they were 2.5.
 Clear overrides takes every override of the objects selected away, as `SetFromStyle` does; objects of another kind are left

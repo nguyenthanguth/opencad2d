@@ -40,7 +40,10 @@ namespace OpenCAD2D
             else
             {
                 last = c.Session.LastPoint;
-                yield return CadPrompt.ForPoint("Specify feature location").SnappingFrom(last.Value);
+                yield return CadPrompt
+                    .ForPoint("Specify feature location")
+                    .SnappingFrom(last.Value)
+                    .Refusing("Invalid point input.");
 
                 if (!c.Input.IsPoint)
                 {
@@ -55,6 +58,11 @@ namespace OpenCAD2D
             DxfOsnapPointRef tied = CadDimAssociation.WithoutLastPoint(
                 CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, last)
             );
+
+            if (c.Database.DimAssoc == 2 && tied == null)
+            {
+                c.Write("Non-associative dimension created.");
+            }
 
             bool? xDatum = null;
             string text = null;
@@ -72,6 +80,7 @@ namespace OpenCAD2D
                         feature,
                         new[] { "Xdatum", "Ydatum", "Mtext", "Text", "Angle" }
                     )
+                    .Refusing("Invalid point input.")
                     .Previewing(DimPreview(c, input =>
                         {
                             CadUcs system = c.Session.Ucs;
@@ -110,15 +119,25 @@ namespace OpenCAD2D
                                 > Math.Abs(system.ToUcs(c.Session.Cursor.Value - feature).X)
                         );
                     GeoPoint2 local = system.ToUcs(feature);
-                    yield return DimTextPrompt(c, style, along ? local.X : local.Y);
+                    yield return DimTextPrompt(c, style, Math.Abs(along ? local.X : local.Y));
                     ReadDimText(c, ref text);
                     continue;
                 }
 
                 if (c.Input.Is("Angle"))
                 {
-                    yield return DimTextAnglePrompt();
-                    ReadDimTextAngle(c, ref turn);
+                    var askedAngle = new Ref<double?>();
+
+                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (askedAngle.Value.HasValue)
+                    {
+                        turn = TextAngle(c, askedAngle.Value.Value);
+                    }
+
                     continue;
                 }
 
