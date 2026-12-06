@@ -1931,12 +1931,8 @@ namespace OpenCAD2D
             StringComparer.Ordinal
         );
 
-        private DisplayStyle StyleOf(DxfEntity entity, Frame frame, LayerState layer)
+        private static void ResolveColor(DxfColor color, Frame frame, LayerState layer, out int rgb, out int index)
         {
-            DxfColor color = entity.Color;
-            int rgb;
-            int index;
-
             if (color == null || color.IsByLayer)
             {
                 rgb = layer != null ? layer.Rgb : 0xFFFFFF;
@@ -1952,6 +1948,11 @@ namespace OpenCAD2D
                 rgb = SafeRgb(color);
                 index = IndexOfColor(color);
             }
+        }
+
+        private DisplayStyle StyleOf(DxfEntity entity, Frame frame, LayerState layer)
+        {
+            ResolveColor(entity.Color, frame, layer, out int rgb, out int index);
 
             double weight;
             int raw = (int)entity.LineWeight;
@@ -2559,7 +2560,7 @@ namespace OpenCAD2D
                         DxfDBObject.ScaleHatchLines(lines.Item, lineFactor);
                     }
 
-                    DrawHatch(lines, frame, list, style, handle, layerName);
+                    DrawHatch(lines, frame, layerState, list, style, handle, layerName);
                     return;
                 }
                 case DxfMLeader mleader:
@@ -5039,6 +5040,7 @@ namespace OpenCAD2D
         private void DrawHatch(
             DxfHatch hatch,
             Frame frame,
+            LayerState layer,
             DisplayList2 list,
             DisplayStyle style,
             string handle,
@@ -5120,11 +5122,26 @@ namespace OpenCAD2D
                 return;
             }
 
+            // A pattern hatch with a background colour fills behind its lines on screen and in plots, taking the same colour
+            // resolution (ACI, TrueColor, ByLayer, ByBlock) and plot-style mapping as any other fill.
+            DxfColor background = hatch.BackgroundColor;
+            bool hasBackground = background != null && !background.IsNone;
+
+            if (hasBackground)
+            {
+                ResolveColor(background, frame, layer, out int bgRgb, out int bgIndex);
+                AddFilled(list, rings, PlainStyleOf(bgRgb, style.LineWeight, bgIndex), handle, layerName);
+            }
+
             if (pattern.Kind == HatchPatternKind.Empty)
             {
-                // A pattern the drawing holds no lines of, or whose lines miss every loop, draws nothing, as in AutoCAD 2021;
-                // its rings still count towards ZOOM Extents and ZOOM Object.
-                AddHiddenRingBounds(list, handle, rings);
+                if (!hasBackground)
+                {
+                    // A pattern the drawing holds no lines of, or whose lines miss every loop, draws nothing, as in AutoCAD 2021;
+                    // its rings still count towards ZOOM Extents and ZOOM Object.
+                    AddHiddenRingBounds(list, handle, rings);
+                }
+
                 return;
             }
 
