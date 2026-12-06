@@ -563,5 +563,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 21: GRADIENT command prompt
+
+        [Fact]
+        public void Row21_Gradient_PromptsSelectObjectsAndRemoveBoundaries_InteractiveAndFromAutoLisp()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "100,100");
+
+            Run(session, "GRADIENT");
+            Assert.Equal("Pick internal point or [Select objects/remove Boundaries]:", session.PromptText);
+            Run(session, P(50, 50), Enter);
+
+            DxfHatch hatch = document.ModelSpace.Block.OfType<DxfHatch>().Single();
+            Assert.True(hatch.IsGradient);
+
+            // AutoLISP (command "_.GRADIENT" "50,50" "") also uses Pick internal point, not classic HATCH
+            Run(session, "(command \"_.GRADIENT\" \"50,50\" \"\")");
+            Assert.False(session.IsRunning);
+            Assert.Equal(2, document.ModelSpace.Block.OfType<DxfHatch>().Count());
+            Assert.True(document.ModelSpace.Block.OfType<DxfHatch>().Last().IsGradient);
+        }
+
+        #endregion
     }
 }

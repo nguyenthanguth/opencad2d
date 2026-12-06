@@ -38,7 +38,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (CadPrompt prompt in HatchInteractive(c))
+            foreach (CadPrompt prompt in HatchInteractive(c, false))
             {
                 yield return prompt;
             }
@@ -117,7 +117,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static IEnumerable<CadPrompt> HatchInteractive(CadCommandContext c)
+        private static IEnumerable<CadPrompt> HatchInteractive(CadCommandContext c, bool gradient)
         {
             var picks = new List<IReadOnlyList<CadBoundaryLoop>>();
             var run = new HatchRun();
@@ -183,10 +183,15 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt
-                    .ForPoint("Pick internal point", null, new[] { "Select objects", "Undo", "seTtings" })
-                    .Hiding("remove Boundaries", "Origin")
-                    .Previewing(CadPreview.Making(c, Previewed));
+                yield return (
+                    gradient
+                        ? CadPrompt
+                            .ForPoint("Pick internal point", null, new[] { "Select objects", "remove Boundaries" })
+                            .Hiding("Undo", "seTtings", "Origin")
+                        : CadPrompt
+                            .ForPoint("Pick internal point", null, new[] { "Select objects", "Undo", "seTtings" })
+                            .Hiding("remove Boundaries", "Origin")
+                ).Previewing(CadPreview.Making(c, Previewed));
 
                 if (c.Input.IsPoint)
                 {

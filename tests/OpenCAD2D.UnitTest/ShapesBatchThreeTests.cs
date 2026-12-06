@@ -408,11 +408,11 @@ namespace OpenCAD2D.UnitTest
         #region GRADIENT
 
         [Fact]
-        public void Gradient_HatchesWithAGradientAndAsksTheSamePrompts()
+        public void Gradient_HatchesWithAGradientAndAsksGradientPrompts()
         {
             CadDocument document = Squares(0, 0, 100);
             CadCommandSession session = Start(document, "GD");
-            Assert.Equal("Pick internal point or [Select objects/Undo/seTtings]:", session.PromptText);
+            Assert.Equal("Pick internal point or [Select objects/remove Boundaries]:", session.PromptText);
             Run(session, P(10, 10), Enter);
 
             DxfHatch hatch = OnlyHatch(document);
