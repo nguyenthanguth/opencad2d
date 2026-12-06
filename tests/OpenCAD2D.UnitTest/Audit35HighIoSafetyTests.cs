@@ -214,6 +214,7 @@ namespace OpenCAD2D.UnitTest
                     string[] temps = Directory.GetFiles(dir1, "plan.json.*.tmp");
                     Assert.Single(temps);
                     Assert.Contains(temps[0], ex.Message);
+                    Assert.Contains("left unchanged", ex.Message, StringComparison.OrdinalIgnoreCase);
                     Assert.Equal(newBytes, File.ReadAllBytes(temps[0]));
                 }
                 finally
@@ -333,6 +334,97 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(newBytes, File.ReadAllBytes(path4));
             Assert.Empty(Directory.GetFiles(dir4, "shared.json.*.tmp"));
+        }
+
+        [Fact]
+        public void Row01_Byte_range_lock_past_written_and_truncated_range_still_allows_save()
+        {
+            string oldText = new string('A', 200000);
+            string newText = new string('B', 300000);
+            byte[] oldBytes = Encoding.ASCII.GetBytes(oldText);
+            byte[] newBytes = Encoding.ASCII.GetBytes(newText);
+
+            // 1. CadSettingsFile.ReplacingText with lock at 1,000,000 (past max(200k, 300k)).
+            string dir1 = Path.Combine(_root, "row01-highlock-replacing");
+            Directory.CreateDirectory(dir1);
+            string path1 = Path.Combine(dir1, "plan.json");
+            File.WriteAllBytes(path1, oldBytes);
+
+            using (var holder = new FileStream(path1, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                holder.Lock(1000000, 4096);
+                try
+                {
+                    CadSettingsFile.ReplacingText(path1, newText, new UTF8Encoding(false));
+                }
+                finally
+                {
+                    holder.Unlock(1000000, 4096);
+                }
+            }
+
+            Assert.Equal(newBytes, File.ReadAllBytes(path1));
+            Assert.Empty(Directory.GetFiles(dir1, "plan.json.*.tmp"));
+
+            // 2. CadDrawingFile.WriteAtomically (with and without backup) with lock at 1,000,000.
+            foreach (bool keepBackup in new[] { false, true })
+            {
+                string dir2 = Path.Combine(_root, keepBackup ? "row01-highlock-dwg-bak" : "row01-highlock-dwg-nobak");
+                Directory.CreateDirectory(dir2);
+                string path2 = Path.Combine(dir2, "plan.dxf");
+                File.WriteAllBytes(path2, oldBytes);
+
+                using (var holder = new FileStream(path2, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+                {
+                    holder.Lock(1000000, 4096);
+                    try
+                    {
+                        CadDrawingFile.WriteAtomically(
+                            path2,
+                            tmp => File.WriteAllBytes(tmp, newBytes),
+                            keepBackup: keepBackup
+                        );
+                    }
+                    finally
+                    {
+                        holder.Unlock(1000000, 4096);
+                    }
+                }
+
+                Assert.Equal(newBytes, File.ReadAllBytes(path2));
+                Assert.Empty(Directory.GetFiles(dir2, "plan.dxf.*.tmp"));
+            }
+
+            // 3. CadSettingsFile.Replace followed by Discard with lock at 1,000,000.
+            string dir3 = Path.Combine(_root, "row01-highlock-rep");
+            Directory.CreateDirectory(dir3);
+            string path3 = Path.Combine(dir3, "book.xlsx");
+            string temp3 = CadSettingsFile.TempName(path3);
+            File.WriteAllBytes(path3, oldBytes);
+            File.WriteAllBytes(temp3, newBytes);
+
+            using (var holder = new FileStream(path3, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                holder.Lock(1000000, 4096);
+                try
+                {
+                    try
+                    {
+                        CadSettingsFile.Replace(temp3, path3);
+                    }
+                    finally
+                    {
+                        CadSettingsFile.Discard(temp3);
+                    }
+                }
+                finally
+                {
+                    holder.Unlock(1000000, 4096);
+                }
+            }
+
+            Assert.Equal(newBytes, File.ReadAllBytes(path3));
+            Assert.False(File.Exists(temp3));
         }
 
         // Row #2

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper.Dxf;
@@ -107,7 +108,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row20_SaveAs_failure_restores_table_field_cells_and_attribute_field_records()
+        public void Row20_SaveAs_failure_restores_table_date_field_and_attribute_field_record_when_words_stay_same()
         {
             string folder = Path.Combine(_root, "row20-table-att");
             Directory.CreateDirectory(folder);
@@ -120,7 +121,7 @@ namespace OpenCAD2D.UnitTest
             var block = new DxfBlockTableRecord { Name = "TITLEBLK" };
             db.BlockTable.Add(block);
             block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
-            var attDef = new DxfAttributeDefinition(new GeoPoint3(0, 0, 0), "init", "SAVED", "Saved", null)
+            var attDef = new DxfAttributeDefinition(new GeoPoint3(0, 0, 0), "init", "YEAR", "Year", null)
             {
                 Height = 2.5,
             };
@@ -135,32 +136,37 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = CadDocument.From(db);
             doc.SaveAs(path);
 
-            const string oldJulian = "2450000.25";
-            doc.Database.SetHeader("$TDUPDATE", new DxfTypedValue(40, oldJulian));
-            var oldCtx = new CadFieldContext(doc)
+            // Pick a different calendar day in the same year so \AcVar Date \f "yyyy" produces the exact same shown text
+            // during SaveAs (Update returns false) while its stored FIELD date record changes unless undone.
+            DateTime now = DateTime.Now;
+            DateTime sameYearDifferentDay =
+                now.Month == 1 && now.Day == 1
+                    ? new DateTime(now.Year, 12, 31, 12, 0, 0)
+                    : new DateTime(now.Year, 1, 1, 12, 0, 0);
+            var sameYearCtx = new CadFieldContext(doc)
             {
-                Now = new DateTime(1995, 10, 9, 12, 0, 0),
+                Now = sameYearDifferentDay,
                 Culture = CultureInfo.InvariantCulture,
             };
 
-            // Attach SaveDate field to the table cell (via CadTableEditor so ACAD_FIELDLIST lists the table) and to the attribute.
+            // Table cell uses \AcVar Date (independent of $TDUPDATE) so re-evaluating on failure would not restore "1995-10-09".
             CadEditResult inserted = CadTableEditor.InsertField(
                 doc,
                 table.Handle,
                 0,
                 0,
-                "%<\\AcVar SaveDate \\f \"yyyy-MM-dd\">%"
+                "%<\\AcVar Date \\f \"yyyy-MM-dd\">%"
             );
             Assert.True(inserted.Succeeded);
             table.SetFieldValue(0, 0, "1995-10-09");
-            Assert.True(CadFields.Set(attRef, "%<\\AcVar SaveDate \\f \"yyyy-MM-dd\">%", oldCtx));
+            Assert.True(CadFields.Set(attRef, "%<\\AcVar Date \\f \"yyyy\">%", sameYearCtx));
 
             string beforeTableCell = table.GetValue(0, 0, 0) as string;
             string beforeAttText = attRef.TextString;
-            string beforeAttFieldShown = Assert.Single(CadFields.ShownOf(attRef));
+            string beforeAttRecord = StoredFieldDateHex(db, attRef);
             Assert.Equal("1995-10-09", beforeTableCell);
-            Assert.Equal("1995-10-09", beforeAttText);
-            Assert.Equal("1995-10-09", beforeAttFieldShown);
+            Assert.Equal(now.Year.ToString(CultureInfo.InvariantCulture), beforeAttText);
+            Assert.False(string.IsNullOrEmpty(beforeAttRecord));
 
             File.SetAttributes(path, FileAttributes.ReadOnly);
 
@@ -170,12 +176,55 @@ namespace OpenCAD2D.UnitTest
 
                 Assert.Equal(beforeTableCell, table.GetValue(0, 0, 0) as string);
                 Assert.Equal(beforeAttText, attRef.TextString);
-                Assert.Equal(beforeAttFieldShown, Assert.Single(CadFields.ShownOf(attRef)));
+                Assert.Equal(beforeAttRecord, StoredFieldDateHex(db, attRef));
             }
             finally
             {
                 File.SetAttributes(path, FileAttributes.Normal);
             }
+        }
+
+        private static string StoredFieldDateHex(DxfDatabase db, DxfEntity entity)
+        {
+            DxfField child = entity.GetField().GetChildren()[0];
+
+            using (var ms = new MemoryStream())
+            {
+                db.Save(ms);
+                string[] lines = Encoding.UTF8.GetString(ms.ToArray()).Replace("\r\n", "\n").Split('\n');
+                bool inChild = false;
+                bool inValue = false;
+
+                for (int i = 0; i + 1 < lines.Length; i += 2)
+                {
+                    string code = lines[i].Trim();
+                    string val = lines[i + 1].Trim();
+
+                    if (code == "0")
+                    {
+                        if (inChild)
+                        {
+                            break;
+                        }
+
+                        inValue = false;
+                    }
+                    else if (code == "5" && string.Equals(val, child.Handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        inChild = true;
+                    }
+                    else if (inChild && code == "7" && val == "ACFD_FIELD_VALUE")
+                    {
+                        inValue = true;
+                    }
+                    else if (inChild && inValue && code == "310")
+                    {
+                        return val;
+                    }
+                }
+            }
+
+            return string.Empty;
         }
 
         // Row #21

@@ -379,7 +379,7 @@ namespace OpenCAD2D
                             }
                         }
 
-                        CopyOverOrKeepTemp(elsewhere, target, copyOver ?? DefaultCopyOver);
+                        CopyOverOrKeepTemp(elsewhere, target, copyOver);
                     }
                     finally
                     {
@@ -628,22 +628,29 @@ namespace OpenCAD2D
                             + " could not be replaced; it is written over: "
                             + exception.Message
                     );
-                    CopyOverOrKeepTemp(temp, target, copyOver ?? DefaultCopyOver);
+                    CopyOverOrKeepTemp(temp, target, copyOver);
                     return;
                 }
             }
         }
 
-        private static void DefaultCopyOver(string source, string target)
+        private static void DefaultCopyOver(string source, string target, out bool targetUntouched)
         {
+            targetUntouched = true;
+
             if (!File.Exists(target))
             {
+                targetUntouched = false;
                 File.Copy(source, target, true);
                 return;
             }
 
-            // Open the existing target without truncating first and lock the full byte range before writing any byte,
-            // so another process's byte-range lock fails cleanly without emptying or NUL-filling the target.
+            // Open the existing target without truncating first and lock only 0..max(oldLength, newLength) before writing
+            // any byte, so another process's overlapping byte-range lock fails cleanly without modifying the target while
+            // locks past the written/truncated range still allow the save to succeed.
+            using (
+                var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
+            )
             using (
                 var dst = new FileStream(
                     target,
@@ -653,50 +660,60 @@ namespace OpenCAD2D
                 )
             )
             {
-                dst.Lock(0, long.MaxValue);
+                long lockLength = Math.Max(dst.Length, src.Length);
+                bool locked = false;
+
+                if (lockLength > 0)
+                {
+                    dst.Lock(0, lockLength);
+                    locked = true;
+                }
 
                 try
                 {
-                    using (
-                        var src = new FileStream(
-                            source,
-                            FileMode.Open,
-                            FileAccess.Read,
-                            FileShare.ReadWrite | FileShare.Delete
-                        )
-                    )
-                    {
-                        dst.Position = 0;
-                        src.CopyTo(dst);
-                        dst.SetLength(dst.Position);
-                        dst.Flush(true);
-                    }
+                    targetUntouched = false;
+                    dst.Position = 0;
+                    src.CopyTo(dst);
+                    dst.SetLength(dst.Position);
+                    dst.Flush(true);
                 }
                 finally
                 {
-                    try
+                    if (locked)
                     {
-                        dst.Unlock(0, long.MaxValue);
+                        try
+                        {
+                            dst.Unlock(0, lockLength);
+                        }
+                        catch (IOException) { }
                     }
-                    catch (IOException) { }
                 }
             }
         }
 
         /// <summary>
         /// Copies <paramref name="source"/> over <paramref name="target"/>; if the copy throws and <paramref name="target"/>
-        /// cannot be proven unchanged, keeps <paramref name="source"/> (protected against subsequent <see cref="Discard"/>)
-        /// and names it in the thrown <see cref="IOException"/>.
+        /// cannot be proven unchanged (or failed due to an overlapping lock where <paramref name="target"/> could not be
+        /// hashed), keeps <paramref name="source"/> (protected against subsequent <see cref="Discard"/>) and names it in
+        /// the thrown <see cref="IOException"/>.
         /// </summary>
         private static void CopyOverOrKeepTemp(string source, string target, Action<string, string> copyOver)
         {
             bool targetExisted = File.Exists(target);
             string beforeHash = targetExisted ? TrySha256(target) : null;
             bool targetWasWritable = targetExisted && CanOpenForWrite(target);
+            bool targetUntouched = false;
 
             try
             {
-                copyOver(source, target);
+                if (copyOver != null)
+                {
+                    copyOver(source, target);
+                }
+                else
+                {
+                    DefaultCopyOver(source, target, out targetUntouched);
+                }
             }
             catch (Exception exception)
                 when ((exception is IOException || exception is UnauthorizedAccessException)
@@ -705,13 +722,10 @@ namespace OpenCAD2D
                 )
             {
                 MarkKept(source);
-                throw new IOException(
-                    exception.Message
-                        + " The target file may be damaged and the finished copy is kept as "
-                        + source
-                        + ".",
-                    exception
-                );
+                string status = targetUntouched
+                    ? " The target file was left unchanged and the finished copy is kept as "
+                    : " The target file may be damaged and the finished copy is kept as ";
+                throw new IOException(exception.Message + status + source + ".", exception);
             }
         }
 
@@ -773,11 +787,6 @@ namespace OpenCAD2D
 
             lock (KeptTemporaries)
             {
-                if (KeptTemporaries.Count >= 256)
-                {
-                    KeptTemporaries.Clear();
-                }
-
                 KeptTemporaries.Add(key);
             }
         }
