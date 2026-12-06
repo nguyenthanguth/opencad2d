@@ -206,10 +206,11 @@ is 10 KB, where SkiaSharp alone embeds Arial whole and it was 543 KB. The glyphs
 and with it the search and copy of Vietnamese (Đường Nguyễn Huệ), Korean and Chinese text, is as before; a font of a
 collection (MS Gothic, SimSun, Microsoft YaHei, which SkiaSharp embeds as the whole .ttc, 10 to 20 MB) is cut from the face
 the PDF names and embedded as a font of its own, so a plot with Chinese text in Microsoft YaHei is 16 KB. A font whose OS/2
-table forbids subsetting (fsType bit 8), one of CFF outlines (an .otf), or one the cut cannot read stays whole.
+table forbids subsetting (fsType bit 8), one of CFF outlines (an .otf), one sharing an embedded font stream or descriptor with another font, or one the cut cannot read stays whole.
 
-PDFs are written one at a time: SkiaSharp's PDF writer shares the typefaces its font manager caches, and two pages written
-at once lost the map of their text in 3 to 6 of 64.
+PDF pages are drawn one at a time: SkiaSharp's PDF writer shares the typefaces its font manager caches, and two pages written
+at once lost the map of their text in 3 to 6 of 64. The per-page progress callback runs outside that lock so a background
+publish reporting progress onto the UI thread cannot deadlock against another plot.
 
 | Plot of the extents on ISO A3, best of 5 | .NET Framework 4.8 | .NET 8 | File |
 |---|---|---|---|
