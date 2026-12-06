@@ -46,9 +46,10 @@ namespace OpenCAD2D.Lisp
                     return handle;
                 }
 
-                // If UNDO restored the original handle live in the drawing, do not follow a stale rename to a vanished copy.
+                // If UNDO restored the original handle live in the drawing, drop the stale rename so a later erase cannot jump to a reused handle.
                 if (document != null && document.FindEntity(handle) != null)
                 {
+                    _renamed.Remove(handle);
                     return handle;
                 }
 
@@ -70,12 +71,16 @@ namespace OpenCAD2D.Lisp
 
                     if (document != null && document.FindEntity(handle) != null)
                     {
+                        _renamed.Remove(handle);
                         return handle;
                     }
                 }
 
                 return handle;
             }
+
+            /// <summary>Gets whether any <c>entdel</c> restore has renamed an entity handle.</summary>
+            internal bool HasRenames => _renamed.Count > 0;
 
             /// <summary>Notes that the object that had a handle has another now.</summary>
             internal void Rename(string was, string now) => _renamed[was] = now;
@@ -93,16 +98,9 @@ namespace OpenCAD2D.Lisp
 
             lisp.Define("ENTGET", 1, 2, a => EntGet(lisp, session, state, a));
             lisp.Define("ENTMOD", 1, 1, a => lisp.OnOwner(() => EntMod(lisp, session, state, a[0])));
-            lisp.Define("ENTMAKE", 0, 1, a => lisp.OnOwner(() =>
-                {
-                    if (a.Length == 0 || a[0] == null)
-                    {
-                        PendingOf(session.Document).Block = null;
-                        return null;
-                    }
-
-                    return EntMake(lisp, session, a[0]);
-                }));
+            lisp.Define("ENTMAKE", 0, 1, a =>
+                lisp.OnOwner(() => a.Length == 0 || a[0] == null ? null : EntMake(lisp, session, a[0]))
+            );
             lisp.Define("ENTMAKEX", 0, 1, a =>
                 lisp.OnOwner(() => a.Length == 0 ? null : EntMakeX(lisp, session, a[0]))
             );
@@ -474,7 +472,7 @@ namespace OpenCAD2D.Lisp
             List<string> applications
         )
         {
-            string handle = state.Resolve(name.Handle);
+            string handle = state.Resolve(name.Handle, session.Document);
             DxfItem item = FindItem(session.Document, handle);
 
             if (item == null)
@@ -518,9 +516,9 @@ namespace OpenCAD2D.Lisp
                     // The obliquing is in radians in AutoCAD's list (0.261799 for 15 degrees), the file has it in degrees.
                     int slant = pairs.FindIndex(p => p.Key == 50);
 
-                    if (slant >= 0 && pairs[slant].Value is double degrees)
+                    if (slant >= 0)
                     {
-                        pairs[slant] = LispEntityData.Pair(50, degrees * Math.PI / 180.0);
+                        pairs[slant] = StyleSlantToRadians(pairs[slant]);
                     }
                 }
                 else if (item.Type == "DICTIONARY" && !pairs.Exists(p => p.Key == 280))
@@ -1082,7 +1080,7 @@ namespace OpenCAD2D.Lisp
         internal static object EntDel(CadCommandSession session, DrawingState state, LispEntityName name)
         {
             CadDocument document = session.Document;
-            string handle = state.Resolve(name.Handle);
+            string handle = state.Resolve(name.Handle, document);
             DxfEntity entity = document.FindEntity(handle);
 
             if (entity == null && IsObject(document, handle))
@@ -1284,7 +1282,7 @@ namespace OpenCAD2D.Lisp
             }
 
             CadDocument document = session.Document;
-            string handle = state.Resolve(name.Handle);
+            string handle = state.Resolve(name.Handle, document);
             DxfItem item = FindItem(document, handle);
             DxfItem owner =
                 item?.Parent != null && (item.Type == "ATTRIB" || item.Type == "VERTEX") ? item.Parent : null;
@@ -1294,8 +1292,8 @@ namespace OpenCAD2D.Lisp
                 return ModifyRecord(lisp, session, item, given, list);
             }
 
-            bool inBlock =
-                item != null && owner == null && !IsObject(document, handle) && document.FindEntity(handle) == null;
+            string rootHandle = owner?.Handle ?? handle;
+            bool inBlock = item != null && !IsObject(document, rootHandle) && document.FindEntity(rootHandle) == null;
             DxfEntity entity = item == null ? null : DxfEntity.Of(item) as DxfEntity;
 
             if (
@@ -1322,15 +1320,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            int typePair = given.FindIndex(p => p.Key == 0);
-
-            if (
-                typePair >= 0
-                && !(
-                    given[typePair].Value is string type
-                    && string.Equals(type, item.Type, StringComparison.OrdinalIgnoreCase)
-                )
-            )
+            if (!MatchesItemType(given, item.Type))
             {
                 return null;
             }
@@ -1338,6 +1328,17 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> record = LispEntityData.Read(item.Groups, item.Type);
             List<KeyValuePair<int, object>> changes = EntityChangesOf(given);
             CompletePoints(item.Type, changes);
+
+            // AutoCAD 2021 (probe-r2b, probe-r3): a partial HATCH list carrying body groups or AcDbHatch
+            // without the core hatch structure (pattern name 2, solid flag 70, loop count 91) is refused (nil).
+            if (
+                item.Type == "HATCH"
+                && (HasMarker(given, "AcDbHatch") || changes.Exists(p => !LispEntityData.IsHeadCode(p.Key)))
+                && (!Has(changes, 2) || !Has(changes, 70) || !Has(changes, 91))
+            )
+            {
+                return null;
+            }
 
             if (!Fits(document, item.Type, changes))
             {
@@ -1463,11 +1464,41 @@ namespace OpenCAD2D.Lisp
             {
                 if (cons.Car is LispCons pair && pair.Car is int code && code == -1 && pair.Cdr is LispEntityName ename)
                 {
-                    return FindItem(document, state.Resolve(ename.Handle));
+                    return FindItem(document, state.Resolve(ename.Handle, document));
                 }
             }
 
             return null;
+        }
+
+        /// <summary>Whether any group 0 in <paramref name="given"/> matches <paramref name="itemType"/> (or none is given).</summary>
+        private static bool MatchesItemType(List<KeyValuePair<int, object>> given, string itemType)
+        {
+            int typePair = given.FindIndex(p => p.Key == 0);
+            return typePair < 0
+                || (
+                    given[typePair].Value is string type
+                    && string.Equals(type, itemType, StringComparison.OrdinalIgnoreCase)
+                );
+        }
+
+        /// <summary>Whether the last group 66 (attributes-follow flag) in <paramref name="groups"/> is a non-zero integer.</summary>
+        private static bool HasAttributesFlag(List<KeyValuePair<int, object>> groups) =>
+            LastOf(groups, 66) is int attributes && attributes != 0;
+
+        /// <summary>Collapses duplicate occurrences of <paramref name="code"/> in <paramref name="groups"/> to the last one.</summary>
+        private static void KeepLastGroup(List<KeyValuePair<int, object>> groups, int code)
+        {
+            int last = groups.FindLastIndex(p => p.Key == code);
+
+            if (last < 0)
+            {
+                return;
+            }
+
+            KeyValuePair<int, object> kept = groups[last];
+            groups.RemoveAll(p => p.Key == code);
+            groups.Add(kept);
         }
 
         /// <summary>Rejects negative DXF group codes other than -1 (entity name) and -3 (extended data) with <c>bad DXF group</c>.</summary>
@@ -1478,7 +1509,7 @@ namespace OpenCAD2D.Lisp
                 if (pair.Key < 0 && pair.Key != -1 && pair.Key != -3)
                 {
                     throw new LispException(
-                        "bad DXF group: " + LispInterpreter.Print(new LispCons(pair.Key, pair.Value), true)
+                        "bad DXF group: " + LispInterpreter.Print(LispEntityData.ToItem(pair), true)
                     );
                 }
             }
@@ -1494,7 +1525,7 @@ namespace OpenCAD2D.Lisp
             {
                 if (pair.Key == 102)
                 {
-                    depth += pair.Value is string text && text.StartsWith("{", StringComparison.Ordinal) ? 1 : -1;
+                    depth += LispEntityData.IsOpening(pair) ? 1 : -1;
                     continue;
                 }
 
@@ -1524,7 +1555,7 @@ namespace OpenCAD2D.Lisp
 
             for (int i = 0; i < changes.Count; i++)
             {
-                if (changes[i].Key == 370 && changes[i].Value is int weight && Array.IndexOf(Lineweights, weight) < 0)
+                if (changes[i].Key == 370 && changes[i].Value is int weight && !IsEntityLineWeight(weight))
                 {
                     changes[i] = new KeyValuePair<int, object>(370, -3);
                 }
@@ -1533,37 +1564,9 @@ namespace OpenCAD2D.Lisp
             return changes;
         }
 
-        /// <summary>The lineweights an entity can have, in hundredths of a millimetre, and ByLayer, ByBlock and the default (-1, -2, -3).</summary>
-        private static readonly int[] Lineweights =
-        {
-            -3,
-            -2,
-            -1,
-            0,
-            5,
-            9,
-            13,
-            15,
-            18,
-            20,
-            25,
-            30,
-            35,
-            40,
-            50,
-            53,
-            60,
-            70,
-            80,
-            90,
-            100,
-            106,
-            120,
-            140,
-            158,
-            200,
-            211,
-        };
+        /// <summary>Whether a DXF group 370 value is a valid lineweight for an entity (the standard hundredths of a millimetre, plus ByLayer -1, ByBlock -2 and Default -3).</summary>
+        private static bool IsEntityLineWeight(int weight) =>
+            weight != (int)DxfLineWeight.ByDIPs && Enum.IsDefined(typeof(DxfLineWeight), weight);
 
         /// <summary>
         /// Whether a name can be the name of a layer: reuses <see cref="CadLayerEditor.IsLayerName"/> (rejects commas, control
@@ -1883,13 +1886,18 @@ namespace OpenCAD2D.Lisp
             DefaultRadius(lisp, type, groups);
             DefaultInsertScales(lisp, type, groups);
 
-            // A text left on its baseline has no second point: AutoCAD keeps group 11 of its list at 0,0,0 whatever the list gave.
-            if (
-                type == "TEXT"
-                && !groups.Exists(p => (p.Key == 72 || p.Key == 73) && p.Value is int justified && justified != 0)
-            )
+            // A text takes the last justification groups (72, 73), and one left on its baseline has no second point: AutoCAD keeps group 11 at 0,0,0.
+            if (type == "TEXT")
             {
-                groups.RemoveAll(p => p.Key == 11);
+                KeepLastGroup(groups, 72);
+                KeepLastGroup(groups, 73);
+
+                if (
+                    !(LastOf(groups, 72) is int hJust && hJust != 0) && !(LastOf(groups, 73) is int vJust && vJust != 0)
+                )
+                {
+                    groups.RemoveAll(p => p.Key == 11);
+                }
             }
 
             foreach (int required in RequiredOf(type))
@@ -1908,7 +1916,7 @@ namespace OpenCAD2D.Lisp
             }
 
             CadDocument document = session.Document;
-            int layerAt = groups.FindIndex(p => p.Key == 8);
+            int layerAt = groups.FindLastIndex(p => p.Key == 8);
             string layer = layerAt >= 0 ? (string)groups[layerAt].Value : document.Database.Clayer;
 
             if (!Fits(document, type, groups))
@@ -2166,15 +2174,41 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static void TakeLinetypeAndColour(DxfDatabase database, List<KeyValuePair<int, object>> groups)
         {
-            bool linetypeGiven = groups.Exists(p => p.Key == 6);
-            bool colourGiven = groups.Exists(p => p.Key == 62);
-            groups.RemoveAll(p =>
-                (
-                    p.Key == 6
-                    && p.Value is string name
-                    && string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
-                ) || (p.Key == 62 && p.Value is int color && color == 256)
-            );
+            int lastLinetype = groups.FindLastIndex(p => p.Key == 6);
+            int lastColour = groups.FindLastIndex(p => p.Key == 62);
+            bool linetypeGiven = lastLinetype >= 0;
+            bool colourGiven = lastColour >= 0;
+            KeyValuePair<int, object>? chosenLinetype = linetypeGiven
+                ? groups[lastLinetype]
+                : (KeyValuePair<int, object>?)null;
+            KeyValuePair<int, object>? chosenColour = colourGiven
+                ? groups[lastColour]
+                : (KeyValuePair<int, object>?)null;
+
+            if (linetypeGiven)
+            {
+                groups.RemoveAll(p => p.Key == 6);
+
+                if (
+                    !(
+                        chosenLinetype.Value.Value is string name
+                        && string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    groups.Insert(0, chosenLinetype.Value);
+                }
+            }
+
+            if (colourGiven)
+            {
+                groups.RemoveAll(p => p.Key == 62);
+
+                if (!(chosenColour.Value.Value is int color && color == 256))
+                {
+                    groups.Insert(0, chosenColour.Value);
+                }
+            }
 
             string celtype = database.Celtype;
 
@@ -2233,37 +2267,21 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> placed =
                 type == "ATTDEF" ? AttributeMarked(type, body) : LispEntityData.Marked(type, body);
             var text = new StringBuilder();
-
-            void Group(int code, string value) =>
-                text.Append(code.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                    .Append('\n')
-                    .Append(value.Replace("\r", string.Empty).Replace('\n', ' '))
-                    .Append('\n');
-
-            Group(0, "SECTION");
-            Group(2, "HEADER");
-            Group(9, "$ACADVER");
-            Group(1, "AC1027");
-            Group(0, "ENDSEC");
-            Group(0, "SECTION");
-            Group(2, "ENTITIES");
-            Group(0, type);
-            Group(100, "AcDbEntity");
-            Group(8, layer);
+            WriteGroup(text, 0, type);
+            WriteGroup(text, 100, "AcDbEntity");
+            WriteGroup(text, 8, layer);
 
             foreach (KeyValuePair<int, string> group in LispEntityData.ToGroups(type, look))
             {
-                Group(group.Key, group.Value);
+                WriteGroup(text, group.Key, group.Value);
             }
 
             foreach (KeyValuePair<int, string> group in LispEntityData.ToGroups(type, placed))
             {
-                Group(group.Key, group.Value);
+                WriteGroup(text, group.Key, group.Value);
             }
 
-            Group(0, "ENDSEC");
-            Group(0, "EOF");
-            return text.ToString();
+            return Wrap(text.ToString());
         }
 
         /// <summary>
@@ -2279,51 +2297,23 @@ namespace OpenCAD2D.Lisp
         )
         {
             DxfDatabase database = session.Document.Database;
-            string blockName = groups.Find(p => p.Key == 2).Value as string;
+            string blockName = groups.FindLast(p => p.Key == 2).Value as string;
 
             if (blockName == null || !database.BlockTable.Has(blockName))
             {
                 return null;
             }
 
-            double[] at = groups.Find(p => p.Key == 10).Value as double[];
+            double[] at = groups.FindLast(p => p.Key == 10).Value as double[];
 
-            if (
-                at == null
-                || (attributes == null && groups.Exists(p => p.Key == 66 && p.Value is int count && count != 0))
-            )
+            if (at == null || (attributes == null && HasAttributesFlag(groups)))
             {
                 return null;
             }
 
-            // A whole number given for a scale or the turn is the real it is, as for every other real group.
-            double Real(int code, double otherwise)
-            {
-                object found = groups.Find(p => p.Key == code).Value;
-                return found is double d ? d
-                    : found is int i ? i
-                    : otherwise;
-            }
+            double Scale(int code) => RealOf(groups, code, 1.0);
 
-            double Scale(int code) => Real(code, 1.0);
-
-            double rotation = Real(50, 0.0);
-
-            // The linetype (6) and colour (62) groups, which TakeLinetypeAndColour settled: a linetype the drawing has or ByBlock, a
-            // colour 1 to 255 or ByBlock (0).
-            string linetype = groups.Find(p => p.Key == 6).Value as string;
-
-            if (
-                linetype != null
-                && !string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                && !database.LinetypeTable.Has(linetype)
-            )
-            {
-                linetype = null;
-            }
-
-            int? colour =
-                groups.Find(p => p.Key == 62).Value is int index && index >= 0 && index <= 255 ? index : (int?)null;
+            double rotation = RealOf(groups, 50, 0.0);
             return (s, block, space) =>
             {
                 EnsureLayer(s.Document, layer);
@@ -2337,15 +2327,7 @@ namespace OpenCAD2D.Lisp
                     Layer = layer,
                 };
 
-                if (linetype != null)
-                {
-                    insert.Linetype = linetype;
-                }
-
-                if (colour.HasValue)
-                {
-                    insert.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)colour.Value);
-                }
+                ApplyEntityLinetypeAndColor(database, insert, groups);
 
                 if (groups.FindLast(p => p.Key == 210).Value is double[] normal && normal.Length >= 3)
                 {
@@ -2386,6 +2368,31 @@ namespace OpenCAD2D.Lisp
             };
         }
 
+        /// <summary>Applies the last linetype (group 6) and ACI colour (group 62) from <paramref name="groups"/> to a newly built entity.</summary>
+        private static void ApplyEntityLinetypeAndColor(
+            DxfDatabase database,
+            DxfEntity entity,
+            List<KeyValuePair<int, object>> groups
+        )
+        {
+            if (
+                groups.FindLast(p => p.Key == 6).Value is string linetype
+                && !string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                && (
+                    string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                    || database.LinetypeTable.Has(linetype)
+                )
+            )
+            {
+                entity.Linetype = linetype;
+            }
+
+            if (groups.FindLast(p => p.Key == 62).Value is int colour && colour >= 0 && colour <= 255)
+            {
+                entity.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)colour);
+            }
+        }
+
         /// <summary>Applies common entity display groups (48 ltscale, 60 visibility, 370 lineweight, 420 true colour, 440 transparency) to a newly built entity.</summary>
         private static void ApplyCommonEntityLook(DxfEntity entity, List<KeyValuePair<int, object>> groups)
         {
@@ -2405,7 +2412,7 @@ namespace OpenCAD2D.Lisp
                 entity.Visible = invisible == 0;
             }
 
-            if (groups.FindLast(p => p.Key == 370).Value is int weight && Enum.IsDefined(typeof(DxfLineWeight), weight))
+            if (groups.FindLast(p => p.Key == 370).Value is int weight && IsEntityLineWeight(weight))
             {
                 entity.LineWeight = (DxfLineWeight)weight;
             }

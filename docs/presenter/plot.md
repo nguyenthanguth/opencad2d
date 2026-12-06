@@ -4,8 +4,8 @@ How a space of the presenter is plotted, as AutoCAD 2021 plots it: the page setu
 of a drawing, the sheet the plot is laid on, the plot style tables, the PDF the presenter writes, printing on a printer of
 Windows, and the commands PLOT (Ctrl+P), -PLOT, PREVIEW and PAGESETUP. The page setup and the sheet are worked out by
 [`CadPlotSettings`](xref:OpenCAD2D.CadPlotSettings) and
-[`CadPlotPage`](xref:OpenCAD2D.CadPlotPage) with no window; the PDF is written by the controls'
-`CadPdfWriter`, through SkiaSharp. Every example below was run on a plan of model space: a frame from (120, 60) to
+[`CadPlotPage`](xref:OpenCAD2D.CadPlotPage) with no window; the PDF is written by `CadPdfWriter` in
+`OpenCAD2D.Rendering.dll` (type-forwarded from `OpenCAD2D.Wpf`), through SkiaSharp. Every example below was run on a plan of model space: a frame from (120, 60) to
 (7 620, 5 360), 7 500 by 5 300, with ROOM 1 inside it in Arial.
 
 ## The page setup
@@ -355,8 +355,8 @@ layout's own setup, `*Model*` (`*Layout1 (A2 plan)*` in a layout whose page setu
 and under it the drawing's page setups by name. "Selected page setup details" is a group of its own: Device name, Plotter
 (`OpenCAD2D PDF · vector, built in`), Plot size with its orientation (`594.00 x 420.00 mm (Landscape)`, `1920 x 1080 pixels
 (Landscape)`), Where (`File`, or the port or share of a printer; `—` for a printer this computer lacks) and Description. A box
-"Display when creating a new layout" at the foot keeps the system variable SHOWPAGESETUPFORNEWLAYOUTS (0, or 1 once ticked); the
-presenter makes no layouts of its own, so it only keeps the choice. Close is orange-red and Help opens this page.
+"Display when creating a new layout" at the foot keeps the system variable SHOWPAGESETUPFORNEWLAYOUTS (0, or 1 once ticked;
+kept for the session without opening Page Setup Manager automatically when a layout is added). Close is orange-red and Help opens this page.
 
 Set Current sets the layout to the page setup chosen (it is greyed on the layout's own row and on the current one). New… asks a
 name and what to start with, in a list box: `<None>` and `<Default output device>` (the defaults of a sheet in the space),
@@ -445,7 +445,7 @@ at 150 per cent is an image of 2 400 by 1 350), on its background colour, with t
 the cursor, the grips, the UCS icon or the highlight of a selection. Objects selected are written alone in the same view,
 without the grid. A PNG is 8-bit red, green and blue; a JPEG is written at a quality of 90; a bitmap is 24 bits a pixel,
 as BMPOUT's. The same view gives the same bytes. Nothing is printed when the file is written, and the drawing is not
-changed, so there is no undo step. With no window, `CadRasterWriter` of the window's library
+changed, so there is no undo step. With no window, `CadRasterWriter` in `OpenCAD2D.Rendering.dll` (type-forwarded from `OpenCAD2D.Wpf`)
 writes the [`CadImageJob`](xref:OpenCAD2D.CadImageJob) the command hands over, at the session's view, or
 at 1 920 by 1 080 showing the extents where there is none. A view of 1 920 by 1 080 of a drawing of 100 000 entities is
 written as a PNG of 1.2 MB in 0.25 s (.NET Framework 4.8; 0.20 s on .NET 10).
@@ -646,8 +646,9 @@ name <file>:`. AutoCAD 2021's console asks nothing of EXPORTPDF, which is a dial
 with its first question answered Pdf.
 
 EXPORTDWF (`EDWF`) and EXPORTDWFX (`EDWFX`) are in the registry for the aliases of acad.pgp. The presenter has no DWF
-writer, so each says `DWF files have no writer in the presenter: nothing was exported. EXPORTPDF writes a PDF.` and writes
-nothing.
+writer, so `EXPORTDWF` says `DWF files have no writer in the presenter: nothing was exported. EXPORTPDF writes a PDF.` and
+`EXPORTDWFX` says `DWFx files have no writer in the presenter: nothing was exported. EXPORTPDF writes a PDF.`, and neither writes
+anything.
 
 ## PUBLISH and -PUBLISH
 

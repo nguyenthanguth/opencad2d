@@ -460,5 +460,43 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadBlockEditor.CurrentDrawing, offered);
             Assert.Equal("DOOR", document.BlockEditor.Name);
         }
+
+        [Fact]
+        public void BeditWithAModifiedDynamicBlockPreSelected_OffersTheDynamicBlockDefinitionName()
+        {
+            CadDocument document = Doors();
+            DxfBlockTableRecord door = document.Database.BlockTable["DOOR"];
+            DxfLine sill = door.OfType<DxfLine>().Single();
+            DxfBlockLinearParameter width = door.AddLinearParameter(
+                "Width",
+                string.Empty,
+                GeoPoint3.Origin,
+                new GeoPoint3(900, 0, 0),
+                -50.0,
+                null
+            );
+            door.AddStretchAction(width, new GeoPoint2(850, -50), new GeoPoint2(950, 50), new[] { sill });
+            DxfBlockReference insert = All<DxfBlockReference>(document.ModelSpace)[0];
+            insert.DynamicBlockReferencePropertyCollection.First(p => p.PropertyName == "Width").Value = 1200.0;
+            Assert.StartsWith("*U", insert.Name);
+
+            CadCommandSession session = Session(document);
+            document.Selection.Set(new[] { insert.Handle });
+            string offered = null;
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "BEDIT")
+                {
+                    var asked = (CadBlockEditRequest)e.Payload;
+                    offered = asked.Name;
+                    asked.Action = CadDialogAction.Cancel;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "BEDIT");
+
+            Assert.Equal("DOOR", offered);
+        }
     }
 }

@@ -130,7 +130,7 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        private static bool IoFailure(Exception exception) =>
+        internal static bool IoFailure(Exception exception) =>
             exception is IOException
             || exception is UnauthorizedAccessException
             || exception is ArgumentException

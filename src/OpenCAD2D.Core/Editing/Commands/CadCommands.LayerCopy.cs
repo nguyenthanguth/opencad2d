@@ -133,6 +133,7 @@ namespace OpenCAD2D
             }
 
             c.OpenUndoStep();
+            CadGroupMark mark = c.Document.MarkGroup();
 
             if (make)
             {
@@ -140,23 +141,32 @@ namespace OpenCAD2D
 
                 if (!added.Succeeded)
                 {
+                    c.Document.BackTo(mark);
                     c.Write(added.Message);
                     yield break;
                 }
             }
 
             List<string> copies = Transform(c, c.Selected, GeoTransform3.Identity, true);
+
+            if (copies.Count == 0)
+            {
+                c.Document.BackTo(mark);
+                yield break;
+            }
+
             CadEditResult placed = CadPropertyEditor.Set(c.Document, copies, "Layer", layer);
 
             if (!placed.Succeeded)
             {
+                c.Document.BackTo(mark);
                 c.Write(placed.Message);
                 yield break;
             }
 
             c.Write(string.Empty);
             c.Write(
-                c.Selected.Count.ToString(CultureInfo.InvariantCulture)
+                copies.Count.ToString(CultureInfo.InvariantCulture)
                     + " object(s) copied and placed on layer \""
                     + layer
                     + "\"."
