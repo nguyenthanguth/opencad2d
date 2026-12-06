@@ -546,6 +546,80 @@ namespace OpenCAD2D
             }
         }
 
+        internal static bool HasNormalBlock(DxfDatabase database, string name) =>
+            database.BlockTable.Has(name)
+            && !database.BlockTable[name].IsFromExternalReference
+            && !database.BlockTable[name].IsLayout;
+
+        /// <summary>
+        /// Returns the name of the first nested external reference (non-overlay, placed by an INSERT, at any depth)
+        /// in <paramref name="database"/> whose name conflicts with a normal block in this document; null when none conflicts.
+        /// </summary>
+        internal string FindNestedBlockConflict(DxfDatabase database, string folder, List<string> chain = null)
+        {
+            if (database == null)
+            {
+                return null;
+            }
+
+            if (chain == null)
+            {
+                chain = new List<string>();
+                string host = HostFilePath();
+
+                if (host != null)
+                {
+                    chain.Add(host);
+                }
+            }
+
+            var blocks = new List<DxfBlockTableRecord>();
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                if (
+                    block.IsFromExternalReference
+                    && !block.IsLayout
+                    && !block.IsFromOverlayReference
+                    && block.GetBlockReferences(true).Count > 0
+                )
+                {
+                    blocks.Add(block);
+                }
+            }
+
+            blocks.Sort((a, b) => ByName(a.Name, b.Name));
+
+            foreach (DxfBlockTableRecord block in blocks)
+            {
+                if (HasNormalBlock(_document.Database, block.Name))
+                {
+                    return block.Name;
+                }
+
+                string found = Locate(block.PathName, folder);
+
+                if (found != null && !chain.Contains(found, StringComparer.OrdinalIgnoreCase))
+                {
+                    DxfDatabase nestedDb = Read(found).Database;
+
+                    if (nestedDb != null)
+                    {
+                        chain.Add(found);
+                        string inner = FindNestedBlockConflict(nestedDb, Path.GetDirectoryName(found), chain);
+                        chain.RemoveAt(chain.Count - 1);
+
+                        if (inner != null)
+                        {
+                            return inner;
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
         /// <summary>
         /// The drawing an INSERT of an external reference shows: its file found from the folder of the drawing that names it and
         /// read once; null where it is unloaded, not found or cannot be read, <paramref name="missing"/> then the path to show
@@ -555,7 +629,7 @@ namespace OpenCAD2D
         {
             missing = null;
 
-            if (_unloadedXrefs.Contains(block.Name))
+            if (_unloadedXrefs.Contains(block.Name) || HasNormalBlock(_document.Database, block.Name))
             {
                 return null;
             }
@@ -695,6 +769,11 @@ namespace OpenCAD2D
 
             foreach (DxfBlockTableRecord block in blocks)
             {
+                if (HasNormalBlock(_document.Database, block.Name))
+                {
+                    continue;
+                }
+
                 string found = Locate(block.PathName, folder);
                 CadXrefContent content = found == null ? null : Read(found);
                 CadReferenceStatus status =

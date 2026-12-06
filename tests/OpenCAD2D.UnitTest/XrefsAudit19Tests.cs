@@ -300,8 +300,12 @@ namespace OpenCAD2D.UnitTest
             Assert.True(doc.Xrefs.IsUnloaded("grid"));
             Assert.False(doc.Database.BlockTable["grid"].IsResolved);
 
-            // Re-attaching an unloaded xref in AutoCAD 2021 reloads it: both IsResolved and !IsUnloaded become true together
+            // Re-attaching an unloaded xref in AutoCAD 2021 reloads it: prints Attach/loaded and restores IsResolved & !IsUnloaded together
+            int beforeReattach = session.History.Count;
             Run(session, "-XREF", "A", gridPath, "100,0", "1", "1", "0");
+            string[] reattachOut = session.History.Skip(beforeReattach).ToArray();
+            Assert.Contains(reattachOut, l => l.StartsWith("Attach Xref \"grid\":", StringComparison.Ordinal));
+            Assert.Contains("\"grid\" loaded: " + gridPath, reattachOut);
             Assert.False(doc.Xrefs.IsUnloaded("grid"));
             Assert.True(doc.Database.BlockTable["grid"].IsResolved);
             Assert.True(doc.Database.LayerTable["grid|WALL"].IsResolved);
@@ -312,9 +316,9 @@ namespace OpenCAD2D.UnitTest
             Assert.False(doc.Database.BlockTable["grid"].IsResolved);
         }
 
-        // #66: Nested xref name colliding with a normal host block does not read the normal block's empty PathName or bring layers for it
+        // #66: Nested xref name colliding with a normal host block is refused with AutoCAD 2021's name-conflict error
         [Fact]
-        public void Row66_ReloadNestedXrefIgnoresSameNamedNormalBlockInHost()
+        public void Row66_NestedXrefConflictingWithNormalHostBlockIsRefusedMatchingAutoCad()
         {
             string folder = Folder();
             SaveDrawing(Path.Combine(folder, "detail.dxf"), db =>
@@ -324,14 +328,32 @@ namespace OpenCAD2D.UnitTest
                     new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 0, 0)) { Layer = "WALL" }
                 );
             });
-            SaveDrawing(Path.Combine(folder, "plan.dxf"), db =>
+            string planPath = SaveDrawing(Path.Combine(folder, "plan.dxf"), db =>
                 db.ModelSpace.AppendEntity(
                     new DxfBlockReference(new GeoPoint3(0, 0, 0), db.AttachXref(@".\detail.dxf", "detail"))
                 )
             );
+
+            // (1) -XREF Attach plan.dxf into a host that already has a normal block "detail" is refused
+            string attachHostPath = SaveDrawing(Path.Combine(folder, "host-attach.dxf"), db =>
+            {
+                var normal = new DxfBlockTableRecord { Name = "detail" };
+                db.BlockTable.Add(normal);
+                normal.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 0, 0)));
+            });
+            CadDocument attachDoc = CadDocument.Open(attachHostPath);
+            CadCommandSession attachSession = Session(attachDoc);
+            Run(attachSession, "-XREF", "A", planPath);
+            Assert.Contains(
+                "** Error: Name conflict between nested Xref \"detail\" and a normal block in the current drawing.",
+                attachSession.History
+            );
+            Assert.Empty(All<DxfBlockReference>(attachDoc.ModelSpace));
+
+            // (2) Opening a host that already has normal block "detail" and attaches plan.dxf:
+            // -XREF Reload plan reports the name conflict; -XREF Reload detail reports No matching xref names found; no detail|WALL layer.
             string hostPath = SaveDrawing(Path.Combine(folder, "host.dxf"), db =>
             {
-                // Normal block named "detail" in host
                 var normal = new DxfBlockTableRecord { Name = "detail" };
                 db.BlockTable.Add(normal);
                 normal.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 0, 0)));
@@ -343,11 +365,19 @@ namespace OpenCAD2D.UnitTest
 
             CadDocument doc = CadDocument.Open(hostPath);
             CadCommandSession session = Session(doc);
-            int before = session.History.Count;
-            Run(session, "-XREF", "R", "detail");
-            string[] output = session.History.Skip(before).ToArray();
 
-            Assert.Contains("Reload Xref \"detail\": .\\detail.dxf", output);
+            int beforePlan = session.History.Count;
+            Run(session, "-XREF", "R", "plan");
+            string[] planOut = session.History.Skip(beforePlan).ToArray();
+            Assert.Contains(
+                "** Error: Name conflict between nested Xref \"detail\" and a normal block in the current drawing.",
+                planOut
+            );
+
+            int beforeDetail = session.History.Count;
+            Run(session, "-XREF", "R", "detail");
+            string[] detailOut = session.History.Skip(beforeDetail).ToArray();
+            Assert.Contains("No matching xref names found.", detailOut);
             Assert.False(doc.Database.LayerTable.Has("detail|WALL"));
         }
 

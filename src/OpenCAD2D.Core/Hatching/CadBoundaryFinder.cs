@@ -161,21 +161,27 @@ namespace OpenCAD2D
 
             var loops = new List<CadBoundaryLoop> { outer.ToLoop(false) };
             var islands = new List<CadBoundaryLoop>();
+            var islandIndices = new List<OutlineIndex>();
+            var outerIndex = new OutlineIndex(outer.Outline);
+            var pairStack = new List<long>(64);
+            var nodeStack = new List<int>(64);
 
             foreach (Cycle cycle in cycles)
             {
                 // The outline of each other group of connected objects that lies inside the outer loop is an island.
-                if (
-                    cycle.Area < -tol * tol
-                    && cycle.Component != outer.Component
-                    && ContainsOutline(outer.Outline, cycle.Outline, tol)
-                )
+                if (cycle.Area < -tol * tol && cycle.Component != outer.Component)
                 {
-                    islands.Add(cycle.ToLoop(true));
+                    var candidateIndex = new OutlineIndex(cycle.Outline);
+
+                    if (ContainsOutline(outerIndex, candidateIndex, tol, pairStack, nodeStack))
+                    {
+                        islands.Add(cycle.ToLoop(true));
+                        islandIndices.Add(candidateIndex);
+                    }
                 }
             }
 
-            Nest(loops[0], islands, tol);
+            AssignDepths(islands, islandIndices, 1, tol, pairStack, nodeStack);
             loops.AddRange(
                 islands
                     .OrderBy(l => l.Depth)
@@ -254,12 +260,7 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (CadBoundaryLoop loop in loops)
-            {
-                loop.Depth = loops.Count(o =>
-                    o != loop && o.Area > loop.Area && ContainsOutline(o.Outline, loop.Outline, tol)
-                );
-            }
+            AssignDepths(loops, 0, tol);
 
             return loops
                 .OrderBy(l => l.Depth)
@@ -302,63 +303,386 @@ namespace OpenCAD2D
             return inside;
         }
 
-        /// <summary>Whether an inner closed outline lies inside an outer one, robust to touching vertices and shared edges.</summary>
-        private static bool ContainsOutline(IReadOnlyList<GeoPoint2> outer, IReadOnlyList<GeoPoint2> inner, double tol)
+        /// <summary>Assigns nesting depth to each loop: <paramref name="baseDepth"/> plus how many larger loops contain it.</summary>
+        private static void AssignDepths(List<CadBoundaryLoop> loops, int baseDepth, double tol)
         {
-            if (inner.Count == 0 || outer.Count < 3)
+            int count = loops.Count;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            if (count == 1)
+            {
+                loops[0].Depth = baseDepth;
+                return;
+            }
+
+            var indices = new List<OutlineIndex>(count);
+
+            for (int i = 0; i < count; i++)
+            {
+                indices.Add(new OutlineIndex(loops[i].Outline));
+            }
+
+            AssignDepths(loops, indices, baseDepth, tol, new List<long>(64), new List<int>(64));
+        }
+
+        private static void AssignDepths(
+            List<CadBoundaryLoop> loops,
+            List<OutlineIndex> indices,
+            int baseDepth,
+            double tol,
+            List<long> pairStack,
+            List<int> nodeStack
+        )
+        {
+            int count = loops.Count;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            if (count == 1)
+            {
+                loops[0].Depth = baseDepth;
+                return;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                int depth = baseDepth;
+                double area = loops[i].Area;
+                OutlineIndex inner = indices[i];
+
+                for (int o = 0; o < count; o++)
+                {
+                    if (o != i && loops[o].Area > area && ContainsOutline(indices[o], inner, tol, pairStack, nodeStack))
+                    {
+                        depth++;
+                    }
+                }
+
+                loops[i].Depth = depth;
+            }
+        }
+
+        /// <summary>Compact AABB hierarchy over a closed outline's edges for fast containment, crossing and distance queries.</summary>
+        private sealed class OutlineIndex
+        {
+            private readonly struct Node
+            {
+                public readonly double MinX;
+                public readonly double MinY;
+                public readonly double MaxX;
+                public readonly double MaxY;
+                public readonly int Left; // >= 0: left child index; < 0: leaf edge index (~Left)
+                public readonly int Right;
+
+                public Node(double minX, double minY, double maxX, double maxY, int left, int right)
+                {
+                    MinX = minX;
+                    MinY = minY;
+                    MaxX = maxX;
+                    MaxY = maxY;
+                    Left = left;
+                    Right = right;
+                }
+            }
+
+            private readonly Node[] _nodes;
+            private int _next;
+
+            public IReadOnlyList<GeoPoint2> Points { get; }
+
+            public int Count => Points.Count;
+
+            public OutlineIndex(IReadOnlyList<GeoPoint2> points)
+            {
+                Points = points;
+                int n = points.Count;
+
+                if (n < 3)
+                {
+                    _nodes = Array.Empty<Node>();
+                    return;
+                }
+
+                _nodes = new Node[2 * n - 1];
+                _next = 0;
+                Build(0, n - 1);
+            }
+
+            private int Build(int lo, int hi)
+            {
+                int id = _next++;
+
+                if (lo == hi)
+                {
+                    GeoPoint2 a = Points[lo];
+                    GeoPoint2 b = Points[lo + 1 == Points.Count ? 0 : lo + 1];
+                    _nodes[id] = new Node(
+                        Math.Min(a.X, b.X),
+                        Math.Min(a.Y, b.Y),
+                        Math.Max(a.X, b.X),
+                        Math.Max(a.Y, b.Y),
+                        ~lo,
+                        0
+                    );
+                    return id;
+                }
+
+                int mid = lo + ((hi - lo) >> 1);
+                int left = Build(lo, mid);
+                int right = Build(mid + 1, hi);
+                Node ln = _nodes[left];
+                Node rn = _nodes[right];
+                _nodes[id] = new Node(
+                    Math.Min(ln.MinX, rn.MinX),
+                    Math.Min(ln.MinY, rn.MinY),
+                    Math.Max(ln.MaxX, rn.MaxX),
+                    Math.Max(ln.MaxY, rn.MaxY),
+                    left,
+                    right
+                );
+                return id;
+            }
+
+            public bool BoxContains(OutlineIndex inner, double tol)
+            {
+                Node o = _nodes[0];
+                Node i = inner._nodes[0];
+                return i.MinX >= o.MinX - tol
+                    && i.MaxX <= o.MaxX + tol
+                    && i.MinY >= o.MinY - tol
+                    && i.MaxY <= o.MaxY + tol;
+            }
+
+            public bool Inside(GeoPoint2 point, List<int> stack)
+            {
+                if (_nodes.Length == 0)
+                {
+                    return false;
+                }
+
+                bool inside = false;
+                stack.Clear();
+                stack.Add(0);
+                int n = Points.Count;
+
+                while (stack.Count > 0)
+                {
+                    int idx = stack[stack.Count - 1];
+                    stack.RemoveAt(stack.Count - 1);
+                    Node node = _nodes[idx];
+
+                    if (node.MaxY <= point.Y || node.MinY > point.Y || node.MaxX <= point.X)
+                    {
+                        continue;
+                    }
+
+                    if (node.Left < 0)
+                    {
+                        int e = ~node.Left;
+                        GeoPoint2 a = Points[e];
+                        GeoPoint2 b = Points[e + 1 == n ? 0 : e + 1];
+
+                        if (
+                            (a.Y > point.Y) != (b.Y > point.Y)
+                            && point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y) + a.X
+                        )
+                        {
+                            inside = !inside;
+                        }
+                    }
+                    else
+                    {
+                        stack.Add(node.Left);
+                        stack.Add(node.Right);
+                    }
+                }
+
+                return inside;
+            }
+
+            public bool OnOutline(GeoPoint2 point, double tol, List<int> stack)
+            {
+                if (_nodes.Length == 0)
+                {
+                    return false;
+                }
+
+                double tolSq = tol * tol;
+                stack.Clear();
+                stack.Add(0);
+                int n = Points.Count;
+
+                while (stack.Count > 0)
+                {
+                    int idx = stack[stack.Count - 1];
+                    stack.RemoveAt(stack.Count - 1);
+                    Node node = _nodes[idx];
+
+                    if (
+                        point.X < node.MinX - tol
+                        || point.X > node.MaxX + tol
+                        || point.Y < node.MinY - tol
+                        || point.Y > node.MaxY + tol
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (node.Left < 0)
+                    {
+                        int e = ~node.Left;
+                        GeoPoint2 a = Points[e];
+                        GeoPoint2 b = Points[e + 1 == n ? 0 : e + 1];
+
+                        if (PointToSegmentDistSq(point, a, b) <= tolSq)
+                        {
+                            return true;
+                        }
+                    }
+                    else
+                    {
+                        stack.Add(node.Left);
+                        stack.Add(node.Right);
+                    }
+                }
+
+                return false;
+            }
+
+            /// <summary>
+            /// Dual-BVH edge comparison: returns false immediately if any edge of <paramref name="inner"/> properly crosses
+            /// an edge of this outline; otherwise returns true and sets <paramref name="touched"/> if any edge pair comes
+            /// within <paramref name="tol"/>.
+            /// </summary>
+            public bool CompareEdges(OutlineIndex inner, double tol, List<long> pairStack, out bool touched)
+            {
+                touched = false;
+                double tolSq = tol * tol;
+                Node[] oNodes = _nodes;
+                Node[] iNodes = inner._nodes;
+                IReadOnlyList<GeoPoint2> oPts = Points;
+                IReadOnlyList<GeoPoint2> iPts = inner.Points;
+                int oN = oPts.Count;
+                int iN = iPts.Count;
+
+                pairStack.Clear();
+                pairStack.Add(0L);
+
+                while (pairStack.Count > 0)
+                {
+                    long packed = pairStack[pairStack.Count - 1];
+                    pairStack.RemoveAt(pairStack.Count - 1);
+                    int oi = (int)(packed >> 32);
+                    int ii = (int)(uint)packed;
+                    Node on = oNodes[oi];
+                    Node inn = iNodes[ii];
+
+                    if (
+                        on.MaxX < inn.MinX - tol
+                        || inn.MaxX < on.MinX - tol
+                        || on.MaxY < inn.MinY - tol
+                        || inn.MaxY < on.MinY - tol
+                    )
+                    {
+                        continue;
+                    }
+
+                    bool oLeaf = on.Left < 0;
+                    bool iLeaf = inn.Left < 0;
+
+                    if (oLeaf && iLeaf)
+                    {
+                        int oe = ~on.Left;
+                        int ie = ~inn.Left;
+                        GeoPoint2 c = oPts[oe];
+                        GeoPoint2 d = oPts[oe + 1 == oN ? 0 : oe + 1];
+                        GeoPoint2 a = iPts[ie];
+                        GeoPoint2 b = iPts[ie + 1 == iN ? 0 : ie + 1];
+
+                        if (SegmentsProperlyCross(a, b, c, d, tol))
+                        {
+                            return false;
+                        }
+
+                        if (!touched && SegmentsTouchWithin(a, b, c, d, tolSq))
+                        {
+                            touched = true;
+                        }
+
+                        continue;
+                    }
+
+                    bool splitInner =
+                        oLeaf
+                        || (
+                            !iLeaf
+                            && (inn.MaxX - inn.MinX + inn.MaxY - inn.MinY) > (on.MaxX - on.MinX + on.MaxY - on.MinY)
+                        );
+
+                    if (splitInner)
+                    {
+                        long hi = (long)oi << 32;
+                        pairStack.Add(hi | (uint)inn.Left);
+                        pairStack.Add(hi | (uint)inn.Right);
+                    }
+                    else
+                    {
+                        uint lo = (uint)ii;
+                        pairStack.Add(((long)on.Left << 32) | lo);
+                        pairStack.Add(((long)on.Right << 32) | lo);
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        /// <summary>Whether an inner closed outline lies inside an outer one, robust to touching vertices, shared edges and partial overlap.</summary>
+        private static bool ContainsOutline(
+            OutlineIndex outer,
+            OutlineIndex inner,
+            double tol,
+            List<long> pairStack,
+            List<int> nodeStack
+        )
+        {
+            if (inner.Count == 0 || outer.Count < 3 || !outer.BoxContains(inner, tol))
             {
                 return false;
             }
 
-            // Fast bounding-box rejection: if any vertex of inner lies outside outer's box by more than tol, it cannot lie inside.
-            double oMinX = outer[0].X;
-            double oMaxX = oMinX;
-            double oMinY = outer[0].Y;
-            double oMaxY = oMinY;
-
-            for (int i = 1; i < outer.Count; i++)
+            if (!outer.CompareEdges(inner, tol, pairStack, out bool touched))
             {
-                GeoPoint2 p = outer[i];
-
-                if (p.X < oMinX)
-                {
-                    oMinX = p.X;
-                }
-                else if (p.X > oMaxX)
-                {
-                    oMaxX = p.X;
-                }
-
-                if (p.Y < oMinY)
-                {
-                    oMinY = p.Y;
-                }
-                else if (p.Y > oMaxY)
-                {
-                    oMaxY = p.Y;
-                }
+                return false;
             }
 
-            for (int i = 0; i < inner.Count; i++)
+            if (!touched)
             {
-                GeoPoint2 p = inner[i];
-
-                if (p.X < oMinX - tol || p.X > oMaxX + tol || p.Y < oMinY - tol || p.Y > oMaxY + tol)
-                {
-                    return false;
-                }
+                // By the Jordan Curve Theorem, inner neither touches nor crosses outer's boundary,
+                // so a single point-in-polygon check decides containment for the entire loop.
+                return outer.Inside(inner.Points[0], nodeStack);
             }
 
-            // Every vertex and edge midpoint strictly away from outer's boundary must lie inside outer.
+            // Edges touch within tol without proper crossing: verify every vertex and edge midpoint
+            // strictly away from outer's boundary lies inside outer.
+            IReadOnlyList<GeoPoint2> pts = inner.Points;
+            int n = pts.Count;
             bool anyStrictlyInside = false;
 
-            for (int i = 0; i < inner.Count; i++)
+            for (int i = 0; i < n; i++)
             {
-                GeoPoint2 a = inner[i];
+                GeoPoint2 a = pts[i];
 
-                if (!OnOutline(outer, a, tol))
+                if (!outer.OnOutline(a, tol, nodeStack))
                 {
-                    if (!Inside(outer, a))
+                    if (!outer.Inside(a, nodeStack))
                     {
                         return false;
                     }
@@ -366,35 +690,17 @@ namespace OpenCAD2D
                     anyStrictlyInside = true;
                 }
 
-                GeoPoint2 b = inner[(i + 1) % inner.Count];
+                GeoPoint2 b = pts[i + 1 == n ? 0 : i + 1];
                 var mid = new GeoPoint2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
 
-                if (!OnOutline(outer, mid, tol))
+                if (!outer.OnOutline(mid, tol, nodeStack))
                 {
-                    if (!Inside(outer, mid))
+                    if (!outer.Inside(mid, nodeStack))
                     {
                         return false;
                     }
 
                     anyStrictlyInside = true;
-                }
-            }
-
-            // Reject partially intersecting polygons whose edges cross transversely (e.g. a concave outer notch crossing an inner edge).
-            for (int i = 0; i < inner.Count; i++)
-            {
-                GeoPoint2 a = inner[i];
-                GeoPoint2 b = inner[(i + 1) % inner.Count];
-
-                for (int j = 0; j < outer.Count; j++)
-                {
-                    GeoPoint2 c = outer[j];
-                    GeoPoint2 d = outer[(j + 1) % outer.Count];
-
-                    if (SegmentsProperlyCross(a, b, c, d, tol))
-                    {
-                        return false;
-                    }
                 }
             }
 
@@ -407,27 +713,60 @@ namespace OpenCAD2D
             double sx = 0.0;
             double sy = 0.0;
 
-            for (int i = 0; i < inner.Count; i++)
+            for (int i = 0; i < n; i++)
             {
-                sx += inner[i].X;
-                sy += inner[i].Y;
+                sx += pts[i].X;
+                sy += pts[i].Y;
             }
 
-            return Inside(outer, new GeoPoint2(sx / inner.Count, sy / inner.Count));
+            return outer.Inside(new GeoPoint2(sx / n, sy / n), nodeStack);
         }
 
-        private static bool SegmentsProperlyCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tol)
+        private static double PointToSegmentDistSq(GeoPoint2 point, GeoPoint2 a, GeoPoint2 b)
+        {
+            double dx = b.X - a.X;
+            double dy = b.Y - a.Y;
+            double lenSq = dx * dx + dy * dy;
+            double t =
+                lenSq == 0.0
+                    ? 0.0
+                    : Math.Max(0.0, Math.Min(1.0, ((point.X - a.X) * dx + (point.Y - a.Y) * dy) / lenSq));
+            double px = a.X + dx * t - point.X;
+            double py = a.Y + dy * t - point.Y;
+            return px * px + py * py;
+        }
+
+        private static bool SegmentsTouchWithin(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolSq)
         {
             if (
-                Math.Max(a.X, b.X) < Math.Min(c.X, d.X) - tol
-                || Math.Min(a.X, b.X) > Math.Max(c.X, d.X) + tol
-                || Math.Max(a.Y, b.Y) < Math.Min(c.Y, d.Y) - tol
-                || Math.Min(a.Y, b.Y) > Math.Max(c.Y, d.Y) + tol
+                PointToSegmentDistSq(a, c, d) <= tolSq
+                || PointToSegmentDistSq(b, c, d) <= tolSq
+                || PointToSegmentDistSq(c, a, b) <= tolSq
+                || PointToSegmentDistSq(d, a, b) <= tolSq
             )
+            {
+                return true;
+            }
+
+            double abx = b.X - a.X;
+            double aby = b.Y - a.Y;
+            double o1 = abx * (c.Y - a.Y) - aby * (c.X - a.X);
+            double o2 = abx * (d.Y - a.Y) - aby * (d.X - a.X);
+
+            if (!((o1 > 0.0 && o2 < 0.0) || (o1 < 0.0 && o2 > 0.0)))
             {
                 return false;
             }
 
+            double cdx = d.X - c.X;
+            double cdy = d.Y - c.Y;
+            double o3 = cdx * (a.Y - c.Y) - cdy * (a.X - c.X);
+            double o4 = cdx * (b.Y - c.Y) - cdy * (b.X - c.X);
+            return (o3 > 0.0 && o4 < 0.0) || (o3 < 0.0 && o4 > 0.0);
+        }
+
+        private static bool SegmentsProperlyCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tol)
+        {
             double abx = b.X - a.X;
             double aby = b.Y - a.Y;
             double lenAB = Math.Sqrt(abx * abx + aby * aby);
@@ -459,46 +798,6 @@ namespace OpenCAD2D
             return (da > tol && db < -tol) || (da < -tol && db > tol);
         }
 
-        private static bool OnOutline(IReadOnlyList<GeoPoint2> outline, GeoPoint2 point, double tol)
-        {
-            double tolSq = tol * tol;
-
-            for (int i = 0, j = outline.Count - 1; i < outline.Count; j = i++)
-            {
-                GeoPoint2 a = outline[j];
-                GeoPoint2 b = outline[i];
-                double dx = b.X - a.X;
-                double dy = b.Y - a.Y;
-                double lenSq = dx * dx + dy * dy;
-                double t =
-                    lenSq == 0.0
-                        ? 0.0
-                        : Math.Max(0.0, Math.Min(1.0, ((point.X - a.X) * dx + (point.Y - a.Y) * dy) / lenSq));
-                double px = a.X + dx * t - point.X;
-                double py = a.Y + dy * t - point.Y;
-
-                if (px * px + py * py <= tolSq)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>Gives each island its depth: 1 and the count of the other islands round it.</summary>
-        private static void Nest(CadBoundaryLoop outer, List<CadBoundaryLoop> islands, double tol)
-        {
-            foreach (CadBoundaryLoop island in islands)
-            {
-                island.Depth =
-                    1
-                    + islands.Count(o =>
-                        o != island && o.Area > island.Area && ContainsOutline(o.Outline, island.Outline, tol)
-                    );
-            }
-        }
-
         /// <summary>The loop of a closed object selected; null for one that is not closed.</summary>
         private static CadBoundaryLoop LoopOf(DxfEntity entity, Tolerance tolerance)
         {
@@ -513,12 +812,13 @@ namespace OpenCAD2D
                     GeoPolygonArc2 loop = polyline.ToGeoPolygonArc2(tolerance);
                     return Corners(loop.Vertices, loop.Bulges, new[] { entity.Handle });
                 case DxfPolyline polyline when IsClosedPolyline(polyline, tolerance):
-                    return ClosedByEndpointsLoop(polyline.ToGeoPolylineArc2(tolerance), entity.Handle, tolerance);
+                    return ClosedByEndpointsLoop(polyline, entity.Handle, tolerance);
                 case DxfPolyline2d old when old.Closed:
                     GeoPolygonArc2 chain = old.ToGeoPolygonArc2(tolerance);
                     return Corners(chain.Vertices, chain.Bulges, new[] { entity.Handle });
                 case DxfPolyline2d old:
-                    return ClosedByEndpointsLoop(old.ToGeoPolylineArc2(tolerance), entity.Handle, tolerance);
+                    GeoPolylineArc2 open = old.ToGeoPolylineArc2(tolerance);
+                    return ClosedByEndpointsLoop(open.Vertices, open.Bulges, entity.Handle, tolerance);
                 case DxfEllipse ellipse when ellipse.Closed:
                     GeoEllipse2 flat = ellipse.ToGeoEllipse2(tolerance);
                     var points = new GeoPoint2[CurvePoints];
@@ -564,24 +864,58 @@ namespace OpenCAD2D
             && polyline.GetPoint2dAt(0).DistanceTo(polyline.GetPoint2dAt(polyline.NumberOfVertices - 1))
                 <= tolerance.EqualPoint;
 
-        private static CadBoundaryLoop ClosedByEndpointsLoop(GeoPolylineArc2 open, string handle, Tolerance tolerance)
+        private static CadBoundaryLoop ClosedByEndpointsLoop(DxfPolyline polyline, string handle, Tolerance tolerance)
         {
+            // Allow any elevation in a plane parallel to XY (matching AutoCAD 2021), refuse tilted planes,
+            // and negate arc bulges when Normal points along -Z to match WCS X-axis reflection.
+            GeoVector3 normal = polyline.Normal;
+            double len = normal.Length;
+
             if (
-                open.Vertices.Count < 3
-                || open.Vertices[0].DistanceTo(open.Vertices[open.Vertices.Count - 1]) > tolerance.EqualPoint
+                len > 0.0
+                && (
+                    Math.Abs(normal.X) > tolerance.EqualVector * len || Math.Abs(normal.Y) > tolerance.EqualVector * len
+                )
             )
             {
                 return null;
             }
 
-            int count = open.Vertices.Count - 1;
+            double sign = normal.Z < 0.0 ? -1.0 : 1.0;
+            int total = polyline.NumberOfVertices;
+            var pts = new GeoPoint2[total];
+            var rawBulges = new double[total];
+
+            for (int i = 0; i < total; i++)
+            {
+                GeoPoint3 p = polyline.GetPoint3dAt(i);
+                pts[i] = new GeoPoint2(p.X, p.Y);
+                rawBulges[i] = sign * polyline.GetBulgeAt(i);
+            }
+
+            return ClosedByEndpointsLoop(pts, rawBulges, handle, tolerance);
+        }
+
+        private static CadBoundaryLoop ClosedByEndpointsLoop(
+            IReadOnlyList<GeoPoint2> pts,
+            IReadOnlyList<double> rawBulges,
+            string handle,
+            Tolerance tolerance
+        )
+        {
+            if (pts.Count < 3 || pts[0].DistanceTo(pts[pts.Count - 1]) > tolerance.EqualPoint)
+            {
+                return null;
+            }
+
+            int count = pts.Count - 1;
             var vertices = new GeoPoint2[count];
             var bulges = new double[count];
 
             for (int i = 0; i < count; i++)
             {
-                vertices[i] = open.Vertices[i];
-                bulges[i] = open.Bulges[i];
+                vertices[i] = pts[i];
+                bulges[i] = rawBulges[i];
             }
 
             return Corners(vertices, bulges, new[] { handle });

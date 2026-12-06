@@ -1110,6 +1110,19 @@ namespace OpenCAD2D
                 referenced = xrefs.Read(found).Database;
             }
 
+            string nestedConflict =
+                referenced == null ? null : xrefs.FindNestedBlockConflict(referenced, Path.GetDirectoryName(found));
+
+            if (nestedConflict != null)
+            {
+                c.Write(
+                    "** Error: Name conflict between nested Xref \""
+                        + nestedConflict
+                        + "\" and a normal block in the current drawing."
+                );
+                return;
+            }
+
             if (ReloadStep(c, name, wasUnloaded, referenced))
             {
                 xrefs.SetUnloaded(name, false);
@@ -1372,6 +1385,27 @@ namespace OpenCAD2D
             if (!IsBlockName(name) || name.IndexOf('|') >= 0)
             {
                 c.Write("Invalid xref name \"" + name + "\".");
+                yield break;
+            }
+
+            DxfDatabase previewReferenced =
+                request.FileName == null ? null : c.Document.Xrefs.Read(request.FileName).Database;
+            string nestedConflict =
+                previewReferenced == null
+                    ? null
+                    : c.Document.Xrefs.FindNestedBlockConflict(
+                        previewReferenced,
+                        Path.GetDirectoryName(request.FileName)
+                    );
+
+            if (nestedConflict != null)
+            {
+                c.Write((request.IsOverlay ? "Overlay" : "Attach") + " Xref \"" + name + "\": " + request.SavedPath);
+                c.Write(
+                    "** Error: Name conflict between nested Xref \""
+                        + nestedConflict
+                        + "\" and a normal block in the current drawing."
+                );
                 yield break;
             }
 

@@ -173,9 +173,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(100.0, Assert.Single(found).Area, 6);
         }
 
-        // #4: Unclosed-but-meeting DxfPolyline handles flipped normal (0,0,-1) bulges and rejects non-zero elevation / tilted normal
+        // #4: Unclosed-but-meeting DxfPolyline handles flipped normal (0,0,-1) bulges, allows non-zero elevation (matching AutoCAD 2021), and rejects tilted normal
         [Fact]
-        public void Row04_ClosedByEndpointsPolylineNegatesBulgeForFlippedNormalAndRejectsOffFloor()
+        public void Row04_ClosedByEndpointsPolylineNegatesBulgeForFlippedNormalAllowsElevationAndRejectsTilted()
         {
             var db = new DxfDatabase("AC1027");
 
@@ -188,7 +188,7 @@ namespace OpenCAD2D.UnitTest
             flipped.AddVertexAt(4, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
             db.ModelSpace.AppendEntity(flipped);
 
-            // Non-zero elevation = 5
+            // Non-zero elevation = 5: AutoCAD 2021 hatches this polyline (area = 50.0)
             var elevated = new DxfPolyline { Closed = false, Elevation = 5.0 };
             elevated.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
             elevated.AddVertexAt(1, new GeoPoint2(10, 0), 0.0, 0.0, 0.0);
@@ -196,7 +196,7 @@ namespace OpenCAD2D.UnitTest
             elevated.AddVertexAt(3, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
             db.ModelSpace.AppendEntity(elevated);
 
-            // Tilted normal
+            // Tilted normal (not parallel to XY plane): refused
             var tilted = new DxfPolyline { Closed = false, Normal = new GeoVector3(0, 0.70710678, 0.70710678) };
             tilted.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
             tilted.AddVertexAt(1, new GeoPoint2(10, 0), 0.0, 0.0, 0.0);
@@ -216,14 +216,23 @@ namespace OpenCAD2D.UnitTest
             double expected = 100.0 + Math.PI * 25.0; // ~= 178.5398
             Assert.InRange(Assert.Single(flippedLoops).Area, expected - 0.1, expected + 0.1);
 
-            IReadOnlyList<CadBoundaryLoop> offFloor = CadBoundaryFinder.FromObjects(
+            IReadOnlyList<CadBoundaryLoop> elevatedLoops = CadBoundaryFinder.FromObjects(
                 doc,
-                new[] { elevated.Handle, tilted.Handle },
+                new[] { elevated.Handle },
                 Tolerance.Default,
-                out int passedOffFloor
+                out int passedElevated
             );
-            Assert.Empty(offFloor);
-            Assert.Equal(2, passedOffFloor);
+            Assert.Equal(0, passedElevated);
+            Assert.Equal(50.0, Assert.Single(elevatedLoops).Area, 6);
+
+            IReadOnlyList<CadBoundaryLoop> tiltedLoops = CadBoundaryFinder.FromObjects(
+                doc,
+                new[] { tilted.Handle },
+                Tolerance.Default,
+                out int passedTilted
+            );
+            Assert.Empty(tiltedLoops);
+            Assert.Equal(1, passedTilted);
         }
 
         // #49: Partially overlapping closed polylines both stay Depth 0 regardless of starting vertex
@@ -257,6 +266,38 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, loops.Count);
             Assert.All(loops, l => Assert.Equal(0, l.Depth));
             Assert.Equal(2, CadBoundaryFinder.Kept(loops, DxfHatchStyle.Ignore).Count);
+
+            // Also verify concave outer whose notch crosses an inner edge (bounding box contained, vertices & midpoints inside)
+            var db2 = new DxfDatabase("AC1027");
+            var concave = new DxfPolyline { Closed = true };
+            concave.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            concave.AddVertexAt(1, new GeoPoint2(100, 0), 0, 0, 0);
+            concave.AddVertexAt(2, new GeoPoint2(100, 100), 0, 0, 0);
+            concave.AddVertexAt(3, new GeoPoint2(65, 100), 0, 0, 0);
+            concave.AddVertexAt(4, new GeoPoint2(65, 40), 0, 0, 0);
+            concave.AddVertexAt(5, new GeoPoint2(55, 40), 0, 0, 0);
+            concave.AddVertexAt(6, new GeoPoint2(55, 100), 0, 0, 0);
+            concave.AddVertexAt(7, new GeoPoint2(0, 100), 0, 0, 0);
+            db2.ModelSpace.AppendEntity(concave);
+
+            // Inner square [10,90]x[20,80]: all 4 vertices are inside concave, top edge [10,90] at y=80 crosses the notch x=[55,65]
+            var bridged = new DxfPolyline { Closed = true };
+            bridged.AddVertexAt(0, new GeoPoint2(10, 20), 0, 0, 0);
+            bridged.AddVertexAt(1, new GeoPoint2(90, 20), 0, 0, 0);
+            bridged.AddVertexAt(2, new GeoPoint2(90, 80), 0, 0, 0);
+            bridged.AddVertexAt(3, new GeoPoint2(10, 80), 0, 0, 0);
+            db2.ModelSpace.AppendEntity(bridged);
+
+            CadDocument doc2 = CadDocument.From(db2, "concave.dxf");
+            IReadOnlyList<CadBoundaryLoop> loops2 = CadBoundaryFinder.FromObjects(
+                doc2,
+                new[] { concave.Handle, bridged.Handle },
+                Tolerance.Default,
+                out int passed2
+            );
+            Assert.Equal(0, passed2);
+            Assert.Equal(2, loops2.Count);
+            Assert.All(loops2, l => Assert.Equal(0, l.Depth));
         }
 
         // #50: Gather ignores invisible entities (Visible == false / DXF group 60 = 1)
