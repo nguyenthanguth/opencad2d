@@ -18,6 +18,8 @@ namespace OpenCAD2D.Remote.UnitTest
     /// </summary>
     public class RemoteAudit11Tests
     {
+        private const int WaitTimeoutMs = RemoteChannelTests.WaitTimeoutMs;
+
         private static string UniquePipe(string prefix) => prefix + "." + Guid.NewGuid().ToString("N").Substring(0, 12);
 
         private static Task StartScriptedPipe(
@@ -93,7 +95,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 },
                 ready
             );
-            ready.Wait(5000);
+            Assert.True(ready.Wait(WaitTimeoutMs), "Scripted pipe server did not become ready.");
             return new CadApplication(pipeName, "test-token");
         }
 
@@ -188,7 +190,7 @@ namespace OpenCAD2D.Remote.UnitTest
                         {
                             try
                             {
-                                start.SignalAndWait(2000);
+                                Assert.True(start.SignalAndWait(WaitTimeoutMs));
                                 fromA = app.Known(entry);
                             }
                             catch (Exception ex)
@@ -204,7 +206,7 @@ namespace OpenCAD2D.Remote.UnitTest
                         {
                             try
                             {
-                                start.SignalAndWait(2000);
+                                Assert.True(start.SignalAndWait(WaitTimeoutMs));
                                 fromB = app.Known(entry);
                             }
                             catch (Exception ex)
@@ -246,7 +248,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     JsonObject ping = RemoteFrames.Read(server);
                     RemoteFrames.Write(server, new JsonObject().Set("id", ping.GetLong("id")).Set("ok", true));
                     _ = RemoteFrames.Read(server);
-                    unblock.Wait(10000);
+                    unblock.Wait(WaitTimeoutMs);
                     return Task.CompletedTask;
                 },
                 ready
@@ -254,7 +256,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
             try
             {
-                ready.Wait(5000);
+                Assert.True(ready.Wait(WaitTimeoutMs), "Scripted pipe server did not become ready.");
 
                 using (var connection = new RemoteConnection(pipeName, 1, null) { ReadTimeout = 0 })
                 {
@@ -265,7 +267,7 @@ namespace OpenCAD2D.Remote.UnitTest
                         Record.Exception(() => connection.Request(new JsonObject().Set("op", RemoteOps.Hello)))
                     );
 
-                    Task winner = await Task.WhenAny(hung, Task.Delay(2000));
+                    Task winner = await Task.WhenAny(hung, Task.Delay(WaitTimeoutMs));
                     Assert.True(
                         winner == hung,
                         "Request blocked past ReadTimeout when pipe was first opened with ReadTimeout == 0."
@@ -278,7 +280,7 @@ namespace OpenCAD2D.Remote.UnitTest
             finally
             {
                 unblock.Set();
-                await Task.WhenAny(serverTask, Task.Delay(3000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
         }
 
@@ -475,13 +477,13 @@ namespace OpenCAD2D.Remote.UnitTest
                 ready
             );
 
-            ready.Wait(5000);
+            Assert.True(ready.Wait(WaitTimeoutMs), "Scripted pipe server did not become ready.");
             Assert.Throws<CadRemoteException>(() => new CadApplication(pipeName, "test-token"));
             Assert.True(
-                sawEof.Wait(1500),
+                sawEof.Wait(WaitTimeoutMs),
                 "Pipe remained open after CadApplication constructor threw on refused hello."
             );
-            await Task.WhenAny(serverTask, Task.Delay(2000));
+            await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
         }
 
         // Row 55: CadRemoteDocument.Objects must tolerate duplicate handles/refs without ConditionalWeakTable.Add throwing.
@@ -619,7 +621,7 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 Assert.Equal(0, app.Running.ProcessId);
                 app.Dispose();
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
 
             string spacedPipe = "OpenCAD2D. 42 .tools";
@@ -634,7 +636,7 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 Assert.Equal(0, app.Running.ProcessId);
                 app.Dispose();
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
         }
 
@@ -726,7 +728,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Throws<CadRemoteException>(() => doc.GetDatabase());
 
                 app.Dispose();
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
         }
 

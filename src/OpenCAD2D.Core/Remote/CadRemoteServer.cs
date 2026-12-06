@@ -304,6 +304,39 @@ namespace OpenCAD2D
             GeometryHelperLog.Info("CadRemoteServer: stopped " + PipeName + ".");
         }
 
+        /// <summary>Gets whether any client thread is currently inside <see cref="Receive"/> waiting for the next request.</summary>
+        internal bool HasClientInRead()
+        {
+            lock (_gate)
+            {
+                foreach (Connection connection in _connections)
+                {
+                    if (connection.InRead)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>Returns a snapshot of the threads currently serving connected clients.</summary>
+        internal Thread[] SnapshotClientThreads()
+        {
+            lock (_gate)
+            {
+                var threads = new Thread[_connections.Count];
+
+                for (int i = 0; i < _connections.Count; i++)
+                {
+                    threads[i] = _connections[i].Thread;
+                }
+
+                return threads;
+            }
+        }
+
         /// <summary>Stops the server.</summary>
         public void Dispose() => Stop();
 
@@ -498,6 +531,7 @@ namespace OpenCAD2D
                 }
 
                 connection.InPipeCall = true;
+                connection.InRead = true;
             }
 
             try
@@ -506,6 +540,7 @@ namespace OpenCAD2D
             }
             finally
             {
+                connection.InRead = false;
                 connection.InPipeCall = false;
             }
         }
@@ -546,6 +581,9 @@ namespace OpenCAD2D
 
             /// <summary>Whether the thread is in a read or write on the pipe, the only calls that keep the pipe's name after it is closed.</summary>
             public volatile bool InPipeCall;
+
+            /// <summary>Whether the thread is currently inside <see cref="Receive"/> waiting for the next client frame.</summary>
+            public volatile bool InRead;
         }
     }
 }

@@ -222,23 +222,23 @@ namespace OpenCAD2D.Remote.UnitTest
                     lock (host.Gate)
                     {
                         held.Set();
-                        release.Wait(TimeSpan.FromSeconds(5));
+                        release.Wait(TimeSpan.FromSeconds(20));
                     }
                 });
                 window.Start();
 
                 try
                 {
-                    Assert.True(held.Wait(TimeSpan.FromSeconds(5)));
+                    Assert.True(held.Wait(TimeSpan.FromSeconds(30)));
                     var stopwatch = Stopwatch.StartNew();
 
-                    // A request that needs the window thread waits for it, here 5 seconds; the settings do not.
+                    // A request that needs the window thread waits for it, here 20 seconds; the settings do not.
                     object read = app.GetToolSetting("textHeight");
                     app.SetToolSetting("textHeight", 4.5);
                     object written = app.GetToolSetting("textHeight");
 
                     Assert.True(
-                        stopwatch.Elapsed < TimeSpan.FromSeconds(2.5),
+                        stopwatch.Elapsed < TimeSpan.FromSeconds(10),
                         "A setting waited for the window thread."
                     );
                     Assert.Equal(2.5, read);

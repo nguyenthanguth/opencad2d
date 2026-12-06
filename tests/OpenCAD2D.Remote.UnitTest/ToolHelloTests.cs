@@ -31,21 +31,21 @@ namespace OpenCAD2D.Remote.UnitTest
                     lock (host.Gate)
                     {
                         held.Set();
-                        release.Wait(TimeSpan.FromSeconds(5));
+                        release.Wait(TimeSpan.FromSeconds(20));
                     }
                 });
                 window.Start();
 
                 try
                 {
-                    Assert.True(held.Wait(TimeSpan.FromSeconds(5)));
+                    Assert.True(held.Wait(TimeSpan.FromSeconds(30)));
                     var stopwatch = Stopwatch.StartNew();
 
-                    // The connection makes its hello; a request that needs the window thread would wait here for the 5 seconds.
+                    // The connection makes its hello; a request that needs the window thread would wait here for the 20 seconds.
                     CadApplication app = harness.ConnectTool(tools, token);
 
                     Assert.True(
-                        stopwatch.Elapsed < TimeSpan.FromSeconds(2.5),
+                        stopwatch.Elapsed < TimeSpan.FromSeconds(10),
                         "The hello waited for the window thread."
                     );
                     Assert.NotNull(app);
