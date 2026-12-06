@@ -469,6 +469,14 @@ namespace OpenCAD2D
                 return false;
             }
 
+            // A dry run refuses every command that saves, exports, or plots the drawing to a file.
+            if (CadCommands.RefusedInDryRun(command.Name) && Document.RefuseIfDryRun(out string dryRun))
+            {
+                Write(dryRun);
+                Changed();
+                return false;
+            }
+
             LastCommandName = command.Name;
             Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command));
             return true;
@@ -1805,6 +1813,12 @@ namespace OpenCAD2D
         /// <summary>Asks the window for something and gives back what it did and answered.</summary>
         internal CadUiRequestEventArgs Ask(string name, CadDocument document = null, object payload = null)
         {
+            if (CadCommands.RefusedInDryRun(name) && (document ?? Document).RefuseIfDryRun(out string dryRun))
+            {
+                Write(dryRun);
+                return new CadUiRequestEventArgs(name, document, payload);
+            }
+
             // The fields of a drawing about to be plotted are evaluated again where FIELDEVAL has the plot bit.
             if (name == "-PLOT" && document != null)
             {
@@ -2700,6 +2714,11 @@ namespace OpenCAD2D
                         }
 
                         taken = false;
+                    }
+
+                    if (Document.IsDryRun && Document.LastDryRunRefusal != null)
+                    {
+                        return false;
                     }
 
                     at += length;

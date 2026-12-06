@@ -821,6 +821,7 @@ namespace OpenCAD2D
         /// <param name="links">The links.</param>
         /// <returns>How many went well, how many did not and how many do not allow it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when <paramref name="document"/> is in a dry run.</exception>
         public static CadDataLinkRun Write(CadDocument document, IEnumerable<DxfDataLink> links)
         {
             if (document == null)
@@ -832,6 +833,8 @@ namespace OpenCAD2D
             {
                 throw new ArgumentNullException(nameof(links));
             }
+
+            document.ThrowIfDryRun();
 
             string folder = FolderOf(document);
             var messages = new List<string>();

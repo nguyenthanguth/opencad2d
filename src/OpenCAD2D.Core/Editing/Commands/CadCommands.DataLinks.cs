@@ -130,6 +130,13 @@ namespace OpenCAD2D
                 c.Input.Kind == CadInputKind.Keyword
                     && c.Input.Text.StartsWith("Write", StringComparison.OrdinalIgnoreCase)
                 || c.Input.IsNone && option == "Write";
+
+            if (write && c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                yield break;
+            }
+
             c.Remember("datalinkupdate.write", write ? 1.0 : 0.0);
             var links = new List<DxfDataLink>();
             int objects = 0;

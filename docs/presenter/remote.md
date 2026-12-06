@@ -573,6 +573,13 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
 - **The requests.** `undo` (`count`, answers `done` and `name`), `redo` and `undoGroup` (`action` `begin` or `end`), announced as the
   features `undo`, `redo` and `undoGroup`, still protocol version 1. The MCP server's `undo`, `redo`, `run_plan` and the tools that
   group their steps use them when the app announces the words, and type as before for an app that does not.
+- **Dry-run file-write guard.** `drawing.BeginDryRun()` and `drawing.EndDryRun()` send the `dryRun` request (`action` `begin` or
+  `end`, announced as the feature `dryRun`). While a dry run is active on a drawing, the app refuses every save, export, and plot
+  to a file—whether via a Remote request (`save`, `saveAs`, `saveCopy`, `plotPdf`, `publishPdf`, `exportSvg`, `export` with a
+  `path`), a typed command or script line, AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)`, or AutoLISP `open`
+  (`"w"`/`"a"`), `vl-file-copy`, `vl-file-rename`, and `vl-file-delete` targeting the drawing's own file—with
+  `Saving, exporting, or plotting to a file is not allowed during a dry run.` Any dry-run guard held by a client is released
+  automatically if the connection drops. An older app that does not announce `dryRun` has no app-side runtime guard.
 
 ## Commands
 
@@ -757,12 +764,12 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (18 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (19 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
 [Edits for the MCP server](#edits-for-the-mcp-server), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
-`undo`, `redo` and `undoGroup`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
+`undo`, `redo`, `undoGroup` and `dryRun`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
 
 ## Errors
 

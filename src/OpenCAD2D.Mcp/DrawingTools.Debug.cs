@@ -329,8 +329,8 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("max_rows is from 1 to " + MostPageSize + ".");
                 }
 
-                CadDocument first = Compared(drawing, a, "a");
-                CadDocument second = Compared(drawing, b, "b");
+                CadDocument first = Compared(drawing, a, "a", !_session.DryRun);
+                CadDocument second = Compared(drawing, b, "b", !_session.DryRun);
                 CadDrawingDiffResult diff = CadDrawingDiff.Compare(first, second, Tol);
                 bool cut =
                     diff.Added.Count > max_rows || diff.Removed.Count > max_rows || diff.Changed.Count > max_rows;
@@ -363,7 +363,7 @@ namespace OpenCAD2D.Mcp
                 MovedBy = Rounded(change.MovedBy),
             };
 
-        private static CadDocument Compared(IDrawingBackend drawing, string which, string name)
+        private static CadDocument Compared(IDrawingBackend drawing, string which, string name, bool allowTempFile)
         {
             if (string.IsNullOrWhiteSpace(which))
             {
@@ -372,7 +372,7 @@ namespace OpenCAD2D.Mcp
 
             if (string.Equals(which.Trim(), "current", StringComparison.OrdinalIgnoreCase))
             {
-                return McpOutput.Current(drawing);
+                return McpOutput.Current(drawing, allowTempFile);
             }
 
             string given = which.Trim();

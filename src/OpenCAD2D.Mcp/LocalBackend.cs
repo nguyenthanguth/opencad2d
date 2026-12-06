@@ -631,6 +631,7 @@ namespace OpenCAD2D.Mcp
 
         public string Save(string path)
         {
+            Document.ThrowIfDryRun();
             string target = path;
 
             if (string.IsNullOrEmpty(target))
@@ -736,17 +737,39 @@ namespace OpenCAD2D.Mcp
 
             try
             {
+                if (Document.IsDryRun)
+                {
+                    Document.LastDryRunRefusal = null;
+                }
+
                 foreach (string line in lines.Take(count))
                 {
                     // The words one at a time, but a prompt that takes spaces (TEXT, -TEXT, -MTEXT, an attribute value) takes the rest of the line whole.
                     session.FeedLine(line);
                     SyncViews();
+
+                    if (Document.IsDryRun && Document.LastDryRunRefusal != null)
+                    {
+                        string refused = Document.LastDryRunRefusal;
+
+                        if (session.IsRunning)
+                        {
+                            session.Escape();
+                        }
+
+                        throw new InvalidOperationException(refused);
+                    }
                 }
 
                 if (session.IsRunning)
                 {
                     waiting = session.PromptText;
                     session.Escape();
+                }
+
+                if (Document.IsDryRun && Document.LastDryRunRefusal != null)
+                {
+                    throw new InvalidOperationException(Document.LastDryRunRefusal);
                 }
             }
             finally

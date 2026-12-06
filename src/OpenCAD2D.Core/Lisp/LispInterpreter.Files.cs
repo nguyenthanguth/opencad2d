@@ -180,7 +180,14 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            LispFile file = mode.Length > 1 ? null : LispFile.Open(name, Resolve(name), letter, encoding);
+            string resolved = Resolve(name);
+
+            if (mode.Length == 1 && (letter == 'w' || letter == 'a'))
+            {
+                CheckWritePath(resolved);
+            }
+
+            LispFile file = mode.Length > 1 ? null : LispFile.Open(name, resolved, letter, encoding);
 
             if (file != null)
             {
@@ -640,6 +647,7 @@ namespace OpenCAD2D.Lisp
         {
             string source = Resolve(from);
             string target = Resolve(to);
+            CheckWritePath(target);
 
             try
             {
@@ -691,6 +699,8 @@ namespace OpenCAD2D.Lisp
         {
             string source = Resolve(from);
             string target = Resolve(to);
+            CheckWritePath(source);
+            CheckWritePath(target);
 
             try
             {
@@ -809,6 +819,7 @@ namespace OpenCAD2D.Lisp
         private object DeleteFile(string name)
         {
             string path = Resolve(name);
+            CheckWritePath(path);
 
             try
             {
@@ -827,6 +838,16 @@ namespace OpenCAD2D.Lisp
             catch (Exception exception) when (IoFailure(exception)) { }
 
             return null;
+        }
+
+        private void CheckWritePath(string path)
+        {
+            string refused = RefuseWritePath?.Invoke(path);
+
+            if (refused != null)
+            {
+                throw new LispException(refused);
+            }
         }
 
         /// <summary><c>vl-mkdir</c>: T, also for a folder that is there; nil when the folder above it is missing.</summary>
