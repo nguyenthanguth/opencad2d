@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Download from Share now cancels and times out cleanly even when a stalled response stream does not stop reading on its own.
+
 - **NEW.** `CadRemoteDocument.Modify(string handle, DxfEntity entity)` queues a change to the object with that handle, so an
   object just added in the same batch can be changed before it is committed (`docs/presenter/remote.md`).
 - **FIXED.** Running a transparent command (such as `'ZOOM E`) during an AutoLISP `get*` prompt followed by `(command)` no longer leaves an undo group open, and a nested command that closes an undo step no longer throws when the outer command finishes.

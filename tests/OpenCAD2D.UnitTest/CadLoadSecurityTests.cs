@@ -19,7 +19,7 @@ namespace OpenCAD2D.UnitTest
     /// only shares the name's start), <c>other\o.lsp</c> and <c>p.lsp</c> in the root. Two tests read the process's log, so
     /// the class runs in the LISP tests' collection, never beside the other test that swaps the log's writer.
     /// </summary>
-    [Collection("LispSerial")]
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class CadLoadSecurityTests : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "gh-loadsec-" + Guid.NewGuid().ToString("N"));
