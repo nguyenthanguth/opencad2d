@@ -9,7 +9,7 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>
-        /// MSPACE (MS): works in model space through the viewport last worked through, else the layout's first, as AutoCAD's;
+        /// MSPACE (MS): works in model space through the viewport last worked through, else the layout's newest, as AutoCAD's;
         /// refused on the Model tab; in a layout with no viewport to work through it says "There are no active Model space
         /// viewports.", and worked through one already "Already in model space." Each is one undo step, an empty one for the
         /// two that say so, as AutoCAD 2021's console records them.

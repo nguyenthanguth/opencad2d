@@ -171,7 +171,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The viewport MSPACE enters: the one last worked through where it still can be, else the first of the layout's.
+        /// The viewport MSPACE enters: the one last worked through where it still can be, else the newest of the layout's
+        /// (the last of <see cref="EnterableViewports"/>, matching AutoCAD 2021).
         /// </summary>
         internal DxfViewport ViewportToEnter()
         {
@@ -184,7 +185,7 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<DxfViewport> all = EnterableViewports;
-            return all.Count > 0 ? all[0] : null;
+            return all.Count > 0 ? all[all.Count - 1] : null;
         }
 
         /// <summary>

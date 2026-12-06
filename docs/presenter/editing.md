@@ -4854,7 +4854,7 @@ error.
 ## Model space through a viewport
 
 In a layout, model space is worked in through a viewport as in AutoCAD: MSPACE (`MS`), a double click inside a viewport's
-frame or the status bar's PAPER button enters it, and PSPACE (`PS`), a double click off every frame or the MODEL button
+frame or the status bar's PAPER button enters it (entering the viewport last worked through, or the layout's newest viewport on first entry), and PSPACE (`PS`), a double click off every frame or the MODEL button
 goes back to the paper. [`CadDocument`](xref:OpenCAD2D.CadDocument)`.EnterViewport(handle)` and
 `LeaveViewport()` do the same in code, and `ActiveViewport` is the viewport worked through, null on the paper. While one
 is, `WorkingSpace` is model space: the commands draw there, picks and snaps work in model units as the viewport shows them,
