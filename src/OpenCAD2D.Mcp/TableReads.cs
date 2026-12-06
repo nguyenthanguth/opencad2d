@@ -142,9 +142,22 @@ namespace OpenCAD2D.Mcp
             return info;
         }
 
+        private static double SafeCustomScale(DxfViewport v)
+        {
+            try
+            {
+                double scale = v.CustomScale;
+                return double.IsNaN(scale) || double.IsInfinity(scale) ? 0.0 : scale;
+            }
+            catch (Exception)
+            {
+                return 0.0;
+            }
+        }
+
         private static ViewportInfo ViewportOf(DxfViewport v)
         {
-            double scale = v.CustomScale;
+            double scale = SafeCustomScale(v);
             return new ViewportInfo
             {
                 Handle = v.Handle,
@@ -166,8 +179,10 @@ namespace OpenCAD2D.Mcp
             };
         }
 
-        private static ViewportInfo ViewportOf(CadRemoteViewport v) =>
-            new ViewportInfo
+        private static ViewportInfo ViewportOf(CadRemoteViewport v)
+        {
+            double scale = double.IsNaN(v.CustomScale) || double.IsInfinity(v.CustomScale) ? 0.0 : v.CustomScale;
+            return new ViewportInfo
             {
                 Handle = v.Handle,
                 Number = v.Number,
@@ -178,9 +193,10 @@ namespace OpenCAD2D.Mcp
                 Height = EntityDescriber.R(v.Height),
                 ViewCenter = new[] { EntityDescriber.R(v.ViewCenterX), EntityDescriber.R(v.ViewCenterY) },
                 ViewHeight = EntityDescriber.R(v.ViewHeight),
-                CustomScale = Math.Round(v.CustomScale, 8),
+                CustomScale = Math.Round(scale, 8),
                 Scale = v.Scale,
                 FrozenLayers = v.FrozenLayers,
             };
+        }
     }
 }

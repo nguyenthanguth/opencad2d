@@ -455,8 +455,13 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                string full = McpKit.Target(path, "." + kind, overwrite, drawing.Path);
-                IReadOnlyList<string> left = McpOutput.SaveCopy(drawing, full, kind, code, overwrite);
+                string full = McpKit.Target(path, "." + kind, overwrite, drawing.Path, createFolder: false);
+                IReadOnlyList<string> left =
+                    drawing is RemoteBackend app && app.AppHas(RemoteOps.SaveCopy)
+                        ? McpOutput.SaveCopy(drawing, full, kind, code, overwrite)
+                        : McpOutput.WithOutputFolder(full, () =>
+                            McpOutput.SaveCopy(drawing, full, kind, code, overwrite)
+                        );
                 string writtenVersion = code
                     ?? (
                         kind == "dwg"
@@ -479,7 +484,7 @@ namespace OpenCAD2D.Mcp
 
             if (wanted == null || wanted.Length == 0)
             {
-                wanted = Path.GetExtension(path ?? string.Empty).TrimStart('.').ToLowerInvariant();
+                wanted = Path.GetExtension((path ?? string.Empty).Trim()).TrimStart('.').ToLowerInvariant();
             }
 
             if (wanted != "dxf" && wanted != "dwg")
@@ -775,8 +780,11 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("None of those entities draws anything: there is nothing to show.");
                 }
 
-                double margin = Math.Max(Math.Max(box[2] - box[0], box[3] - box[1]) * 0.05, 1.0);
+                double spanX = box[2] - box[0];
+                double spanY = box[3] - box[1];
+                double margin = Math.Max(Math.Max(spanX, spanY) * 0.05, 1.0);
                 var view = new[] { box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin };
+                EntityFactory.Finite("The view box", view);
                 McpViews.Set(McpKit.Snapshot(drawing), space, view);
                 return new ZoomResult { View = "render", Box = Rounded(view) };
             });

@@ -128,15 +128,25 @@ namespace OpenCAD2D.Mcp
             double cos = Math.Cos(direction);
             double sin = Math.Sin(direction);
 
-            if (Math.Abs((second.X - first.X) * cos + (second.Y - first.Y) * sin) <= Tiny)
+            double dx = second.X - first.X;
+            double dy = second.Y - first.Y;
+            double along = dx * cos + dy * sin;
+            Finite("The linear dimension", dx, dy, along);
+
+            if (Math.Abs(along) <= Tiny)
             {
                 throw new ArgumentException(
                     "The two points of a linear dimension are no distance apart along its direction."
                 );
             }
 
-            double foot = (second.X - location.X) * cos + (second.Y - location.Y) * sin;
-            var line = new GeoPoint3(location.X + cos * foot, location.Y + sin * foot, 0.0);
+            double lx = second.X - location.X;
+            double ly = second.Y - location.Y;
+            double foot = lx * cos + ly * sin;
+            double lineX = location.X + cos * foot;
+            double lineY = location.Y + sin * foot;
+            Finite("The linear dimension", lx, ly, foot, lineX, lineY);
+            var line = new GeoPoint3(lineX, lineY, 0.0);
             return Styled(new DxfRotatedDimension(direction, first, second, line, text ?? string.Empty, null), style);
         }
 
@@ -152,7 +162,8 @@ namespace OpenCAD2D.Mcp
             Finite("A point of a dimension", first.X, first.Y, second.X, second.Y, location.X, location.Y);
             double dx = second.X - first.X;
             double dy = second.Y - first.Y;
-            double length = Math.Sqrt(dx * dx + dy * dy);
+            double length = Hypot(dx, dy);
+            Finite("The aligned dimension", dx, dy, length);
 
             if (length <= Tiny)
             {
@@ -161,8 +172,13 @@ namespace OpenCAD2D.Mcp
 
             double cos = dx / length;
             double sin = dy / length;
-            double foot = (second.X - location.X) * cos + (second.Y - location.Y) * sin;
-            var line = new GeoPoint3(location.X + cos * foot, location.Y + sin * foot, 0.0);
+            double lx = second.X - location.X;
+            double ly = second.Y - location.Y;
+            double foot = lx * cos + ly * sin;
+            double lineX = location.X + cos * foot;
+            double lineY = location.Y + sin * foot;
+            Finite("The aligned dimension", lx, ly, foot, lineX, lineY);
+            var line = new GeoPoint3(lineX, lineY, 0.0);
             return Styled(new DxfAlignedDimension(first, second, line, text ?? string.Empty, null), style);
         }
 
@@ -228,8 +244,10 @@ namespace OpenCAD2D.Mcp
             {
                 double dx = ray.X - vertex.X;
                 double dy = ray.Y - vertex.Y;
+                double dist = Hypot(dx, dy);
+                Finite("A ray of an angular dimension", dx, dy, dist);
 
-                if (Math.Sqrt(dx * dx + dy * dy) <= Tiny)
+                if (dist <= Tiny)
                 {
                     throw new ArgumentException("A ray of an angular dimension starts and ends at its vertex.");
                 }
@@ -237,8 +255,10 @@ namespace OpenCAD2D.Mcp
 
             double ldx = location.X - vertex.X;
             double ldy = location.Y - vertex.Y;
+            double ldist = Hypot(ldx, ldy);
+            Finite("The arc location of an angular dimension", ldx, ldy, ldist);
 
-            if (Math.Sqrt(ldx * ldx + ldy * ldy) <= Tiny)
+            if (ldist <= Tiny)
             {
                 throw new ArgumentException("The arc location of an angular dimension cannot be at its vertex.");
             }
@@ -287,15 +307,11 @@ namespace OpenCAD2D.Mcp
         /// <summary>An INSERT of a block by name, scaled and turned (radians). The block is the drawing's; the backend refuses a name it has not.</summary>
         public static DxfBlockReference Insert(string name, GeoPoint3 insert, double scale, double rotation)
         {
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                throw new ArgumentException("A block needs a name.");
-            }
-
+            string clean = DrawingTools.RecordName(name, "block");
             Positive("The scale of an insert", scale);
             Finite("The rotation of an insert", rotation);
             var carrier = new DxfDatabase("AC1027");
-            var record = new DxfBlockTableRecord { Name = name };
+            var record = new DxfBlockTableRecord { Name = clean };
             carrier.BlockTable.Add(record);
             return new DxfBlockReference(insert, record)
             {
@@ -343,6 +359,23 @@ namespace OpenCAD2D.Mcp
             return dimension;
         }
 
+        /// <summary>Overflow-safe Euclidean length <c>sqrt(dx*dx + dy*dy)</c> for finite coordinates.</summary>
+        internal static double Hypot(double dx, double dy)
+        {
+            double ax = Math.Abs(dx);
+            double ay = Math.Abs(dy);
+            double max = Math.Max(ax, ay);
+
+            if (max == 0.0 || double.IsNaN(max) || double.IsInfinity(max))
+            {
+                return max;
+            }
+
+            double sx = ax / max;
+            double sy = ay / max;
+            return max * Math.Sqrt(sx * sx + sy * sy);
+        }
+
         /// <summary>The centre, the point of the rim the line of a radius or diameter dimension meets and the point opposite it.</summary>
         private static void Rim(
             GeoPoint3 center,
@@ -358,12 +391,24 @@ namespace OpenCAD2D.Mcp
             Positive("The radius of a " + what + " dimension", radius);
             double dx = location.X - center.X;
             double dy = location.Y - center.Y;
-            double length = Math.Sqrt(dx * dx + dy * dy);
+
+            if (double.IsInfinity(dx) || double.IsInfinity(dy))
+            {
+                dx = location.X / 2.0 - center.X / 2.0;
+                dy = location.Y / 2.0 - center.Y / 2.0;
+            }
+
+            double length = Hypot(dx, dy);
             double ux = length <= Tiny ? 1.0 : dx / length;
             double uy = length <= Tiny ? 0.0 : dy / length;
             middle = new GeoPoint3(center.X, center.Y, 0.0);
-            near = new GeoPoint3(center.X + ux * radius, center.Y + uy * radius, 0.0);
-            far = new GeoPoint3(center.X - ux * radius, center.Y - uy * radius, 0.0);
+            double nearX = center.X + ux * radius;
+            double nearY = center.Y + uy * radius;
+            double farX = center.X - ux * radius;
+            double farY = center.Y - uy * radius;
+            Finite("The " + what + " dimension", nearX, nearY, farX, farY);
+            near = new GeoPoint3(nearX, nearY, 0.0);
+            far = new GeoPoint3(farX, farY, 0.0);
         }
 
         internal static void Finite(string what, params double[] numbers)

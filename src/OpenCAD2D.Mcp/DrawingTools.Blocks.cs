@@ -50,10 +50,13 @@ namespace OpenCAD2D.Mcp
             {
                 string name = tag?.Trim();
 
-                if (string.IsNullOrEmpty(name) || name.Any(char.IsWhiteSpace))
+                if (string.IsNullOrEmpty(name) || name.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
                 {
-                    throw new ArgumentException("The tag is one word with no space in it.");
+                    throw new ArgumentException("The tag is one word with no space or control character in it.");
                 }
+
+                CheckSingleLine(prompt, "The prompt of an attribute");
+                CheckSingleLine(default_value, "The default value of an attribute");
 
                 if (!(height > 0.0) || double.IsInfinity(height))
                 {
@@ -115,7 +118,10 @@ namespace OpenCAD2D.Mcp
             GeoPoint3 at,
             double scale,
             double rotation,
-            IReadOnlyDictionary<string, string> values
+            IReadOnlyDictionary<string, string> values,
+            string layer = null,
+            int? color = null,
+            string layout = null
         )
         {
             List<DxfAttributeDefinition> asked = AskedFor(drawing, block);
@@ -154,17 +160,25 @@ namespace OpenCAD2D.Mcp
                 .ThenBy(v => v.Key, StringComparer.Ordinal)
                 .Select(v => new[] { v.Key, v.Value ?? string.Empty })
                 .ToArray();
-            return Editing(drawing)
-                .Make(
-                    "insert_block",
-                    new CadMakeArgs()
-                        .Set("name", block)
-                        .Set("at", new[] { at.X, at.Y })
-                        .Set("scale", scale)
-                        .Set("rotation", rotation)
-                        .Set("rows", rows)
-                )
-                .FirstOrDefault()
+            CadMakeArgs args = new CadMakeArgs()
+                .Set("name", block)
+                .Set("at", new[] { at.X, at.Y })
+                .Set("scale", scale)
+                .Set("rotation", rotation)
+                .Set("rows", rows)
+                .Set("layout", layout);
+
+            if (layer != null)
+            {
+                args.Set("layer", layer);
+            }
+
+            if (color.HasValue)
+            {
+                args.Set("color", (double)color.Value);
+            }
+
+            return Editing(drawing).Make("insert_block", args).FirstOrDefault()
                 ?? throw new InvalidOperationException("The block " + block + " was not inserted.");
         }
 
@@ -219,68 +233,26 @@ namespace OpenCAD2D.Mcp
                     : allLayers.FirstOrDefault(l =>
                         string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase)
                     );
-                bool needsPostEdit = hasOtherLayer || color.HasValue;
 
-                if (needsPostEdit && targetRow != null && targetRow.IsLocked)
+                if ((hasOtherLayer || color.HasValue) && targetRow != null && targetRow.IsLocked)
                 {
                     throw new ArgumentException(
                         "The layer \"" + targetRow.Name + "\" is locked: unlock it before inserting a block on it."
                     );
                 }
 
-                bool switchLayer = currentRow != null && currentRow.IsLocked && hasOtherLayer;
-
-                if (switchLayer && targetRow != null && targetRow.IsFrozen)
-                {
-                    throw new ArgumentException(
-                        "The layer \""
-                            + targetRow.Name
-                            + "\" is frozen and cannot be made current while \""
-                            + currentRow.Name
-                            + "\" is locked."
-                    );
-                }
-
-                IDrawingEditing editing = Editing(drawing);
-                string handle = null;
-                editing.Group(() => InLayout(drawing, layout, () =>
-                    {
-                        string ensuredLayer = hasOtherLayer ? EnsureLayer(drawing, targetLayer) : null;
-
-                        if (switchLayer)
-                        {
-                            editing.SetCurrentLayer(ensuredLayer);
-
-                            try
-                            {
-                                handle = InsertBlock(
-                                    drawing,
-                                    blockName,
-                                    p,
-                                    scale,
-                                    rotation,
-                                    values ?? new Dictionary<string, string>()
-                                );
-                                Look(editing, new[] { handle }, null, color);
-                            }
-                            finally
-                            {
-                                editing.SetCurrentLayer(currentRow.Name);
-                            }
-                        }
-                        else
-                        {
-                            handle = InsertBlock(
-                                drawing,
-                                blockName,
-                                p,
-                                scale,
-                                rotation,
-                                values ?? new Dictionary<string, string>()
-                            );
-                            Look(editing, new[] { handle }, ensuredLayer, color);
-                        }
-                    }));
+                string space = Layout(drawing, layout);
+                string handle = InsertBlock(
+                    drawing,
+                    blockName,
+                    p,
+                    scale,
+                    rotation,
+                    values ?? new Dictionary<string, string>(),
+                    targetLayer,
+                    color,
+                    space
+                );
                 return new AddedResult { Handle = handle, Kind = "INSERT" };
             });
 
@@ -300,6 +272,7 @@ namespace OpenCAD2D.Mcp
             [Description("The new words.")] string value
         ) => _session.Run("set_attribute", true, drawing =>
             {
+                CheckSingleLine(value, "An attribute value");
                 Editing(drawing)
                     .Make(
                         "set_attribute",

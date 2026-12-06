@@ -92,7 +92,7 @@ namespace OpenCAD2D.Mcp
                     g["style"] = mtext.TextStyleName;
                     break;
                 case DxfDimension dimension:
-                    g["type"] = dimension.GetType().Name.Replace("Dxf", string.Empty);
+                    g["type"] = CadEntityQuery.DimensionType(dimension);
                     g["style"] = dimension.DimensionStyleName;
                     g["textOverride"] = dimension.DimensionText;
                     break;
@@ -171,8 +171,8 @@ namespace OpenCAD2D.Mcp
                 return;
             }
 
-            startDegrees = R(arc.StartAngle * 180.0 / Math.PI);
-            endDegrees = R(arc.EndAngle * 180.0 / Math.PI);
+            startDegrees = WrapDegrees(arc.StartAngle);
+            endDegrees = WrapDegrees(arc.EndAngle);
         }
 
         /// <summary>The colour as <c>get_entity</c> writes it: <c>BYLAYER</c>, <c>BYBLOCK</c>, an index or red, green and blue.</summary>
