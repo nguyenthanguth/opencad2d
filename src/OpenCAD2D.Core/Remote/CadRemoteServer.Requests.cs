@@ -227,7 +227,7 @@ namespace OpenCAD2D
                 case RemoteOps.Query:
                     return Query(Find(request), request);
                 case RemoteOps.Selected:
-                    return Selected(Find(request));
+                    return Selected(Find(request), request.GetBool("handlesOnly"));
                 case RemoteOps.Select:
                     return Select(Find(request), request.GetArray("handles"));
                 case RemoteOps.Commit:
@@ -729,7 +729,32 @@ namespace OpenCAD2D
 
         // ---- Selection -----------------------------------------------------------------------------------------------
 
-        private JsonObject Selected(CadDocument document) => PackByHandles(document, document.Selection.Handles);
+        private JsonObject Selected(CadDocument document, bool handlesOnly)
+        {
+            if (handlesOnly)
+            {
+                var list = new JsonArray();
+
+                foreach (
+                    string handle in document
+                        .Selection.Handles.OrderBy(HandleNumber)
+                        .ThenBy(h => h, StringComparer.Ordinal)
+                )
+                {
+                    DxfEntity entity = document.FindEntity(handle);
+
+                    // Non-shallow Pack omits viewports (cannot clone into fragment.ModelSpace); match that set exactly.
+                    if (entity != null && !entity.IsErased && !(entity is DxfViewport))
+                    {
+                        list.Add(entity.Handle);
+                    }
+                }
+
+                return new JsonObject().Set("handles", list);
+            }
+
+            return PackByHandles(document, document.Selection.Handles);
+        }
 
         /// <summary>Packs the live entities named by <paramref name="handles"/>, ordered by handle number then ordinally.</summary>
         private static JsonObject PackByHandles(CadDocument document, IEnumerable<string> handles)

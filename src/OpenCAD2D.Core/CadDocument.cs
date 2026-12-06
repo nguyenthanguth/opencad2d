@@ -399,6 +399,21 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>How many MTEXT layout entries are currently held in the kept-layout cache.</summary>
+        internal int KeptLayoutCount
+        {
+            get
+            {
+                lock (_keptGate)
+                {
+                    return _keptLayouts.Count;
+                }
+            }
+        }
+
+        /// <summary>Counts held in the builder's stale scaled-model viewport cache (for diagnostics and tests).</summary>
+        internal (int Entries, int MaxHandles) StaleScaledModelStats() => _builder.StaleScaledModelStats();
+
         /// <summary>Lets go of the layouts of the MTEXTs not laid out since the REGEN before, as a REGEN does.</summary>
         private void AgeKeptLayouts()
         {
@@ -894,7 +909,8 @@ namespace OpenCAD2D
                         ReferenceEquals(space, ModelSpace),
                         stale.List,
                         stale.Handles,
-                        stale.List.LayerMask(stale.Layers)
+                        stale.List.LayerMask(stale.Layers),
+                        stale.Layers
                     );
 
                     if (_indexByList.TryGetValue(stale.List, out PickIndex kept))

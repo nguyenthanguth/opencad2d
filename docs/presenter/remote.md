@@ -477,7 +477,9 @@ Remote test server and the tests of the app), `ZoomExtents()` makes `CurrentView
   [run](#the-channel-of-the-tools-and-runs) they join the run's step, which U takes back whole.
 - **Selection** gives copies as `GetObjects` does, with `HandleOf` and `Modify` working on them, in the order the space lists its
   objects, and leaves the objects the user selected selected: `Select(handles)` changes them. `SelectWindow` and
-  `SelectCrossingWindow` are held to the view where the app has a window, as the Window and Crossing options are.
+  `SelectCrossingWindow` are held to the view where the app has a window, as the Window and Crossing options are. On an app that
+  announces `selectedHandles` in `Features`, `selected` also takes `handlesOnly: true` to return `handles` alone without packing
+  entity DXF (leaving viewports out, as `selected` does).
 - **Refusals** come in the words of the editor: `The window has no width or no height.`, `The system variable NOSUCH is not
   known.`, `The value 7 is refused for LUNITS.`, `The drawing has no view named Corner.`
 - **The requests** are `zoom` (`how`: `extents`, `window`, `objects`, `center`, `scaled`, `previous`), `pan`, `regen`, `view` (reads;
@@ -523,7 +525,9 @@ IReadOnlyList<DxfCurve> through = drawing.Offset(line, new GeoPoint2(50, 30), tr
 - **The request.** Edits are two new operations of `commit`, still protocol version 1: `{op: "transform", how: "move" | "copy" |
   "rotate" | "scale" | "mirror", handles, dx, dy, x, y, angle, factor, x2, y2, eraseSource}` and `{op: "offset", handle,
   distance, x, y, through, eraseSource}`. The answer adds `edited`, one list of handles per edit operation in order (the objects it gives back), and
-  `objects`, what `get` answers for all of them. A ticket of an object not committed is refused as a handle the drawing has
+  `objects`, what `get` answers for all of them (`objects` is omitted when the `commit` sets `handlesOnly: true`, returning `edited`
+  handles alone). A `delete` operation also accepts `refuseLocked: true` on an app that announces `refuseLockedDelete` in
+  `Features`, refusing objects on locked layers in the app without a separate read. A ticket of an object not committed is refused as a handle the drawing has
   not, as `Delete` refuses it in the client.
 - **Offset through a point, and with the source erased.** `Offset(curve, through, eraseSource)` is OFFSET with its Through and Erase
   options: a line from (0, 0) to (100, 0) offset through (50, 30) adds a line from (0, 30) to (100, 30) on the layer of the line, and
@@ -764,11 +768,11 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (19 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (21 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
-[Edits for the MCP server](#edits-for-the-mcp-server), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
+[Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
 `undo`, `redo`, `undoGroup` and `dryRun`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
 
 ## Errors
