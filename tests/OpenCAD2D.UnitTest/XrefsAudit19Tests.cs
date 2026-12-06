@@ -432,5 +432,41 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3.0, third.ScaleFactors.Y, 6);
             Assert.Equal(2.0, third.ScaleFactors.Z, 6);
         }
+
+        // Audit28 row 18 (round 2): Enter at Corner's "Specify opposite corner:" falls through to X=1 and asks Y.
+        [Fact]
+        public void XrefAttach_CornerEnter_FallsThroughToUnitXAndAsksYLikeAutoCad2021()
+        {
+            string folder = Folder();
+            string gridPath = SaveDrawing(Path.Combine(folder, "grid.dxf"));
+            CadDocument doc = CadDocument.Open(SaveDrawing(Path.Combine(folder, "host.dxf")));
+            CadCommandSession session = Session(doc);
+
+            Run(session, "-XREF", "A", gridPath, "10,0", "C", "", "3", "0");
+            DxfBlockReference attached = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            Assert.Equal(1.0, attached.ScaleFactors.X, 6);
+            Assert.Equal(3.0, attached.ScaleFactors.Y, 6);
+            Assert.Equal(1.0, attached.ScaleFactors.Z, 6);
+        }
+
+        // Audit28 row 18 (round 2): a corner on a turned UCS axis (residual ~1e-16) is refused with "Value must be nonzero." and re-prompts.
+        [Fact]
+        public void XrefAttach_RotatedUcsAxisCorner_RefusedWithinToleranceAndRepromptsLikeAutoCad2021()
+        {
+            string folder = Folder();
+            string gridPath = SaveDrawing(Path.Combine(folder, "grid.dxf"));
+            CadDocument doc = CadDocument.Open(SaveDrawing(Path.Combine(folder, "host.dxf")));
+            CadCommandSession session = Session(doc);
+
+            Run(session, "UCS", "Z", "17");
+            int before = session.History.Count;
+            Run(session, "-XREF", "A", gridPath, "0,0", "C", "3,0", "3,4", "0");
+            string[] output = session.History.Skip(before).ToArray();
+            Assert.Contains("Value must be nonzero.", output);
+            DxfBlockReference attached = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            Assert.Equal(3.0, attached.ScaleFactors.X, 6);
+            Assert.Equal(4.0, attached.ScaleFactors.Y, 6);
+            Assert.Equal(3.0, attached.ScaleFactors.Z, 6);
+        }
     }
 }

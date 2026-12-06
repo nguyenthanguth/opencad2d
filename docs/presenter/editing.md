@@ -1222,8 +1222,9 @@ XBIND asks -XBIND's questions.
 
 SAVE asks, with FILEDIA 0 or no window, `Save drawing as <file>:` and, where the file is there, `A drawing with this name
 already exists.` and `Do you want to replace it? <N>:`; the drawing is known by the new name afterwards, as after SAVEAS (which
-also asks the format), a name ending in .dwg written in the drawing's current DWG version when it is a supported DWG version (such as R2010), else AutoCAD 2018, and any other as a DXF. With a window and FILEDIA 1
-it shows the Save Drawing As dialog, as SAVEAS does.
+also asks the format), a name ending in .dwg written in the drawing's current DWG version when it is a supported DWG
+version (such as R2010), else AutoCAD 2018, and any other as a DXF. With a window and FILEDIA 1 it shows the Save
+Drawing As dialog, as SAVEAS does.
 **Viewports, filters, QuickCalc and Quick Properties (batch 4 of acad.pgp).**
 
 VPORTS (`VIEWPORTS`) shows the Viewports dialog in model space: New Viewports applies a standard configuration (Single, Two:
@@ -1257,10 +1258,12 @@ configurations found.`); ? writes `Current configuration:`, each `id# 2` with it
 configurations found.` where none matches the pattern); Toggle shows the current viewport alone and brings the others back the
 next time, as AutoCAD keeps them under `*Multiple`, written over by each Toggle of several tiles (three tiles toggled, split into
 two and toggled again leave the two as `*Multiple`); Delete with `*` deletes `*Multiple` with the rest, Restore of `*Multiple` or
-`*Active` ends at once with nothing said or changed, and Save refuses any invalid symbol name (such as `*Active`, `A|B`, `A,B` or `A/B`) with `Invalid viewport
-configuration name.` and asks again; Join asks `Select dominant viewport <current viewport>:` and `Select viewport to
-join:`, a viewport picked by a click in it, and refuses two that make no rectangle (`The selected viewports do not form a
-rectangle.`). Each change is one undo step. In a layout (worked through a viewport too, which they leave for the paper as VPCLIP does) VPORTS and -VPORTS ask MVIEW's prompts, as AutoCAD's do. The tiles are
+`*Active` ends at once with nothing said or changed, and Save refuses any invalid symbol name (such as `*Active`,
+`A|B`, `A,B` or `A/B`) with `Invalid viewport configuration name.` and asks again; Join asks `Select dominant viewport
+<current viewport>:` and `Select viewport to join:`, a viewport picked by a click in it, and refuses two that make no
+rectangle (`The selected viewports do not form a rectangle.`). Each change is one undo step. In a layout (worked
+through a viewport too, which they leave for the paper as VPCLIP does) VPORTS and -VPORTS ask MVIEW's prompts, as
+AutoCAD's do. The tiles are
 [`CadDocument.TiledViewports`](xref:OpenCAD2D.CadTiledViewports), read from the `*Active` records of the
 drawing's VPORT table and written back when it is saved: the current viewport into the first `*Active` record, which keeps
 the snap and grid, the others and each configuration as copies of it with their own corners (10, 20, 11, 21) and views (12,
@@ -2147,7 +2150,8 @@ ask: the 3DPOLY (0, 0, 0), (100, 0, 10),
 (100, 100, 20), (0, 100, 30) is the first vertex of the frame, the 9 of the curve through (75, 50, 15), then the rest of
 the frame, and closed it is fitted again round the frame, 32 vertices of the curve, as AutoCAD stores them. Reverse turns
 the frame round, the first vertex of a closed one too, and fits it again; Decurve straightens it; a vertex moved or put in
-lies on the current construction plane (`UCS.Origin.Z + ELEVATION`) or at the snapped object's Z when `OSNAPZ` is 0, and a fitted polyline is fitted again on its frame. Join asks the objects and adds none, as AutoCAD 2021's
+lies on the current construction plane (`UCS.Origin.Z + ELEVATION`) or at the snapped object's Z when `OSNAPZ` is 0,
+and a fitted polyline is fitted again on its frame. Join asks the objects and adds none, as AutoCAD 2021's
 console did for lines and 3D polylines meeting an end. Multiple takes 3D polylines in, as AutoCAD 2021 does (probed in its
 console): a 3D polyline selected alone asks no question about lines, arcs and splines and offers the options of a 2D
 one, `[Close/Open/Join/Width/Fit/Spline/Decurve/Ltype gen/Reverse/Undo]`; Close, Open, Spline, Decurve and Reverse do to
@@ -3503,12 +3507,13 @@ the Command prompt writes nothing and is not a command run, so Enter after it do
 The page of each command is not written by hand. The file `help-pages.txt`, built into OpenCAD2D.Core, has a line for each
 command with the page and heading of the guides that tell about it (`PUBLISH plot.html#publish-and--publish`): the first
 heading of editing.md, plot.md, sheet-sets.md or sheet-sets-dialogs.md that names the command, else the table of
-[the commands](#the-commands) above. Of the 399 commands, 40 have a heading of their own, 329 open the table of the commands and
-30 (HELP and 29 more) open the index. The anchor is the one docfx gives the heading: lower case, spaces as hyphens, any mark but
-`-` and `_` dropped (a dot too: `The .NET names` is `the-net-names`). A test, `HelpPagesTests`, runs the same
-rules over these guides and fails with the text the file should have when a heading is renamed or a command moves, and when an
-anchor of the file is no heading. The window opens the address through `MainViewModel.OpenGuide`, which starts the browser
-as the Help buttons of the plot dialogs do; with none, HELP writes `The guide is at <address>.` on the command line.
+[the commands](#the-commands) above. Of the 399 commands, 40 have a heading of their own, 329 open the table of the
+commands and 30 (HELP and 29 more) open the index. The anchor is the one docfx gives the heading: lower case, spaces as
+hyphens, any mark but `-` and `_` dropped (a dot too: `The .NET names` is `the-net-names`). A test, `HelpPagesTests`,
+runs the same rules over these guides and fails with the text the file should have when a heading is renamed or a
+command moves, and when an anchor of the file is no heading. The window opens the address through
+`MainViewModel.OpenGuide`, which starts the browser as the Help buttons of the plot dialogs do; with none, HELP writes
+`The guide is at <address>.` on the command line.
 
 ### Associative arrays and ARRAYEDIT
 
@@ -4330,11 +4335,11 @@ writes the extract as -ATTEXT does, a template not there said `"missing.txt": Ca
 ### Annotative objects
 
 A TEXT, an MTEXT, an attribute definition, a hatch and a multileader are made annotative as AutoCAD 2021 makes them
-([`DxfDBObject.Annotative`](xref:GeometryHelper.Dxf.DxfDBObject.Annotative)); the palette's Annotative row (Yes or No) sets
-it for those kinds and for a linear, aligned, radius, jogged radius, diameter, angular, arc length or ordinate dimension (its words
-where they were put or turned or not), with Annotative scale, read only,
-listing the scales the object is shown at (`1:1, 1:50`), in the Text group for a TEXT, an ATTDEF and an MTEXT and in Misc for the rest; an INSERT, a leader, a tolerance and a dimension of another kind show
-the row read only.
+([`DxfDBObject.Annotative`](xref:GeometryHelper.Dxf.DxfDBObject.Annotative)); the palette's Annotative row (Yes or
+No) sets it for those kinds and for a linear, aligned, radius, jogged radius, diameter, angular, arc length or ordinate
+dimension (its words where they were put or turned or not), with Annotative scale, read only, listing the scales the
+object is shown at (`1:1, 1:50`), in the Text group for a TEXT, an ATTDEF and an MTEXT and in Misc for the rest; an
+INSERT, a leader, a tolerance and a dimension of another kind show the row read only.
 -OBJECTSCALE asks `Select annotative objects:`, `Enter an option [Add/Delete/?] <Add>:` and `Enter named scale to add or [?]
 <1:50>:` (the annotation scale of the space is offered), answers `1 object updated to support annotation scale <1:100>.` or
 `1 object scale removed.`, and asks the next scale, with no default, until Enter; a scale the drawing's list has not says
@@ -4526,8 +4531,9 @@ crossing selection box (or a closed lasso) is dragged on the canvas, each render
 query as final selection, excludes objects on locked layers and objects filtered out by the active prompt, caps the
 preview at 2 000 handles (first in ordinal handle order), and draws previewed and hovered items in their colour mixed
 halfway to the selection colour and one device pixel thicker on the canvas only (never in plots or PDF output).
-The window keeps PICKBOX, GRIPSIZE, APERTURE and POLARANG in
-the settings file as it keeps DYN and the snaps (`LWDISPLAY` is kept in the drawing's `$LWDISPLAY` while a drawing is open, and in the settings file only with no drawing open or from Global settings), POLARANG 30 written `"polarAngle": 30`, and POLARMODE too: its 2 runs
+The window keeps PICKBOX, GRIPSIZE, APERTURE and POLARANG in the settings file as it keeps DYN and the snaps
+(`LWDISPLAY` is kept in the drawing's `$LWDISPLAY` while a drawing is open, and in the settings file only with no
+drawing open or from Global settings), POLARANG 30 written `"polarAngle": 30`, and POLARMODE too: its 2 runs
 the lines of object snap tracking on every polar angle (0, AutoCAD's default, runs them level and upright alone), and its 8
 acquires a point only with Shift held; its 1 counts the polar angles from the last segment drawn, a line or the end of
 an arc (from the X axis while none is drawn), and its 4 holds the additional angles of POLARADDANG as they are, not their
@@ -4664,9 +4670,11 @@ corner:`.
 A point typed after an object snap override, `END` or any of the others typed or chosen from the menu, is snapped as AutoCAD
 2021's console snaps it; a word takes AutoCAD's international underscore, `_END` and `_mid` being END and mid, and is taken
 wherever it is typed or fed: the command line, a plugin's macro, a routine's `(command "_LINE" "_END" '(60 1))`, a script
-line, `-OSNAP`'s list (`_END,_MID`) and Remote; `'_END` is the transparent form and no snap, as in AutoCAD, at a point, distance or angle prompt (for example, `_END` at `CIRCLE`'s radius prompt), at "Select objects:" and at a prompt for one object (`CadCommandSession.SnapOverride`
-and `SnapAperture`, which the window sets with the snap's own and the cursor's aperture): the objects within the aperture of
-the point are looked at, and the snap point of any of them nearest the point is the answer, wherever it lies on the object,
+line, `-OSNAP`'s list (`_END,_MID`) and Remote; `'_END` is the transparent form and no snap, as in AutoCAD, at a point,
+distance or angle prompt (for example, `_END` at `CIRCLE`'s radius prompt), at "Select objects:" and at a prompt for
+one object (`CadCommandSession.SnapOverride` and `SnapAperture`, which the window sets with the snap's own and the
+cursor's aperture): the objects within the aperture of the point are looked at, and the snap point of any of them
+nearest the point is the answer, wherever it lies on the object,
 so with END, an aperture of 1.3 and a line from (0, 0) to (100, 0), 60,1 is (100, 0); with no object within the aperture
 the line `No Endpoint found for specified point.` is written (`Midpoint`, `Center`, `Quadrant`, `Node`, `Insert`, `Perpendicular`,
 `Intersection`, and no name for NEArest, TANgent, GCEnter, APParent, EXTension and PARallel: `No found for specified point.`),

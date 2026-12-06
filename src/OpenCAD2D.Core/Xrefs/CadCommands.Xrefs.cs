@@ -1681,6 +1681,7 @@ namespace OpenCAD2D
                 else
                 {
                     var at = new GeoPoint2(placing.Point.X, placing.Point.Y);
+                    double nought = c.Session.Tolerance.EqualPoint;
                     double? x = null;
                     double? y = null;
                     double? z = null;
@@ -1701,7 +1702,8 @@ namespace OpenCAD2D
 
                             if (!c.Input.IsPoint)
                             {
-                                yield break;
+                                x = 1.0;
+                                break;
                             }
                         }
                         else if (c.Input.Is("XYZ"))
@@ -1723,13 +1725,14 @@ namespace OpenCAD2D
 
                         if (c.Input.IsPoint)
                         {
+                            // A corner on a UCS axis gives a side of nought to the tolerance, not exactly (a turned UCS leaves 1E-16).
                             GeoVector2 corner = c.Session.Ucs.ToUcs(c.Input.Point - at);
 
                             if (
-                                corner.X == 0.0
-                                || corner.Y == 0.0
-                                || !Guard.IsFinite(corner.X)
-                                || !Guard.IsFinite(corner.Y)
+                                Math.Abs(corner.X) <= nought
+                                || Math.Abs(corner.Y) <= nought
+                                || !IsNonZeroScale(corner.X)
+                                || !IsNonZeroScale(corner.Y)
                             )
                             {
                                 c.Write("Value must be nonzero.");
@@ -1756,7 +1759,7 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            if (typed == 0.0 || !Guard.IsFinite(typed))
+                            if (!IsNonZeroScale(typed))
                             {
                                 c.Write("Value must be nonzero.");
                                 continue;
@@ -1782,14 +1785,7 @@ namespace OpenCAD2D
 
                     double zVal = z ?? Math.Abs(x.Value);
 
-                    if (
-                        x.Value == 0.0
-                        || y.Value == 0.0
-                        || zVal == 0.0
-                        || !Guard.IsFinite(x.Value)
-                        || !Guard.IsFinite(y.Value)
-                        || !Guard.IsFinite(zVal)
-                    )
+                    if (!IsNonZeroScale(x.Value) || !IsNonZeroScale(y.Value) || !IsNonZeroScale(zVal))
                     {
                         c.Write("Value must be nonzero.");
                         yield break;
