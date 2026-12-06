@@ -136,6 +136,40 @@ def test_row12_local_modify_and_edit_entity_returned_by_add_after_commit() -> No
     assert float(d.entity(ln.handle).net.StartPoint.X) == pytest.approx(10.0)
 
 
+def test_row12_local_pre_commit_net_copy_does_not_silently_drop_edit() -> None:
+    from GeometryHelper.Geometry import GeoPoint3
+    from opencad2d.cad import new_file
+
+    d = new_file()
+    ln = d.add_line((0, 0), (100, 0))
+    held = ln.net
+    d.commit()
+    held.EndPoint = GeoPoint3(200, 0, 0)
+    with pytest.raises(RuntimeError, match="before commit"):
+        d.modify(ln)
+
+
+def test_row12_local_repeated_net_reads_after_commit_make_at_most_one_backend_read() -> None:
+    from opencad2d.cad import new_file
+
+    d = new_file()
+    ln = d.add_line((0, 0), (100, 0))
+    d.commit()
+
+    reads = 0
+    real_read_one = d._backend.read_one  # type: ignore[attr-defined]
+
+    def counting_read_one(handle: str):
+        nonlocal reads
+        reads += 1
+        return real_read_one(handle)
+
+    d._backend.read_one = counting_read_one  # type: ignore[attr-defined]
+    for _ in range(100):
+        _ = ln.net
+    assert reads <= 1
+
+
 def test_row13_add_hatch_accepts_single_dxf_entity() -> None:
     from GeometryHelper.Dxf import DxfCircle
     from GeometryHelper.Geometry import GeoPoint3, GeoVector3

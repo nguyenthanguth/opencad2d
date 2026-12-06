@@ -27,24 +27,6 @@ _remote: Any = importlib.import_module("OpenCAD2D.Remote")
 _cad: Any = importlib.import_module("OpenCAD2D")
 
 
-_reflection: Any = importlib.import_module("System.Reflection")
-
-
-def _discard_pending(document: Any) -> None:
-    """Clears any ops queued in ``CadRemoteDocument`` when client-side preparation fails before ``Send`` runs."""
-    flags = _reflection.BindingFlags.Instance | _reflection.BindingFlags.NonPublic
-    kind = document.GetType()
-    for name in ("_queue", "_stubs", "_appHas"):
-        field = kind.GetField(name, flags)
-        if field is not None:
-            value = field.GetValue(document)
-            if value is not None:
-                value.Clear()
-    batch = kind.GetField("_batch", flags)
-    if batch is not None:
-        batch.SetValue(document, None)
-
-
 def _layer_of(look: Look) -> Any:
     """The ``CadRemoteLayer`` a look stands for."""
     layer = _remote.CadRemoteLayer(look.name)
@@ -122,43 +104,28 @@ class _RemoteBackend:
     def _enqueue(self, ops: list[Op]) -> list[str]:
         """Queues the ops in the document, which sends them with the next commit or edit; the tickets of the inserts."""
         document = self._document
-        prepared_layers: dict[int, Any] = {}
-        for index, op in enumerate(ops):
-            if op.kind in ("add_layer", "modify_layer"):
-                assert op.layer is not None
-                prepared_layers[index] = _layer_of(op.layer._look)  # pyright: ignore[reportPrivateUsage]
+        tickets: list[str] = []
+        for op in ops:
+            if op.kind == "insert":
+                tickets.append(str(document.Insert(op.copy, op.layout)))
             elif op.kind == "modify":
                 assert op.entity is not None
-                if document.HandleOf(op.entity.net) is None:
-                    raise RuntimeError(f"The drawing {self.name} has no object {op.entity.handle}.")
-        tickets: list[str] = []
-        try:
-            for index, op in enumerate(ops):
-                if op.kind == "insert":
-                    tickets.append(str(document.Insert(op.copy, op.layout)))
-                elif op.kind == "modify":
-                    assert op.entity is not None
-                    document.Modify(op.entity.net)
-                elif op.kind == "erase":
-                    document.Delete(op.handle)
-                elif op.kind == "records":
-                    document.AddRecords(op.records)
-                elif op.kind == "add_layer":
-                    document.AddLayer(prepared_layers[index])
-                else:
-                    document.ModifyLayer(prepared_layers[index])
-        except BaseException:
-            _discard_pending(document)
-            raise
+                document.Modify(op.entity.net)
+            elif op.kind == "erase":
+                document.Delete(op.handle)
+            elif op.kind == "records":
+                document.AddRecords(op.records)
+            elif op.kind == "add_layer":
+                assert op.layer is not None
+                document.AddLayer(_layer_of(op.layer._look))  # pyright: ignore[reportPrivateUsage]
+            else:
+                assert op.layer is not None
+                document.ModifyLayer(_layer_of(op.layer._look))  # pyright: ignore[reportPrivateUsage]
         return tickets
 
     def commit(self, ops: list[Op]) -> list[str | None]:
         tickets = self._enqueue(ops)
-        try:
-            self._document.CommitChanges()
-        except BaseException:
-            _discard_pending(self._document)
-            raise
+        self._document.CommitChanges()
         return [self._made(ticket) for ticket in tickets]
 
     def edit(
@@ -167,28 +134,20 @@ class _RemoteBackend:
         """What is queued and an edit call of the document as one commit: one undo step for the app (REMOTE, or the run's own).
         The handles of the inserts are read from their tickets, which the commit's answer filled: no request is made for them."""
         document = self._document
-        nets = [item.net for item in items]
-        for item, net in zip(items, nets):
-            if document.HandleOf(net) is None:
-                raise RuntimeError(f"The drawing {self.name} has no object {item.handle}.")
         tickets = self._enqueue(ops)
-        given: Any = _net.Array[_dxf.DxfEntity](nets)
-        try:
-            if how == "move":
-                found = document.Move[_dxf.DxfEntity](given, args[0])
-            elif how == "copy":
-                found = document.Copy[_dxf.DxfEntity](given, args[0])
-            elif how == "rotate":
-                found = document.Rotate[_dxf.DxfEntity](given, args[0], args[1])
-            elif how == "scale":
-                found = document.Scale[_dxf.DxfEntity](given, args[0], args[1])
-            elif how == "mirror":
-                found = document.Mirror[_dxf.DxfEntity](given, args[0], args[1], args[2])
-            else:
-                found = document.Offset(nets[0], args[0], args[1])
-        except BaseException:
-            _discard_pending(document)
-            raise
+        given: Any = _net.Array[_dxf.DxfEntity]([item.net for item in items])
+        if how == "move":
+            found = document.Move[_dxf.DxfEntity](given, args[0])
+        elif how == "copy":
+            found = document.Copy[_dxf.DxfEntity](given, args[0])
+        elif how == "rotate":
+            found = document.Rotate[_dxf.DxfEntity](given, args[0], args[1])
+        elif how == "scale":
+            found = document.Scale[_dxf.DxfEntity](given, args[0], args[1])
+        elif how == "mirror":
+            found = document.Mirror[_dxf.DxfEntity](given, args[0], args[1], args[2])
+        else:
+            found = document.Offset(items[0].net, args[0], args[1])
         return [self._made(ticket) for ticket in tickets], self._pairs(found)
 
     def _made(self, ticket: str) -> str | None:

@@ -720,6 +720,7 @@ class Entity(Generic[E]):
         self._source = source  # the small drawing the copy lives in: the local backend writes a change from it
         self._type = dxf_type_of(net)
         self._attached = attached
+        self._net_pre_commit = False
 
     @property
     def handle(self) -> str:
@@ -747,6 +748,7 @@ class Entity(Generic[E]):
         if found is not None:
             self._handle, self._net, self._source = found
         self._attached = True
+        self._net_pre_commit = False
 
     @property
     def net(self) -> E:
@@ -759,7 +761,10 @@ class Entity(Generic[E]):
             if isinstance(entity.net, DxfLine):           # narrowed: entity.net.Length is a float
                 entity.net.Length                         # 100.0 for the line from (0, 0) to (100, 0)
         """
-        self._attach()
+        if self._handle.startswith("~"):
+            self._net_pre_commit = True
+        else:
+            self._attach()
         return self._net
 
     def _renew(self, net: Any, source: Any) -> None:
@@ -767,6 +772,7 @@ class Entity(Generic[E]):
         self._net = net
         self._source = source
         self._attached = True
+        self._net_pre_commit = False
 
     def _set(self, member: str, value: Any) -> None:
         if self._handle.startswith("~"):
@@ -2446,6 +2452,11 @@ class Drawing:
             drawing.commit()                              # the circle in the drawing has radius 30.0
         """
         self._own(entity, "modify")
+        if not entity._attached and entity._net_pre_commit:  # pyright: ignore[reportPrivateUsage]
+            raise RuntimeError(
+                f"The {entity.dxf_type} {entity.handle} had its .net copy read before commit(): "
+                "read entity.net again after commit() before changing it and calling modify()."
+            )
         entity._attach()  # pyright: ignore[reportPrivateUsage]
         self._queue(Op("modify", entity=entity))
 
