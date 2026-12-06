@@ -895,7 +895,7 @@ written as AutoCAD writes one of one colour: the colour at 0, its shade or tint 
 (255, 200, 200) at 0.5 in a full red), the way AutoCAD 2021 worked out the ends of 45 pairs of colour and tint it was probed
 with; a value outside 0 to 1 is the nearer end.
 
--HATCH stores what it is given as AutoCAD 2021 does. Select objects takes closed objects, chains separate open curves (lines, arcs, open polylines, elliptic arcs and splines) whose endpoints meet into closed loops, and accepts standalone open polylines as `NotClosed` loops. A closed object selected is a loop of edges: a rectangle `0,0 10,10` is
+-HATCH stores what it is given as AutoCAD 2021 does. Select objects takes closed objects, chains separate open curves (lines, arcs, open polylines, elliptic arcs and splines) whose endpoints meet into closed loops, accepts standalone open polylines as `NotClosed` loops, and detects `TEXT`, `MTEXT` (as padded `Textbox` / `TextIsland` islands) and `INSERT` block geometry in both Pick internal point and Select objects. A closed object selected is a loop of edges: a rectangle `0,0 10,10` is
 four line edges, (0 0)-(10 0), (10 0)-(10 10), (10 10)-(0 10), (0 10)-(0 0), in the polyline's own order from its first
 vertex and the way it runs, a bulged side an arc edge (`72 2`, with its centre, radius and start and end angles, `73` 0 for
 one that runs clockwise), a circle one arc edge from 0 round; a loop found round a point keeps its polyline for straight/arc shapes and exact analytic ellipse and spline edges whenever an ellipse or spline bounds it. The outer loop

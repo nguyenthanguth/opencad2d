@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `HATCH` / `-HATCH` (`Pick internal point` and `Select objects`) now detects `TEXT` and `MTEXT` inside hatched areas as padded `Textbox` / `TextIsland` islands (associated with the text entity) and extracts boundary geometry from `BLOCK` (`INSERT`) references (`docs/presenter/editing.md`).
+
 - **FIXED.** `HATCH` / `-HATCH` `Pick internal point` now preserves exact analytic `ELLIPSE` and `SPLINE` edges (including composite line/arc/ellipse/spline boundaries) instead of approximating them as 64-segment polylines (`docs/presenter/editing.md`).
 
 - **FIXED.** `HATCH` / `-HATCH` `Select objects` (and `HATCHSETBOUNDARY` / `-HATCHEDIT` `ADd boundaries`) now chains separate open objects (such as lines, arcs, open polylines, elliptic arcs and splines) whose endpoints meet into closed hatch loops, and accepts standalone open polylines as `NotClosed` loops (`docs/presenter/editing.md`).

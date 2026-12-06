@@ -455,5 +455,149 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 4: TEXT, MTEXT and BLOCK (INSERT) inside hatch boundaries
+
+        [Fact]
+        public void HatchPickAndSelect_DetectsTextMTextAndBlockIslands_WithExpectedFlagsAndAssociation()
+        {
+            // 1) TEXT inside 100x100 square (Pick and Select): 2 loops, loop 1 flagged Outermost|Textbox (24), 4 line edges, associated with TEXT.
+            var dbT = new DxfDatabase("AC1027");
+            DxfPolyline sqT = ClosedRect(dbT, 0, 0, 100, 100);
+            var text = new DxfDBText
+            {
+                TextString = "HELLO",
+                Height = 10.0,
+                Position = new GeoPoint3(35, 45, 0),
+            };
+            dbT.ModelSpace.AppendEntity(text);
+            CadDocument docT = CadDocument.From(dbT, "r4-text.dxf");
+            CadCommandSession sT = Fresh(docT);
+
+            Run(sT, "-HATCH", P(10, 10), Enter);
+            DxfHatch hTPick = Assert.Single(All<DxfHatch>(docT.ModelSpace));
+            Assert.Equal(2, hTPick.NumberOfLoops);
+            Assert.Equal(1, hTPick.NumSeedPoints);
+            DxfHatchLoop textLoop = hTPick.GetLoopAt(1);
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, textLoop.LoopType);
+            Assert.False(textLoop.IsPolyline);
+            Assert.Equal(4, textLoop.Curves.Count);
+            Assert.Same(text, Assert.Single(hTPick.GetAssociatedObjectsAt(1)));
+
+            // Select objects with square + TEXT
+            Run(sT, "-HATCH", "S", new[] { sqT.Handle, text.Handle }, Enter, Enter);
+            DxfHatch hTSelect = All<DxfHatch>(docT.ModelSpace).Last();
+            Assert.Equal(2, hTSelect.NumberOfLoops);
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, hTSelect.GetLoopAt(1).LoopType);
+            Assert.Same(text, Assert.Single(hTSelect.GetAssociatedObjectsAt(1)));
+
+            // BOUNDARY does NOT create a polyline around TEXT
+            Run(sT, "-BOUNDARY", P(10, 10), Enter);
+            Assert.Contains("BOUNDARY created 1 polyline", sT.History);
+
+            // 2) TEXT inside an island: depth 2 flagged TextIsland | Textbox (136), NumSeedPoints == 2.
+            var dbTI = new DxfDatabase("AC1027");
+            ClosedRect(dbTI, 0, 0, 200, 200);
+            ClosedRect(dbTI, 30, 30, 170, 170);
+            var innerText = new DxfDBText
+            {
+                TextString = "IN",
+                Height = 10.0,
+                Position = new GeoPoint3(70, 95, 0),
+            };
+            dbTI.ModelSpace.AppendEntity(innerText);
+            CadDocument docTI = CadDocument.From(dbTI, "r4-text-island.dxf");
+            CadCommandSession sTI = Fresh(docTI);
+            Run(sTI, "-HATCH", P(10, 10), Enter);
+            DxfHatch hTI = Assert.Single(All<DxfHatch>(docTI.ModelSpace));
+            Assert.Equal(3, hTI.NumberOfLoops);
+            Assert.Equal(2, hTI.NumSeedPoints);
+            Assert.Equal(DxfHatchLoopTypes.TextIsland | DxfHatchLoopTypes.Textbox, hTI.GetLoopAt(2).LoopType);
+            Assert.Same(innerText, Assert.Single(hTI.GetAssociatedObjectsAt(2)));
+
+            // 3) MTEXT inside 100x100 square (Pick and Select): Outermost | Textbox (24), 4 line edges, associated with MTEXT.
+            var dbM = new DxfDatabase("AC1027");
+            DxfPolyline sqM = ClosedRect(dbM, 0, 0, 100, 100);
+            var mtext = new DxfMText
+            {
+                Contents = "WORLD",
+                TextHeight = 10.0,
+                Width = 40.0,
+                Attachment = DxfAttachmentPoint.TopLeft,
+                Location = new GeoPoint3(30, 60, 0),
+            };
+            dbM.ModelSpace.AppendEntity(mtext);
+            CadDocument docM = CadDocument.From(dbM, "r4-mtext.dxf");
+            CadCommandSession sM = Fresh(docM);
+
+            Run(sM, "-HATCH", P(10, 10), Enter);
+            DxfHatch hMPick = Assert.Single(All<DxfHatch>(docM.ModelSpace));
+            Assert.Equal(2, hMPick.NumberOfLoops);
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, hMPick.GetLoopAt(1).LoopType);
+            Assert.Equal(4, hMPick.GetLoopAt(1).Curves.Count);
+            Assert.Same(mtext, Assert.Single(hMPick.GetAssociatedObjectsAt(1)));
+
+            Run(sM, "-HATCH", "S", new[] { sqM.Handle, mtext.Handle }, Enter, Enter);
+            DxfHatch hMSelect = All<DxfHatch>(docM.ModelSpace).Last();
+            Assert.Equal(2, hMSelect.NumberOfLoops);
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, hMSelect.GetLoopAt(1).LoopType);
+            Assert.Same(mtext, Assert.Single(hMSelect.GetAssociatedObjectsAt(1)));
+
+            // 4) INSERT block (20x20 square) at (40,40) inside 100x100 square: Pick and Select both yield Area = 9600 and associate with INSERT.
+            var dbB = new DxfDatabase("AC1027");
+            var blk = new DxfBlockTableRecord { Name = "MYBLK" };
+            dbB.BlockTable.Add(blk);
+            var blkRect = new DxfPolyline { Closed = true };
+            blkRect.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
+            blkRect.AddVertexAt(1, new GeoPoint2(20, 0), 0.0, 0.0, 0.0);
+            blkRect.AddVertexAt(2, new GeoPoint2(20, 20), 0.0, 0.0, 0.0);
+            blkRect.AddVertexAt(3, new GeoPoint2(0, 20), 0.0, 0.0, 0.0);
+            blk.AppendEntity(blkRect);
+
+            DxfPolyline sqB = ClosedRect(dbB, 0, 0, 100, 100);
+            var insert = new DxfBlockReference(new GeoPoint3(40, 40, 0), blk);
+            dbB.ModelSpace.AppendEntity(insert);
+            CadDocument docB = CadDocument.From(dbB, "r4-block.dxf");
+            CadCommandSession sB = Fresh(docB);
+
+            Run(sB, "-HATCH", P(10, 10), Enter);
+            DxfHatch hBPick = Assert.Single(All<DxfHatch>(docB.ModelSpace));
+            Assert.Equal(2, hBPick.NumberOfLoops);
+            Assert.Equal(9600.0, hBPick.Area, 4);
+            Assert.Same(insert, Assert.Single(hBPick.GetAssociatedObjectsAt(1)));
+
+            Run(sB, "-HATCH", "S", new[] { sqB.Handle, insert.Handle }, Enter, Enter);
+            DxfHatch hBSelect = All<DxfHatch>(docB.ModelSpace).Last();
+            Assert.Equal(2, hBSelect.NumberOfLoops);
+            Assert.Equal(9600.0, hBSelect.Area, 4);
+            Assert.Same(insert, Assert.Single(hBSelect.GetAssociatedObjectsAt(1)));
+
+            // 5) Scaled (2x) and rotated (90 deg) INSERT of 20x10 block at (100,50) inside 200x200 square: island area = 800, hatch area = 39200.
+            var dbBS = new DxfDatabase("AC1027");
+            var blk2 = new DxfBlockTableRecord { Name = "B2" };
+            dbBS.BlockTable.Add(blk2);
+            var r20x10 = new DxfPolyline { Closed = true };
+            r20x10.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
+            r20x10.AddVertexAt(1, new GeoPoint2(20, 0), 0.0, 0.0, 0.0);
+            r20x10.AddVertexAt(2, new GeoPoint2(20, 10), 0.0, 0.0, 0.0);
+            r20x10.AddVertexAt(3, new GeoPoint2(0, 10), 0.0, 0.0, 0.0);
+            blk2.AppendEntity(r20x10);
+            ClosedRect(dbBS, 0, 0, 200, 200);
+            var insert2 = new DxfBlockReference(new GeoPoint3(100, 50, 0), blk2)
+            {
+                ScaleFactors = new GeoVector3(2.0, 2.0, 1.0),
+                Rotation = Math.PI / 2.0,
+            };
+            dbBS.ModelSpace.AppendEntity(insert2);
+            CadDocument docBS = CadDocument.From(dbBS, "r4-block-rot.dxf");
+            CadCommandSession sBS = Fresh(docBS);
+            Run(sBS, "-HATCH", P(10, 10), Enter);
+            DxfHatch hBS = Assert.Single(All<DxfHatch>(docBS.ModelSpace));
+            Assert.Equal(2, hBS.NumberOfLoops);
+            Assert.Equal(40000.0 - 800.0, hBS.Area, 4);
+            Assert.Same(insert2, Assert.Single(hBS.GetAssociatedObjectsAt(1)));
+        }
+
+        #endregion
     }
 }

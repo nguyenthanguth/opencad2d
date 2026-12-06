@@ -64,6 +64,9 @@ namespace OpenCAD2D
         /// <summary>Whether the loop is an open polyline selected directly, stored as <see cref="DxfHatchLoopTypes.NotClosed"/> with its N-1 edges.</summary>
         internal bool IsOpen { get; set; }
 
+        /// <summary>Whether the loop is the padded bounding box of a TEXT or MTEXT entity.</summary>
+        internal bool IsTextbox { get; set; }
+
         /// <summary>The points the loop is drawn through, for testing what lies inside it.</summary>
         internal IReadOnlyList<GeoPoint2> Outline { get; }
 
@@ -128,7 +131,8 @@ namespace OpenCAD2D
             DisplayBox? within,
             IReadOnlyCollection<string> candidates,
             double gap,
-            double pixel
+            double pixel,
+            bool includeText = true
         )
         {
             if (document == null)
@@ -142,7 +146,8 @@ namespace OpenCAD2D
             }
 
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
-            List<Raw> raws = Gather(document, space, within, tolerance, tol, candidates);
+            var textEntities = includeText ? new List<(DxfEntity Entity, string Source)>() : null;
+            List<Raw> raws = Gather(document, space, within, tolerance, tol, candidates, textEntities);
             var graph = new Graph(tol);
             graph.Build(raws, gap, pixel);
             List<Cycle> cycles = graph.Trace();
@@ -187,7 +192,40 @@ namespace OpenCAD2D
                 }
             }
 
+            if (textEntities != null && textEntities.Count > 0)
+            {
+                foreach ((DxfEntity textEntity, string source) in textEntities)
+                {
+                    CadBoundaryLoop textBox = TextBoxLoop(document, textEntity, source, tolerance);
+
+                    if (textBox == null)
+                    {
+                        continue;
+                    }
+
+                    var boxIndex = new OutlineIndex(textBox.Outline);
+
+                    if (ContainsOutline(outerIndex, boxIndex, tol, pairStack, nodeStack))
+                    {
+                        islands.Add(textBox);
+                        islandIndices.Add(boxIndex);
+                    }
+                }
+            }
+
             AssignDepths(islands, islandIndices, 1, tol, pairStack, nodeStack);
+
+            foreach (CadBoundaryLoop island in islands)
+            {
+                if (island.IsTextbox)
+                {
+                    island.Flags =
+                        island.Depth == 1
+                            ? DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox
+                            : DxfHatchLoopTypes.TextIsland | DxfHatchLoopTypes.Textbox;
+                }
+            }
+
             loops.AddRange(
                 islands
                     .OrderBy(l => l.Depth)
@@ -198,7 +236,10 @@ namespace OpenCAD2D
 
             foreach (CadBoundaryLoop found in loops)
             {
-                found.Seed = point;
+                if (!found.IsTextbox)
+                {
+                    found.Seed = point;
+                }
             }
 
             return loops.AsReadOnly();
@@ -235,6 +276,10 @@ namespace OpenCAD2D
             var loops = new List<CadBoundaryLoop>();
             var openPieces = new List<OpenPiece>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var hidden = new HashSet<string>(
+                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
             passed = 0;
 
@@ -246,6 +291,90 @@ namespace OpenCAD2D
                 }
 
                 DxfEntity entity = document.FindEntity(handle);
+
+                if (entity is DxfDBText || entity is DxfMText)
+                {
+                    CadBoundaryLoop textBox = TextBoxLoop(document, entity, entity.Handle, tolerance);
+
+                    if (textBox != null)
+                    {
+                        textBox.Selected = true;
+                        loops.Add(textBox);
+                    }
+                    else
+                    {
+                        passed++;
+                    }
+
+                    continue;
+                }
+
+                if (entity is DxfBlockReference insert)
+                {
+                    var children = new List<DxfEntity>();
+                    ExpandBlock(insert, hidden, 0, children);
+                    int beforeCount = loops.Count;
+                    var blockOpen = new List<OpenPiece>();
+
+                    foreach (DxfEntity child in children)
+                    {
+                        if (child is DxfDBText || child is DxfMText)
+                        {
+                            CadBoundaryLoop tb = TextBoxLoop(document, child, insert.Handle, tolerance);
+
+                            if (tb != null)
+                            {
+                                tb.Selected = true;
+                                loops.Add(tb);
+                            }
+
+                            continue;
+                        }
+
+                        CadBoundaryLoop childLoop = null;
+
+                        try
+                        {
+                            childLoop = LoopOf(child, tolerance, insert.Handle);
+                        }
+                        catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                        {
+                            childLoop = null;
+                        }
+
+                        if (childLoop != null)
+                        {
+                            childLoop.Selected = true;
+                            loops.Add(childLoop);
+                            continue;
+                        }
+
+                        try
+                        {
+                            OpenPiece childPiece = OpenPieceOf(child, tolerance, insert.Handle);
+
+                            if (childPiece != null)
+                            {
+                                blockOpen.Add(childPiece);
+                            }
+                        }
+                        catch (Exception e) when (e is InvalidOperationException || e is ArgumentException) { }
+                    }
+
+                    if (blockOpen.Count > 0)
+                    {
+                        int ignored = 0;
+                        ChainOpenPieces(blockOpen, tol, loops, ref ignored);
+                    }
+
+                    if (loops.Count == beforeCount)
+                    {
+                        passed++;
+                    }
+
+                    continue;
+                }
+
                 CadBoundaryLoop loop = null;
 
                 try
@@ -291,6 +420,29 @@ namespace OpenCAD2D
             }
 
             AssignDepths(loops, 0, tol);
+
+            for (int i = loops.Count - 1; i >= 0; i--)
+            {
+                CadBoundaryLoop candidate = loops[i];
+
+                if (!candidate.IsTextbox)
+                {
+                    continue;
+                }
+
+                if (candidate.Depth == 0)
+                {
+                    loops.RemoveAt(i);
+                    passed++;
+                }
+                else
+                {
+                    candidate.Flags =
+                        candidate.Depth == 1
+                            ? DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox
+                            : DxfHatchLoopTypes.TextIsland | DxfHatchLoopTypes.Textbox;
+                }
+            }
 
             return loops
                 .OrderBy(l => l.Depth)
@@ -840,26 +992,28 @@ namespace OpenCAD2D
         }
 
         /// <summary>The loop of a closed object selected; null for one that is not closed.</summary>
-        private static CadBoundaryLoop LoopOf(DxfEntity entity, Tolerance tolerance)
+        private static CadBoundaryLoop LoopOf(DxfEntity entity, Tolerance tolerance, string sourceHandle = null)
         {
+            string handle = sourceHandle ?? entity?.Handle;
+
             switch (entity)
             {
                 case DxfCircle circle:
                     GeoCircle2 c = circle.ToGeoCircle2(tolerance);
                     var start = new GeoPoint2(c.Center.X - c.Radius, c.Center.Y);
                     var end = new GeoPoint2(c.Center.X + c.Radius, c.Center.Y);
-                    return Corners(new[] { start, end }, new[] { 1.0, 1.0 }, new[] { entity.Handle });
+                    return Corners(new[] { start, end }, new[] { 1.0, 1.0 }, new[] { handle });
                 case DxfPolyline polyline when polyline.Closed:
                     GeoPolygonArc2 loop = polyline.ToGeoPolygonArc2(tolerance);
-                    return Corners(loop.Vertices, loop.Bulges, new[] { entity.Handle });
+                    return Corners(loop.Vertices, loop.Bulges, new[] { handle });
                 case DxfPolyline polyline when IsClosedPolyline(polyline, tolerance):
-                    return ClosedByEndpointsLoop(polyline, entity.Handle, tolerance);
+                    return ClosedByEndpointsLoop(polyline, handle, tolerance);
                 case DxfPolyline2d old when old.Closed:
                     GeoPolygonArc2 chain = old.ToGeoPolygonArc2(tolerance);
-                    return Corners(chain.Vertices, chain.Bulges, new[] { entity.Handle });
+                    return Corners(chain.Vertices, chain.Bulges, new[] { handle });
                 case DxfPolyline2d old:
                     GeoPolylineArc2 open = old.ToGeoPolylineArc2(tolerance);
-                    return ClosedByEndpointsLoop(open.Vertices, open.Bulges, entity.Handle, tolerance);
+                    return ClosedByEndpointsLoop(open.Vertices, open.Bulges, handle, tolerance);
                 case DxfEllipse ellipse when ellipse.Closed:
                     GeoEllipse2 flat = ellipse.ToGeoEllipse2(tolerance);
                     var points = new GeoPoint2[CurvePoints];
@@ -874,7 +1028,7 @@ namespace OpenCAD2D
                         Array.Empty<double>(),
                         ellipse.ToGeoEllipse3(),
                         points,
-                        new[] { entity.Handle },
+                        new[] { handle },
                         Math.Abs(Signed(points, null))
                     );
                 case DxfSpline spline when spline.Closed:
@@ -891,7 +1045,7 @@ namespace OpenCAD2D
                         Array.Empty<double>(),
                         spline.ToGeoSpline3(),
                         through,
-                        new[] { entity.Handle },
+                        new[] { handle },
                         Math.Abs(Signed(through, null))
                     );
                 default:
@@ -985,8 +1139,10 @@ namespace OpenCAD2D
                 );
         }
 
-        private static OpenPiece OpenPieceOf(DxfEntity entity, Tolerance tolerance)
+        private static OpenPiece OpenPieceOf(DxfEntity entity, Tolerance tolerance, string sourceHandle = null)
         {
+            string handle = sourceHandle ?? entity?.Handle;
+
             switch (entity)
             {
                 case DxfLine line:
@@ -996,7 +1152,7 @@ namespace OpenCAD2D
                         return null;
                     }
 
-                    return new OpenPiece(entity.Handle, new[] { l.StartPoint, l.EndPoint }, new[] { 0.0 }, null, false);
+                    return new OpenPiece(handle, new[] { l.StartPoint, l.EndPoint }, new[] { 0.0 }, null, false);
                 case DxfArc arc:
                     GeoArc2 a = arc.ToGeoArc2(tolerance);
                     if (Math.Abs(a.SweptAngle) > Math.PI)
@@ -1008,7 +1164,7 @@ namespace OpenCAD2D
                         );
                         double halfBulge = Math.Tan(a.SweptAngle / 8.0);
                         return new OpenPiece(
-                            entity.Handle,
+                            handle,
                             new[] { a.StartPoint, mid, a.EndPoint },
                             new[] { halfBulge, halfBulge },
                             null,
@@ -1017,7 +1173,7 @@ namespace OpenCAD2D
                     }
 
                     return new OpenPiece(
-                        entity.Handle,
+                        handle,
                         new[] { a.StartPoint, a.EndPoint },
                         new[] { Math.Tan(a.SweptAngle / 4.0) },
                         null,
@@ -1039,7 +1195,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    return new OpenPiece(entity.Handle, pts, bulges, null, true);
+                    return new OpenPiece(handle, pts, bulges, null, true);
                 case DxfPolyline2d old when !old.Closed:
                     GeoPolylineArc2 chain = old.ToGeoPolylineArc2(tolerance);
                     if (chain.Vertices.Count < 2)
@@ -1048,7 +1204,7 @@ namespace OpenCAD2D
                     }
 
                     return new OpenPiece(
-                        entity.Handle,
+                        handle,
                         chain.Vertices.ToArray(),
                         chain.Bulges.Take(chain.Vertices.Count - 1).ToArray(),
                         null,
@@ -1059,7 +1215,7 @@ namespace OpenCAD2D
                         .ToGeoSpline3()
                         .Translate(new GeoVector3(0.0, 0.0, -ellipse.Center.Z));
                     return new OpenPiece(
-                        entity.Handle,
+                        handle,
                         new[]
                         {
                             new GeoPoint2(ellSpline.StartPoint.X, ellSpline.StartPoint.Y),
@@ -1076,7 +1232,7 @@ namespace OpenCAD2D
                             ? openSpline.Translate(new GeoVector3(0.0, 0.0, -openSpline.StartPoint.Z))
                             : openSpline;
                     return new OpenPiece(
-                        entity.Handle,
+                        handle,
                         new[]
                         {
                             new GeoPoint2(flatSpline.StartPoint.X, flatSpline.StartPoint.Y),
@@ -1511,6 +1667,241 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>
+        /// Builds the padded 4-line textbox loop for a <see cref="DxfDBText"/> or <see cref="DxfMText"/> (padding 0.25 *
+        /// text height on all four sides in the text's local coordinate system, matching AutoCAD 2021 p1-boundaries and
+        /// probe2). Reuses <see cref="CadDocument.TextInk"/> and <see cref="CadDocument.LayoutOf"/>.
+        /// </summary>
+        private static CadBoundaryLoop TextBoxLoop(
+            CadDocument document,
+            DxfEntity entity,
+            string sourceHandle,
+            Tolerance tolerance
+        )
+        {
+            double ox;
+            double oy;
+            double angle;
+            double x0;
+            double y0;
+            double x1;
+            double y1;
+
+            if (entity is DxfDBText text)
+            {
+                if (string.IsNullOrWhiteSpace(text.TextString) || !(text.Height > 0.0))
+                {
+                    return null;
+                }
+
+                double pad = 0.25 * text.Height;
+                double factor = text.WidthFactor <= 0.0 ? 1.0 : text.WidthFactor;
+                angle = text.Rotation;
+                double left;
+                double right;
+
+                if (
+                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                    || text.HorizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                {
+                    ox = text.Position.X;
+                    oy = text.Position.Y;
+                    double dx = text.AlignmentPoint.X - ox;
+                    double dy = text.AlignmentPoint.Y - oy;
+                    angle = Math.Atan2(dy, dx);
+                    left = 0.0;
+                    right = Math.Sqrt(dx * dx + dy * dy);
+                }
+                else
+                {
+                    bool useAlign =
+                        text.HorizontalMode != DxfTextHorizontalMode.TextLeft
+                        || text.VerticalMode != DxfTextVerticalMode.TextBase;
+                    GeoPoint3 anchor = useAlign ? text.AlignmentPoint : text.Position;
+                    ox = anchor.X;
+                    oy = anchor.Y;
+
+                    if (!document.TextInk(text, out double start, out left, out right) || right <= left)
+                    {
+                        double approx = text.TextString.Length * text.Height * 0.67 * factor;
+                        if (
+                            text.HorizontalMode == DxfTextHorizontalMode.TextCenter
+                            || text.HorizontalMode == DxfTextHorizontalMode.TextMid
+                        )
+                        {
+                            left = -approx / 2.0;
+                            right = approx / 2.0;
+                        }
+                        else if (text.HorizontalMode == DxfTextHorizontalMode.TextRight)
+                        {
+                            left = -approx;
+                            right = 0.0;
+                        }
+                        else
+                        {
+                            left = start;
+                            right = start + approx;
+                        }
+                    }
+                }
+
+                double bottom = 0.0;
+                double top = text.Height;
+
+                if (text.VerticalMode == DxfTextVerticalMode.TextTop)
+                {
+                    bottom = -text.Height;
+                    top = 0.0;
+                }
+                else if (
+                    text.VerticalMode == DxfTextVerticalMode.TextVerticalMid
+                    || text.HorizontalMode == DxfTextHorizontalMode.TextMid
+                )
+                {
+                    bottom = -0.5 * text.Height;
+                    top = 0.5 * text.Height;
+                }
+
+                x0 = left - pad;
+                x1 = right + pad;
+                y0 = bottom - pad;
+                y1 = top + pad;
+            }
+            else if (entity is DxfMText mtext)
+            {
+                if (string.IsNullOrWhiteSpace(mtext.Contents) || !(mtext.TextHeight > 0.0))
+                {
+                    return null;
+                }
+
+                CadMTextLayout layout = document.LayoutOf(mtext);
+                double[] box =
+                    layout?.Ink != null
+                    && layout.Ink.Length >= 4
+                    && layout.Ink[2] > layout.Ink[0]
+                    && layout.Ink[3] > layout.Ink[1]
+                        ? layout.Ink
+                        : layout?.TextBox;
+
+                if (box == null || box.Length < 4 || box[2] <= box[0] || box[3] <= box[1])
+                {
+                    return null;
+                }
+
+                double pad = 0.25 * mtext.TextHeight;
+                ox = mtext.Location.X;
+                oy = mtext.Location.Y;
+                angle = mtext.Rotation;
+                x0 = box[0] - pad;
+                y0 = box[1] - pad;
+                x1 = box[2] + pad;
+                y1 = box[3] + pad;
+            }
+            else
+            {
+                return null;
+            }
+
+            if (x1 - x0 <= tolerance.EqualPoint || y1 - y0 <= tolerance.EqualPoint)
+            {
+                return null;
+            }
+
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+            GeoPoint2 World(double lx, double ly) => new GeoPoint2(ox + lx * cos - ly * sin, oy + lx * sin + ly * cos);
+
+            var c0 = World(x0, y0);
+            var c1 = World(x1, y0);
+            var c2 = World(x1, y1);
+            var c3 = World(x0, y1);
+            var outline = new[] { c0, c1, c2, c3 };
+            var p0 = new GeoPoint3(c0.X, c0.Y, 0.0);
+            var p1 = new GeoPoint3(c1.X, c1.Y, 0.0);
+            var p2 = new GeoPoint3(c2.X, c2.Y, 0.0);
+            var p3 = new GeoPoint3(c3.X, c3.Y, 0.0);
+            var edges = new object[]
+            {
+                new GeoEdge3(p0, p1),
+                new GeoEdge3(p1, p2),
+                new GeoEdge3(p2, p3),
+                new GeoEdge3(p3, p0),
+            };
+
+            return new CadBoundaryLoop(
+                Array.Empty<GeoPoint2>(),
+                Array.Empty<double>(),
+                null,
+                outline,
+                new[] { sourceHandle },
+                Math.Abs(Signed(outline, null))
+            )
+            {
+                Edges = edges,
+                IsTextbox = true,
+            };
+        }
+
+        /// <summary>Expands a <see cref="DxfBlockReference"/> recursively into placed world-space entities, skipping invisible/hidden/attribute-definition/hatch children.</summary>
+        private static void ExpandBlock(
+            DxfBlockReference insert,
+            HashSet<string> hidden,
+            int depth,
+            List<DxfEntity> into
+        )
+        {
+            if (depth >= 8)
+            {
+                return;
+            }
+
+            IReadOnlyList<DxfEntity> exploded;
+
+            try
+            {
+                exploded = insert.Explode();
+            }
+            catch (Exception e)
+                when (e is NotSupportedException || e is InvalidOperationException || e is ArgumentException)
+            {
+                return;
+            }
+
+            if (exploded == null)
+            {
+                return;
+            }
+
+            foreach (DxfEntity child in exploded)
+            {
+                if (!child.Visible || child is DxfAttributeDefinition || child is DxfHatch)
+                {
+                    continue;
+                }
+
+                string layer = child.Layer ?? "0";
+
+                if (
+                    hidden != null
+                    && !string.Equals(layer, "0", StringComparison.OrdinalIgnoreCase)
+                    && hidden.Contains(layer)
+                )
+                {
+                    continue;
+                }
+
+                if (child is DxfBlockReference nested)
+                {
+                    ExpandBlock(nested, hidden, depth + 1, into);
+                }
+                else
+                {
+                    into.Add(child);
+                }
+            }
+        }
+
         /// <summary>The edges of the objects of a space that may close an area: those of visible layers, within the part looked at.</summary>
         private static List<Raw> Gather(
             CadDocument document,
@@ -1518,7 +1909,8 @@ namespace OpenCAD2D
             DisplayBox? within,
             Tolerance tolerance,
             double tol,
-            IReadOnlyCollection<string> candidates
+            IReadOnlyCollection<string> candidates,
+            List<(DxfEntity Entity, string Source)> textEntities
         )
         {
             var hidden = new HashSet<string>(
@@ -1528,6 +1920,7 @@ namespace OpenCAD2D
             HashSet<string> only =
                 candidates == null ? null : new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
             var raws = new List<Raw>();
+            bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
 
             foreach (DxfEntity entity in space.Block)
             {
@@ -1540,19 +1933,61 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (entity is DxfDBText || entity is DxfMText)
+                {
+                    if (textEntities != null)
+                    {
+                        if (!hasWithin || TextIntersectsBox(document, entity, within.Value, tol, tolerance))
+                        {
+                            textEntities.Add((entity, entity.Handle));
+                        }
+                    }
+
+                    continue;
+                }
+
                 int before = raws.Count;
+                int textsBefore = textEntities?.Count ?? 0;
 
                 try
                 {
-                    AddEdges(entity, tolerance, raws);
+                    if (entity is DxfBlockReference insert)
+                    {
+                        var children = new List<DxfEntity>();
+                        ExpandBlock(insert, hidden, 0, children);
+
+                        foreach (DxfEntity child in children)
+                        {
+                            if (child is DxfDBText || child is DxfMText)
+                            {
+                                if (textEntities != null)
+                                {
+                                    textEntities.Add((child, insert.Handle));
+                                }
+                            }
+                            else
+                            {
+                                AddEdges(child, insert.Handle, tolerance, raws);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        AddEdges(entity, entity.Handle, tolerance, raws);
+                    }
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
                     // An object off the floor, or one that cannot be read, closes nothing here.
                     raws.RemoveRange(before, raws.Count - before);
+
+                    if (textEntities != null && textEntities.Count > textsBefore)
+                    {
+                        textEntities.RemoveRange(textsBefore, textEntities.Count - textsBefore);
+                    }
                 }
 
-                if (within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0)
+                if (hasWithin)
                 {
                     DisplayBox box = within.Value;
                     bool shown = false;
@@ -1570,9 +2005,22 @@ namespace OpenCAD2D
                         );
                     }
 
+                    if (!shown && textEntities != null)
+                    {
+                        for (int i = textsBefore; i < textEntities.Count && !shown; i++)
+                        {
+                            shown = TextIntersectsBox(document, textEntities[i].Entity, box, tol, tolerance);
+                        }
+                    }
+
                     if (!shown)
                     {
                         raws.RemoveRange(before, raws.Count - before);
+
+                        if (textEntities != null && textEntities.Count > textsBefore)
+                        {
+                            textEntities.RemoveRange(textsBefore, textEntities.Count - textsBefore);
+                        }
                     }
                 }
             }
@@ -1580,10 +2028,30 @@ namespace OpenCAD2D
             return raws;
         }
 
-        private static void AddEdges(DxfEntity entity, Tolerance tolerance, List<Raw> raws)
+        private static bool TextIntersectsBox(
+            CadDocument document,
+            DxfEntity textEntity,
+            DisplayBox box,
+            double tol,
+            Tolerance tolerance
+        )
         {
-            string handle = entity.Handle;
+            CadBoundaryLoop tb = TextBoxLoop(document, textEntity, string.Empty, tolerance);
 
+            if (tb == null || tb.Outline.Count == 0)
+            {
+                return false;
+            }
+
+            double minX = tb.Outline.Min(p => p.X);
+            double maxX = tb.Outline.Max(p => p.X);
+            double minY = tb.Outline.Min(p => p.Y);
+            double maxY = tb.Outline.Max(p => p.Y);
+            return !(maxX < box.MinX - tol || minX > box.MaxX + tol || maxY < box.MinY - tol || minY > box.MaxY + tol);
+        }
+
+        private static void AddEdges(DxfEntity entity, string handle, Tolerance tolerance, List<Raw> raws)
+        {
             switch (entity)
             {
                 case DxfLine line:

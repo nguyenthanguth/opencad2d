@@ -75,7 +75,10 @@ namespace OpenCAD2D
                     c.Input.Point,
                     c.Session.Tolerance,
                     c.Session.WorkView?.VisibleBox,
-                    run.Candidates
+                    run.Candidates,
+                    0.0,
+                    0.0,
+                    includeText: false
                 );
 
                 if (found == null)
