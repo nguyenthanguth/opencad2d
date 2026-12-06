@@ -36,20 +36,42 @@ namespace OpenCAD2D
             };
         }
 
-        /// <summary>Whether the frame has width and height and every number of it is a number.</summary>
-        public bool IsUsable =>
-            X1 > X0
-            && Y1 > Y0
-            && Guard.IsFinite(X)
-            && Guard.IsFinite(Y)
-            && Guard.IsFinite(Cos)
-            && Guard.IsFinite(Sin)
-            && Guard.IsFinite(X0)
-            && Guard.IsFinite(Y0)
-            && Guard.IsFinite(X1)
-            && Guard.IsFinite(Y1)
-            && Guard.IsFinite(X1 - X0)
-            && Guard.IsFinite(Y1 - Y0);
+        /// <summary>Whether the frame has width and height and every number and corner of it is finite.</summary>
+        public bool IsUsable
+        {
+            get
+            {
+                if (
+                    !(X1 > X0)
+                    || !(Y1 > Y0)
+                    || !Guard.IsFinite(X)
+                    || !Guard.IsFinite(Y)
+                    || !Guard.IsFinite(Cos)
+                    || !Guard.IsFinite(Sin)
+                    || !Guard.IsFinite(X0)
+                    || !Guard.IsFinite(Y0)
+                    || !Guard.IsFinite(X1)
+                    || !Guard.IsFinite(Y1)
+                    || !Guard.IsFinite(X1 - X0)
+                    || !Guard.IsFinite(Y1 - Y0)
+                )
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < 4; i++)
+                {
+                    Corner(i, 0.0, out double x, out double y);
+
+                    if (!Guard.IsFinite(x) || !Guard.IsFinite(y))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
 
         /// <summary>The corner of a number, 0 to 3 counter-clockwise from the foot of the start, of the frame grown by a margin (shrunk where it is below nought).</summary>
         public void Corner(int corner, double margin, out double x, out double y)

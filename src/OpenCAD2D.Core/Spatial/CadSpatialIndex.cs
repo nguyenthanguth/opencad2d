@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -254,10 +255,26 @@ namespace OpenCAD2D
                     if (made == null)
                     {
                         made = new string[HandleCount];
+                        int remaining = made.Length;
 
-                        for (int i = 0; i < made.Length; i++)
+                        if (remaining > 0)
                         {
-                            made[i] = document.FindEntity(Handles[i])?.DxfName;
+                            // Walk the spaces read-only rather than calling document.FindEntity, which lazily builds
+                            // CadDocument._byHandle without locking and would race across spaces or with concurrent lookups.
+                            foreach (CadSpace space in document.Spaces)
+                            {
+                                FillKinds(space.Block, made, ref remaining);
+
+                                if (remaining == 0)
+                                {
+                                    break;
+                                }
+                            }
+
+                            if (remaining > 0 && document.WorkingSpace != null && document.WorkingSpace.IsBlockEditor)
+                            {
+                                FillKinds(document.WorkingSpace.Block, made, ref remaining);
+                            }
                         }
 
                         _kinds = made;
@@ -266,6 +283,29 @@ namespace OpenCAD2D
             }
 
             return made;
+        }
+
+        private void FillKinds(DxfBlockTableRecord block, string[] made, ref int remaining)
+        {
+            foreach (DxfItem item in block.WalkedItems(out _, out _, out _))
+            {
+                if (item.IsRemoved)
+                {
+                    continue;
+                }
+
+                string handle = item.Handle;
+
+                if (!string.IsNullOrEmpty(handle) && _slots.TryGetValue(handle, out int slot) && made[slot] == null)
+                {
+                    made[slot] = item.Type;
+
+                    if (--remaining == 0)
+                    {
+                        return;
+                    }
+                }
+            }
         }
 
         /// <summary>The box an item is drawn in: a text's as it is measured, a ray's its base point alone, any other's visible bounds.</summary>
@@ -372,10 +412,54 @@ namespace OpenCAD2D
 
         private void Grow(int slot, DisplayBox box)
         {
+            if (!IsFiniteBox(box))
+            {
+                return;
+            }
+
             _handleBox[4 * slot] = Math.Min(_handleBox[4 * slot], box.MinX);
             _handleBox[4 * slot + 1] = Math.Min(_handleBox[4 * slot + 1], box.MinY);
             _handleBox[4 * slot + 2] = Math.Max(_handleBox[4 * slot + 2], box.MaxX);
             _handleBox[4 * slot + 3] = Math.Max(_handleBox[4 * slot + 3], box.MaxY);
+        }
+
+        /// <summary>Gets whether a box has four finite coordinates and is not empty.</summary>
+        internal static bool IsFiniteBox(DisplayBox box) =>
+            Guard.IsFinite(box.MinX)
+            && Guard.IsFinite(box.MinY)
+            && Guard.IsFinite(box.MaxX)
+            && Guard.IsFinite(box.MaxY)
+            && box.MinX <= box.MaxX
+            && box.MinY <= box.MaxY;
+
+        /// <summary>
+        /// Gets the visible box of an item under its own <see cref="DisplayItem2.BlockClip"/> or an enclosing parent
+        /// clip (for parts of a clipped MTEXT), returning <see cref="DisplayBox.Empty"/> where the item misses the clip.
+        /// </summary>
+        internal static DisplayBox ClippedBounds(DisplayItem2 item, DisplayClipRegion clip)
+        {
+            DisplayClipRegion effective = item.BlockClip ?? clip;
+
+            if (effective == null)
+            {
+                return item.Bounds;
+            }
+
+            DisplayBox box = item.Bounds;
+            DisplayBox c = effective.Bounds;
+
+            if (box.IsEmpty || c.IsEmpty)
+            {
+                return DisplayBox.Empty;
+            }
+
+            var clipped = new DisplayBox(
+                Math.Max(box.MinX, c.MinX),
+                Math.Max(box.MinY, c.MinY),
+                Math.Min(box.MaxX, c.MaxX),
+                Math.Min(box.MaxY, c.MaxY)
+            );
+            return clipped.IsEmpty || !effective.Meets(clipped) ? DisplayBox.Empty : clipped;
         }
 
         /// <summary>
@@ -383,13 +467,14 @@ namespace OpenCAD2D
         /// outside an MTEXT is measured by its font's letters (<see cref="Measured"/>) where the display gave it a width of 0.6 of
         /// its height a letter.
         /// </summary>
-        private void AddText(DisplayText2 text, int slot, bool top)
+        private void AddText(DisplayText2 text, int slot, bool top, DisplayClipRegion clip = null)
         {
+            DisplayClipRegion effective = text.BlockClip ?? clip;
             IReadOnlyList<DisplayItem2> parts = text.Parts;
 
             if (parts != null)
             {
-                if (top && text.VisibleBounds.IsEmpty)
+                if (ClippedBounds(text, effective).IsEmpty)
                 {
                     return;
                 }
@@ -398,11 +483,11 @@ namespace OpenCAD2D
                 {
                     if (part is DisplayText2 word)
                     {
-                        AddText(word, slot, false);
+                        AddText(word, slot, false, effective);
                     }
                     else
                     {
-                        AddCurve(part, slot);
+                        AddCurve(part, slot, effective);
                     }
                 }
 
@@ -411,7 +496,7 @@ namespace OpenCAD2D
 
             DisplayText2 shown = top ? Measured(text) : text;
 
-            if (shown.VisibleBounds.IsEmpty)
+            if (ClippedBounds(shown, effective).IsEmpty)
             {
                 return;
             }
@@ -422,17 +507,22 @@ namespace OpenCAD2D
 
                 if (frame.IsUsable)
                 {
-                    _items.Add(text);
-                    _leafHandle.Add(slot);
-                    _leafKind.Add(TextLeaf);
-                    _leafFrame.Add(_frames.Count);
-                    _frames.Add(frame);
-                    AddBox(frame.Box());
+                    DisplayBox box = frame.Box();
+
+                    if (IsFiniteBox(box))
+                    {
+                        _items.Add(text);
+                        _leafHandle.Add(slot);
+                        _leafKind.Add(TextLeaf);
+                        _leafFrame.Add(_frames.Count);
+                        _frames.Add(frame);
+                        AddBox(box);
+                    }
                 }
             }
         }
 
-        private void AddCurve(DisplayItem2 item, int slot)
+        private void AddCurve(DisplayItem2 item, int slot, DisplayClipRegion clip = null)
         {
             byte kind;
 
@@ -457,9 +547,9 @@ namespace OpenCAD2D
                 return;
             }
 
-            DisplayBox box = item.VisibleBounds;
+            DisplayBox box = ClippedBounds(item, clip);
 
-            if (box.IsEmpty)
+            if (!IsFiniteBox(box))
             {
                 return;
             }

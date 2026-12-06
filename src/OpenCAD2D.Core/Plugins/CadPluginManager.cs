@@ -54,6 +54,7 @@ namespace OpenCAD2D.Plugins
         private readonly CadPluginLoader _loader;
         private readonly List<CadLoadedPlugin> _plugins = new List<CadLoadedPlugin>();
         private readonly List<CadCommandRegistry> _registries = new List<CadCommandRegistry>();
+        private readonly HashSet<CadCommandRegistry> _addedLoadAlias = new HashSet<CadCommandRegistry>();
         private readonly List<CadPluginLogEntry> _log = new List<CadPluginLogEntry>();
         private readonly List<string> _startup = new List<string>();
         private readonly List<string> _trusted = new List<string>();
@@ -213,6 +214,7 @@ namespace OpenCAD2D.Plugins
                     new KeyValuePair<string, string>(LoadAlias, LoadCommand),
                 };
                 registry.Shortcuts = new CadShortcuts(aliases, registry.Shortcuts.Keys);
+                _addedLoadAlias.Add(registry);
             }
 
             foreach (CadLoadedPlugin plugin in LoadedInOrder())
@@ -253,7 +255,8 @@ namespace OpenCAD2D.Plugins
             }
 
             if (
-                registry.Shortcuts.Aliases.TryGetValue(LoadAlias, out string target)
+                _addedLoadAlias.Remove(registry)
+                && registry.Shortcuts.Aliases.TryGetValue(LoadAlias, out string target)
                 && string.Equals(target, LoadCommand, StringComparison.OrdinalIgnoreCase)
             )
             {
@@ -695,6 +698,11 @@ namespace OpenCAD2D.Plugins
 
             string name = manifest?.Name ?? (isFolder ? file : Path.GetFileNameWithoutExtension(full));
 
+            if (string.IsNullOrEmpty(name) && projects.Count == 1)
+            {
+                name = Path.GetFileNameWithoutExtension(projects[0]);
+            }
+
             foreach (CadLoadedPlugin loaded in _plugins)
             {
                 if (
@@ -749,11 +757,34 @@ namespace OpenCAD2D.Plugins
             try
             {
                 List<string> files =
-                    project != null ? Build(name, project, copies, buildWarnings, mode) : Copy(full, isFolder, copies);
+                    project != null
+                        ? Build(name, project, copies, buildWarnings, mode)
+                        : Copy(full, isFolder, copies, ShadowFolder);
                 assemblies = _loader.Load(name, files, isFolder ? null : Path.GetDirectoryName(full));
 
                 // The folder files beside the plugin are read from: where it was loaded from.
                 plugin = CadPlugin.MakeFrom(name, assemblies, manifest?.Version, folderOf);
+
+                if (string.IsNullOrEmpty(name))
+                {
+                    name = plugin.Name;
+
+                    foreach (CadLoadedPlugin loaded in _plugins)
+                    {
+                        if (loaded.IsLoaded && string.Equals(loaded.Name, name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            throw new CadPluginException(
+                                name,
+                                "The plugin "
+                                    + loaded.Name
+                                    + " is loaded already, from "
+                                    + loaded.Path
+                                    + "; PLUGINRELOAD loads it again."
+                            );
+                        }
+                    }
+                }
+
                 plugin.LeaveOutClashes(LoadedPlugins());
             }
             catch (CadPluginDownloadPending pending)
@@ -893,7 +924,13 @@ namespace OpenCAD2D.Plugins
 
             warnings.AddRange(build.Warnings);
             Directory.CreateDirectory(copies);
-            CopyFolder(Path.GetDirectoryName(project), copies, true);
+            CopyFolder(
+                Path.GetDirectoryName(project),
+                copies,
+                NormalizePath(copies),
+                NormalizePath(ShadowFolder),
+                true
+            );
             CopyLibraries(copies);
             string dll = Path.Combine(copies, Safe(name) + ".dll");
 
@@ -951,13 +988,13 @@ namespace OpenCAD2D.Plugins
         }
 
         /// <summary>Copies a plugin's files into its folder of copies; the .dll files to load, in ordinal order.</summary>
-        private static List<string> Copy(string path, bool isFolder, string copies)
+        private static List<string> Copy(string path, bool isFolder, string copies, string shadowFolder)
         {
             Directory.CreateDirectory(copies);
 
             if (isFolder)
             {
-                CopyFolder(path, copies);
+                CopyFolder(path, copies, NormalizePath(copies), NormalizePath(shadowFolder));
             }
             else
             {
@@ -980,7 +1017,13 @@ namespace OpenCAD2D.Plugins
         }
 
         /// <summary>Copies a folder and the folders below it; <paramref name="project"/> leaves out its bin and obj, which a build of the project wrote.</summary>
-        private static void CopyFolder(string from, string to, bool project = false)
+        private static void CopyFolder(
+            string from,
+            string to,
+            string targetRoot,
+            string shadowRoot,
+            bool project = false
+        )
         {
             Directory.CreateDirectory(to);
 
@@ -998,6 +1041,11 @@ namespace OpenCAD2D.Plugins
                     continue;
                 }
 
+                if (SamePath(folder, targetRoot) || SamePath(folder, shadowRoot))
+                {
+                    continue;
+                }
+
                 string name = Path.GetFileName(folder);
 
                 if (
@@ -1011,7 +1059,7 @@ namespace OpenCAD2D.Plugins
                     continue;
                 }
 
-                CopyFolder(folder, Path.Combine(to, name));
+                CopyFolder(folder, Path.Combine(to, name), targetRoot, shadowRoot);
             }
         }
 
@@ -1020,7 +1068,23 @@ namespace OpenCAD2D.Plugins
         {
             foreach (Assembly assembly in assemblies)
             {
-                if (!IsIn(assembly.Location, copies))
+                if (assembly.IsDynamic)
+                {
+                    continue;
+                }
+
+                string location;
+
+                try
+                {
+                    location = assembly.Location;
+                }
+                catch (NotSupportedException)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrEmpty(location) && !IsIn(location, copies))
                 {
                     return true;
                 }
@@ -1352,7 +1416,22 @@ namespace OpenCAD2D.Plugins
                     c.Write(line);
                 }
 
-                yield return CadPrompt.ForKeyword("Download these packages?", new[] { "Yes", "No" }, "No");
+                bool answered = false;
+
+                try
+                {
+                    yield return CadPrompt.ForKeyword("Download these packages?", new[] { "Yes", "No" }, "No");
+                    answered = true;
+                }
+                finally
+                {
+                    if (!answered && result.Answer != null)
+                    {
+                        CadPluginResult cancelled = result.Answer(false);
+                        AfterCommandLoad?.Invoke(path, cancelled);
+                    }
+                }
+
                 result = result.Answer(
                     c.Input.Kind == CadInputKind.Keyword
                         && string.Equals(c.Input.Text, "Yes", StringComparison.OrdinalIgnoreCase)
@@ -1490,7 +1569,6 @@ namespace OpenCAD2D.Plugins
 
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath));
                 var settings = new Settings
                 {
                     Startup = new List<string>(_startup),

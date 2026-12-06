@@ -258,14 +258,10 @@ namespace OpenCAD2D
         {
             DisplayBox box = DisplayBox.Empty;
 
-            if (index.HandleCount > 0)
+            if (index.HandleCount > 0 && index.HasBox(0))
             {
                 double[] drawn = index.HandleBox;
-
-                if (drawn[0] <= drawn[2] && drawn[1] <= drawn[3])
-                {
-                    box = new DisplayBox(drawn[0], drawn[1], drawn[2], drawn[3]);
-                }
+                box = new DisplayBox(drawn[0], drawn[1], drawn[2], drawn[3]);
             }
 
             var frames = new List<CadFrame>(index.Frames.Length);

@@ -51,9 +51,7 @@ namespace OpenCAD2D.Plugins
         /// <summary>The value a setting has: the one kept, where there is one the setting takes, else its default.</summary>
         public object Value(string plugin, CadPluginSetting setting)
         {
-            string stored = Stored(plugin, setting.Name);
-
-            if (stored == null)
+            if (!TryStored(plugin, setting.Name, out string stored))
             {
                 return setting.Default;
             }
@@ -100,9 +98,7 @@ namespace OpenCAD2D.Plugins
             {
                 foreach (CadPluginSetting setting in settings)
                 {
-                    string stored = StoredLocked(plugin, setting.Name);
-
-                    if (stored == null)
+                    if (!TryStoredLocked(plugin, setting.Name, out string stored))
                     {
                         continue;
                     }
@@ -125,11 +121,11 @@ namespace OpenCAD2D.Plugins
                                 + "/"
                                 + setting.Name
                                 + " ("
-                                + stored
+                                + (stored ?? "null")
                                 + ") was dropped: "
                                 + CadPluginSetting.WordsOf(refusal)
                         );
-                        ReplaceLocked(plugin, setting.Name, null);
+                        ReplaceLocked(plugin, setting.Name, true, null);
                     }
                 }
             }
@@ -148,7 +144,15 @@ namespace OpenCAD2D.Plugins
         private void WriteLocked(string plugin, CadPluginSetting setting, object converted)
         {
             object value = Canonical(setting, converted);
-            ReplaceLocked(plugin, setting.Name, Equals(value, setting.Default) ? null : Format(value));
+
+            if (Equals(value, setting.Default))
+            {
+                ReplaceLocked(plugin, setting.Name, true, null);
+            }
+            else
+            {
+                ReplaceLocked(plugin, setting.Name, false, value == null ? null : Format(value));
+            }
         }
 
         private void RaiseChanged()
@@ -163,32 +167,34 @@ namespace OpenCAD2D.Plugins
             }
         }
 
-        /// <summary>The value kept for a setting, as text: the last entry of it; null where there is none.</summary>
-        private string Stored(string plugin, string name)
+        /// <summary>Reads the value kept for a setting: the last entry of it (null for an explicit null text value); false where there is none.</summary>
+        private bool TryStored(string plugin, string name, out string value)
         {
             lock (_gate)
             {
-                return StoredLocked(plugin, name);
+                return TryStoredLocked(plugin, name, out value);
             }
         }
 
-        private string StoredLocked(string plugin, string name)
+        private bool TryStoredLocked(string plugin, string name, out string value)
         {
-            string found = null;
+            bool found = false;
+            value = null;
 
             foreach (string entry in _settings().PluginSettings)
             {
-                if (TryMatch(entry, plugin, name, out string value))
+                if (TryMatch(entry, plugin, name, out string matched))
                 {
-                    found = value;
+                    found = true;
+                    value = matched;
                 }
             }
 
             return found;
         }
 
-        /// <summary>Takes the entries of a setting away and puts one with the value in their place; with no value, takes them away alone. The list is replaced whole, so that a thread saving the settings meanwhile reads one list or the other.</summary>
-        private void ReplaceLocked(string plugin, string name, string value)
+        /// <summary>Takes the entries of a setting away and, unless <paramref name="remove"/> is set, puts one with the value (or an explicit null marker) in their place. The list is replaced whole, so that a thread saving the settings meanwhile reads one list or the other.</summary>
+        private void ReplaceLocked(string plugin, string name, bool remove, string value)
         {
             GlobalSettings settings = _settings();
             var entries = new List<string>(settings.PluginSettings.Count + 1);
@@ -201,9 +207,10 @@ namespace OpenCAD2D.Plugins
                 }
             }
 
-            if (value != null)
+            if (!remove)
             {
-                entries.Add(plugin + "/" + name + "=" + value);
+                string key = EscapePlugin(plugin) + "/" + name;
+                entries.Add(value == null ? key : key + "=" + value);
             }
 
             settings.PluginSettings = entries;
@@ -217,8 +224,6 @@ namespace OpenCAD2D.Plugins
         {
             switch (value)
             {
-                case null:
-                    return string.Empty;
                 case double number:
                     return CadPluginSetting.FormatDouble(number);
                 case bool flag:
@@ -228,10 +233,13 @@ namespace OpenCAD2D.Plugins
             }
         }
 
+        /// <summary>Escapes <c>%</c> and <c>/</c> in a plugin name so the first <c>/</c> in a stored entry always separates the plugin from its setting name.</summary>
+        private static string EscapePlugin(string plugin) => plugin.Replace("%", "%25").Replace("/", "%2F");
+
         /// <summary>
-        /// Matches an entry against a known plugin name and setting name: <c>plugin/name=value</c>, with the plugin name
-        /// compared ignoring case and the setting name character by character, so that a plugin name holding <c>/</c> or <c>=</c>
-        /// is not split at an earlier equals sign.
+        /// Matches an entry against a known plugin name and setting name: <c>plugin/name=value</c> (or <c>plugin/name</c>
+        /// for an explicit null text value), with the escaped plugin name compared ignoring case and the setting name
+        /// character by character.
         /// </summary>
         private static bool TryMatch(string entry, string plugin, string name, out string value)
         {
@@ -242,16 +250,27 @@ namespace OpenCAD2D.Plugins
                 return false;
             }
 
-            int slash = plugin.Length;
+            string key = EscapePlugin(plugin);
+            int slash = key.Length;
             int equals = slash + 1 + name.Length;
 
             if (
-                entry.Length <= equals
+                entry.Length < equals
                 || entry[slash] != '/'
-                || entry[equals] != '='
-                || !entry.StartsWith(plugin, StringComparison.OrdinalIgnoreCase)
+                || !entry.StartsWith(key, StringComparison.OrdinalIgnoreCase)
                 || string.CompareOrdinal(entry, slash + 1, name, 0, name.Length) != 0
             )
+            {
+                return false;
+            }
+
+            if (entry.Length == equals)
+            {
+                value = null;
+                return true;
+            }
+
+            if (entry[equals] != '=')
             {
                 return false;
             }
