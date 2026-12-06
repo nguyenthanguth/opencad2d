@@ -41,7 +41,8 @@ def main(argv: list[str]) -> int:
         else:
             warnings.extend(database.Save(str(target), version))
     except Exception as error:  # a version the writer does not write is refused; the first line of the error says which
-        print(f"error: {str(error).splitlines()[0]}", file=sys.stderr)
+        first_line = (str(error).splitlines() or [type(error).__name__])[0]
+        print(f"error: {first_line}", file=sys.stderr)
         return 1
     for warning in warnings:
         print(f"warning: {warning}")

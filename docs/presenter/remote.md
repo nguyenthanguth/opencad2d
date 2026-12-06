@@ -19,7 +19,7 @@ what it makes in code it can put in the drawing.
 | `model.GetConnectionStatus()` | the constructor throws [`CadRemoteException`](xref:OpenCAD2D.Remote.CadRemoteException) when no app takes it | |
 | the model open | `app.ActiveDocument`, `app.Documents`, `app.Open(path)`, `app.New()` | an app holds several drawings; each is a [`CadRemoteDocument`](xref:OpenCAD2D.Remote.CadRemoteDocument) |
 | `beam.Insert()` | `drawing.Insert(entity)` | queued; returns a ticket such as `~1` until the commit |
-| `beam.Modify()` | `drawing.Modify(entity)` | queued, on an object read from the drawing |
+| `beam.Modify()` | `drawing.Modify(entity)` or `Modify(handle, entity)` | queued, on an object read from the drawing or by handle |
 | `beam.Delete()` | `drawing.Delete(handle)` or `Delete(entity)` | queued |
 | `model.CommitChanges()` | `drawing.CommitChanges()` | applies everything queued as one undo step, `REMOTE` |
 | `ModelObjectSelector` | `drawing.GetObjects(filter)`, `GetObject(handle)`, `GetSelectedObjects()` | copies, not live objects |
@@ -889,7 +889,7 @@ with connect() as app:                                  # the app activated last
 
 `connect(pid=None, drawing=None)` connects to the app activated last (even when several are running), the one with process id `pid`, or the one that has the file `drawing` open.
 `app.documents` lists the drawings in the app's order and takes a name or a path; `app.open(path)` and `app.new()` show a drawing;
-`drawing.pick_point`, `pick_object` and `pick_objects` ask the user, as the `PickPoint`, `PickObject` and `PickObjects` above do.
+`drawing.pick_point`, `pick_object` and `pick_objects` ask the user, as the `PickPoint`, `PickObject` and `PickObjects` above do (with `pick_point` and `pick_object` returning `None` when the user cancels or presses Enter with nothing picked).
 `drawing.close()` refuses a drawing with changes not saved (`CadRemoteException`), and `close(discard=True)` closes it without
 saving; the app never shows a dialog for a remote close. Anything still queued when the block ends is dropped.
 

@@ -27,6 +27,7 @@ from ._drawing import (
     dxf_type_of,
     look_color,
     names_of,
+    needs,
     provide,
 )
 
@@ -267,6 +268,7 @@ class _LocalBackend:
 
         def apply(scope: Any) -> None:
             inserted.clear()
+            orphan_source: Any = None
             if records is not None:
                 assert made is not None
                 self._write_records(scope, records, made.spec)
@@ -296,7 +298,11 @@ class _LocalBackend:
                     if op.kind == "erase":
                         old.Erase()
                     else:
-                        self._replace(old, handle, op.entity)  # pyright: ignore[reportArgumentType]
+                        entity = op.entity
+                        assert entity is not None
+                        if entity._source is None and orphan_source is None:  # pyright: ignore[reportPrivateUsage]
+                            orphan_source = _dxf.DxfDatabase("AC1027")
+                        self._replace(old, handle, entity, orphan_source)
                 i += 1
 
         result = document.ApplyEdit(
@@ -411,13 +417,25 @@ class _LocalBackend:
         for layer in missing:
             scope.Record(_cad.CadEditRecord(_cad.CadEditRecordKind.TableChanged, None, "Layer", None, layer))
 
-    def _replace(self, old: Any, handle: str, entity: Entity) -> None:
+    def _replace(self, old: Any, handle: str, entity: Entity, orphan_source: Any = None) -> None:
         """Writes a changed copy over the object of the drawing, which keeps its handle (AutoCAD's ``HandOverTo``). A
         dimension keeps the block it had and is drawn again in it (``CadDimensionPicture.Redraw``)."""
         space = self.document.FindSpace(handle)
-        made = entity._source.WblockCloneObjects(  # pyright: ignore[reportPrivateUsage]
-            _net.Array[_dxf.DxfEntity]([entity.net]), space.Block
-        )[0]
+        source = entity._source  # pyright: ignore[reportPrivateUsage]
+        if source is None:
+            source = _dxf.DxfDatabase("AC1027") if orphan_source is None else orphan_source
+            clone: Any = entity.net.Clone()
+            if isinstance(clone, _dxf.DxfDimension) and clone.DimBlock is None:
+                picture = _dxf.DxfBlockTableRecord()
+                picture.Name = "*D"
+                source.BlockTable.Add(picture)
+                clone.DimBlock = picture
+            provide(source, needs(clone), self._holds(None))
+            source.ModelSpace.AppendEntity(clone)
+            item = clone
+        else:
+            item = entity.net
+        made = source.WblockCloneObjects(_net.Array[_dxf.DxfEntity]([item]), space.Block)[0]
         fresh = made.Clone()
         made.Erase()
         spare: Any = None

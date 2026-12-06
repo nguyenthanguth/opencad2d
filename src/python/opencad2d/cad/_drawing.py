@@ -17,6 +17,7 @@ import importlib
 import json
 import math
 import os
+import unicodedata
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -371,13 +372,13 @@ def vector2(value: Any) -> Any:
 def finite(what: str, *numbers: float) -> None:
     """``ValueError`` unless every number is finite: an edit sends numbers that are numbers, as the app takes none other."""
     for number in numbers:
-        if not math.isfinite(number):
+        if isinstance(number, bool) or not math.isfinite(number):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise ValueError(f"{what} is a finite number, not {number!r}.")
 
 
 def positive(what: str, number: float) -> None:
     """``ValueError`` unless the number is finite and above nought (a scale factor, an offset distance)."""
-    if not (math.isfinite(number) and number > 0.0):
+    if isinstance(number, bool) or not (math.isfinite(number) and number > 0.0):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise ValueError(f"{what} is a finite number above nought, not {number!r}.")
 
 
@@ -605,9 +606,11 @@ class Entity(Generic[E]):
     run time: ``net`` is always the copy of its own class.
 
     ``layer``, ``color`` (the colour index: 256 ByLayer, 0 ByBlock) and ``linetype`` are set here and committed by
-    ``Drawing.commit()`` without ``modify``. ``net`` is one copy for the life of the ``Entity``: a change made to it reaches
-    the drawing only through ``Drawing.modify(entity)``. An entity just added has the handle ``~1``, ``~2``... until
-    ``commit()`` gives it the real one, and its layer, colour and linetype are given to ``add`` until then::
+    ``Drawing.commit()`` without ``modify``. ``net`` keeps the same copy across reads, property changes and ``modify()``,
+    and is replaced with a fresh copy after an in-place edit (``move``, ``rotate``, ``scale``, ``mirror(erase_source=True)``):
+    a change made to it reaches the drawing only through ``Drawing.modify(entity)``. An entity just added has the handle
+    ``~1``, ``~2``... until ``commit()`` gives it the real one, and its layer, colour and linetype are given to ``add``
+    until then::
 
         line = drawing.entities(type="LINE")[0]
         line.layer = "Steel"      # a line from (0, 0) to (100, 0) now on Steel
@@ -619,11 +622,12 @@ class Entity(Generic[E]):
         drawing.commit()
     """
 
-    def __init__(self, drawing: Drawing, handle: str, net: E, source: Any = None) -> None:
+    def __init__(self, drawing: Drawing, handle: str, net: E, source: Any = None, *, orphan: bool = False) -> None:
         self._drawing = drawing
         self._handle = handle
         self._net: E = net
         self._source = source  # the small drawing the copy lives in: the local backend writes a change from it
+        self._orphan = orphan  # True for an entity made by add() until read back from the drawing after commit()
         self._type = dxf_type_of(net)
 
     @property
@@ -661,6 +665,7 @@ class Entity(Generic[E]):
         """Reads the object again: the copy an edit gave back for this object's handle, which the object keeps."""
         self._net = net
         self._source = source
+        self._orphan = False
 
     def _set(self, member: str, value: Any) -> None:
         if self._handle.startswith("~"):
@@ -927,9 +932,8 @@ class Layers:
             steel = drawing.layers.add("Steel", color=1)  # queued: len(drawing.layers) is still 1
             drawing.commit()                              # now 2; a second add of 'steel' makes the commit refuse and raise
         """
-        if not isinstance(name, str) or not name.strip():  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise ValueError(f"A layer needs a name, not {name!r}.")
-        layer = Layer(self._drawing, Look(name.strip(), linetype=linetype, description=description), pending=True)
+        label = _record_name(name, "layer")
+        layer = Layer(self._drawing, Look(label, linetype=linetype, description=description), pending=True)
         layer.color = color
         self._drawing._queue(Op("add_layer", layer=layer))  # pyright: ignore[reportPrivateUsage]
         return layer
@@ -1172,10 +1176,14 @@ class Blocks(_Records):
 
 def _record_name(name: object, what: str) -> str:
     """The name of a table record, without the spaces at its ends; ``ValueError`` for none, or one the tables do not take (a
-    name that holds one of < > / \\ " : ; ? * | , = `)."""
+    name over 255 characters, with control characters, or holding one of < > / \\ " : ; ? * | , = `)."""
     if not isinstance(name, str) or not name.strip():
         raise ValueError(f"A {what} needs a name, not {name!r}.")
     label = name.strip()
+    if len(label) > 255:
+        raise ValueError(f"The name of a {what} is at most 255 characters, not {len(label)}.")
+    if any(unicodedata.category(c) == "Cc" for c in label):
+        raise ValueError(f"The name of a {what} holds a control character, which a name of the drawing does not.")
     bad = [c for c in '<>/\\":;?*|,=`' if c in label]
     if bad:
         raise ValueError(f"The name of a {what} holds {bad[0]!r}, which a name of the drawing does not.")
@@ -1204,7 +1212,7 @@ class Drawing:
         self._backend = backend
         self._on_queue = on_queue
         self._ops: list[Op] = []
-        self._changed_entities: list[Entity] = []
+        self._changed_entities: dict[int, Entity] = {}
         self._changed_layers: list[Layer] = []
         self._tickets = 0
         self._drafts: list[Any] | None = None
@@ -1228,8 +1236,7 @@ class Drawing:
         self._note()
 
     def _changed(self, entity: Entity) -> None:
-        if not any(entity is known for known in self._changed_entities):
-            self._changed_entities.append(entity)
+        self._changed_entities.setdefault(id(entity), entity)
         self._note()
 
     def _layer_changed(self, layer: Layer) -> None:
@@ -1364,7 +1371,9 @@ class Drawing:
 
     @staticmethod
     def _handles_of(items: Sequence[Entity | str]) -> list[str]:
-        """The handles of entities or handles; ``ValueError`` for one not committed yet."""
+        """The handles of entities or handles; ``ValueError`` for a bare text or one not committed yet."""
+        if isinstance(items, (str, bytes)):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ValueError(f"Expected a list of entities or handles, not one text: {items!r}.")
         handles: list[str] = []
         for item in items:
             handle = item.handle if isinstance(item, Entity) else str(item)
@@ -1624,13 +1633,12 @@ class Drawing:
             drawing.overlaps(kinds=["DIMENSION"], over=["LINE", "LWPOLYLINE"])   # where dimension words sit on lines
             drawing.overlaps(of=[line])                   # what the object just moved meets
         """
-        if not (math.isfinite(tolerance) and tolerance >= 0.0):
-            raise ValueError(f"The tolerance is a finite number of nought or more, not {tolerance!r}.")
+        _tolerance(tolerance)
         handles = None if of is None else self._handles_of(of)
         words, others, boxes = self._backend.overlaps(
             _layout_name(layout),
-            None if kinds is None else [str(kind) for kind in kinds],
-            None if over is None else [str(kind) for kind in over],
+            _names_list(kinds, "kinds"),
+            _names_list(over, "over"),
             handles,
             float(tolerance),
         )
@@ -1815,7 +1823,7 @@ class Drawing:
         rows = self._backend.free_space(
             _layout_name(layout),
             frame,
-            None if kinds is None else [str(kind) for kind in kinds],
+            _names_list(kinds, "kinds"),
             float(margin),
             float(min_width),
             float(min_height),
@@ -1849,7 +1857,7 @@ class Drawing:
             self._backend.fits(
                 _layout_name(layout),
                 (place.x, place.y, place.width, place.height, place.rotation),
-                None if kinds is None else [str(kind) for kind in kinds],
+                _names_list(kinds, "kinds"),
                 float(margin),
                 float(tolerance),
             )
@@ -1880,7 +1888,7 @@ class Drawing:
         """
         self._tickets += 1
         clone: Any = dxf_entity.Clone()
-        entity: Entity[K] = Entity(self, f"~{self._tickets}", clone)
+        entity: Entity[K] = Entity(self, f"~{self._tickets}", clone, orphan=True)
         if self._drafts is not None:  # a measure takes the object an add_* makes and queues nothing
             self._drafts.append(clone)
             return entity
@@ -1893,7 +1901,9 @@ class Drawing:
         Example:
             drawing.add_line((0, 0), (100, 0), layer="Steel")   # a line of length 100 on layer Steel (made first if need be)
         """
-        return self.add(self._made(_dxf.DxfLine(point3(start), point3(end)), props))
+        p1, p2 = point3(start), point3(end)
+        finite("A point of a line", p1.X, p1.Y, p1.Z, p2.X, p2.Y, p2.Z)
+        return self.add(self._made(_dxf.DxfLine(p1, p2), props))
 
     def add_circle(self, center: Any, radius: float, **props: Any) -> Entity[DxfCircle]:
         """Queue a circle: ``drawing.add_circle((50, 50), 25)`` is a circle of radius 25 about (50, 50).
@@ -1901,8 +1911,11 @@ class Drawing:
         Example:
             drawing.add_circle((50, 50), 25)              # a circle of radius 25 about (50, 50): net.Radius == 25.0
         """
+        at = point3(center)
+        finite("The centre of a circle", at.X, at.Y, at.Z)
+        positive("The radius of a circle", radius)
         circle = _dxf.DxfCircle()
-        circle.Center = point3(center)
+        circle.Center = at
         circle.Radius = float(radius)
         return self.add(self._made(circle, props))
 
@@ -1913,7 +1926,11 @@ class Drawing:
         Example:
             drawing.add_arc((0, 0), 10, 0.0, math.pi / 2)   # a quarter of a circle of radius 10, 15.708 long
         """
-        arc = _dxf.DxfArc(point3(center), float(radius), float(start_angle), float(end_angle))
+        at = point3(center)
+        finite("The centre of an arc", at.X, at.Y, at.Z)
+        positive("The radius of an arc", radius)
+        finite("An angle of an arc", start_angle, end_angle)
+        arc = _dxf.DxfArc(at, float(radius), float(start_angle), float(end_angle))
         return self.add(self._made(arc, props))
 
     def add_polyline(self, points: Sequence[Any], closed: bool = False, **props: Any) -> Entity[DxfPolyline]:
@@ -1926,6 +1943,8 @@ class Drawing:
         corners = [point3(point) for point in points]
         if not corners:
             raise ValueError("A polyline needs at least one point.")
+        for corner in corners:
+            finite("A point of a polyline", corner.X, corner.Y, corner.Z)
         polyline = _dxf.DxfPolyline()
         for index, corner in enumerate(corners):
             polyline.AddVertexAt(index, _geo.GeoPoint2(corner.X, corner.Y), 0.0, 0.0, 0.0)
@@ -1956,6 +1975,9 @@ class Drawing:
             drawing.add_text("Plate", (0, 100), 5.0, text_style="NOTE", justify="MC")   # centred about (0, 100)
         """
         at = point3(insert)
+        finite("The point of a text", at.X, at.Y, at.Z)
+        positive("The height of a text", height)
+        finite("The rotation of a text", rotation)
         made = _dxf.DxfDBText()
         made.TextString = str(text)
         made.Position = at
@@ -1989,10 +2011,15 @@ class Drawing:
             drawing.add_mtext("Plate PL10", (10, 20), 5.0, width=60)   # an MTEXT 5 high, wrapped at 60
             drawing.add_mtext("Plate PL10", (10, 20), 5.0, text_style="NOTE", rotation=0.5, justify="MC")
         """
-        finite("The rotation of a text", rotation)
+        at = point3(insert)
+        finite("The point of a text", at.X, at.Y, at.Z)
+        positive("The height of a text", height)
+        finite("The width and rotation of a text", width, rotation)
+        if width < 0.0:
+            raise ValueError(f"The width of a text is nought or more, not {width!r}.")
         made = _dxf.DxfMText()
         made.Contents = str(text)
-        made.Location = point3(insert)
+        made.Location = at
         made.TextHeight = float(height)
         if width:
             made.Width = float(width)
@@ -2034,8 +2061,8 @@ class Drawing:
             drawing.add_linear_dim((0, 0), (100, 0), (50, 20))        # a level dimension of 100 with its line at y 20
             drawing.add_linear_dim((0, 0), (100, 0), (50, 20), text="<> TYP", dim_style="PLAN")   # its words read "100 TYP"
         """
-        one, two, put = point2(first), point2(second), point2(location)
-        finite("A point of a dimension", one.X, one.Y, two.X, two.Y, put.X, put.Y)
+        one, two, put = point3(first), point3(second), point3(location)
+        finite("A point of a dimension", one.X, one.Y, one.Z, two.X, two.Y, two.Z, put.X, put.Y, put.Z)
         if angle is None:
             # Mirrors CadCommands.LinearAngle (baseAngle=0, equal=1e-6, includeEdge=True).
             dx = abs(two.X - one.X)
@@ -2055,7 +2082,7 @@ class Drawing:
         foot = (two.X - put.X) * along[0] + (two.Y - put.Y) * along[1]
         line = _geo.GeoPoint3(put.X + along[0] * foot, put.Y + along[1] * foot, 0.0)
         made = _dxf.DxfRotatedDimension(
-            float(angle), point3(first), point3(second), line, "" if text is None else str(text), None
+            float(angle), one, two, line, "" if text is None else str(text), None
         )
         return self.add(self._dimension(made, dim_style, props))
 
@@ -2069,22 +2096,22 @@ class Drawing:
         Example:
             drawing.add_aligned_dim((0, 0), (30, 40), (35, 5))        # an aligned dimension of 50, its line through (35, 5)
         """
-        one, two, put = point2(first), point2(second), point2(location)
-        finite("A point of a dimension", one.X, one.Y, two.X, two.Y, put.X, put.Y)
+        one, two, put = point3(first), point3(second), point3(location)
+        finite("A point of a dimension", one.X, one.Y, one.Z, two.X, two.Y, two.Z, put.X, put.Y, put.Z)
         length = math.hypot(two.X - one.X, two.Y - one.Y)
         if length <= 1e-9:
             raise ValueError("The two points of an aligned dimension are the same point.")
         along = ((two.X - one.X) / length, (two.Y - one.Y) / length)
         foot = (two.X - put.X) * along[0] + (two.Y - put.Y) * along[1]
         line = _geo.GeoPoint3(put.X + along[0] * foot, put.Y + along[1] * foot, 0.0)
-        made = _dxf.DxfAlignedDimension(point3(first), point3(second), line, "" if text is None else str(text), None)
+        made = _dxf.DxfAlignedDimension(one, two, line, "" if text is None else str(text), None)
         return self.add(self._dimension(made, dim_style, props))
 
     def _rim(self, center: Any, radius: float, location: Any, what: str) -> tuple[Any, Any, Any]:
         """The centre, the point of the rim the line of a radius or diameter dimension meets and the point opposite it: the line
         runs from the centre toward ``location`` (to the right where ``location`` is the centre)."""
-        middle, put = point2(center), point2(location)
-        finite(f"A point of a {what} dimension", middle.X, middle.Y, put.X, put.Y)
+        middle, put = point3(center), point3(location)
+        finite(f"A point of a {what} dimension", middle.X, middle.Y, middle.Z, put.X, put.Y, put.Z)
         positive(f"The radius of a {what} dimension", radius)
         toward = (put.X - middle.X, put.Y - middle.Y)
         length = math.hypot(toward[0], toward[1])
@@ -2103,7 +2130,7 @@ class Drawing:
         **props: Any,
     ) -> Entity[DxfRadialDimension]:
         """Queue a radius dimension of the circle or arc about ``center`` of ``radius``, as DIMRADIUS makes one: its line runs
-        from the centre toward ``location``, which also sets where its words stand. The words read ``R`` and the radius unless
+        from the centre toward ``location``. The words read ``R`` and the radius unless
         ``text`` gives others. ``dim_style`` is as ``add_linear_dim`` takes it.
 
         Example:
@@ -2150,13 +2177,27 @@ class Drawing:
         Example:
             drawing.add_angular_dim((0, 0), (100, 0), (0, 100), (50, 50))   # 90 degrees, its arc through (50, 50)
         """
-        corner, one, two, put = point2(vertex), point2(first), point2(second), point2(location)
-        finite("A point of an angular dimension", corner.X, corner.Y, one.X, one.Y, two.X, two.Y, put.X, put.Y)
+        corner, one, two, put = point3(vertex), point3(first), point3(second), point3(location)
+        finite(
+            "A point of an angular dimension",
+            corner.X,
+            corner.Y,
+            corner.Z,
+            one.X,
+            one.Y,
+            one.Z,
+            two.X,
+            two.Y,
+            two.Z,
+            put.X,
+            put.Y,
+            put.Z,
+        )
         for ray in (one, two):
             if math.hypot(ray.X - corner.X, ray.Y - corner.Y) <= 1e-9:
                 raise ValueError("A ray of an angular dimension starts and ends at its vertex.")
         made = _dxf.DxfPoint3AngularDimension(
-            point3(vertex), point3(first), point3(second), point3(location), "" if text is None else str(text), None
+            corner, one, two, put, "" if text is None else str(text), None
         )
         return self.add(self._dimension(made, dim_style, props))
 
@@ -2164,7 +2205,7 @@ class Drawing:
     def _loops(boundary: Any) -> list[tuple[list[Any], list[float]]]:
         """The loops of a hatch boundary: a sequence of points is one loop; an ``Entity`` or ``GeometryHelper.Dxf`` entity, or a
         sequence of them, is a loop for each (a closed polyline or a circle). Each loop is its corners and the bulge of each."""
-        items: list[Any] = [boundary] if isinstance(boundary, Entity) else list(boundary)
+        items: list[Any] = [boundary] if isinstance(boundary, (Entity, _dxf.DxfEntity)) else list(boundary)
         if not items:
             raise ValueError("A hatch boundary needs at least three points, or a closed polyline or a circle.")
         if not any(isinstance(item, Entity) or isinstance(item, _dxf.DxfEntity) for item in items):
@@ -2340,6 +2381,7 @@ class Drawing:
             self._own(entity, how)
         if not entities:
             return []
+        self._check_orphans()
         ops, changed_layers = self._take()
         try:
             handles, found = self._backend.edit(self._staged(ops), how, entities, args)
@@ -2437,10 +2479,49 @@ class Drawing:
         positive("An offset distance", distance)
         return self._edit("offset", [curve], (float(distance), point), False)
 
+    def _check_orphans(self) -> None:
+        """Checks that every queued modify on a newly added entity names only text styles, dimension styles and linetypes
+        the drawing has (or this commit adds). On failure, drops only that entity's modify ops and raises ``ValueError``
+        before anything is taken from the queue so the rest of the queue survives."""
+        orphan_entities = [
+            op.entity
+            for op in self._ops
+            if op.kind == "modify" and op.entity is not None and op.entity._orphan  # pyright: ignore[reportPrivateUsage]
+        ]
+        orphan_entities.extend(
+            entity for entity in self._changed_entities.values() if entity._orphan  # pyright: ignore[reportPrivateUsage]
+        )
+        if not orphan_entities:
+            return
+        wanted: dict[str, dict[str, list[str]]] = {"STYLE": {}, "DIMSTYLE": {}, "LTYPE": {}}
+        for entity in orphan_entities:
+            for kind, name in needs(entity.net):
+                if kind in wanted and name:
+                    wanted[kind].setdefault(name, []).append(entity.handle)
+        added = {"text_style": "STYLE", "dim_style": "DIMSTYLE", "linetype": "LTYPE"}
+        for kind, by_name in wanted.items():
+            if not by_name:
+                continue
+            have = {n.upper() for n in self._backend.names(kind)}
+            have |= {op.spec.name.upper() for op in self._ops if added.get(op.kind) == kind}
+            for name in sorted(by_name, key=lambda n: (n.upper(), n)):
+                if name.upper() not in have:
+                    bad_handles = set(by_name[name])
+                    self._ops = [
+                        op
+                        for op in self._ops
+                        if not (op.kind == "modify" and op.entity is not None and op.entity.handle in bad_handles)
+                    ]
+                    for key in [k for k, e in self._changed_entities.items() if e.handle in bad_handles]:
+                        del self._changed_entities[key]
+                    raise ValueError(
+                        f'The {_WORDS[kind]} "{name}" is not in the drawing: add it with {_ADDED_BY[kind]} first.'
+                    )
+
     def _take(self) -> tuple[list[Op], list[Layer]]:
         """What is queued as the ops a backend applies, the queue emptied; with the layers that were changed."""
         ops = list(self._ops)
-        for entity in self._changed_entities:
+        for entity in self._changed_entities.values():
             ops.append(Op("modify", entity=entity))
         for layer in self._changed_layers:
             ops.append(Op("modify_layer", layer=layer))
@@ -2518,6 +2599,7 @@ class Drawing:
             drawing.add_circle((50, 50), 25)
             drawing.commit()                              # ['101', '102']; a second commit with nothing queued gives []
         """
+        self._check_orphans()
         ops, changed_layers = self._take()
         if not ops:
             return []
@@ -2657,7 +2739,7 @@ class Drawing:
     # ---- the user -------------------------------------------------------------------------------------------------
 
     def pick_point(self, message: str, base: Any = None) -> Any:
-        """Ask the user for a point, a ``GeoPoint3``: the prompt of the command line in the app, a wait on the app from
+        """Ask the user for a point, a ``GeoPoint3``, or None where the user gave none: the prompt of the command line in the app, a wait on the app from
         outside; ``RuntimeError`` on a drawing of a file. ``base`` draws a rubber band from that point.
 
         Example:
@@ -2698,13 +2780,19 @@ class Drawing:
         if ground not in ("black", "white"):
             raise ValueError(f"ground is 'black' or 'white', not {ground!r}.")
         positive("dpi", dpi)
+        corners: Box | None = None
         if box is not None:
-            finite("box", *box)
+            x0, y0, x1, y1 = _frame_box(box, "box")
+            corners = Box(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
         for what, pixels in (("width", width), ("height", height)):
-            if pixels is not None and (isinstance(pixels, bool) or not isinstance(pixels, int)):  # pyright: ignore[reportUnnecessaryIsInstance]
-                raise ValueError(f"{what} is a whole number of pixels, not {pixels!r}.")
+            if pixels is not None:
+                if isinstance(pixels, bool) or not isinstance(pixels, int):  # pyright: ignore[reportUnnecessaryIsInstance]
+                    raise ValueError(f"{what} is a whole number of pixels, not {pixels!r}.")
+                if pixels < 0:
+                    raise ValueError(f"{what} cannot be negative: {pixels!r}.")
+                if pixels == 0:
+                    raise ValueError(f"{what} is a whole number of pixels above nought, not {pixels!r}.")
         self.commit()
-        corners = None if box is None else Box(min(box[0], box[2]), min(box[1], box[3]), max(box[0], box[2]), max(box[1], box[3]))
         return RenderOptions(corners, float(dpi), width, height, 0xFFFFFF if ground == "white" else 0, _layout_name(layout))
 
     def render_png(
@@ -2736,8 +2824,9 @@ class Drawing:
             drawing.render_png("plan.png")                # 1 600 by 1 200 pixels, white lines on black
             drawing.render_png("sheet.png", layout="Layout1", dpi=150, ground="white")   # the sheet of the layout at 150 pixels to the inch (an A3 sheet: 2 480 by 1 754)
         """
+        target = os.path.abspath(path)
         options = self._render_options(box, dpi, width, height, ground, layout)
-        self._backend.render("png", os.path.abspath(path), options)
+        self._backend.render("png", target, options)
 
     def render_svg(
         self,
@@ -2758,8 +2847,9 @@ class Drawing:
         Example:
             drawing.render_svg("plan.svg", width=800)     # 800 by 600 for the line and circle of render_png
         """
+        target = os.path.abspath(path)
         options = self._render_options(box, dpi, width, height, ground, layout)
-        self._backend.render("svg", os.path.abspath(path), options)
+        self._backend.render("svg", target, options)
 
     def render_pdf(self, path: str, layout: str | None = None) -> None:
         """Plot a layout, or model space, to a PDF file of one page, as EXPORTPDF does: the page setup of the layout (its sheet,
@@ -2774,8 +2864,9 @@ class Drawing:
             drawing.render_pdf("plan.pdf")                # one A3 page of the line and circle, fitted to the sheet
             drawing.render_pdf("sheet.pdf", layout="Layout1")
         """
+        target = os.path.abspath(path)
         self.commit()
-        self._backend.render("pdf", os.path.abspath(path), RenderOptions(layout=_layout_name(layout)))
+        self._backend.render("pdf", target, RenderOptions(layout=_layout_name(layout)))
 
     def render_image(
         self,
@@ -2902,11 +2993,12 @@ class Drawing:
             [category["name"] for category in coco["categories"]]   # ['words', 'dimensions', 'lines', 'hatches', 'blocks']
             [(a["category_id"], a["bbox"]) for a in coco["annotations"]]   # [(3, [40, 30, 720, 540]), (1, [130, 155, 327, 72])]
         """
+        target = os.path.abspath(image_path)
         numbers = _class_numbers(classes)
         options = self._render_options(box, dpi, width, height, ground, layout)
         options.classes = numbers
         labels = self._backend.render("to_coco", None, options)
-        self._backend.render("png", os.path.abspath(image_path), options)
+        self._backend.render("png", target, options)
         return _coco(labels, image_path, numbers, segmentation, image_id)
 
     # ---- the file -------------------------------------------------------------------------------------------------
@@ -3018,11 +3110,11 @@ class Drawing:
             capped = drawing.to_graph(max_edges=2)                    # the first 2 edges of the 5
             (capped["truncated"], len(capped["edges"]))               # (True, 2): capped["edgesFound"] is at least 3
         """
-        if not (0.0 < tolerance < math.inf):
+        if isinstance(tolerance, bool) or not (0.0 < tolerance < math.inf):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise ValueError("The tolerance is a number of millimetres above nought.")
         if max_edges is not None and (type(max_edges) is not int or max_edges < 1):
             raise ValueError(f"max_edges is a number of edges of 1 or more, or None, not {max_edges!r}.")
-        text, native = self._backend.export("graph", _layout_name(layout), tolerance, max_edges)
+        text, native = self._backend.export("graph", _layout_name(layout), float(tolerance), max_edges)
         return _export_graph(text, native)
 
     # ---- checking a drawing against a company standard (PW7.2) ----------------------------------------------------
@@ -3059,8 +3151,7 @@ class Drawing:
             result.violations[0].measured                 # '3.1 mm', with .allowed '2.5, 3.5 mm' and .handle '102'
             drawing.check("company.json", model_scale="1:100").total   # a file, model space plotted at 1:100
         """
-        if not (math.isfinite(tolerance) and tolerance >= 0.0):
-            raise ValueError(f"The tolerance is a finite number of nought or more, not {tolerance!r}.")
+        _tolerance(tolerance)
         if isinstance(standard, Mapping):
             text = json.dumps(dict(standard))
         else:
@@ -3100,8 +3191,7 @@ class Drawing:
             diff.moved[0].moved_by                        # (10.0, 0.0): the circle moved 10 mm along x
             len(diff.added), len(diff.removed)            # (0, 0)
         """
-        if isinstance(tolerance, bool) or not (math.isfinite(tolerance) and tolerance >= 0.0):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise ValueError(f"The tolerance is a finite number of nought or more, not {tolerance!r}.")
+        _tolerance(tolerance)
         if not isinstance(other, (Drawing, str, os.PathLike)):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError(f"compare takes a Drawing or the path of a DXF or DWG file, not {other!r}.")
         from . import _local  # pyright: ignore[reportPrivateUsage]
@@ -3474,17 +3564,26 @@ def _justification(name: str, single: bool) -> Any:
     return getattr(_dxf.DxfAttachmentPoint, found)
 
 
+def _names_list(items: Sequence[str] | None, what: str) -> list[str] | None:
+    """A sequence of names as a list of ``str``; ``ValueError`` for a bare text."""
+    if items is None:
+        return None
+    if isinstance(items, (str, bytes)):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise ValueError(f"{what} is a list of names, not one text: {items!r}.")
+    return [str(item) for item in items]
+
+
 def _tolerance(tolerance: float) -> None:
-    if not (math.isfinite(tolerance) and tolerance >= 0.0):
+    if isinstance(tolerance, bool) or not (math.isfinite(tolerance) and tolerance >= 0.0):  # pyright: ignore[reportUnnecessaryIsInstance]
         raise ValueError(f"The tolerance is a finite number of nought or more, not {tolerance!r}.")
 
 
-def _frame_box(box: Any) -> tuple[float, float, float, float]:
+def _frame_box(box: Any, what: str = "A frame") -> tuple[float, float, float, float]:
     """The four numbers of a ``Box`` or a sequence of four, which must be finite."""
     if not isinstance(box, (tuple, list)) or len(box) != 4:  # pyright: ignore[reportUnknownArgumentType]
-        raise ValueError(f"A frame is a Box or four numbers (min_x, min_y, max_x, max_y), not {box!r}.")
+        raise ValueError(f"{what} is a Box or four numbers (min_x, min_y, max_x, max_y), not {box!r}.")
     numbers = [float(n) for n in box]  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-    finite("A number of a frame", *numbers)
+    finite(what if what == "box" else f"A number of {what.lower()}", *numbers)
     return (numbers[0], numbers[1], numbers[2], numbers[3])
 
 
@@ -3513,12 +3612,18 @@ def _model_scale(scale: float | str | None) -> float:
     None as 0 (none given)."""
     if scale is None:
         return 0.0
+    if isinstance(scale, bool):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise ValueError(f"A model scale is a number above nought or a ratio such as '1:100', not {scale!r}.")
     if isinstance(scale, str):
         paper, colon, model = scale.partition(":")
         try:
-            number = float(paper) / float(model) if colon else float(paper)
-        except (ValueError, ZeroDivisionError):
+            top = float(paper)
+            bottom = float(model) if colon else 1.0
+        except ValueError:
             raise ValueError(f"A model scale is a number or a ratio such as '1:100', not {scale!r}.") from None
+        if not (math.isfinite(top) and top > 0.0 and math.isfinite(bottom) and bottom > 0.0):
+            raise ValueError(f"A model scale is a number above nought or a ratio such as '1:100', not {scale!r}.")
+        number = top / bottom
     else:
         number = float(scale)
     if not (math.isfinite(number) and number > 0.0):
@@ -3783,7 +3888,7 @@ class Diff:
 
     @property
     def moved(self) -> list[Change]:
-        """The changed objects whose box kept its width and height and moved: what ``move`` and ``copy`` leave, where ``changed``
+        """The changed objects whose box kept its width and height and moved: what ``move`` leaves, where ``changed``
         also holds what was resized or recoloured.
 
         Example:
