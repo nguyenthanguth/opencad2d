@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `VPLAYER` `All` and `eXcept current` now apply across viewports of every layout in the drawing rather than only the active layout, and `VPLAYER` `Select` and `?` called while inside `MSPACE` now switch temporarily to paper space (`Switching to Paper space.` / `Switching to Model space.`) so viewport borders can be picked, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `VPLAYER` `Newfrz` (and the Layer manager's "New Layer VP Frozen in All Viewports") now sets the layer's New VP Freeze default flag (`ViewportVisibilityDefault`, DXF group 70 bit 2) so viewports created afterwards also freeze the new layer and `VPLAYER Reset` keeps it frozen, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** True-colour (24-bit RGB) objects and PDF underlays now keep their own colours (and true-colour objects keep their own lineweight, linetype and end/join styles) when plotted through a colour-dependent plot style table (`.ctb`), and true-colour white `RGB(255, 255, 255)` stays white on paper while only ACI colour 7 turns black, matching AutoCAD 2021 (`docs/presenter/plot.md`).

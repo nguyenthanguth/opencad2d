@@ -63,7 +63,8 @@ namespace OpenCAD2D
         /// [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:", and on the Model tab only
         /// "Enter an option [Newfrz/Vpvisdflt]:", until Enter. Color, Ltype, LWeight, TRansparency, reMoveoverrides, Freeze,
         /// Thaw and Reset take layer names (commas and wild cards, as WALL*,DIM) or, on Enter, the layers of objects selected,
-        /// then the viewports: All of the layout, those Selected, the Current one or all eXcept current.
+        /// then the viewports: All across all layouts, those Selected (temporarily switching to paper space when in MSPACE), the
+        /// Current one or all eXcept current.
         /// </summary>
         private static IEnumerable<CadPrompt> ViewportLayer(CadCommandContext c)
         {
@@ -83,32 +84,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
-                    DxfViewport listed = c.Document.ActiveViewport;
-
-                    if (listed == null)
+                    foreach (CadPrompt prompt in OnThePaper(c, ListViewportFrozenLayers(c)))
                     {
-                        yield return CadPrompt.ForEntity("Select a viewport");
-                        listed =
-                            c.Input.Kind == CadInputKind.Selection
-                                ? c.Document.FindEntity(c.Input.Handles[0]) as DxfViewport
-                                : null;
-                    }
-
-                    if (listed == null || listed.Number == 1)
-                    {
-                        c.Write("The object selected is not a viewport.");
-                        continue;
-                    }
-
-                    c.Write(
-                        "Layers currently frozen in viewport "
-                            + listed.Number.ToString(CultureInfo.InvariantCulture)
-                            + ":"
-                    );
-
-                    foreach (DxfLayerTableRecord layer in listed.GetFrozenLayers())
-                    {
-                        c.Write("  \"" + layer.Name + "\"");
+                        yield return prompt;
                     }
 
                     continue;
@@ -451,7 +429,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks "Specify viewport(s) [All/Select/Current/eXcept current] &lt;Current&gt;:" and resolves the viewport handles
-        /// on the current layout (sheet viewport 1 excluded).
+        /// (sheet viewport 1 excluded): All and eXcept current span every layout in the drawing, while Select temporarily
+        /// switches to paper space when called from MSPACE so viewport borders can be picked.
         /// </summary>
         private static IEnumerable<CadPrompt> AskViewportTargets(CadCommandContext c, Ref<List<string>> viewports)
         {
@@ -460,15 +439,11 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Select"))
             {
-                yield return CadPrompt.ForSelection();
                 var selected = new List<string>();
 
-                foreach (string handle in c.Input.Handles)
+                foreach (CadPrompt prompt in OnThePaper(c, SelectViewportsOnPaper(c, selected)))
                 {
-                    if (c.Document.FindEntity(handle) is DxfViewport viewport && viewport.Number != 1)
-                    {
-                        selected.Add(viewport.Handle);
-                    }
+                    yield return prompt;
                 }
 
                 viewports.Value = selected;
@@ -478,7 +453,7 @@ namespace OpenCAD2D
                 bool except = c.Input.Is("eXcept current");
                 var matched = new List<string>();
 
-                foreach (DxfViewport viewport in ViewportsOfLayout(c.Document.CurrentSpace))
+                foreach (DxfViewport viewport in CadViewportLayerEditor.LayoutViewports(c.Document))
                 {
                     if (
                         !except
@@ -499,6 +474,43 @@ namespace OpenCAD2D
             else
             {
                 c.Write("There is no current viewport: enter one (MSPACE) or select one first.");
+            }
+        }
+
+        private static IEnumerable<CadPrompt> ListViewportFrozenLayers(CadCommandContext c)
+        {
+            yield return CadPrompt.ForEntity("Select a viewport");
+            DxfViewport listed =
+                c.Input.Kind == CadInputKind.Selection
+                    ? c.Document.FindEntity(c.Input.Handles[0]) as DxfViewport
+                    : null;
+
+            if (listed == null || listed.Number == 1)
+            {
+                c.Write("The object selected is not a viewport.");
+                yield break;
+            }
+
+            c.Write(
+                "Layers currently frozen in viewport " + listed.Number.ToString(CultureInfo.InvariantCulture) + ":"
+            );
+
+            foreach (DxfLayerTableRecord layer in listed.GetFrozenLayers())
+            {
+                c.Write("  \"" + layer.Name + "\"");
+            }
+        }
+
+        private static IEnumerable<CadPrompt> SelectViewportsOnPaper(CadCommandContext c, List<string> selected)
+        {
+            yield return CadPrompt.ForSelection();
+
+            foreach (string handle in c.Input.Handles)
+            {
+                if (c.Document.FindEntity(handle) is DxfViewport viewport && viewport.Number != 1)
+                {
+                    selected.Add(viewport.Handle);
+                }
             }
         }
 
