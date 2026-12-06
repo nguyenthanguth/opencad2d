@@ -2689,7 +2689,7 @@ ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 f
 by handle), restored in the properties its mask holds (on an R2000 drawing without true colours or transparency, a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
-a colour, linetype, lineweight or transparency of the state that is not the layer's own becomes its override there (one
+a colour, linetype, lineweight, transparency or (in named-plot-style drawings) plot style of the state that is not the layer's own becomes its override there (one
 that is the layer's own takes the override off), a layer the state has off or frozen is frozen in the viewport and one
 it has on and thawed is thawed there, and with "Turn off layers not found in layer state" the layers the state does not
 name are frozen there too. Locking, plotting, the freeze in new viewports and the current layer have no form of one
@@ -5656,7 +5656,7 @@ selection changes or the dialog closes). **Translate** makes the layers translat
 copied from the standards file where the drawing has none, Continuous where the file has none either), gives the one the
 drawing has the settings of the mapping, puts every object of each layer translated, in model space, the layouts and the
 blocks and the attributes of the references, on the layer it is mapped to, and deletes the layers translated from but layer 0,
-Defpoints and any layer another mapping goes to; the current layer translated away is replaced by the layer it went to. A
+Defpoints and any layer another mapping goes to; the current layer translated away is replaced by the layer it went to (or by layer 0 when that layer is frozen, thawing layer 0 first if needed and logging `Layer 0 thawed.`). A
 drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) and DOOR of a standards file, has the 52 lines
 on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of
