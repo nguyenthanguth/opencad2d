@@ -855,6 +855,48 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Formats a hatch transparency setting as AutoCAD shows it: ByLayer, ByBlock, 0..90, or <paramref name="noneText"/> when unset.</summary>
+        private static string FormatHatchTransparency(DxfTransparency? value, string noneText) =>
+            !value.HasValue ? noneText
+            : value.Value.IsByLayer ? "ByLayer"
+            : value.Value.IsByBlock ? "ByBlock"
+            : ((int)Math.Round((255 - value.Value.Alpha) * 100.0 / 255.0)).ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>Parses a hatch transparency setting: ".", empty (when <paramref name="allowEmptyAsNone"/> is true), ByLayer, ByBlock, or integer 0..90.</summary>
+        private static bool TryParseHatchTransparency(string text, bool allowEmptyAsNone, out DxfTransparency? value)
+        {
+            value = null;
+
+            if ((allowEmptyAsNone && text.Length == 0) || text == ".")
+            {
+                return true;
+            }
+
+            if (string.Equals(text, "ByLayer", StringComparison.OrdinalIgnoreCase))
+            {
+                value = DxfTransparency.ByLayer;
+                return true;
+            }
+
+            if (string.Equals(text, "ByBlock", StringComparison.OrdinalIgnoreCase))
+            {
+                value = DxfTransparency.ByBlock;
+                return true;
+            }
+
+            if (
+                int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent)
+                && percent >= 0
+                && percent <= 90
+            )
+            {
+                value = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
+                return true;
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Transparency: "Specify transparency value (0-90) or [. (for use current)] &lt;use current&gt;:", a whole number from 0
         /// to 90 per cent, ByLayer or ByBlock, or a dot for the current setting; the alpha is that of the layer's transparency,
@@ -862,12 +904,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchTransparency(CadCommandContext c, CadHatchSettings settings)
         {
-            DxfTransparency? now = settings.Transparency;
-            string offered =
-                !now.HasValue ? "use current"
-                : now.Value.IsByLayer ? "ByLayer"
-                : now.Value.IsByBlock ? "ByBlock"
-                : ((int)Math.Round((255 - now.Value.Alpha) * 100.0 / 255.0)).ToString(CultureInfo.InvariantCulture);
+            string offered = FormatHatchTransparency(settings.Transparency, "use current");
 
             while (true)
             {
@@ -880,32 +917,13 @@ namespace OpenCAD2D
 
                 string text = c.Input.Text.Trim();
 
-                if (text == ".")
-                {
-                    settings.Transparency = null;
-                }
-                else if (string.Equals(text, "ByLayer", StringComparison.OrdinalIgnoreCase))
-                {
-                    settings.Transparency = DxfTransparency.ByLayer;
-                }
-                else if (string.Equals(text, "ByBlock", StringComparison.OrdinalIgnoreCase))
-                {
-                    settings.Transparency = DxfTransparency.ByBlock;
-                }
-                else if (
-                    int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent)
-                    && percent >= 0
-                    && percent <= 90
-                )
-                {
-                    settings.Transparency = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
-                }
-                else
+                if (!TryParseHatchTransparency(text, false, out DxfTransparency? parsed))
                 {
                     c.Write("Requires an integer between 0 and 90 or ByLayer/ByBlock.");
                     continue;
                 }
 
+                settings.Transparency = parsed;
                 c.Document.HatchSettings = settings.Clone();
                 yield break;
             }

@@ -93,5 +93,173 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 8: Missing hatch and gradient system variables
+
+        private static bool LispSet(CadCommandSession session, string name, object value) =>
+            session.Registry.FindVariable(name).SetFromLisp(session, value);
+
+        [Fact]
+        public void Row08_AllSeventeenHatchAndGradientVariables_AreRegisteredWithAutoCadDefaultsAndBounds()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+
+            string[] names =
+            {
+                "HPSPACE",
+                "HPORIGIN",
+                "HPSEPARATE",
+                "HPDRAWORDER",
+                "HPTRANSPARENCY",
+                "HPBACKGROUNDCOLOR",
+                "HPANNOTATIVE",
+                "HPCOLOR",
+                "HPISLANDDETECTIONMODE",
+                "HPBOUND",
+                "GFANG",
+                "GFCLR1",
+                "GFCLR2",
+                "GFCLRLUM",
+                "GFCLRSTATE",
+                "GFNAME",
+                "GFSHIFT",
+            };
+
+            foreach (string name in names)
+            {
+                Assert.NotNull(session.Registry.FindVariable(name));
+            }
+
+            // Defaults
+            Assert.Equal(1.0, (double)LispGet(session, "HPSPACE"), 9);
+            Assert.Equal(new[] { 0.0, 0.0 }, (double[])LispGet(session, "HPORIGIN"));
+            Assert.Equal(0, LispGet(session, "HPSEPARATE"));
+            Assert.Equal(3, LispGet(session, "HPDRAWORDER"));
+            Assert.Equal(".", LispGet(session, "HPTRANSPARENCY"));
+            Assert.Equal(".", LispGet(session, "HPBACKGROUNDCOLOR"));
+            Assert.Equal(0, LispGet(session, "HPANNOTATIVE"));
+            Assert.Equal(".", LispGet(session, "HPCOLOR"));
+            Assert.Equal(1, LispGet(session, "HPISLANDDETECTIONMODE"));
+            Assert.Equal(1, LispGet(session, "HPBOUND"));
+            Assert.Equal(0.0, (double)LispGet(session, "GFANG"), 9);
+            Assert.Equal(1.0, (double)LispGet(session, "GFCLRLUM"), 9);
+            Assert.Equal(0, LispGet(session, "GFCLRSTATE"));
+            Assert.Equal(1, LispGet(session, "GFNAME"));
+            Assert.Equal(0, LispGet(session, "GFSHIFT"));
+
+            // HPSPACE > 0
+            Assert.False(LispSet(session, "HPSPACE", 0.0));
+            Assert.False(LispSet(session, "HPSPACE", -1.0));
+            Assert.True(LispSet(session, "HPSPACE", 2.5));
+            Assert.Equal(2.5, document.HatchSettings.Spacing, 9);
+
+            // HPORIGIN (2D point)
+            Assert.True(LispSet(session, "HPORIGIN", new[] { 10.0, 20.0 }));
+            Assert.Equal(new[] { 10.0, 20.0 }, (double[])LispGet(session, "HPORIGIN"));
+            Assert.Equal(10.0, document.HatchSettings.OriginX, 9);
+            Assert.Equal(20.0, document.HatchSettings.OriginY, 9);
+
+            // HPSEPARATE (0..1), HPDRAWORDER (0..4), HPISLANDDETECTIONMODE (0..1), HPBOUND (0..1), HPANNOTATIVE (0..1)
+            Assert.False(LispSet(session, "HPSEPARATE", 2));
+            Assert.True(LispSet(session, "HPSEPARATE", 1));
+            Assert.Equal(1, LispGet(session, "HPSEPARATE"));
+
+            Assert.False(LispSet(session, "HPDRAWORDER", 5));
+            Assert.True(LispSet(session, "HPDRAWORDER", 1));
+            Assert.Equal(1, LispGet(session, "HPDRAWORDER"));
+
+            Assert.False(LispSet(session, "HPISLANDDETECTIONMODE", 2));
+            Assert.True(LispSet(session, "HPISLANDDETECTIONMODE", 0));
+            Assert.Equal(0, LispGet(session, "HPISLANDDETECTIONMODE"));
+
+            Assert.False(LispSet(session, "HPBOUND", 2));
+            Assert.True(LispSet(session, "HPBOUND", 0));
+            Assert.Equal(0, LispGet(session, "HPBOUND"));
+
+            Assert.True(LispSet(session, "HPANNOTATIVE", 1));
+            Assert.True(document.HatchSettings.Annotative);
+
+            // HPTRANSPARENCY
+            Assert.False(LispSet(session, "HPTRANSPARENCY", "91"));
+            Assert.False(LispSet(session, "HPTRANSPARENCY", "use current"));
+            Assert.True(LispSet(session, "HPTRANSPARENCY", "ByLayer"));
+            Assert.Equal("ByLayer", LispGet(session, "HPTRANSPARENCY"));
+            Assert.True(LispSet(session, "HPTRANSPARENCY", "50"));
+            Assert.Equal("50", LispGet(session, "HPTRANSPARENCY"));
+            Assert.True(LispSet(session, "HPTRANSPARENCY", "."));
+            Assert.Equal(".", LispGet(session, "HPTRANSPARENCY"));
+            Assert.Null(document.HatchSettings.Transparency);
+
+            // HPBACKGROUNDCOLOR (rejects ByLayer/None, accepts ACI/name/RGB:/.)
+            Assert.False(LispSet(session, "HPBACKGROUNDCOLOR", "ByLayer"));
+            Assert.False(LispSet(session, "HPBACKGROUNDCOLOR", "None"));
+            Assert.True(LispSet(session, "HPBACKGROUNDCOLOR", "red"));
+            Assert.Equal("1", LispGet(session, "HPBACKGROUNDCOLOR"));
+            Assert.True(LispSet(session, "HPBACKGROUNDCOLOR", "RGB:255,10,20"));
+            Assert.Equal("RGB:255,10,20", LispGet(session, "HPBACKGROUNDCOLOR"));
+            Assert.True(LispSet(session, "HPBACKGROUNDCOLOR", "."));
+            Assert.Equal(".", LispGet(session, "HPBACKGROUNDCOLOR"));
+
+            // HPCOLOR (accepts ByLayer/256/ByBlock/0/ACI/name/RGB:/.)
+            Assert.False(LispSet(session, "HPCOLOR", "use current"));
+            Assert.True(LispSet(session, "HPCOLOR", "256"));
+            Assert.Equal("BYLAYER", LispGet(session, "HPCOLOR"));
+            Assert.True(LispSet(session, "HPCOLOR", "red"));
+            Assert.Equal("1", LispGet(session, "HPCOLOR"));
+            Assert.True(LispSet(session, "HPCOLOR", "RGB:10,20,30"));
+            Assert.Equal("RGB:10,20,30", LispGet(session, "HPCOLOR"));
+            Assert.True(LispSet(session, "HPCOLOR", "."));
+            Assert.Equal(".", LispGet(session, "HPCOLOR"));
+
+            // Gradient variables: GFANG, GFCLR1, GFCLR2, GFCLRLUM, GFCLRSTATE, GFNAME (AutoCAD 1..9 order), GFSHIFT
+            Assert.True(LispSet(session, "GFANG", Math.PI / 2.0));
+            Assert.Equal(Math.PI / 2.0, (double)LispGet(session, "GFANG"), 6);
+
+            Assert.False(LispSet(session, "GFCLR1", "ByLayer"));
+            Assert.True(LispSet(session, "GFCLR1", "red"));
+            Assert.Equal("1", LispGet(session, "GFCLR1"));
+            Assert.True(LispSet(session, "GFCLR1", "RGB:001,002,003"));
+            Assert.Equal("RGB:1,2,3", LispGet(session, "GFCLR1"));
+
+            Assert.True(LispSet(session, "GFCLR2", "2"));
+            Assert.Equal("2", LispGet(session, "GFCLR2"));
+
+            Assert.False(LispSet(session, "GFCLRLUM", -0.1));
+            Assert.False(LispSet(session, "GFCLRLUM", 1.1));
+            Assert.True(LispSet(session, "GFCLRLUM", 0.5));
+            Assert.Equal(0.5, document.HatchSettings.GradientTint, 9);
+
+            Assert.False(LispSet(session, "GFCLRSTATE", 2));
+            Assert.True(LispSet(session, "GFCLRSTATE", 1));
+            Assert.True(document.HatchSettings.GradientOneColor);
+
+            Assert.False(LispSet(session, "GFNAME", 0));
+            Assert.False(LispSet(session, "GFNAME", 10));
+            string[] expectedGradientOrder =
+            {
+                "GR_LINEAR",
+                "GR_CYLIN",
+                "GR_INVCYL",
+                "GR_SPHER",
+                "GR_HEMISP",
+                "GR_CURVED",
+                "GR_INVSPH",
+                "GR_INVHEM",
+                "GR_INVCUR",
+            };
+            for (int i = 1; i <= 9; i++)
+            {
+                Assert.True(LispSet(session, "GFNAME", i));
+                Assert.Equal(i, LispGet(session, "GFNAME"));
+                Assert.Equal(expectedGradientOrder[i - 1], document.HatchSettings.GradientName);
+            }
+
+            Assert.False(LispSet(session, "GFSHIFT", 2));
+            Assert.True(LispSet(session, "GFSHIFT", 1));
+            Assert.False(document.HatchSettings.GradientCentered);
+        }
+
+        #endregion
     }
 }

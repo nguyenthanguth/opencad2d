@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Added the 17 missing hatch, boundary and gradient system variables (`HPSPACE`, `HPORIGIN`, `HPSEPARATE`, `HPDRAWORDER`, `HPTRANSPARENCY`, `HPBACKGROUNDCOLOR`, `HPANNOTATIVE`, `HPCOLOR`, `HPISLANDDETECTIONMODE`, `HPBOUND`, `GFANG`, `GFCLR1`, `GFCLR2`, `GFCLRLUM`, `GFCLRSTATE`, `GFNAME` and `GFSHIFT`) to `SETVAR`, AutoLISP `getvar`/`setvar` and `SYSVDLG`, matching AutoCAD 2021 defaults, bounds, formatting and `GFNAME` 1–9 order (`docs/presenter/editing.md`).
+
 - **FIXED.** `AREA` -> `Object` (and `Add area` / `Subtract area`) now measures hatches (`DxfHatch`), reporting filled area and active loop perimeter according to the hatch's island detection style (`Normal`, `Outer` or `Ignore`) and updating the `AREA` and `PERIMETER` variables.
 
 - **FIXED.** `REGION` leaves out a `LINE` whose ends meet, as AutoCAD 2021 does, and still makes the region of the other lines: a square of four lines with a line of no length at one corner extracts 1 loop (it extracted 0, the corner being a meeting of four ends), and its region measures area 100 and perimeter 40 in `MASSPROP`, as AutoCAD's console gives it. `Audit8Batch1Tests.MassProperties_ZeroLengthLineInLoop_ReturnsValidArea` (red before).

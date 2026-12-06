@@ -312,6 +312,211 @@ namespace OpenCAD2D
                     )
                     .KeptIn(CadVariableStorage.App)
             );
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "HPSPACE",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => s.Document.HatchSettings.Spacing,
+                    (c, v) => c.Document.HatchSettings.Spacing = v,
+                    check: v => v > 0.0 ? null : "Cannot set HPSPACE to that value."
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Point(
+                    "HPORIGIN",
+                    false,
+                    false,
+                    s => new GeoPoint3(s.Document.HatchSettings.OriginX, s.Document.HatchSettings.OriginY, 0.0),
+                    (c, p) =>
+                    {
+                        c.Document.HatchSettings.OriginX = p.X;
+                        c.Document.HatchSettings.OriginY = p.Y;
+                    },
+                    null
+                )
+            );
+            registry.AddVariable(KeptWhole("HPSEPARATE", 0, 1, HatchSeparateKey, 0));
+            registry.AddVariable(KeptWhole("HPDRAWORDER", 0, 4, HatchOrderKey, 3));
+            registry.AddVariable(
+                CadSystemVariable.Optional(
+                    "HPTRANSPARENCY",
+                    "use current",
+                    s => FormatHatchTransparency(s.Document.HatchSettings.Transparency, "use current"),
+                    (c, typed) =>
+                    {
+                        if (!TryParseHatchTransparency(typed.Trim(), true, out DxfTransparency? parsed))
+                        {
+                            return "Cannot set HPTRANSPARENCY to that value.";
+                        }
+
+                        c.Document.HatchSettings.Transparency = parsed;
+                        return null;
+                    },
+                    lispNone: "."
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Optional(
+                    "HPBACKGROUNDCOLOR",
+                    "none",
+                    s =>
+                        s.Document.HatchSettings.BackgroundColor == null
+                            ? "none"
+                            : FormatHatchColorVariable(s.Document.HatchSettings.BackgroundColor),
+                    (c, typed) =>
+                    {
+                        if (string.IsNullOrEmpty(typed))
+                        {
+                            c.Document.HatchSettings.BackgroundColor = null;
+                            return null;
+                        }
+
+                        if (!TryParseHatchColorVariable(typed, false, out DxfColor color))
+                        {
+                            return "Cannot set HPBACKGROUNDCOLOR to that value.";
+                        }
+
+                        c.Document.HatchSettings.BackgroundColor = color;
+                        return null;
+                    },
+                    lispNone: "."
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "HPANNOTATIVE",
+                    false,
+                    0,
+                    1,
+                    s => s.Document.HatchSettings.Annotative ? 1 : 0,
+                    (c, v) => c.Document.HatchSettings.Annotative = v != 0
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Optional(
+                    "HPCOLOR",
+                    "use current",
+                    s =>
+                        s.Document.HatchSettings.Color == null
+                            ? "use current"
+                            : FormatHatchColorVariable(s.Document.HatchSettings.Color),
+                    (c, typed) =>
+                    {
+                        if (string.IsNullOrEmpty(typed))
+                        {
+                            c.Document.HatchSettings.Color = null;
+                            return null;
+                        }
+
+                        if (!TryParseHatchColorVariable(typed, true, out DxfColor color))
+                        {
+                            return "Cannot set HPCOLOR to that value.";
+                        }
+
+                        c.Document.HatchSettings.Color = color;
+                        return null;
+                    },
+                    lispNone: "."
+                )
+            );
+            registry.AddVariable(KeptWhole("HPISLANDDETECTIONMODE", 0, 1, HatchIslandsKey, 1));
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "HPBOUND",
+                    false,
+                    0,
+                    1,
+                    s => Kept(s, BoundaryRegionKey, 0.0) != 0.0 ? 0 : 1,
+                    (c, v) => c.Remember(BoundaryRegionKey, v == 0 ? 1.0 : 0.0)
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Angle(
+                    "GFANG",
+                    false,
+                    s => s.Document.HatchSettings.Angle * Math.PI / 180.0,
+                    (c, v) => c.Document.HatchSettings.Angle = Math.Round(v * 180.0 / Math.PI, 9),
+                    null,
+                    true
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Text(
+                    "GFCLR1",
+                    false,
+                    s => FormatHatchColorVariable(s.Document.HatchSettings.GradientColor1),
+                    (c, typed) =>
+                    {
+                        if (!TryParseHatchColorVariable(typed, false, out DxfColor color))
+                        {
+                            return "Cannot set GFCLR1 to that value.";
+                        }
+
+                        c.Document.HatchSettings.GradientColor1 = color;
+                        return null;
+                    }
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Text(
+                    "GFCLR2",
+                    false,
+                    s => FormatHatchColorVariable(s.Document.HatchSettings.GradientColor2),
+                    (c, typed) =>
+                    {
+                        if (!TryParseHatchColorVariable(typed, false, out DxfColor color))
+                        {
+                            return "Cannot set GFCLR2 to that value.";
+                        }
+
+                        c.Document.HatchSettings.GradientColor2 = color;
+                        return null;
+                    }
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "GFCLRLUM",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => s.Document.HatchSettings.GradientTint,
+                    (c, v) => c.Document.HatchSettings.GradientTint = v,
+                    check: v => v < 0.0 || v > 1.0 ? "Cannot set GFCLRLUM to that value." : null
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "GFCLRSTATE",
+                    false,
+                    0,
+                    1,
+                    s => s.Document.HatchSettings.GradientOneColor ? 1 : 0,
+                    (c, v) => c.Document.HatchSettings.GradientOneColor = v != 0
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "GFNAME",
+                    false,
+                    1,
+                    9,
+                    s => GradientNumberOf(s.Document.HatchSettings.GradientName),
+                    (c, v) => c.Document.HatchSettings.GradientName = GradientNamesByNumber[v - 1]
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "GFSHIFT",
+                    false,
+                    0,
+                    1,
+                    s => s.Document.HatchSettings.GradientCentered ? 0 : 1,
+                    (c, v) => c.Document.HatchSettings.GradientCentered = v == 0
+                )
+            );
 
             // The layer new dimensions go on, which DIM's LAyer sets too; "." for the current layer.
             registry.AddVariable(
@@ -663,6 +868,87 @@ namespace OpenCAD2D
 
             setMemory(next);
             return null;
+        }
+
+        /// <summary>AutoCAD 2021's GFNAME 1..9 order (measured in accoreconsole): LINEAR, CYLINDER, INVCYLINDER, SPHERICAL, HEMISPHERICAL, CURVED, INVSPHERICAL, INVHEMISPHERICAL, INVCURVED.</summary>
+        private static readonly string[] GradientNamesByNumber =
+        {
+            "GR_LINEAR",
+            "GR_CYLIN",
+            "GR_INVCYL",
+            "GR_SPHER",
+            "GR_HEMISP",
+            "GR_CURVED",
+            "GR_INVSPH",
+            "GR_INVHEM",
+            "GR_INVCUR",
+        };
+
+        private static int GradientNumberOf(string name)
+        {
+            int index = Array.FindIndex(GradientNamesByNumber, n =>
+                string.Equals(n, name?.Trim(), StringComparison.OrdinalIgnoreCase)
+            );
+            return index >= 0 ? index + 1 : 1;
+        }
+
+        /// <summary>Formats a hatch or gradient colour variable value as AutoCAD 2021 returns it: BYLAYER, BYBLOCK, ACI digits, or RGB:r,g,b.</summary>
+        private static string FormatHatchColorVariable(DxfColor color) =>
+            color.IsByLayer ? "BYLAYER"
+            : color.IsByBlock ? "BYBLOCK"
+            : color.IsByColor
+                ? "RGB:"
+                    + color.Red.ToString(CultureInfo.InvariantCulture)
+                    + ","
+                    + color.Green.ToString(CultureInfo.InvariantCulture)
+                    + ","
+                    + color.Blue.ToString(CultureInfo.InvariantCulture)
+            : color.ColorIndex.ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>Parses a hatch or gradient colour variable value: ACI 1..255, standard colour name, RGB:r,g,b, and (when allowed) ByLayer/256 and ByBlock/0.</summary>
+        private static bool TryParseHatchColorVariable(string typed, bool allowByLayerOrBlock, out DxfColor color)
+        {
+            color = null;
+            string text = (typed ?? string.Empty).Trim();
+
+            if (text.Length == 0)
+            {
+                return false;
+            }
+
+            if (text.StartsWith("RGB:", StringComparison.OrdinalIgnoreCase))
+            {
+                return CadPropertyEditor.ParseColor(text.Substring(4).Trim(), out color) == null && color.IsByColor;
+            }
+
+            if (allowByLayerOrBlock)
+            {
+                if (string.Equals(text, "0", StringComparison.Ordinal))
+                {
+                    color = DxfColor.ByBlock;
+                    return true;
+                }
+
+                if (string.Equals(text, "256", StringComparison.Ordinal))
+                {
+                    color = DxfColor.ByLayer;
+                    return true;
+                }
+            }
+
+            if (CadPropertyEditor.ParseColor(text, out color) != null || color.IsByColor)
+            {
+                color = null;
+                return false;
+            }
+
+            if (!allowByLayerOrBlock && (color.IsByLayer || color.IsByBlock))
+            {
+                color = null;
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>HPNAME as AutoCAD 2021 holds it: SOLID, _USER for lines made by the user, else the pattern name (kept apart from gradient fills).</summary>
