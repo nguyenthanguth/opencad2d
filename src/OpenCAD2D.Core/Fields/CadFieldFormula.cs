@@ -161,10 +161,10 @@ namespace OpenCAD2D
             {
                 double value = Unary();
 
-                if (Take('^'))
+                while (Take('^'))
                 {
                     _real = true;
-                    return Math.Pow(value, Power());
+                    value = Math.Pow(value, Unary());
                 }
 
                 return value;
@@ -464,18 +464,34 @@ namespace OpenCAD2D
             {
                 case "sqrt":
                     return Math.Sqrt(x);
+                case "sqr":
+                    return x * x;
                 case "abs":
                     return Math.Abs(x);
+                case "round":
+                    return Math.Floor(x + 0.5);
+                case "trunc":
+                    return Math.Truncate(x);
                 case "sin":
                     return Math.Sin(x * Math.PI / 180.0);
                 case "cos":
                     return Math.Cos(x * Math.PI / 180.0);
                 case "tan":
                     return Math.Tan(x * Math.PI / 180.0);
+                case "asin":
+                    return Math.Asin(x) * 180.0 / Math.PI;
+                case "acos":
+                    return Math.Acos(x) * 180.0 / Math.PI;
                 case "atan":
                     return Math.Atan(x) * 180.0 / Math.PI;
+                case "d2r":
+                    return x * Math.PI / 180.0;
+                case "r2d":
+                    return x * 180.0 / Math.PI;
                 case "exp":
                     return Math.Exp(x);
+                case "exp10":
+                    return Math.Pow(10.0, x);
                 case "ln":
                     return Math.Log(x);
                 case "log":

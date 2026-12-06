@@ -245,10 +245,10 @@ namespace OpenCAD2D
             double width = c.Remembered("table.width", 63.5);
             int lines = (int)c.Remembered("table.lines", 1);
             c.Write(
-                "Current table style: \""
+                "Current table style: "
                     + style
-                    + "\"  Cell width: "
-                    + Number(width)
+                    + "  Cell width: "
+                    + Length(width)
                     + "  Cell height: "
                     + lines.ToString(CultureInfo.InvariantCulture)
                     + " line(s)"
@@ -257,11 +257,18 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForInteger(
-                    "Enter number of columns",
-                    new[] { "data Link" },
-                    columns.ToString(CultureInfo.InvariantCulture)
-                );
+                yield return CadPrompt
+                    .ForInteger(
+                        "Enter number of columns",
+                        new[] { "Auto", "from Style", "data Link" },
+                        columns.ToString(CultureInfo.InvariantCulture)
+                    )
+                    .Refusing("Requires a positive nonzero integer or option keyword.");
+
+                if (c.Input.Is("Auto") || c.Input.Is("from Style"))
+                {
+                    break;
+                }
 
                 if (c.Input.Is("data Link"))
                 {
@@ -319,7 +326,13 @@ namespace OpenCAD2D
                 {
                     int picked = (int)c.Input.Number;
 
-                    if (picked < 1 || picked > MaxTableCount)
+                    if (picked < 1)
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                        continue;
+                    }
+
+                    if (picked > MaxTableCount)
                     {
                         c.Write("Requires an integer between 1 and 32767, or option keyword.");
                         continue;
@@ -341,17 +354,26 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForInteger(
-                    "Enter number of rows",
-                    null,
-                    rows.ToString(CultureInfo.InvariantCulture)
-                );
+                yield return CadPrompt
+                    .ForInteger("Enter number of rows", new[] { "Auto" }, rows.ToString(CultureInfo.InvariantCulture))
+                    .Refusing("Requires a positive nonzero integer or option keyword.");
+
+                if (c.Input.Is("Auto"))
+                {
+                    break;
+                }
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
                     int picked = (int)c.Input.Number;
 
-                    if (picked < 1 || picked > MaxTableCount)
+                    if (picked < 1)
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                        continue;
+                    }
+
+                    if (picked > MaxTableCount)
                     {
                         c.Write("Requires an integer between 1 and 32767, or option keyword.");
                         continue;
@@ -410,9 +432,14 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Width"))
                 {
-                    yield return CadPrompt.ForDistance("Specify column width", null, null, Number(width));
+                    do
+                    {
+                        yield return CadPrompt
+                            .ForDistance("Enter cell width", null, null, Length(width))
+                            .Refusing("Requires numeric distance or two points.");
+                    } while (NotPositive(c));
 
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
+                    if (c.Input.Kind == CadInputKind.Number)
                     {
                         width = c.Input.Number;
                     }
@@ -422,15 +449,28 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Height"))
                 {
-                    yield return CadPrompt.ForInteger(
-                        "Specify row height in lines",
-                        null,
-                        lines.ToString(CultureInfo.InvariantCulture)
-                    );
-
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 1.0)
+                    while (true)
                     {
-                        lines = (int)c.Input.Number;
+                        yield return CadPrompt
+                            .ForInteger(
+                                "Enter minimum cell height",
+                                null,
+                                lines == 1 ? "1 line" : lines.ToString(CultureInfo.InvariantCulture) + " lines"
+                            )
+                            .Refusing("Requires a positive nonzero integer.");
+
+                        if (c.Input.Kind == CadInputKind.Number)
+                        {
+                            if (c.Input.Number < 1.0)
+                            {
+                                c.Write("Value must be positive and nonzero.");
+                                continue;
+                            }
+
+                            lines = (int)c.Input.Number;
+                        }
+
+                        break;
                     }
 
                     continue;

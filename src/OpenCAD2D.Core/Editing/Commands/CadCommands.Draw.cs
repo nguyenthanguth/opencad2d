@@ -402,6 +402,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Checks a distance or factor prompt whose answer may be zero but not negative (MTEXT width/gutter, STYLE height):
+        /// returns true and prints AutoCAD's "Value must be positive." when a negative number was entered, so the caller loops.
+        /// </summary>
+        private static bool IsNegative(CadCommandContext c)
+        {
+            if (c.Input.Kind != CadInputKind.Number || c.Input.Number >= 0.0)
+            {
+                return false;
+            }
+
+            c.Write("Value must be positive.");
+            return true;
+        }
+
+        /// <summary>
         /// <see cref="NotPositive(CadCommandContext)"/>, also refusing Enter with <paramref name="missingMessage"/> when no
         /// positive default <paramref name="offered"/> is available.
         /// </summary>

@@ -65,7 +65,7 @@ namespace OpenCAD2D
     internal static class CadFields
     {
         private const string NoValue = "----";
-        private const string Error = "####";
+        internal const string Error = "####";
 
         /// <summary>Whether a drawing can hold fields: AutoCAD 2004 (AC1018) and later.</summary>
         internal static bool CanHold(DxfDatabase database) =>
@@ -95,13 +95,15 @@ namespace OpenCAD2D
         internal static void SetEval(DxfDatabase database, int value) =>
             database.SetVariable("FIELDEVAL", value.ToString(CultureInfo.InvariantCulture));
 
-        /// <summary>Whether an object is one whose words can hold a field: a TEXT, an attribute or an MTEXT.</summary>
-        internal static bool IsText(DxfEntity entity) => entity is DxfDBText || entity is DxfMText;
+        /// <summary>Whether an object is one whose words can hold a field: a TEXT, an attribute, an MTEXT or a dimension.</summary>
+        internal static bool IsText(DxfEntity entity) =>
+            entity is DxfDBText || entity is DxfMText || entity is DxfDimension;
 
-        /// <summary>The words of a TEXT or an MTEXT as they are kept: what the field last came to.</summary>
+        /// <summary>The words of a TEXT, MTEXT or dimension as they are kept: what the field last came to.</summary>
         internal static string Words(DxfEntity entity) =>
             entity is DxfMText mtext ? mtext.Contents ?? string.Empty
             : entity is DxfDBText text ? text.TextString ?? string.Empty
+            : entity is DxfDimension dimension ? dimension.DimensionText ?? string.Empty
             : string.Empty;
 
         private static void SetWords(DxfEntity entity, string words)
@@ -113,6 +115,11 @@ namespace OpenCAD2D
             else if (entity is DxfDBText text)
             {
                 text.TextString = words;
+            }
+            else if (entity is DxfDimension dimension)
+            {
+                dimension.DimensionText = words;
+                CadCommands.Redraw(dimension);
             }
         }
 
@@ -1903,6 +1910,13 @@ namespace OpenCAD2D
             field.Data.Add(
                 new KeyValuePair<string, DxfFieldValue>("DieselExpression", DxfFieldValue.Named(expression))
             );
+
+            if (string.IsNullOrWhiteSpace(expression))
+            {
+                Fail(field, format, 8, 0, 43);
+                return;
+            }
+
             var diesel = new CadDiesel(name => SystemVariable(name, context), context.Now, context.Culture);
             string words = diesel.Evaluate(expression);
 
@@ -1911,6 +1925,12 @@ namespace OpenCAD2D
             if (diesel.VariableMissed && !string.IsNullOrEmpty(field.Shown))
             {
                 Done(field, format, new DxfFieldValue { Type = 4, Text = field.Shown }, field.Shown);
+                return;
+            }
+
+            if (words.Length == 0)
+            {
+                Nothing(field, format);
                 return;
             }
 

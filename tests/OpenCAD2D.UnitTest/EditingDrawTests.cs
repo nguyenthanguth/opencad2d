@@ -291,7 +291,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "C", P(0, 0), "20");
 
             Run(session, "DRA", P(20, 0));
-            Assert.StartsWith("Dimension text = R20", session.History.Last(), StringComparison.Ordinal);
+            Assert.StartsWith("Dimension text = 20", session.History.Last(), StringComparison.Ordinal);
             Run(session, P(40, 40));
             Run(session, "DDI", P(-20, 0), P(-40, -40));
 

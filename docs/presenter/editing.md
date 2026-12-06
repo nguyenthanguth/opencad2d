@@ -1143,8 +1143,8 @@ makes no text and clears the continue-below state so the next `-TEXT` Enter refu
 whereas an intervening command such as `LINE` keeps it), matching AutoCAD 2021.
 
 -MTEXT (`-T`) asks the corners and the options of MTEXT (`Specify opposite corner or
-[Height/Justify/Line spacing/Rotation/Style/Width/Columns]:`) and then, where MTEXT opens its editor, `MText:` a line at a time
-until a blank one; the lines are the paragraphs of one text (`Hello\PWorld`), and a blank first line makes an MTEXT of no words,
+[Height/Justify/Line spacing/Rotation/Style/Width/Columns]:`, re-prompting on non-positive height/column settings, negative width, out-of-range `0.25x`–`4x` line spacing and nonexistent styles) and then, where MTEXT opens its editor, `MText:` a line at a time
+until a blank one; the lines are the paragraphs of one text (`Hello\PWorld`), dynamic columns record their frame height and laid-out total width, and a blank first line makes an MTEXT of no words,
 as AutoCAD 2021 does. Both `-TEXT` and `-MTEXT` check `LIMCHECK` (`**Outside limits`).
 
 LAYOUT (`LO`) and -LAYOUT (`-LO`) ask alike, in the words of AutoCAD 2021: `Enter layout option [Copy/Delete/New/Template/Rename/SAveas/Set/?] <set>:`,
@@ -2267,7 +2267,7 @@ four rows of data of AutoCAD's Standard make a table 317.5 wide and 56 high, its
 A table is drawn with its first row in the Title cell style of its table style, its second in the Header and the rest in
 the Data, each look a cell does not give of its own; where the table or its style leaves the title out, the first row is
 the header, and where the header is left out too, every row is data, as AutoCAD 2021 reads such a table.
--TABLE asks the columns, the rows of data (each 1 to 32767, as in AutoCAD 2021) and the point (Style, Width, Height) on the command line, setting `CTABLESTYLE` in the same undo step as the new table, and TABLEDIT a cell
+-TABLE prints the current style banner (`Current table style: Standard  Cell width: 63.5000  Cell height: 1 line(s)`), asks the columns (`Auto`/`from Style`), the rows of data (`Auto`, each 1 to 32767, re-prompting with `Value must be positive and nonzero.` on non-positive values, as in AutoCAD 2021) and the point (`Style`, `Width` — `Enter cell width`, `Height` — `Enter minimum cell height`) on the command line, setting `CTABLESTYLE` in the same undo step as the new table, and TABLEDIT a cell
 to type in (refusing tables on locked layers and stopping rather than opening a content-locked cell); a double click or F2 on a cell runs it. TABLESTYLE (TS) shows the Table Style dialog
 ([`CadTableStyleEditor`](xref:OpenCAD2D.CadTableStyleEditor)); a style changed draws its tables anew. A double click on a style in the list of the Table Style dialog, as in the Text Style, Dimension Style, Multileader Style and Multiline Style dialogs, makes it current, as Set Current does; Modify… is its own button. The Format of a cell style in the Modify Table Style dialog opens the Table Cell Format dialog and keeps the kind of data, its unit and the format string in the style (`DxfTableStyle.DataType`, `SetDataType`, `Format` and `SetFormat`, groups 90, 91 and 1 of each cell style, written by a file of AutoCAD 2007 or later); the starting table and the type of a cell style stay grey. A
 click in a cell selects it with the Table Cell tab ([`CadTableEditor`](xref:OpenCAD2D.CadTableEditor)):
@@ -4209,37 +4209,37 @@ justified Middle (BaseMid) is drawn about the middle of its height, as AutoCAD d
 
 TXT2MTXT combines the TEXT and MTEXT selected ("Select objects or [Settings]:") into one MTEXT at the top left of the top
 text, as high, in the style, on the layer and turned as the first, each text a paragraph of its own from the top down (a
-text level with another, the left one first, the handle breaking a tie), a backslash and a brace of a TEXT written as their
+text level with another, the left one first, the handle breaking a tie), preserving and merging any `ACAD_FIELD` objects from the source texts, a backslash and a brace of a TEXT written as their
 codes, `3 text objects combined into 1 MTEXT.`; the originals are erased, all one undo step. Settings asks the four choices in
-turn, each the default of the next run: "Specify the width of the MTEXT, 0 for no limit <0.0000>:", "Keep each text as a paragraph of its own?
+turn, each the default of the next run (re-prompting on negative widths): "Specify the width of the MTEXT, 0 for no limit <0.0000>:", "Keep each text as a paragraph of its own?
 [Yes/No] <Yes>:" (No runs them together by spaces, wrapped at the width), "Erase the original texts? [Yes/No] <Yes>:" and
 "Order the texts by position or as selected? [Position/Selection] <Position>:". AutoCAD's console has no TXT2MTXT, so the
 question here is the presenter's own.
 
 FIELD, UPDATEFIELD and the variables FIELDEVAL and FIELDDISPLAY make and keep fields as AutoCAD 2021 does (what a field gives for
 each format and the FIELD objects written were probed through its console; the console has no FIELD or UPDATEFIELD, so their prompts
-are the presenter's). A field is evaluated code in the words of a TEXT or an MTEXT, `%<\AcVar Date \f "dd/MM/yyyy">%`: the date
+are the presenter's). A field is evaluated code in the words of a TEXT, an MTEXT, a block attribute, a table cell or a dimension text override, `%<\AcVar Date \f "dd/MM/yyyy">%`: the date
 and time (Date, CreateDate, SaveDate), the properties of the drawing (Author, Title, Subject, Keywords, Comments, HyperlinkBase,
 LastSavedBy, Filename, Filesize, Login; empty summary properties show `----`), the owning layout's page setup (PageSetupName, PaperSize, PlotOrientation, PlotDeviceName, PlotStyleTable,
 PlotScale), a system variable (`\AcVar CTAB`, with numeric formats such as `\AcVar DIMSCALE \f "%lu2%pr2"`), a property of an object (`\AcObjProp` or AutoCAD's `\AcObjProp.16.2` `Object(%<\_ObjId 122>%).Area`, the object by its
 handle in decimal: the Area, Center, Radius, Length, Angle, Layer, Color and ObjectName of a line, circle, arc, ellipse, polyline,
-text, MTEXT, block reference, hatch or region), a formula (`\AcExpr 2*3+1`, 7, including nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`, preserved when reopened in the Field dialog and depth-bounded) and a DIESEL expression (`\AcDiesel
-$(if,$(>,2,1),yes,no)`, yes, including quoted strings, `$(nth,...)`, `$(edtime,0,...)` for the current time and 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)`, and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
+text, MTEXT, block reference, hatch or region, plus Measurement, StyleName, TextOverride and TextRotation of a dimension), a formula (`\AcExpr 2*3+1`, 7, with left-associative `^`, functions including `round`, `trunc`, `asin`, `acos`, `d2r`, `r2d`, `exp10` and `sqr`, and nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`, preserved when reopened in the Field dialog and depth-bounded) and a DIESEL expression (`\AcDiesel
+$(if,$(>,2,1),yes,no)`, yes — empty DIESEL expressions show `####` while expressions that evaluate to empty text show `----` — including quoted strings, `$(nth,...)`, `$(edtime,0,...)` for the current time and 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)`, and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
 `%lu4%pr0` of 50 inches 4'-2", `%lu5%pr2` 314 1/4, `%ps[A=,mm2]` A=314.16mm2, `%ct8[0.0001]` the value times 0.0001, `%th44`
-600,000.00 of 600000 with `%ds44` the comma a point, `%zs1`/`%zs2`/`%zs4`/`%zs8` zero suppression (feet, inches, leading, trailing), `%pt1`/`%pt2`/`%pt4` point coordinate filters, `%bl0`–`%bl4` boolean formats, `%au1%pr2` 53.13 degrees as 53d8', `%au4%pr2` N 36d52' E, `%tc1`
-upper case (`%tc2` lower, `%tc3` first capital, `%tc4` each word), `%fn6` the name of the file and its extension (`%fn2` the name, `%fn4` the
+600,000.00 of 600000 with `%ds44` the comma a point, `%zs1`/`%zs2`/`%zs4`/`%zs8` zero suppression (feet, inches, leading, trailing), `%pt1`/`%pt2`/`%pt4` point coordinate filters, `%bl0`–`%bl4` boolean formats, `%au1%pr2` 53.13 degrees as 53d8' (including on numeric formula and variable fields), `%au4%pr2` N 36d52' E, `%tc1`
+upper case (`%tc2` lower, `%tc3` first capital, `%tc4` each whitespace-delimited word), `%fn6` the name of the file and its extension (`%fn2` the name, `%fn4` the
 extension, `%fn1` the path with drive); a date by its letters, `M/d/yyyy h:mm tt` as 11/17/2026 3:21 AM. A field that cannot be worked out shows
 `####` and one with nothing to show `----` (the date a drawing was made where it was never saved). FIELD shows the Field dialog (the
 categories All, Date & Time, Document, Linked, Objects, Other, Plot and SheetSet, the names in each, a preview and the field expression;
 Select object asks "Select an object:" and shows it again; BlockPlaceholder, NamedObject, LispVariable and Hyperlink are
-not built; the sheet set fields are described below); OK asks "Specify start point of multiline text or [Height/Justify]:" and makes an MTEXT of the field there, one undo step.
+not built; the sheet set fields are described below); OK asks "Specify start point of multiline text or [Height/Justify]:" (re-prompting on non-positive heights and honouring fixed style heights, annotative styles, `TEXTLAYER` and `ELEVATION`) and makes an MTEXT of the field there, one undo step.
 In the MTEXT editor the Field button of the Insert panel and Ctrl+F show the same dialog and put the field at the caret as one place,
 shown as the words it came to on a grey ground and written as its code; a double click on a field is Edit Field and puts the new field
-in its place. A TEXT edited in place shows its fields as their codes, and Ctrl+F puts a code at the caret. Words with a field in them
-that a TEXTEDIT or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
+in its place. A TEXT or dimension edited in place shows its fields as their codes, and Ctrl+F puts a code at the caret. Words with a field in them
+that a TEXTEDIT, `DIMEDIT New`, dimension creation or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
 extension dictionary, and the drawing's ACAD_FIELDLIST), so that AutoCAD 2021 opens the file with live fields; its console read and
-saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD asks "Select objects:" and evaluates the
-fields of the TEXTs, MTEXTs, block attributes and tables selected again (reporting every table field cell found and skipping tables without fields so no empty undo step is recorded), `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
+saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD takes any pre-selected objects or asks "Select objects:" and evaluates the
+fields of the TEXTs, MTEXTs, block attributes, dimensions and tables selected again (reporting every table field cell found, excluding error cells from the updated count, and skipping tables without fields so no empty undo step is recorded), `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
 circle does only then, or where FIELDEVAL says (each parent and child field checked against its own evaluation bits). FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
 bits that update fields on their own: 1 when the drawing is opened, 2 when it is saved, 4 when it is plotted, 8 for eTransmit, 16 on
 REGEN; a field made in the dialog is evaluated in every one of them, the date too. The fields and formulas of the cells of tables

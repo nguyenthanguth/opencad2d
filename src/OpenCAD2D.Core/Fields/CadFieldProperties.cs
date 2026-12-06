@@ -135,6 +135,14 @@ namespace OpenCAD2D
                     own.Add(P("PatternName", CadFieldKind.Text, e => ((DxfHatch)e).PatternName ?? string.Empty));
                     own.Add(P("PatternScale", CadFieldKind.Real, e => ((DxfHatch)e).PatternScale));
                     break;
+                case DxfDimension _:
+                    own.Add(P("Measurement", CadFieldKind.Real, e => ((DxfDimension)e).Measurement));
+                    own.Add(
+                        P("StyleName", CadFieldKind.Text, e => ((DxfDimension)e).DimensionStyleName ?? string.Empty)
+                    );
+                    own.Add(P("TextOverride", CadFieldKind.Text, e => ((DxfDimension)e).DimensionText ?? string.Empty));
+                    own.Add(P("TextRotation", CadFieldKind.Angle, e => ((DxfDimension)e).TextRotation));
+                    break;
                 case DxfUnknownEntity region when region.DxfName == "REGION":
                     own.Add(P("Area", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Area));
                     own.Add(P("Perimeter", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Perimeter));

@@ -1191,7 +1191,7 @@ namespace OpenCAD2D
             GeoPoint2 chord = center + unit * radius;
             GeoPoint2 far = center - unit * radius;
             double leader = 2.0 * style.Dimasz * scale;
-            string prefix = diameter ? "%%c" : "R";
+            string prefix = diameter ? "\u2205" : "R";
             DxfDimension made = diameter
                 ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), leader, string.Empty, null)
                 : new DxfRadialDimension(P3(center), P3(chord), leader, string.Empty, null);

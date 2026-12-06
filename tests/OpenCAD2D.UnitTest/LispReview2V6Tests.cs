@@ -229,7 +229,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("(10.0 5.0 0.0)", Value(session, "(cdr (assoc 15 (entget dd)))"));
             Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dd)))"));
             DxfDimension diametric = All<DxfDimension>(document.ModelSpace)[1];
-            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
+            Assert.Equal("\u22050", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
         }
 
         [Fact]
@@ -268,7 +268,7 @@ namespace OpenCAD2D.UnitTest
             var diametric = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
             Assert.NotNull(diametric.DimAssoc);
             Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dd)))"));
-            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
+            Assert.Equal("\u22050", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
 
             // Putting DIMDIAMETER's group 15 on group 10 (25, 20 — on the rim, off the centre) unties it, as AutoCAD 2021 does.
             Run(session, "DIMDIAMETER", P(-5, 20), P(-15, 20));
@@ -279,7 +279,7 @@ namespace OpenCAD2D.UnitTest
             );
             DxfDiametricDimension offCentre = All<DxfDiametricDimension>(document.ModelSpace)[1];
             Assert.Null(offCentre.DimAssoc);
-            Assert.Equal("%%c0", Assert.Single(offCentre.DimBlock.OfType<DxfMText>()).Contents);
+            Assert.Equal("\u22050", Assert.Single(offCentre.DimBlock.OfType<DxfMText>()).Contents);
 
             // Moving the circle carries both centred dimensions with it whole, staying tied and reading 0; the untied one stays put.
             document.Selection.Set(new[] { circle.Handle });
@@ -301,7 +301,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(60.0, diametric.ChordPoint.X, 6);
             Assert.Equal(30.0, diametric.ChordPoint.Y, 6);
             Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dd)))"));
-            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
+            Assert.Equal("\u22050", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
 
             Assert.Equal(25.0, offCentre.FarChordPoint.X, 6);
             Assert.Equal(20.0, offCentre.FarChordPoint.Y, 6);
@@ -325,7 +325,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(120.0, diametric.ChordPoint.X, 6);
             Assert.Equal(60.0, diametric.ChordPoint.Y, 6);
             Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dd)))"));
-            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
+            Assert.Equal("\u22050", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
 
             // Erasing the circle unties both dimensions while keeping them at 0.
             document.Selection.Set(new[] { circle.Handle });
@@ -334,7 +334,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(radial.DimAssoc);
             Assert.Null(diametric.DimAssoc);
             Assert.Equal("R0", Assert.Single(radial.DimBlock.OfType<DxfMText>()).Contents);
-            Assert.Equal("%%c0", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
+            Assert.Equal("\u22050", Assert.Single(diametric.DimBlock.OfType<DxfMText>()).Contents);
         }
 
         [Fact]

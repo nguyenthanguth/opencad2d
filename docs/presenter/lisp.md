@@ -2461,7 +2461,7 @@ Command: (vla-put-Name bo "NoSuch")
 
 #### Text boxes
 
-`(textbox elist)` is the box of the words of a TEXT, ATTRIB, ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021) or MTEXT (including entities in block definitions, synthetic text lists without an entity name such as `'((1 . "Hello") (40 . 2.5))` using `TEXTSIZE` and `TEXTSTYLE` defaults, and overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` — or group `2` for an ATTDEF, where group `1` is ignored) as though it stood unturned at its insertion point: the lower
+`(textbox elist)` is the box of the words of a TEXT, ATTRIB or ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021; `MTEXT` returns `nil`, including synthetic MTEXT lists) — including entities in block definitions, synthetic text lists without an entity name such as `'((1 . "Hello") (40 . 2.5))` using `TEXTSIZE` and `TEXTSTYLE` defaults, group `71` backwards/upside-down flips, aligned text normalized to its local baseline, and overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` (or group `2` for an ATTDEF, where group `1` is ignored) — as though it stood unturned at its insertion point: the lower
 left and upper right corners, relative to that point. AutoCAD 2021 gives `((0.0 0.0 0.0) (6.66667 2.5 0.0))` for `abc` 2.5
 high in the font `txt`. The presenter measures the words in the fonts of the drawing, its support folders and Windows'
 Fonts folder, so the same text in Arial 2.5 high gives `((0.0 -0.0409277 0.0) (5.63097 2.5 0.0))`; it gives `nil` for words
