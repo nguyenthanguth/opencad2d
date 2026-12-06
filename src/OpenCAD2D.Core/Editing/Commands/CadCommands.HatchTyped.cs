@@ -651,6 +651,7 @@ namespace OpenCAD2D
             }
 
             string fault = null;
+            int retainedRegions = 0;
             CadEditResult result = c.Apply(null, s =>
             {
                 foreach (List<IReadOnlyList<CadBoundaryLoop>> group in groups)
@@ -660,23 +661,64 @@ namespace OpenCAD2D
                     // The polylines of the shapes drawn and the derived boundaries kept under HPBOUNDRETAIN are made before
                     // the hatch, as AutoCAD makes them, so that an associative hatch follows them. Selected objects are never
                     // duplicated by HPBOUNDRETAIN.
-                    Dictionary<CadBoundaryLoop, DxfPolyline> polylines = AppendDrawnPolylines(
+                    Dictionary<CadBoundaryLoop, DxfPolyline> drawnPolylines = AppendDrawnPolylines(
                         c,
                         s,
                         run,
                         group.SelectMany(p => p)
                     );
+                    var retained = new Dictionary<CadBoundaryLoop, IReadOnlyList<DxfEntity>>(drawnPolylines.Count);
+
+                    foreach (KeyValuePair<CadBoundaryLoop, DxfPolyline> pair in drawnPolylines)
+                    {
+                        retained[pair.Key] = new DxfEntity[] { pair.Value };
+                    }
 
                     if (retain)
                     {
                         foreach (CadBoundaryLoop loop in loops)
                         {
-                            // A loop of an ellipse or a spline has no corners to make a polyline of; selected objects are kept as-is.
-                            if (!loop.Selected && loop.Vertices.Count > 0 && !run.Drawn.Contains(loop))
+                            if (loop.Selected || run.Drawn.Contains(loop))
+                            {
+                                continue;
+                            }
+
+                            if (loop.Vertices.Count > 0)
                             {
                                 DxfPolyline kept = Current(c, LoopPolyline(loop));
                                 s.Append(c.Space, kept);
-                                polylines[loop] = kept;
+                                retained[loop] = new DxfEntity[] { kept };
+                                continue;
+                            }
+
+                            // AutoCAD 2021 derives a REGION when a polyline cannot represent a picked ellipse/spline
+                            // boundary and associates the hatch with it; fall back to exact analytic curve entities
+                            // where ACIS region creation is unavailable (splines or R12 drawings).
+                            DxfUnknownEntity regionEntity = TryRetainCurveRegion(c, loop);
+
+                            if (regionEntity != null)
+                            {
+                                s.Append(c.Space, regionEntity);
+                                retained[loop] = new DxfEntity[] { regionEntity };
+                                retainedRegions++;
+                                continue;
+                            }
+
+                            List<DxfEntity> curveEntities = CadHatchBoundaries.BoundaryEntitiesOfLoop(
+                                loop,
+                                c.Session.Tolerance
+                            );
+
+                            if (curveEntities != null && curveEntities.Count > 0)
+                            {
+                                var appended = new List<DxfEntity>(curveEntities.Count);
+
+                                foreach (DxfEntity entity in curveEntities)
+                                {
+                                    appended.Add(s.Append(c.Space, Current(c, entity)));
+                                }
+
+                                retained[loop] = appended;
                             }
                         }
                     }
@@ -688,7 +730,7 @@ namespace OpenCAD2D
                         settings,
                         run.OriginOnce,
                         run,
-                        polylines,
+                        retained,
                         out string made
                     );
                     fault = fault ?? made;
@@ -700,6 +742,11 @@ namespace OpenCAD2D
                 AppendDrawnPolylines(c, s, run, run.Drawn);
             });
 
+            if (result.Succeeded && retainedRegions > 0)
+            {
+                c.Write("Polyline boundary could not be derived. Region created.");
+            }
+
             if (fault != null)
             {
                 c.Write(fault);
@@ -708,6 +755,26 @@ namespace OpenCAD2D
             if (!result.Succeeded && result.Message != null)
             {
                 c.Write(result.Message);
+            }
+        }
+
+        private static DxfUnknownEntity TryRetainCurveRegion(CadCommandContext c, CadBoundaryLoop loop)
+        {
+            List<DxfCurve> curves = BoundaryRegionCurves(c, loop);
+
+            if (curves == null || curves.Count == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                DxfRegionShape shape = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
+                return Current(c, DxfUnknownEntity.CreateRegion(shape, c.Database));
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException)
+            {
+                return null;
             }
         }
     }

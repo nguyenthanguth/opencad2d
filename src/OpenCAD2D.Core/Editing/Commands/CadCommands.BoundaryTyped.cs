@@ -109,6 +109,26 @@ namespace OpenCAD2D
                             break;
                         }
 
+                        // Verify the curves form a valid region whose area agrees with the traced boundary loop.
+                        try
+                        {
+                            DxfRegionShape check = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
+
+                            if (
+                                loop.Area > 0.0
+                                && Math.Abs(check.Area - loop.Area) > Math.Max(1E-2, loop.Area * 1E-3)
+                            )
+                            {
+                                unsupported = true;
+                                break;
+                            }
+                        }
+                        catch (ArgumentException)
+                        {
+                            unsupported = true;
+                            break;
+                        }
+
                         regionCurves.Add(new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(curves, null));
                     }
 
@@ -126,6 +146,7 @@ namespace OpenCAD2D
                 if (
                     loops.Any(l =>
                         l.Curve != null
+                        || (l.Edges != null && l.Edges.Count > 0)
                         || l.Sources.Any(h =>
                             c.Document.FindEntity(h) is DxfEllipse || c.Document.FindEntity(h) is DxfSpline
                         )
@@ -153,9 +174,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The closed curves of a boundary loop for REGION creation: a whole ellipse, elliptic arc + lines/arcs joined
-        /// via <see cref="RegionLoops"/>, or the loop's closed polyline. Null for loops involving a spline (unsupported
-        /// by GeometryHelper's ACIS region builder).
+        /// The closed curves of a traced boundary loop for REGION creation: a whole ellipse, exact traced edges
+        /// (lines, arcs and partial elliptic arcs), or the loop's closed polyline. Never rebuilds from raw source
+        /// entities (which would ignore cuts on a whole ellipse). Null for loops involving a spline or a faceted
+        /// ellipse fallback.
         /// </summary>
         private static List<DxfCurve> BoundaryRegionCurves(CadCommandContext c, CadBoundaryLoop loop)
         {
@@ -164,24 +186,51 @@ namespace OpenCAD2D
                 return new List<DxfCurve> { CadHatchBoundaries.EllipseOf(geoEllipse) };
             }
 
-            if (loop.Curve != null || loop.Sources.Any(h => c.Document.FindEntity(h) is DxfSpline))
+            if (loop.Curve != null)
             {
                 return null;
             }
 
-            if (loop.Sources.Any(h => c.Document.FindEntity(h) is DxfEllipse))
+            if (loop.Edges != null && loop.Edges.Count > 0)
             {
-                if (
-                    loop.Sources.Count == 1
-                    && c.Document.FindEntity(loop.Sources[0]) is DxfEllipse whole
-                    && whole.Closed
-                )
+                var curves = new List<DxfCurve>(loop.Edges.Count);
+
+                foreach (object edge in loop.Edges)
                 {
-                    return new List<DxfCurve> { whole };
+                    switch (edge)
+                    {
+                        case CadEllipticArcEdge ellArc:
+                            curves.Add(ellArc.ToDxfEllipse());
+                            break;
+                        case GeoEllipse3 e3:
+                            curves.Add(CadHatchBoundaries.EllipseOf(e3));
+                            break;
+                        case GeoLine3 line:
+                            curves.Add(new DxfLine(line.StartPoint, line.EndPoint));
+                            break;
+                        case GeoEdge3 ge when !ge.IsArc:
+                            curves.Add(new DxfLine(ge.StartPoint, ge.EndPoint));
+                            break;
+                        case GeoEdge3 ge:
+                            curves.Add(CadHatchBoundaries.EdgePolyline(ge));
+                            break;
+                        case GeoArc3 arc:
+                            curves.Add(CadHatchBoundaries.EdgePolyline(new GeoEdge3(arc)));
+                            break;
+                        default:
+                            return null;
+                    }
                 }
 
-                List<List<DxfCurve>> extracted = RegionLoops(c.Document, loop.Sources, c.Session.Tolerance, out _);
-                return extracted.Count == 1 ? extracted[0] : null;
+                return curves;
+            }
+
+            if (
+                loop.Vertices.Count == 0
+                || loop.Sources.Any(h => c.Document.FindEntity(h) is DxfSpline || c.Document.FindEntity(h) is DxfEllipse)
+            )
+            {
+                return null;
             }
 
             return new List<DxfCurve> { LoopPolyline(loop) };

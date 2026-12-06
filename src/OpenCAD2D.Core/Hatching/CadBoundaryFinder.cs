@@ -170,7 +170,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var loops = new List<CadBoundaryLoop> { outer.ToLoop(false) };
+            var loops = new List<CadBoundaryLoop> { outer.ToLoop(false, tolerance) };
             var islands = new List<CadBoundaryLoop>();
             var islandIndices = new List<OutlineIndex>();
             var outerIndex = new OutlineIndex(outer.Outline);
@@ -186,7 +186,7 @@ namespace OpenCAD2D
 
                     if (ContainsOutline(outerIndex, candidateIndex, tol, pairStack, nodeStack))
                     {
-                        islands.Add(cycle.ToLoop(true));
+                        islands.Add(cycle.ToLoop(true, tolerance));
                         islandIndices.Add(candidateIndex);
                     }
                 }
@@ -1106,12 +1106,20 @@ namespace OpenCAD2D
         /// <summary>An open curve selected via Select objects that may chain end-to-end into a closed loop (or stand alone as an open polyline).</summary>
         private sealed class OpenPiece
         {
-            public OpenPiece(string handle, GeoPoint2[] points, double[] bulges, GeoSpline3 spline, bool isOpenPolyline)
+            public OpenPiece(
+                string handle,
+                GeoPoint2[] points,
+                double[] bulges,
+                GeoSpline3 spline,
+                CadEllipticArcEdge ellipticArc,
+                bool isOpenPolyline
+            )
             {
                 Handle = handle;
                 Points = points;
                 Bulges = bulges;
                 Spline = spline;
+                EllipticArc = ellipticArc;
                 IsOpenPolyline = isOpenPolyline;
             }
 
@@ -1122,6 +1130,8 @@ namespace OpenCAD2D
             public double[] Bulges { get; }
 
             public GeoSpline3 Spline { get; }
+
+            public CadEllipticArcEdge EllipticArc { get; }
 
             public bool IsOpenPolyline { get; }
 
@@ -1135,6 +1145,7 @@ namespace OpenCAD2D
                     Enumerable.Reverse(Points).ToArray(),
                     Enumerable.Reverse(Bulges).Select(b => -b).ToArray(),
                     Spline?.Reverse(),
+                    EllipticArc?.Reversed(),
                     IsOpenPolyline
                 );
         }
@@ -1152,7 +1163,7 @@ namespace OpenCAD2D
                         return null;
                     }
 
-                    return new OpenPiece(handle, new[] { l.StartPoint, l.EndPoint }, new[] { 0.0 }, null, false);
+                    return new OpenPiece(handle, new[] { l.StartPoint, l.EndPoint }, new[] { 0.0 }, null, null, false);
                 case DxfArc arc:
                     GeoArc2 a = arc.ToGeoArc2(tolerance);
                     if (Math.Abs(a.SweptAngle) > Math.PI)
@@ -1168,6 +1179,7 @@ namespace OpenCAD2D
                             new[] { a.StartPoint, mid, a.EndPoint },
                             new[] { halfBulge, halfBulge },
                             null,
+                            null,
                             false
                         );
                     }
@@ -1176,6 +1188,7 @@ namespace OpenCAD2D
                         handle,
                         new[] { a.StartPoint, a.EndPoint },
                         new[] { Math.Tan(a.SweptAngle / 4.0) },
+                        null,
                         null,
                         false
                     );
@@ -1195,7 +1208,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    return new OpenPiece(handle, pts, bulges, null, true);
+                    return new OpenPiece(handle, pts, bulges, null, null, true);
                 case DxfPolyline2d old when !old.Closed:
                     GeoPolylineArc2 chain = old.ToGeoPolylineArc2(tolerance);
                     if (chain.Vertices.Count < 2)
@@ -1208,21 +1221,24 @@ namespace OpenCAD2D
                         chain.Vertices.ToArray(),
                         chain.Bulges.Take(chain.Vertices.Count - 1).ToArray(),
                         null,
+                        null,
                         true
                     );
                 case DxfEllipse ellipse when !ellipse.Closed:
-                    GeoSpline3 ellSpline = ellipse
-                        .ToGeoSpline3()
-                        .Translate(new GeoVector3(0.0, 0.0, -ellipse.Center.Z));
+                    if (!TryFlatEllipse(ellipse, out GeoEllipse3 flatEll, out double pStart, out double pEnd, out bool ccw))
+                    {
+                        return null;
+                    }
+
+                    var ellArc = new CadEllipticArcEdge(flatEll, pStart, pEnd, ccw);
+                    GeoPoint3 ellStart = ellArc.StartPoint;
+                    GeoPoint3 ellEnd = ellArc.EndPoint;
                     return new OpenPiece(
                         handle,
-                        new[]
-                        {
-                            new GeoPoint2(ellSpline.StartPoint.X, ellSpline.StartPoint.Y),
-                            new GeoPoint2(ellSpline.EndPoint.X, ellSpline.EndPoint.Y),
-                        },
+                        new[] { new GeoPoint2(ellStart.X, ellStart.Y), new GeoPoint2(ellEnd.X, ellEnd.Y) },
                         new[] { 0.0 },
-                        ellSpline,
+                        null,
+                        ellArc,
                         false
                     );
                 case DxfSpline spline when !spline.Closed:
@@ -1240,6 +1256,7 @@ namespace OpenCAD2D
                         },
                         new[] { 0.0 },
                         flatSpline,
+                        null,
                         false
                     );
                 default:
@@ -1433,9 +1450,9 @@ namespace OpenCAD2D
                 }
             }
 
-            bool hasSpline = chain.Any(p => p.Spline != null);
+            bool hasCurve = chain.Any(p => p.Spline != null || p.EllipticArc != null);
 
-            if (!hasSpline)
+            if (!hasCurve)
             {
                 var vertices = new List<GeoPoint2>();
                 var bulges = new List<double>();
@@ -1463,7 +1480,20 @@ namespace OpenCAD2D
 
             foreach (OpenPiece piece in chain)
             {
-                if (piece.Spline != null)
+                if (piece.EllipticArc != null)
+                {
+                    edges.Add(piece.EllipticArc);
+                    double p0 = piece.EllipticArc.Ccw ? piece.EllipticArc.ParamFrom : piece.EllipticArc.ParamTo;
+                    double p1 = piece.EllipticArc.Ccw ? piece.EllipticArc.ParamTo : piece.EllipticArc.ParamFrom;
+
+                    for (int k = 0; k < CurvePoints; k++)
+                    {
+                        double t = p0 + (p1 - p0) * k / CurvePoints;
+                        GeoPoint3 pt = piece.EllipticArc.PointAtParam(t);
+                        outline.Add(new GeoPoint2(pt.X, pt.Y));
+                    }
+                }
+                else if (piece.Spline != null)
                 {
                     edges.Add(piece.Spline);
 
@@ -1920,6 +1950,7 @@ namespace OpenCAD2D
             HashSet<string> only =
                 candidates == null ? null : new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
             var raws = new List<Raw>();
+            var curves = new List<CurveSource>();
             bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
 
             foreach (DxfEntity entity in space.Block)
@@ -1947,6 +1978,7 @@ namespace OpenCAD2D
                 }
 
                 int before = raws.Count;
+                int curvesBefore = curves.Count;
                 int textsBefore = textEntities?.Count ?? 0;
 
                 try
@@ -1967,19 +1999,20 @@ namespace OpenCAD2D
                             }
                             else
                             {
-                                AddEdges(child, insert.Handle, tolerance, raws);
+                                AddEdges(child, insert.Handle, tolerance, raws, curves);
                             }
                         }
                     }
                     else
                     {
-                        AddEdges(entity, entity.Handle, tolerance, raws);
+                        AddEdges(entity, entity.Handle, tolerance, raws, curves);
                     }
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
                     // An object off the floor, or one that cannot be read, closes nothing here.
                     raws.RemoveRange(before, raws.Count - before);
+                    curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
 
                     if (textEntities != null && textEntities.Count > textsBefore)
                     {
@@ -2005,6 +2038,17 @@ namespace OpenCAD2D
                         );
                     }
 
+                    for (int i = curvesBefore; i < curves.Count && !shown; i++)
+                    {
+                        CurveSource curve = curves[i];
+                        shown = !(
+                            curve.MaxX < box.MinX - tol
+                            || curve.MinX > box.MaxX + tol
+                            || curve.MaxY < box.MinY - tol
+                            || curve.MinY > box.MaxY + tol
+                        );
+                    }
+
                     if (!shown && textEntities != null)
                     {
                         for (int i = textsBefore; i < textEntities.Count && !shown; i++)
@@ -2016,6 +2060,7 @@ namespace OpenCAD2D
                     if (!shown)
                     {
                         raws.RemoveRange(before, raws.Count - before);
+                        curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
 
                         if (textEntities != null && textEntities.Count > textsBefore)
                         {
@@ -2023,6 +2068,11 @@ namespace OpenCAD2D
                         }
                     }
                 }
+            }
+
+            if (curves.Count > 0)
+            {
+                EmitCurveRaws(curves, raws, tolerance, tol);
             }
 
             return raws;
@@ -2050,7 +2100,79 @@ namespace OpenCAD2D
             return !(maxX < box.MinX - tol || minX > box.MaxX + tol || maxY < box.MinY - tol || minY > box.MaxY + tol);
         }
 
-        private static void AddEdges(DxfEntity entity, string handle, Tolerance tolerance, List<Raw> raws)
+        private static bool TryFlatEllipse(
+            DxfEllipse ellipse,
+            out GeoEllipse3 flat3,
+            out double paramStart,
+            out double paramEnd,
+            out bool ccw
+        )
+        {
+            flat3 = default;
+            paramStart = 0.0;
+            paramEnd = 2.0 * Math.PI;
+            ccw = true;
+            GeoVector3 normal = ellipse.Normal;
+
+            if (Math.Abs(normal.X) > 1E-6 || Math.Abs(normal.Y) > 1E-6 || Math.Abs(normal.Z) <= 1E-6)
+            {
+                return false;
+            }
+
+            GeoVector3 major = new GeoVector3(ellipse.MajorAxis.X, ellipse.MajorAxis.Y, 0.0);
+            double majorR = major.Length;
+            double ratio = ellipse.RadiusRatio;
+            double minorR = majorR * ratio;
+
+            if (!(majorR > 0.0) || !(minorR > 0.0) || minorR > majorR + 1E-9)
+            {
+                return false;
+            }
+
+            flat3 = new GeoEllipse3(
+                new GeoPoint3(ellipse.Center.X, ellipse.Center.Y, 0.0),
+                GeoVector3.ZAxis,
+                major,
+                majorR,
+                Math.Min(minorR, majorR)
+            );
+
+            if (ellipse.Closed)
+            {
+                paramStart = 0.0;
+                paramEnd = 2.0 * Math.PI;
+                ccw = true;
+                return true;
+            }
+
+            if (normal.Z >= 0.0)
+            {
+                paramStart = ellipse.StartParam;
+                paramEnd = ellipse.EndParam;
+                ccw = true;
+            }
+            else
+            {
+                paramStart = -ellipse.EndParam;
+                paramEnd = -ellipse.StartParam;
+                ccw = false;
+            }
+
+            while (paramEnd <= paramStart)
+            {
+                paramEnd += 2.0 * Math.PI;
+            }
+
+            return true;
+        }
+
+        private static void AddEdges(
+            DxfEntity entity,
+            string handle,
+            Tolerance tolerance,
+            List<Raw> raws,
+            List<CurveSource> curves
+        )
         {
             switch (entity)
             {
@@ -2088,27 +2210,18 @@ namespace OpenCAD2D
                     );
                     break;
                 case DxfEllipse ellipse:
-                    if (ellipse.Closed)
+                    if (!TryFlatEllipse(ellipse, out GeoEllipse3 flat3, out double pStart, out double pEnd, out _))
                     {
-                        GeoEllipse2 whole = ellipse.ToGeoEllipse2(tolerance);
-                        GeoEllipse3 whole3 = ellipse
-                            .ToGeoEllipse3()
-                            .Translate(new GeoVector3(0.0, 0.0, -ellipse.Center.Z));
-                        var source = new CurveSource(whole3, null, () =>
-                            ellipse.ToGeoSpline3().Translate(new GeoVector3(0.0, 0.0, -ellipse.Center.Z))
-                        );
-                        AddPoints(i => whole.GetPointAtParameter((double)i / CurvePoints), handle, raws, source);
-                    }
-                    else
-                    {
-                        GeoSpline2 part = ellipse.ToGeoSpline2(tolerance);
-                        GeoSpline3 part3 = ellipse
-                            .ToGeoSpline3()
-                            .Translate(new GeoVector3(0.0, 0.0, -ellipse.Center.Z));
-                        var source = new CurveSource(null, part3, null);
-                        AddPoints(i => part.GetPointAtParameter((double)i / CurvePoints), handle, raws, source);
+                        throw new InvalidOperationException("Ellipse does not lie in the XY plane.");
                     }
 
+                    var flat2 = new GeoEllipse2(
+                        new GeoPoint2(flat3.Center.X, flat3.Center.Y),
+                        new GeoVector2(flat3.MajorAxis.X, flat3.MajorAxis.Y),
+                        flat3.MajorRadius,
+                        flat3.MinorRadius
+                    );
+                    curves.Add(CurveSource.ForEllipse(handle, flat3, flat2, pStart, pEnd, ellipse.Closed));
                     break;
                 case DxfSpline spline:
                     GeoSpline2 s = spline.ToGeoSpline2(tolerance);
@@ -2118,9 +2231,103 @@ namespace OpenCAD2D
                         s3 = s3.Translate(new GeoVector3(0.0, 0.0, -s3.StartPoint.Z));
                     }
 
-                    var splineSource = new CurveSource(null, s3, null);
-                    AddPoints(i => s.GetPointAtParameter((double)i / CurvePoints), handle, raws, splineSource);
+                    bool splineClosed = spline.Closed || s3.StartPoint.IsEqualTo(s3.EndPoint, tolerance);
+                    curves.Add(CurveSource.ForSpline(handle, s, s3, splineClosed));
                     break;
+            }
+        }
+
+        /// <summary>
+        /// Emits chord <see cref="Raw"/> segments for each analytic curve, injecting every exact curve-vs-edge and
+        /// curve-vs-curve intersection parameter into the sample list so every crossing vertex lands on the exact
+        /// analytic curve without post-hoc endpoint snapping.
+        /// </summary>
+        private static void EmitCurveRaws(
+            List<CurveSource> curves,
+            List<Raw> raws,
+            Tolerance tolerance,
+            double tol
+        )
+        {
+            int plainCount = raws.Count;
+
+            for (int ci = 0; ci < curves.Count; ci++)
+            {
+                CurveSource curve = curves[ci];
+                var parameters = new List<double>(CurvePoints + 16);
+
+                for (int k = 0; k <= CurvePoints; k++)
+                {
+                    parameters.Add((double)k / CurvePoints);
+                }
+
+                for (int r = 0; r < plainCount; r++)
+                {
+                    Raw raw = raws[r];
+
+                    if (
+                        raw.MaxX < curve.MinX - tol
+                        || raw.MinX > curve.MaxX + tol
+                        || raw.MaxY < curve.MinY - tol
+                        || raw.MinY > curve.MaxY + tol
+                    )
+                    {
+                        continue;
+                    }
+
+                    curve.AddIntersections(raw.Edge, tolerance, parameters);
+                }
+
+                for (int cj = 0; cj < curves.Count; cj++)
+                {
+                    if (cj == ci)
+                    {
+                        continue;
+                    }
+
+                    CurveSource other = curves[cj];
+
+                    if (
+                        other.MaxX < curve.MinX - tol
+                        || other.MinX > curve.MaxX + tol
+                        || other.MaxY < curve.MinY - tol
+                        || other.MinY > curve.MaxY + tol
+                    )
+                    {
+                        continue;
+                    }
+
+                    curve.AddIntersections(other, tolerance, parameters);
+                }
+
+                parameters.Sort();
+                double prevU = 0.0;
+                GeoPoint2 prevPt = curve.PointAt(0.0);
+
+                for (int k = 1; k < parameters.Count; k++)
+                {
+                    double u = parameters[k];
+
+                    if (u > 1.0)
+                    {
+                        u = 1.0;
+                    }
+
+                    if (u - prevU <= 1E-9)
+                    {
+                        continue;
+                    }
+
+                    GeoPoint2 nextPt = curve.PointAt(u);
+                    raws.Add(new Raw(prevPt, nextPt, 0.0, curve.Handle, curve, prevU, u));
+                    prevU = u;
+                    prevPt = nextPt;
+                }
+
+                if (1.0 - prevU > 1E-9)
+                {
+                    raws.Add(new Raw(prevPt, curve.PointAt(1.0), 0.0, curve.Handle, curve, prevU, 1.0));
+                }
             }
         }
 
@@ -2173,36 +2380,223 @@ namespace OpenCAD2D
             }
         }
 
-        private static void AddPoints(Func<int, GeoPoint2> at, string handle, List<Raw> raws, CurveSource curve = null)
-        {
-            GeoPoint2 last = at(0);
-
-            for (int i = 1; i <= CurvePoints; i++)
-            {
-                GeoPoint2 next = at(i);
-                raws.Add(
-                    new Raw(last, next, 0.0, handle, curve, (double)(i - 1) / CurvePoints, (double)i / CurvePoints)
-                );
-                last = next;
-            }
-        }
-
-        /// <summary>The exact analytic curve (whole ellipse or NURBS spline) carried by chord segments during planar tracing.</summary>
+        /// <summary>The exact analytic curve (ellipse/elliptic arc or NURBS spline) carried by chord segments during planar tracing.</summary>
         private sealed class CurveSource
         {
-            private GeoSpline3 _spline;
-            private readonly Func<GeoSpline3> _lazySpline;
-
-            public CurveSource(GeoEllipse3? wholeEllipse, GeoSpline3 spline, Func<GeoSpline3> lazySpline)
+            private CurveSource(
+                string handle,
+                GeoEllipse3? ellipse3,
+                GeoEllipse2? ellipse2,
+                double paramStart,
+                double paramEnd,
+                GeoSpline2 spline2,
+                GeoSpline3 spline3,
+                bool isClosed,
+                double minX,
+                double maxX,
+                double minY,
+                double maxY
+            )
             {
-                WholeEllipse = wholeEllipse;
-                _spline = spline;
-                _lazySpline = lazySpline;
+                Handle = handle;
+                Ellipse3 = ellipse3;
+                Ellipse2 = ellipse2;
+                ParamStart = paramStart;
+                ParamEnd = paramEnd;
+                Spline2 = spline2;
+                Spline3 = spline3;
+                IsClosed = isClosed;
+                MinX = minX;
+                MaxX = maxX;
+                MinY = minY;
+                MaxY = maxY;
             }
 
-            public GeoEllipse3? WholeEllipse { get; }
+            public string Handle { get; }
 
-            public GeoSpline3 GetSpline() => _spline ?? (_spline = _lazySpline?.Invoke());
+            public GeoEllipse3? Ellipse3 { get; }
+
+            public GeoEllipse2? Ellipse2 { get; }
+
+            public double ParamStart { get; }
+
+            public double ParamEnd { get; }
+
+            public GeoSpline2 Spline2 { get; }
+
+            public GeoSpline3 Spline3 { get; }
+
+            public bool IsClosed { get; }
+
+            public double MinX { get; }
+
+            public double MaxX { get; }
+
+            public double MinY { get; }
+
+            public double MaxY { get; }
+
+            public static CurveSource ForEllipse(
+                string handle,
+                GeoEllipse3 flat3,
+                GeoEllipse2 flat2,
+                double paramStart,
+                double paramEnd,
+                bool isClosed
+            )
+            {
+                double mx = flat3.MajorAxis.X * flat3.MajorRadius;
+                double my = flat3.MajorAxis.Y * flat3.MajorRadius;
+                double kx = -flat3.MajorAxis.Y * flat3.MinorRadius;
+                double ky = flat3.MajorAxis.X * flat3.MinorRadius;
+                double hx = Math.Sqrt(mx * mx + kx * kx);
+                double hy = Math.Sqrt(my * my + ky * ky);
+                return new CurveSource(
+                    handle,
+                    flat3,
+                    flat2,
+                    paramStart,
+                    paramEnd,
+                    null,
+                    null,
+                    isClosed,
+                    flat3.Center.X - hx,
+                    flat3.Center.X + hx,
+                    flat3.Center.Y - hy,
+                    flat3.Center.Y + hy
+                );
+            }
+
+            public static CurveSource ForSpline(string handle, GeoSpline2 spline2, GeoSpline3 spline3, bool isClosed)
+            {
+                GeoRectangle2 box = spline2.GetAabb();
+                return new CurveSource(
+                    handle,
+                    null,
+                    null,
+                    0.0,
+                    1.0,
+                    spline2,
+                    spline3,
+                    isClosed,
+                    box.LowerLeft.X,
+                    box.UpperRight.X,
+                    box.LowerLeft.Y,
+                    box.UpperRight.Y
+                );
+            }
+
+            public GeoPoint2 PointAt(double u)
+            {
+                if (Ellipse2 is GeoEllipse2 e2)
+                {
+                    double t = ParamStart + u * (ParamEnd - ParamStart);
+                    double norm = (t / (2.0 * Math.PI)) % 1.0;
+
+                    if (norm < 0.0)
+                    {
+                        norm += 1.0;
+                    }
+
+                    return e2.GetPointAtParameter(norm);
+                }
+
+                return Spline2.GetPointAtParameter(u);
+            }
+
+            public void AddIntersections(GeoEdge2 edge, Tolerance tolerance, List<double> into)
+            {
+                try
+                {
+                    IReadOnlyList<GeoPoint2> hits =
+                        Ellipse2 is GeoEllipse2 e2
+                            ? e2.GetIntersections(edge, tolerance)
+                            : Spline2.GetIntersections(edge, tolerance);
+
+                    if (hits != null)
+                    {
+                        foreach (GeoPoint2 pt in hits)
+                        {
+                            AddHitParameter(pt, tolerance, into);
+                        }
+                    }
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+            }
+
+            public void AddIntersections(CurveSource other, Tolerance tolerance, List<double> into)
+            {
+                try
+                {
+                    IReadOnlyList<GeoPoint2> hits;
+
+                    if (Ellipse2 is GeoEllipse2 e2)
+                    {
+                        hits =
+                            other.Ellipse2 is GeoEllipse2 oe2
+                                ? e2.GetIntersections(oe2, tolerance)
+                                : other.Spline2.GetIntersections(e2, tolerance);
+                    }
+                    else
+                    {
+                        hits =
+                            other.Ellipse2 is GeoEllipse2 oe2
+                                ? Spline2.GetIntersections(oe2, tolerance)
+                                : Spline2.GetIntersections(other.Spline2, tolerance);
+                    }
+
+                    if (hits != null)
+                    {
+                        foreach (GeoPoint2 pt in hits)
+                        {
+                            AddHitParameter(pt, tolerance, into);
+                        }
+                    }
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+            }
+
+            private void AddHitParameter(GeoPoint2 pt, Tolerance tolerance, List<double> into)
+            {
+                if (Ellipse2 is GeoEllipse2 e2)
+                {
+                    double t = e2.GetParameterAtPoint(pt) * (2.0 * Math.PI);
+
+                    if (IsClosed)
+                    {
+                        double u = t / (2.0 * Math.PI);
+
+                        if (u > 1E-9 && u < 1.0 - 1E-9)
+                        {
+                            into.Add(u);
+                        }
+
+                        return;
+                    }
+
+                    double shift = Math.Ceiling((ParamStart - 1E-7 - t) / (2.0 * Math.PI));
+                    t += shift * 2.0 * Math.PI;
+
+                    if (t >= ParamStart - 1E-7 && t <= ParamEnd + 1E-7)
+                    {
+                        double u = (t - ParamStart) / (ParamEnd - ParamStart);
+
+                        if (u > 1E-9 && u < 1.0 - 1E-9)
+                        {
+                            into.Add(u);
+                        }
+                    }
+
+                    return;
+                }
+
+                double su = Spline2.GetParameterAtPoint(pt, tolerance);
+
+                if (!double.IsNaN(su) && su > 1E-9 && su < 1.0 - 1E-9)
+                {
+                    into.Add(su);
+                }
+            }
         }
 
         /// <summary>An edge of an object: a line, or an arc of a bulge of half a turn at most; and where it is cut.</summary>
@@ -2344,7 +2738,7 @@ namespace OpenCAD2D
             public IReadOnlyList<GeoPoint2> Outline { get; set; }
 
             /// <summary>The loop of the face; an island's outline turned to run counter-clockwise.</summary>
-            public CadBoundaryLoop ToLoop(bool reverse)
+            public CadBoundaryLoop ToLoop(bool reverse, Tolerance tolerance)
             {
                 var sources = new List<string>();
 
@@ -2359,7 +2753,7 @@ namespace OpenCAD2D
 
                 if (Steps.Exists(s => s.Piece.Curve != null))
                 {
-                    CadBoundaryLoop analytic = TryAnalyticLoop(reverse, sources);
+                    CadBoundaryLoop analytic = TryAnalyticLoop(reverse, sources, tolerance);
 
                     if (analytic != null)
                     {
@@ -2380,7 +2774,7 @@ namespace OpenCAD2D
                 return Corners(vertices, bulges, sources.AsReadOnly());
             }
 
-            private CadBoundaryLoop TryAnalyticLoop(bool reverse, List<string> sources)
+            private CadBoundaryLoop TryAnalyticLoop(bool reverse, List<string> sources, Tolerance tolerance)
             {
                 int count = Steps.Count;
 
@@ -2403,7 +2797,7 @@ namespace OpenCAD2D
                     ordered.AddRange(Steps);
                 }
 
-                // Merge consecutive steps belonging to the same analytic curve without wrapping past [0, 1].
+                // Merge consecutive steps belonging to the same analytic curve (including across the 0/1 seam of closed curves).
                 var runs = new List<CycleRun>();
 
                 foreach ((Piece piece, bool forward) in ordered)
@@ -2424,14 +2818,42 @@ namespace OpenCAD2D
                     {
                         CycleRun prev = runs[runs.Count - 1];
 
-                        if (
-                            ReferenceEquals(prev.Curve, piece.Curve)
-                            && prev.Forward == forward
-                            && Math.Abs(prev.U1 - u0) <= 1E-5
-                        )
+                        if (ReferenceEquals(prev.Curve, piece.Curve) && prev.Forward == forward)
                         {
-                            prev.U1 = u1;
-                            continue;
+                            double prevEndMod = prev.U1 - Math.Floor(prev.U1);
+
+                            if (Math.Abs(prev.U1 - u0) <= 1E-5)
+                            {
+                                prev.U1 = u1;
+                                continue;
+                            }
+
+                            if (piece.Curve.IsClosed)
+                            {
+                                if (forward && Math.Abs(prev.U1 - 1.0) <= 1E-5 && Math.Abs(u0) <= 1E-5)
+                                {
+                                    prev.U1 = 1.0 + u1;
+                                    continue;
+                                }
+
+                                if (forward && prev.U1 > 1.0 && Math.Abs(prevEndMod - u0) <= 1E-5)
+                                {
+                                    prev.U1 = Math.Floor(prev.U1) + u1;
+                                    continue;
+                                }
+
+                                if (!forward && Math.Abs(prev.U1) <= 1E-5 && Math.Abs(u0 - 1.0) <= 1E-5)
+                                {
+                                    prev.U1 = u1 - 1.0;
+                                    continue;
+                                }
+
+                                if (!forward && prev.U1 < 0.0 && Math.Abs(prev.U1 + 1.0 - u0) <= 1E-5)
+                                {
+                                    prev.U1 = u1 - 1.0;
+                                    continue;
+                                }
+                            }
                         }
                     }
 
@@ -2448,10 +2870,26 @@ namespace OpenCAD2D
                     CycleRun first = runs[0];
                     CycleRun last = runs[runs.Count - 1];
 
-                    if (first.Forward == last.Forward && Math.Abs(last.U1 - first.U0) <= 1E-5)
+                    if (first.Forward == last.Forward)
                     {
-                        first.U0 = last.U0;
-                        runs.RemoveAt(runs.Count - 1);
+                        if (Math.Abs(last.U1 - first.U0) <= 1E-5)
+                        {
+                            first.U0 = last.U0;
+                            runs.RemoveAt(runs.Count - 1);
+                        }
+                        else if (first.Curve.IsClosed)
+                        {
+                            if (first.Forward && Math.Abs(last.U1 - 1.0) <= 1E-5 && Math.Abs(first.U0) <= 1E-5)
+                            {
+                                first.U0 = last.U0 - 1.0;
+                                runs.RemoveAt(runs.Count - 1);
+                            }
+                            else if (!first.Forward && Math.Abs(last.U1) <= 1E-5 && Math.Abs(first.U0 - 1.0) <= 1E-5)
+                            {
+                                first.U0 = last.U0 + 1.0;
+                                runs.RemoveAt(runs.Count - 1);
+                            }
+                        }
                     }
                 }
 
@@ -2460,13 +2898,14 @@ namespace OpenCAD2D
 
                 if (
                     singleCurve != null
+                    && singleCurve.IsClosed
                     && runs.All(r => ReferenceEquals(r.Curve, singleCurve))
                     && Math.Abs(runs.Sum(r => Math.Abs(r.U1 - r.U0)) - 1.0) <= 1E-4
                 )
                 {
                     IReadOnlyList<GeoPoint2> outline = reverse ? Outline.Reverse().ToList().AsReadOnly() : Outline;
 
-                    if (singleCurve.WholeEllipse is GeoEllipse3 wholeEllipse)
+                    if (singleCurve.Ellipse3 is GeoEllipse3 wholeEllipse)
                     {
                         return new CadBoundaryLoop(
                             Array.Empty<GeoPoint2>(),
@@ -2478,9 +2917,9 @@ namespace OpenCAD2D
                         );
                     }
 
-                    GeoSpline3 fullSpline = singleCurve.GetSpline();
+                    GeoSpline3 fullSpline = singleCurve.Spline3;
 
-                    if (fullSpline != null && fullSpline.StartPoint.IsEqualTo(fullSpline.EndPoint, Tolerance.Default))
+                    if (fullSpline != null && fullSpline.StartPoint.IsEqualTo(fullSpline.EndPoint, tolerance))
                     {
                         GeoSpline3 oriented = runs[0].Forward ? fullSpline : fullSpline.Reverse();
                         return new CadBoundaryLoop(
@@ -2494,7 +2933,8 @@ namespace OpenCAD2D
                     }
                 }
 
-                // Composite loop: emit exact GeoEdge3 for lines/arcs and exact GeoSpline3 (sub-splines via Split) for curves.
+                // Composite loop: emit exact GeoEdge3 for lines/arcs, CadEllipticArcEdge (72=3) for partial ellipses,
+                // and exact GeoSpline3 (sub-splines via Split) for splines.
                 var up = new GeoVector3(0.0, 0.0, 1.0);
                 var edges = new List<object>(runs.Count);
 
@@ -2512,29 +2952,31 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        GeoSpline3 full = run.Curve.GetSpline();
+                        if (run.Curve.Ellipse3 is GeoEllipse3 ell3)
+                        {
+                            double uLo = Math.Min(run.U0, run.U1);
+                            double uHi = Math.Max(run.U0, run.U1);
+
+                            if (uHi - uLo <= 1E-7)
+                            {
+                                continue;
+                            }
+
+                            double span = run.Curve.ParamEnd - run.Curve.ParamStart;
+                            double pFrom = run.Curve.ParamStart + uLo * span;
+                            double pTo = run.Curve.ParamStart + uHi * span;
+                            edges.Add(new CadEllipticArcEdge(ell3, pFrom, pTo, run.Forward));
+                            continue;
+                        }
+
+                        GeoSpline3 full = run.Curve.Spline3;
 
                         if (full == null)
                         {
                             return null;
                         }
 
-                        double lo = Math.Max(0.0, Math.Min(run.U0, run.U1));
-                        double hi = Math.Min(1.0, Math.Max(run.U0, run.U1));
-
-                        if (hi - lo <= 1E-7)
-                        {
-                            continue;
-                        }
-
-                        GeoSpline3 part = SubSpline(full, lo, hi);
-
-                        if (!run.Forward)
-                        {
-                            part = part.Reverse();
-                        }
-
-                        edges.Add(part);
+                        AddSubSplines(full, run.U0, run.U1, run.Forward, edges);
                     }
 
                     if (edges.Count == 0)
@@ -2542,37 +2984,24 @@ namespace OpenCAD2D
                         return null;
                     }
 
-                    // Align straight GeoEdge3 endpoints to adjacent spline endpoints when a mid-curve chord cut occurred.
+                    // Verify consecutive analytic edge endpoints meet within the session tolerance (no fixed snap).
+                    double gapLimit = Math.Max(tolerance.EqualPoint, 1E-6);
+
                     for (int i = 0; i < edges.Count; i++)
                     {
-                        if (!(edges[i] is GeoEdge3 edge) || edge.IsArc)
-                        {
-                            continue;
-                        }
-
-                        object prev = edges[(i - 1 + edges.Count) % edges.Count];
-                        object next = edges[(i + 1) % edges.Count];
-                        GeoPoint3 start =
-                            prev is GeoSpline3 ps && edge.StartPoint.DistanceTo(ps.EndPoint) <= 1.0
-                                ? ps.EndPoint
-                                : edge.StartPoint;
-                        GeoPoint3 end =
-                            next is GeoSpline3 ns && edge.EndPoint.DistanceTo(ns.StartPoint) <= 1.0
-                                ? ns.StartPoint
-                                : edge.EndPoint;
-
                         if (
-                            !start.IsEqualTo(edge.StartPoint, Tolerance.Default)
-                            || !end.IsEqualTo(edge.EndPoint, Tolerance.Default)
+                            !TryEdgeEndpoints(edges[i], out _, out GeoPoint3 curEnd)
+                            || !TryEdgeEndpoints(edges[(i + 1) % edges.Count], out GeoPoint3 nextStart, out _)
+                            || curEnd.DistanceTo(nextStart) > gapLimit
                         )
                         {
-                            edges[i] = new GeoEdge3(start, end);
+                            return null;
                         }
                     }
 
                     // Verify DxfHatch accepts the reconstructed edge loop cleanly before committing to it.
                     var probe = new DxfHatch();
-                    probe.AppendLoop(new DxfHatchLoop(DxfHatchLoopTypes.External, edges));
+                    probe.AppendLoop(CadHatchBoundaries.BuildEdgeLoop(DxfHatchLoopTypes.External, edges));
                     double area = probe.Area;
                     IReadOnlyList<GeoPoint2> outline = reverse ? Outline.Reverse().ToList().AsReadOnly() : Outline;
 
@@ -2592,6 +3021,96 @@ namespace OpenCAD2D
                     when (e is ArgumentException || e is InvalidOperationException || e is ArgumentOutOfRangeException)
                 {
                     return null;
+                }
+            }
+
+            private static void AddSubSplines(
+                GeoSpline3 full,
+                double u0,
+                double u1,
+                bool forward,
+                List<object> edges
+            )
+            {
+                double lo = Math.Min(u0, u1);
+                double hi = Math.Max(u0, u1);
+
+                if (hi - lo <= 1E-7)
+                {
+                    return;
+                }
+
+                // A closed spline run that crosses the 0/1 seam splits cleanly into two sub-splines in [0, 1].
+                if (lo < -1E-7)
+                {
+                    GeoSpline3 tail = SubSpline(full, Math.Max(0.0, lo + 1.0), 1.0);
+                    GeoSpline3 head = SubSpline(full, 0.0, Math.Min(1.0, hi));
+
+                    if (forward)
+                    {
+                        edges.Add(tail);
+                        edges.Add(head);
+                    }
+                    else
+                    {
+                        edges.Add(head.Reverse());
+                        edges.Add(tail.Reverse());
+                    }
+
+                    return;
+                }
+
+                if (hi > 1.0 + 1E-7)
+                {
+                    GeoSpline3 tail = SubSpline(full, Math.Max(0.0, lo), 1.0);
+                    GeoSpline3 head = SubSpline(full, 0.0, Math.Min(1.0, hi - 1.0));
+
+                    if (forward)
+                    {
+                        edges.Add(tail);
+                        edges.Add(head);
+                    }
+                    else
+                    {
+                        edges.Add(head.Reverse());
+                        edges.Add(tail.Reverse());
+                    }
+
+                    return;
+                }
+
+                GeoSpline3 part = SubSpline(full, Math.Max(0.0, lo), Math.Min(1.0, hi));
+                edges.Add(forward ? part : part.Reverse());
+            }
+
+            private static bool TryEdgeEndpoints(object edge, out GeoPoint3 start, out GeoPoint3 end)
+            {
+                switch (edge)
+                {
+                    case CadEllipticArcEdge ellArc:
+                        start = ellArc.StartPoint;
+                        end = ellArc.EndPoint;
+                        return true;
+                    case GeoSpline3 spline:
+                        start = spline.StartPoint;
+                        end = spline.EndPoint;
+                        return true;
+                    case GeoEdge3 ge:
+                        start = ge.StartPoint;
+                        end = ge.EndPoint;
+                        return true;
+                    case GeoLine3 line:
+                        start = line.StartPoint;
+                        end = line.EndPoint;
+                        return true;
+                    case GeoArc3 arc:
+                        start = arc.StartPoint;
+                        end = arc.EndPoint;
+                        return true;
+                    default:
+                        start = default;
+                        end = default;
+                        return false;
                 }
             }
 

@@ -290,7 +290,14 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
 
             Run(session, "HPBOUND", "0", "-BOUNDARY", P(10, 10), Enter);
-            Assert.Equal(2, doc.ModelSpace.Block.OfType<DxfUnknownEntity>().Count(e => e.DxfName == "REGION"));
+            List<DxfUnknownEntity> rectRegions = doc
+                .ModelSpace.Block.OfType<DxfUnknownEntity>()
+                .Where(e => e.DxfName == "REGION")
+                .ToList();
+            Assert.Equal(2, rectRegions.Count);
+            double[] rectAreas = rectRegions.Select(r => r.GetRegionShape().Area).OrderBy(a => a).ToArray();
+            Assert.Equal(3600.0, rectAreas[0], 4);
+            Assert.Equal(10000.0, rectAreas[1], 4);
 
             // 2) -BOUNDARY Advanced -> Boundary set -> New restricts candidate set to the outer rectangle alone.
             var dbSet = new DxfDatabase("AC1032");
@@ -309,7 +316,11 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession sEll = Fresh(docEll);
             Run(sEll, "HPBOUND", "0", "-BOUNDARY", P(50, 50), Enter);
             Assert.Contains("BOUNDARY created 1 region", sEll.History);
-            Assert.Single(docEll.ModelSpace.Block.OfType<DxfUnknownEntity>(), e => e.DxfName == "REGION");
+            DxfUnknownEntity ellReg = Assert.Single(
+                docEll.ModelSpace.Block.OfType<DxfUnknownEntity>(),
+                e => e.DxfName == "REGION"
+            );
+            Assert.Equal(Math.PI * 40.0 * 20.0, ellReg.GetRegionShape().Area, 3);
 
             var dbArc = new DxfDatabase("AC1032");
             dbArc.ModelSpace.AppendEntity(
@@ -327,7 +338,114 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession sArc = Fresh(docArc);
             Run(sArc, "HPBOUND", "0", "-BOUNDARY", P(50, 10), Enter);
             Assert.Contains("BOUNDARY created 1 region", sArc.History);
-            Assert.Single(docArc.ModelSpace.Block.OfType<DxfUnknownEntity>(), e => e.DxfName == "REGION");
+            DxfUnknownEntity arcReg = Assert.Single(
+                docArc.ModelSpace.Block.OfType<DxfUnknownEntity>(),
+                e => e.DxfName == "REGION"
+            );
+            Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, arcReg.GetRegionShape().Area, 3);
+        }
+
+        [Fact]
+        public void BoundaryTyped_RegionOnWholeEllipseCutByLine_HasHalfEllipseAreaAndPerimeter()
+        {
+            var db = new DxfDatabase("AC1032");
+            FullEllipse(db, 50, 50, 50, 25);
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(50, 0, 0), new GeoPoint3(50, 100, 0)));
+            CadDocument doc = CadDocument.From(db, "r17-cut-ell.dxf");
+            CadCommandSession session = Fresh(doc);
+
+            Run(session, "HPBOUND", "0", "-BOUNDARY", P(75, 50), Enter);
+            Assert.Contains("BOUNDARY created 1 region", session.History);
+            DxfUnknownEntity reg = Assert.Single(
+                doc.ModelSpace.Block.OfType<DxfUnknownEntity>(),
+                e => e.DxfName == "REGION"
+            );
+            DxfRegionShape shape = reg.GetRegionShape();
+            Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, shape.Area, 3);
+            Assert.InRange(shape.Perimeter, 171.09, 171.12);
+        }
+
+        [Fact]
+        public void HatchEditTyped_RecreateBoundaryRegion_OnPickedLineAndEllipticArc_CreatesOneRegion()
+        {
+            var db = new DxfDatabase("AC1032");
+            db.ModelSpace.AppendEntity(
+                new DxfEllipse(
+                    new GeoPoint3(50, 0, 0),
+                    new GeoVector3(0, 0, 1),
+                    new GeoVector3(50, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI
+                )
+            );
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            CadDocument doc = CadDocument.From(db, "r10-recreate-ellarc.dxf");
+            CadCommandSession session = Fresh(doc);
+
+            Run(session, "-HATCH", P(50, 10), Enter);
+            DxfHatch hatch = Assert.Single(All<DxfHatch>(doc.ModelSpace));
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "B", "R", "N");
+            Assert.Contains("Created 1 region.", session.History);
+            DxfUnknownEntity reg = Assert.Single(
+                doc.ModelSpace.Block.OfType<DxfUnknownEntity>(),
+                e => e.DxfName == "REGION"
+            );
+            Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, reg.GetRegionShape().Area, 3);
+        }
+
+        [Fact]
+        public void Hatch_HpboundretainOn_PickInsideEllipseEllipticArcAndSpline_RetainsAndAssociatesBoundary()
+        {
+            // 1) Whole ELLIPSE pick with HPBOUNDRETAIN = 1: retains REGION (matching AutoCAD 2021 probe3) and associates hatch with it.
+            var dbE = new DxfDatabase("AC1032");
+            FullEllipse(dbE, 50, 50, 50, 25);
+            CadDocument docE = CadDocument.From(dbE, "r14-ret-ell.dxf");
+            CadCommandSession sE = Fresh(docE);
+            Run(sE, "HPBOUNDRETAIN", "1", "-HATCH", P(50, 50), Enter);
+            DxfUnknownEntity regE = Assert.Single(
+                docE.ModelSpace.Block.OfType<DxfUnknownEntity>(),
+                e => e.DxfName == "REGION"
+            );
+            Assert.Equal(Math.PI * 50.0 * 25.0, regE.GetRegionShape().Area, 3);
+            DxfHatch hE = Assert.Single(All<DxfHatch>(docE.ModelSpace));
+            Assert.Same(regE, Assert.Single(hE.GetAssociatedObjectsAt(0)));
+
+            // 2) LINE + ELLIPSE ARC pick with HPBOUNDRETAIN = 1: retains REGION and associates hatch with it.
+            var dbEA = new DxfDatabase("AC1032");
+            dbEA.ModelSpace.AppendEntity(
+                new DxfEllipse(
+                    new GeoPoint3(50, 0, 0),
+                    new GeoVector3(0, 0, 1),
+                    new GeoVector3(50, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI
+                )
+            );
+            dbEA.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            CadDocument docEA = CadDocument.From(dbEA, "r14-ret-ellarc.dxf");
+            CadCommandSession sEA = Fresh(docEA);
+            Run(sEA, "HPBOUNDRETAIN", "1", "-HATCH", P(50, 10), Enter);
+            DxfUnknownEntity regEA = Assert.Single(
+                docEA.ModelSpace.Block.OfType<DxfUnknownEntity>(),
+                e => e.DxfName == "REGION"
+            );
+            Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, regEA.GetRegionShape().Area, 3);
+            DxfHatch hEA = Assert.Single(All<DxfHatch>(docEA.ModelSpace));
+            Assert.Same(regEA, Assert.Single(hEA.GetAssociatedObjectsAt(0)));
+
+            // 3) Closed SPLINE pick with HPBOUNDRETAIN = 1: retains DxfSpline (ACIS spline surface unsupported) and associates hatch with it.
+            var dbS = new DxfDatabase("AC1032");
+            DxfSpline origSpline = ClosedCubicSpline(dbS);
+            CadDocument docS = CadDocument.From(dbS, "r14-ret-spl.dxf");
+            CadCommandSession sS = Fresh(docS);
+            Run(sS, "HPBOUNDRETAIN", "1", "-HATCH", P(25, 25), Enter);
+            List<DxfSpline> splines = All<DxfSpline>(docS.ModelSpace);
+            Assert.Equal(2, splines.Count);
+            DxfSpline retainedSpline = Assert.Single(splines, sp => !ReferenceEquals(sp, origSpline));
+            DxfHatch hS = Assert.Single(All<DxfHatch>(docS.ModelSpace));
+            Assert.Same(retainedSpline, Assert.Single(hS.GetAssociatedObjectsAt(0)));
         }
 
         #endregion
@@ -485,6 +603,81 @@ namespace OpenCAD2D.UnitTest
             Assert.False(loopComp.IsPolyline);
             Assert.Equal(4, loopComp.Curves.Count);
             Assert.Single(loopComp.Curves, c => c is GeoSpline3);
+        }
+
+        [Fact]
+        public void HatchPickInternalPoint_ExactAnalyticCuts_SplineCutByLine_AndWholeEllipseCutByLine_With72Eq3()
+        {
+            // 1) Cubic Bezier spline (0,0),(300,600),(700,-300),(1000,0) cut by LINE (0,0)-(1000,0):
+            //    exact crossing is at t=2/3 -> x = 18200/27 = 674.074074..., area = 2432000/27 = 90074.074074...
+            var dbS = new DxfDatabase("AC1027");
+            dbS.ModelSpace.AppendEntity(
+                new DxfSpline(
+                    3,
+                    false,
+                    false,
+                    false,
+                    new[]
+                    {
+                        new GeoPoint3(0, 0, 0),
+                        new GeoPoint3(300, 600, 0),
+                        new GeoPoint3(700, -300, 0),
+                        new GeoPoint3(1000, 0, 0),
+                    },
+                    new[] { 0.0, 0, 0, 0, 1, 1, 1, 1 },
+                    null,
+                    1E-10,
+                    1E-10
+                )
+            );
+            dbS.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 0, 0)));
+            CadDocument docS = CadDocument.From(dbS, "r6-spline-cut.dxf");
+            CadCommandSession sS = Fresh(docS);
+            Run(sS, "-HATCH", P(200, 50), Enter);
+            DxfHatch hS = Assert.Single(All<DxfHatch>(docS.ModelSpace));
+            DxfHatchLoop loopS = hS.GetLoopAt(0);
+            Assert.False(loopS.IsPolyline);
+            Assert.Equal(2, loopS.Curves.Count);
+            GeoLine3 cutLine = Assert.Single(loopS.Curves.OfType<GeoLine3>());
+            double expectedX = 18200.0 / 27.0;
+            double expectedArea = 2432000.0 / 27.0;
+            Assert.Equal(expectedArea, hS.Area, 2);
+            double lineMaxX = Math.Max(cutLine.StartPoint.X, cutLine.EndPoint.X);
+            double lineMinX = Math.Min(cutLine.StartPoint.X, cutLine.EndPoint.X);
+            Assert.Equal(0.0, lineMinX, 4);
+            Assert.Equal(expectedX, lineMaxX, 4);
+            Assert.Equal(0.0, cutLine.StartPoint.Y, 4);
+            Assert.Equal(0.0, cutLine.EndPoint.Y, 4);
+
+            // 2) Whole ELLIPSE center (50,50) radii (50,25) cut by vertical LINE (50,0)-(50,100), pick (75,50):
+            //    must produce a 2-edge analytic loop (line + 72=3 elliptic arc), exact half-ellipse area,
+            //    and HATCHGENERATEBOUNDARY must recreate a DxfEllipse arc (not DxfSpline).
+            var dbE = new DxfDatabase("AC1027");
+            DxfEllipse origEll = FullEllipse(dbE, 50, 50, 50, 25);
+            dbE.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(50, 0, 0), new GeoPoint3(50, 100, 0)));
+            CadDocument docE = CadDocument.From(dbE, "r6-ell-cut.dxf");
+            CadCommandSession sE = Fresh(docE);
+            Run(sE, "-HATCH", P(75, 50), Enter);
+            DxfHatch hE = Assert.Single(All<DxfHatch>(docE.ModelSpace));
+            DxfHatchLoop loopE = hE.GetLoopAt(0);
+            Assert.False(loopE.IsPolyline);
+            Assert.Equal(2, loopE.Curves.Count);
+            Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, hE.Area, 3);
+            using (var ms = new System.IO.MemoryStream())
+            {
+                docE.Database.Save(ms);
+                string dxfE = System.Text.Encoding.UTF8.GetString(ms.ToArray()).Replace("\r\n", "\n");
+                Assert.Contains("\n 72\n3\n", dxfE);
+            }
+
+            Run(sE, "HATCHGENERATEBOUNDARY", new[] { hE.Handle }, Enter);
+            List<DxfEllipse> genEllipses = All<DxfEllipse>(docE.ModelSpace);
+            Assert.Equal(2, genEllipses.Count);
+            DxfEllipse arcOut = Assert.Single(genEllipses, e => !ReferenceEquals(e, origEll));
+            Assert.False(arcOut.Closed);
+            Assert.Equal(50.0, arcOut.Center.X, 4);
+            Assert.Equal(50.0, arcOut.Center.Y, 4);
+            Assert.Empty(All<DxfSpline>(docE.ModelSpace));
         }
 
         #endregion

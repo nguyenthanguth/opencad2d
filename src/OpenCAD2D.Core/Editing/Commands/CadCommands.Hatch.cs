@@ -461,7 +461,7 @@ namespace OpenCAD2D
             CadHatchSettings settings,
             GeoPoint2? onceOrigin,
             HatchRun run,
-            IReadOnlyDictionary<CadBoundaryLoop, DxfPolyline> polylines,
+            IReadOnlyDictionary<CadBoundaryLoop, IReadOnlyList<DxfEntity>> retained,
             out string fault
         )
         {
@@ -476,10 +476,10 @@ namespace OpenCAD2D
 
                 foreach (CadBoundaryLoop loop in loops)
                 {
-                    // A loop drawn follows the polyline kept of it, where there is one.
+                    // A loop drawn or retained under HPBOUNDRETAIN follows the retained boundary entity(ies), where present.
                     objects.Add(
-                        polylines != null && polylines.TryGetValue(loop, out DxfPolyline kept)
-                            ? new List<DxfEntity> { kept }
+                        retained != null && retained.TryGetValue(loop, out IReadOnlyList<DxfEntity> kept) && kept.Count > 0
+                            ? kept
                             : loop.Sources.Select(h => s.Document.FindEntity(h)).Where(e => e != null).ToList()
                     );
                 }
@@ -571,7 +571,7 @@ namespace OpenCAD2D
 
                 if (loop.Edges != null && loop.Edges.Count > 0)
                 {
-                    hatch.AppendLoop(new DxfHatchLoop(type, loop.Edges));
+                    hatch.AppendLoop(CadHatchBoundaries.BuildEdgeLoop(type, loop.Edges));
                 }
                 else if (loop.Curve != null)
                 {
