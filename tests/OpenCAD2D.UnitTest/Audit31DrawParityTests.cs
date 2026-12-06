@@ -462,7 +462,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DIMRADIUS", P(25, 0));
             Assert.True(session.IsRunning);
             Assert.Equal("Select arc or circle:", session.PromptText);
-            Assert.DoesNotContain("Object selected is not a circle or arc.", session.History);
+            Assert.Contains("Object selected is not a circle or arc.", session.History);
 
             Run(session, P(10, 0), P(15, 0));
             Assert.False(session.IsRunning);

@@ -32,7 +32,7 @@ namespace OpenCAD2D
             GeoPoint2 center = default;
             double radius = 0.0;
 
-            foreach (CadPrompt prompt in PickArcOrCircle(c, "No Object Found.", (entity, origin, r, _) =>
+            foreach (CadPrompt prompt in PickArcOrCircle(c, null, (entity, origin, r, _) =>
                 {
                     picked = entity;
                     center = new GeoPoint2(origin.X, origin.Y);
@@ -100,8 +100,18 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle"))
                 {
-                    yield return DimTextAnglePrompt();
-                    ReadDimTextAngle(c, ref textAngle);
+                    var askedAngle = new Ref<double?>();
+
+                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (askedAngle.Value.HasValue)
+                    {
+                        textAngle = TextAngle(c, askedAngle.Value.Value);
+                    }
+
                     continue;
                 }
 

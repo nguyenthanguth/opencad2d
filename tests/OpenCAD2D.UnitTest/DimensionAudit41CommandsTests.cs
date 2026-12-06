@@ -158,6 +158,28 @@ namespace OpenCAD2D.UnitTest
                 Assert.Contains("Cannot justify text.", s.History.Skip(before));
                 Assert.Null(DimjustOverride(Entity<DxfOrdinateDimension>(doc, ord)));
             }
+
+            // 8. UCS Z 180: DIMTEDIT Left/Right on a WCS horizontal dimension follows the dimension's own plane,
+            // not the current UCS (AutoCAD 2021 probe5: UCS180_H_L just=1, UCS180_H_R just=2).
+            Run(s, "UCS", "Z", "180");
+            Run(s, "DIMTEDIT", new[] { lin }, "Left");
+            Assert.Equal(1, DimjustOverride(Entity<DxfRotatedDimension>(doc, lin)));
+            Run(s, "DIMTEDIT", new[] { lin }, "Right");
+            Assert.Equal(2, DimjustOverride(Entity<DxfRotatedDimension>(doc, lin)));
+            Run(s, "UCS", "W");
+
+            // 9. Changing DIMJUST leaves unrelated overrides untouched without rewriting every variable (e.g. a
+            // loaded dimension whose style holds DIMTXT=0 or carries another override like DIMDEC=1).
+            Run(s, "DIMOVERRIDE", "DIMDEC", "1", Enter, new[] { lin }, Enter);
+            doc.Database.DimStyleTable["Standard"].Dimtxt = 0.0;
+            Run(s, "DIMTEDIT", new[] { lin }, "Left");
+            d = Entity<DxfRotatedDimension>(doc, lin);
+            Assert.Equal(1, DimjustOverride(d));
+            Assert.Equal(1, d.Dimdec);
+            Run(s, "DIMTEDIT", new[] { lin }, "Center");
+            d = Entity<DxfRotatedDimension>(doc, lin);
+            Assert.Null(DimjustOverride(d));
+            Assert.Equal(1, d.Dimdec);
         }
 
         [Fact]
@@ -387,6 +409,19 @@ namespace OpenCAD2D.UnitTest
             Run(s, (object)new[] { circle });
             Assert.False(s.IsRunning);
             Assert.True(All<DxfLine>(doc.ModelSpace).Count > linesBefore);
+
+            // 5. DIMJOGGED: miss re-prompts quietly (no message written, matching AutoCAD 2021), then valid circle succeeds.
+            Run(s, "DIMJOGGED");
+            Assert.Equal("Select arc or circle:", s.PromptText);
+            beforeMiss = s.History.Count;
+            Run(s, P(20, 20));
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or circle:", s.PromptText);
+            Assert.DoesNotContain("No Object Found.", s.History.Skip(beforeMiss));
+            Assert.DoesNotContain("Nothing selected.", s.History.Skip(beforeMiss));
+            Run(s, new[] { circle }, P(31, 1), P(40, 10), P(35, 5));
+            Assert.False(s.IsRunning);
+            Assert.Single(All<DxfRadialDimensionLarge>(doc.ModelSpace));
         }
 
         [Fact]

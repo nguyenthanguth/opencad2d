@@ -215,18 +215,23 @@ namespace OpenCAD2D
                 }
 
                 string side = c.Input.Text;
-                ChangeDimensions(c, only, "Text position", side, d => JustifyWords(c, d, side));
+                ChangeDimensions(c, only, "Text position", side, d => JustifyWords(d, side));
             }
             else if (c.Input.Is("Angle"))
             {
-                yield return CadPrompt.ForAngle("Specify angle for dimension text").Refusing("Invalid Input.");
+                var askedAngle = new Ref<double?>();
 
-                if (c.Input.Kind != CadInputKind.Number)
+                foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle for dimension text", null, askedAngle))
+                {
+                    yield return prompt;
+                }
+
+                if (!askedAngle.Value.HasValue)
                 {
                     yield break;
                 }
 
-                double? angle = TextAngle(c, c.Input.Number);
+                double? angle = TextAngle(c, askedAngle.Value.Value);
 
                 if (!angle.HasValue)
                 {
@@ -471,7 +476,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// An angle typed or picked for the words, in the UCS, as the turn of the text in the world in <c>[0, 2*pi)</c>;
-        /// null when 0 was typed (the style's own default), even where a non-zero typed angle wraps to world 0.
+        /// null when 0 (or any full turn such as 360) was typed (the style's own default), even where a non-zero typed angle
+        /// wraps to world 0.
         /// </summary>
         private static double? TextAngle(CadCommandContext c, double ucsAngle) =>
             WholeTurnRadians(ucsAngle) == 0.0 ? (double?)null : WholeTurnRadians(c.Session.Ucs.AngleToWorld(ucsAngle));
@@ -1021,7 +1027,7 @@ namespace OpenCAD2D
         /// does (DIMJUST 1/2 by visual side on linear dimensions, 2/1 on arc length dimensions, 1/2 on angular and round
         /// dimensions, and 0 for Center).
         /// </summary>
-        private static void JustifyWords(CadCommandContext c, DxfDimension dimension, string side)
+        private static void JustifyWords(DxfDimension dimension, string side)
         {
             int just;
 
@@ -1060,7 +1066,8 @@ namespace OpenCAD2D
                     double oblique = ObliqueOf(dimension);
                     GeoPoint2 q1 = Foot(p1, onLine, along, oblique);
                     GeoPoint2 q2 = Foot(p2, onLine, along, oblique);
-                    bool firstLeft = c.Session.Ucs.ToUcs(q2 - q1).X > 1E-9;
+                    // AutoCAD 2021 picks DIMJUST 1 vs 2 from the dimension's own plane, independent of the current UCS.
+                    bool firstLeft = (q2 - q1).X > 1E-9;
                     just = left == firstLeft ? 1 : 2;
                 }
                 else if (dimension is DxfArcDimension)
@@ -1073,11 +1080,84 @@ namespace OpenCAD2D
                 }
             }
 
-            DxfDimStyleTableRecord data = dimension.GetDimstyleData();
-            data.Keep(DxfDimVariable.Named("Dimjust"), just);
-            dimension.SetFromStyle();
-            dimension.SetDimstyleData(data);
+            SetDimjustOverride(dimension, just);
             dimension.UsingDefaultTextPosition = true;
+        }
+
+        /// <summary>
+        /// Updates only the DIMJUST (group 280) override on <paramref name="dimension"/>: writes group 280 when
+        /// <paramref name="just"/> differs from the dimension's style, or removes only the group 280 pair from ACAD's
+        /// DSTYLE block when it matches, leaving every other override and application untouched.
+        /// </summary>
+        private static void SetDimjustOverride(DxfDimension dimension, int just)
+        {
+            int styleJust = dimension.DimensionStyle?.Dimjust ?? 0;
+
+            if (just != styleJust)
+            {
+                dimension.WriteOverride(DxfDimVariable.Named("Dimjust"), just);
+                return;
+            }
+
+            IReadOnlyList<DxfTypedValue> acad = dimension.GetXDataForApplication("ACAD");
+
+            if (acad == null || acad.Count == 0)
+            {
+                return;
+            }
+
+            var kept = new List<DxfTypedValue>(acad.Count);
+            bool removed = false;
+            int dstyleStart = -1;
+
+            for (int i = 0; i < acad.Count; i++)
+            {
+                DxfTypedValue item = acad[i];
+
+                if (
+                    dstyleStart < 0
+                    && item.TypeCode == 1000
+                    && string.Equals(item.Value, "DSTYLE", StringComparison.OrdinalIgnoreCase)
+                    && i + 1 < acad.Count
+                    && acad[i + 1].TypeCode == 1002
+                    && acad[i + 1].Value == "{"
+                )
+                {
+                    dstyleStart = kept.Count;
+                    kept.Add(item);
+                    kept.Add(acad[++i]);
+                    continue;
+                }
+
+                if (dstyleStart >= 0 && item.TypeCode == 1002 && item.Value == "}")
+                {
+                    if (kept.Count == dstyleStart + 2)
+                    {
+                        kept.RemoveRange(dstyleStart, 2);
+                    }
+                    else
+                    {
+                        kept.Add(item);
+                    }
+
+                    dstyleStart = -1;
+                    continue;
+                }
+
+                if (dstyleStart >= 0 && item.TypeCode == 1070 && item.Value.Trim() == "280" && i + 1 < acad.Count)
+                {
+                    removed = true;
+                    i++;
+                    continue;
+                }
+
+                kept.Add(item);
+            }
+
+            if (removed)
+            {
+                dimension.XData = kept.ToArray();
+            }
         }
 
         /// <summary>The angle words along a direction are turned to, so that they read from the left or from below, as AutoCAD turns them.</summary>

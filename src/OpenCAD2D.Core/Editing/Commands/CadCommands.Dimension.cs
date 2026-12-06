@@ -845,19 +845,13 @@ namespace OpenCAD2D
             GeoPoint2 center = default;
             double radius = 0.0;
 
-            foreach (
-                CadPrompt prompt in PickArcOrCircle(
-                    c,
-                    null,
-                    (entity, origin, r, at) =>
-                    {
-                        picked = entity;
-                        center = new GeoPoint2(origin.X, origin.Y);
-                        radius = r;
-                        pickedAt = at;
-                    }
-                )
-            )
+            foreach (CadPrompt prompt in PickArcOrCircle(c, null, (entity, origin, r, at) =>
+                {
+                    picked = entity;
+                    center = new GeoPoint2(origin.X, origin.Y);
+                    radius = r;
+                    pickedAt = at;
+                }))
             {
                 yield return prompt;
             }
