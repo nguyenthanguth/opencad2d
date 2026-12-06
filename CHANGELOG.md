@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Looking up objects by handle from a Remote or MCP client while editing, regenerating, undoing or redoing in the drawing no longer races with the handle index or fails with missing-object or collection-modified errors.
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).
