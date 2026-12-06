@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -400,6 +401,57 @@ namespace OpenCAD2D.UnitTest
             Assert.True(made.ExtensionDictionary.Contains("GHX"));
             Assert.Null(synced.AttributeCollection[0].ExtensionDictionary);
             AssertReopens(document);
+
+            Assert.True(document.Undo());
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        /// <summary>
+        /// As above, but GRID "C" is read from a file whose GHAPP extended data opens a 1002 brace it never closes, which
+        /// AutoCAD 2021 opens; the attribute made anew keeps that data as it was read.
+        /// </summary>
+        [Fact]
+        public void AttSync_AnAttributeMadeAnewOutOfOrder_KeepsFileReadExtendedDataWithAnUnclosedBrace()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var block = new DxfBlockTableRecord { Name = "GB", Origin = new GeoPoint3(0, 0, 0) };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 10.0));
+            var gridDefinition = new DxfAttributeDefinition(new GeoPoint3(0, 0, 0), "A", "GRID", "Grid letter", null);
+            block.AppendEntity(gridDefinition);
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            db.ModelSpace.AppendEntity(insert);
+            var grid = new DxfAttributeReference();
+            grid.SetAttributeFromBlock(gridDefinition, insert.BlockTransform);
+            grid.TextString = "C";
+            insert.AttributeCollection.AppendAttribute(grid);
+            grid.XData = new[]
+            {
+                new DxfTypedValue(1001, "GHAPP"),
+                new DxfTypedValue(1000, "kept"),
+                new DxfTypedValue(1002, "{"),
+                new DxfTypedValue(1000, "inner"),
+                new DxfTypedValue(1002, "}"),
+            };
+            gridDefinition.Erase();
+            block.AppendEntity(new DxfAttributeDefinition(new GeoPoint3(0, -20, 0), "L0", "LEVEL", "Level", null));
+            block.AppendEntity(new DxfAttributeDefinition(new GeoPoint3(0, 15, 0), "A", "GRID", "Grid letter", null));
+            string text = db.ToText();
+            Match closing = Regex.Match(text, @"(?<=\ninner)\r?\n *1002\r?\n\}(?=\r?\n)");
+            Assert.True(closing.Success);
+            text = text.Remove(closing.Index, closing.Length);
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(text), "blocks.dxf");
+            string start = document.Database.ToText();
+
+            Start(document, "ATTSYNC", "N", "GB");
+
+            DxfBlockReference synced = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal(new[] { "LEVEL", "GRID" }, synced.AttributeCollection.Select(a => a.Tag).ToArray());
+            DxfAttributeReference made = synced.AttributeCollection[1];
+            Assert.Equal(
+                new[] { "GHAPP", "kept", "{", "inner" },
+                made.GetXDataForApplication("GHAPP").Select(v => v.Value.ToString()).ToArray()
+            );
 
             Assert.True(document.Undo());
             Assert.Equal(start, document.Database.ToText());
