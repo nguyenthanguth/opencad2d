@@ -181,6 +181,12 @@ namespace OpenCAD2D.Lisp
         /// <summary>The system of an extrusion direction, by AutoCAD's arbitrary axis algorithm: the x axis is the world y crossed with it, or the world z where it is within 1/64 of the world z.</summary>
         private static Frame Extrusion(double[] normal)
         {
+            // AutoCAD 2021 (rva34lispr2-acad p4/p5): +Z (x = y = 0, z > 0) is the world system at any length.
+            if (normal[0] == 0.0 && normal[1] == 0.0 && normal[2] > 0.0)
+            {
+                return World;
+            }
+
             double[] n = Unit(normal);
             double nx = n[0];
             double ny = n[1];
@@ -203,7 +209,8 @@ namespace OpenCAD2D.Lisp
                 return new[] { 0.0, 0.0, 0.0 };
             }
 
-            return length < 1E-12 ? v : new[] { v[0] / length, v[1] / length, v[2] / length };
+            // AutoCAD 2021 (rva34lispr2-acad p4/p5): vectors with length <= 1e-10 stay unnormalised; >= 1e-9 are normalised.
+            return length <= 1E-10 ? v : new[] { v[0] / length, v[1] / length, v[2] / length };
         }
 
         #endregion

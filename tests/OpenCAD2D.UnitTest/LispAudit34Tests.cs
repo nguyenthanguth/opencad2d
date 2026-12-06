@@ -156,6 +156,45 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expectedError, SessionErr(session, "(ssget \"" + mode + "\")"));
         }
 
+        [Theory]
+        // AutoCAD 2021 (rva34lispr2-acad/p4.in, p5.in): colon modes with C/W/F across lengths and arguments
+        // (:C with two points as a real crossing selection is left unimplemented).
+        [InlineData("(ssget \":W\" '(0 0) '(1 1))", "bad ssget mode string")]
+        [InlineData("(ssget \":W:S\" '(0 0) '(1 1))", "bad ssget mode string")]
+        [InlineData("(ssget \":W\" '(0 0))", "bad point argument")]
+        [InlineData("(ssget \":S:W\")", "bad point argument")]
+        [InlineData("(ssget \":F\" '((0 0) (1 1)))", "bad ssget mode string")]
+        [InlineData("(ssget \":F\" '((0 0) (1 1)) '((0 . \"LINE\")))", "bad ssget mode string")]
+        [InlineData("(ssget \":S:F\" '((0 0) (1 1)))", "bad ssget mode string")]
+        [InlineData("(ssget \":F\" nil)", "bad list of points")]
+        [InlineData("(ssget \":S:F\")", "bad list of points")]
+        [InlineData("(ssget \":F:S\")", "bad list of points")]
+        [InlineData("(ssget \":S:C\")", "bad point argument")]
+        [InlineData("(ssget \":C:S\")", "bad point argument")]
+        [InlineData("(ssget \":A:C\")", "bad point argument")]
+        [InlineData("(ssget \":CC\")", "bad point argument")]
+        [InlineData("(ssget \":C\" '(0 0))", "bad point argument")]
+        [InlineData("(ssget \":S:U\")", "bad ssget mode string")]
+        [InlineData("(ssget \":U:S\")", "bad ssget mode string")]
+        [InlineData("(ssget \":E:U\")", "bad ssget mode string")]
+        [InlineData("(ssget \":S:V\")", "bad ssget mode string")]
+        [InlineData("(ssget \":S:R\")", "bad ssget mode string")]
+        [InlineData("(ssget \":R:S\")", "bad ssget mode string")]
+        [InlineData("(ssget \":S:B\")", "bad ssget mode string")]
+        [InlineData("(ssget \":S:H\")", "bad ssget mode string")]
+        [InlineData("(ssget \":H:S\")", "bad ssget mode string")]
+        [InlineData("(ssget \"+.:U\")", "bad ssget mode string")]
+        [InlineData("(ssget \":H\" '((0 . \"LINE\")))", "too few arguments")]
+        [InlineData("(ssget \":Q\" '((0 . \"LINE\")))", "too few arguments")]
+        public void Row02_SsgetColonModes_MultiPairAndArgumentForms_MatchAutoCadP4P5(
+            string expression,
+            string expectedError
+        )
+        {
+            CadCommandSession session = NewSession();
+            Assert.Equal(expectedError, SessionErr(session, expression));
+        }
+
         [Fact]
         public void Row03_Tblobjname_UnknownTable_ReturnsNil_AfterTypeCheckingBothArguments()
         {
@@ -394,6 +433,30 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Value(session, "(trans '(1 2 3) -1 0)"));
             Assert.Equal("nil", Value(session, "(trans '(1 2 3) 99 0)"));
             Assert.Equal("invalid point: (1.0e+200 0)", SessionErr(session, "(trans '(1e200 0) 0 1)"));
+        }
+
+        [Theory]
+        // AutoCAD 2021 (rva34lispr2-acad/p4.in, p5.in): +Z of any length is WCS; other normals <= 1e-10 stay unnormalised.
+        [InlineData("(trans '(1 2 3) 0 '(0 0 1e-13))", "(1.0 2.0 3.0)")]
+        [InlineData("(trans '(1 2 3) 0 '(0 0 1e-300))", "(1.0 2.0 3.0)")]
+        [InlineData("(trans '(1 2 3) 0 '(0 0 1e-11))", "(1.0 2.0 3.0)")]
+        [InlineData("(trans '(1 2 3) 0 '(0 0 -1e-13))", "(-1.0e-13 2.0e-26 -3.0e-13)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e-13 0 1e-13))", "(-2.0e-13 4.0e-26 4.0e-13)")]
+        [InlineData("(trans '(1 2 3) 0 '(0 1e-13 0))", "(0.0 0.0 2.0e-13)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e-12 0 0))", "(-3.0e-12 2.0e-24 1.0e-12)")]
+        [InlineData("(trans '(1 2 3) 0 '(3e-12 0 0))", "(-9.0e-12 1.8e-23 3.0e-12)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e-11 0 0))", "(-3.0e-11 2.0e-22 1.0e-11)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e-11 1e-11 1e-11))", "(-2.0e-11 0.0 6.0e-11)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e-10 0 0))", "(-3.0e-10 2.0e-20 1.0e-10)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e-9 0 0))", "(2.0 3.0 1.0)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e-11 0 1))", "(1.0 2.0 3.0)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e160 0 0))", "(0.0 0.0 0.0)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e154 1e154 0))", "(0.0 0.0 0.0)")]
+        [InlineData("(trans '(1 2 3) 0 '(1e-163 0 0))", "(-3.0e-163 0.0 1.0e-163)")]
+        public void Row18_Trans_TinyAndPositiveZExtrusionVectors_MatchAutoCadP4P5(string expression, string expected)
+        {
+            CadCommandSession session = NewSession();
+            Assert.Equal(expected, Value(session, expression));
         }
 
         [Fact]
