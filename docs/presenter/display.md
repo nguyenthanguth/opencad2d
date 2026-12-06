@@ -465,7 +465,7 @@ How each entity is drawn:
 
 | Entity | Drawn as |
 |---|---|
-| LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE | lines and arcs; a bulge stays an arc |
+| LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE | lines and arcs; a bulge stays an arc; a wide LWPOLYLINE fills each segment and joins corners as AutoCAD 2021 does (mitering straight corners at or above ~28.96 degrees, leaving sharper turns square-cut, and trimming straight segments against an adjacent non-tangent arc's radial cap) |
 | ELLIPSE, SPLINE | sampled: a spline into 128 segments |
 | POINT | a polyline of one point when `PDMODE` is 0; otherwise the marker shape for `PDMODE` and `PDSIZE` |
 | 3DFACE | its edges |

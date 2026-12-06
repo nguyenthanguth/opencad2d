@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using SkiaSharp;
@@ -192,6 +193,130 @@ namespace OpenCAD2D.Wpf.UnitTest
             Pdf.AssertCrossReferencesPointAtTheirObjects(pdfBytes);
             string streams = string.Join("\n", Pdf.Streams(pdfBytes));
             Assert.Contains("1 1 0 rg", streams);
+        }
+
+        [Fact]
+        public void WidePolylineCorners_JoinAsAutoCad2021_On90DegSharp20DegAndBulgeNextToLine()
+        {
+            var db = new DxfDatabase("AC1027");
+            var tol = new Tolerance(1E-2, 1E-6);
+
+            // 1. 90-degree corner, width 6 -> mitered to outer (53, 7) and inner (47, 13).
+            var p90 = new DxfPolyline { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
+            p90.AddVertexAt(0, new GeoPoint2(10, 10), 0.0, 6.0, 6.0);
+            p90.AddVertexAt(1, new GeoPoint2(50, 10), 0.0, 6.0, 6.0);
+            p90.AddVertexAt(2, new GeoPoint2(50, 50), 0.0, 6.0, 6.0);
+            db.ModelSpace.AppendEntity(p90);
+
+            // 2. Sharp 20-degree interior angle, width 6 -> unjoined (square-cut) as AutoCAD 2021 cuts below ~28.96 deg.
+            double rad20 = 20.0 * Math.PI / 180.0;
+            var p20 = new DxfPolyline { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
+            p20.AddVertexAt(0, new GeoPoint2(75, 10), 0.0, 6.0, 6.0);
+            p20.AddVertexAt(1, new GeoPoint2(120, 10), 0.0, 6.0, 6.0);
+            p20.AddVertexAt(2, new GeoPoint2(120 - 45 * Math.Cos(rad20), 10 + 45 * Math.Sin(rad20)), 0.0, 6.0, 6.0);
+            db.ModelSpace.AppendEntity(p20);
+
+            // 3. 29-degree interior angle, width 6 -> mitered as AutoCAD 2021 joins at/above 2*asin(0.25) = 28.955 deg.
+            double rad29 = 29.0 * Math.PI / 180.0;
+            var p29 = new DxfPolyline { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
+            p29.AddVertexAt(0, new GeoPoint2(190, 15), 0.0, 6.0, 6.0);
+            p29.AddVertexAt(1, new GeoPoint2(230, 15), 0.0, 6.0, 6.0);
+            p29.AddVertexAt(2, new GeoPoint2(230 - 35 * Math.Cos(rad29), 15 + 35 * Math.Sin(rad29)), 0.0, 6.0, 6.0);
+            db.ModelSpace.AppendEntity(p29);
+
+            // 4. Line next to non-tangent bulge=0.5, width 6 -> line end cut along arc's radial line at (54,83) and (46,77).
+            var pBulge = new DxfPolyline { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
+            pBulge.AddVertexAt(0, new GeoPoint2(10, 80), 0.0, 6.0, 6.0);
+            pBulge.AddVertexAt(1, new GeoPoint2(50, 80), 0.5, 6.0, 6.0);
+            pBulge.AddVertexAt(2, new GeoPoint2(90, 80), 0.0, 6.0, 6.0);
+            db.ModelSpace.AppendEntity(pBulge);
+
+            // 5. Closed rectangle, width 6 -> vertex 0 mitered at outer (117, 67).
+            var pRect = new DxfPolyline { Closed = true, Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
+            pRect.AddVertexAt(0, new GeoPoint2(120, 70), 0.0, 6.0, 6.0);
+            pRect.AddVertexAt(1, new GeoPoint2(160, 70), 0.0, 6.0, 6.0);
+            pRect.AddVertexAt(2, new GeoPoint2(160, 110), 0.0, 6.0, 6.0);
+            pRect.AddVertexAt(3, new GeoPoint2(120, 110), 0.0, 6.0, 6.0);
+            db.ModelSpace.AppendEntity(pRect);
+
+            CadDocument doc = CadDocument.From(db, "wide-corners.dxf");
+            DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
+
+            // Check 90-degree outer corner (52, 8) is filled (no notch) and reaches (53, 7).
+            var f90 = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == p90.Handle).ToList();
+            Assert.Equal(2, f90.Count);
+            Assert.True(
+                f90.Any(f => f.Contains(52.0, 8.0)),
+                "90-degree outer corner (52, 8) must be filled, not notched."
+            );
+            Assert.True(Math.Abs(f90[0].Bounds.MaxX - 53.0) <= tol.EqualPoint, "Seg 0 miter maxX should be 53.");
+            Assert.True(Math.Abs(f90[1].Bounds.MinY - 7.0) <= tol.EqualPoint, "Seg 1 miter minY should be 7.");
+
+            // Check sharp 20-degree corner stays unjoined (square-cut): seg 0 maxX == 120.
+            var f20 = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == p20.Handle).ToList();
+            Assert.Equal(2, f20.Count);
+            Assert.True(
+                Math.Abs(f20[0].Bounds.MaxX - 120.0) <= tol.EqualPoint,
+                "Sharp 20-degree corner must stay square-cut at x=120, got " + f20[0].Bounds.MaxX
+            );
+
+            // Check 29-degree corner IS mitered: seg 0 outer miter extends past 241 (230 + 3/tan(14.5 deg) = 241.6).
+            var f29 = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == p29.Handle).ToList();
+            Assert.Equal(2, f29.Count);
+            Assert.True(f29[0].Bounds.MaxX > 241.0, "29-degree corner must miter to ~241.6, got " + f29[0].Bounds.MaxX);
+
+            // Check line next to bulge=0.5: line end reaches (54, 83) and (46, 77).
+            var fBulge = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == pBulge.Handle).ToList();
+            Assert.Equal(2, fBulge.Count);
+            Assert.True(
+                Math.Abs(fBulge[0].Bounds.MaxX - 54.0) <= tol.EqualPoint,
+                "Line next to bulge=0.5 should extend to x=54 along arc radial cap, got " + fBulge[0].Bounds.MaxX
+            );
+
+            // Check closed rectangle vertex 0 outer corner (118, 68) is filled.
+            var fRect = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == pRect.Handle).ToList();
+            Assert.Equal(4, fRect.Count);
+            Assert.True(fRect.Any(f => f.Contains(118.0, 68.0)), "Closed rectangle corner (118, 68) must be filled.");
+
+            // Screen render also shows the filled 90-degree outer corner (no notch).
+            var dbSingle = new DxfDatabase("AC1027");
+            var single = new DxfPolyline { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
+            single.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 20.0, 20.0);
+            single.AddVertexAt(1, new GeoPoint2(50, 0), 0.0, 20.0, 20.0);
+            single.AddVertexAt(2, new GeoPoint2(50, 50), 0.0, 20.0, 20.0);
+            dbSingle.ModelSpace.AppendEntity(single);
+            CadDocument docSingle = CadDocument.From(dbSingle, "corner90.dxf");
+            CadRenderImage img = CadRender.Draw(
+                docSingle,
+                new CadRenderOptions
+                {
+                    Width = 200,
+                    Height = 200,
+                    Box = new DisplayBox(0, -10, 60, 50),
+                }
+            );
+            // Drawing bounds are X:[0..60], Y:[-10..50]; (53, -7) and (57, -3) lie in the mitered outer corner
+            // (both were empty background in the old square-cut 10x10 notch).
+            foreach ((double wx, double wy) in new[] { (53.0, -7.0), (57.0, -3.0) })
+            {
+                int px = (int)Math.Round(wx / 60.0 * (img.Width - 1));
+                int py = (int)Math.Round((50.0 - wy) / 60.0 * (img.Height - 1));
+                int off = (py * img.Width + px) * 3;
+                Assert.True(
+                    img.Rgb[off + 2] > 240 && img.Rgb[off] < 20,
+                    "Expected solid blue pixel at 90-deg outer corner ("
+                        + wx
+                        + ","
+                        + wy
+                        + ") on screen, got RGB("
+                        + img.Rgb[off]
+                        + ","
+                        + img.Rgb[off + 1]
+                        + ","
+                        + img.Rgb[off + 2]
+                        + ")"
+                );
+            }
         }
     }
 }

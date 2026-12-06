@@ -538,11 +538,84 @@ namespace OpenCAD2D
             }
         }
 
+        private struct WideSegment
+        {
+            public double P0X,
+                P0Y,
+                P1X,
+                P1Y,
+                Z;
+            public double W0,
+                W1;
+            public bool IsArc;
+            public bool HasWidth;
+
+            // Straight segment unit tangent, left normal and mutable quad corners (left start/end, right start/end).
+            public double Tx,
+                Ty,
+                Nx,
+                Ny;
+            public double L0X,
+                L0Y,
+                L1X,
+                L1Y,
+                R0X,
+                R0Y,
+                R1X,
+                R1Y;
+
+            // Arc segment geometry and start/end unit tangents and radials.
+            public double Cx,
+                Cy,
+                Radius,
+                Start,
+                Sweep;
+            public double T0x,
+                T0y,
+                T1x,
+                T1y;
+            public double Rad0x,
+                Rad0y,
+                Rad1x,
+                Rad1y;
+        }
+
+        /// <summary>Intersects two infinite 2D lines through (ax, ay) along (adx, ady) and (bx, by) along (bdx, bdy).</summary>
+        private static bool TryIntersectLines(
+            double ax,
+            double ay,
+            double adx,
+            double ady,
+            double bx,
+            double by,
+            double bdx,
+            double bdy,
+            out double x,
+            out double y
+        )
+        {
+            double det = adx * bdy - ady * bdx;
+
+            if (Math.Abs(det) < 1E-12)
+            {
+                x = 0.0;
+                y = 0.0;
+                return false;
+            }
+
+            double t = ((bx - ax) * bdy - (by - ay) * bdx) / det;
+            x = ax + t * adx;
+            y = ay + t * ady;
+            return !double.IsNaN(x) && !double.IsInfinity(x) && !double.IsNaN(y) && !double.IsInfinity(y);
+        }
+
         /// <summary>
         /// A LWPOLYLINE with a width, as AutoCAD fills it: each segment of a width a band about its centre line, straight or along
-        /// its arc, from its start width to its end width, and a segment of none a line. A band wider than twice its arc's
-        /// radius crosses the centre, as the dot of AutoCAD's arrowhead _Dot fills a disc. False, nothing added, for a polyline
-        /// whose plane is tilted out of the world's XY plane, which is drawn by its centre line.
+        /// its arc, from its start width to its end width, and a segment of none a line. Straight-to-straight corners miter where
+        /// the interior angle is at least ~28.96 degrees (sin(theta/2) >= 0.25, matching AutoCAD 2021's 4x miter cutoff) and stay
+        /// square-cut below it; straight segments meeting a non-tangent bulge arc trim along the arc's radial end cap. A band wider
+        /// than twice its arc's radius crosses the centre, as the dot of AutoCAD's arrowhead _Dot fills a disc. False, nothing
+        /// added, for a polyline whose plane is tilted out of the world's XY plane, which is drawn by its centre line.
         /// </summary>
         private bool AddWide(
             DxfPolyline polyline,
@@ -564,15 +637,12 @@ namespace OpenCAD2D
 
             int edges = polyline.Closed ? n : n - 1;
             bool inverted = normal.Z < 0.0;
+            var segs = new List<WideSegment>(edges);
 
             for (int i = 0; i < edges; i++)
             {
                 GeoPoint3 p0 = polyline.GetPoint3dAt(i);
                 GeoPoint3 p1 = polyline.GetPoint3dAt((i + 1) % n);
-                double z = p0.Z;
-                double w0 = polyline.GetStartWidthAt(i) / 2.0;
-                double w1 = polyline.GetEndWidthAt(i) / 2.0;
-                double bulge = inverted ? -polyline.GetBulgeAt(i) : polyline.GetBulgeAt(i);
                 double dx = p1.X - p0.X;
                 double dy = p1.Y - p0.Y;
                 double chord = Math.Sqrt(dx * dx + dy * dy);
@@ -582,7 +652,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                var ring = new List<double>();
+                double w0 = polyline.GetStartWidthAt(i) / 2.0;
+                double w1 = polyline.GetEndWidthAt(i) / 2.0;
+                double bulge = inverted ? -polyline.GetBulgeAt(i) : polyline.GetBulgeAt(i);
                 double cx = 0.0,
                     cy = 0.0,
                     radius = 0.0,
@@ -604,34 +676,295 @@ namespace OpenCAD2D
                         out sweep
                     );
 
+                var seg = new WideSegment
+                {
+                    P0X = p0.X,
+                    P0Y = p0.Y,
+                    P1X = p1.X,
+                    P1Y = p1.Y,
+                    Z = p0.Z,
+                    W0 = w0,
+                    W1 = w1,
+                    IsArc = isArc,
+                    HasWidth = w0 > 0.0 || w1 > 0.0,
+                };
+
                 if (!isArc)
                 {
-                    double nx = -dy / chord;
-                    double ny = dx / chord;
+                    double tx = dx / chord;
+                    double ty = dy / chord;
+                    double nx = -ty;
+                    double ny = tx;
+                    seg.Tx = tx;
+                    seg.Ty = ty;
+                    seg.Nx = nx;
+                    seg.Ny = ny;
+                    seg.L0X = p0.X + nx * w0;
+                    seg.L0Y = p0.Y + ny * w0;
+                    seg.L1X = p1.X + nx * w1;
+                    seg.L1Y = p1.Y + ny * w1;
+                    seg.R0X = p0.X - nx * w0;
+                    seg.R0Y = p0.Y - ny * w0;
+                    seg.R1X = p1.X - nx * w1;
+                    seg.R1Y = p1.Y - ny * w1;
+                }
+                else
+                {
+                    seg.Cx = cx;
+                    seg.Cy = cy;
+                    seg.Radius = radius;
+                    seg.Start = start;
+                    seg.Sweep = sweep;
+                    double end = start + sweep;
+                    seg.Rad0x = Math.Cos(start);
+                    seg.Rad0y = Math.Sin(start);
+                    seg.Rad1x = Math.Cos(end);
+                    seg.Rad1y = Math.Sin(end);
+                    double sign = sweep >= 0.0 ? 1.0 : -1.0;
+                    seg.T0x = -sign * seg.Rad0y;
+                    seg.T0y = sign * seg.Rad0x;
+                    seg.T1x = -sign * seg.Rad1y;
+                    seg.T1y = sign * seg.Rad1x;
+                }
 
-                    if (w0 <= 0.0 && w1 <= 0.0)
+                segs.Add(seg);
+            }
+
+            // Join consecutive wide segments at their shared vertices (matching AutoCAD 2021).
+            int joinCount = segs.Count >= 2 ? (polyline.Closed ? segs.Count : segs.Count - 1) : 0;
+
+            for (int i = 0; i < joinCount; i++)
+            {
+                int j = (i + 1) % segs.Count;
+                WideSegment prev = segs[i];
+                WideSegment next = segs[j];
+
+                if (
+                    !(prev.W1 > 0.0 && next.W0 > 0.0)
+                    || Math.Abs(prev.P1X - next.P0X) > 1E-9
+                    || Math.Abs(prev.P1Y - next.P0Y) > 1E-9
+                )
+                {
+                    continue;
+                }
+
+                if (!prev.IsArc && !next.IsArc)
+                {
+                    double dot = prev.Tx * next.Tx + prev.Ty * next.Ty;
+                    double cross = prev.Tx * next.Ty - prev.Ty * next.Tx;
+
+                    // AutoCAD 2021 miters line-to-line corners with sin(interior/2) >= 0.25 (dot >= -0.875, ~28.96 deg)
+                    // and leaves sharper corners square-cut.
+                    if (dot >= -0.875 && Math.Abs(cross) >= 1E-9)
                     {
-                        Ring(ring, m, projection, p0.X, p0.Y, z);
-                        Ring(ring, m, projection, p1.X, p1.Y, z);
+                        double pL0x = prev.P0X + prev.Nx * prev.W0;
+                        double pL0y = prev.P0Y + prev.Ny * prev.W0;
+                        double pL1x = prev.P1X + prev.Nx * prev.W1;
+                        double pL1y = prev.P1Y + prev.Ny * prev.W1;
+                        double pR0x = prev.P0X - prev.Nx * prev.W0;
+                        double pR0y = prev.P0Y - prev.Ny * prev.W0;
+                        double pR1x = prev.P1X - prev.Nx * prev.W1;
+                        double pR1y = prev.P1Y - prev.Ny * prev.W1;
+
+                        double nL0x = next.P0X + next.Nx * next.W0;
+                        double nL0y = next.P0Y + next.Ny * next.W0;
+                        double nL1x = next.P1X + next.Nx * next.W1;
+                        double nL1y = next.P1Y + next.Ny * next.W1;
+                        double nR0x = next.P0X - next.Nx * next.W0;
+                        double nR0y = next.P0Y - next.Ny * next.W0;
+                        double nR1x = next.P1X - next.Nx * next.W1;
+                        double nR1y = next.P1Y - next.Ny * next.W1;
+
+                        if (
+                            TryIntersectLines(
+                                pL0x,
+                                pL0y,
+                                pL1x - pL0x,
+                                pL1y - pL0y,
+                                nL0x,
+                                nL0y,
+                                nL1x - nL0x,
+                                nL1y - nL0y,
+                                out double mlx,
+                                out double mly
+                            )
+                            && TryIntersectLines(
+                                pR0x,
+                                pR0y,
+                                pR1x - pR0x,
+                                pR1y - pR0y,
+                                nR0x,
+                                nR0y,
+                                nR1x - nR0x,
+                                nR1y - nR0y,
+                                out double mrx,
+                                out double mry
+                            )
+                        )
+                        {
+                            double maxDist = 6.0 * Math.Max(prev.W1, next.W0);
+                            double dl = Math.Sqrt(
+                                (mlx - prev.P1X) * (mlx - prev.P1X) + (mly - prev.P1Y) * (mly - prev.P1Y)
+                            );
+                            double dr = Math.Sqrt(
+                                (mrx - prev.P1X) * (mrx - prev.P1X) + (mry - prev.P1Y) * (mry - prev.P1Y)
+                            );
+
+                            if (dl <= maxDist && dr <= maxDist)
+                            {
+                                prev.L1X = mlx;
+                                prev.L1Y = mly;
+                                prev.R1X = mrx;
+                                prev.R1Y = mry;
+                                next.L0X = mlx;
+                                next.L0Y = mly;
+                                next.R0X = mrx;
+                                next.R0Y = mry;
+                                segs[i] = prev;
+                                segs[j] = next;
+                            }
+                        }
+                    }
+                }
+                else if (!prev.IsArc && next.IsArc)
+                {
+                    double dot = prev.Tx * next.T0x + prev.Ty * next.T0y;
+
+                    if (dot > 0.25)
+                    {
+                        double pL0x = prev.P0X + prev.Nx * prev.W0;
+                        double pL0y = prev.P0Y + prev.Ny * prev.W0;
+                        double pL1x = prev.P1X + prev.Nx * prev.W1;
+                        double pL1y = prev.P1Y + prev.Ny * prev.W1;
+                        double pR0x = prev.P0X - prev.Nx * prev.W0;
+                        double pR0y = prev.P0Y - prev.Ny * prev.W0;
+                        double pR1x = prev.P1X - prev.Nx * prev.W1;
+                        double pR1y = prev.P1Y - prev.Ny * prev.W1;
+
+                        if (
+                            TryIntersectLines(
+                                pL0x,
+                                pL0y,
+                                pL1x - pL0x,
+                                pL1y - pL0y,
+                                prev.P1X,
+                                prev.P1Y,
+                                next.Rad0x,
+                                next.Rad0y,
+                                out double mlx,
+                                out double mly
+                            )
+                            && TryIntersectLines(
+                                pR0x,
+                                pR0y,
+                                pR1x - pR0x,
+                                pR1y - pR0y,
+                                prev.P1X,
+                                prev.P1Y,
+                                next.Rad0x,
+                                next.Rad0y,
+                                out double mrx,
+                                out double mry
+                            )
+                        )
+                        {
+                            prev.L1X = mlx;
+                            prev.L1Y = mly;
+                            prev.R1X = mrx;
+                            prev.R1Y = mry;
+                            segs[i] = prev;
+                        }
+                    }
+                }
+                else if (prev.IsArc && !next.IsArc)
+                {
+                    double dot = prev.T1x * next.Tx + prev.T1y * next.Ty;
+
+                    if (dot > 0.25)
+                    {
+                        double nL0x = next.P0X + next.Nx * next.W0;
+                        double nL0y = next.P0Y + next.Ny * next.W0;
+                        double nL1x = next.P1X + next.Nx * next.W1;
+                        double nL1y = next.P1Y + next.Ny * next.W1;
+                        double nR0x = next.P0X - next.Nx * next.W0;
+                        double nR0y = next.P0Y - next.Ny * next.W0;
+                        double nR1x = next.P1X - next.Nx * next.W1;
+                        double nR1y = next.P1Y - next.Ny * next.W1;
+
+                        if (
+                            TryIntersectLines(
+                                nL0x,
+                                nL0y,
+                                nL1x - nL0x,
+                                nL1y - nL0y,
+                                next.P0X,
+                                next.P0Y,
+                                prev.Rad1x,
+                                prev.Rad1y,
+                                out double mlx,
+                                out double mly
+                            )
+                            && TryIntersectLines(
+                                nR0x,
+                                nR0y,
+                                nR1x - nR0x,
+                                nR1y - nR0y,
+                                next.P0X,
+                                next.P0Y,
+                                prev.Rad1x,
+                                prev.Rad1y,
+                                out double mrx,
+                                out double mry
+                            )
+                        )
+                        {
+                            next.L0X = mlx;
+                            next.L0Y = mly;
+                            next.R0X = mrx;
+                            next.R0Y = mry;
+                            segs[j] = next;
+                        }
+                    }
+                }
+            }
+
+            for (int i = 0; i < segs.Count; i++)
+            {
+                WideSegment seg = segs[i];
+                var ring = new List<double>();
+
+                if (!seg.IsArc)
+                {
+                    if (!seg.HasWidth)
+                    {
+                        Ring(ring, m, projection, seg.P0X, seg.P0Y, seg.Z);
+                        Ring(ring, m, projection, seg.P1X, seg.P1Y, seg.Z);
                         list.Add(new DisplayPolyline2(ring.ToArray(), false, style, handle, layer));
                         continue;
                     }
 
-                    Ring(ring, m, projection, p0.X + nx * w0, p0.Y + ny * w0, z);
-                    Ring(ring, m, projection, p1.X + nx * w1, p1.Y + ny * w1, z);
-                    Ring(ring, m, projection, p1.X - nx * w1, p1.Y - ny * w1, z);
-                    Ring(ring, m, projection, p0.X - nx * w0, p0.Y - ny * w0, z);
+                    Ring(ring, m, projection, seg.L0X, seg.L0Y, seg.Z);
+                    Ring(ring, m, projection, seg.L1X, seg.L1Y, seg.Z);
+                    Ring(ring, m, projection, seg.R1X, seg.R1Y, seg.Z);
+                    Ring(ring, m, projection, seg.R0X, seg.R0Y, seg.Z);
                 }
                 else
                 {
-                    int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
+                    int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(seg.Sweep) / ArcStep));
 
-                    if (w0 <= 0.0 && w1 <= 0.0)
+                    if (!seg.HasWidth)
                     {
                         for (int k = 0; k <= steps; k++)
                         {
-                            double angle = start + sweep * k / steps;
-                            Ring(ring, m, projection, cx + radius * Math.Cos(angle), cy + radius * Math.Sin(angle), z);
+                            double angle = seg.Start + seg.Sweep * k / steps;
+                            Ring(
+                                ring,
+                                m,
+                                projection,
+                                seg.Cx + seg.Radius * Math.Cos(angle),
+                                seg.Cy + seg.Radius * Math.Sin(angle),
+                                seg.Z
+                            );
                         }
 
                         list.Add(
@@ -640,23 +973,37 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (w0 > radius || w1 > radius)
+                    if (seg.W0 > seg.Radius || seg.W1 > seg.Radius)
                     {
                         // Clamp half-width to the arc radius (AutoCAD 2021): keeps inner radius >= 0 and avoids a self-intersecting bowtie.
                         for (int k = 0; k <= steps; k++)
                         {
-                            double angle = start + sweep * k / steps;
-                            double halfW = Math.Min(Math.Max(w0 + (w1 - w0) * k / steps, 0.0), radius);
-                            double r = radius + halfW;
-                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                            double angle = seg.Start + seg.Sweep * k / steps;
+                            double halfW = Math.Min(Math.Max(seg.W0 + (seg.W1 - seg.W0) * k / steps, 0.0), seg.Radius);
+                            double r = seg.Radius + halfW;
+                            Ring(
+                                ring,
+                                m,
+                                projection,
+                                seg.Cx + r * Math.Cos(angle),
+                                seg.Cy + r * Math.Sin(angle),
+                                seg.Z
+                            );
                         }
 
                         for (int k = steps; k >= 0; k--)
                         {
-                            double angle = start + sweep * k / steps;
-                            double halfW = Math.Min(Math.Max(w0 + (w1 - w0) * k / steps, 0.0), radius);
-                            double r = radius - halfW;
-                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                            double angle = seg.Start + seg.Sweep * k / steps;
+                            double halfW = Math.Min(Math.Max(seg.W0 + (seg.W1 - seg.W0) * k / steps, 0.0), seg.Radius);
+                            double r = seg.Radius - halfW;
+                            Ring(
+                                ring,
+                                m,
+                                projection,
+                                seg.Cx + r * Math.Cos(angle),
+                                seg.Cy + r * Math.Sin(angle),
+                                seg.Z
+                            );
                         }
                     }
                     else
@@ -664,16 +1011,30 @@ namespace OpenCAD2D
                         // The outer edge forward, then the inner back (exact base expression when half-width <= radius).
                         for (int k = 0; k <= steps; k++)
                         {
-                            double angle = start + sweep * k / steps;
-                            double r = radius + w0 + (w1 - w0) * k / steps;
-                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                            double angle = seg.Start + seg.Sweep * k / steps;
+                            double r = seg.Radius + seg.W0 + (seg.W1 - seg.W0) * k / steps;
+                            Ring(
+                                ring,
+                                m,
+                                projection,
+                                seg.Cx + r * Math.Cos(angle),
+                                seg.Cy + r * Math.Sin(angle),
+                                seg.Z
+                            );
                         }
 
                         for (int k = steps; k >= 0; k--)
                         {
-                            double angle = start + sweep * k / steps;
-                            double r = radius - w0 - (w1 - w0) * k / steps;
-                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                            double angle = seg.Start + seg.Sweep * k / steps;
+                            double r = seg.Radius - seg.W0 - (seg.W1 - seg.W0) * k / steps;
+                            Ring(
+                                ring,
+                                m,
+                                projection,
+                                seg.Cx + r * Math.Cos(angle),
+                                seg.Cy + r * Math.Sin(angle),
+                                seg.Z
+                            );
                         }
                     }
                 }

@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Wide polylines now join corners on screen and in plots as AutoCAD 2021 does: straight corners at or above ~28.96 degrees miter cleanly instead of leaving an outer notch, sharper corners stay square-cut, and straight segments meeting a non-tangent bulge arc trim along the arc's radial cap.
+
 - **FIXED.** Pattern hatches with a background colour now draw the background fill underneath the pattern lines on screen and in plots (mapped through `.ctb`/`.stb` plot styles the same way as AutoCAD 2021).
 
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
