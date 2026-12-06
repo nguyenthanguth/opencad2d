@@ -60,7 +60,7 @@ namespace OpenCAD2D
                 source,
                 styles
                     .SelectMany(s => new DxfBlockTableRecord[] { s.Dimblk, s.Dimblk1, s.Dimblk2, s.Dimldrblk })
-                    .Where(b => b != null && !b.IsDependent)
+                    .Where(b => b != null)
                     .GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(g => g.First())
                     .OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
@@ -238,16 +238,14 @@ namespace OpenCAD2D
                         | (block.IsFromOverlayReference ? 8 : 0),
                 };
 
+                record.Comments = block.Comments;
+                record.Units = block.Units;
+                record.Explodable = block.Explodable;
+                record.BlockScaling = block.BlockScaling;
+
                 if (block.IsFromExternalReference || block.IsFromOverlayReference)
                 {
                     record.PathName = block.PathName;
-                }
-                else
-                {
-                    record.Comments = block.Comments;
-                    record.Units = block.Units;
-                    record.Explodable = block.Explodable;
-                    record.BlockScaling = block.BlockScaling;
                 }
 
                 if (carried.Dependent)

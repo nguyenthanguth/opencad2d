@@ -17,6 +17,7 @@ import importlib
 import json
 import math
 import os
+import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -388,9 +389,21 @@ def positive(what: str, number: float) -> None:
         raise ValueError(f"{what} is a finite number above nought, not {number!r}.")
 
 
+def refused(error: Any) -> ValueError:
+    """What .NET refuses with an ``ArgumentException`` is a ``ValueError`` with its first line, the name of the parameter
+    .NET adds left off."""
+    first = str(error.Message).splitlines()[0]
+    return ValueError(re.sub(r" \(Parameter '[^']*'\)$", "", first))
+
+
 def _layout_name(layout: str | None) -> str | None:
-    """A layout as a plain ``str``: a ``Layout`` is one, but .NET takes only an exact ``str``."""
-    return None if layout is None else str(layout)
+    """A layout as a plain ``str``: a ``Layout`` is one, but .NET takes only an exact ``str``. An empty string is refused."""
+    if layout is None:
+        return None
+    name = str(layout)
+    if not name:
+        raise ValueError("A layout name cannot be empty.")
+    return name
 
 
 def variable_value(name: str, value: Any) -> Any:
@@ -403,13 +416,16 @@ def variable_value(name: str, value: Any) -> Any:
         except OverflowError:
             raise ValueError(f"The variable {name} is out of range for a 32-bit integer: {value!r}.") from None
     if isinstance(value, float):
+        finite(f"The variable {name}", value)
         return _net.Double(value)
     if isinstance(value, str):
         return _net.String(value)
     if isinstance(value, (tuple, list)) and len(value) in (2, 3):  # pyright: ignore[reportUnknownArgumentType]
         numbers: list[Any] = list(value)  # pyright: ignore[reportUnknownArgumentType]
         try:
-            return _net.Array[_net.Double]([float(number) for number in numbers])
+            floats = [float(number) for number in numbers]
+            finite(f"The variable {name}", *floats)
+            return _net.Array[_net.Double](floats)
         except OverflowError:
             raise ValueError(f"The variable {name} has a number out of range: {value!r}.") from None
     raise TypeError(
@@ -1605,9 +1621,11 @@ class Drawing:
         Example:
             drawing.select_window((-1, 5), (101, 35))     # the lines at y 10, 20 and 30 of five lines at y 0, 10, 20, 30, 40
         """
+        p1, p2 = point2(first), point2(second)
+        finite("A corner of a window", p1.X, p1.Y, p2.X, p2.Y)
         return [
             Entity(self, handle, net, source)
-            for handle, net, source in self._backend.select_window(point2(first), point2(second))
+            for handle, net, source in self._backend.select_window(p1, p2)
         ]
 
     def select_crossing(self, first: Any, second: Any) -> list[Entity]:
@@ -1617,9 +1635,11 @@ class Drawing:
         Example:
             drawing.select_crossing((50, 15), (60, 25))   # the line at y 20 of five lines at y 0, 10, 20, 30, 40
         """
+        p1, p2 = point2(first), point2(second)
+        finite("A corner of a window", p1.X, p1.Y, p2.X, p2.Y)
         return [
             Entity(self, handle, net, source)
-            for handle, net, source in self._backend.select_crossing(point2(first), point2(second))
+            for handle, net, source in self._backend.select_crossing(p1, p2)
         ]
 
     def get_variable(self, name: str) -> int | float | str | tuple[float, ...]:
@@ -2804,7 +2824,9 @@ class Drawing:
 
     @current_layout.setter
     def current_layout(self, name: str) -> None:
-        self._backend.current_layout = str(name)
+        layout = _layout_name(name)
+        assert layout is not None
+        self._backend.current_layout = layout
 
     # ---- the user -------------------------------------------------------------------------------------------------
 

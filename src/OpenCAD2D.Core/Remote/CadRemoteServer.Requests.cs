@@ -557,6 +557,7 @@ namespace OpenCAD2D
         {
             string text = request.GetString("text") ?? string.Empty;
             long timeout = Math.Max(0, request.GetLong("timeout", 30000));
+            CadDocument document = null;
             CadCommandSession session = null;
             int before = 0;
 
@@ -571,7 +572,7 @@ namespace OpenCAD2D
 
             Dispatch(() =>
             {
-                CadDocument document = Find(request);
+                document = Find(request);
 
                 if (!ReferenceEquals(document, _host.ActiveDocument))
                 {
@@ -643,13 +644,26 @@ namespace OpenCAD2D
 
             JsonArray output = null;
             bool running = false;
+            JsonObject documentEntry = null;
             Dispatch(() =>
             {
                 running = session.IsRunning;
                 output = OutputSince(session, before, running);
+
+                if (document != null && _host.Documents.Contains(document))
+                {
+                    documentEntry = Info(document);
+                }
+
                 return 0;
             });
             JsonObject answer = new JsonObject().Set("completed", !running).Set("output", output);
+
+            if (documentEntry != null)
+            {
+                answer.Set("document", documentEntry);
+            }
+
             return skipped == 0 ? answer : answer.Set("skipped", (long)skipped);
         }
 

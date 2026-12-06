@@ -424,10 +424,11 @@ namespace OpenCAD2D
             }
         }
 
-        private CadDocument(DxfDatabase database, string fileName)
+        private CadDocument(DxfDatabase database, string fileName, bool hasPath = false)
         {
             Database = database;
             FileName = fileName;
+            _hasPath = hasPath;
             Selection = new CadSelection();
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);
@@ -485,7 +486,7 @@ namespace OpenCAD2D
         /// <see cref="CadDrawingFile.Open(string)"/> reads it, so that <see cref="Save()"/> writes it back as a DWG of AutoCAD 2018.
         /// A DXF whose header leaves out MEASUREMENT, the dimension variables, DIMSTYLE or CELTYPE reads them as AutoCAD does
         /// (MEASUREMENT 0, the dimension style Standard with DIMASZ 0.18, CELTYPE <c>Continuous</c>), and writes them into its
-        /// header; a drawing made by <see cref="From"/> keeps the library's own.
+        /// header; a drawing made by <see cref="From(DxfDatabase, string)"/> keeps the library's own.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <returns>The document.</returns>
@@ -591,6 +592,27 @@ namespace OpenCAD2D
             }
 
             return new CadDocument(WithHandles(database), name);
+        }
+
+        /// <summary>
+        /// Shows a database already in memory, as <see cref="From(DxfDatabase, string)"/> does, and when <paramref name="hasFile"/>
+        /// is true records <paramref name="path"/> as the drawing's file path so relative external references, raster images, fonts
+        /// and plot style tables beside the file resolve from its folder.
+        /// </summary>
+        /// <param name="database">The database.</param>
+        /// <param name="path">The path of the file, or a display name when <paramref name="hasFile"/> is false.</param>
+        /// <param name="hasFile">Whether <paramref name="path"/> is a file path on disk.</param>
+        /// <returns>The document.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the database is null.</exception>
+        public static CadDocument From(DxfDatabase database, string path, bool hasFile)
+        {
+            if (database == null)
+            {
+                throw new ArgumentNullException(nameof(database));
+            }
+
+            bool withPath = hasFile && !string.IsNullOrEmpty(path);
+            return new CadDocument(WithHandles(database), withPath ? Path.GetFullPath(path) : path, withPath);
         }
 
         /// <summary>Gets the drawing.</summary>
