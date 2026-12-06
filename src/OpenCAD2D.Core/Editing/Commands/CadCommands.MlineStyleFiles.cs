@@ -116,8 +116,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string exact = MlineStyleFileFor(c, file);
-            string path = File.Exists(exact) ? exact : MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
+            string path = MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
 
             if (!File.Exists(path))
             {

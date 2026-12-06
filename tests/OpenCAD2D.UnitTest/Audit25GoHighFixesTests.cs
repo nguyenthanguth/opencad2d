@@ -515,5 +515,70 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MASSPROP", new[] { region.Handle }, Enter, "Y", "\"out.mpr\"");
             Assert.True(File.Exists(Path.Combine(folder, "out.mpr")));
         }
+
+        [Fact]
+        public void Row52_LinetypeAndMlineStyle_AlwaysAppendDefaultExtension_MatchingAutoCad2021()
+        {
+            string folder = TestRun.Folder("a25go-row52-ext-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            string drawing = Path.Combine(folder, "plan.dxf");
+            CadDocument document = Blank();
+            document.SaveAs(drawing);
+            CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 (probe lt1): -LINETYPE Load with existing lines.dat is refused ("lines.dat.lin": Can't find file.),
+            // while lt.v2 loads from lt.v2.lin and Create with user.dat writes user.dat.lin.
+            string linesDat = Path.Combine(folder, "lines.dat");
+            File.WriteAllText(linesDat, "*DASHX,Dash X\r\nA,0.5,-0.25\r\n");
+            string ltV2 = Path.Combine(folder, "lt.v2.lin");
+            File.WriteAllText(ltV2, "*DASHV,Dash V\r\nA,0.5,-0.25\r\n");
+
+            Run(session, "-LINETYPE", "L", "DASHX", linesDat, Enter);
+            Assert.False(document.Database.LinetypeTable.Has("DASHX"));
+
+            Run(session, "-LINETYPE", "L", "DASHV", Path.Combine(folder, "lt.v2"), Enter);
+            Assert.True(document.Database.LinetypeTable.Has("DASHV"));
+
+            Run(session, "-LINETYPE", "C", "USERX", Path.Combine(folder, "user.dat"), "User X", "0.5,-0.25", Enter);
+            Assert.True(File.Exists(Path.Combine(folder, "user.dat.lin")));
+            Assert.False(File.Exists(Path.Combine(folder, "user.dat")));
+
+            // Typed MLSTYLE Load follows the same rule: existing style.dat is refused while style.v2 loads style.v2.mln.
+            string styleDat = Path.Combine(folder, "style.dat");
+            File.WriteAllText(
+                styleDat,
+                "MLSTYLE\r\n2\r\nWALLDAT\r\n70\r\n0\r\n3\r\n\r\n62\r\n256\r\n51\r\n90.0\r\n52\r\n90.0\r\n71\r\n2\r\n49\r\n0.5\r\n62\r\n256\r\n6\r\nBYLAYER\r\n49\r\n-0.5\r\n62\r\n256\r\n6\r\nBYLAYER\r\n"
+            );
+            string styleV2 = Path.Combine(folder, "style.v2.mln");
+            File.WriteAllText(
+                styleV2,
+                "MLSTYLE\r\n2\r\nWALLV2\r\n70\r\n0\r\n3\r\n\r\n62\r\n256\r\n51\r\n90.0\r\n52\r\n90.0\r\n71\r\n2\r\n49\r\n0.5\r\n62\r\n256\r\n6\r\nBYLAYER\r\n49\r\n-0.5\r\n62\r\n256\r\n6\r\nBYLAYER\r\n"
+            );
+
+            Run(session, "MLSTYLE", "L", styleDat, "WALLDAT", Enter);
+            Assert.False(document.Database.MLStyleDictionary?.Contains("WALLDAT") == true);
+
+            Run(session, "MLSTYLE", "L", Path.Combine(folder, "style.v2"), "WALLV2", Enter);
+            Assert.True(document.Database.MLStyleDictionary.Contains("WALLV2"));
+
+            // Dialog MLSTYLE Save must always append .mln even when x.dat already exists (matching typed MLSTYLE Save).
+            string xDat = Path.Combine(folder, "x.dat");
+            File.WriteAllText(xDat, "keep-me");
+            string saveError = "not-run";
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "MLSTYLE")
+                {
+                    var req = (CadMlineStyleRequest)e.Payload;
+                    saveError = req.Save("STANDARD", xDat);
+                    req.IsAccepted = false;
+                    e.Handled = true;
+                }
+            };
+            Run(session, "MLSTYLE");
+            Assert.Null(saveError);
+            Assert.True(File.Exists(Path.Combine(folder, "x.dat.mln")));
+            Assert.Equal("keep-me", File.ReadAllText(xDat));
+        }
     }
 }

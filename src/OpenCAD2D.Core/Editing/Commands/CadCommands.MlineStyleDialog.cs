@@ -318,8 +318,7 @@ namespace OpenCAD2D
                 return "Cannot save to multiline style file \"" + file + "\": Invalid file name.";
             }
 
-            string exact = MlineStyleFileFor(c, file);
-            file = File.Exists(exact) ? exact : MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
+            file = MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
 
             try
             {

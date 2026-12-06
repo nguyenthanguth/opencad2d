@@ -383,8 +383,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            path = CadSupportFiles.Find(c.Document, name)
-                ?? CadSupportFiles.Find(c.Document, WithDefaultExtension(name, ".lin", ".lin"));
+            path = CadSupportFiles.Find(c.Document, WithDefaultExtension(name, ".lin", ".lin"));
 
             if (path == null)
             {
