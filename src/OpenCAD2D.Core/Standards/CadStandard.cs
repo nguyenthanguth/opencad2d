@@ -374,12 +374,19 @@ namespace OpenCAD2D
 
                 Only(entry, where, "name", "font");
                 string pattern = Pattern(entry, where);
+                string font = OptionalNonEmptyString(entry, where + ".font", "font");
+
+                if (font != null && CadStandardRun.FontKey(font).Length == 0)
+                {
+                    throw Bad(where + ".font", "has to be a non-empty font name");
+                }
+
                 list.Add(
                     new StyleEntry
                     {
                         Pattern = pattern,
                         Match = CadWildcard.ToRegex(pattern, true, true),
-                        Font = OptionalNonEmptyString(entry, where + ".font", "font"),
+                        Font = font,
                     }
                 );
             }
@@ -427,7 +434,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return owner.Get(member) is string text && text.Length > 0
+            return owner.Get(member) is string text && !string.IsNullOrWhiteSpace(text)
                 ? text
                 : throw Bad(where, "has to be a non-empty text");
         }
@@ -458,11 +465,6 @@ namespace OpenCAD2D
 
         private static DxfColor ColorOf(object value, string where)
         {
-            if (value == null)
-            {
-                return null;
-            }
-
             if (value is long aci && aci >= 1 && aci <= 255)
             {
                 return DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)aci);

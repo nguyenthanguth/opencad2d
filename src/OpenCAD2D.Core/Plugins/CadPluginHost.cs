@@ -42,7 +42,17 @@ namespace OpenCAD2D.Plugins
             "NON",
         };
 
-        private static readonly string[] PointModifiers = { "FROM", "TT", "M2P", "MTP" };
+        private static readonly string[] PointModifiers =
+        {
+            "FROM",
+            "FRO",
+            "TT",
+            "TK",
+            "TRACK",
+            "TRACKING",
+            "M2P",
+            "MTP",
+        };
 
         internal CadPluginHost(string pluginName, string folder)
         {
@@ -167,7 +177,7 @@ namespace OpenCAD2D.Plugins
         /// </summary>
         /// <param name="snap">The snap.</param>
         /// <exception cref="ArgumentNullException">Thrown when the snap is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when the keyword is not letters and digits only, 2 to 16 long, is or starts with one of AutoCAD's snap keywords (END MID CEN GCE NOD QUA INT EXT INS PER TAN NEA APP PAR NON), or is FROM, TT, M2P or MTP; or an entity type is null or not a <see cref="DxfEntity"/>.</exception>
+        /// <exception cref="ArgumentException">Thrown when the keyword is not letters and digits only, 2 to 16 long, is or starts with one of AutoCAD's snap keywords (END MID CEN GCE NOD QUA INT EXT INS PER TAN NEA APP PAR NON), or is FROM, FRO, TT, TK, TRACK, TRACKING, M2P or MTP; or an entity type is null or not a <see cref="DxfEntity"/>.</exception>
         /// <exception cref="InvalidOperationException">Thrown when <c>Initialize</c> has returned.</exception>
         public void AddObjectSnap(CadCustomSnap snap)
         {

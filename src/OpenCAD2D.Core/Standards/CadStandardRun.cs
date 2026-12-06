@@ -572,7 +572,7 @@ namespace OpenCAD2D
             string file = style?.FileName ?? string.Empty;
             string wanted = FontKey(entry.Font);
 
-            if (wanted == FontKey(typeFace) || wanted == FontKey(file))
+            if (wanted.Length > 0 && (wanted == FontKey(typeFace) || wanted == FontKey(file)))
             {
                 return;
             }
@@ -599,7 +599,7 @@ namespace OpenCAD2D
         private static readonly string[] FontExtensions = { ".shx", ".ttf", ".ttc", ".otf", ".pfb", ".fon" };
 
         /// <summary>A font as it is compared: the name of its file or typeface without folder or known font extension, in lower case.</summary>
-        private static string FontKey(string font)
+        internal static string FontKey(string font)
         {
             string name = (font ?? string.Empty).Trim();
 
@@ -802,23 +802,31 @@ namespace OpenCAD2D
             DisplayText2 text,
             string handle,
             List<Worst> worst,
-            Dictionary<string, int> seen
+            Dictionary<string, int> seen,
+            DisplayClipRegion clip = null
         )
         {
+            DisplayClipRegion effective = text.BlockClip ?? clip;
+
             if (text.Parts != null)
             {
+                if (CadSpatialIndex.ClippedBounds(text, effective).IsEmpty)
+                {
+                    return;
+                }
+
                 foreach (DisplayItem2 part in text.Parts)
                 {
                     if (part is DisplayText2 word)
                     {
-                        HeightOf(view, word, handle, worst, seen);
+                        HeightOf(view, word, handle, worst, seen, effective);
                     }
                 }
 
                 return;
             }
 
-            DisplayBox box = text.VisibleBounds;
+            DisplayBox box = CadSpatialIndex.ClippedBounds(text, effective);
 
             if (
                 string.IsNullOrWhiteSpace(text.Text)

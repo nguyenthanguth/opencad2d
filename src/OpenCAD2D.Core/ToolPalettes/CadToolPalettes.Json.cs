@@ -511,8 +511,7 @@ namespace OpenCAD2D
             return
                 text != null
                 && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-                && !double.IsNaN(value)
-                && !double.IsInfinity(value)
+                && Guard.IsFinite(value)
                 ? value
                 : (double?)null;
         }

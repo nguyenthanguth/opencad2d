@@ -664,7 +664,7 @@ Shift+right-click menu, and is on while OSNAP is, as the built-in snaps are; the
 keyword (`GlobalSettings.PluginSnaps`), and a snap never chosen starts as its `IsOnByDefault`, off unless set. Its keyword
 typed at a point prompt, `CTOP` or `_ctop`, takes it for the next point alone: "Specify next point: _ctop of". A keyword is
 2 to 16 letters and digits, and one that is or starts with one of AutoCAD's snap keywords (END, MID, CEN and the rest), or
-is FROM, TT, M2P or MTP, is refused. A point of a plugin's snap competes with the built-in snaps by distance, the built-in
+is FROM, FRO, TT, TK, TRACK, TRACKING, M2P or MTP, is refused. A point of a plugin's snap competes with the built-in snaps by distance, the built-in
 one taken at a tie: "Circle top" is the circle's 90 degree quadrant, so it shows with Quadrant off, or typed. The snaps of a
 [Python tool](python.md#snaps) are listed the same way, under the tool's name, and a keyword a plugin loaded has is left out
 of the tool with one line. A finder that

@@ -110,6 +110,14 @@ namespace OpenCAD2D
 
             try
             {
+                if (tool.HasOverrides && !c.Document.IsInGroup)
+                {
+                    // Snapshot the untouched drawing before overrides change CLAYER/CECOLOR/CELTYPE/CELWEIGHT,
+                    // so undoing the first edit on a fresh drawing restores the original settings, not the tool's.
+                    c.Document.BeginGroup(inner.Name);
+                    c.Document.EndGroup();
+                }
+
                 Apply(c, tool);
 
                 if (c.Document.IsInGroup)

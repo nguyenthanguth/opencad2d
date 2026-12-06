@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -115,7 +116,7 @@ namespace OpenCAD2D
             get => _angle;
             set
             {
-                if (double.IsNaN(value) || double.IsInfinity(value))
+                if (!Guard.IsFinite(value))
                 {
                     throw new ArgumentOutOfRangeException(nameof(value), value, "An angle is a finite number.");
                 }
@@ -316,7 +317,8 @@ namespace OpenCAD2D
             {
                 case DxfBlockReference insert when entity.GetType() == typeof(DxfBlockReference):
                     tool = ForBlock(insert.Name, document.FileName, insert.Name);
-                    tool.Scale = Math.Abs(insert.ScaleFactors.X) > 0.0 ? Math.Abs(insert.ScaleFactors.X) : 1.0;
+                    double scale = Math.Abs(insert.ScaleFactors.X);
+                    tool.Scale = Guard.IsFinite(scale) && scale > 0.0 ? scale : 1.0;
                     break;
                 case DxfHatch hatch:
                     tool = HatchOf(hatch);
@@ -354,16 +356,21 @@ namespace OpenCAD2D
                 settings.PatternName
             );
             tool.HatchType = settings.Type;
-            tool.Angle = settings.Angle;
+
+            if (Guard.IsFinite(settings.Angle))
+            {
+                tool.Angle = settings.Angle;
+            }
+
             tool.Associative = settings.Associative;
             tool.Gradient = settings.GradientName;
 
-            if (settings.Scale > 0.0 && !double.IsInfinity(settings.Scale))
+            if (Guard.IsFinite(settings.Scale) && settings.Scale > 0.0)
             {
                 tool.Scale = settings.Scale;
             }
 
-            if (settings.Spacing > 0.0 && !double.IsInfinity(settings.Spacing))
+            if (Guard.IsFinite(settings.Spacing) && settings.Spacing > 0.0)
             {
                 tool.Spacing = settings.Spacing;
             }
@@ -397,7 +404,7 @@ namespace OpenCAD2D
 
         private static double Positive(double value, string name)
         {
-            if (!(value > 0.0) || double.IsInfinity(value))
+            if (!Guard.IsFinite(value) || !(value > 0.0))
             {
                 throw new ArgumentOutOfRangeException(
                     name,
