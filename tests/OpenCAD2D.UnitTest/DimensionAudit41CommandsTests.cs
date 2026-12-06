@@ -232,5 +232,73 @@ namespace OpenCAD2D.UnitTest
                 All<DxfDiametricDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
             );
         }
+
+        [Fact]
+        public void Row08_DimRealVariables_RefuseOutOfRangeValuesInSetvarLispAndDimOverride_WithAutoCadMessages()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession s = Start(doc, "DLI", P(0, 0), P(100, 0), P(50, 20));
+            string dim = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace)).Handle;
+
+            // 1. Direct command / SETVAR refuses out-of-range real DIM* values with "Cannot set <NAME> to that value."
+            // and LISP SetFromLisp returns false.
+            var refused = new (string Name, double Bad)[]
+            {
+                ("DIMTXT", 0.0),
+                ("DIMTXT", -1.0),
+                ("DIMLFAC", 0.0),
+                ("DIMTFAC", 0.0),
+                ("DIMTFAC", -1.0),
+                ("DIMALTF", 0.0),
+                ("DIMALTF", -1.0),
+                ("DIMRND", -1.0),
+                ("DIMALTRND", -1.0),
+                ("DIMASZ", -1.0),
+            };
+
+            foreach ((string name, double bad) in refused)
+            {
+                CadSystemVariable variable = s.Registry.FindVariable(name);
+                string before = variable.GetValue(s);
+                int count = s.History.Count;
+                Run(s, name, bad.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                Assert.Contains("Cannot set " + name + " to that value.", s.History.Skip(count));
+                Assert.False(s.IsRunning);
+                Assert.Equal(before, variable.GetValue(s));
+                Assert.False(variable.SetFromLisp(s, bad), name + " should refuse " + bad + " from LISP");
+            }
+
+            // Allowed values stay accepted: negative DIMLFAC, negative DIMFXL, zero DIMRND/DIMALTRND/DIMASZ.
+            Run(s, "DIMLFAC", "-2", "DIMFXL", "-1", "DIMRND", "0", "DIMALTRND", "0", "DIMASZ", "0");
+            Assert.Equal(-2.0, doc.Database.Dimlfac, 9);
+            Assert.Equal(-1.0, doc.Database.Dimfxlen, 9);
+            Assert.Equal(0.0, doc.Database.Dimrnd, 9);
+            Assert.Equal(0.0, doc.Database.Dimaltrnd, 9);
+            Assert.Equal(0.0, doc.Database.Dimasz, 9);
+
+            // 2. DIMOVERRIDE uses AutoCAD 2021's exact messages and re-prompts.
+            var overrideChecks = new (string Name, string Bad, string Expected, string Good)[]
+            {
+                ("DIMTXT", "0", "Value must be positive and nonzero.", "3"),
+                ("DIMTXT", "-1", "Value must be positive and nonzero.", "3"),
+                ("DIMTFAC", "0", "Value must be positive and nonzero.", "0.5"),
+                ("DIMTFAC", "-1", "Value must be positive and nonzero.", "0.5"),
+                ("DIMALTF", "0", "Value must be positive and nonzero.", "25.4"),
+                ("DIMALTF", "-1", "Value must be positive and nonzero.", "25.4"),
+                ("DIMLFAC", "0", "Value must be nonzero.", "-2"),
+                ("DIMRND", "-1", "Value must be positive.", "0"),
+                ("DIMALTRND", "-1", "Value must be positive.", "0"),
+            };
+
+            foreach ((string name, string bad, string expected, string good) in overrideChecks)
+            {
+                int before = s.History.Count;
+                Run(s, "DIMOVERRIDE", name, bad);
+                Assert.Contains(expected, s.History.Skip(before));
+                Assert.StartsWith("Enter new value for dimension variable <", s.PromptText, StringComparison.Ordinal);
+                Run(s, good, Enter, new[] { dim }, Enter);
+                Assert.False(s.IsRunning);
+            }
+        }
     }
 }

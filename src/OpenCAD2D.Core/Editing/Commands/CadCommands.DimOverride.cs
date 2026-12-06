@@ -55,7 +55,10 @@ namespace OpenCAD2D
             ["Dimatfit"] = new[] { 0, 3 },
         };
 
-        // The sizes AutoCAD answers "Value must be positive." to when they are below nought (probed for DIMASZ).
+        // Real dimension variables grouped by AutoCAD 2021's exact bounds (probed via SETVAR and DIMOVERRIDE):
+        // PositiveReals (> 0), NonZeroReals (!= 0), and SizesAboveNought (>= 0).
+        private static readonly string[] PositiveReals = { "Dimtxt", "Dimtfac", "Dimaltf" };
+        private static readonly string[] NonZeroReals = { "Dimlfac" };
         private static readonly string[] SizesAboveNought =
         {
             "Dimscale",
@@ -64,9 +67,37 @@ namespace OpenCAD2D
             "Dimexe",
             "Dimdle",
             "Dimdli",
-            "Dimtxt",
             "Dimtsz",
+            "Dimrnd",
+            "Dimaltrnd",
         };
+
+        /// <summary>AutoCAD 2021's DIMOVERRIDE refusal for a real dimension variable out of bounds, or null when allowed.</summary>
+        private static string DimRealRefusal(string variableName, double value)
+        {
+            if (Array.IndexOf(PositiveReals, variableName) >= 0 && !(value > 0.0))
+            {
+                return "Value must be positive and nonzero.";
+            }
+
+            if (Array.IndexOf(NonZeroReals, variableName) >= 0 && value == 0.0)
+            {
+                return "Value must be nonzero.";
+            }
+
+            if (Array.IndexOf(SizesAboveNought, variableName) >= 0 && value < 0.0)
+            {
+                return "Value must be positive.";
+            }
+
+            return null;
+        }
+
+        /// <summary>The <see cref="CadSystemVariable.RealBound"/> for a real dimension variable's System Variables rule.</summary>
+        private static CadSystemVariable.RealBound DimRealBound(string variableName) =>
+            Array.IndexOf(PositiveReals, variableName) >= 0 ? CadSystemVariable.RealBound.Positive
+            : Array.IndexOf(SizesAboveNought, variableName) >= 0 ? CadSystemVariable.RealBound.NonNegative
+            : CadSystemVariable.RealBound.Finite;
 
         private static IEnumerable<CadPrompt> DimOverride(CadCommandContext c)
         {
@@ -206,12 +237,9 @@ namespace OpenCAD2D
                         if (c.Input.Kind == CadInputKind.Number)
                         {
                             double value = c.Input.Number;
+                            refusal = DimRealRefusal(variable.Name, value);
 
-                            if (value < 0.0 && Array.IndexOf(SizesAboveNought, variable.Name) >= 0)
-                            {
-                                refusal = "Value must be positive.";
-                            }
-                            else
+                            if (refusal == null)
                             {
                                 made(d => value);
                             }

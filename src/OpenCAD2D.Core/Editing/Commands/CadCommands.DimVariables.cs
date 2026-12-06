@@ -54,12 +54,12 @@ namespace OpenCAD2D
                     return CadSystemVariable.Number(
                         name,
                         true,
-                        Array.IndexOf(SizesAboveNought, variable.Name) >= 0
-                            ? CadSystemVariable.RealBound.NonNegative
-                            : CadSystemVariable.RealBound.Finite,
+                        DimRealBound(variable.Name),
                         false,
                         s => (double)DimValue(s, variable),
-                        (c, v) => DimSet(c.Database, variable, v)
+                        (c, v) => DimSet(c.Database, variable, v),
+                        check: v =>
+                            DimRealRefusal(variable.Name, v) == null ? null : "Cannot set " + name + " to that value."
                     );
                 case DxfDimKind.Angle:
                     return CadSystemVariable.Angle(
