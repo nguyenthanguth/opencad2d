@@ -1795,11 +1795,16 @@ namespace OpenCAD2D
         private void TakeBack()
         {
             Reload(_states[_position].Bytes, null);
-            ReplaySettings();
 
             if (_groupDepth > 0)
             {
                 MoveUcs(_groupRecords, true);
+            }
+
+            ReplaySettings();
+
+            if (_groupDepth > 0)
+            {
                 MoveSpaceAndViewport(_groupRecords, true);
                 MoveViews(_groupRecords, true);
                 _groupFailed = true;

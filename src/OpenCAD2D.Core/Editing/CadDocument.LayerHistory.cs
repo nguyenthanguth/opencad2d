@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -21,8 +20,6 @@ namespace OpenCAD2D
         private readonly List<CadLayerChange> _layerChanges = new List<CadLayerChange>();
         private readonly List<KeyValuePair<CadLayerChange, int>> _layerUsed =
             new List<KeyValuePair<CadLayerChange, int>>();
-        private readonly ConditionalWeakTable<CadUndoStep, List<KeyValuePair<CadLayerChange, bool>>> _stepLayerSets =
-            new ConditionalWeakTable<CadUndoStep, List<KeyValuePair<CadLayerChange, bool>>>();
         private int _layerSetDepth;
         private int _layerSequence;
         private bool _layerRestoring;
@@ -226,24 +223,21 @@ namespace OpenCAD2D
         /// <summary>Hands the step being made the sets it kept or took, so that undo and redo of the step move them with it.</summary>
         private void TieLayerSets(CadUndoStep step)
         {
-            step.LayerMade = _layerMade;
-            step.LayerUsed = _layerUsed.Count > 0 ? _layerUsed[0].Key : null;
-
-            var entries = new List<KeyValuePair<CadLayerChange, bool>>();
-
-            if (_layerMade != null)
+            if (_layerMade != null || _layerUsed.Count > 0)
             {
-                entries.Add(new KeyValuePair<CadLayerChange, bool>(_layerMade, true));
-            }
+                var entries = new List<KeyValuePair<CadLayerChange, bool>>(1 + _layerUsed.Count);
 
-            foreach (KeyValuePair<CadLayerChange, int> used in _layerUsed)
-            {
-                entries.Add(new KeyValuePair<CadLayerChange, bool>(used.Key, false));
-            }
+                if (_layerMade != null)
+                {
+                    entries.Add(new KeyValuePair<CadLayerChange, bool>(_layerMade, true));
+                }
 
-            if (entries.Count > 0)
-            {
-                _stepLayerSets.Add(step, entries);
+                foreach (KeyValuePair<CadLayerChange, int> used in _layerUsed)
+                {
+                    entries.Add(new KeyValuePair<CadLayerChange, bool>(used.Key, false));
+                }
+
+                step.LayerSets = entries;
             }
 
             _layerMade = null;
@@ -253,56 +247,38 @@ namespace OpenCAD2D
         /// <summary>Carries the layer-set transitions of merged steps onto the combined step.</summary>
         private void MergeLayerSets(CadUndoStep merged, IReadOnlyList<CadUndoStep> fromSteps)
         {
-            var combined = new List<KeyValuePair<CadLayerChange, bool>>();
+            List<KeyValuePair<CadLayerChange, bool>> combined = null;
 
             foreach (CadUndoStep step in fromSteps)
             {
-                if (_stepLayerSets.TryGetValue(step, out List<KeyValuePair<CadLayerChange, bool>> entries))
+                if (step.LayerSets != null && step.LayerSets.Count > 0)
                 {
-                    combined.AddRange(entries);
-                }
-                else
-                {
-                    if (step.LayerMade != null)
+                    if (combined == null)
                     {
-                        combined.Add(new KeyValuePair<CadLayerChange, bool>(step.LayerMade, true));
+                        combined = new List<KeyValuePair<CadLayerChange, bool>>();
                     }
 
-                    if (step.LayerUsed != null)
-                    {
-                        combined.Add(new KeyValuePair<CadLayerChange, bool>(step.LayerUsed, false));
-                    }
+                    combined.AddRange(step.LayerSets);
                 }
             }
 
-            if (combined.Count > 0)
-            {
-                _stepLayerSets.Add(merged, combined);
-            }
+            merged.LayerSets = combined;
         }
 
         /// <summary>Moves the sets of the steps undone or redone: an edit that kept a set takes it with it, LAYERP that took one gives it back.</summary>
         private void MoveLayerSets(CadUndoStep step, bool undo)
         {
-            if (_stepLayerSets.TryGetValue(step, out List<KeyValuePair<CadLayerChange, bool>> entries))
-            {
-                for (int k = 0; k < entries.Count; k++)
-                {
-                    KeyValuePair<CadLayerChange, bool> entry = entries[undo ? entries.Count - 1 - k : k];
-                    SetKept(entry.Key, undo ? !entry.Value : entry.Value);
-                }
+            List<KeyValuePair<CadLayerChange, bool>> entries = step.LayerSets;
 
+            if (entries == null || entries.Count == 0)
+            {
                 return;
             }
 
-            if (step.LayerMade != null)
+            for (int k = 0; k < entries.Count; k++)
             {
-                SetKept(step.LayerMade, !undo);
-            }
-
-            if (step.LayerUsed != null)
-            {
-                SetKept(step.LayerUsed, undo);
+                KeyValuePair<CadLayerChange, bool> entry = entries[undo ? entries.Count - 1 - k : k];
+                SetKept(entry.Key, undo ? !entry.Value : entry.Value);
             }
         }
 
@@ -447,13 +423,27 @@ namespace OpenCAD2D
                     CadLayerLook targetLook = _looks.Find(l =>
                         string.Equals(l.Name, target.Name, StringComparison.OrdinalIgnoreCase)
                     );
-                    bool willBeFrozen = targetLook != null ? targetLook.IsFrozen : target.IsFrozen;
 
-                    if (willBeFrozen)
+                    // AutoCAD 2021 (measured in accoreconsole: CLAYER 0, LAYERPMODE OFF, -LAYER F L1, LAYERPMODE ON,
+                    // LAYERP) thaws a previously current layer that was frozen while LAYERPMODE was off (leaving its
+                    // other properties untouched) and restores it as current with no extra note.
+                    if (target.IsFrozen && targetLook == null)
                     {
-                        notes.Add("*Note* The previously current layer was not set because it is frozen.");
+                        records.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.TableChanged,
+                                null,
+                                "Layer " + target.Name,
+                                "frozen",
+                                "thawed"
+                            )
+                            {
+                                IsLayerLook = true,
+                            }
+                        );
                     }
-                    else if (!string.Equals(database.Clayer, target.Name, StringComparison.Ordinal))
+
+                    if (!string.Equals(database.Clayer, target.Name, StringComparison.Ordinal))
                     {
                         records.Add(
                             new CadEditRecord(
@@ -528,18 +518,19 @@ namespace OpenCAD2D
                 CadLayerLook targetLook = _looks.Find(l =>
                     string.Equals(l.Name, target.Name, StringComparison.OrdinalIgnoreCase)
                 );
-                bool willBeFrozen = targetLook != null ? targetLook.IsFrozen : target.IsFrozen;
 
-                if (!willBeFrozen)
+                if (targetLook != null)
                 {
-                    if (target.IsFrozen && targetLook != null)
-                    {
-                        CadLayerEditor.Restore(database, targetLook);
-                        thawedCurrent = targetLook;
-                    }
-
-                    database.Clayer = target.Name;
+                    CadLayerEditor.Restore(database, targetLook);
+                    thawedCurrent = targetLook;
                 }
+
+                if (target.IsFrozen)
+                {
+                    target.IsFrozen = false;
+                }
+
+                database.Clayer = target.Name;
             }
 
             foreach (CadLayerLook look in _looks)

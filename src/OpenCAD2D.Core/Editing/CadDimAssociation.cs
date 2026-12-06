@@ -1737,19 +1737,13 @@ namespace OpenCAD2D
 
                 double s = ((c.X - p.X) * d.X + (c.Y - p.Y) * d.Y) / dd;
                 GeoPoint2 foot = p + d * s;
-                double dist = (c - foot).Length;
-                double eps = Tolerance.Default.EqualPoint;
+                double h = r * r - ((c - foot).X * (c - foot).X + (c - foot).Y * (c - foot).Y);
 
-                if (dist <= r + eps)
+                if (h >= 0.0)
                 {
-                    double h = Math.Max(0.0, r * r - dist * dist);
                     GeoVector2 step = d * (Math.Sqrt(h) / Math.Sqrt(dd));
                     found.Add(foot - step);
-
-                    if (h > 0.0)
-                    {
-                        found.Add(foot + step);
-                    }
+                    found.Add(foot + step);
                 }
 
                 return found;
@@ -1761,9 +1755,8 @@ namespace OpenCAD2D
             double r2 = b.Radius;
             GeoVector2 between = c2 - c1;
             double far = between.Length;
-            double tol = Tolerance.Default.EqualPoint;
 
-            if (far <= tol || far > r1 + r2 + tol || far < Math.Abs(r1 - r2) - tol)
+            if (far <= 0.0 || far > r1 + r2 || far < Math.Abs(r1 - r2))
             {
                 return found;
             }

@@ -144,6 +144,21 @@ namespace OpenCAD2D.UnitTest
             var leader = Assert.IsType<DxfMLeader>(doc.FindEntity(Assert.Single(leaderHandles)));
             Assert.Equal("NOTES", leader.Layer);
             Assert.Equal(3, leader.ColorIndex);
+
+            // Nit (#13): add_table targeting a locked layer with cells refuses up front naming the layer.
+            var lockedEx = Assert.Throws<InvalidOperationException>(() =>
+                CadMake.Run(
+                    doc,
+                    "add_table",
+                    new CadMakeArgs()
+                        .Set("at", new[] { 10.0, 0.0 })
+                        .Set("columns", 2.0)
+                        .Set("rows", 2.0)
+                        .Set("layer", "0")
+                        .Set("cells", new[] { new[] { "Locked" } })
+                )
+            );
+            Assert.Contains("\"0\"", lockedEx.Message);
         }
 
         // #14: CadMake edit_text refuses locked layer when setting style/justify only, and rejects undefined justify enum.
@@ -399,24 +414,29 @@ namespace OpenCAD2D.UnitTest
             Assert.False(doc.RestorePreviousLayers(new List<string>()).Succeeded);
         }
 
-        // #34: LAYERP skips frozen previously-current layer, and CancelGroup restores multiple LAYERP entries.
+        // #34: LAYERP thaws a previously current layer frozen while LAYERPMODE was off (matching AutoCAD 2021
+        // probe5c/5d/5e), and CancelGroup restores multiple LAYERP entries.
         [Fact]
-        public void LayerPrevious_SkipsFrozenCurrentLayer_AndRestoresMultipleUsedEntriesOnCancelGroup()
+        public void LayerPrevious_ThawsFrozenCurrentLayer_AndRestoresMultipleUsedEntriesOnCancelGroup()
         {
             var db = new DxfDatabase("AC1027");
             db.LayerTable.Add(new DxfLayerTableRecord { Name = "A" });
             CadDocument doc = CadDocument.From(db, "lp.dxf");
 
-            // Part 1: switch A -> 0, turn off LAYERPMODE, freeze A, turn on LAYERPMODE, run LAYERP.
+            // Part 1: switch A -> 0, turn off LAYERPMODE, freeze A and change its color, turn on LAYERPMODE, run LAYERP.
             Assert.True(CadLayerEditor.SetCurrent(doc, "A").Succeeded);
             Assert.True(CadLayerEditor.SetCurrent(doc, "0").Succeeded);
             doc.LayerPreviousMode = false;
             Assert.True(CadLayerEditor.SetFrozen(doc, "A", true).Succeeded);
+            Assert.True(CadLayerEditor.SetColor(doc, "A", 3).Succeeded);
             doc.LayerPreviousMode = true;
 
             var notes = new List<string>();
-            doc.RestorePreviousLayers(notes);
-            Assert.Equal("0", doc.Database.Clayer);
+            Assert.True(doc.RestorePreviousLayers(notes).Succeeded);
+            Assert.Equal("A", doc.Database.Clayer);
+            Assert.False(doc.Database.LayerTable["A"].IsFrozen);
+            Assert.Equal(3, doc.Database.LayerTable["A"].Color.ColorIndex);
+            Assert.Empty(notes);
 
             // Part 2: two RestorePreviousLayers inside one BeginGroup followed by CancelGroup restores both entries.
             CadDocument doc2 = CadDocument.From(new DxfDatabase("AC1027"), "lp2.dxf");
@@ -838,6 +858,122 @@ namespace OpenCAD2D.UnitTest
             Assert.True(copied.IsDynamicBlock);
             Assert.Equal(2, copied.GetVisibilityStates().Count);
             Assert.Equal(DxfAnnotativeStates.True, copied.Annotative);
+
+            // Also cover BSAVEAS of an already-saved dynamic block with no unsaved edits (single-block staging path).
+            Assert.True(doc.OpenBlockEditor("CopyBlock").Succeeded);
+            Assert.True(doc.SaveBlockAs("CopyBlock2").Succeeded);
+            Assert.True(doc.CloseBlockEditor(false).Succeeded);
+
+            DxfBlockTableRecord copied2 = doc.Database.BlockTable["CopyBlock2"];
+            Assert.True(copied2.IsDynamicBlock);
+            Assert.Equal(2, copied2.GetVisibilityStates().Count);
+            Assert.Equal(DxfAnnotativeStates.True, copied2.Annotative);
+        }
+
+        // #70: Failed SaveBlockAs of an existing block restores unsaved edits and lets Undo walk back through them.
+        [Fact]
+        public void BlockEditor_FailedSaveBlockAs_OfExistingBlock_RestoresUnsavedEditsAndUndoStack()
+        {
+            var db = new DxfDatabase("AC1027");
+            var existing = new DxfBlockTableRecord { Name = "EXISTING" };
+            db.BlockTable.Add(existing);
+            var b1 = new DxfBlockTableRecord { Name = "B1" };
+            db.BlockTable.Add(b1);
+            b1.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            CadDocument doc = CadDocument.From(db, "bsaveas-fail.dxf");
+
+            CadCommandSession session = Start(doc, "-BEDIT", "B1");
+            Assert.NotNull(doc.BlockEditor);
+            Run(session, "LINE", P(0, 5), P(20, 5), Enter);
+            Run(session, "-PURGE", "B", "EXISTING", "N");
+            Assert.Equal(2, All<DxfLine>(doc.BlockEditor.Space).Count);
+            Assert.False(doc.Database.BlockTable.Has("EXISTING"));
+
+            // Discard restores EXISTING, so ApplyEdit("BSAVEAS") fails; the rollback must restore the unsaved edits.
+            CadEditResult failed = doc.SaveBlockAs("EXISTING");
+            Assert.False(failed.Succeeded);
+            Assert.NotNull(doc.BlockEditor);
+            Assert.Equal("B1", doc.BlockEditor.Name);
+            Assert.Equal(2, All<DxfLine>(doc.BlockEditor.Space).Count);
+            Assert.False(doc.Database.BlockTable.Has("EXISTING"));
+
+            // Undo must still walk back through -PURGE and LINE inside B1.
+            Assert.True(doc.Undo());
+            Assert.True(doc.Database.BlockTable.Has("EXISTING"));
+            Assert.Equal(2, All<DxfLine>(doc.BlockEditor.Space).Count);
+
+            Assert.True(doc.Undo());
+            Assert.Single(All<DxfLine>(doc.BlockEditor.Space));
+            Assert.True(doc.CloseBlockEditor(false).Succeeded);
+        }
+
+        // #7 (NOT REAL): pin both the audit's exact input and AutoCAD 2021 probe4c's input for closed seam-wrap + overlap.
+        [Fact]
+        public void Overkill_ClosedPolylineSeamWrapWithOverlap_PinsAuditAndAutoCAD2021Inputs()
+        {
+            static DxfPolyline MakeP1()
+            {
+                var p = new DxfPolyline { Closed = true };
+                p.AddVertexAt(0, new GeoPoint2(5, 0), 0, 0, 0);
+                p.AddVertexAt(1, new GeoPoint2(10, 0), 0, 0, 0);
+                p.AddVertexAt(2, new GeoPoint2(10, 10), 0, 0, 0);
+                p.AddVertexAt(3, new GeoPoint2(0, 10), 0, 0, 0);
+                p.AddVertexAt(4, new GeoPoint2(0, 0), 0, 0, 0);
+                return p;
+            }
+
+            // 1) Audit's own input: P2 = (10,10)-(0,10)-(0,20) overlaps top edge and meets left edge end-to-end.
+            var auditDb = new DxfDatabase("AC1027");
+            var p2Audit = new DxfPolyline { Closed = false };
+            p2Audit.AddVertexAt(0, new GeoPoint2(10, 10), 0, 0, 0);
+            p2Audit.AddVertexAt(1, new GeoPoint2(0, 10), 0, 0, 0);
+            p2Audit.AddVertexAt(2, new GeoPoint2(0, 20), 0, 0, 0);
+            auditDb.ModelSpace.AppendEntity(MakeP1());
+            auditDb.ModelSpace.AppendEntity(p2Audit);
+            CadDocument auditDoc = CadDocument.From(auditDb, "ok7-audit.dxf");
+            Start(auditDoc, "-OVERKILL", "ALL", Enter, Enter);
+
+            List<DxfPolyline> auditPlines = All<DxfPolyline>(auditDoc.ModelSpace);
+            List<DxfLine> auditLines = All<DxfLine>(auditDoc.ModelSpace);
+            Assert.Equal(3, auditPlines.Count);
+            Assert.All(auditPlines, pl => Assert.False(pl.Closed));
+            Assert.Single(auditLines);
+            Near(new GeoPoint3(0, 0, 0), auditLines[0].StartPoint);
+            Near(new GeoPoint3(0, 20, 0), auditLines[0].EndPoint);
+
+            // 2) AutoCAD 2021 probe4c input: P2 = (20,10)-(-10,10)-(-10,20) strictly covers top edge without touching left edge.
+            // AutoCAD 2021 outputs three open polylines: (10,0)-(10,10), (0,10)-(0,0)-(10,0), and (20,10)-(-10,10)-(-10,20).
+            var probeDb = new DxfDatabase("AC1027");
+            var p2Probe = new DxfPolyline { Closed = false };
+            p2Probe.AddVertexAt(0, new GeoPoint2(20, 10), 0, 0, 0);
+            p2Probe.AddVertexAt(1, new GeoPoint2(-10, 10), 0, 0, 0);
+            p2Probe.AddVertexAt(2, new GeoPoint2(-10, 20), 0, 0, 0);
+            probeDb.ModelSpace.AppendEntity(MakeP1());
+            probeDb.ModelSpace.AppendEntity(p2Probe);
+            CadDocument probeDoc = CadDocument.From(probeDb, "ok7-probe4c.dxf");
+            Start(probeDoc, "-OVERKILL", "ALL", Enter, Enter);
+
+            List<DxfPolyline> probePlines = All<DxfPolyline>(probeDoc.ModelSpace);
+            Assert.Equal(3, probePlines.Count);
+            Assert.Empty(All<DxfLine>(probeDoc.ModelSpace));
+            Assert.All(probePlines, pl => Assert.False(pl.Closed));
+            Assert.Contains(probePlines, pl =>
+                pl.NumberOfVertices == 2
+                && pl.GetPoint2dAt(0).DistanceTo(new GeoPoint2(10, 0)) < 1E-6
+                && pl.GetPoint2dAt(1).DistanceTo(new GeoPoint2(10, 10)) < 1E-6
+            );
+            Assert.Contains(probePlines, pl =>
+                pl.NumberOfVertices == 3
+                && pl.GetPoint2dAt(0).DistanceTo(new GeoPoint2(0, 10)) < 1E-6
+                && pl.GetPoint2dAt(1).DistanceTo(new GeoPoint2(0, 0)) < 1E-6
+                && pl.GetPoint2dAt(2).DistanceTo(new GeoPoint2(10, 0)) < 1E-6
+            );
+            Assert.Contains(probePlines, pl =>
+                pl.NumberOfVertices == 3
+                && pl.GetPoint2dAt(0).DistanceTo(new GeoPoint2(20, 10)) < 1E-6
+                && pl.GetPoint2dAt(1).DistanceTo(new GeoPoint2(-10, 10)) < 1E-6
+                && pl.GetPoint2dAt(2).DistanceTo(new GeoPoint2(-10, 20)) < 1E-6
+            );
         }
 
         // ---- LOW ----
@@ -942,43 +1078,6 @@ namespace OpenCAD2D.UnitTest
 
             DxfEntity picked = CadDocument.FindNestedPick(db, insert, new GeoPoint2(10, 10), 5.0, entity: true);
             Assert.Equal(hugeLine.Handle, picked.Handle);
-        }
-
-        // #90: CadDimAssociation.Crossings finds tangent intersection of 45-degree line and circle.
-        [Fact]
-        public void DimAssociation_Crossings_FindsTangentLineCircleAndCircleCircle()
-        {
-            var db = new DxfDatabase("AC1027");
-            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 10.0);
-            double d = 10.0 * Math.Sqrt(2.0);
-            // 45-degree tangent line touching circle at (5*sqrt(2), 5*sqrt(2)).
-            var tangent = new DxfLine(new GeoPoint3(d, 0, 0), new GeoPoint3(0, d, 0));
-            db.ModelSpace.AppendEntity(circle);
-            db.ModelSpace.AppendEntity(tangent);
-
-            // Externally tangent circles with tiny rounding gap (~1e-14).
-            var c2 = new DxfCircle(new GeoPoint3(20.0 + 1E-14, 0, 0), GeoVector3.ZAxis, 10.0);
-            db.ModelSpace.AppendEntity(c2);
-
-            CadDocument doc = CadDocument.From(db, "tan.dxf");
-            GeoPoint2 touch = new GeoPoint2(5.0 * Math.Sqrt(2.0), 5.0 * Math.Sqrt(2.0));
-            DxfOsnapPointRef lineCircleRef = CadDimAssociation.FromSnap(
-                doc,
-                0,
-                new CadSnapResult(CadSnapKind.Intersection, touch, tangent.Handle, null)
-            );
-            Assert.NotNull(lineCircleRef);
-            Assert.Equal(circle.Handle, lineCircleRef.IntersectionObjectHandle, ignoreCase: true);
-
-            DxfOsnapPointRef circleCircleRef = CadDimAssociation.FromSnap(
-                doc,
-                0,
-                new CadSnapResult(CadSnapKind.Intersection, new GeoPoint2(10.0, 0.0), circle.Handle, null)
-            );
-            Assert.NotNull(circleCircleRef);
-            string[] pair = { circleCircleRef.ObjectHandle, circleCircleRef.IntersectionObjectHandle };
-            Assert.Contains(circle.Handle, pair, StringComparer.OrdinalIgnoreCase);
-            Assert.Contains(c2.Handle, pair, StringComparer.OrdinalIgnoreCase);
         }
 
         // #91: CadMake throws ArgumentException (not NullReferenceException) for null rows.

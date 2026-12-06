@@ -5558,8 +5558,8 @@ layers, and nothing else: on or off, frozen, locked, plot, colour, linetype, lin
 Repeated, it goes back one set at a time. A set is what one command does (LAYISO turning off nine layers and moving the
 current one is one set), one edit made in the modeless Layer Properties Manager palette (or one change applied to several
 selected rows at once), or one change made on its own, as the layer box makes one. A layer added, renamed or deleted is not a setting: it stays, and a layer renamed or
-deleted since is left out. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
-The current layer is turned off.`, `*Note* The previously current layer was not set because it no longer exists.`, `*Note* The previously current layer was not set because it is frozen.` and `*Note*
+deleted since is left out. A previously current layer frozen while LAYERPMODE was off is thawed so it can become current again (leaving its other properties as they are), as AutoCAD 2021 does. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
+The current layer is turned off.`, `*Note* The previously current layer was not set because it no longer exists.` and `*Note*
 The linetype of one or more layers could not be restored because the linetype is no longer loaded.`; with nothing kept
 `*No previous layer status*`. LAYERP is one undo step, so U after it brings the change back, and the next LAYERP takes it
 again; a layer edit undone with U is taken out of the sets with it. LAYERPMODE asks `Enter LAYERP mode [ON/OFF] <ON>:`: with

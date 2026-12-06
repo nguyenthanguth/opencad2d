@@ -363,25 +363,10 @@ namespace OpenCAD2D
             DxfBlockScaling scaling = from?.BlockScaling ?? DxfBlockScaling.Any;
             bool annotative = from != null && from.Annotative == DxfAnnotativeStates.True;
             var annotativeXData = annotative ? from.GetXDataForApplication("AcadAnnotative") : null;
+            bool isDynamic = from != null && from.IsDynamicBlock;
 
-            // Clone a detached copy of the edited drawing for named blocks so dynamic block data (ACAD_ENHANCEDBLOCK)
-            // and XData can be transferred via CadSymbolCopy.Block under the new block name without mutating the live DB.
-            DxfDatabase staging = null;
-            PackedDrawing unsaved = null;
-
-            if (!editor.IsCurrentDrawing || editor.DiscardTarget < _position)
-            {
-                unsaved = Snapshot();
-
-                if (!editor.IsCurrentDrawing)
-                {
-                    byte[] raw = unsaved.Unpack();
-                    staging = DxfDatabase.Open(raw, raw.Length);
-                    staging.BlockTable[editor.Name].Name = name;
-                }
-            }
-
-            // Preserve the pre-discard undo stack so a failed ApplyEdit restores all unsaved edits intact.
+            // Preserve pre-discard undo stack references (no DXF serialization) so a failed ApplyEdit of an existing
+            // block restores all unsaved edits intact.
             int target = editor.DiscardTarget;
             List<CadUndoStep> savedSteps = target < _position ? _steps.GetRange(target, _position - target) : null;
             List<KeptState> savedStates = target < _position ? _states.GetRange(target + 1, _position - target) : null;
@@ -396,16 +381,61 @@ namespace OpenCAD2D
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name) },
                 s =>
                 {
-                    if (staging != null && CadSymbolCopy.Block(s.Database, staging, name))
+                    if (isDynamic && !s.Database.BlockTable.Has(name))
                     {
-                        DxfBlockTableRecord copied = s.Database.BlockTable[name];
+                        bool copied;
 
-                        if (annotative && copied.Annotative != DxfAnnotativeStates.True && annotativeXData != null)
+                        if (!ReferenceEquals(edited, s.Database))
                         {
-                            copied.XData = annotativeXData;
+                            // Discard already replaced s.Database, so edited is detached and transfers just this
+                            // block (including ACAD_ENHANCEDBLOCK) without copying the rest of the drawing.
+                            from.Name = name;
+
+                            try
+                            {
+                                copied = CadSymbolCopy.Block(s.Database, edited, name);
+                            }
+                            finally
+                            {
+                                from.Name = editor.Name;
+                            }
+                        }
+                        else
+                        {
+                            // No unsaved edits: clone only this block definition through an empty scratch database so
+                            // the live drawing is not duplicated.
+                            var singleBlock = new DxfDatabase(edited.Version);
+                            copied = CadSymbolCopy.Block(singleBlock, edited, editor.Name);
+
+                            if (copied)
+                            {
+                                singleBlock.BlockTable[editor.Name].Name = name;
+                                copied = CadSymbolCopy.Block(s.Database, singleBlock, name);
+                            }
                         }
 
-                        return;
+                        if (copied)
+                        {
+                            DxfBlockTableRecord savedBlock = s.Database.BlockTable[name];
+                            KeepValue(
+                                () => savedBlock.Comments = description,
+                                description.Length > 0 && savedBlock.Comments != description
+                            );
+                            KeepValue(() => savedBlock.Units = units, savedBlock.Units != units);
+                            KeepValue(() => savedBlock.Explodable = explodable, savedBlock.Explodable != explodable);
+                            KeepValue(() => savedBlock.BlockScaling = scaling, savedBlock.BlockScaling != scaling);
+
+                            if (
+                                annotative
+                                && savedBlock.Annotative != DxfAnnotativeStates.True
+                                && annotativeXData != null
+                            )
+                            {
+                                savedBlock.XData = annotativeXData;
+                            }
+
+                            return;
+                        }
                     }
 
                     var record = new DxfBlockTableRecord { Name = name, Origin = origin };
@@ -429,33 +459,33 @@ namespace OpenCAD2D
 
             if (!result.Succeeded)
             {
-                if (savedSteps != null && unsaved != null)
-                {
-                    _steps.AddRange(savedSteps);
-                    _states.AddRange(savedStates);
-                    _position = _steps.Count;
-                    _savedPosition = savedSavedPos;
-                    _modifiedSinceSave = savedModified;
-                    _undoMarks.Clear();
-                    _undoMarks.AddRange(savedMarks);
-                    Reload(unsaved, null);
-                    ReplaySettings();
-
-                    foreach (CadUndoStep step in savedSteps)
-                    {
-                        MoveLayerSets(step, false);
-                        MoveUcs(step.Records, false);
-                        MoveSpaceAndViewport(step.Records, false);
-                        MoveViews(step.Records, false);
-                    }
-
-                    Show(editor);
-                    return result;
-                }
-
                 // The block opened is shown again as it was read back; a new one never saved is gone, and the editor with it.
                 if (editor.IsCurrentDrawing || Database.BlockTable.Has(editor.Name))
                 {
+                    if (savedSteps != null)
+                    {
+                        _steps.AddRange(savedSteps);
+                        _states.AddRange(savedStates);
+                        _position = _steps.Count;
+                        _savedPosition = savedSavedPos;
+                        _modifiedSinceSave = savedModified;
+                        _undoMarks.Clear();
+                        _undoMarks.AddRange(savedMarks);
+                        Reload(savedStates[savedStates.Count - 1], null);
+                        ReplaySettings();
+
+                        foreach (CadUndoStep step in savedSteps)
+                        {
+                            MoveLayerSets(step, false);
+                            MoveUcs(step.Records, false);
+                            MoveSpaceAndViewport(step.Records, false);
+                            MoveViews(step.Records, false);
+                        }
+
+                        Show(editor);
+                        return result;
+                    }
+
                     if (!editor.IsCurrentDrawing)
                     {
                         ViewHistory.ClearSpace(editor.Space);

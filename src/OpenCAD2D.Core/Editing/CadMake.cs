@@ -1168,6 +1168,13 @@ namespace OpenCAD2D
                 : CadTableStyleEditor.Current(document.Database);
             CadSpace space = TargetSpace(document, args.Text("layout"));
             string resolvedLayer = ResolveLayer(document.Database, args.Text("layer"));
+            string targetLayer = resolvedLayer ?? document.Database.Clayer;
+
+            if (cells.Count > 0 && CadLayerEditor.IsLocked(document.Database, targetLayer))
+            {
+                throw new InvalidOperationException("Layer \"" + targetLayer + "\" is locked.");
+            }
+
             double? color = args.Number("color");
             DxfColor resolvedColor = color.HasValue ? ResolveColor(color.Value) : null;
 
