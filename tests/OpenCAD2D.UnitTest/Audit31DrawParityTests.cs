@@ -225,6 +225,10 @@ namespace OpenCAD2D.UnitTest
 
             DxfMLeader blockLeader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
             Near(new GeoPoint3(20, 10, 0), blockLeader.BlockPosition, 1E-6);
+            Assert.Equal(1, blockLeader.LeaderCount);
+            Near(new GeoPoint3(0, 0, 0), blockLeader.GetVertex(0, 0), 1E-6);
+            // Standard dogleg = 8, B1 circle radius = 2, insertion = (20, 10) -> landing = (20 - 8 - 2, 10) = (10, 10).
+            Near(new GeoPoint3(10, 10, 0), blockLeader.GetVertex(0, 1), 1E-6);
 
             // Leader type None with Mtext switches immediately to "Specify first corner of text or [...]".
             Run(session, "MLEADER", "O", "C", "M", "L", "N", "X");
@@ -238,6 +242,9 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             DxfMLeader noLeader = All<DxfMLeader>(document.ModelSpace).Last();
             Assert.Equal(DxfLeaderType.InVisibleLeader, noLeader.LeaderLineType);
+            Assert.Equal(0, noLeader.LeaderCount);
+            Assert.Equal(30.0, noLeader.MText.Location.X, 6);
+            Assert.Equal(20.0, noLeader.MText.Width, 6);
 
             // Maxpoints 0 shows "Specify next point or [End] <End>:".
             Run(session, "MLEADER", "O", "L", "S", "C", "N", "M", "0", "X", P(0, 0));
@@ -273,6 +280,57 @@ namespace OpenCAD2D.UnitTest
             // Words stand at the picked left corner X=30 (not shifted past X=30 by gap+dogleg).
             Assert.Equal(30.0, mleader.MText.Location.X, 6);
             Assert.Equal(20.0, mleader.MText.Width, 6);
+        }
+
+        [Fact]
+        public void Row05_R3_MLeader_BlockContentFirstLanding_LeaderNoneNoRoot_AndMlRun4Order_MatchAutoCAD()
+        {
+            CadDocument document = BlankWithMLeaderStyle();
+            DxfMLeaderStyle style = CadMLeaderStyleEditor.Find(document.Database, "Standard");
+            style.DoglegLength = 0.36;
+
+            CadCommandSession session = Start(document, "CIRCLE", P(0, 0), "2", "-BLOCK", "B1", P(0, 0), "L", Enter);
+
+            // AutoCAD 2021 mleader-r2.txt run 1: B1 (radius 2) at (20, 10), arrow (0, 0), dogleg 0.36 -> landing (17.64, 10).
+            Run(session, "MLEADER", "O", "C", "B", "B1", "X", "C", P(20, 10), P(0, 0));
+            Assert.False(session.IsRunning);
+            DxfMLeader blockLeader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
+            Near(new GeoPoint3(20, 10, 0), blockLeader.BlockPosition, 1E-6);
+            Assert.Equal(1, blockLeader.LeaderCount);
+            Near(new GeoPoint3(0, 0, 0), blockLeader.GetVertex(0, 0), 1E-6);
+            Near(new GeoPoint3(17.64, 10, 0), blockLeader.GetVertex(0, 1), 1E-6);
+
+            // AutoCAD 2021 mleader-r2.txt run 2: Leader type None + Block B1 at (30, 20) -> no leader root, BlockPosition (30, 20).
+            Run(session, "MLEADER", "O", "L", "N", "C", "B", "B1", "X");
+            Assert.Equal(
+                "Specify insertion point for block or [leader arrowHead first/leader Landing first/Options] <Options>:",
+                session.PromptText
+            );
+            Run(session, P(30, 20));
+            Assert.False(session.IsRunning);
+            DxfMLeader noLeaderBlock = All<DxfMLeader>(document.ModelSpace).Last();
+            Near(new GeoPoint3(30, 20, 0), noLeaderBlock.BlockPosition, 1E-6);
+            Assert.Equal(0, noLeaderBlock.LeaderCount);
+            Assert.Equal(0, noLeaderBlock.LeaderLineCount);
+            AssertReopens(document);
+
+            // AutoCAD 2021 ml.txt run 1 -> run 4: after None/None exit, setting Content type Block without re-picking
+            // Leader type None keeps arrowhead-first prompt, then C asks "Specify insertion point for block or [...]".
+            Run(session, "MLEADER", "O", "L", "N", "C", "N", "X");
+            Assert.False(session.IsRunning);
+
+            Run(session, "MLEADER", "O", "C", "B", "B1", "X");
+            Assert.True(session.IsRunning);
+            Assert.Equal(
+                "Specify leader arrowhead location or [leader Landing first/Content first/Options] <Options>:",
+                session.PromptText
+            );
+            Run(session, "C");
+            Assert.Equal(
+                "Specify insertion point for block or [leader arrowHead first/leader Landing first/Options] <Options>:",
+                session.PromptText
+            );
+            Run(session, Esc);
         }
 
         #endregion

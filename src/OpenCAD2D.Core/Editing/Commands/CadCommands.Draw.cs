@@ -843,10 +843,7 @@ namespace OpenCAD2D
             // AutoCAD 2021's first prompt offers the order the parts are asked in and Options, remembering the order chosen.
             while (true)
             {
-                int shownOrder =
-                    leaderType == DxfLeaderType.InVisibleLeader && contentType != DxfContentType.NoneContent ? 2
-                    : order == 2 && contentType == DxfContentType.NoneContent ? 0
-                    : order;
+                int shownOrder = order == 2 && contentType == DxfContentType.NoneContent ? 0 : order;
 
                 if (shownOrder == 1)
                 {
@@ -969,6 +966,8 @@ namespace OpenCAD2D
                             else if (c.Input.Is("None"))
                             {
                                 leaderType = DxfLeaderType.InVisibleLeader;
+                                order = 2;
+                                c.Remember("mleader.order", 2.0);
                             }
 
                             leaderTypeSet = true;
@@ -1151,10 +1150,12 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    // Exiting Options with both Leader type = None and Content type = None ends only this run; the next
-                    // MLEADER still opens at its first prompt so the user can reopen Options (AutoCAD 2021 ml.txt).
+                    // Exiting Options with both Leader type = None and Content type = None ends only this run and resets
+                    // the placement order so the next MLEADER opens at its arrowhead prompt (AutoCAD 2021 ml.txt).
                     if (leaderType == DxfLeaderType.InVisibleLeader && contentType == DxfContentType.NoneContent)
                     {
+                        order = 0;
+                        c.Remember("mleader.order", 0.0);
                         yield break;
                     }
 
@@ -1524,24 +1525,11 @@ namespace OpenCAD2D
                     annotative,
                     contentTypeSet ? contentType : (DxfContentType?)null,
                     block,
-                    blockInsertion.HasValue ? P3(blockInsertion.Value, elevation) : (GeoPoint3?)null
+                    blockInsertion.HasValue ? P3(blockInsertion.Value, elevation) : (GeoPoint3?)null,
+                    leaderTypeSet ? leaderType : (DxfLeaderType?)null,
+                    useLandingSet ? useLanding : (bool?)null,
+                    landingDistSet && useLanding ? landingDist : (double?)null
                 );
-
-                if (leaderTypeSet)
-                {
-                    made.LeaderLineType = leaderType;
-                }
-
-                if (useLandingSet)
-                {
-                    made.EnableLanding = useLanding;
-                    made.EnableDogleg = useLanding;
-                }
-
-                if (landingDistSet && useLanding)
-                {
-                    made.DoglegLength = landingDist;
-                }
 
                 if (textWidth.HasValue && textWidth.Value > 0.0 && made.MText != null)
                 {
@@ -1709,7 +1697,10 @@ namespace OpenCAD2D
             bool annotative,
             DxfContentType? contentOverride = null,
             string blockOverride = null,
-            GeoPoint3? blockInsertionOverride = null
+            GeoPoint3? blockInsertionOverride = null,
+            DxfLeaderType? leaderTypeOverride = null,
+            bool? useLandingOverride = null,
+            double? landingDistOverride = null
         )
         {
             DxfContentType effectiveContent = contentOverride ?? found.ContentType;
@@ -1786,23 +1777,41 @@ namespace OpenCAD2D
 
             mleader.SetFromStyle();
 
+            if (leaderTypeOverride.HasValue)
+            {
+                mleader.LeaderLineType = leaderTypeOverride.Value;
+            }
+
+            if (useLandingOverride.HasValue)
+            {
+                mleader.EnableLanding = useLandingOverride.Value;
+                mleader.EnableDogleg = useLandingOverride.Value;
+            }
+
+            if (landingDistOverride.HasValue)
+            {
+                mleader.DoglegLength = landingDistOverride.Value;
+            }
+
             if (record != null)
             {
+                // Drop any leader added by Make when a non-block style is overridden to Block so PlaceBlock sets
+                // BlockPosition with zero leaders (avoiding BlockPosition's delta-shift on an existing landing).
+                while (mleader.LeaderCount > 0)
+                {
+                    mleader.RemoveLeader(0);
+                }
+
                 mleader.ContentType = DxfContentType.BlockContent;
                 mleader.BlockContent = record;
 
-                if (blockInsertionOverride.HasValue && mleader.LeaderLineCount > 0)
+                if (mleader.LeaderLineType == DxfLeaderType.InVisibleLeader)
                 {
-                    mleader.BlockPosition = blockInsertionOverride.Value;
+                    mleader.BlockPosition = blockInsertionOverride ?? landing;
                 }
                 else
                 {
                     CadMLeaderStyleEditor.PlaceBlock(mleader, record, arrow, landing);
-
-                    if (blockInsertionOverride.HasValue)
-                    {
-                        mleader.BlockPosition = blockInsertionOverride.Value;
-                    }
                 }
 
                 List<DxfAttributeDefinition> definitions = Definitions(record);
@@ -1835,6 +1844,15 @@ namespace OpenCAD2D
             {
                 CadMLeaderStyleEditor.LandWords(mleader, arrow, landing, scope.Database);
                 mleader.AsTheCommandMakesIt(found.Scale, annotative);
+            }
+
+            // Leader type None carries no leader root in AutoCAD 2021 (mleader-r2.txt has no 302 LEADER{).
+            if (mleader.LeaderLineType == DxfLeaderType.InVisibleLeader)
+            {
+                while (mleader.LeaderCount > 0)
+                {
+                    mleader.RemoveLeader(0);
+                }
             }
 
             // A block's matrix holds the scale and the place it stands at, as AutoCAD 2021's MLEADER writes it.
