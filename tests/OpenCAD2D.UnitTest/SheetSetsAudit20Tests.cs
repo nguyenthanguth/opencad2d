@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Xml.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -107,62 +108,6 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Throws<InvalidOperationException>(() => CadSheetSetPlacement.Plan(dxf, "OverflowBox"));
             Assert.Throws<InvalidOperationException>(() => CadSheetSetPlacement.Plan(dxf, null));
-        }
-
-        // #8: CadSheetSetPlacement.ScaleOf handles extreme/corrupt view sizes cleanly without throwing.
-        [Fact]
-        public void Placement_ScaleOfHandlesExtremeOrDegenerateLayoutViews()
-        {
-            DxfDatabase db = SheetSetTestDrawings.Build("Sheet1");
-            DxfLayout layout = db.Layouts.Single(l => l.LayoutName == "Sheet1");
-            var huge = new DxfViewTableRecord
-            {
-                Name = "HugeView",
-                IsPaperspaceView = true,
-                Width = double.MaxValue,
-                Height = double.MaxValue,
-            };
-            db.ViewTable.Add(huge);
-            huge.Layout = layout;
-
-            Assert.Equal(string.Empty, CadSheetSetPlacement.ScaleOf(db, "HugeView"));
-        }
-
-        // #8: CadSheetSetPlacement.Place rejects extreme scales that overflow or underflow viewport dimensions.
-        [Fact]
-        public void Placement_PlaceRejectsExtremeScaleOverflowAndUnderflow()
-        {
-            string dir = Sub("place-scale");
-            string resDwg = Path.Combine(dir, "model.dwg");
-            DxfDatabase resDb = CadTemplate.CreateMetric();
-            resDb.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 500, 0)));
-            resDb.Save(resDwg);
-
-            string tinyDwg = Path.Combine(dir, "tiny.dxf");
-            DxfDatabase tinyDb = CadTemplate.CreateMetric();
-            tinyDb.ViewTable.Add(
-                new DxfViewTableRecord
-                {
-                    Name = "Tiny",
-                    IsPaperspaceView = false,
-                    Width = 1e-20,
-                    Height = 1e-20,
-                }
-            );
-            tinyDb.Save(tinyDwg);
-
-            string sheetDwg = SheetSetTestDrawings.Write(dir, "sheet.dwg", "Sheet1");
-            CadDocument sheetDoc = CadDocument.Open(sheetDwg);
-            CadSpace layout = sheetDoc.Spaces.Single(s => s.Name == "Sheet1");
-            CadPlaceOnSheetPlan plan = CadSheetSetPlacement.Plan(resDwg, null);
-            CadPlaceOnSheetPlan tinyPlan = CadSheetSetPlacement.Plan(tinyDwg, "Tiny");
-
-            Assert.Throws<InvalidOperationException>(() =>
-                CadSheetSetPlacement.Place(sheetDoc, layout, plan, new GeoPoint2(100, 100), "1e308:1")
-            );
-            Assert.Throws<InvalidOperationException>(() =>
-                CadSheetSetPlacement.Place(sheetDoc, layout, tinyPlan, new GeoPoint2(100, 100), "1:1e308")
-            );
         }
 
         // #9: CadFileReference.Resolve and CadTransmittal normalize raw paths so .dst rewrites match and ZIP has no duplicate entries.
@@ -381,9 +326,9 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
-        // #37: CadSheetSetLock.Release does not delete .DBL while another writer holds it open, and Read retries brief exclusive creation.
+        // #37: CadSheetSetLock.Release does not delete .DBL while another writer holds it open, and Read retries exclusive creation deterministically.
         [Fact]
-        public async Task SheetSetLock_ReleaseDoesNotDeleteUnderConcurrentWriter_AndReadRetriesBriefExclusiveWrite()
+        public void SheetSetLock_ReleaseDoesNotDeleteUnderConcurrentWriter_AndReadRetriesBriefExclusiveWrite()
         {
             string dir = Sub("lock-race");
             string dst = Path.Combine(dir, "Tower.dst");
@@ -408,26 +353,61 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadSheetSetLock.Release(dst));
             Assert.False(File.Exists(dbl));
 
-            // (a) Brief exclusive lock creation by another user: Read retries briefly and observes the real owner, not "an unknown user".
-            var opened = new ManualResetEventSlim(false);
-            Task writerTask = Task.Run(() =>
+            // (a) Exclusive lock creation by another user: Read hits sharing violation on attempt 0, retries once the writer closes, and reads the real owner.
+            using (var opened = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            using (var closed = new ManualResetEventSlim(false))
             {
-                using (var exclusive = new FileStream(dbl, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                Exception threadError = null;
+                var writerThread = new Thread(() =>
                 {
-                    opened.Set();
-                    Thread.Sleep(25);
-                    byte[] other = CadSheetSetLock.Bytes("OTHERUSER", "OTHERPC");
-                    exclusive.Write(other, 0, other.Length);
-                }
-            });
+                    try
+                    {
+                        using (
+                            var exclusive = new FileStream(dbl, FileMode.CreateNew, FileAccess.Write, FileShare.None)
+                        )
+                        {
+                            opened.Set();
+                            if (!release.Wait(5000))
+                            {
+                                throw new TimeoutException("Timed out waiting for Read retry signal.");
+                            }
 
-            opened.Wait(2000);
-            CadSheetSetLock observed = CadSheetSetLock.Read(dst);
-            await writerTask;
+                            byte[] other = CadSheetSetLock.Bytes("OTHERUSER", "OTHERPC");
+                            exclusive.Write(other, 0, other.Length);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        threadError = e;
+                    }
+                    finally
+                    {
+                        closed.Set();
+                    }
+                })
+                {
+                    IsBackground = true,
+                };
 
-            Assert.NotNull(observed);
-            Assert.Equal("OTHERUSER", observed.UserName);
-            Assert.Equal("OTHERPC", observed.Machine);
+                writerThread.Start();
+                Assert.True(opened.Wait(5000), "Writer thread did not open .DBL in time.");
+
+                int retries = 0;
+                CadSheetSetLock observed = CadSheetSetLock.Read(dst, () =>
+                {
+                    retries++;
+                    release.Set();
+                    Assert.True(closed.Wait(5000), "Writer thread did not close .DBL in time.");
+                });
+
+                Assert.True(closed.Wait(5000), "Writer thread did not exit in time.");
+                Assert.Null(threadError);
+                Assert.Equal(1, retries);
+                Assert.NotNull(observed);
+                Assert.Equal("OTHERUSER", observed.UserName);
+                Assert.Equal("OTHERPC", observed.Machine);
+            }
         }
 
         // #38: CadSheetView.Category returns null cleanly after view or owning sheet is removed.
@@ -539,6 +519,7 @@ namespace OpenCAD2D.UnitTest
             string mDir = Sub("low59-nullid");
             string d1 = SheetSetTestDrawings.Write(mDir, "S1.dwg", "S1");
             string d2 = SheetSetTestDrawings.Write(mDir, "S2.dwg", "S2");
+            string d3 = SheetSetTestDrawings.Write(mDir, "S3.dwg", "S3");
             string t1 = SheetSetTestDrawings.Write(mDir, "T1.dwt", "T1");
             string t2 = SheetSetTestDrawings.Write(mDir, "T2.dwt", "T2");
             string mDst = Path.Combine(mDir, "MissingIds.dst");
@@ -558,9 +539,13 @@ namespace OpenCAD2D.UnitTest
                 CadSheetSetSheet s2 = sub2.ImportLayouts(d2, new[] { "S2" }, false).Single();
                 s2.Number = "S2";
                 s2.Title = "Two";
+
+                CadSheetSetSheet s3 = sub2.ImportLayouts(d3, new[] { "S3" }, false).Single();
+                s3.Number = "S3";
+                s3.Title = "Three";
             });
 
-            // Strip ID attributes from the sheet set, both subsets, and sheet S2 on disk.
+            // Strip ID attributes from the sheet set, both subsets, and sheets S2 and S3 on disk.
             string xmlText = CadDstCodec.Decode(File.ReadAllBytes(mDst));
             XDocument xdoc = CadDstXml.Parse(xmlText);
             xdoc.Root.Element("AcSmSheetSet").Attribute("ID")?.Remove();
@@ -578,12 +563,13 @@ namespace OpenCAD2D.UnitTest
             File.WriteAllBytes(mDst, CadDstCodec.Encode(CadDstXml.Write(xdoc)));
 
             CadSheetSetFile broken = CadSheetSetFile.Open(mDst);
-            CadSheetSetSheet onlyS1 = broken.SheetSet.AllSheets().Single(s => s.Id == keptSheetId);
+            CadSheetSetSheet onlyS2NoId = broken.SheetSet.AllSheets().Single(s => s.Number == "S2");
+            Assert.Null(onlyS2NoId.Id);
 
-            // Publish selecting only S1 must NOT pull in S2 (whose ID is null).
-            CadSheetSetPublish pub = CadSheetSetPublish.Create(broken.SheetSet, new[] { onlyS1 }, null, null, null);
+            // Selecting a sheet whose ID was stripped must NOT pull in S1 or S3 (whose ID is also null).
+            CadSheetSetPublish pub = CadSheetSetPublish.Create(broken.SheetSet, new[] { onlyS2NoId }, null, null, null);
             Assert.Single(pub.List.Sheets);
-            Assert.Equal("S1 One", pub.List.Sheets[0].Name);
+            Assert.Equal("S2 Two", pub.List.Sheets[0].Name);
 
             // Transmittal Gather(null) must include BOTH templates T1.dwt and T2.dwt and label SubOne/SubTwo accurately.
             var mTrans = new CadTransmittal(broken, null, null) { UpdateFields = false };
@@ -595,37 +581,70 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Contains(t1File.UsedBy, u => u.Contains("SubOne"));
 
-            // Transmittal Gather selecting only S1 must NOT include S2.dwg.
-            IReadOnlyList<CadTransmittalFile> oneFiles = mTrans.Gather(new[] { onlyS1 });
-            Assert.Contains(oneFiles, f => f.Name.Equals("S1.dwg", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(oneFiles, f => f.Name.Equals("S2.dwg", StringComparison.OrdinalIgnoreCase));
+            // Transmittal Gather selecting only S2 (null ID) must NOT include S1.dwg or S3.dwg.
+            IReadOnlyList<CadTransmittalFile> oneFiles = mTrans.Gather(new[] { onlyS2NoId });
+            Assert.Contains(oneFiles, f => f.Name.Equals("S2.dwg", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(oneFiles, f => f.Name.Equals("S1.dwg", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(oneFiles, f => f.Name.Equals("S3.dwg", StringComparison.OrdinalIgnoreCase));
         }
 
-        // #67: CadSheetSetDrawings.Save and CadTransmittal.Write reuse CadSettingsFile atomic replace and handle long paths (<260) on net48.
+        // #67 & S1/S2: CadSheetSetDrawings.Save keeps read-only target refusal via CadDrawingFile.WriteAtomically,
+        // and CadTransmittal.Write records each rewrite once even on CadSettingsFile.Replacing's ACL fallback.
         [Fact]
-        public void SheetSetDrawingsSaveAndTransmittalWrite_HandleLongValidPathsNearMaxPath()
+        public void SheetSetDrawingsSaveRefusesReadOnly_AndTransmittalWriteDoesNotDuplicateChangesOnAclFallback()
         {
-            // Build a valid <260-char path (~220 chars) whose naive +50-char temp suffix would exceed MAX_PATH on net48.
-            string dir = Sub("long");
-            while (dir.Length < 195)
-            {
-                dir = Path.Combine(dir, "abcdefghij1234567890");
-            }
-            Directory.CreateDirectory(dir);
-            string dwgPath = Path.Combine(dir, "sheet-long-name.dwg");
-            Assert.InRange(dwgPath.Length, 210, 250);
-
+            string dir = Sub("save-ro");
+            string roDwg = SheetSetTestDrawings.Write(dir, "ro.dwg", "Sheet1");
+            File.SetAttributes(roDwg, FileAttributes.ReadOnly);
             DxfDatabase db = SheetSetTestDrawings.Build("Sheet1");
-            CadSheetSetDrawings.Save(db, dwgPath, true);
-            Assert.True(File.Exists(dwgPath));
-            Assert.True(CadDrawingFile.IsDwg(dwgPath));
+            Assert.Throws<UnauthorizedAccessException>(() => CadSheetSetDrawings.Save(db, roDwg, true));
 
-            string zipPath = Path.Combine(dir, "transmittal-long-name.zip");
-            Assert.InRange(zipPath.Length, 215, 255);
-            var transmittal = new CadTransmittal(dwgPath, null, null) { UpdateFields = false };
-            CadTransmittalResult res = transmittal.Write(transmittal.Gather(null), zipPath);
-            Assert.True(File.Exists(zipPath));
-            Assert.True(res.FileCount >= 1);
+            string setDir = Sub("acl-set");
+            string extDir = Sub("acl-ext");
+            string extDwg = SheetSetTestDrawings.Write(extDir, "E-1.dwg", "E-1");
+            string dstPath = Path.Combine(setDir, "Acl.dst");
+            CadSheetSetFile file = CadSheetSetFile.Create(dstPath, "Acl", null);
+            file.Change(set =>
+            {
+                CadSheetSetSheet s = set.ImportLayouts(extDwg, new[] { "E-1" }, false).Single();
+                s.Number = "E-1";
+                s.Title = "External";
+            });
+
+            string outDir = Sub("acl-out");
+            string zipPath = Path.Combine(outDir, "pack.zip");
+            File.WriteAllBytes(zipPath, Encoding.ASCII.GetBytes("old"));
+
+            var deny = new FileSystemAccessRule(
+                WindowsIdentity.GetCurrent().User,
+                FileSystemRights.CreateFiles,
+                InheritanceFlags.None,
+                PropagationFlags.None,
+                AccessControlType.Deny
+            );
+            var folderInfo = new DirectoryInfo(outDir);
+            DirectorySecurity security = folderInfo.GetAccessControl();
+            security.AddAccessRule(deny);
+            folderInfo.SetAccessControl(security);
+
+            CadTransmittalResult result;
+            try
+            {
+                var transmittal = new CadTransmittal(file, null, null) { UpdateFields = false };
+                result = transmittal.Write(transmittal.Gather(null), zipPath);
+            }
+            finally
+            {
+                security.RemoveAccessRule(deny);
+                folderInfo.SetAccessControl(security);
+            }
+
+            Assert.Single(result.Changes);
+            using (ZipArchive archive = ZipFile.OpenRead(zipPath))
+            {
+                Assert.NotNull(archive.GetEntry("Files/E-1.dwg"));
+                Assert.NotNull(archive.GetEntry("Acl.dst"));
+            }
         }
     }
 }

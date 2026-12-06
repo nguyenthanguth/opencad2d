@@ -36,20 +36,8 @@ namespace OpenCAD2D.SheetSets
             };
             try
             {
-                using (XmlReader check = XmlReader.Create(new StringReader(text), settings))
-                {
-                    while (check.Read())
-                    {
-                        if (check.Depth > MaxDepth)
-                        {
-                            throw new FormatException(
-                                "the file is not a sheet set data file (the XML is nested too deeply)"
-                            );
-                        }
-                    }
-                }
-
-                using (XmlReader reader = XmlReader.Create(new StringReader(text), settings))
+                using (XmlReader inner = XmlReader.Create(new StringReader(text), settings))
+                using (var reader = new DepthLimitedReader(inner, MaxDepth))
                 {
                     XDocument document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
                     document.Nodes().OfType<XText>().ToList().ForEach(t => t.Remove());
@@ -59,6 +47,79 @@ namespace OpenCAD2D.SheetSets
             catch (XmlException e)
             {
                 throw new FormatException("the file is not a sheet set data file (" + e.Message + ")", e);
+            }
+        }
+
+        private sealed class DepthLimitedReader : XmlReader
+        {
+            private readonly XmlReader _inner;
+            private readonly int _maxDepth;
+
+            internal DepthLimitedReader(XmlReader inner, int maxDepth)
+            {
+                _inner = inner;
+                _maxDepth = maxDepth;
+            }
+
+            public override XmlNodeType NodeType => _inner.NodeType;
+            public override string LocalName => _inner.LocalName;
+            public override string NamespaceURI => _inner.NamespaceURI;
+            public override string Prefix => _inner.Prefix;
+            public override string Value => _inner.Value;
+            public override int Depth => _inner.Depth;
+            public override string BaseURI => _inner.BaseURI;
+            public override bool IsEmptyElement => _inner.IsEmptyElement;
+            public override int AttributeCount => _inner.AttributeCount;
+            public override bool EOF => _inner.EOF;
+            public override ReadState ReadState => _inner.ReadState;
+            public override XmlNameTable NameTable => _inner.NameTable;
+
+            public override string GetAttribute(string name) => _inner.GetAttribute(name);
+
+            public override string GetAttribute(string name, string namespaceURI) =>
+                _inner.GetAttribute(name, namespaceURI);
+
+            public override string GetAttribute(int i) => _inner.GetAttribute(i);
+
+            public override bool MoveToAttribute(string name) => _inner.MoveToAttribute(name);
+
+            public override bool MoveToAttribute(string name, string ns) => _inner.MoveToAttribute(name, ns);
+
+            public override bool MoveToFirstAttribute() => _inner.MoveToFirstAttribute();
+
+            public override bool MoveToNextAttribute() => _inner.MoveToNextAttribute();
+
+            public override bool MoveToElement() => _inner.MoveToElement();
+
+            public override bool ReadAttributeValue() => _inner.ReadAttributeValue();
+
+            public override void ResolveEntity() => _inner.ResolveEntity();
+
+            public override string LookupNamespace(string prefix) => _inner.LookupNamespace(prefix);
+
+            public override bool Read()
+            {
+                if (!_inner.Read())
+                {
+                    return false;
+                }
+
+                if (_inner.Depth > _maxDepth)
+                {
+                    throw new FormatException("the file is not a sheet set data file (the XML is nested too deeply)");
+                }
+
+                return true;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _inner.Dispose();
+                }
+
+                base.Dispose(disposing);
             }
         }
 

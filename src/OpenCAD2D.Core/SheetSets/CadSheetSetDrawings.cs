@@ -1,11 +1,8 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using GeometryHelper;
-using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using IoPath = System.IO.Path;
 
@@ -327,44 +324,19 @@ namespace OpenCAD2D.SheetSets
         /// </summary>
         internal static void Save(DxfDatabase database, string path, bool refuseLoss)
         {
-            byte[] bytes;
-            IDictionary<string, int> left;
-
-            try
+            byte[] bytes = CadDrawingFile.EncodeDwg(database, null, null, null, out string left);
+            if (refuseLoss && left.Length > 0)
             {
-                bytes = DwgWriter.ToDwg(database, DwgWriter.DefaultVersion, out left, null, null);
-            }
-            catch (Exception exception)
-                when (!(exception is OutOfMemoryException || exception is NotSupportedException))
-            {
-                GeometryHelperLog.Warn("CadSheetSetDrawings: the drawing could not be written as a DWG.", exception);
-                throw new NotSupportedException(
-                    "The drawing cannot be written as a DWG: " + exception.Message,
-                    exception
-                );
-            }
-
-            if (refuseLoss && left.Count > 0)
-            {
-                var said = new StringBuilder();
-                foreach (KeyValuePair<string, int> pair in left)
-                {
-                    said.Append(said.Length == 0 ? string.Empty : ", ")
-                        .Append(pair.Key)
-                        .Append(' ')
-                        .Append(pair.Value.ToString(CultureInfo.InvariantCulture));
-                }
-
                 throw new NotSupportedException(
                     "The drawing "
                         + IoPath.GetFileName(path)
                         + " cannot be saved as a DWG without losing "
-                        + said
+                        + left
                         + "; it is left as it was."
                 );
             }
 
-            CadSettingsFile.ReplacingBytes(path, bytes);
+            CadDrawingFile.WriteAtomically(path, temporary => File.WriteAllBytes(temporary, bytes), false);
         }
 
         /// <summary>

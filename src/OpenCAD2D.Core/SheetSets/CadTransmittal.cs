@@ -409,36 +409,40 @@ namespace OpenCAD2D.SheetSets
 
             try
             {
-                string report = null;
+                int copies = 0;
+                var prepared = new List<KeyValuePair<CadTransmittalFile, string>>(included.Count);
+                foreach (CadTransmittalFile file in included)
+                {
+                    string from = Prepare(file, byPath, changes, work, ref copies);
+                    prepared.Add(new KeyValuePair<CadTransmittalFile, string>(file, from));
+                }
+
+                DateTime now = NowUtc();
+                string report = BuildReport(files, full, changes, now);
+                string reportName = UniqueName(ReportName, included);
+                byte[] reportBytes = new UTF8Encoding(false).GetBytes(report);
+
                 CadSettingsFile.Replacing(full, temp =>
                 {
                     using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
                     using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
                     {
-                        int copies = 0;
-                        foreach (CadTransmittalFile file in included)
+                        foreach (KeyValuePair<CadTransmittalFile, string> item in prepared)
                         {
-                            string from = Prepare(file, byPath, changes, work, ref copies);
-                            ZipArchiveEntry entry = zip.CreateEntry(file.Entry, CompressionLevel.Optimal);
-                            entry.LastWriteTime = EntryTime(IoFile.GetLastWriteTime(file.Source));
-                            using (FileStream source = IoFile.OpenRead(from))
+                            ZipArchiveEntry entry = zip.CreateEntry(item.Key.Entry, CompressionLevel.Optimal);
+                            entry.LastWriteTime = EntryTime(IoFile.GetLastWriteTime(item.Key.Source));
+                            using (FileStream source = IoFile.OpenRead(item.Value))
                             using (Stream target = entry.Open())
                             {
                                 source.CopyTo(target);
                             }
                         }
 
-                        DateTime now = NowUtc();
-                        report = BuildReport(files, full, changes, now);
-                        ZipArchiveEntry reportEntry = zip.CreateEntry(
-                            UniqueName(ReportName, included),
-                            CompressionLevel.Optimal
-                        );
+                        ZipArchiveEntry reportEntry = zip.CreateEntry(reportName, CompressionLevel.Optimal);
                         reportEntry.LastWriteTime = EntryTime(now.ToLocalTime());
-                        byte[] text = new UTF8Encoding(false).GetBytes(report);
                         using (Stream target = reportEntry.Open())
                         {
-                            target.Write(text, 0, text.Length);
+                            target.Write(reportBytes, 0, reportBytes.Length);
                         }
                     }
                 });

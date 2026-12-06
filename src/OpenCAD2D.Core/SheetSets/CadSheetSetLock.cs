@@ -95,7 +95,9 @@ namespace OpenCAD2D.SheetSets
         /// <param name="dst">The path of the .dst.</param>
         /// <returns>The lock; null where there is no lock file or it cannot be read. A file of another shape than AutoCAD's is a lock of nobody known ("an unknown user").</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
-        public static CadSheetSetLock Read(string dst)
+        public static CadSheetSetLock Read(string dst) => Read(dst, () => Thread.Sleep(15));
+
+        internal static CadSheetSetLock Read(string dst, Action onRetry)
         {
             string file = PathOf(dst);
 
@@ -127,7 +129,7 @@ namespace OpenCAD2D.SheetSets
                 catch (IOException) when (attempt < 3)
                 {
                     // Another process may be creating or updating the .DBL exclusively for a few milliseconds.
-                    Thread.Sleep(15);
+                    onRetry();
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
