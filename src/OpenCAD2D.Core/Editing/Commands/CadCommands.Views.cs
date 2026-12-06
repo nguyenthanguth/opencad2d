@@ -101,7 +101,7 @@ namespace OpenCAD2D
 
                 DisplayBox box = CadNamedViews.Box(first, c.Input.Point);
 
-                if (box.Width <= 0.0 || box.Height <= 0.0)
+                if (!IsValidViewBox(box))
                 {
                     c.Write("The window has no size.");
                     continue;
@@ -454,7 +454,7 @@ namespace OpenCAD2D
                         box = CadNamedViews.Box(first, c.Input.Point);
                     }
 
-                    if (box == null || box.Value.Width <= 0.0 || box.Value.Height <= 0.0)
+                    if (box == null || !IsValidViewBox(box.Value))
                     {
                         c.Write("There is no view to save.");
                         break;
@@ -524,7 +524,9 @@ namespace OpenCAD2D
                         }
 
                         string chosen = view.Name;
-                        yield return CadPrompt.ForKeyword("Enter an option", new[] { "Save", "Delete" }, "Cancel");
+                        yield return CadPrompt
+                            .ForKeyword("Enter an option", new[] { "Save", "Delete" }, "Cancel")
+                            .Hiding("Cancel");
 
                         if (c.Input.Is("Save") || c.Input.Is("Delete"))
                         {
@@ -538,6 +540,22 @@ namespace OpenCAD2D
                     break;
             }
         }
+
+        private static bool IsValidViewBox(DisplayBox box) =>
+            box.Width > 0.0
+            && box.Height > 0.0
+            && !double.IsNaN(box.Width)
+            && !double.IsInfinity(box.Width)
+            && !double.IsNaN(box.Height)
+            && !double.IsInfinity(box.Height)
+            && !double.IsNaN(box.MinX)
+            && !double.IsInfinity(box.MinX)
+            && !double.IsNaN(box.MinY)
+            && !double.IsInfinity(box.MinY)
+            && !double.IsNaN(box.MaxX)
+            && !double.IsInfinity(box.MaxX)
+            && !double.IsNaN(box.MaxY)
+            && !double.IsInfinity(box.MaxY);
 
         /// <summary>-VIEW ?: the views whose names match, each with M for model space or P for a layout, as AutoCAD 2021 lists them.</summary>
         private static void ListViews(CadCommandContext c, string pattern)

@@ -778,7 +778,7 @@ namespace OpenCAD2D
                     // A 3D polyline has no curve fit: AutoCAD leaves it as it is.
                     PeditEach(c, handles, option, marks, (s, p) =>
                     {
-                        if (!(p is DxfPolyline3d))
+                        if (!(p is DxfPolyline3d) && PeditFrame(p).Count >= 2)
                         {
                             PeditHeavy(p).CurveFit();
                         }
@@ -912,20 +912,43 @@ namespace OpenCAD2D
                 .ToList();
             var polyline = (DxfCurve)c.Document.FindEntity(handle);
 
-            if (others.Count == 0 || (polyline is DxfPolyline2d fitted && fitted.PolyType != DxfPoly2dType.SimplePoly))
+            if (
+                others.Count == 0
+                || (polyline is DxfPolyline light && light.NumberOfVertices == 0)
+                || (polyline is DxfPolyline2d fitted && (fitted.PolyType != DxfPoly2dType.SimplePoly || !fitted.Any()))
+            )
             {
                 c.Write("0 segments added to polyline");
                 return;
+            }
+
+            // Probe on clones so a 0-joined attempt pushes no empty undo mark and planned lists every erased entity.
+            var probeSeed = (DxfCurve)polyline.Clone();
+            var probeCurves = others.Select(h => (DxfEntity)c.Document.FindEntity(h).Clone()).ToList();
+            IReadOnlyList<int> willTake = probeSeed.JoinEntities(probeCurves);
+
+            if (willTake.Count == 0)
+            {
+                c.Write("0 segments added to polyline");
+                return;
+            }
+
+            var joinHandles = willTake.Select(i => others[i]).ToList();
+            var planned = new List<CadEditRecord> { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Join") };
+
+            foreach (string joinedHandle in joinHandles)
+            {
+                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, joinedHandle));
             }
 
             int before = PeditSegments(polyline);
             int added = 0;
             c.OpenUndoStep();
             CadGroupMark mark = c.Document.MarkGroup();
-            CadEditResult result = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Join") }, s =>
+            CadEditResult result = c.Apply(planned, s =>
             {
                 var seed = (DxfCurve)s.Document.FindEntity(handle);
-                var curves = others.Select(h => s.Document.FindEntity(h)).ToList();
+                var curves = joinHandles.Select(h => s.Document.FindEntity(h)).ToList();
 
                 foreach (int i in seed.JoinEntities(curves))
                 {
@@ -947,10 +970,12 @@ namespace OpenCAD2D
         private static bool PeditJoinable(CadCommandContext c, string handle)
         {
             DxfEntity entity = c.Document.FindEntity(handle);
+            Func<string, bool> held = c.Document.RefEditLockTest();
 
             if (
                 entity == null
                 || CadLayerEditor.IsLocked(c.Database, entity.Layer)
+                || (held != null && held(handle))
                 || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
             )
             {
@@ -1545,7 +1570,7 @@ namespace OpenCAD2D
                     // A LWPOLYLINE keeps no tangent, as AutoCAD's keeps none; a POLYLINE's vertex keeps it for the next Fit.
                     if (c.Input.Kind == CadInputKind.Number && polyline is DxfPolyline2d && frame[at].Source != null)
                     {
-                        double angle = c.Input.Number;
+                        double angle = c.Session.Ucs.AngleToWorld(c.Input.Number);
                         string vertex = frame[at].Source.Handle;
                         PeditVertexApply(c, handle, state, s =>
                         {

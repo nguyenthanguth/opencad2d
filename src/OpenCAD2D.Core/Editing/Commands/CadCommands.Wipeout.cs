@@ -160,7 +160,7 @@ namespace OpenCAD2D
                 : c.Input.IsNone ? old
                 : -1;
 
-            if (value < 0)
+            if (value < 0 || value == old)
             {
                 yield break;
             }
@@ -259,8 +259,13 @@ namespace OpenCAD2D
             yield return CadPrompt.ForKeyword("Erase polyline?", new[] { "Yes", "No" }, "No");
             bool erase = c.Input.Is("Yes");
 
-            // AutoCAD makes the wipeout and leaves a polyline on a locked layer where it is.
-            if (erase && CadLayerEditor.IsLocked(c.Database, polyline.Layer))
+            // AutoCAD makes the wipeout and leaves a polyline on a locked layer or outside REFEDIT where it is.
+            Func<string, bool> held = c.Document.RefEditLockTest();
+
+            if (
+                erase
+                && (CadLayerEditor.IsLocked(c.Database, polyline.Layer) || (held != null && held(polyline.Handle)))
+            )
             {
                 c.Write("Unable to erase polyline.");
                 erase = false;
@@ -316,15 +321,24 @@ namespace OpenCAD2D
             wipeout.TransformBy(GeoTransform3.Translation(new GeoVector3(minX, minY, elevation)));
             Current(c, wipeout);
 
-            c.Apply(erased == null ? null : new[] { new CadEditRecord(CadEditRecordKind.Erased, erased) }, s =>
-            {
-                s.Append(c.Space, wipeout);
-
-                if (erased != null)
+            CadEditResult result = c.Apply(
+                erased == null ? null : new[] { new CadEditRecord(CadEditRecordKind.Erased, erased) },
+                s =>
                 {
-                    s.Document.FindEntity(erased).Erase();
+                    s.Append(c.Space, wipeout);
+
+                    if (erased != null)
+                    {
+                        s.Document.FindEntity(erased).Erase();
+                    }
                 }
-            });
+            );
+
+            if (!result.Succeeded && erased != null)
+            {
+                c.Write("Unable to erase polyline.");
+                c.Apply(null, s => s.Append(c.Space, wipeout));
+            }
         }
     }
 }

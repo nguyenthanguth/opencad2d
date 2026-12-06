@@ -239,7 +239,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!(typed > c.Session.Tolerance.EqualPoint))
+                if (!(typed > c.Session.Tolerance.EqualPoint) || double.IsNaN(typed) || double.IsInfinity(typed))
                 {
                     c.Write("Value must be positive and nonzero.");
                     continue;

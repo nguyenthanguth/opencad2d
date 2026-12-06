@@ -223,7 +223,8 @@ namespace OpenCAD2D
                 choice.Version = dxf ? (wasDwg ? "AC1032" : DxfDefault(own)) : DwgSaveVersion(dwgVersion);
             }
 
-            choice.File = file.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? file : file + extension;
+            string target = file.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? file : file + extension;
+            choice.File = CadDataSource.Resolve(target, c.Document.DrawingFolder) ?? target;
 
             var replace = new Ref<bool>();
 
@@ -283,7 +284,8 @@ namespace OpenCAD2D
             yield return CadPrompt.ForString("Save drawing as", suggested);
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? suggested : file;
-            file = CadDrawingFile.IsTemplateName(file) ? file : Path.ChangeExtension(file, ".dwt");
+            file = CadDrawingFile.IsTemplateName(file) ? file : file + ".dwt";
+            file = CadDataSource.Resolve(file, c.Document.DrawingFolder) ?? file;
             var replace = new Ref<bool>();
 
             foreach (CadPrompt prompt in AskToReplace(c, file, true, replace))
@@ -377,7 +379,8 @@ namespace OpenCAD2D
             yield return CadPrompt.ForString("Enter DXF file name", offered);
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             file = file.Length == 0 ? offered : file;
-            choice.File = file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? file : file + ".dxf";
+            string dxfTarget = file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? file : file + ".dxf";
+            choice.File = CadDataSource.Resolve(dxfTarget, c.Document.DrawingFolder) ?? dxfTarget;
             foreach (CadPrompt prompt in DxfSettings(c, choice))
             {
                 yield return prompt;

@@ -368,11 +368,33 @@ namespace OpenCAD2D
         /// the face (letters of either case the same), bold (a weight of 700), italic, character set and pitch and family, as
         /// AutoCAD 2021 tells them apart; underline and strike-out do not make another.
         /// </summary>
+        private static string SanitizeTableFace(string face)
+        {
+            if (string.IsNullOrEmpty(face))
+            {
+                return "Font";
+            }
+
+            var clean = new System.Text.StringBuilder(face.Length);
+
+            foreach (char ch in face)
+            {
+                if (ch >= ' ' && "<>/\\\":;?*|,=`".IndexOf(ch) < 0)
+                {
+                    clean.Append(ch);
+                }
+            }
+
+            return clean.Length > 0 ? clean.ToString().Trim() : "Font";
+        }
+
         private static string WmfStyle(DxfDatabase database, CadWmfShape shape)
         {
+            string safeFace = SanitizeTableFace(shape.Face);
+
             for (int n = 0; ; n++)
             {
-                string name = "WMF-" + shape.Face + n.ToString(CultureInfo.InvariantCulture);
+                string name = "WMF-" + safeFace + n.ToString(CultureInfo.InvariantCulture);
 
                 if (!database.TextStyleTable.Has(name))
                 {

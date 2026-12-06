@@ -4,6 +4,40 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `RECTANG` `Area` now refuses degenerate sub-tolerance side lengths and overflowing corner coordinates cleanly instead of failing mid-command.
+
+- **FIXED.** `SPLINEDIT` now supports `Fit data` edits (`toLerance`, `Tangents`, `Close`, `Open`, `Delete` and `Move`) after `Kink`, inserts new fit points inside a closed spline when picking its seam vertex, refuses `Delete`/`Move` collapses that would leave adjacent duplicate fit points, respects `REFEDIT` locks and avoids pushing empty undo steps on no-op `Join`/`Kink`/`Refine Add`, and preserves fit data when `Refine Add` is picked at an endpoint.
+
+- **FIXED.** `PEDIT` now skips zero- and one-vertex polylines in `Fit` and single `Join` without failing or rolling back valid polylines, avoids empty undo steps when single `Join` adds zero segments (and respects `REFEDIT` locks), and converts `Edit vertex` `Tangent` angles from the current UCS to world coordinates (matching AutoCAD 2021).
+
+- **FIXED.** `REGION` now ignores open and closed zero-vertex heavy 2D polylines cleanly instead of failing.
+
+- **FIXED.** `SETBYLAYER` now skips dangling dictionary entries when clearing material or plot-style overrides instead of failing.
+
+- **FIXED.** `-IMAGEADJUST` now keeps the offered Brightness/Contrast/Fade value when pressing Enter after an invalid entry instead of applying `0` or an out-of-range value.
+
+- **FIXED.** `ISOLATEOBJECTS` and `HIDEOBJECTS` now allow selecting objects on locked layers (matching AutoCAD 2021 so selected locked-layer objects stay visible during `ISOLATEOBJECTS`) while respecting `REFEDIT` working-set locks.
+
+- **FIXED.** `TXT2MTXT` with `Order = Selection` now orders combined texts by pick order instead of handle order, and `Keep paragraphs = No` now preserves escaped backslashes (`\\P`) instead of replacing them as paragraph breaks.
+
+- **FIXED.** `ZOOM` and `PAN` now handle locked and unlocked viewports and moved UCSs accurately: `ZOOM Object` and `ZOOM Center` in model space through a locked viewport project model coordinates to paper space; `ZOOM Center` accepts two picked points for height and guards unlocked viewports against overflowing or zero view heights; and `PAN`/`-PAN` with Enter at the second point uses UCS displacement (matching AutoCAD 2021).
+
+- **FIXED.** `XLINE` `Offset` now refuses two-point distances that overflow to infinity, `ARRAYPATH` `Items` refuses non-positive distances and re-prompts (`Value must be positive and nonzero.`, matching AutoCAD 2021), and `DIMCENTER` now aligns center marks to the current UCS at the circle or arc's Z elevation (matching AutoCAD 2021).
+
+- **FIXED.** `REVCLOUD` `Modify` now keeps outward arc orientation when erasing from the end of a flat polyline and wraps start/end parameter equality modulo the polyline period, computes signed loop area stably at large coordinates (`1e10`), avoids double-merging the closing corner grip on odd-vertex clouds, validates stored arc-length data, and skips empty undo steps in `REVCLOUDPROPERTIES` when no cloud changes.
+
+- **FIXED.** `WIPEOUT` `Frames` no longer creates an empty undo step when keeping the current frame mode, and `WIPEOUT` `Polyline` (`Erase = Yes`) still creates the wipeout when the source polyline cannot be erased due to `REFEDIT` or an edit gate.
+
+- **FIXED.** `XCLIP` `Clipdepth` now measures picked front and back points relative to the block reference's current position and rotation rather than its original unmoved transform, and `XCLIP` polygonal/polyline area validation uses scale-consistent tolerances so valid small triangles are accepted while degenerate thin slivers are rejected.
+
+- **FIXED.** `-LAYOUT Delete` now clears viewport layer overrides when deleting the layout holding `*Paper_Space` and detaches paperspace named views when deleting any other layout.
+
+- **FIXED.** `-VIEW` now rejects infinite window boxes and accepts `Cancel` (`C`) at `-VIEW sEttings Layer snapshot` (matching AutoCAD 2021).
+
+- **FIXED.** `SAVE`, `SAVEAS`, `SAVEAS Template` and `DXFOUT` with `FILEDIA = 0` now resolve relative file paths against the current drawing's folder instead of the process working directory (and `SAVEAS Template` appends `.dwt` without truncating dotted names).
+
+- **FIXED.** `MEASUREGEOM Angle` on a circle selected without a pick point (such as `L`) now measures from the circle's east point rather than `(0,0)`, `-UNITS` clamps out-of-range angle precision defaults and reads `ANGBASE` in the newly chosen angle units (matching AutoCAD 2021), `SPELL` skips block attributes on locked layers and objects locked by `REFEDIT`, and `WMFIN` sanitizes illegal table-name characters in imported font names.
+
 - **FIXED.** Polar `Angle between` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`) and accepts small positive angles such as `0.5°` (while refusing typed values `≤ 0` with `Value must be positive and nonzero.` and expressions `≤ 0` with `The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.`), matching AutoCAD 2021.
 - **FIXED.** Polar `Fill angle` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`), accepts small angles such as `0.5°`, takes typed negative angles such as `-180°` (clockwise) while normalising negative `EXpression` angles modulo `360°` into `(0, 360]`, refuses a typed `0` with `The parameter cannot be set to 0.  Enter a non-zero number or expression.`, and keeps the current fill silently when `EXpression` evaluates to `0`, matching AutoCAD 2021.
 - **FIXED.** `-PDFATTACH` now prompts `Enter page number or [?] <1>:` instead of printing a doubled `or` (`Enter page number or or [?] <1>:`).

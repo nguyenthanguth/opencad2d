@@ -123,7 +123,7 @@ namespace OpenCAD2D
             {
                 int j = (i + 1) % n;
 
-                if (!turns[i] || !turns[j] || gone[i] || gone[j])
+                if (!turns[i] || !turns[j] || gone[i] || gone[j] || (j == 0 && n > 1 && gone[1]))
                 {
                     continue;
                 }
