@@ -40,7 +40,7 @@ namespace OpenCAD2D.UnitTest
         #region Row 19: -HATCHEDIT ADd boundaries seed points
 
         [Fact]
-        public void HatchEditTyped_AddBoundaries_AppendsSeedPointsForPickedAndSelectedAreas()
+        public void HatchEditTyped_AddBoundaries_PrependsSeedPointsForPickedAndSelectedAreas()
         {
             var db = new DxfDatabase("AC1027");
             ClosedRect(db, 0, 0, 50, 50);
@@ -55,39 +55,49 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1, hatch.NumSeedPoints);
             Near(P(25, 25), hatch.GetSeedPointAt(0));
 
+            // AutoCAD 2021 prepends new seed points ahead of existing ones: (85,25), (25,25).
             Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "AD", P(85, 25), Enter);
             Assert.Equal(2, hatch.NumberOfLoops);
             Assert.Equal(2, hatch.NumSeedPoints);
-            Near(P(85, 25), hatch.GetSeedPointAt(1));
+            Near(P(85, 25), hatch.GetSeedPointAt(0));
+            Near(P(25, 25), hatch.GetSeedPointAt(1));
 
+            // Adding a selected object prepends (0,0) ahead of existing seeds: (0,0), (85,25), (25,25).
             Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "AD", "S", new[] { third.Handle }, Enter, Enter);
             Assert.Equal(3, hatch.NumberOfLoops);
             Assert.Equal(3, hatch.NumSeedPoints);
-            Near(P(0, 0), hatch.GetSeedPointAt(2));
+            Near(P(0, 0), hatch.GetSeedPointAt(0));
+            Near(P(85, 25), hatch.GetSeedPointAt(1));
+            Near(P(25, 25), hatch.GetSeedPointAt(2));
         }
 
         #endregion
 
-        #region Row 12: HATCHSETBOUNDARY keeps all island loops and replaces seed points
+        #region Row 12: HATCHSETBOUNDARY refuses multiple/nested loops and replaces seed points on single loop
 
         [Fact]
-        public void HatchSetBoundary_OuterStyle_KeepsAllThreeConcentricLoopsAndReplacesSeedPoints()
+        public void HatchSetBoundary_RefusesMultipleOrNestedLoops_AndReplacesSeedPointForSingleBoundary()
         {
             var db = new DxfDatabase("AC1027");
             DxfPolyline s1 = ClosedRect(db, 0, 0, 100, 100);
             DxfPolyline s2 = ClosedRect(db, 20, 20, 80, 80);
             DxfPolyline s3 = ClosedRect(db, 35, 35, 65, 65);
+            DxfPolyline d1 = ClosedRect(db, 300, 0, 340, 40);
+            DxfPolyline d2 = ClosedRect(db, 360, 0, 400, 40);
             ClosedRect(db, 200, 0, 220, 20);
             CadDocument doc = CadDocument.From(db, "r12.dxf");
             CadCommandSession session = Fresh(doc);
 
-            // Default HPISLANDDETECTION is 1 (Outer); initial hatch has pick seed (210, 10).
+            // Initial hatch picked inside 20x20 rect at (210, 10) with Outer style.
             Run(session, "-HATCH", P(210, 10), Enter);
             DxfHatch hatch = Assert.Single(All<DxfHatch>(doc.ModelSpace));
             Assert.Equal(DxfHatchStyle.Outer, hatch.HatchStyle);
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(400.0, hatch.Area, 4);
             Assert.Equal(1, hatch.NumSeedPoints);
             Near(P(210, 10), hatch.GetSeedPointAt(0));
 
+            // 1) Nested squares under Outer style: AutoCAD 2021 answers "Unable to hatch the boundary." and leaves hatch unchanged.
             Run(
                 session,
                 "HATCHSETBOUNDARY",
@@ -96,16 +106,39 @@ namespace OpenCAD2D.UnitTest
                 Enter,
                 "N"
             );
+            Assert.Contains("Unable to hatch the boundary.", session.History);
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(400.0, hatch.Area, 4);
+            Near(P(210, 10), hatch.GetSeedPointAt(0));
 
-            // All 3 loops must be retained even under Outer style, and old seed (210, 10) replaced with (0, 0).
-            Assert.Equal(3, hatch.NumberOfLoops);
+            // 2) Nested squares under Normal style: AutoCAD 2021 still answers "Unable to hatch the boundary." and leaves hatch unchanged.
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "S", "Normal");
+            Assert.Equal(DxfHatchStyle.Normal, hatch.HatchStyle);
+            Run(
+                session,
+                "HATCHSETBOUNDARY",
+                new[] { hatch.Handle },
+                new[] { s1.Handle, s2.Handle, s3.Handle },
+                Enter,
+                "N"
+            );
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(400.0, hatch.Area, 4);
+            Near(P(210, 10), hatch.GetSeedPointAt(0));
+
+            // 3) Disjoint squares: AutoCAD 2021 also refuses and leaves hatch unchanged.
+            Run(session, "HATCHSETBOUNDARY", new[] { hatch.Handle }, new[] { d1.Handle, d2.Handle }, Enter, "N");
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(400.0, hatch.Area, 4);
+            Near(P(210, 10), hatch.GetSeedPointAt(0));
+
+            // 4) Single closed boundary: replaces loop and resets seed point from (210, 10) to (0, 0).
+            Run(session, "HATCHSETBOUNDARY", new[] { hatch.Handle }, new[] { s1.Handle }, Enter, "N");
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(10000.0, hatch.Area, 4);
             Assert.Equal(1, hatch.NumSeedPoints);
             Near(P(0, 0), hatch.GetSeedPointAt(0));
-            Assert.Equal(10000.0 - 3600.0, hatch.Area, 4);
-
-            // Switching style to Normal later must fill the inner 30x30 core because loop 3 was preserved.
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "S", "Normal");
-            Assert.Equal(10000.0 - 3600.0 + 900.0, hatch.Area, 4);
+            Assert.Same(s1, Assert.Single(hatch.GetAssociatedObjectsAt(0)));
         }
 
         #endregion

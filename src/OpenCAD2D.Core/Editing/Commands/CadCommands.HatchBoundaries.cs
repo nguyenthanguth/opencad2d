@@ -125,9 +125,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// HATCHSETBOUNDARY: "Select hatch object:", "Select objects to be used for the new boundary:" and "Erase selected
-        /// linework? [Yes/No] &lt;N&gt;:" (probed in AutoCAD 2021's console): the hatch's loops are taken out and made anew of
-        /// the closed objects selected, the outer loops and the islands as HATCH finds them, the hatch following them where it
-        /// followed its old ones, and the objects erased where the answer is Yes (the hatch then follows nothing). One undo step.
+        /// linework? [Yes/No] &lt;N&gt;:" (probed in AutoCAD 2021's console): accepts a single closed boundary loop (multiple
+        /// nested or disjoint loops answer "Unable to hatch the boundary." and leave the hatch unchanged), replaces the
+        /// hatch's loops and seed points, follows the new boundary where associative, and erases the selected objects when
+        /// answered Yes (the hatch then follows nothing). One undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> HatchSetBoundary(CadCommandContext c)
         {
@@ -189,6 +190,13 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForKeyword("Erase selected linework?", new[] { "Yes", "No" }, "N");
             bool erase = c.Input.Is("Yes");
+
+            if (loops.Count > 1)
+            {
+                c.Write("Unable to hatch the boundary.");
+                yield break;
+            }
+
             var sources = loops
                 .SelectMany(l => l.Sources)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -519,8 +527,25 @@ namespace OpenCAD2D
                 }
 
                 List<CadBoundaryLoop> added = KeptLoops(picks);
+                var existingSeeds = new List<GeoPoint2>(h.NumSeedPoints);
+
+                for (int i = 0; i < h.NumSeedPoints; i++)
+                {
+                    existingSeeds.Add(h.GetSeedPointAt(i));
+                }
+
+                for (int i = h.NumSeedPoints - 1; i >= 0; i--)
+                {
+                    h.RemoveSeedPointAt(i);
+                }
+
                 AppendLoops(h, added);
                 AppendSeeds(h, added);
+
+                foreach (GeoPoint2 seed in existingSeeds)
+                {
+                    h.AppendSeedPoint(seed);
+                }
 
                 if (follow)
                 {
