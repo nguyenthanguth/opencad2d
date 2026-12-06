@@ -885,8 +885,8 @@ boundary/remove Boundaries/Advanced/DRaw order/Origin/ANnotative/hatch COlor/LAy
 the hatch as one undo step. A point in an area already specified says `This area has already been specified.`; Undo takes the
 last pick back; Select objects takes closed objects and asks again. Properties types the pattern as HATCHEDIT does and goes
 back to the prompt; for a gradient it asks `Enter a gradient name or [?/Single color/Two color] <GR_LINEAR>:`, `Specify an
-angle for the gradient <0>:` and `Center the gradient [Yes/No] <Yes>:`. Two color asks `New gradient color
-[Truecolor/COlorbook] <0,0,255>:` and `New gradient second color:[Truecolor/COlorbook] <255,255,153>:`, each a name, an
+angle for the gradient <0>:` and `Center the gradient [Yes/No] <Yes>:` (Yes writes shift `0.0`, No writes `1.0`). Two color asks `New gradient color
+[Truecolor/COlorbook] <5 (blue)>:` and `New gradient second color:[Truecolor/COlorbook] <2 (yellow)>:`, each a name, an
 index, red, green and blue as `255,128,0`, or Truecolor and `Red,Green,Blue:`; a colour that is none is said so, `A color
 number or standard color name is required.`, and asked again. Single color asks the first and then `Specify a shade or tint
 value (0-1) <1.0000>:`, and goes back to the prompt with the name and angle as they were, as AutoCAD does. The gradient is

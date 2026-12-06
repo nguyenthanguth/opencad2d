@@ -50,7 +50,7 @@ namespace OpenCAD2D
     /// the pattern, its angle and scale or spacing, the origin, the island style, whether it follows its objects, and the one
     /// colour or two of a gradient; and the layer, colour, background colour and transparency a new hatch takes in place of the
     /// current ones, and the widest gap a boundary is taken as closed over. AutoCAD's own start: ANSI31 at angle nought and
-    /// scale 1, associative, the Outer island style (HPISLANDDETECTION 1), a gradient GR_LINEAR from blue to a pale yellow, no gap tolerance, the
+    /// scale 1, associative, the Outer island style (HPISLANDDETECTION 1), a gradient GR_LINEAR from ACI 5 (blue) to ACI 2 (yellow), no gap tolerance, the
     /// current layer and colour.
     /// </summary>
     public sealed class CadHatchSettings
@@ -157,13 +157,13 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the gradient, by the name AutoCAD's dialog gives it: GR_LINEAR.</summary>
         public string GradientName { get; set; } = "GR_LINEAR";
 
-        /// <summary>Gets or sets the first colour of a gradient: blue, as GFCLR1 starts.</summary>
-        public DxfColor GradientColor1 { get; set; } = DxfColor.FromRgb(0, 0, 255);
+        /// <summary>Gets or sets the first colour of a gradient: ACI 5 (blue), as GFCLR1 starts.</summary>
+        public DxfColor GradientColor1 { get; set; } = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5);
 
-        /// <summary>Gets or sets the second colour of a gradient: a pale yellow (255, 255, 153), as GFCLR2 starts.</summary>
-        public DxfColor GradientColor2 { get; set; } = DxfColor.FromRgb(255, 255, 153);
+        /// <summary>Gets or sets the second colour of a gradient: ACI 2 (yellow), as GFCLR2 starts.</summary>
+        public DxfColor GradientColor2 { get; set; } = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 2);
 
-        /// <summary>Gets or sets whether a gradient is centred (its shift nought) rather than shifted a quarter towards its end.</summary>
+        /// <summary>Gets or sets whether a gradient is centred (its shift 0) rather than shifted (1, as GFSHIFT 1).</summary>
         public bool GradientCentered { get; set; } = true;
 
         /// <summary>
@@ -443,7 +443,7 @@ namespace OpenCAD2D
                     }
 
                     hatch.GradientAngle = Angle * Math.PI / 180.0;
-                    hatch.GradientShift = GradientCentered ? 0.0f : 0.25f;
+                    hatch.GradientShift = GradientCentered ? 0.0f : 1.0f;
                     return null;
                 case CadHatchType.UserDefined:
                     hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");

@@ -70,5 +70,41 @@ namespace OpenCAD2D.UnitTest
             Assert.False(doc.Database.LayerTable.Has("PREVIEW_ONLY_LAY"));
             session.Escape();
         }
+
+        [Fact]
+        public void Row11_GradientNotCentered_SetsShiftToOne_AndDefaultsUseAci5AndAci2()
+        {
+            CadDocument doc = SquareDoc();
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "G", "GR_LINEAR", "0", "N", P(50, 50), Enter);
+
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.IsGradient);
+            Assert.Equal(1.0f, hatch.GradientShift);
+            DxfGradientColor[] colors = hatch.GetGradientColors();
+            Assert.Equal(2, colors.Length);
+            Assert.True(colors[0].Color.IsByAci);
+            Assert.Equal(5, colors[0].Color.ColorIndex);
+            Assert.Equal(0x0000FF, colors[0].Color.ColorValue & 0xFFFFFF);
+            Assert.True(colors[1].Color.IsByAci);
+            Assert.Equal(2, colors[1].Color.ColorIndex);
+            Assert.Equal(0xFFFF00, colors[1].Color.ColorValue & 0xFFFFFF);
+        }
+
+        [Fact]
+        public void Row11_GradientSingleAndTwoColorPrompts_OfferAci5BlueAndAci2Yellow()
+        {
+            CadDocument doc = SquareDoc();
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "G", "T");
+            Assert.Equal("New gradient color [Truecolor/COlorbook] <5 (blue)>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("New gradient second color:[Truecolor/COlorbook] <2 (yellow)>:", session.PromptText);
+            session.Escape();
+        }
     }
 }

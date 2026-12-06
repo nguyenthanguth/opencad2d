@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Uncentred `GRADIENT` hatches (`Center the gradient` = `No`) now write shift `1.0` (group `461`) instead of `0.25`, and default gradient colours now start as ACI `5` (blue) and ACI `2` (yellow) with `<5 (blue)>` / `<2 (yellow)>` prompts, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** Setting `HPLAYER` to a layer name not yet in the drawing now creates that layer (white, Continuous) and places new hatches on it instead of silently falling back to the current layer, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `REGION` leaves out a `LINE` whose ends meet, as AutoCAD 2021 does, and still makes the region of the other lines: a square of four lines with a line of no length at one corner extracts 1 loop (it extracted 0, the corner being a meeting of four ends), and its region measures area 100 and perimeter 40 in `MASSPROP`, as AutoCAD's console gives it. `Audit8Batch1Tests.MassProperties_ZeroLengthLineInLoop_ReturnsValidArea` (red before).

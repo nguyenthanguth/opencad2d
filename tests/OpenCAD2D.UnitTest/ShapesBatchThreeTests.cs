@@ -376,7 +376,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(hatch.IsGradient);
             Assert.Equal("CYLINDER", hatch.GradientName);
             Assert.Equal(Math.PI / 4.0, hatch.GradientAngle, 12);
-            Assert.Equal(0.25f, hatch.GradientShift);
+            Assert.Equal(1.0f, hatch.GradientShift);
         }
 
         [Fact]
@@ -384,9 +384,9 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Squares(0, 0, 100);
             CadCommandSession session = Start(document, "-HATCH", "P", "G", "T");
-            Assert.Equal("New gradient color [Truecolor/COlorbook] <0,0,255>:", session.PromptText);
+            Assert.Equal("New gradient color [Truecolor/COlorbook] <5 (blue)>:", session.PromptText);
             Run(session, "1");
-            Assert.Equal("New gradient second color:[Truecolor/COlorbook] <255,255,153>:", session.PromptText);
+            Assert.Equal("New gradient second color:[Truecolor/COlorbook] <2 (yellow)>:", session.PromptText);
             Run(session, "3", P(10, 10), Enter);
 
             DxfHatch hatch = OnlyHatch(document);
