@@ -78,11 +78,19 @@ namespace OpenCAD2D.Mcp
         /// <param name="work">The work.</param>
         /// <returns>What the work gives.</returns>
         /// <exception cref="McpException">Thrown for a failure, with the message for the agent.</exception>
-        public T RunWithout<T>(Func<T> work)
+        public T RunWithout<T>(Func<T> work) => RunWithout(null, work);
+
+        /// <summary>Runs a named tool that needs no open drawing, under the same rules as <see cref="Run"/>.</summary>
+        /// <typeparam name="T">The type of the answer.</typeparam>
+        /// <param name="tool">The name of the tool, for failure reporting.</param>
+        /// <param name="work">The work.</param>
+        /// <returns>What the work gives.</returns>
+        /// <exception cref="McpException">Thrown for a failure, with the message for the agent.</exception>
+        public T RunWithout<T>(string tool, Func<T> work)
         {
             lock (_gate)
             {
-                return Guarded(null, work);
+                return Guarded(tool, work);
             }
         }
 
@@ -108,7 +116,7 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                return Guarded(null, work);
+                return Guarded(tool, work);
             }
         }
 
@@ -135,7 +143,7 @@ namespace OpenCAD2D.Mcp
                     Console.Error.WriteLine(exception);
                 }
 
-                _failures.Add(tool, exception, refusal);
+                _failures.Add(tool ?? CheckedTool.CurrentToolName, exception, refusal);
                 throw new McpException(exception.Message, exception);
             }
         }

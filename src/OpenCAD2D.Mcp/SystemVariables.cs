@@ -58,7 +58,7 @@ namespace OpenCAD2D.Mcp
             new Entry("CLAYER", VariableKind.Text, true),
             new Entry("CTAB", VariableKind.Text, false),
             new Entry("DIMSCALE", VariableKind.Real, true),
-            new Entry("DIMSTYLE", VariableKind.Text, true),
+            new Entry("DIMSTYLE", VariableKind.Text, false),
             new Entry("DWGNAME", VariableKind.Text, false),
             new Entry("DWGPREFIX", VariableKind.Text, false),
             new Entry("EXTMAX", VariableKind.Point, false),
@@ -93,8 +93,19 @@ namespace OpenCAD2D.Mcp
                     string.Equals(e.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)
                 );
 
+        /// <summary>Whether <paramref name="entry"/> may be set through <c>set_variable</c>, honouring the engine's read-only flags.</summary>
+        public static bool IsSettable(Entry entry)
+        {
+            if (entry == null || !entry.Settable)
+            {
+                return false;
+            }
+
+            CadSystemVariable registered = RemoteBackend.Commands.Value.FindVariable(entry.Name);
+            return registered == null || !registered.IsReadOnly;
+        }
+
         /// <summary>The names the agent may set, for a message.</summary>
-        public static string SettableNames() =>
-            string.Join(", ", Documented.Where(e => e.Settable).Select(e => e.Name));
+        public static string SettableNames() => string.Join(", ", Documented.Where(IsSettable).Select(e => e.Name));
     }
 }

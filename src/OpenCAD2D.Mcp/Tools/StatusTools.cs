@@ -358,8 +358,7 @@ namespace OpenCAD2D.Mcp
         [Description(
             "How the server stands: file mode or attached to the app, the flags in force (read-only, scripts allowed), the version, the drawing the tools work on (name, file, whether it has unsaved changes) and the snapshots held. Works with no drawing open, and says why where the app cannot be reached."
         )]
-        public StatusResult ServerStatus() =>
-            _session.RunWithout(() =>
+        public StatusResult ServerStatus() => _session.RunWithout("server_status", () =>
             {
                 McpOptions options = _session.Options;
                 var status = new StatusResult
@@ -370,7 +369,6 @@ namespace OpenCAD2D.Mcp
                     ReadOnly = options.ReadOnly,
                     ScriptsAllowed = options.AllowScripts,
                     ProcessId = options.ProcessId,
-                    Snapshots = _session.Snapshots.Ids,
                 };
 
                 try
@@ -389,6 +387,7 @@ namespace OpenCAD2D.Mcp
                     status.Problem = exception.Message;
                 }
 
+                status.Snapshots = _session.Snapshots.Ids;
                 return status;
             });
     }
