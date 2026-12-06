@@ -194,6 +194,42 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Starts a session with the PLOTTRANSPARENCYOVERRIDE value the settings keep (0 never, 1 obey plot setting, 2 always,
+        /// which AutoCAD 2021 keeps in the user profile registry between drawings and sessions).
+        /// </summary>
+        private void SeedPlotTransparencyOverride(CadCommandSession session) =>
+            session.Remembered[CadCommands.PlotTransparencyOverrideKey] = _settings.PlotTransparencyOverride;
+
+        /// <summary>
+        /// Keeps PLOTTRANSPARENCYOVERRIDE left in a session in the settings where it differs from the value kept and gives it
+        /// to every open drawing.
+        /// </summary>
+        private void KeepPlotTransparencyOverride(CadCommandSession session)
+        {
+            if (!session.Remembered.TryGetValue(CadCommands.PlotTransparencyOverrideKey, out double remembered))
+            {
+                return;
+            }
+
+            int value = Math.Max(0, Math.Min(2, (int)Math.Round(remembered)));
+
+            if (value == _settings.PlotTransparencyOverride)
+            {
+                return;
+            }
+
+            ChangeSettings(s => s.PlotTransparencyOverride = value, "PLOTTRANSPARENCYOVERRIDE");
+
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Session != null)
+                {
+                    file.Session.Remembered[CadCommands.PlotTransparencyOverrideKey] = value;
+                }
+            }
+        }
+
         // Registry-stored system variables kept across sessions in GlobalSettings.SavedVariables (AutoCAD 2021 Registry parity).
         private static readonly string[] PersistedAppVariables =
         {
@@ -504,6 +540,7 @@ namespace OpenCAD2D.Wpf
             {
                 ApplyTextDefaults(file.Session);
                 SeedArrayAssociativity(file.Session);
+                SeedPlotTransparencyOverride(file.Session);
                 SeedAppVariables(file.Session);
                 file.Document.Fonts = FontsOf(file.Document);
                 file.Document.SupportFolders = _settings.SupportSearchFolders;

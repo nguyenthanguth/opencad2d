@@ -158,6 +158,7 @@ namespace OpenCAD2D
         private double _revcloudMinimumArcLength;
         private double _revcloudMaximumArcLength;
         private int _arrayAssociativity = 1;
+        private int _plotTransparencyOverride = 1;
         private SortedDictionary<string, string> _lispEnvironment = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -1011,6 +1012,18 @@ namespace OpenCAD2D
         {
             get => _arrayAssociativity;
             set => _arrayAssociativity = (int)Range(value, 0, 1, nameof(ArrayAssociativity));
+        }
+
+        /// <summary>
+        /// Gets or sets whether plotting overrides each layout's Plot transparency setting, as AutoCAD 2021's
+        /// PLOTTRANSPARENCYOVERRIDE (0 never, 1 obey the plot setting, 2 always), kept in the user profile between drawings
+        /// and sessions. 1 by default. Saved in the settings file.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is outside 0 to 2.</exception>
+        public int PlotTransparencyOverride
+        {
+            get => _plotTransparencyOverride;
+            set => _plotTransparencyOverride = (int)Range(value, 0, 2, nameof(PlotTransparencyOverride));
         }
 
         /// <summary>
@@ -2003,6 +2016,7 @@ namespace OpenCAD2D
             w.Value("revcloudMinArcLength", _revcloudMinimumArcLength);
             w.Value("revcloudMaxArcLength", _revcloudMaximumArcLength);
             w.Value("arrayAssociativity", _arrayAssociativity);
+            w.Value("plotTransparencyOverride", _plotTransparencyOverride);
             w.Open("lispEnvironment");
 
             foreach (KeyValuePair<string, string> pair in _lispEnvironment)
@@ -2304,6 +2318,7 @@ namespace OpenCAD2D
                 Number("support", "revcloudMinArcLength", v => _s.RevcloudMinimumArcLength = v);
                 Number("support", "revcloudMaxArcLength", v => _s.RevcloudMaximumArcLength = v);
                 Number("support", "arrayAssociativity", v => _s.ArrayAssociativity = Whole(v));
+                Number("support", "plotTransparencyOverride", v => _s.PlotTransparencyOverride = Whole(v));
                 Map("support", "lispEnvironment", v => _s.SetLispEnvironment(v));
                 Map("support", "systemVariables", v => _s.SetSavedVariables(v));
                 Text("support", "pythonPath", v => _s.PythonPath = v);

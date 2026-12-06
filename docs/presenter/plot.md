@@ -40,8 +40,9 @@ CadEditResult result = settings.ApplyTo(document, document.ModelSpace);
 
 Read back after the drawing is saved and opened again, every one of them is as it was written. A DXF of AC1027 and one of
 AC1032 saved after a page setup applied to Model and to a layout pass AutoCAD 2021's AUDIT with 0 errors. Plot transparency
-is not written: a DXF keeps it in no group of the plot settings, and the display lists hold no transparency, so a plot is
-the same with it on or off.
+is not written to DXF (which keeps it in no group of `AcDbPlotSettings`), and controls whether entity and layer
+transparency plots blended or solid, governed by `PLOTTRANSPARENCYOVERRIDE` (0 never plot transparency, 1 obey the plot
+setting — AutoCAD 2021's default, 2 always plot transparency).
 
 A sheet the layout names is the standard one of its name and margins, else one made of the layout's size and margins,
 so a layout of `LAYOUT New`, A3 with margins of 7.5 at the sides and 20 above and below, plots on the sheet its tab shows.

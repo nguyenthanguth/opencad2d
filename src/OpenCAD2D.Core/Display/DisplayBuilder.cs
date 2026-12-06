@@ -193,8 +193,11 @@ namespace OpenCAD2D
         /// <summary>The width, in millimetres, a lineweight of Default is drawn with: the document's LWDEFAULT, 0.25 with none.</summary>
         private readonly double _defaultWeight;
 
-        public DisplayBuilder(DxfDatabase database, CadDocument document = null)
-            : this(database, document, null, null, null) { }
+        /// <summary>Whether entity, ByBlock, layer, xref and viewport transparency is resolved onto styles (true only for plots with plot transparency enabled; false on screen builds so entity.Transparency is never read).</summary>
+        private readonly bool _resolveAlpha;
+
+        public DisplayBuilder(DxfDatabase database, CadDocument document = null, bool resolveAlpha = false)
+            : this(database, document, null, null, null, resolveAlpha) { }
 
         /// <summary>Makes the builder of a drawing an external reference shows, its layers named after the reference.</summary>
         private DisplayBuilder(
@@ -202,7 +205,8 @@ namespace OpenCAD2D
             CadDocument document,
             DisplayBuilder host,
             string prefix,
-            string folder
+            string folder,
+            bool resolveAlpha
         )
         {
             _database = database;
@@ -210,6 +214,7 @@ namespace OpenCAD2D
             _host = host;
             _prefix = prefix;
             _folder = folder;
+            _resolveAlpha = resolveAlpha;
             _defaultWeight = document?.DefaultLineWeight ?? 0.25;
             double scale = 1.0;
 
@@ -261,7 +266,7 @@ namespace OpenCAD2D
 
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
-                _layers[Prefixed(layer.Name)] = new LayerState(layer, _defaultWeight);
+                _layers[Prefixed(layer.Name)] = new LayerState(layer, _defaultWeight, _resolveAlpha);
             }
 
             try
@@ -322,7 +327,7 @@ namespace OpenCAD2D
 
                 if (!_layers.ContainsKey(name))
                 {
-                    _layers[name] = new LayerState(layer, _defaultWeight);
+                    _layers[name] = new LayerState(layer, _defaultWeight, _resolveAlpha);
                 }
             }
 
@@ -1930,7 +1935,7 @@ namespace OpenCAD2D
 
         private sealed class LayerState
         {
-            public LayerState(DxfLayerTableRecord record, double defaultWeight)
+            public LayerState(DxfLayerTableRecord record, double defaultWeight, bool resolveAlpha)
             {
                 Visible = !record.IsOff && !record.IsFrozen;
                 Rgb = SafeRgb(record.Color);
@@ -1938,6 +1943,7 @@ namespace OpenCAD2D
                 int weight = (int)record.LineWeight;
                 LineWeight = weight >= 0 ? weight / 100.0 : defaultWeight;
                 Linetype = record.LinetypeName ?? "Continuous";
+                Alpha = resolveAlpha && record.Transparency.IsByAlpha ? record.Transparency.Alpha : (byte)255;
                 Record = record;
                 Plottable = record.IsPlottable && !IsDefpoints(record.Name);
                 Overrides = record.IsDependent ? CadXrefLayers.Overrides(record) : null;
@@ -1956,19 +1962,26 @@ namespace OpenCAD2D
                 ColorIndex = (overrides & CadXrefLayers.Color) != 0 ? shown.ColorIndex : own.ColorIndex;
                 LineWeight = (overrides & CadXrefLayers.LineWeight) != 0 ? shown.LineWeight : own.LineWeight;
                 Linetype = (overrides & CadXrefLayers.Linetype) != 0 ? shown.Linetype : own.Linetype;
+                Alpha = (overrides & CadXrefLayers.Transparency) != 0 ? shown.Alpha : own.Alpha;
                 Plottable = (overrides & CadXrefLayers.Plot) != 0 ? shown.Plottable : own.Plottable;
                 Record = shown.Record;
             }
 
-            /// <summary>A layer as one viewport shows it: its colour, lineweight and linetype there.</summary>
-            public LayerState(DxfLayerTableRecord record, DxfLayerViewportProperties look, double defaultWeight)
-                : this(record, defaultWeight)
+            /// <summary>A layer as one viewport shows it: its colour, lineweight, linetype and transparency there.</summary>
+            public LayerState(
+                DxfLayerTableRecord record,
+                DxfLayerViewportProperties look,
+                double defaultWeight,
+                bool resolveAlpha
+            )
+                : this(record, defaultWeight, resolveAlpha)
             {
                 Rgb = SafeRgb(look.Color);
                 ColorIndex = IndexOfColor(look.Color);
                 int weight = (int)look.LineWeight;
                 LineWeight = weight >= 0 ? weight / 100.0 : defaultWeight;
                 Linetype = look.Linetype ?? "Continuous";
+                Alpha = resolveAlpha && look.Transparency.IsByAlpha ? look.Transparency.Alpha : (byte)255;
 
                 int vpOverrides = Overrides ?? 0;
 
@@ -1985,6 +1998,11 @@ namespace OpenCAD2D
                 if (look.IsLinetypeOverridden)
                 {
                     vpOverrides |= CadXrefLayers.Linetype;
+                }
+
+                if (resolveAlpha && look.IsTransparencyOverridden)
+                {
+                    vpOverrides |= CadXrefLayers.Transparency;
                 }
 
                 if (vpOverrides != 0)
@@ -2010,18 +2028,21 @@ namespace OpenCAD2D
 
             public string Linetype { get; }
 
+            public byte Alpha { get; }
+
             public DxfLayerTableRecord Record { get; }
 
             /// <summary>For a layer of an external reference, the properties the drawing changed of it; null where it keeps none, or is the drawing's own.</summary>
             public int? Overrides { get; }
 
-            /// <summary>Whether an entity on this layer is drawn as on another: both shown or both hidden, of one colour, lineweight and linetype.</summary>
+            /// <summary>Whether an entity on this layer is drawn as on another: both shown or both hidden, of one colour, lineweight, opacity and linetype.</summary>
             public bool DrawsAs(LayerState other) =>
                 Visible == other.Visible
                 && Plottable == other.Plottable
                 && Rgb == other.Rgb
                 && ColorIndex == other.ColorIndex
                 && LineWeight.Equals(other.LineWeight)
+                && Alpha == other.Alpha
                 && string.Equals(Linetype, other.Linetype, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -2052,6 +2073,8 @@ namespace OpenCAD2D
 
             public double BlockLineWeight { get; set; }
 
+            public byte BlockAlpha { get; set; } = 255;
+
             public string BlockLinetype { get; set; }
 
             /// <summary>The builder whose linetype table owns <see cref="BlockLinetype"/>; null for the builder drawing the entity.</summary>
@@ -2073,6 +2096,7 @@ namespace OpenCAD2D
                     NotPlotted = NotPlotted,
                     BlockRgb = BlockRgb,
                     BlockColorIndex = BlockColorIndex,
+                    BlockAlpha = BlockAlpha,
                     BlockLinetype = BlockLinetype,
                     BlockLinetypeSource = BlockLinetypeSource,
                     Depth = Depth + 1,
@@ -2097,6 +2121,7 @@ namespace OpenCAD2D
             inner.BlockRgb = style.Rgb;
             inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
+            inner.BlockAlpha = style.Alpha;
             inner.BlockLinetype = blockLinetype;
             inner.BlockLinetypeSource = linetypeSource ?? this;
             return inner;
@@ -2199,12 +2224,8 @@ namespace OpenCAD2D
             StringComparer.Ordinal
         );
 
-        private DisplayStyle StyleOf(DxfEntity entity, Frame frame, LayerState layer)
+        private static void ResolveColor(DxfColor color, Frame frame, LayerState layer, out int rgb, out int index)
         {
-            DxfColor color = entity.Color;
-            int rgb;
-            int index;
-
             if (color == null || color.IsByLayer)
             {
                 rgb = layer != null ? layer.Rgb : 0xFFFFFF;
@@ -2220,6 +2241,29 @@ namespace OpenCAD2D
                 rgb = SafeRgb(color);
                 index = IndexOfColor(color);
             }
+        }
+
+        private static byte ResolveAlpha(DxfEntity entity, Frame frame, LayerState layer)
+        {
+            DxfTransparency tr = entity.Transparency;
+
+            if (tr.IsByAlpha)
+            {
+                return tr.Alpha;
+            }
+
+            if (tr.IsByBlock)
+            {
+                return frame.BlockAlpha;
+            }
+
+            return layer != null ? layer.Alpha : (byte)255;
+        }
+
+        private DisplayStyle StyleOf(DxfEntity entity, Frame frame, LayerState layer)
+        {
+            ResolveColor(entity.Color, frame, layer, out int rgb, out int index);
+            byte alpha = _resolveAlpha ? ResolveAlpha(entity, frame, layer) : (byte)255;
 
             double weight;
             int raw = (int)entity.LineWeight;
@@ -2257,15 +2301,15 @@ namespace OpenCAD2D
 
             if (dashes != null)
             {
-                if (!reusedDashes)
+                if (!reusedDashes || alpha != 255)
                 {
-                    return new DisplayStyle(rgb, weight, dashes) { ColorIndex = index };
+                    return new DisplayStyle(rgb, weight, dashes) { ColorIndex = index, Alpha = alpha };
                 }
 
                 return DashedStyleOf(rgb, weight, index, dashes);
             }
 
-            return PlainStyleOf(rgb, weight, index);
+            return PlainStyleOf(rgb, weight, index, alpha);
         }
 
         private DisplayStyle DashedStyleOf(int rgb, double weight, int colorIndex, double[] dashes)
@@ -2338,13 +2382,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// A style of no dashes is one object for each colour and weight, not one for each item: a drawing of a million
+        /// A style of no dashes is one object for each colour, weight and opacity, not one for each item: a drawing of a million
         /// entities holds a few hundred, not four million. The styles the hatches and MTEXTs make of their own, a gradient's
         /// middle colour, the lines of a pattern and the runs of an MTEXT in a colour, are the same objects.
         /// </summary>
-        private DisplayStyle PlainStyleOf(int rgb, double weight, int colorIndex = 0)
+        private DisplayStyle PlainStyleOf(int rgb, double weight, int colorIndex = 0, byte alpha = 255)
         {
-            var key = new PlainStyle(rgb, weight, colorIndex);
+            var key = new PlainStyle(rgb, weight, colorIndex, alpha);
 
             // The entities that follow one another mostly share a colour and a weight: the style asked for last is answered as it was.
             if (_lastPlainStyle != null && _lastPlainKey.Equals(key))
@@ -2354,7 +2398,7 @@ namespace OpenCAD2D
 
             if (!_plainStyles.TryGetValue(key, out DisplayStyle style))
             {
-                style = new DisplayStyle(rgb, weight, null) { ColorIndex = colorIndex };
+                style = new DisplayStyle(rgb, weight, null) { ColorIndex = colorIndex, Alpha = alpha };
                 _plainStyles[key] = style;
             }
 
@@ -2366,26 +2410,29 @@ namespace OpenCAD2D
         private PlainStyle _lastPlainKey;
         private DisplayStyle _lastPlainStyle;
 
-        /// <summary>The colour and the bits of the weight of a style of no dashes.</summary>
+        /// <summary>The colour, opacity and the bits of the weight of a style of no dashes.</summary>
         private readonly struct PlainStyle : IEquatable<PlainStyle>
         {
             private readonly int _rgb;
             private readonly long _weight;
             private readonly int _index;
+            private readonly byte _alpha;
 
-            public PlainStyle(int rgb, double weight, int colorIndex)
+            public PlainStyle(int rgb, double weight, int colorIndex, byte alpha)
             {
                 _rgb = rgb;
                 _index = colorIndex;
+                _alpha = alpha;
                 _weight = BitConverter.DoubleToInt64Bits(weight);
             }
 
             public bool Equals(PlainStyle other) =>
-                _rgb == other._rgb && _index == other._index && _weight == other._weight;
+                _rgb == other._rgb && _index == other._index && _alpha == other._alpha && _weight == other._weight;
 
             public override bool Equals(object obj) => obj is PlainStyle other && Equals(other);
 
-            public override int GetHashCode() => (((_rgb * 397) ^ _index) * 397) ^ _weight.GetHashCode();
+            public override int GetHashCode() =>
+                (((((_rgb * 397) ^ _index) * 397) ^ _alpha) * 397) ^ _weight.GetHashCode();
         }
 
         private static bool IsContinuous(string linetype) =>
@@ -2989,7 +3036,7 @@ namespace OpenCAD2D
                         DxfDBObject.ScaleHatchLines(lines.Item, lineFactor);
                     }
 
-                    DrawHatch(lines, frame, list, style, handle, layerName);
+                    DrawHatch(lines, frame, layerState, list, style, handle, layerName);
                     return;
                 }
                 case DxfMLeader mleader:
@@ -3525,7 +3572,8 @@ namespace OpenCAD2D
                         _document,
                         this,
                         block.Name + "|",
-                        System.IO.Path.GetDirectoryName(content.FullPath)
+                        System.IO.Path.GetDirectoryName(content.FullPath),
+                        _resolveAlpha
                     );
                     _referenced[key] = builder;
                 }
@@ -4240,7 +4288,7 @@ namespace OpenCAD2D
                 return cached;
             }
 
-            DisplayBuilder inner = new DisplayBuilder(_database, _document)
+            DisplayBuilder inner = new DisplayBuilder(_database, _document, _resolveAlpha)
             {
                 _scaleOverride = scaleName,
                 Cancellation = Cancellation,
@@ -4250,7 +4298,7 @@ namespace OpenCAD2D
             {
                 foreach (DxfLayerViewportProperties look in looks)
                 {
-                    inner._layers[look.Layer.Name] = new LayerState(look.Layer, look, _defaultWeight);
+                    inner._layers[look.Layer.Name] = new LayerState(look.Layer, look, _defaultWeight, _resolveAlpha);
                 }
             }
 
@@ -4312,7 +4360,7 @@ namespace OpenCAD2D
                 return scaled;
             }
 
-            var inner = new DisplayBuilder(_database, _document)
+            var inner = new DisplayBuilder(_database, _document, _resolveAlpha)
             {
                 _scaleOverride = scaleName,
                 Cancellation = Cancellation,
@@ -4420,7 +4468,7 @@ namespace OpenCAD2D
             GeoPoint3 origin = projection.Transform(new GeoPoint3(0.0, 0.0, 0.0));
             GeoPoint3 along = projection.Transform(new GeoPoint3(1.0, 0.0, 0.0));
             GeoPoint3 up = projection.Transform(new GeoPoint3(0.0, 1.0, 0.0));
-            var inner = new DisplayBuilder(_database, _document)
+            var inner = new DisplayBuilder(_database, _document, _resolveAlpha)
             {
                 _scaleOverride = scaleName,
                 _projection = projection,
@@ -4439,7 +4487,7 @@ namespace OpenCAD2D
             {
                 foreach (DxfLayerViewportProperties look in looks)
                 {
-                    inner._layers[look.Layer.Name] = new LayerState(look.Layer, look, _defaultWeight);
+                    inner._layers[look.Layer.Name] = new LayerState(look.Layer, look, _defaultWeight, _resolveAlpha);
                 }
             }
 
@@ -5284,7 +5332,11 @@ namespace OpenCAD2D
             DisplayStyle lineStyle =
                 style == null || style.Dashes == null
                     ? style
-                    : new DisplayStyle(style.Rgb, style.LineWeight, null) { ColorIndex = style.ColorIndex };
+                    : new DisplayStyle(style.Rgb, style.LineWeight, null)
+                    {
+                        ColorIndex = style.ColorIndex,
+                        Alpha = style.Alpha,
+                    };
 
             // Count lines so vertical alignment matches SkiaCanvasRenderer.DrawText.
             int lineCount = 1;
@@ -5603,6 +5655,7 @@ namespace OpenCAD2D
         private void DrawHatch(
             DxfHatch hatch,
             Frame frame,
+            LayerState layer,
             DisplayList2 list,
             DisplayStyle style,
             string handle,
@@ -5651,20 +5704,85 @@ namespace OpenCAD2D
 
             if (hatch.IsGradient)
             {
-                // A gradient is filled with the colour halfway along it.
+                // Evaluate the gradient stops through the core's EvaluateGradientColorAt (which handles both one-colour
+                // ShadeTintValue and two-colour gradients identically to AutoCAD 2021).
                 int mid = style.Rgb;
+                float[] stopPositions;
+                int[] stopColors;
 
                 try
                 {
-                    DxfColor color = hatch.EvaluateGradientColorAt(0.5f);
-                    mid = color == null ? mid : color.ColorValue & 0xFFFFFF;
+                    DxfColor midColor = hatch.EvaluateGradientColorAt(0.5f);
+                    mid = midColor == null ? mid : midColor.ColorValue & 0xFFFFFF;
+                    DxfGradientColor[] raw = hatch.GetGradientColors();
+                    var positions = new List<float>(4) { 0f };
+
+                    if (raw != null)
+                    {
+                        for (int i = 0; i < raw.Length; i++)
+                        {
+                            float v = raw[i].Value;
+
+                            if (v > 1E-5f && v < 1f - 1E-5f)
+                            {
+                                positions.Add(v);
+                            }
+                        }
+                    }
+
+                    positions.Add(1f);
+                    positions.Sort();
+
+                    // Deduplicate stops within 1e-5 so SkiaSharp always receives strictly non-decreasing positions.
+                    var uniquePos = new List<float>(positions.Count);
+                    var uniqueRgb = new List<int>(positions.Count);
+
+                    for (int i = 0; i < positions.Count; i++)
+                    {
+                        float p = positions[i];
+
+                        if (uniquePos.Count > 0 && p - uniquePos[uniquePos.Count - 1] < 1E-5f)
+                        {
+                            continue;
+                        }
+
+                        DxfColor evaluated = hatch.EvaluateGradientColorAt(p);
+                        uniquePos.Add(p);
+                        uniqueRgb.Add(evaluated == null ? mid : evaluated.ColorValue & 0xFFFFFF);
+                    }
+
+                    stopPositions = uniquePos.ToArray();
+                    stopColors = uniqueRgb.ToArray();
                 }
                 catch (Exception)
                 {
                     mid = style.Rgb;
+                    stopPositions = new[] { 0f, 1f };
+                    stopColors = new[] { mid, mid };
                 }
 
-                AddFilled(list, rings, PlainStyleOf(mid, style.LineWeight), handle, layerName);
+                double u0x = Math.Cos(hatch.GradientAngle);
+                double u0y = Math.Sin(hatch.GradientAngle);
+                double ux = frame.Matrix.A * u0x + frame.Matrix.C * u0y;
+                double uy = frame.Matrix.B * u0x + frame.Matrix.D * u0y;
+                double angle = Math.Atan2(uy, ux);
+                bool reflected = frame.Matrix.Determinant < 0.0;
+                list.Add(
+                    new DisplayGradient2(
+                        rings,
+                        DisplayGradient2.KindOf(hatch.GradientName),
+                        angle,
+                        hatch.GradientShift,
+                        stopPositions,
+                        stopColors,
+                        PlainStyleOf(mid, style.LineWeight, 0, style.Alpha),
+                        handle,
+                        layerName
+                    )
+                    {
+                        IsReflected = reflected,
+                    }
+                );
                 return;
             }
 
@@ -5684,11 +5802,26 @@ namespace OpenCAD2D
                 return;
             }
 
+            // A pattern hatch with a background colour fills behind its lines on screen and in plots, taking the same colour
+            // resolution (ACI, TrueColor, ByLayer, ByBlock) and plot-style mapping as any other fill.
+            DxfColor background = hatch.BackgroundColor;
+            bool hasBackground = background != null && !background.IsNone;
+
+            if (hasBackground)
+            {
+                ResolveColor(background, frame, layer, out int bgRgb, out int bgIndex);
+                AddFilled(list, rings, PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha), handle, layerName);
+            }
+
             if (pattern.Kind == HatchPatternKind.Empty)
             {
-                // A pattern the drawing holds no lines of, or whose lines miss every loop, draws nothing, as in AutoCAD 2021;
-                // its rings still count towards ZOOM Extents and ZOOM Object.
-                AddHiddenRingBounds(list, handle, rings);
+                if (!hasBackground)
+                {
+                    // A pattern the drawing holds no lines of, or whose lines miss every loop, draws nothing, as in AutoCAD 2021;
+                    // its rings still count towards ZOOM Extents and ZOOM Object.
+                    AddHiddenRingBounds(list, handle, rings);
+                }
+
                 return;
             }
 
@@ -5709,7 +5842,7 @@ namespace OpenCAD2D
             list.Add(
                 new DisplaySegments2(
                     lines,
-                    PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex),
+                    PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
                     handle,
                     layerName
                 )

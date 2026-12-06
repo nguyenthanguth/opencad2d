@@ -155,9 +155,15 @@ namespace OpenCAD2D.UnitTest
 
             DisplayList2 list = document.GetDisplay(document.ModelSpace);
 
-            DisplayFill2 fill = Assert.IsType<DisplayFill2>(Assert.Single(list.Items));
+            DisplayGradient2 fill = Assert.IsType<DisplayGradient2>(Assert.Single(list.Items));
+            Assert.Equal(DisplayGradientKind.Linear, fill.Kind);
             Assert.Equal(hatch.EvaluateGradientColorAt(0.5f).ColorValue & 0xFFFFFF, fill.Style.Rgb);
             Assert.Equal((127 << 16) | (127 << 8) | 204, fill.Style.Rgb);
+            Assert.Equal(hatch.EvaluateGradientColorAt(0f).ColorValue & 0xFFFFFF, fill.StopColors[0]);
+            Assert.Equal(
+                hatch.EvaluateGradientColorAt(1f).ColorValue & 0xFFFFFF,
+                fill.StopColors[fill.StopColors.Count - 1]
+            );
         }
 
         [Fact]
@@ -621,7 +627,7 @@ namespace OpenCAD2D.UnitTest
 
             if (beforeItem is DisplayFill2 beforeFill)
             {
-                var afterFill = Assert.IsType<DisplayFill2>(afterItem);
+                var afterFill = Assert.IsAssignableFrom<DisplayFill2>(afterItem);
                 Assert.Equal(Assert.Single(beforeFill.Rings), Assert.Single(afterFill.Rings));
             }
         }

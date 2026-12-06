@@ -46,6 +46,7 @@ namespace OpenCAD2D.Mcp
             string space = drawing.CurrentLayout;
             List<string> before = HandlesOf(editing, space);
             RequireInLayout(before, given, space);
+            var was = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
 
             Dictionary<string, string> shapesBefore = Shapes(drawing, given);
             string output = editing.Run(build());
@@ -667,6 +668,7 @@ namespace OpenCAD2D.Mcp
             string space = drawing.CurrentLayout;
             List<string> before = HandlesOf(editing, space);
             RequireInLayout(before, given, space);
+            var was = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
 
             Dictionary<string, string> shapesBefore = Shapes(drawing, given);
             string output = editing.Make(what, args).FirstOrDefault() ?? string.Empty;

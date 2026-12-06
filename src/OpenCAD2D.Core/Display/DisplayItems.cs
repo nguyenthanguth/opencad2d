@@ -46,6 +46,9 @@ namespace OpenCAD2D
         /// </summary>
         internal int ColorIndex { get; set; }
 
+        /// <summary>Gets or sets the resolved opacity of the style for plotting with transparency on (0 transparent to 255 solid); 255 on screen builds.</summary>
+        internal byte Alpha { get; set; } = 255;
+
         /// <summary>Gets or sets how the colour is turned where the item belongs to an underlay (fade, contrast, monochrome, colours adjusted for the background); null for every other item.</summary>
         internal DisplayUnderlayLook Underlay { get; set; }
 
@@ -1338,7 +1341,7 @@ namespace OpenCAD2D
     }
 
     /// <summary>A filled area: a hatch, a solid, a wipeout. Its rings are filled by the even-odd rule, so a ring inside another is a hole.</summary>
-    public sealed class DisplayFill2 : DisplayItem2
+    public class DisplayFill2 : DisplayItem2
     {
         private readonly List<double[]> _rings;
         private readonly DisplayBox _bounds;
@@ -1455,6 +1458,195 @@ namespace OpenCAD2D
 
             return false;
         }
+    }
+
+    /// <summary>The nine predefined gradient shapes AutoCAD draws for a gradient HATCH.</summary>
+    public enum DisplayGradientKind
+    {
+        /// <summary>Linear gradient across the area (LINEAR).</summary>
+        Linear,
+
+        /// <summary>Cylindrical gradient peaking along the centre line (CYLINDER).</summary>
+        Cylinder,
+
+        /// <summary>Inverted cylindrical gradient lowest along the centre line (INVCYLINDER).</summary>
+        InvCylinder,
+
+        /// <summary>Spherical radial gradient peaking at the centre (SPHERICAL).</summary>
+        Spherical,
+
+        /// <summary>Inverted spherical radial gradient lowest at the centre (INVSPHERICAL).</summary>
+        InvSpherical,
+
+        /// <summary>Hemispherical radial gradient peaking toward one side (HEMISPHERICAL).</summary>
+        Hemispherical,
+
+        /// <summary>Inverted hemispherical radial gradient (INVHEMISPHERICAL).</summary>
+        InvHemispherical,
+
+        /// <summary>Curved radial gradient peaking toward one side (CURVED).</summary>
+        Curved,
+
+        /// <summary>Inverted curved radial gradient (INVCURVED).</summary>
+        InvCurved,
+    }
+
+    /// <summary>
+    /// A filled area shaded by a gradient (a gradient HATCH): its rings, its AutoCAD gradient shape, angle, shift, and
+    /// colour stops evaluated in 24-bit TrueColor from the core's gradient evaluation. Keeps its TrueColors under a .ctb
+    /// plot style table, matching AutoCAD 2021.
+    /// </summary>
+    public sealed class DisplayGradient2 : DisplayFill2
+    {
+        private readonly float[] _stopPositions;
+        private readonly int[] _stopColors;
+
+        /// <summary>Makes a gradient fill.</summary>
+        /// <param name="rings">The rings, each as X and Y in turn, closed implicitly.</param>
+        /// <param name="kind">The gradient shape.</param>
+        /// <param name="angle">The gradient angle in radians, counter-clockwise in drawing coordinates.</param>
+        /// <param name="shift">AutoCAD's gradient shift (0 centred, 1 shifted).</param>
+        /// <param name="stopPositions">Ascending stop positions in [0, 1].</param>
+        /// <param name="stopColors">24-bit 0xRRGGBB TrueColor for each stop position.</param>
+        /// <param name="style">Fallback style (carrying the gradient's middle colour and resolved opacity).</param>
+        /// <param name="handle">The handle of the entity.</param>
+        /// <param name="layer">The layer.</param>
+        public DisplayGradient2(
+            IEnumerable<double[]> rings,
+            DisplayGradientKind kind,
+            double angle,
+            float shift,
+            float[] stopPositions,
+            int[] stopColors,
+            DisplayStyle style,
+            string handle,
+            string layer
+        )
+            : base(rings, false, style, handle, layer)
+        {
+            Kind = kind;
+            Angle = double.IsNaN(angle) || double.IsInfinity(angle) ? 0.0 : angle;
+            Shift = float.IsNaN(shift) || float.IsInfinity(shift) ? 0f : shift;
+            _stopPositions = stopPositions != null && stopPositions.Length > 0 ? stopPositions : new[] { 0f, 1f };
+            int fallback = style != null ? style.Rgb : 0xFFFFFF;
+            _stopColors =
+                stopColors != null && stopColors.Length == _stopPositions.Length
+                    ? stopColors
+                    : new[] { fallback, fallback };
+        }
+
+        /// <summary>Gets the gradient shape.</summary>
+        public DisplayGradientKind Kind { get; }
+
+        /// <summary>Gets the gradient angle in radians, counter-clockwise in drawing coordinates.</summary>
+        public double Angle { get; }
+
+        /// <summary>Gets AutoCAD's gradient shift (0 centred, 1 shifted).</summary>
+        public float Shift { get; }
+
+        /// <summary>Gets the ascending stop positions in [0, 1].</summary>
+        public IReadOnlyList<float> StopPositions => _stopPositions;
+
+        /// <summary>Gets the 24-bit 0xRRGGBB TrueColor at each stop position.</summary>
+        public IReadOnlyList<int> StopColors => _stopColors;
+
+        /// <summary>Gets or sets whether the enclosing block reference mirrored the gradient plane (negative determinant).</summary>
+        internal bool IsReflected { get; set; }
+
+        /// <summary>Maps an AutoCAD gradient name (with or without a <c>GR_</c> prefix) to its <see cref="DisplayGradientKind"/>; unknown names fall back to <see cref="DisplayGradientKind.Linear"/>.</summary>
+        /// <param name="name">The gradient name from <c>DxfHatch.GradientName</c>.</param>
+        /// <returns>The matching <see cref="DisplayGradientKind"/>.</returns>
+        public static DisplayGradientKind KindOf(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return DisplayGradientKind.Linear;
+            }
+
+            string clean = name.Trim();
+
+            if (clean.StartsWith("GR_", StringComparison.OrdinalIgnoreCase))
+            {
+                clean = clean.Substring(3);
+            }
+
+            switch (clean.ToUpperInvariant())
+            {
+                case "CYLINDER":
+                case "CYLIN":
+                    return DisplayGradientKind.Cylinder;
+                case "INVCYLINDER":
+                case "INVCYL":
+                    return DisplayGradientKind.InvCylinder;
+                case "SPHERICAL":
+                case "SPHER":
+                    return DisplayGradientKind.Spherical;
+                case "INVSPHERICAL":
+                case "INVSPH":
+                    return DisplayGradientKind.InvSpherical;
+                case "HEMISPHERICAL":
+                case "HEMISP":
+                    return DisplayGradientKind.Hemispherical;
+                case "INVHEMISPHERICAL":
+                case "INVHEM":
+                    return DisplayGradientKind.InvHemispherical;
+                case "CURVED":
+                    return DisplayGradientKind.Curved;
+                case "INVCURVED":
+                case "INVCUR":
+                    return DisplayGradientKind.InvCurved;
+                default:
+                    return DisplayGradientKind.Linear;
+            }
+        }
+
+        /// <summary>Evaluates the 24-bit 0xRRGGBB colour along the stop ramp at <paramref name="t"/> in [0, 1].</summary>
+        /// <param name="t">The normalised position along the gradient, clamped to [0, 1].</param>
+        /// <returns>The interpolated 0xRRGGBB colour.</returns>
+        public int EvaluateRgb(float t)
+        {
+            if (_stopColors.Length == 1 || !(t > _stopPositions[0]))
+            {
+                return _stopColors[0];
+            }
+
+            for (int i = 0; i + 1 < _stopPositions.Length; i++)
+            {
+                float low = _stopPositions[i];
+                float high = _stopPositions[i + 1];
+
+                if (t < high && high > low)
+                {
+                    float f = (t - low) / (high - low);
+                    int a = _stopColors[i];
+                    int b = _stopColors[i + 1];
+                    int r = (int)(((a >> 16) & 0xFF) + (((b >> 16) & 0xFF) - ((a >> 16) & 0xFF)) * f);
+                    int g = (int)(((a >> 8) & 0xFF) + (((b >> 8) & 0xFF) - ((a >> 8) & 0xFF)) * f);
+                    int bl = (int)((a & 0xFF) + ((b & 0xFF) - (a & 0xFF)) * f);
+                    return (Math.Max(0, Math.Min(255, r)) << 16)
+                        | (Math.Max(0, Math.Min(255, g)) << 8)
+                        | Math.Max(0, Math.Min(255, bl));
+                }
+            }
+
+            return _stopColors[_stopColors.Length - 1];
+        }
+
+        internal override DisplayItem2 Moved(double dx, double dy) =>
+            new DisplayGradient2(
+                Moved(Rings, dx, dy),
+                Kind,
+                Angle,
+                Shift,
+                _stopPositions,
+                _stopColors,
+                Style,
+                Handle,
+                Layer
+            )
+            {
+                IsReflected = IsReflected,
+            };
     }
 
     /// <summary>A piece of text, placed by the point its alignment names; the canvas measures and draws it in a font.</summary>
