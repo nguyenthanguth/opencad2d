@@ -329,15 +329,19 @@ namespace OpenCAD2D.Remote
         public void Modify(string handle, DxfEntity entity)
         {
             string resolved = Resolve(handle);
-            DxfEntity copy = Copy(entity);
-            _queue.Add(
-                new Pending
-                {
-                    Kind = "modify",
-                    Handle = resolved,
-                    Reference = copy.Handle,
-                }
-            );
+
+            lock (_stateGate)
+            {
+                DxfEntity copy = CopyLocked(entity);
+                _queue.Add(
+                    new Pending
+                    {
+                        Kind = "modify",
+                        Handle = resolved,
+                        Reference = copy.Handle,
+                    }
+                );
+            }
         }
 
         /// <summary>Queues the erasing of an object.</summary>
