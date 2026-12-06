@@ -55,6 +55,7 @@ namespace OpenCAD2D
 
             if (!HasLines(hatch))
             {
+                TryReadOriginXData(hatch, out origin);
                 return false;
             }
 
@@ -67,6 +68,7 @@ namespace OpenCAD2D
 
             if (pattern == null)
             {
+                TryReadOriginXData(hatch, out origin);
                 return false;
             }
 
@@ -195,6 +197,90 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Reads the hatch origin stored in <c>ACAD</c> extended data (<c>1010/1020</c>), returning false when absent.
+        /// </summary>
+        internal static bool TryReadOriginXData(DxfHatch hatch, out GeoPoint2 origin)
+        {
+            origin = new GeoPoint2(0.0, 0.0);
+
+            if (hatch == null || hatch.IsErased || !hatch.IsResident)
+            {
+                return false;
+            }
+
+            IReadOnlyList<DxfTypedValue> existing = hatch.GetXDataForApplication("ACAD");
+
+            if (existing == null || existing.Count == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < existing.Count; i++)
+            {
+                if (existing[i].TypeCode != 1010)
+                {
+                    continue;
+                }
+
+                if (
+                    !double.TryParse(
+                        existing[i].Value?.Trim(),
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out double x
+                    )
+                )
+                {
+                    return false;
+                }
+
+                double y = 0.0;
+
+                if (
+                    i + 1 < existing.Count
+                    && existing[i + 1].TypeCode == 1020
+                    && double.TryParse(
+                        existing[i + 1].Value?.Trim(),
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out double parsedY
+                    )
+                )
+                {
+                    y = parsedY;
+                }
+
+                origin = new GeoPoint2(x, y);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Finds the index of the first DXF group inside the <c>AcDbHatch</c> subclass marker of <paramref name="hatch"/>,
+        /// returning <c>groups.Count</c> when no <c>AcDbHatch</c> marker is present.
+        /// </summary>
+        internal static int AcDbHatchStart(DxfHatch hatch, out DxfFile file, out IReadOnlyList<DxfTypedValue> groups)
+        {
+            file = hatch.Item.File;
+            groups = file.GroupsOf(hatch.Item);
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                if (
+                    groups[i].TypeCode == 100
+                    && string.Equals(groups[i].Value?.Trim(), "AcDbHatch", StringComparison.Ordinal)
+                )
+                {
+                    return i + 1;
+                }
+            }
+
+            return groups.Count;
+        }
+
+        /// <summary>
         /// Writes the hatch origin into the <c>ACAD</c> extended data (<c>1010/1020/1030</c>), matching AutoCAD 2021, while
         /// preserving any other <c>ACAD</c> extended data groups already on the hatch.
         /// </summary>
@@ -296,24 +382,12 @@ namespace OpenCAD2D
         /// </summary>
         private static void ShiftUserDefinedLines(DxfHatch hatch, double dx, double dy)
         {
-            DxfFile file = hatch.Item.File;
-            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(hatch.Item);
-            bool inHatch = false;
+            int start = AcDbHatchStart(hatch, out DxfFile file, out IReadOnlyList<DxfTypedValue> groups);
             bool inPattern = false;
 
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = start; i < groups.Count; i++)
             {
                 int code = groups[i].TypeCode;
-
-                if (!inHatch)
-                {
-                    if (code == 100 && string.Equals(groups[i].Value?.Trim(), "AcDbHatch", StringComparison.Ordinal))
-                    {
-                        inHatch = true;
-                    }
-
-                    continue;
-                }
 
                 if (!inPattern)
                 {

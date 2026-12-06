@@ -634,25 +634,13 @@ namespace OpenCAD2D
         private static List<List<string>> ReadLoopSourceHandles(DxfHatch hatch)
         {
             var loops = new List<List<string>>();
-            DxfFile file = hatch.Item.File;
-            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(hatch.Item);
-            bool inHatch = false;
+            int start = CadHatchOrigin.AcDbHatchStart(hatch, out _, out IReadOnlyList<DxfTypedValue> groups);
             bool inPaths = false;
             List<string> current = null;
 
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = start; i < groups.Count; i++)
             {
                 int code = groups[i].TypeCode;
-
-                if (!inHatch)
-                {
-                    if (code == 100 && string.Equals(groups[i].Value?.Trim(), "AcDbHatch", StringComparison.Ordinal))
-                    {
-                        inHatch = true;
-                    }
-
-                    continue;
-                }
 
                 if (!inPaths)
                 {

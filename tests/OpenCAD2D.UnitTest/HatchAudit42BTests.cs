@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -536,6 +537,39 @@ namespace OpenCAD2D.UnitTest
             Assert.False(hatch.Associative);
             Assert.Empty(hatch.GetAssociatedObjects());
             Assert.Contains("Hatch boundary associativity removed.", session.History.Skip(beforeOpen));
+        }
+
+        [Fact]
+        public void Row22_SolidAndGradientAcadOrigin_SurvivesHatchEditAndHatchEditor()
+        {
+            CadDocument doc = SquareDoc();
+            CadCommandSession session = Session(doc);
+
+            Run(session, "-HATCH", "P", "SOLID", P(50, 50), Enter);
+            DxfHatch solid = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Run(session, "HATCHSETORIGIN", new[] { solid.Handle }, Enter, P(15, 25));
+
+            // Edit via Hatch Editor (IslandStyle change): ACAD 1010 origin must stay (15, 25).
+            CadHatchSettings edited = CadCommands.HatchSettingsOf(solid, doc);
+            edited.IslandStyle = DxfHatchStyle.Normal;
+            CadEditResult editorResult = CadHatchEditor.ApplySettings(doc, new[] { solid.Handle }, edited, out _);
+            Assert.True(editorResult.Succeeded);
+
+            IReadOnlyList<DxfTypedValue> solidAcad = solid.GetXDataForApplication("ACAD");
+            Assert.NotNull(solidAcad);
+            DxfTypedValue solidX = solidAcad.First(v => v.TypeCode == 1010);
+            DxfTypedValue solidY = solidAcad.First(v => v.TypeCode == 1020);
+            Assert.Equal(15.0, double.Parse(solidX.Value, CultureInfo.InvariantCulture), 6);
+            Assert.Equal(25.0, double.Parse(solidY.Value, CultureInfo.InvariantCulture), 6);
+
+            // Edit via -HATCHEDIT Properties on a Gradient hatch: ACAD 1010 origin must stay (15, 25).
+            Run(session, "-HATCHEDIT", new[] { solid.Handle }, "P", "G", "GR_LINEAR", "45", "Y");
+            IReadOnlyList<DxfTypedValue> gradAcad = solid.GetXDataForApplication("ACAD");
+            Assert.NotNull(gradAcad);
+            DxfTypedValue gradX = gradAcad.First(v => v.TypeCode == 1010);
+            DxfTypedValue gradY = gradAcad.First(v => v.TypeCode == 1020);
+            Assert.Equal(15.0, double.Parse(gradX.Value, CultureInfo.InvariantCulture), 6);
+            Assert.Equal(25.0, double.Parse(gradY.Value, CultureInfo.InvariantCulture), 6);
         }
     }
 }

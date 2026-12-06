@@ -573,27 +573,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>Updates group 2 (pattern name) inside the <c>AcDbHatch</c> record without clearing solid/gradient flags.</summary>
-        private static void SetPatternNameGroup(DxfHatch hatch, string name)
+        internal static void SetPatternNameGroup(DxfHatch hatch, string name)
         {
-            DxfFile file = hatch.Item.File;
-            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(hatch.Item);
-            bool inHatch = false;
+            int start = CadHatchOrigin.AcDbHatchStart(hatch, out DxfFile file, out IReadOnlyList<DxfTypedValue> groups);
 
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = start; i < groups.Count; i++)
             {
-                int code = groups[i].TypeCode;
-
-                if (!inHatch)
-                {
-                    if (code == 100 && string.Equals(groups[i].Value?.Trim(), "AcDbHatch", StringComparison.Ordinal))
-                    {
-                        inHatch = true;
-                    }
-
-                    continue;
-                }
-
-                if (code == 2)
+                if (groups[i].TypeCode == 2)
                 {
                     file.SetValueAt(hatch.Item, i, name);
                     return;
