@@ -23,64 +23,86 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("DELCONSTRAINT", DelConstraint, true));
             registry.Add(new CadCommand("CONSTRAINTSETTINGS", ConstraintSettingsCommand));
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "CONSTRAINTBARMODE",
-                    false,
-                    0,
-                    4095,
-                    s => s.Constraints.BarMode,
-                    (c, v) => c.Session.Constraints.BarMode = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "CONSTRAINTBARMODE",
+                        false,
+                        0,
+                        4095,
+                        s => s.Constraints.BarMode,
+                        (c, v) => c.Session.Constraints.BarMode = v,
+                        check: (c, v) =>
+                        {
+                            if (v != 0)
+                            {
+                                return null;
+                            }
+
+                            c.Write("Requires an integer between 0 and 4095.");
+                            return "Cannot set CONSTRAINTBARMODE to that value.";
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "CONSTRAINTBARDISPLAY",
-                    false,
-                    0,
-                    3,
-                    s => s.Constraints.BarDisplay,
-                    (c, v) => c.Session.Constraints.BarDisplay = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "CONSTRAINTBARDISPLAY",
+                        false,
+                        0,
+                        3,
+                        s => s.Constraints.BarDisplay,
+                        (c, v) => c.Session.Constraints.BarDisplay = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "CONSTRAINTINFER",
-                    false,
-                    0,
-                    1,
-                    s => s.Constraints.Infer ? 1 : 0,
-                    (c, v) => c.Session.Constraints.Infer = v != 0
-                )
+                CadSystemVariable
+                    .Whole(
+                        "CONSTRAINTINFER",
+                        false,
+                        0,
+                        1,
+                        s => s.Constraints.Infer ? 1 : 0,
+                        (c, v) => c.Session.Constraints.Infer = v != 0
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "CONSTRAINTNAMEFORMAT",
-                    false,
-                    0,
-                    2,
-                    s => s.Constraints.NameFormat,
-                    (c, v) => c.Session.Constraints.NameFormat = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "CONSTRAINTNAMEFORMAT",
+                        false,
+                        0,
+                        2,
+                        s => s.Constraints.NameFormat,
+                        (c, v) => c.Session.Constraints.NameFormat = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "CCONSTRAINTFORM",
-                    false,
-                    0,
-                    1,
-                    s => s.Constraints.Form,
-                    (c, v) => c.Session.Constraints.Form = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "CCONSTRAINTFORM",
+                        false,
+                        0,
+                        1,
+                        s => s.Constraints.Form,
+                        (c, v) => c.Session.Constraints.Form = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "DYNCONSTRAINTMODE",
-                    false,
-                    0,
-                    1,
-                    s => s.Constraints.DynamicMode,
-                    (c, v) => c.Session.Constraints.DynamicMode = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "DYNCONSTRAINTMODE",
+                        false,
+                        0,
+                        1,
+                        s => s.Constraints.DynamicMode,
+                        (c, v) => c.Session.Constraints.DynamicMode = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -88,29 +110,34 @@ namespace OpenCAD2D
                         "CONSTRAINTSOLVEMODE",
                         false,
                         0,
-                        3,
+                        1,
                         s => s.Constraints.SolveMode,
                         (c, v) => c.Session.Constraints.SolveMode = v
                     )
+                    .KeptIn(CadVariableStorage.App)
                     .WithoutUndo()
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PARAMETERCOPYMODE",
-                    false,
-                    0,
-                    3,
-                    s => s.Constraints.CopyMode,
-                    (c, v) => c.Session.Constraints.CopyMode = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "PARAMETERCOPYMODE",
+                        false,
+                        0,
+                        4,
+                        s => s.Constraints.CopyMode,
+                        (c, v) => c.Session.Constraints.CopyMode = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "PARAMETERSSTATUS",
-                    CadVariableKind.Integer,
-                    s => s.ParametersShown ? "1" : "0",
-                    s => new[] { s.ParametersShown ? 1.0 : 0.0 }
-                )
+                CadSystemVariable
+                    .ReadOnly(
+                        "PARAMETERSSTATUS",
+                        CadVariableKind.Integer,
+                        s => s.ParametersShown ? "1" : "0",
+                        s => new[] { s.ParametersShown ? 1.0 : 0.0 }
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("CONSTRAINTRELAX", CadVariableKind.Integer, s => "0", s => new[] { 0.0 })

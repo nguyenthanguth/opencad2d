@@ -152,17 +152,15 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>QPLOCATION among the variables of the window.</summary>
         private CadSystemVariable QuickPropertiesLocationVariable() =>
-            CadSystemVariable.Integer(
-                "QPLOCATION",
-                0,
-                1,
-                () => QuickPropertiesLocation,
-                v => QuickPropertiesLocation = v
-            );
+            CadSystemVariable
+                .Integer("QPLOCATION", 0, 1, () => QuickPropertiesLocation, v => QuickPropertiesLocation = v)
+                .KeptIn(CadVariableStorage.App);
 
         /// <summary>QPMODE among the variables of the window.</summary>
         private CadSystemVariable QuickPropertiesVariable() =>
-            CadSystemVariable.Integer("QPMODE", -2, 2, () => QuickPropertiesMode, v => QuickPropertiesMode = v);
+            CadSystemVariable
+                .Integer("QPMODE", -2, 2, () => QuickPropertiesMode, v => QuickPropertiesMode = v)
+                .KeptIn(CadVariableStorage.App);
 
         /// <summary>The panel shown for the selection where QPMODE is on and no command runs, or QUICKPROPERTIES asked for it; hidden with nothing selected.</summary>
         private void UpdateQuickProperties()

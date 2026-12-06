@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -18,17 +19,42 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        /// <summary>The key SKPOLY is kept under in <see cref="CadCommandSession.Remembered"/>.</summary>
-        private const string SketchTypeKey = "skpoly";
-
         /// <summary>The key SKTOLERANCE is kept under in <see cref="CadCommandSession.Remembered"/>.</summary>
         private const string SketchToleranceKey = "sktolerance";
 
         private static readonly string[] SketchTypes = { "Lines", "Polyline", "Spline" };
 
-        /// <summary>The type of sketch: what SKPOLY was set to, else 1 (polylines) where the header's $SKPOLY is on, 0 (lines) where it is off.</summary>
-        private static int SketchType(CadCommandSession session) =>
-            Math.Max(0, Math.Min(2, (int)Kept(session, SketchTypeKey, session.Document.Database.Skpoly ? 1.0 : 0.0)));
+        /// <summary>The type of sketch: $SKPOLY header (0..2), defaulting to 0 when absent.</summary>
+        private static int SketchType(CadCommandSession session)
+        {
+            IReadOnlyList<DxfTypedValue> header = session.Document.Database.GetHeader("$SKPOLY");
+
+            if (
+                header != null
+                && header.Count > 0
+                && int.TryParse(
+                    header[0].Value?.Trim(),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int fromHeader
+                )
+                && fromHeader >= 0
+                && fromHeader <= 2
+            )
+            {
+                return fromHeader;
+            }
+
+            return session.Document.Database.Skpoly ? 1 : 0;
+        }
+
+        private static double SketchTolerance(CadCommandSession session) =>
+            ReadDrawingRealVariable(
+                session.Document.Database,
+                "SKTOLERANCE",
+                0.5,
+                Kept(session, SketchToleranceKey, 0.5)
+            );
 
         private static IEnumerable<CadPrompt> Sketch(CadCommandContext c)
         {
@@ -38,7 +64,7 @@ namespace OpenCAD2D
                     + "  Increment = "
                     + Length(c.Database.Sketchinc)
                     + "  Tolerance = "
-                    + Length(Kept(c.Session, SketchToleranceKey, 0.5))
+                    + Length(SketchTolerance(c.Session))
             );
 
             while (true)
@@ -59,7 +85,13 @@ namespace OpenCAD2D
                     {
                         if (c.Input.Is(SketchTypes[i]))
                         {
-                            c.Remember(SketchTypeKey, i);
+                            int chosen = i;
+                            SetHeader(c, "$SKPOLY", SketchType(c.Session), chosen, d =>
+                                d.SetHeader(
+                                    "$SKPOLY",
+                                    new DxfTypedValue(70, chosen.ToString(CultureInfo.InvariantCulture))
+                                )
+                            );
                         }
                     }
 
@@ -94,7 +126,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("toLerance"))
                 {
-                    double was = Kept(c.Session, SketchToleranceKey, 0.5);
+                    double was = SketchTolerance(c.Session);
 
                     while (true)
                     {
@@ -111,7 +143,10 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
-                        c.Remember(SketchToleranceKey, c.Input.Number);
+                        double typed = c.Input.Number;
+                        WriteDrawingRealVariable(c.Database, "SKTOLERANCE", typed, n =>
+                            c.Remember(SketchToleranceKey, n)
+                        );
                     }
 
                     continue;
@@ -123,7 +158,7 @@ namespace OpenCAD2D
                 }
 
                 // The pen is down at the point: the cursor records a point each time it has gone the increment from the last.
-                double increment = c.Database.Sketchinc;
+                double increment = Math.Abs(c.Database.Sketchinc);
                 var stroke = new List<GeoPoint3> { InputPoint3(c) };
 
                 while (true)
@@ -210,7 +245,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    spline = FitSpline(c, stroke, 0, Kept(c.Session, SketchToleranceKey, 0.5), null, null, false);
+                    spline = FitSpline(c, stroke, 0, SketchTolerance(c.Session), null, null, false);
                 }
                 catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
                 {

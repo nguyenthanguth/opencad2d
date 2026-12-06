@@ -47,14 +47,13 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable
-                    .Text(
-                        "CETRANSPARENCY",
-                        true,
-                        s => CadProperties.TransparencyText(s.Document.Database.Cetransparency),
-                        CurrentTransparencyTyped
-                    )
-                    .Asking(CurrentTransparency)
+                CadSystemVariable.Transparency(
+                    "CETRANSPARENCY",
+                    true,
+                    s => CadProperties.TransparencyCode(s.Document.Database.Cetransparency),
+                    (c, v) => c.Database.Cetransparency = CadPropertyEditor.TransparencyFromCode(v),
+                    "CETRANSPARENCY"
+                )
             );
             registry.AddVariable(
                 CadSystemVariable.Number(
@@ -128,10 +127,11 @@ namespace OpenCAD2D
                 CadSystemVariable.Number(
                     "TEXTSIZE",
                     true,
-                    CadSystemVariable.RealBound.Positive,
+                    CadSystemVariable.RealBound.Finite,
                     false,
                     s => s.Document.Database.Textsize,
-                    (c, v) => c.Database.Textsize = v
+                    (c, v) => c.Database.Textsize = Math.Abs(v),
+                    check: v => v == 0.0 ? "Cannot set TEXTSIZE to that value." : null
                 )
             );
             registry.AddVariable(
@@ -147,16 +147,27 @@ namespace OpenCAD2D
                 Flag("MIRRTEXT", s => s.Document.Database.Mirrtext, (c, v) => c.Database.Mirrtext = v, "$MIRRTEXT")
             );
 
-            // Whether MIRROR mirrors the pattern of a hatch (1) or keeps it as it was (0), kept by the session.
+            // Whether MIRROR mirrors the pattern of a hatch (1) or keeps it as it was (0), kept in the drawing.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "MIRRHATCH",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "mirrhatch", 0.0),
-                    (c, v) => c.Remember("mirrhatch", v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "MIRRHATCH",
+                        true,
+                        0,
+                        1,
+                        s =>
+                            ReadDrawingIntVariable(
+                                s.Document.Database,
+                                "MIRRHATCH",
+                                0,
+                                (int)Kept(s, "mirrhatch", 0.0),
+                                0,
+                                1
+                            ),
+                        (c, v) => WriteDrawingIntVariable(c.Database, "MIRRHATCH", v, n => c.Remember("mirrhatch", n)),
+                        "MIRRHATCH"
+                    )
+                    .StoredInDictionary()
             );
 
             // NOMUTT, 0 or 1, kept by the session as AutoCAD keeps it per session: AutoCAD's 1 mutes the prompts a routine's
@@ -221,8 +232,8 @@ namespace OpenCAD2D
                 CadSystemVariable.Whole(
                     "PDMODE",
                     true,
-                    short.MinValue,
-                    short.MaxValue,
+                    0,
+                    100,
                     s => s.Document.Database.Pdmode,
                     (c, v) => c.Database.Pdmode = v
                 )
@@ -238,193 +249,168 @@ namespace OpenCAD2D
                 )
             );
 
-            // Selection, which the document keeps for the presenter, not the drawing.
+            // Selection, kept by the app as AutoCAD keeps it in the registry.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PICKSTYLE",
-                    false,
-                    0,
-                    3,
-                    s => s.Document.PickStyle,
-                    (c, v) => c.Document.PickStyle = v
-                )
+                CadSystemVariable
+                    .Whole("PICKSTYLE", false, 0, 3, s => s.Document.PickStyle, (c, v) => c.Document.PickStyle = v)
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "SELECTIONCYCLING",
-                    false,
-                    -2,
-                    2,
-                    s => s.Document.SelectionCycling,
-                    (c, v) => c.Document.SelectionCycling = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "SELECTIONCYCLING",
+                        false,
+                        -2,
+                        2,
+                        s => s.Document.SelectionCycling,
+                        (c, v) => c.Document.SelectionCycling = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PICKFIRST",
-                    false,
-                    0,
-                    1,
-                    s => s.Document.PickFirst,
-                    (c, v) => c.Document.PickFirst = v
-                )
+                CadSystemVariable
+                    .Whole("PICKFIRST", false, 0, 1, s => s.Document.PickFirst, (c, v) => c.Document.PickFirst = v)
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PICKADD",
-                    false,
-                    0,
-                    2,
-                    s => s.Document.PickAdd,
-                    (c, v) => c.Document.PickAdd = v
-                )
+                CadSystemVariable
+                    .Whole("PICKADD", false, 0, 3, s => s.Document.PickAdd, (c, v) => c.Document.PickAdd = v)
+                    .KeptIn(CadVariableStorage.App)
             );
 
-            // Whether INSERT asks the values of a block's attributes (1) or gives each its default (0), kept by the session.
+            // Whether INSERT asks the values of a block's attributes (1) or gives each its default (0).
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "ATTREQ",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "attreq", 1.0),
-                    (c, v) => c.Remember("attreq", v)
-                )
+                CadSystemVariable
+                    .Whole("ATTREQ", false, 0, 1, s => (int)Kept(s, "attreq", 1.0), (c, v) => c.Remember("attreq", v))
+                    .KeptIn(CadVariableStorage.App)
             );
 
-            // Whether what ISOLATEOBJECTS and HIDEOBJECTS hide is hidden for the session (0) or saved hidden (1), kept by the session.
+            // Whether what ISOLATEOBJECTS and HIDEOBJECTS hide is hidden for the session (0) or saved hidden (1).
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "OBJECTISOLATIONMODE",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, IsolationModeKey, 0.0),
-                    (c, v) => c.Remember(IsolationModeKey, v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "OBJECTISOLATIONMODE",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, IsolationModeKey, 0.0),
+                        (c, v) => c.Remember(IsolationModeKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
-            // Whether INSERT asks those values in the Edit Attributes dialog (1) or on the command line (0), kept by the session.
+            // Whether INSERT asks those values in the Edit Attributes dialog (1) or on the command line (0).
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "ATTDIA",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "attdia", 0.0),
-                    (c, v) => c.Remember("attdia", v)
-                )
+                CadSystemVariable
+                    .Whole("ATTDIA", false, 0, 1, s => (int)Kept(s, "attdia", 0.0), (c, v) => c.Remember("attdia", v))
+                    .KeptIn(CadVariableStorage.App)
             );
             // How -XREF Bind binds an external reference: 0 Bind, its records renamed after it, 1 Insert, kept by the session.
             registry.AddVariable(
                 CadSystemVariable.Whole("BINDTYPE", false, 0, 1, s => BindType(s), (c, v) => c.Remember("bindtype", v))
             );
 
-            // The units Lineweight Settings lists the widths in, 0 inches and 1 millimetres, kept by the session; and the
+            // The units Lineweight Settings lists the widths in, 0 inches and 1 millimetres; and the
             // Default lineweight in hundredths of a millimetre, one of AutoCAD's widths, drawn at once (the dialog's two boxes).
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "LWUNITS",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, LineweightUnitsKey, 1.0),
-                    (c, v) => c.Remember(LineweightUnitsKey, v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "LWUNITS",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, LineweightUnitsKey, 1.0),
+                        (c, v) => c.Remember(LineweightUnitsKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "LWDEFAULT",
-                    false,
-                    0,
-                    211,
-                    s => (int)Math.Round(s.Document.DefaultLineWeight * 100.0),
-                    (c, v) => c.Document.DefaultLineWeight = v / 100.0,
-                    null,
-                    (c, v) => Array.IndexOf(Lineweights, v) < 0 ? "Cannot set LWDEFAULT to that value." : null
-                )
+                CadSystemVariable
+                    .Whole(
+                        "LWDEFAULT",
+                        false,
+                        0,
+                        211,
+                        s => (int)Math.Round(s.Document.DefaultLineWeight * 100.0),
+                        (c, v) => c.Document.DefaultLineWeight = v / 100.0,
+                        null,
+                        (c, v) => Array.IndexOf(Lineweights, v) < 0 ? "Cannot set LWDEFAULT to that value." : null
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // Whether a command asks the window for a file (FILEDIA) or shows its dialog (CMDDIA, PLOT), 1, or asks on the command line, 0.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "FILEDIA",
-                    false,
-                    0,
-                    1,
-                    s => s.FileDialogs ? 1 : 0,
-                    (c, v) => c.Remember("filedia", v)
-                )
+                CadSystemVariable
+                    .Whole("FILEDIA", false, 0, 1, s => s.FileDialogs ? 1 : 0, (c, v) => c.Remember("filedia", v))
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "CMDDIA",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "cmddia", 1.0),
-                    (c, v) => c.Remember("cmddia", v)
-                )
+                CadSystemVariable
+                    .Whole("CMDDIA", false, 0, 1, s => (int)Kept(s, "cmddia", 1.0), (c, v) => c.Remember("cmddia", v))
+                    .KeptIn(CadVariableStorage.App)
             );
 
-            // Whether the text of an SHX font is also written to a PDF as text a reader's search finds (1) or only as its strokes (0), kept by the session.
+            // Whether the text of an SHX font is also written to a PDF as text a reader's search finds (1) or only as its strokes (0).
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PDFSHX",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "pdfshx", 0.0),
-                    (c, v) => c.Remember("pdfshx", v)
-                )
+                CadSystemVariable
+                    .Whole("PDFSHX", false, 0, 1, s => (int)Kept(s, "pdfshx", 0.0), (c, v) => c.Remember("pdfshx", v))
+                    .KeptIn(CadVariableStorage.App)
             );
 
-            // Whether the Page Setup Manager is shown when a layout is made (1) or not (0), the box at the foot of the manager, kept by the session.
+            // Whether the Page Setup Manager is shown when a layout is made (1) or not (0), the box at the foot of the manager.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "SHOWPAGESETUPFORNEWLAYOUTS",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "showpagesetupfornewlayouts", 0.0),
-                    (c, v) => c.Remember("showpagesetupfornewlayouts", v)
-                )
+                CadSystemVariable
+                    .Switch(
+                        "SHOWPAGESETUPFORNEWLAYOUTS",
+                        false,
+                        s => Kept(s, "showpagesetupfornewlayouts", 0.0) != 0.0,
+                        (c, v) => c.Remember("showpagesetupfornewlayouts", v ? 1.0 : 0.0),
+                        null
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // Whether PEDIT turns a line, an arc or a spline picked into a polyline without asking (1) or asks first (0), and
-            // whether PLINE, POLYGON, DONUT and PEDIT make old-style POLYLINEs (0) or LWPOLYLINEs (1 and 2), kept by the session.
+            // whether PLINE, POLYGON, DONUT and PEDIT make old-style POLYLINEs (0) or LWPOLYLINEs (1 and 2).
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PEDITACCEPT",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "peditaccept", 0.0),
-                    (c, v) => c.Remember("peditaccept", v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "PEDITACCEPT",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "peditaccept", 0.0),
+                        (c, v) => c.Remember("peditaccept", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "PLINETYPE",
-                    false,
-                    0,
-                    2,
-                    s => (int)Kept(s, "plinetype", 2.0),
-                    (c, v) => c.Remember("plinetype", v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "PLINETYPE",
+                        false,
+                        0,
+                        2,
+                        s => (int)Kept(s, "plinetype", 2.0),
+                        (c, v) => c.Remember("plinetype", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // Whether DIMCONTINUE and DIMBASELINE draw in the style and on the layer of the dimension they go on from (1) or in
-            // the current ones (0), kept by the session.
+            // the current ones (0).
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "DIMCONTINUEMODE",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "dimcontinuemode", 1.0),
-                    (c, v) => c.Remember("dimcontinuemode", v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "DIMCONTINUEMODE",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "dimcontinuemode", 1.0),
+                        (c, v) => c.Remember("dimcontinuemode", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // SPLINE's method (0 Fit, 1 CV), the knots a fit spline runs by (0 Chord, 1 Square root, 2 Uniform) and the degree of
@@ -460,36 +446,52 @@ namespace OpenCAD2D
                 )
             );
 
-            // REVCLOUD's approximate arc length (nought until set), whether its arcs vary about it (1) or keep to it (0), and the
-            // type it starts with, 0 Freehand, 1 Rectangular, 2 Polygonal, kept by the session.
+            // REVCLOUD's approximate arc length (nought until set, kept in the drawing), whether its arcs vary about it (1) or keep to it (0), and the
+            // type it starts with, 0 Freehand, 1 Rectangular, 2 Polygonal.
             registry.AddVariable(
-                CadSystemVariable.Number(
-                    "REVCLOUDAPPROXARCLEN",
-                    false,
-                    CadSystemVariable.RealBound.NonNegative,
-                    false,
-                    s => Kept(s, "revcloud.approx", 0.0),
-                    (c, v) => c.Remember("revcloud.approx", v)
-                )
+                CadSystemVariable
+                    .Number(
+                        "REVCLOUDAPPROXARCLEN",
+                        true,
+                        CadSystemVariable.RealBound.Finite,
+                        false,
+                        s =>
+                            ReadDrawingRealVariable(
+                                s.Document.Database,
+                                "REVCLOUDAPPROXARCLEN",
+                                0.0,
+                                Kept(s, "revcloud.approx", 0.0)
+                            ),
+                        (c, v) =>
+                            WriteDrawingRealVariable(c.Database, "REVCLOUDAPPROXARCLEN", v, n =>
+                                c.Remember("revcloud.approx", n)
+                            ),
+                        "REVCLOUDAPPROXARCLEN"
+                    )
+                    .StoredInDictionary()
             );
             registry.AddVariable(
-                CadSystemVariable.Switch(
-                    "REVCLOUDARCVARIANCE",
-                    false,
-                    s => Kept(s, "revcloud.variance", 1.0) != 0.0,
-                    (c, v) => c.Remember("revcloud.variance", v ? 1.0 : 0.0),
-                    null
-                )
+                CadSystemVariable
+                    .Switch(
+                        "REVCLOUDARCVARIANCE",
+                        false,
+                        s => Kept(s, "revcloud.variance", 1.0) != 0.0,
+                        (c, v) => c.Remember("revcloud.variance", v ? 1.0 : 0.0),
+                        null
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "REVCLOUDCREATEMODE",
-                    false,
-                    0,
-                    2,
-                    s => (int)Kept(s, "revcloud.type", 1.0),
-                    (c, v) => c.Remember("revcloud.type", v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "REVCLOUDCREATEMODE",
+                        false,
+                        0,
+                        2,
+                        s => (int)Kept(s, "revcloud.type", 1.0),
+                        (c, v) => c.Remember("revcloud.type", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // The style of its arcs (a text, "Normal" or "Calligraphy", which any text typed replaces), whether its grips show
@@ -508,13 +510,15 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Switch(
-                    "REVCLOUDGRIPS",
-                    false,
-                    s => s.Document.RevCloudGrips,
-                    (c, v) => c.Document.RevCloudGrips = v,
-                    null
-                )
+                CadSystemVariable
+                    .Switch(
+                        "REVCLOUDGRIPS",
+                        false,
+                        s => s.Document.RevCloudGrips,
+                        (c, v) => c.Document.RevCloudGrips = v,
+                        null
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -601,11 +605,13 @@ namespace OpenCAD2D
             registry.AddVariable(
                 CadSystemVariable
                     .Whole("TILEMODE", false, 0, 1, s => s.Document.CurrentSpace.IsModel ? 1 : 0, SetTileMode)
+                    .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
                 CadSystemVariable
                     .Text("CTAB", false, s => s.Document.CurrentSpace.Name, CurrentLayoutTab)
+                    .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(
@@ -623,6 +629,7 @@ namespace OpenCAD2D
                         s => s.Document.AnnoAutoScale,
                         (c, v) => c.Document.AnnoAutoScale = v
                     )
+                    .KeptIn(CadVariableStorage.App)
                     .WithoutUndo()
             );
             registry.AddVariable(
@@ -725,7 +732,7 @@ namespace OpenCAD2D
                         s => s.Document.Ucs.IconSelectable ? 1 : 0,
                         (c, v) => c.Document.Ucs.IconSelectable = v != 0
                     )
-                    .KeptIn(CadVariableStorage.NotSaved)
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -893,21 +900,42 @@ namespace OpenCAD2D
         private static string ColorShown(DxfColor color) =>
             color.IsByLayer ? "BYLAYER"
             : color.IsByBlock ? "BYBLOCK"
+            : color.IsByAci ? color.ColorIndex.ToString(CultureInfo.InvariantCulture)
             : CadPropertyEditor.ColorName(color).ToLowerInvariant();
 
-        /// <summary>CECOLOR set by SETVAR: ByLayer, ByBlock, a name from red to white or an index 1 to 255, as CECOLOR takes it.</summary>
-        private static string CurrentColorTyped(CadCommandContext c, string typed)
+        /// <summary>Parses a CECOLOR value: ByLayer/256, ByBlock/0, a name from red to white, or an index 1 to 255.</summary>
+        private static string ParseCurrentColor(string typed, out DxfColor color)
         {
-            string error = CadPropertyEditor.ParseColor(typed, out DxfColor color);
+            if (string.Equals(typed, "0", StringComparison.Ordinal))
+            {
+                color = DxfColor.ByBlock;
+                return null;
+            }
+
+            if (string.Equals(typed, "256", StringComparison.Ordinal))
+            {
+                color = DxfColor.ByLayer;
+                return null;
+            }
+
+            string error = CadPropertyEditor.ParseColor(typed, out color);
 
             if (error == null && color.IsByColor)
             {
-                error = "The drawing keeps the colour of new objects as an index: ByLayer, ByBlock or 1 to 255.";
+                return "The drawing keeps the colour of new objects as an index: ByLayer, ByBlock or 1 to 255.";
             }
+
+            return error;
+        }
+
+        /// <summary>CECOLOR set by SETVAR: ByLayer, ByBlock, 0, 256, a name from red to white or an index 1 to 255, as CECOLOR takes it.</summary>
+        private static string CurrentColorTyped(CadCommandContext c, string typed)
+        {
+            string error = ParseCurrentColor(typed, out DxfColor color);
 
             if (error != null)
             {
-                return error;
+                return color != null && color.IsByColor ? error : "Cannot set CECOLOR to that value.";
             }
 
             DxfColor old = c.Database.Cecolor;
@@ -948,67 +976,6 @@ namespace OpenCAD2D
             }
 
             SetCurrentLinetype(c, name);
-            return null;
-        }
-
-        /// <summary>
-        /// CETRANSPARENCY typed: asked "Enter new value for CETRANSPARENCY &lt;"ByLayer"&gt;:", ByLayer, ByBlock or a whole number 0
-        /// to 90 taken, anything else refused in words and asked again.
-        /// </summary>
-        private static IEnumerable<CadPrompt> CurrentTransparency(CadCommandContext c)
-        {
-            while (true)
-            {
-                yield return CadPrompt.ForString(
-                    "Enter new value for CETRANSPARENCY",
-                    "\"" + CadProperties.TransparencyText(c.Database.Cetransparency) + "\""
-                );
-
-                if (c.Input.Kind != CadInputKind.Text)
-                {
-                    yield break;
-                }
-
-                string error = CurrentTransparencyTyped(c, c.Input.Text.Trim().Trim('"'));
-
-                if (error == null)
-                {
-                    yield break;
-                }
-
-                c.Write(error);
-            }
-        }
-
-        /// <summary>CETRANSPARENCY set by SETVAR or typed: ByLayer, ByBlock or the per cent 0 to 90, one undo step.</summary>
-        private static string CurrentTransparencyTyped(CadCommandContext c, string typed)
-        {
-            string error = CadPropertyEditor.ParseTransparency(typed, out DxfTransparency transparency);
-
-            if (error != null)
-            {
-                return error;
-            }
-
-            string old = CadProperties.TransparencyText(c.Database.Cetransparency);
-
-            if (c.Database.Cetransparency != transparency)
-            {
-                c.Apply(
-                    new[]
-                    {
-                        new CadEditRecord(
-                            CadEditRecordKind.SettingChanged,
-                            null,
-                            "CETRANSPARENCY",
-                            old,
-                            CadProperties.TransparencyText(transparency)
-                        ),
-                    },
-                    s => s.Database.Cetransparency = transparency
-                );
-            }
-
             return null;
         }
 

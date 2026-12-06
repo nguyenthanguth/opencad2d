@@ -226,7 +226,9 @@ namespace OpenCAD2D
             GeoTransform3 mirror = GeoTransform3.Mirror(mirrorPlane);
 
             // As MIRROR: a hatch follows MIRRHATCH, 0 by default leaving the lines of its pattern as they were.
-            bool mirrhatch = c.Remembered("mirrhatch", 0.0) >= 0.5;
+            bool mirrhatch =
+                ReadDrawingIntVariable(c.Database, "MIRRHATCH", 0, c.Remembered("mirrhatch", 0.0) >= 0.5 ? 1 : 0, 0, 1)
+                != 0;
             GeoPoint3 origin = mirrorPlane.Origin;
             GeoVector3 normal = mirrorPlane.Normal;
 

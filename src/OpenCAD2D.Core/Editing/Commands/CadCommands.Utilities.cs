@@ -677,12 +677,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string error = CadPropertyEditor.ParseColor(c.Input.Text.Trim(), out DxfColor color);
-
-            if (error == null && color.IsByColor)
-            {
-                error = "The drawing keeps the colour of new objects as an index: ByLayer, ByBlock or 1 to 255.";
-            }
+            string error = ParseCurrentColor(c.Input.Text.Trim(), out DxfColor color);
 
             if (error != null)
             {

@@ -102,6 +102,11 @@ namespace OpenCAD2D
         /// <summary>The name of the linetype in the drawing, loaded from the presenter's own set where the drawing has none of it; Continuous where it is in neither.</summary>
         private static string LinetypeFor(DxfDatabase database, string wanted)
         {
+            if (string.IsNullOrEmpty(wanted) || wanted == ".")
+            {
+                return database.Celtype;
+            }
+
             foreach (DxfLinetypeTableRecord record in database.LinetypeTable)
             {
                 if (string.Equals(record.Name, wanted, StringComparison.OrdinalIgnoreCase))

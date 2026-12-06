@@ -45,7 +45,6 @@ namespace OpenCAD2D
             ["TRUSTEDPATHS"] = "The folders a routine file may load from without a question, parted by semicolons.",
             ["LEGACYCODESEARCH"] =
                 "1 lets a routine be found in the old way, by the folder you are in; 0 searches only the trusted ones.",
-            ["USRTIMER"] = "1 runs the user timer, 0 stops it. TDUSRTIMER shows how long it has run.",
             ["UNDOCTL"] =
                 "The state of Undo, as a sum: 1 on, 2 one step only, 4 automatic, 8 a group open, 16 combine, 32 layer.",
             ["DATE"] =
@@ -173,7 +172,7 @@ namespace OpenCAD2D
             ["PICKFIRST"] = "1 lets you select objects before the command, 0 asks only after it starts.",
             ["PICKSTYLE"] =
                 "1 selects a whole group when one of its members is picked, 2 selects the hatch with its boundary, 3 both.",
-            ["APERTURE"] = "The size of the box the object snap looks for a point in, in pixels, 2 to 50.",
+            ["APERTURE"] = "The size of the box the object snap looks for a point in, in pixels, 1 to 50.",
             ["GRIPSIZE"] = "The size of a grip, the small square on a selected object, in pixels.",
             ["GRIPMULTIFUNCTIONAL"] =
                 "How a multi-functional grip shows its options, as a sum: 2 a menu when the cursor rests on it, 1 Ctrl to cycle. 3 is both.",
@@ -302,8 +301,7 @@ namespace OpenCAD2D
             ["ATTDIA"] =
                 "1 asks attribute values in a dialog when a block with attributes is inserted, 0 on the command line.",
             ["ATTREQ"] = "1 asks for attribute values when a block is inserted, 0 inserts it with the default ones.",
-            ["HPNAME"] =
-                "The hatch pattern the next hatch takes: a pattern's name, SOLID, a gradient's name, or _USER for lines you set.",
+            ["HPNAME"] = "The hatch pattern the next hatch takes: a pattern's name, SOLID, or _USER for lines you set.",
             ["HPSCALE"] = "The scale of the hatch pattern the next hatch takes; at 2 the pattern is twice as wide.",
             ["HPANG"] = "The angle of the hatch pattern the next hatch takes, in the angle units of the drawing.",
             ["HPLAYER"] = "The layer the next hatch goes on; \"use current\" takes the current layer.",
@@ -358,7 +356,7 @@ namespace OpenCAD2D
             ["CONSTRAINTSOLVEMODE"] = "How the constraint solver treats the constraints while an object is edited.",
             ["DYNCONSTRAINTMODE"] = "1 shows hidden dimensional constraints while an object is selected, 0 hides them.",
             ["PARAMETERCOPYMODE"] =
-                "Whether copying objects also copies their constraints and the parameters they use, 0 to 3.",
+                "Whether copying objects also copies their constraints and the parameters they use, 0 to 4.",
             ["PARAMETERSSTATUS"] = "1 while the Parameters Manager is open, 0 when it is closed. Read only.",
             ["ARRAYASSOCIATIVITY"] =
                 "1 makes a new array one object that can be edited as a whole, 0 breaks it into single objects.",

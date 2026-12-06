@@ -59,7 +59,8 @@ namespace OpenCAD2D
                             : CadSystemVariable.RealBound.Finite,
                         false,
                         s => (double)DimValue(s, variable),
-                        (c, v) => DimSet(c.Database, variable, v)
+                        (c, v) => DimSet(c.Database, variable, v),
+                        check: v => DimRealRefused(name, variable, v)
                     );
                 case DxfDimKind.Angle:
                     return CadSystemVariable.Angle(
@@ -221,6 +222,25 @@ namespace OpenCAD2D
             DxfDimStyleTableRecord data = database.GetDimstyleData();
             data.Keep(variable, value);
             database.SetDimstyleData(data);
+        }
+
+        /// <summary>AutoCAD 2021 real bounds for dimension variables: non-negative for DIMRND/DIMALTRND, strictly positive for DIMALTF/DIMTFAC/DIMTXT, nonzero for DIMLFAC.</summary>
+        private static string DimRealRefused(string name, DxfDimVariable variable, double value)
+        {
+            switch (variable.Name)
+            {
+                case "Dimrnd":
+                case "Dimaltrnd":
+                    return value < 0.0 ? "Cannot set " + name + " to that value." : null;
+                case "Dimaltf":
+                case "Dimtfac":
+                case "Dimtxt":
+                    return !(value > 0.0) ? "Cannot set " + name + " to that value." : null;
+                case "Dimlfac":
+                    return value == 0.0 ? "Cannot set " + name + " to that value." : null;
+                default:
+                    return null;
+            }
         }
 
         /// <summary>Why the header would not take a whole number the variable's own range let by (DIMAUNIT 4), or null.</summary>

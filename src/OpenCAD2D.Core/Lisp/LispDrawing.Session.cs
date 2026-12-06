@@ -21,7 +21,9 @@ namespace OpenCAD2D.Lisp
             {
                 int aperture = 10;
                 session.Registry.AddVariable(
-                    CadSystemVariable.Integer("APERTURE", 2, 50, () => aperture, v => aperture = v)
+                    CadSystemVariable
+                        .Integer("APERTURE", 1, 50, () => aperture, v => aperture = v)
+                        .KeptIn(CadVariableStorage.App)
                 );
             }
 

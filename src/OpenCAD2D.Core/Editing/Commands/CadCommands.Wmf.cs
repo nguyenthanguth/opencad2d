@@ -27,23 +27,21 @@ namespace OpenCAD2D
             // Whether the background of a metafile is kept (1) or left out (0), and which of its colours is the foreground:
             // AutoCAD 2021 keeps both as variables and its console draws the same metafile whatever they are, so they are only kept.
             registry.AddVariable(
-                CadSystemVariable.Whole(
+                CadSystemVariable.Switch(
                     "WMFBKGND",
                     false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "wmfbkgnd", 0.0),
-                    (c, v) => c.Remember("wmfbkgnd", v)
+                    s => Kept(s, "wmfbkgnd", 0.0) != 0.0,
+                    (c, v) => c.Remember("wmfbkgnd", v ? 1.0 : 0.0),
+                    null
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
+                CadSystemVariable.Switch(
                     "WMFFOREGND",
                     false,
-                    0,
-                    1,
-                    s => (int)Kept(s, "wmfforegnd", 0.0),
-                    (c, v) => c.Remember("wmfforegnd", v)
+                    s => Kept(s, "wmfforegnd", 0.0) != 0.0,
+                    (c, v) => c.Remember("wmfforegnd", v ? 1.0 : 0.0),
+                    null
                 )
             );
         }
