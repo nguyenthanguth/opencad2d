@@ -1190,7 +1190,7 @@ namespace OpenCAD2D
             double scale = Dimscale(c) > 0.0 ? Dimscale(c) : 1.0;
             GeoPoint2 chord = center + unit * radius;
             GeoPoint2 far = center - unit * radius;
-            double leader = 2.0 * style.Dimasz * scale;
+            double leader = 2.0 * ArrowSize(style, scale);
             string prefix = diameter ? "%%c" : "R";
             DxfDimension made = diameter
                 ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), leader, string.Empty, null)

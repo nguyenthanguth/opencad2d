@@ -1990,7 +1990,7 @@ A new dimension is drawn by the drawing's current dimension variables (its heade
 that differs from the style as an override, in the order of their groups, as AutoCAD 2021 does: DIMSCALE 10 typed with
 ISO-25 current draws the words of a dimension 25 high and its arrowheads 25 long, and DIMBASELINE puts each next line
 37.5 further out; a drawing saved with DIMASZ 5 and DIMCLRD 1 over ISO-25's 2.5 and ByBlock draws arrowheads 5 long and a
-red line (including the default closed-filled arrowhead `SOLID` in `DIMCLRD`, while radial and diameter centre marks and centre lines take `DIMCLRE` and `DIMLWE`, `DIMLTYPE`, `DIMLTEX1` and `DIMLTEX2` set the linetypes of dimension lines/arcs, extension lines and ordinate leaders — `DIMLTEX2` on `DIMORDINATE` — `DIMSD1`/`DIMSD2` suppress each half's dimension line/arc and arrowhead on linear, aligned, angular, arc-length and inside diameter dimensions while running the kept half under text off the line for `DIMTAD` 1–4, and `DIMTSZ` > 0 draws oblique ticks with `DIMDLE` extensions on linear, aligned, radial, diameter and jogged dimensions and `2 * DIMTSZ` closed-filled arrowheads on untrimmed angular and arc-length arcs), and writes `1070 41, 1040 5` then `1070 176, 1070 1`. Where the drawing's DIMSTYLE names no style of it, the
+red line, and writes `1070 41, 1040 5` then `1070 176, 1070 1`. Where the drawing's DIMSTYLE names no style of it, the
 dimension is drawn by the header all the same, in the style fallen back on (Standard, else the first), each variable other
 than that style's written; a leader is compared with the same style. DIMSCALE 0 draws at 1 in model
 space and, through a viewport, at one over the viewport's scale, as a leader does: 2 through one of 1:2, written as
@@ -2008,6 +2008,21 @@ current layer, whatever DIMLAYER or DIM's LAyer names, as AutoCAD 2021 does: fro
 further out. DIMRADIUS and
 DIMDIAMETER write DIMUPT 1 (`1070 288, 1070 1`) where the style has it off, and DIMJOGGED writes DIMJOGANG whatever the
 style has (`1070 50, 1040 45`), so that a change of the style's jog angle leaves it as it was made.
+
+Dimension block styling follows AutoCAD 2021 across colour, linetype, suppression and ticks: `DIMCLRD` colours the default
+closed-filled arrowhead `SOLID` (without `DIMLWD`) while `DIMCLRE` and `DIMLWE` colour and weight radial and diameter centre
+marks and centre lines (`DIMCEN` `-0.5` styles all six centre-line segments). `DIMLTYPE`, `DIMLTEX1` and `DIMLTEX2` set the
+linetypes of dimension lines and arcs, extension lines and ordinate leaders (`DIMORDINATE` takes `DIMLTEX2`, and `DIMBREAK`
+preserves those linetypes). `DIMSD1` and `DIMSD2` drop each half's dimension line or arc and arrowhead on linear, aligned,
+inside-arrow angular and arc-length, inside diameter and inside radius (`DIMSD1` drops the centre-side half) dimensions, run
+the kept half under text off the line for `DIMTAD` 1–4, move tight-span linear text left when `DIMSD2` is on, keep both
+outside arrows and arcs on narrow angular and arc-length dimensions unless both are on, and leave outside radial and diameter
+dimensions unchanged. `DIMTSZ` (> 0) overrides `DIMBLK`/`DIMSAH` to draw oblique ticks oriented along the readable dimension
+direction — `DIMTSZ` `0.25` on a 10-long `DIMLINEAR` draws ticks from `(-0.25, 4.75)` to `(0.25, 5.25)` and `(9.75, 4.75)` to
+`(10.25, 5.25)` — extends linear, aligned and inside radial/diameter lines by `DIMDLE` (as a separate line starting at the
+tick when one half is suppressed by `DIMSD1`/`DIMSD2`), and uses `2 * DIMTSZ` for radial and diameter landings, `QDIM`
+radial/diameter leaders, `DIMTEDIT` left/right insets, ordinate jog legs and closed-filled arrowheads on angular and
+arc-length dimensions.
 
 A dimension made with DIMASSOC 2 (the default) whose points were picked with an object snap (or typed after an object-snap
 override such as `_end 1,0`, as measured for DIMLINEAR and DIM) is associative, as in AutoCAD

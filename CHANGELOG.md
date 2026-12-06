@@ -4,14 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `DIMTSZ` (> 0) and `DIMDLE` now draw oblique tick lines (overriding `DIMBLK`/`DIMSAH`) and extend dimension lines on linear, aligned, radial, diameter and jogged dimensions, use closed-filled arrowheads of length `2 * DIMTSZ` on untrimmed angular and arc-length dimensions, and scale ordinate jog legs by `2 * DIMTSZ`, matching AutoCAD 2021.
-
-- **FIXED.** `DIMSD1` and `DIMSD2` now suppress the matching arrowhead as well as the dimension line half on linear, aligned, angular, arc-length and inside diameter dimensions, run the remaining half under text positioned off the line (`DIMTAD` 1–4), and leave outside radial and diameter dimensions unchanged, matching AutoCAD 2021.
-
+- **FIXED.** `DIMTSZ` (> 0) and `DIMDLE` now draw oblique tick lines (overriding `DIMBLK`/`DIMSAH`) and extend dimension lines on linear, aligned, radial and diameter dimensions, scale radial/diameter landings, `QDIM` radial/diameter leaders, `DIMTEDIT` left/right insets and ordinate jog legs by `2 * DIMTSZ`, and draw `2 * DIMTSZ` closed-filled arrowheads on angular and arc-length dimensions, matching AutoCAD 2021.
+- **FIXED.** `DIMSD1` and `DIMSD2` now suppress the matching arrowhead as well as the dimension line half on linear, aligned, angular, arc-length, inside diameter and inside radius (`DIMSD1`) dimensions, run the remaining half under text positioned off the line (`DIMTAD` 1–4), move tight-span linear text left when `DIMSD2` is on, and leave outside radial and diameter dimensions unchanged, matching AutoCAD 2021.
 - **FIXED.** Dimension blocks now apply `DIMLTYPE`, `DIMLTEX1` and `DIMLTEX2` across linear, aligned, angular, arc-length, radial, diameter, jogged and ordinate dimensions (and keep those linetypes across `DIMBREAK`), matching AutoCAD 2021.
-
 - **FIXED.** Dimension blocks now draw the default closed-filled arrowheads in `DIMCLRD` colour and radial/diameter centre marks and centre lines in `DIMCLRE` colour and `DIMLWE` lineweight, matching AutoCAD 2021.
-
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

@@ -1049,7 +1049,7 @@ namespace OpenCAD2D
             double gap = Math.Abs(data.Dimgap) * scale;
             double width = WordsWidth(data, words, height, out double tall);
             double inset =
-                data.Dimasz * scale + gap + Chord(width, tall, gap, (data.Dimtih ? 0.0 : readable) - readable);
+                ArrowSize(data, scale) + gap + Chord(width, tall, gap, (data.Dimtih ? 0.0 : readable) - readable);
             var above = new GeoVector2(-reads.Y, reads.X);
 
             // The text's point on the line, about which the picture stands the words as DIMTAD says (above it for 1), but under
