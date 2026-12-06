@@ -5201,8 +5201,8 @@ polygon segment is zero length.`) or strictly crosses another (`Invalid point, p
 On Enter, fewer than three points or a boundary whose width or height along either UCS axis is below about `1e-6` says
 `Boundaries with zero area are not acceptable.` That accepts `1e-6` right triangles, `1e-6` squares, `1e-5` squares and
 `1e6 x 5e-4` or `1e8 x 1e-6` slivers, while refusing `9.9e-7` squares and `100 x 6e-7` rectangles. A tilted sliver whose
-thickness perpendicular to its longest side (twice the area divided by that side) is below about `1e-6` is refused the
-same way. For Select polyline, walking forward from the first vertex keeps `p0` and advances past vertices that stay
+thickness perpendicular to its longest side (for a triangle, its height over that side: twice the area divided by it) is
+below about `1e-6` is refused the same way, such as a 45-degree `100 x 5e-7` triangle. For Select polyline, walking forward from the first vertex keeps `p0` and advances past vertices that stay
 nearly collinear with it (sine `<= 9e-7`); if the vertices run out before leaving that line, the boundary is refused with
 `Boundaries with zero area are not acceptable.` That accepts rectangles with an extra vertex on their first edge,
 `1e6 x 0.1` or `1e6 x 2e-6` rectangles, and a `1e6 x 0.5` triangle started at its other corners, while refusing a

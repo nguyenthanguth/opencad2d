@@ -107,6 +107,24 @@ namespace OpenCAD2D.Lisp
             object from = a[1];
             object to = a[2];
 
+            // AutoCAD 2021 gives the point back as it is when both systems are extrusion vectors within 1e-10 of each
+            // other, however tiny they are (rvlisp3-acad p6/p7: t-same, t-tt, t-near, b-z2x).
+            if (
+                PointOf(from) is GeoPoint3 fromVector
+                && PointOf(to) is GeoPoint3 toVector
+                && Math.Abs(fromVector.X - toVector.X) <= 1e-10
+                && Math.Abs(fromVector.Y - toVector.Y) <= 1e-10
+                && Math.Abs(fromVector.Z - toVector.Z) <= 1e-10
+                && Math.Sqrt(
+                    (fromVector.X - toVector.X) * (fromVector.X - toVector.X)
+                        + (fromVector.Y - toVector.Y) * (fromVector.Y - toVector.Y)
+                        + (fromVector.Z - toVector.Z) * (fromVector.Z - toVector.Z)
+                ) <= 1e-10
+            )
+            {
+                return LispInterpreter.ListOf(new object[] { point.X, point.Y, point.Z });
+            }
+
             DrawingState state = StateOf(lisp);
 
             return lisp.OnOwner(() =>

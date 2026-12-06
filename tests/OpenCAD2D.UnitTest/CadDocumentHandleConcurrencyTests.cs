@@ -31,6 +31,13 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(db, "concurrent-handles.dxf");
         }
 
+        // A deadlock fails the test after a minute instead of hanging the run.
+        private static async Task WithinAMinute(Task all)
+        {
+            Assert.Same(all, await Task.WhenAny(all, Task.Delay(TimeSpan.FromMinutes(1))));
+            await all;
+        }
+
         [Fact]
         public async Task ConcurrentFindEntityAndFindSpaceWhileUiEditsAndInvalidates_NeverThrowsOrLosesBaseHandles()
         {
@@ -142,7 +149,7 @@ namespace OpenCAD2D.UnitTest
             }
 
             start.Set();
-            await Task.WhenAll(writer, readers[0], readers[1], readers[2], readers[3]);
+            await WithinAMinute(Task.WhenAll(writer, readers[0], readers[1], readers[2], readers[3]));
 
             Assert.Empty(errors);
         }
@@ -193,7 +200,7 @@ namespace OpenCAD2D.UnitTest
                 }
 
                 start.Set();
-                await Task.WhenAll(tasks);
+                await WithinAMinute(Task.WhenAll(tasks));
                 Assert.Empty(errors);
             }
         }

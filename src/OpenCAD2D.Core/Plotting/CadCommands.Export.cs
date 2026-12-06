@@ -36,7 +36,7 @@ namespace OpenCAD2D
                     true,
                     0,
                     2,
-                    s => ReadDrawingIntVariable(s.Document.Database, "EXPORTMODELSPACE", 0, 0, 0, 2),
+                    s => ReadExportAreaVariable(s.Document.Database, "EXPORTMODELSPACE", 2),
                     (c, s, v) => WriteDrawingIntVariable(s.Database, "EXPORTMODELSPACE", v, null),
                     "EXPORTMODELSPACE"
                 )
@@ -47,7 +47,7 @@ namespace OpenCAD2D
                     true,
                     0,
                     1,
-                    s => ReadDrawingIntVariable(s.Document.Database, "EXPORTPAPERSPACE", 0, 0, 0, 1),
+                    s => ReadExportAreaVariable(s.Document.Database, "EXPORTPAPERSPACE", 1),
                     (c, s, v) => WriteDrawingIntVariable(s.Database, "EXPORTPAPERSPACE", v, null),
                     "EXPORTPAPERSPACE"
                 )
@@ -270,7 +270,7 @@ namespace OpenCAD2D
             if (space.IsModel)
             {
                 // EXPORTMODELSPACE: 0 Display, 1 Extents, 2 Window, kept in the drawing's AcDbVariableDictionary (0 until set).
-                int keptArea = ReadDrawingIntVariable(c.Document.Database, "EXPORTMODELSPACE", 0, 0, 0, 2);
+                int keptArea = ReadExportAreaVariable(c.Document.Database, "EXPORTMODELSPACE", 2);
                 string defaultArea =
                     keptArea == 1 ? "Extents"
                     : keptArea == 2 ? "Window"
@@ -357,7 +357,7 @@ namespace OpenCAD2D
             else
             {
                 // EXPORTPAPERSPACE: 0 Current Layout, 1 All layouts, kept in the drawing's AcDbVariableDictionary (0 until set).
-                int keptPaper = ReadDrawingIntVariable(c.Document.Database, "EXPORTPAPERSPACE", 0, 0, 0, 1);
+                int keptPaper = ReadExportAreaVariable(c.Document.Database, "EXPORTPAPERSPACE", 1);
                 bool keptAll = keptPaper == 1;
                 yield return CadPrompt.ForKeyword(
                     "Enter plot area",
@@ -568,11 +568,20 @@ namespace OpenCAD2D
             session.Remembered["export.window.maxy"] = window.MaxY;
         }
 
+        // EXPORTMODELSPACE and EXPORTPAPERSPACE are read from the drawing whenever stored, even on a drawing that could
+        // not write DICTIONARYVAR itself (0 when absent or out of range), as before this round.
+        private static int ReadExportAreaVariable(DxfDatabase database, string name, int maxValue) =>
+            int.TryParse(database.Variable(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+            && value >= 0
+            && value <= maxValue
+                ? value
+                : 0;
+
         internal static bool CanWriteDictionaryVariable(DxfDatabase database) =>
             database.NamedObjectsDictionary != null
             && (database.File.HasClass("DICTIONARYVAR") || database.File.ListsClasses());
 
-        /// <summary>Reads an integer drawing variable from <c>AcDbVariableDictionary</c> whenever stored (even on drawings that cannot write <c>DICTIONARYVAR</c>, using <paramref name="defaultValue"/> when out of range), falling back to <paramref name="fallback"/> when absent on non-dictionary drawings.</summary>
+        /// <summary>Reads an integer drawing variable from <c>AcDbVariableDictionary</c> (using <paramref name="defaultValue"/> when absent or out of range), falling back to <paramref name="fallback"/> on drawings without <c>DICTIONARYVAR</c>.</summary>
         internal static int ReadDrawingIntVariable(
             DxfDatabase database,
             string name,
@@ -582,19 +591,22 @@ namespace OpenCAD2D
             int most
         )
         {
-            string stored = database.Variable(name);
-
-            if (stored != null)
+            if (CanWriteDictionaryVariable(database))
             {
                 return
-                    int.TryParse(stored, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+                    int.TryParse(
+                        database.Variable(name),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int value
+                    )
                     && value >= least
                     && value <= most
                     ? value
                     : defaultValue;
             }
 
-            return CanWriteDictionaryVariable(database) ? defaultValue : fallback;
+            return fallback;
         }
 
         /// <summary>Writes an integer drawing variable into <c>AcDbVariableDictionary</c> where supported, or into the session/memory fallback on older versions.</summary>
@@ -615,7 +627,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Reads a real drawing variable from <c>AcDbVariableDictionary</c> whenever stored (using <paramref name="defaultValue"/> when unparseable), falling back to <paramref name="fallback"/> when absent on non-dictionary drawings.</summary>
+        /// <summary>Reads a real drawing variable from <c>AcDbVariableDictionary</c> (using <paramref name="defaultValue"/> when absent), falling back to <paramref name="fallback"/> on drawings without <c>DICTIONARYVAR</c>.</summary>
         internal static double ReadDrawingRealVariable(
             DxfDatabase database,
             string name,
@@ -623,19 +635,22 @@ namespace OpenCAD2D
             double fallback
         )
         {
-            string stored = database.Variable(name);
-
-            if (stored != null)
+            if (CanWriteDictionaryVariable(database))
             {
                 return
-                    double.TryParse(stored, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                    double.TryParse(
+                        database.Variable(name),
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out double value
+                    )
                     && !double.IsNaN(value)
                     && !double.IsInfinity(value)
                     ? value
                     : defaultValue;
             }
 
-            return CanWriteDictionaryVariable(database) ? defaultValue : fallback;
+            return fallback;
         }
 
         /// <summary>Writes a real drawing variable into <c>AcDbVariableDictionary</c> where supported, or into the session/memory fallback on older versions.</summary>
@@ -656,17 +671,16 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Reads a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) from <c>AcDbVariableDictionary</c> whenever stored (returning null for "." or empty), falling back to <paramref name="fallback"/> when absent on non-dictionary drawings.</summary>
+        /// <summary>Reads a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) from <c>AcDbVariableDictionary</c>, returning null for "." or absent; falls back to in-memory storage on drawings without <c>DICTIONARYVAR</c>.</summary>
         internal static string ReadDrawingLayerVariable(DxfDatabase database, string name, string fallback)
         {
-            string stored = database.Variable(name);
-
-            if (stored != null)
+            if (CanWriteDictionaryVariable(database))
             {
-                return stored.Length == 0 || stored == "." ? null : stored;
+                string stored = database.Variable(name);
+                return string.IsNullOrEmpty(stored) || stored == "." ? null : stored;
             }
 
-            return CanWriteDictionaryVariable(database) ? null : fallback;
+            return fallback;
         }
 
         /// <summary>

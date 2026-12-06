@@ -317,6 +317,8 @@ namespace OpenCAD2D.Lisp
             }
         }
 
+        // A read moves the chunk cache, so two threads reading one set at once could pair a chunk with the wrong start;
+        // every user of a selection set is the LISP code on the drawing's own thread, so reads never overlap.
         private string GetAt(int index)
         {
             if (index < 0 || index >= _count)

@@ -459,6 +459,18 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, Value(session, expression));
         }
 
+        [Theory]
+        // AutoCAD 2021 (rvlisp3-acad p6/p7, t-same and t-tt; p6 b-z2x): two extrusion vectors within 1e-10 of each
+        // other give the point back unchanged, however tiny they are.
+        [InlineData("(trans '(1 2 3) '(1e-11 0 0) '(1e-11 0 0))")]
+        [InlineData("(trans '(1 2 3) '(1e-13 0 0) '(0 1e-13 0))")]
+        [InlineData("(trans '(1 2 3) '(0 0 1e-13) '(1e-11 0 0))")]
+        public void Row18_Trans_BetweenTwoNearlyEqualExtrusionVectors_GivesThePointBack(string expression)
+        {
+            CadCommandSession session = NewSession();
+            Assert.Equal("(1.0 2.0 3.0)", Value(session, expression));
+        }
+
         [Fact]
         public void Row19_Cvunit_RequiresNumberOr2D3DPoint()
         {

@@ -183,12 +183,11 @@ default line. `vl-exit-with-error` and `vl-exit-with-value` end the evaluation q
 A loop of a million steps, `(repeat 1000000 (setq i (1+ i)))`, takes 48 ms here and 157 ms in AutoCAD 2021, both measured on
 one machine, the presenter's a Release build.
 
-Drawing operations stay linear on large drawings (Release build, medians of 3 runs on 20 000 entities): adding, checking and
-removing 20 000 entities with `ssadd`/`ssmemb`/`ssdel` takes 46 ms; 1 000 `XRECORD` `entget` calls take 23 ms and 1 000
-missing `handent` calls take 15 ms; creating 1 000 lines with `-3` XDATA via `entmakex` and checking `entlast` takes 137 ms;
-500 `entmod` + `entupd` edits take 328 ms; walking 6 000 entities with a multi-column `MTEXT` via `entnext` takes 22 ms;
-walking 2 000 layers with `tblnext` takes 14 ms; and `(ssget "X" '((0 . "LINE") (8 . "WALLS")))` over 20 000 entities
-(including ~2 857 MTEXTs) takes 41 ms.
+Drawing functions keep up on large drawings (Release build, medians of 3 runs): adding, checking and removing 20 000
+entities with `ssadd`/`ssmemb`/`ssdel` takes 46 ms; on a drawing of 20 000 entities, 1 000 `entget` calls on extended
+records take 23 ms, 1 000 `handent` calls for missing handles 15 ms, making 1 000 lines with extended data by `entmakex`
+137 ms, 500 `entmod` + `entupd` edits 328 ms, and `(ssget "X" '((0 . "LINE") (8 . "WALLS")))` 41 ms; walking 6 000
+entities with a multi-column `MTEXT` by `entnext` takes 22 ms, and walking 2 000 layers by `tblnext` 14 ms.
 
 ## Typing at the command line
 
@@ -917,7 +916,8 @@ so `(ssget ":L" '((0 . "LINE")))` says `2 found` for the two lines of the three;
 and `1 was on a locked layer.` and keeps nothing; and a pick after it says `1 found, 1 total`, the locked pick counting as
 the first. `Previous` is left the same way. When nothing is left the answer is `nil`. With `":S"` no `found` line is written
 and the pick or `ALL` ends the selection at once: only the locked message comes, and a pick of a locked object alone gives `nil`.
-`(ssget "X:L")`, `(ssget ":SL")`, `(ssget "::S")`, `(ssget ":S:")` and invalid colon letters (`:B`, `:G`, `:I`, `:M`, `:R`, `:U`, `:V`, `:X`, or `:W`/`:F` with points) are `; error: bad ssget mode string`; prompting colon letters are `:A`, `:D`, `:E`, `:L`, `:N`, `:P` and `:S`, while `:C`/`:W` without two points raise `; error: bad point argument`, `:F` without a point list raises `; error: bad list of points`, and empty, unknown single-letter or colon modes `:H`, `:J`, `:O`, `:Q`, `:T`, `:Y`, `:Z` (such as `(ssget "")` and `(ssget "Y")`) raise `; error: too few arguments`; missing or invalid points in `"W"`, `"C"`, `"WP"`, `"CP"`, `"F"` or pick calls raise `; error: bad point argument` or `; error: bad list of points` (while non-finite pick points return `nil`), extra arguments after `"X"`, `"A"`, `"L"`, `"P"`, `"I"`, `"WP"`, `"CP"`, `"F"` or a pick point raise `; error: too many arguments`, and malformed filter lists raise `; error: bad point argument`, `; error: bad SSGET list`, `; error: bad SSGET list value` or `; error: bad argument type: consp` matching AutoCAD 2021 (while invalid `-4` logical groupings return `nil`). A selection with no `:L` keeps the locked objects, as before.
+`(ssget "X:L")`, `(ssget ":SL")`, `(ssget "::S")`, `(ssget ":S:")` and invalid colon letters (`:B`, `:G`, `:I`, `:M`, `:R`, `:U`, `:V`, `:X`, or `:W`/`:F` with points) are `; error: bad ssget mode string`; prompting colon letters are `:A`, `:D`, `:E`, `:L`, `:N`, `:P` and `:S`, while `:C`/`:W` without two points raise `; error: bad point argument` (with two points `:C` still raises it here,
+where AutoCAD selects), `:F` without a point list raises `; error: bad list of points`, and empty, unknown single-letter or colon modes `:H`, `:J`, `:O`, `:Q`, `:T`, `:Y`, `:Z` (such as `(ssget "")` and `(ssget "Y")`) raise `; error: too few arguments`; missing or invalid points in `"W"`, `"C"`, `"WP"`, `"CP"`, `"F"` or pick calls raise `; error: bad point argument` or `; error: bad list of points` (while non-finite pick points return `nil`), extra arguments after `"X"`, `"A"`, `"L"`, `"P"`, `"I"`, `"WP"`, `"CP"`, `"F"` or a pick point raise `; error: too many arguments`, and malformed filter lists raise `; error: bad point argument`, `; error: bad SSGET list`, `; error: bad SSGET list value` or `; error: bad argument type: consp` matching AutoCAD 2021 (while invalid `-4` logical groupings return `nil`). A selection with no `:L` keeps the locked objects, as before.
 
 A filter list keeps only the objects that match, and with an interactive `ssget` counts only those: `(ssget '((0 . "CIRCLE")))`
 at `Select objects: ALL` says `1 found` in a drawing that has one circle among five objects. The groups of a filter are:
@@ -1312,7 +1312,9 @@ kelvin (`k`), celsius (`centigrade`, `c`), rankine and fahrenheit, which are con
 used as they are), `(cvunit 0 "kelvin" "fahrenheit")` is `-459.67`, and a temperature and a length give `nil`.
 
 `(trans pt from to [disp])` converts a point or a vector between systems: 0 is the WCS, 1 the UCS, 2 the DCS (the same as the
-WCS here, since the presenter's views are in plan), 3 the paper space DCS, an entity name its ECS, or a 2D/3D extrusion vector as a list (a zero extrusion vector maps points to `(0.0 0.0 0.0)`, and an invalid system raises `bad argument type: coordinate system specification`). With
+WCS here, since the presenter's views are in plan), 3 the paper space DCS, an entity name its ECS, or a 2D/3D extrusion vector as a list (a zero extrusion vector maps points to `(0.0 0.0 0.0)`; `+Z` of any length is the WCS, another extrusion vector up to
+`1e-10` long is used as it is, not made a unit vector, and between two extrusion vectors within `1e-10` of each other the
+point comes back unchanged, as in AutoCAD 2021; an invalid system raises `bad argument type: coordinate system specification`). With
 `disp` not nil the origin is left out, so that a vector is converted. A two-dimensional point gives a three-dimensional one.
 With the UCS moved to `10,10`:
 

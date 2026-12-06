@@ -204,8 +204,8 @@ namespace OpenCAD2D.UnitTest
         // - Absolute UCS-axis extent cutoff 9.95e-7: 1e-6 right triangles, 1e-6 squares and 100 x 1e-6 rectangles/slivers
         //   are accepted; 9.9e-7, 9.7e-7, 8e-7 squares and 100 x 6e-7, 100 x 9e-7 boundaries are refused as zero area.
         //   Turned 45-degree slivers accept 100 x 1e-6 and refuse 100 x 5e-7.
-        // - Select polyline also refuses when the first three distinct vertices are nearly collinear
-        //   (|cross(p1-p0, p2-p1)| <= 9e-7 * |p1-p0| * |p2-p1|): 1e6 x 0.8 and 1e6 x 0.5 from (0,0)(1e6,0) are refused,
+        // - Select polyline keeps p0 and walks forward past vertices still in line with it (sine <= 9e-7), refusing
+        //   when the vertices run out: 1e6 x 0.8 and 1e6 x 0.5 from (0,0)(1e6,0) are refused,
         //   while the same 1e6 x 0.5 triangle from its other start vertices and 1e6 x 0.1 / 1e-3 / 2e-6 rectangles are accepted.
         // - Point entry refuses 1e-8 segments as zero length and accepts 1e-7 segments; near-touching boundaries accept a
         //   1e-10 gap and refuse 1e-11 and 1e-12 gaps as self-intersecting.

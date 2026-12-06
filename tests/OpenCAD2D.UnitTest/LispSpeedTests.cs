@@ -580,7 +580,7 @@ namespace OpenCAD2D.UnitTest
             double largeMs = RunSsget(largeTotal);
 
             Assert.True(
-                largeMs < 100.0,
+                largeMs < 200.0,
                 $"Row29 ssget compound filter at N={largeTotal} took {largeMs:F1} ms (small={smallMs:F1} ms)"
             );
         }

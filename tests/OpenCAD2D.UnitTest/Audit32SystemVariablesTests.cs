@@ -804,6 +804,33 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Merge_SetvarOnAc1015DxfWithoutClassesSection_TakesEffectEvenWhenTheDrawingStoresAValue()
+        {
+            // A drawing that cannot write DICTIONARYVAR keeps MIRRHATCH and HPLAYER in memory: a stored value must not
+            // hide what SETVAR sets afterwards (only EXPORTMODELSPACE and EXPORTPAPERSPACE read the stored value).
+            string dxf =
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1015\n  9\n$HANDSEED\n  5\n100\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nTABLES\n  0\nTABLE\n  2\nLAYER\n 70\n2\n  0\nLAYER\n  2\n0\n 70\n0\n 62\n7\n  6\nCONTINUOUS\n"
+                + "  0\nLAYER\n  2\nHL\n 70\n0\n 62\n7\n  6\nCONTINUOUS\n  0\nENDTAB\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nOBJECTS\n"
+                + "  0\nDICTIONARY\n  5\nC\n330\n0\n100\nAcDbDictionary\n281\n1\n  3\nAcDbVariableDictionary\n350\n50\n"
+                + "  0\nDICTIONARY\n  5\n50\n330\nC\n100\nAcDbDictionary\n281\n1\n  3\nMIRRHATCH\n350\n51\n  3\nHPLAYER\n350\n52\n"
+                + "  0\nDICTIONARYVAR\n  5\n51\n330\n50\n100\nDictionaryVariables\n280\n0\n  1\n0\n"
+                + "  0\nDICTIONARYVAR\n  5\n52\n330\n50\n100\nDictionaryVariables\n280\n0\n  1\n.\n"
+                + "  0\nENDSEC\n  0\nEOF\n";
+
+            CadDocument document = OpenDxfText("ac1015-no-classes-set.dxf", dxf);
+            CadCommandSession session = StartSession(document);
+
+            Assert.False(CadCommands.CanWriteDictionaryVariable(document.Database));
+            Run(session, "SETVAR", "MIRRHATCH", "1");
+            Assert.Equal(1, LispGet(session, "MIRRHATCH"));
+            Run(session, "SETVAR", "HPLAYER", "HL");
+            Assert.Equal("HL", LispGet(session, "HPLAYER"));
+        }
+
+        [Fact]
         public void Round2_HatchLayer_WritesHplayerInsideUndoStep_AndHatchEditLayerLeavesHplayerUnchanged()
         {
             // -HATCH LAyer writes HPLAYER inside an undoable step and marks the drawing modified.

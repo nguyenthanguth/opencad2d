@@ -479,6 +479,8 @@ namespace OpenCAD2D
 
             lock (_handleLock)
             {
+                // The try covers the handle, layer and space bookkeeping after the edit too: a failure there now takes
+                // the edit back as well, where it used to reach the caller with the edit kept.
                 try
                 {
                     apply(scope);
