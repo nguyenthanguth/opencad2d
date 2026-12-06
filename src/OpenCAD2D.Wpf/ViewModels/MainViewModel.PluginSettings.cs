@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Windows.Threading;
 using GeometryHelper;
 using OpenCAD2D.Plugins;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Wpf
 {
@@ -20,7 +22,15 @@ namespace OpenCAD2D.Wpf
         private readonly ConditionalWeakTable<CadPlugin, object> _settingsGiven =
             new ConditionalWeakTable<CadPlugin, object>();
         private int _pluginSettingsBatch;
+        private int _pluginSettingsBatchThreadId;
+        private bool _pluginSettingsBatchDirty;
         private bool _pluginSettingsSavePosted;
+        private List<string> _syncedPluginSettings;
+        private GlobalSettings _pendingSwapSettings;
+        private int _pluginSettingsOwnerThreadId;
+        private int _swapThreadId;
+        private bool _backgroundStoreTouched;
+        private IReadOnlyList<CadPluginSetting> _swapProbe;
         private readonly object _pluginSettingsGate = new object();
 
         /// <summary>Occurs, on the window's thread, when the value of a plugin's or a tool's setting changed and the settings file was written: an open Plugin Settings reads the values again.</summary>
@@ -33,7 +43,9 @@ namespace OpenCAD2D.Wpf
             {
                 if (_pluginSettingStore == null)
                 {
-                    _pluginSettingStore = new CadPluginSettingStore(() => _settings);
+                    _pluginSettingsOwnerThreadId = Environment.CurrentManagedThreadId;
+                    _syncedPluginSettings = _syncedPluginSettings ?? Volatile.Read(ref _settings)?.PluginSettings;
+                    _pluginSettingStore = new CadPluginSettingStore(ReadSettingsForStore);
                     _pluginSettingStore.Changed += OnPluginSettingChanged;
                 }
 
@@ -41,12 +53,64 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Called by <see cref="CadPluginSettingStore"/> while holding its internal lock. Serves the current settings,
+        /// records when a background thread accessed the store, and executes any pending <see cref="SwapSettings"/>
+        /// atomically inside the store's lock so no background write can land on an obsolete instance or be overwritten.
+        /// </summary>
+        private GlobalSettings ReadSettingsForStore()
+        {
+            GlobalSettings next = _pendingSwapSettings;
+
+            if (next != null && Environment.CurrentManagedThreadId == _swapThreadId)
+            {
+                GlobalSettings previous = _settings;
+                List<string> previousPluginSettings = previous?.PluginSettings;
+                bool hadPendingToolSave;
+
+                lock (_pluginSettingsGate)
+                {
+                    hadPendingToolSave = _pluginSettingsSavePosted;
+                }
+
+                if (
+                    (_backgroundStoreTouched || hadPendingToolSave)
+                    && previous != null
+                    && _syncedPluginSettings != null
+                    && !ReferenceEquals(previousPluginSettings, _syncedPluginSettings)
+                )
+                {
+                    ApplyPluginSettingsDelta(next, _syncedPluginSettings, previousPluginSettings);
+                }
+
+                Volatile.Write(ref _settings, next);
+                _syncedPluginSettings = next.PluginSettings;
+                _backgroundStoreTouched = false;
+                _pendingSwapSettings = null;
+                return next;
+            }
+
+            if (
+                (_pythonDispatcher != null && !_pythonDispatcher.CheckAccess())
+                || (_pythonDispatcher == null && Environment.CurrentManagedThreadId != _pluginSettingsOwnerThreadId)
+            )
+            {
+                _backgroundStoreTouched = true;
+            }
+
+            return Volatile.Read(ref _settings);
+        }
+
         /// <summary>A value was set, on the window's thread or a tool's: the settings file is written on the window's thread, once for the values set while that waits to run.</summary>
         private void OnPluginSettingChanged(object sender, EventArgs e)
         {
-            if (_pluginSettingsBatch > 0)
+            lock (_pluginSettingsGate)
             {
-                return;
+                if (_pluginSettingsBatch > 0 && Environment.CurrentManagedThreadId == _pluginSettingsBatchThreadId)
+                {
+                    _pluginSettingsBatchDirty = true;
+                    return;
+                }
             }
 
             if (_pythonDispatcher == null || _pythonDispatcher.CheckAccess())
@@ -82,7 +146,203 @@ namespace OpenCAD2D.Wpf
         private void SavePluginSettings()
         {
             ChangeSettings(s => { }, "a plugin setting was changed");
+            _syncedPluginSettings = Volatile.Read(ref _settings)?.PluginSettings;
             PluginSettingsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// Swaps <see cref="_settings"/> to <paramref name="next"/> while preserving any plugin setting writes made on a
+        /// background tool thread either right before or concurrently with <see cref="ApplySettings"/>.
+        /// </summary>
+        private void SwapSettings(GlobalSettings next)
+        {
+            if (_pluginSettingStore == null)
+            {
+                Volatile.Write(ref _settings, next);
+                _syncedPluginSettings = next.PluginSettings;
+                return;
+            }
+
+            if (_swapProbe == null)
+            {
+                CadPluginSettingEntry entry = CadPluginSettingEntry.From(
+                    new JsonObject().Set("name", "_swap").Set("kind", "text").Set("default", string.Empty),
+                    1,
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                );
+                _swapProbe = _pluginSettingStore.Declare(string.Empty, new[] { entry });
+            }
+
+            _swapThreadId = Environment.CurrentManagedThreadId;
+            _pendingSwapSettings = next;
+
+            try
+            {
+                // Acquires CadPluginSettingStore's lock and invokes ReadSettingsForStore() to perform the swap atomically.
+                _pluginSettingStore.Apply(string.Empty, _swapProbe);
+            }
+            finally
+            {
+                _pendingSwapSettings = null;
+            }
+        }
+
+        private static void ApplyPluginSettingsDelta(
+            GlobalSettings target,
+            IReadOnlyList<string> baseline,
+            IReadOnlyList<string> updated
+        )
+        {
+            ComputePluginSettingsDelta(
+                baseline,
+                updated,
+                out List<PluginSettingEntry> changed,
+                out List<PluginSettingEntry> removed
+            );
+
+            if (changed.Count == 0 && removed.Count == 0)
+            {
+                return;
+            }
+
+            var entries = new List<string>(target.PluginSettings);
+
+            foreach (PluginSettingEntry item in removed)
+            {
+                RemoveMatchingEntries(entries, item.Plugin, item.Name);
+            }
+
+            foreach (PluginSettingEntry item in changed)
+            {
+                RemoveMatchingEntries(entries, item.Plugin, item.Name);
+                entries.Add(item.Plugin + "/" + item.Name + "=" + item.Value);
+            }
+
+            target.PluginSettings = entries;
+        }
+
+        private static void ComputePluginSettingsDelta(
+            IReadOnlyList<string> baseline,
+            IReadOnlyList<string> updated,
+            out List<PluginSettingEntry> changed,
+            out List<PluginSettingEntry> removed
+        )
+        {
+            changed = new List<PluginSettingEntry>();
+            removed = new List<PluginSettingEntry>();
+            List<PluginSettingEntry> before = ParsePluginSettings(baseline);
+            List<PluginSettingEntry> after = ParsePluginSettings(updated);
+
+            foreach (PluginSettingEntry item in after)
+            {
+                PluginSettingEntry match = FindPluginSetting(before, item.Plugin, item.Name);
+
+                if (match == null || !string.Equals(match.Value, item.Value, StringComparison.Ordinal))
+                {
+                    changed.Add(item);
+                }
+            }
+
+            foreach (PluginSettingEntry item in before)
+            {
+                if (FindPluginSetting(after, item.Plugin, item.Name) == null)
+                {
+                    removed.Add(item);
+                }
+            }
+        }
+
+        private static List<PluginSettingEntry> ParsePluginSettings(IReadOnlyList<string> entries)
+        {
+            var list = new List<PluginSettingEntry>();
+
+            if (entries == null)
+            {
+                return list;
+            }
+
+            foreach (string raw in entries)
+            {
+                if (TryParsePluginSettingEntry(raw, out string plugin, out string name, out string value))
+                {
+                    list.RemoveAll(e =>
+                        string.Equals(e.Plugin, plugin, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(e.Name, name, StringComparison.Ordinal)
+                    );
+                    list.Add(new PluginSettingEntry(plugin, name, value));
+                }
+            }
+
+            return list;
+        }
+
+        private static PluginSettingEntry FindPluginSetting(
+            List<PluginSettingEntry> entries,
+            string plugin,
+            string name
+        ) =>
+            entries.Find(e =>
+                string.Equals(e.Plugin, plugin, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(e.Name, name, StringComparison.Ordinal)
+            );
+
+        private static void RemoveMatchingEntries(List<string> entries, string plugin, string name) =>
+            entries.RemoveAll(raw =>
+                TryParsePluginSettingEntry(raw, out string p, out string n, out _)
+                && string.Equals(p, plugin, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(n, name, StringComparison.Ordinal)
+            );
+
+        private static bool TryParsePluginSettingEntry(
+            string entry,
+            out string plugin,
+            out string name,
+            out string value
+        )
+        {
+            plugin = null;
+            name = null;
+            value = null;
+
+            if (string.IsNullOrEmpty(entry))
+            {
+                return false;
+            }
+
+            int equals = entry.IndexOf('=');
+
+            if (equals <= 0)
+            {
+                return false;
+            }
+
+            int slash = entry.LastIndexOf('/', equals - 1);
+
+            if (slash <= 0 || slash + 1 >= equals)
+            {
+                return false;
+            }
+
+            plugin = entry.Substring(0, slash);
+            name = entry.Substring(slash + 1, equals - slash - 1);
+            value = entry.Substring(equals + 1);
+            return true;
+        }
+
+        private sealed class PluginSettingEntry
+        {
+            public PluginSettingEntry(string plugin, string name, string value)
+            {
+                Plugin = plugin;
+                Name = name;
+                Value = value;
+            }
+
+            public string Plugin { get; }
+
+            public string Name { get; }
+
+            public string Value { get; }
         }
 
         /// <summary>
@@ -119,21 +379,44 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _pluginSettingsBatch++;
+            bool anyWritten = false;
+
+            lock (_pluginSettingsGate)
+            {
+                _pluginSettingsBatch++;
+                _pluginSettingsBatchThreadId = Environment.CurrentManagedThreadId;
+            }
 
             try
             {
                 foreach (KeyValuePair<CadPluginSetting, object> pair in changes)
                 {
                     PluginSettingStore.Set(plugin, pair.Key, pair.Value);
+                    anyWritten = true;
                 }
             }
             finally
             {
-                _pluginSettingsBatch--;
-            }
+                bool shouldSave;
 
-            SavePluginSettings();
+                lock (_pluginSettingsGate)
+                {
+                    _pluginSettingsBatch--;
+
+                    if (_pluginSettingsBatch == 0)
+                    {
+                        _pluginSettingsBatchThreadId = 0;
+                    }
+
+                    shouldSave = _pluginSettingsBatch == 0 && (anyWritten || _pluginSettingsBatchDirty);
+                    _pluginSettingsBatchDirty = false;
+                }
+
+                if (shouldSave)
+                {
+                    SavePluginSettings();
+                }
+            }
         }
 
         /// <summary>Gets the settings a Python tool loaded declares, in its order; empty where it declares none or is not loaded.</summary>

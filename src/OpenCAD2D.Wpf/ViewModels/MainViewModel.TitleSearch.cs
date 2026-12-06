@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenCAD2D.Wpf
 {
@@ -46,7 +47,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>False where there was no row to run.</returns>
         public bool RunTitleSearchResult(CommandSuggestionViewModel row = null)
         {
-            row = row ?? (_titleSearchResults.Count > 0 ? _titleSearchResults[0] : null);
+            row = row ?? _titleSearchResults.FirstOrDefault(r => !r.IsHeader);
 
             if (row == null || row.IsHeader)
             {

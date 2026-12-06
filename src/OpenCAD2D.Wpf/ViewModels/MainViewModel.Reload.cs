@@ -47,6 +47,7 @@ namespace OpenCAD2D.Wpf
                 ?? _files
                     .Values.Where(f => f.Document != null && SamePath(f.Document.FileName, full))
                     .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(f => f.Path, StringComparer.Ordinal)
                     .FirstOrDefault();
 
             if (file == null)

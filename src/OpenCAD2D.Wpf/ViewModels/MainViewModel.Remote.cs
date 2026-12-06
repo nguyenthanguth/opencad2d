@@ -29,11 +29,16 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the command session of an open drawing; null for a drawing the window does not hold.</summary>
         internal CadCommandSession SessionOfDocument(CadDocument document) =>
-            _files.Values.FirstOrDefault(f => f.Document == document)?.Session;
+            document == null ? null : _files.Values.FirstOrDefault(f => f.Document == document)?.Session;
 
         /// <summary>Shows an open drawing, as clicking its entry in the file list does; false for a drawing the window does not hold.</summary>
         internal bool ShowDocument(CadDocument document)
         {
+            if (document == null)
+            {
+                return false;
+            }
+
             KnownFile file = _files.Values.FirstOrDefault(f => f.Document == document);
 
             if (file == null)
