@@ -4626,7 +4626,7 @@ Any prompt for a point, and "Select objects:" and a prompt for one object, takes
 |---|---|---|
 | FROM | `Base point:`, then `<Offset>:` | the offset point: `@dx,dy` and `@distance<angle` are measured from the base point |
 | M2P, MTP | `First point of mid:`, `Second point of mid:` | the point midway |
-| TT | `Specify temporary OTRACK point:` | no point: the prompt is asked again, and while OTRACK is on tracking lines run from the point |
+| TT | `Specify temporary OTRACK point:` | no point: the prompt is asked again, and while OTRACK is on tracking lines run from the point (even when running OSNAP is off) |
 | TK, TRACK, TRACKING | `First tracking point:`, then `Next point  (Press ENTER to end tracking):` until Enter | the point tracked: each next point taken square from the one before, along the axis it lies farther along, upright where it lies as far along both |
 | .X .Y .Z .XY .XZ .YZ | `of`, then `(need YZ):` and so on | the coordinates named from the first point, the rest from the second |
 
@@ -4727,7 +4727,7 @@ and its place; `document.GripDrag(handle, index, point)` drags one, as one undo 
 | polylines | each vertex (a square), the middle of each segment (a bar along the segment) | a vertex moves; the middle of a straight segment moves it, of an arc segment bends it; the cursor resting on either opens a menu (see below) |
 | TEXT, INSERT | the insertion point (and, for a block reference clipped with `XCLIP`, its clip boundary's invert arrow and corners) | moves it (a clip corner reshapes the boundary; clicking the invert arrow toggles inside/outside) |
 | MTEXT | the location and the corners of its box (top left, top right, bottom left, bottom right; the location first where it is at none of them); the location alone for an MTEXT of no width; for columns, the location and the column width, gutter, corner and height grips (see below) | the location moves it; a corner takes its two sides of the box to the point, which sets the defined width and height, the location staying at the point of the new box the attachment names |
-| VIEWPORT | four corners, the middle (the middle alone when clipped by a non-rectangular entity) | a corner resizes the frame, the opposite corner, the scale and the centre of the view kept; the middle moves the viewport (and its clip boundary) |
+| VIEWPORT | four corners, the middle (the middle alone when clipped by a non-rectangular entity) | a corner resizes the frame, the opposite corner, the scale and the centre of the view kept; the middle moves the viewport (and its clip boundary, refused when the boundary lies on a locked layer) |
 | linear and aligned DIMENSION | the two extension line origins, the two ends of the dimension line, the words | an origin measures anew, the dimension line kept where it is; an end of the line moves the line through the point; the words move as DIMTEDIT moves them |
 | radius, diameter and jogged DIMENSION | the chord point (a diameter's two), the words (and for `DIMJOGGED`, the override centre and jog point) | a chord point goes round the circle towards the point; override centre and jog point reshape the jogged radius |
 | angular DIMENSION | the vertex and the two line points (an angle between two lines: the ends of both lines), the arc, the words | a point measures anew; the arc runs through the point |
@@ -4745,7 +4745,7 @@ and its place; `document.GripDrag(handle, index, point)` drags one, as one undo 
 | RAY | the start, then one grip along it, 60 pixels from it | the start moves it; the other turns it about the start |
 | 2D SOLID | each corner (three for a triangle) | a corner moves, its height kept; a triangle's third corner takes the fourth with it |
 | LEADER | each vertex | a vertex moves, the others and the annotation staying |
-| MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where one is drawn; then the words' location or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying |
+| MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where a straight dogleg with horizontal landing is drawn; then the words' location or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying |
 | WIPEOUT | each corner of its polygon | a corner moves, the polygon written anew in the frame; a rectangular boundary becomes a polygon of four corners |
 | anything else | none | |
 

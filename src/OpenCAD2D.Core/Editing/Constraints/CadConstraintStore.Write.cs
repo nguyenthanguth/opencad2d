@@ -207,6 +207,11 @@ namespace OpenCAD2D
             {
                 int at = CadCenterMarks.Start(groups, "AcDbAssocAction");
 
+                if (at < 0)
+                {
+                    return handles;
+                }
+
                 // The plane's three points, then 360 0, then the count and the handles.
                 for (int i = at; i + 1 < groups.Count; i++)
                 {
@@ -948,7 +953,7 @@ namespace OpenCAD2D
 
                 if (r.Segment >= 0)
                 {
-                    int[] ids = VertexIds(entity);
+                    int[] ids = VertexIdsOf(entity, (entity as DxfPolyline)?.NumberOfVertices ?? 0);
                     int count = ids.Length;
                     g.G(1, "AcDbAssocEdgePersSubentId");
                     g.G(90, 0);
@@ -1134,41 +1139,6 @@ namespace OpenCAD2D
                 }
 
                 return true;
-            }
-
-            /// <summary>The ids AutoCAD writes for the vertices of a light polyline (group 91), or 1, 2, 3 ... where it has none.</summary>
-            private static int[] VertexIds(DxfEntity entity)
-            {
-                var ids = new List<int>();
-                int vertices = (entity as DxfPolyline)?.NumberOfVertices ?? 0;
-
-                foreach (DxfTypedValue group in entity.Item.Groups)
-                {
-                    if (
-                        group.TypeCode == 91
-                        && int.TryParse(
-                            group.Value.Trim(),
-                            NumberStyles.Integer,
-                            CultureInfo.InvariantCulture,
-                            out int id
-                        )
-                    )
-                    {
-                        ids.Add(id);
-                    }
-                }
-
-                if (ids.Count != vertices)
-                {
-                    ids.Clear();
-
-                    for (int i = 0; i < vertices; i++)
-                    {
-                        ids.Add(i + 1);
-                    }
-                }
-
-                return ids.ToArray();
             }
 
             #endregion

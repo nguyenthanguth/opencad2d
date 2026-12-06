@@ -1295,8 +1295,17 @@ namespace OpenCAD2D
             string newValue,
             Action<DxfTable> change,
             Func<string, string> variable = null
-        ) =>
-            document.ApplyEdit(
+        )
+        {
+            if (
+                document.FindEntity(handle) is DxfTable locked
+                && CadLayerEditor.IsLocked(document.Database, locked.Layer)
+            )
+            {
+                return CadEditResult.Refuse("The table " + handle + " is on a locked layer.");
+            }
+
+            return document.ApplyEdit(
                 step,
                 new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, property, oldValue, newValue) },
                 s =>
@@ -1311,6 +1320,7 @@ namespace OpenCAD2D
                     Redraw(table, s.Document);
                 }
             );
+        }
 
         /// <summary>
         /// Draws a table anew in its block with the rows as they are, none grown (<see cref="Redraw"/> grows them to hold their
@@ -1629,7 +1639,12 @@ namespace OpenCAD2D
             return count - 1;
         }
 
-        private static DxfTable Find(CadDocument document, string handle, out CadEditResult refused)
+        private static DxfTable Find(
+            CadDocument document,
+            string handle,
+            out CadEditResult refused,
+            bool allowLocked = false
+        )
         {
             if (document == null)
             {
@@ -1637,8 +1652,20 @@ namespace OpenCAD2D
             }
 
             var table = document.FindEntity(handle) as DxfTable;
-            refused =
-                table == null ? CadEditResult.Refuse("The object " + (handle ?? "(none)") + " is not a table.") : null;
+
+            if (table == null)
+            {
+                refused = CadEditResult.Refuse("The object " + (handle ?? "(none)") + " is not a table.");
+                return null;
+            }
+
+            if (!allowLocked && CadLayerEditor.IsLocked(document.Database, table.Layer))
+            {
+                refused = CadEditResult.Refuse("The table " + handle + " is on a locked layer.");
+                return null;
+            }
+
+            refused = null;
             return table;
         }
 

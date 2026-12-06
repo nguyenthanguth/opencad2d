@@ -44,8 +44,18 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>A vector of length one along a way, or the fallback where the way has none.</summary>
-        internal static GeoVector2 Unit(GeoVector2 way, GeoVector2 fallback) =>
-            way.Length > 0.0 ? way / way.Length : fallback;
+        /// <summary>A vector of length one along a way, or the normalized fallback where the way has none.</summary>
+        internal static GeoVector2 Unit(GeoVector2 way, GeoVector2 fallback)
+        {
+            double length = way.Length;
+
+            if (length > 1E-12)
+            {
+                return way / length;
+            }
+
+            double other = fallback.Length;
+            return other > 1E-12 ? fallback / other : new GeoVector2(1.0, 0.0);
+        }
     }
 }

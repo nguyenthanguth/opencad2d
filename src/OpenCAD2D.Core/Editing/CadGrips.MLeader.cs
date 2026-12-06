@@ -106,7 +106,11 @@ namespace OpenCAD2D
                     );
 
                     // The dogleg runs from the landing to the content, as long as it is drawn.
-                    double length = mleader.EnableDogleg ? mleader.GetDoglegLength(leader) * mleader.Scale : 0.0;
+                    bool hasDogleg =
+                        mleader.EnableLanding
+                        && mleader.EnableDogleg
+                        && mleader.LeaderLineType != DxfLeaderType.SplineLeader;
+                    double length = hasDogleg ? mleader.GetDoglegLength(leader) * mleader.Scale : 0.0;
                     GeoVector3 way = mleader.GetDogleg(leader);
 
                     if (length > Tolerance.Default.EqualPoint && way.Length > 0.0)

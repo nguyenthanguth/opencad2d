@@ -122,7 +122,7 @@ namespace OpenCAD2D
             p1 = P2(aligned.XLine1Point);
             p2 = P2(aligned.XLine2Point);
             onLine = P2(aligned.DimLinePoint);
-            along = Way(p2 - p1, new GeoVector2(1.0, 0.0));
+            along = Unit(p2 - p1, new GeoVector2(1.0, 0.0));
         }
 
         /// <summary>Drags a grip of a dimension: its points rewritten and its picture drawn anew, one undo step.</summary>
@@ -215,7 +215,7 @@ namespace OpenCAD2D
                     {
                         GeoPoint2 center = P2(radial.Center);
                         GeoPoint2 chord = P2(radial.ChordPoint);
-                        GeoPoint2 moved = center + Way(to - center, chord - center) * (chord - center).Length;
+                        GeoPoint2 moved = center + Unit(to - center, chord - center) * (chord - center).Length;
                         TurnWords(dimension, center, chord, moved);
                         radial.ChordPoint = At(moved, radial.ChordPoint);
                     }
@@ -232,7 +232,7 @@ namespace OpenCAD2D
                         GeoPoint2 far = P2(diametric.FarChordPoint);
                         GeoPoint2 middle = Middle(near, far);
                         GeoPoint2 dragged = gripIndex == 0 ? near : far;
-                        GeoPoint2 moved = middle + Way(to - middle, dragged - middle) * (dragged - middle).Length;
+                        GeoPoint2 moved = middle + Unit(to - middle, dragged - middle) * (dragged - middle).Length;
                         GeoPoint2 across = middle - (moved - middle);
                         TurnWords(dimension, middle, dragged, moved);
                         diametric.ChordPoint = At(gripIndex == 0 ? moved : across, diametric.ChordPoint);
@@ -347,7 +347,7 @@ namespace OpenCAD2D
                     // The line stays as far from the second origin, square to what it measures, as it stood.
                     var square = new GeoVector2(-along.Y, along.X);
                     double off = (onLine - p2).X * square.X + (onLine - p2).Y * square.Y;
-                    GeoVector2 turned = Way(n2 - n1, along);
+                    GeoVector2 turned = Unit(n2 - n1, along);
                     line = CadCommands.Foot(n2, n2 + new GeoVector2(-turned.Y, turned.X) * off, turned, oblique);
                 }
                 else
@@ -423,20 +423,6 @@ namespace OpenCAD2D
                 center + new GeoVector2(off.X * cos - off.Y * sin, off.X * sin + off.Y * cos),
                 dimension.TextPosition
             );
-        }
-
-        /// <summary>A vector made a unit long; the fallback where it has no length.</summary>
-        private static GeoVector2 Way(GeoVector2 vector, GeoVector2 fallback)
-        {
-            double length = vector.Length;
-
-            if (length > 1E-12)
-            {
-                return vector / length;
-            }
-
-            double other = fallback.Length;
-            return other > 1E-12 ? fallback / other : new GeoVector2(1.0, 0.0);
         }
 
         private static GeoPoint2 Middle(GeoPoint2 a, GeoPoint2 b) =>
