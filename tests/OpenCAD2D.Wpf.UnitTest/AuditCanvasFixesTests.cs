@@ -487,12 +487,19 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void H7_RenderFaded_Viewport_BlanksModelContentWithoutErasingPaperNotesOverViewport()
         {
-            var vpDb = new DxfDatabase("AC1027");
+            DxfDatabase vpDb = CadTemplate.CreateMetric();
             vpDb.ModelSpace.AppendEntity(
                 new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0))
                 {
                     Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
                     LineWeight = DxfLineWeight.LineWeight200,
+                }
+            );
+            // Thin diagonal model line: 1 px stroke-based blanking leaves antialiased ghosts (>32 levels off white).
+            vpDb.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 45, 0), new GeoPoint3(100, 82, 0))
+                {
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
                 }
             );
             CadDocument vpDoc = CadDocument.From(vpDb, "h7-vp.dxf");
@@ -554,6 +561,352 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "Non-faded paper-space line sitting over a faded viewport must stay drawn, got "
                         + greenPixels
                         + " green pixels."
+                );
+
+                // Every pixel in the upper interior of the viewport (covering both the horizontal red line at y = 50
+                // and the thin diagonal line from y = 45 to y = 82, well clear of the green paper note at y = 30 and
+                // the viewport frame) must stay within 32 levels of white paper.
+                int bandMinX = (int)Math.Ceiling(vpView.DrawingToScreen.X(18, 95));
+                int bandMaxX = (int)Math.Floor(vpView.DrawingToScreen.X(102, 95));
+                int bandMinY = (int)Math.Ceiling(vpView.DrawingToScreen.Y(18, 95));
+                int bandMaxY = (int)Math.Floor(vpView.DrawingToScreen.Y(18, 42));
+                int worstDev = 0;
+                SKColor worstColor = default;
+                int off32 = 0;
+
+                for (int y = bandMinY; y <= bandMaxY; y++)
+                {
+                    for (int x = bandMinX; x <= bandMaxX; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+                        int dev = 255 - Math.Min(c.Red, Math.Min(c.Green, c.Blue));
+
+                        if (dev > 32)
+                        {
+                            off32++;
+                        }
+
+                        if (dev > worstDev)
+                        {
+                            worstDev = dev;
+                            worstColor = c;
+                        }
+                    }
+                }
+
+                Assert.True(
+                    off32 == 0,
+                    $"Every pixel in the faded viewport band around the faded lines must be within 32 levels of white, got {off32} pixels >32 off white (worst dev={worstDev}, color={worstColor})."
+                );
+            }
+        }
+
+        [Fact]
+        public void H7_RenderFaded_Layout_BlanksInUnderneathColourWithoutDarkBandsOrGhosts()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+
+            for (int k = 0; k < 6; k++)
+            {
+                db.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(0, k * 14, 0), new GeoPoint3(120, k * 14 + 37, 0))
+                    {
+                        Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                    }
+                );
+                db.ModelSpace.AppendEntity(
+                    new DxfCircle(new GeoPoint3(60, 50, 0), new GeoVector3(0, 0, 1), 8 + k * 6)
+                    {
+                        Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3),
+                    }
+                );
+            }
+
+            CadDocument doc = CadDocument.From(db, "h7-layout-darkband.dxf");
+            CadSpace layout = doc.Spaces.Single(s => s.Name == "Layout1");
+            // Viewport on white paper.
+            string vpOnPaper = CadLayouts.AddViewport(
+                doc,
+                "Layout1",
+                new[] { 20.0, 20.0, 160.0, 130.0 },
+                "1:1",
+                new[] { 60.0, 50.0 },
+                null
+            );
+            // Viewport straddling the left edge of the A3 paper sheet (paper starts near x = -5).
+            string vpStraddling = CadLayouts.AddViewport(
+                doc,
+                "Layout1",
+                new[] { -50.0, 20.0, 10.0, 130.0 },
+                "1:1",
+                new[] { 60.0, 50.0 },
+                null
+            );
+            // Non-faded paper note lying over the on-paper viewport.
+            var noteOverVp = new DxfLine(new GeoPoint3(10, 35, 0), new GeoPoint3(180, 35, 0))
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5),
+                LineWeight = DxfLineWeight.LineWeight200,
+            };
+            // Faded paper-space line sitting on the dark pasteboard outside the paper sheet.
+            var offPaperLine = new DxfLine(new GeoPoint3(-45, 145, 0), new GeoPoint3(-15, 145, 0))
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                LineWeight = DxfLineWeight.LineWeight200,
+            };
+            layout.Block.AppendEntity(noteOverVp);
+            layout.Block.AppendEntity(offPaperLine);
+            doc.Regen();
+
+            var view = new CadView(600, 400);
+            view.ZoomTo(new DisplayBox(-60, 0, 190, 160));
+            var options = new CanvasOptions
+            {
+                Background = 0x202020,
+                Paper = 0xFFFFFF,
+                ShowLineWeights = true,
+            };
+
+            using (SKBitmap bmp = RenderToBitmap(600, 400, (canvas, renderer) =>
+                {
+                    renderer.RenderScene(canvas, doc, layout, view, options);
+                    renderer.RenderFaded(
+                        canvas,
+                        doc,
+                        layout,
+                        view,
+                        options,
+                        new[] { vpOnPaper, vpStraddling, offPaperLine.Handle },
+                        0.0
+                    );
+                }))
+            {
+                // 1. Inside the on-paper viewport (above the blue note at y = 35): no pixel >32 off white, no dark bands.
+                int minX = (int)Math.Ceiling(view.DrawingToScreen.X(28, 122));
+                int maxX = (int)Math.Floor(view.DrawingToScreen.X(152, 122));
+                int minY = (int)Math.Ceiling(view.DrawingToScreen.Y(28, 122));
+                int maxY = (int)Math.Floor(view.DrawingToScreen.Y(28, 45));
+                int offWhite = 0;
+                int darkPixels = 0;
+                int worstDev = 0;
+
+                for (int y = minY; y <= maxY; y++)
+                {
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+                        int dev = 255 - Math.Min(c.Red, Math.Min(c.Green, c.Blue));
+
+                        if (dev > 32)
+                        {
+                            offWhite++;
+                        }
+
+                        if (c.Red < 64 && c.Green < 64 && c.Blue < 64)
+                        {
+                            darkPixels++;
+                        }
+
+                        if (dev > worstDev)
+                        {
+                            worstDev = dev;
+                        }
+                    }
+                }
+
+                Assert.Equal(0, darkPixels);
+                Assert.True(
+                    offWhite == 0,
+                    $"On-paper faded viewport must leave no ghosts or dark bands, got {offWhite} pixels >32 off white (worst dev={worstDev})."
+                );
+
+                // 2. Non-faded blue line crossing the on-paper viewport must remain drawn inside the viewport.
+                int blueInVp = 0;
+                int noteY = (int)Math.Round(view.DrawingToScreen.Y(90, 35));
+
+                for (int x = minX; x <= maxX; x++)
+                {
+                    SKColor c = bmp.GetPixel(x, noteY);
+
+                    if (c.Blue > 180 && c.Red < 50 && c.Green < 50)
+                    {
+                        blueInVp++;
+                    }
+                }
+
+                Assert.True(
+                    blueInVp > 80,
+                    "Non-faded blue paper line over faded viewport must stay drawn, got " + blueInVp
+                );
+
+                // 3. Straddling viewport: off-paper left half (x = -40..-15) must blank to dark canvas 0x202020, not white.
+                int offMinX = (int)Math.Ceiling(view.DrawingToScreen.X(-40, 115));
+                int offMaxX = (int)Math.Floor(view.DrawingToScreen.X(-18, 115));
+                int offMinY = (int)Math.Ceiling(view.DrawingToScreen.Y(-40, 115));
+                int offMaxY = (int)Math.Floor(view.DrawingToScreen.Y(-40, 45));
+                int brightOnPasteboard = 0;
+
+                for (int y = offMinY; y <= offMaxY; y++)
+                {
+                    for (int x = offMinX; x <= offMaxX; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+
+                        if (
+                            Math.Abs(c.Red - 0x20) > 32
+                            || Math.Abs(c.Green - 0x20) > 32
+                            || Math.Abs(c.Blue - 0x20) > 32
+                        )
+                        {
+                            brightOnPasteboard++;
+                        }
+                    }
+                }
+
+                Assert.True(
+                    brightOnPasteboard == 0,
+                    "Off-paper half of a faded viewport must blank to canvas background 0x202020, got "
+                        + brightOnPasteboard
+                        + " pixels >32 off 0x202020."
+                );
+
+                // 4. Faded paper-space line sitting off the paper must also blank to 0x202020, not white paper.
+                int lineMinX = (int)Math.Ceiling(view.DrawingToScreen.X(-43, 145));
+                int lineMaxX = (int)Math.Floor(view.DrawingToScreen.X(-17, 145));
+                int lineY = (int)Math.Round(view.DrawingToScreen.Y(-30, 145));
+                int offBgOnLine = 0;
+
+                for (int y = lineY - 4; y <= lineY + 4; y++)
+                {
+                    for (int x = lineMinX; x <= lineMaxX; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+
+                        if (
+                            Math.Abs(c.Red - 0x20) > 32
+                            || Math.Abs(c.Green - 0x20) > 32
+                            || Math.Abs(c.Blue - 0x20) > 32
+                        )
+                        {
+                            offBgOnLine++;
+                        }
+                    }
+                }
+
+                Assert.True(
+                    offBgOnLine == 0,
+                    "Faded paper-space line outside PaperBounds must blank to canvas background 0x202020, got "
+                        + offBgOnLine
+                        + " pixels >32 off 0x202020."
+                );
+            }
+        }
+
+        [Fact]
+        public void H7_RenderFaded_ClippedViewport_BlanksInteriorAndPreservesBoundaryAndNotes()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+
+            for (int k = 0; k < 5; k++)
+            {
+                db.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(0, 10 + k * 20, 0), new GeoPoint3(120, 25 + k * 20, 0))
+                    {
+                        Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                    }
+                );
+            }
+
+            CadDocument doc = CadDocument.From(db, "h7-clipped-vp.dxf");
+            CadSpace layout = doc.Spaces.Single(s => s.Name == "Layout1");
+            string vpHandle = CadLayouts.AddViewport(
+                doc,
+                "Layout1",
+                new[] { 20.0, 20.0, 140.0, 140.0 },
+                "1:1",
+                new[] { 60.0, 60.0 },
+                null
+            );
+            var vp = (DxfViewport)doc.FindEntity(vpHandle);
+            var boundary = new DxfCircle(new GeoPoint3(80, 80, 0), new GeoVector3(0, 0, 1), 50)
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3),
+                LineWeight = DxfLineWeight.LineWeight200,
+            };
+            layout.Block.AppendEntity(boundary);
+            vp.ClipTo(boundary);
+            var note = new DxfLine(new GeoPoint3(40, 50, 0), new GeoPoint3(120, 50, 0))
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5),
+                LineWeight = DxfLineWeight.LineWeight200,
+            };
+            layout.Block.AppendEntity(note);
+            doc.Regen();
+
+            var view = new CadView(300, 300);
+            view.ZoomTo(new DisplayBox(10, 10, 150, 150));
+            var options = new CanvasOptions
+            {
+                Background = 0x202020,
+                Paper = 0xFFFFFF,
+                ShowLineWeights = true,
+            };
+
+            using (SKBitmap bmp = RenderToBitmap(300, 300, (canvas, renderer) =>
+                {
+                    renderer.RenderScene(canvas, doc, layout, view, options);
+                    renderer.RenderFaded(canvas, doc, layout, view, options, new[] { vpHandle }, 0.0);
+                }))
+            {
+                // Upper interior of the circular clip (clear of the blue note at y = 50 and the circle border at r = 50).
+                int minX = (int)Math.Ceiling(view.DrawingToScreen.X(55, 110));
+                int maxX = (int)Math.Floor(view.DrawingToScreen.X(105, 110));
+                int minY = (int)Math.Ceiling(view.DrawingToScreen.Y(55, 110));
+                int maxY = (int)Math.Floor(view.DrawingToScreen.Y(55, 65));
+                int offWhite = 0;
+
+                for (int y = minY; y <= maxY; y++)
+                {
+                    for (int x = minX; x <= maxX; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+                        int dev = 255 - Math.Min(c.Red, Math.Min(c.Green, c.Blue));
+
+                        if (dev > 32)
+                        {
+                            offWhite++;
+                        }
+                    }
+                }
+
+                Assert.Equal(0, offWhite);
+
+                // Non-faded green boundary circle and non-faded blue paper note must remain drawn.
+                int greenBorder = 0;
+                int blueNote = 0;
+
+                for (int y = 0; y < 300; y++)
+                {
+                    for (int x = 0; x < 300; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+
+                        if (c.Green > 180 && c.Red < 50 && c.Blue < 50)
+                        {
+                            greenBorder++;
+                        }
+
+                        if (c.Blue > 180 && c.Red < 50 && c.Green < 50)
+                        {
+                            blueNote++;
+                        }
+                    }
+                }
+
+                Assert.True(greenBorder > 100, "Non-faded clip boundary entity must stay drawn, got " + greenBorder);
+                Assert.True(
+                    blueNote > 80,
+                    "Non-faded blue paper note over clipped viewport must stay drawn, got " + blueNote
                 );
             }
         }
