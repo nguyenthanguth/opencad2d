@@ -193,7 +193,13 @@ namespace OpenCAD2D
                         splines++;
                         break;
                     case DxfLine line:
-                        open.Add(line);
+                        // A line whose ends meet bounds nothing, and both its ends at one corner would make that corner a meeting of
+                        // four: AutoCAD 2021 rejects it as degenerate and still makes the region of the others.
+                        if (line.StartPoint.DistanceTo(line.EndPoint) > tolerance.EqualPoint)
+                        {
+                            open.Add(line);
+                        }
+
                         break;
                     case DxfArc arc:
                         open.Add(arc);
