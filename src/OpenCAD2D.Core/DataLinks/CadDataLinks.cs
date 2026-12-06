@@ -125,7 +125,7 @@ namespace OpenCAD2D
             Tables = link.GetTargets().Count;
             link.GetUpdateStatus(out DxfUpdateDirection direction, out DateTime time, out string message);
             LastUpdate = time == DateTime.MinValue ? (DateTime?)null : time;
-            Message = message;
+            Message = DxfReader.Carets(message);
         }
 
         internal DxfDataLink Link { get; }
@@ -711,7 +711,7 @@ namespace OpenCAD2D
             }
 
             string folder = FolderOf(document);
-            var chosen = links.ToList();
+            List<DxfDataLink> chosen = DistinctByHandle(links);
             var data = new Dictionary<string, CadSheet>(StringComparer.OrdinalIgnoreCase);
             var failures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var messages = new List<string>();
@@ -835,11 +835,11 @@ namespace OpenCAD2D
 
             string folder = FolderOf(document);
             var messages = new List<string>();
-            var outcome = new Dictionary<string, string>();
+            var outcome = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             int succeeded = 0;
             int failed = 0;
             int notAllowed = 0;
-            var chosen = links.ToList();
+            List<DxfDataLink> chosen = DistinctByHandle(links);
 
             foreach (DxfDataLink link in chosen)
             {
@@ -873,6 +873,17 @@ namespace OpenCAD2D
                     outcome[link.Handle] = exception.Message;
                     messages.Add(link.Name + ": " + exception.Message);
                 }
+            }
+
+            if (outcome.Count == 0)
+            {
+                return new CadDataLinkRun(
+                    CadEditResult.Done(Array.Empty<CadEditRecord>()),
+                    succeeded,
+                    failed,
+                    notAllowed,
+                    messages
+                );
             }
 
             CadEditResult edit = document.ApplyEdit(
@@ -1306,20 +1317,43 @@ namespace OpenCAD2D
             return (DxfDataLink)dictionary.GetAt(name);
         }
 
+        /// <summary>Deduplicates data links by handle (case-insensitive), keeping first-seen order.</summary>
+        private static List<DxfDataLink> DistinctByHandle(IEnumerable<DxfDataLink> links)
+        {
+            var unique = new List<DxfDataLink>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfDataLink link in links)
+            {
+                if (link != null && (link.Handle == null || seen.Add(link.Handle)))
+                {
+                    unique.Add(link);
+                }
+            }
+
+            return unique;
+        }
+
+        /// <summary>Index of the <c>AcDbDataLink</c> subclass marker (group 100), or -1 if absent.</summary>
+        private static int MarkerIndex(IReadOnlyList<DxfTypedValue> groups)
+        {
+            for (int i = 0; i < groups.Count; i++)
+            {
+                if (groups[i].TypeCode == 100 && groups[i].Value.Trim() == "AcDbDataLink")
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
         /// <summary>Writes a link's values again, the objects it is tied to (its 94 and 330s, and its 360) as they are.</summary>
         internal static void Rewrite(DxfDataLink link, LinkValues values)
         {
             DxfFile file = link.Item.File;
             IReadOnlyList<DxfTypedValue> all = file.GroupsOf(link.Item);
-            int marker = -1;
-
-            for (int i = 0; i < all.Count && marker < 0; i++)
-            {
-                if (all[i].TypeCode == 100 && all[i].Value.Trim() == "AcDbDataLink")
-                {
-                    marker = i;
-                }
-            }
+            int marker = MarkerIndex(all);
 
             if (marker < 0)
             {
@@ -1472,15 +1506,7 @@ namespace OpenCAD2D
         {
             DxfFile file = link.Item.File;
             IReadOnlyList<DxfTypedValue> all = file.GroupsOf(link.Item);
-            int marker = -1;
-
-            for (int i = 0; i < all.Count && marker < 0; i++)
-            {
-                if (all[i].TypeCode == 100 && all[i].Value.Trim() == "AcDbDataLink")
-                {
-                    marker = i;
-                }
-            }
+            int marker = MarkerIndex(all);
 
             if (marker < 0)
             {
