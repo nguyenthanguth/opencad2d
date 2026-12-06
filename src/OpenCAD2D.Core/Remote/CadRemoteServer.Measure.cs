@@ -13,18 +13,7 @@ namespace OpenCAD2D
     {
         private static JsonObject Measure(CadDocument document, JsonObject request)
         {
-            string text = TextMember(request, "fragment");
-            DxfDatabase fragment;
-
-            try
-            {
-                fragment = string.IsNullOrEmpty(text) ? null : DxfDatabase.Parse(text);
-            }
-            catch (Exception exception) when (!(exception is OutOfMemoryException))
-            {
-                throw new Refusal("The member fragment is not a drawing: " + exception.Message);
-            }
-
+            DxfDatabase fragment = ParseFragment(TextMember(request, "fragment"));
             DxfEntity entity = fragment?.ModelSpace.Cast<DxfEntity>().FirstOrDefault(e => !e.IsErased);
 
             if (entity == null)

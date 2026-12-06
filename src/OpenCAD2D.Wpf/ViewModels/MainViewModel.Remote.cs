@@ -95,12 +95,11 @@ namespace OpenCAD2D.Wpf
         {
             long said = HistoryAdded;
             string type = null;
+            bool isDwgOrTemplate = CadDrawingFile.IsDwgName(path) || CadDrawingFile.IsTemplateName(path);
 
             if (version != null)
             {
-                IEnumerable<string> types = CadDrawingFile.IsDwgName(path)
-                    ? CadExportJob.DwgSaveTypes
-                    : CadExportJob.DxfSaveTypes;
+                IEnumerable<string> types = isDwgOrTemplate ? CadExportJob.DwgSaveTypes : CadExportJob.DxfSaveTypes;
                 type = types.FirstOrDefault(t =>
                     string.Equals(
                         CadExportJob.DwgVersionOfType(t) ?? CadExportJob.DxfVersionOfType(t),
@@ -112,16 +111,34 @@ namespace OpenCAD2D.Wpf
                 if (type == null)
                 {
                     throw new InvalidOperationException(
-                        "A "
-                            + (CadDrawingFile.IsDwgName(path) ? "DWG" : "DXF")
-                            + " is not saved as version "
-                            + version
-                            + "."
+                        "A " + (isDwgOrTemplate ? "DWG" : "DXF") + " is not saved as version " + version + "."
                     );
                 }
             }
 
-            if (!ShowDocument(document) || !SaveAs(path, type))
+            if (!ShowDocument(document))
+            {
+                throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
+            }
+
+            // A remote save never opens the modal Template Options dialog: save a .dwt with default template options.
+            bool saved =
+                CadDrawingFile.IsTemplateName(path) && (type == null || CadExportJob.DwgVersionOfType(type) != null)
+                    ? SaveAs(
+                        path,
+                        type,
+                        new CadTemplateOptionsRequest(
+                            System.IO.Path.GetFullPath(path),
+                            document.Database.Measurement == DxfMeasurementValue.Metric
+                        )
+                        {
+                            Description = string.Empty,
+                            IsAccepted = true,
+                        }
+                    )
+                    : SaveAs(path, type);
+
+            if (!saved)
             {
                 throw new InvalidOperationException(SaidSince(said, "The drawing could not be saved."));
             }

@@ -46,10 +46,13 @@ namespace OpenCAD2D
 
                 if (file != null)
                 {
-                    // The folder is made once the text is built: an export that is refused leaves none.
-                    Directory.CreateDirectory(Path.GetDirectoryName(file));
+                    // The folder is made once the text is built, and any empty folders created are removed if writing fails.
                     var encoding = new UTF8Encoding(false);
-                    File.WriteAllText(file, text, encoding);
+                    WithOutputFolder(file, () =>
+                    {
+                        File.WriteAllText(file, text, encoding);
+                        return 0;
+                    });
                     return new JsonObject().Set("path", file).Set("bytes", (long)encoding.GetByteCount(text));
                 }
 
@@ -79,7 +82,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                throw new Refusal(exception.Message.Split('\n')[0].TrimEnd('\r'));
+                throw new Refusal(FirstLine(exception));
             }
         }
 
