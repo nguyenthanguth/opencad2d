@@ -624,6 +624,8 @@ namespace OpenCAD2D
         /// </summary>
         private static void AppendSeeds(DxfHatch hatch, List<CadBoundaryLoop> loops)
         {
+            int before = hatch.NumSeedPoints;
+
             foreach (CadBoundaryLoop loop in loops)
             {
                 if (loop.Seed is GeoPoint2 seed)
@@ -632,7 +634,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (hatch.NumSeedPoints == 0 && loops.Exists(l => l.Selected))
+            if (hatch.NumSeedPoints == before && loops.Exists(l => l.Selected))
             {
                 hatch.AppendSeedPoint(new GeoPoint2(0.0, 0.0));
             }

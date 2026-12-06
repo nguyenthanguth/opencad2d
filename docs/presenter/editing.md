@@ -963,7 +963,7 @@ every hatch selected, except ADd boundaries, Remove boundaries and ASsociate, wh
 boundary associativity removed.` Style asks Ignore, Outer or Normal. Properties asks the pattern, scale and angle as -HATCH's
 Properties does and lays them on each hatch, which keeps its own origin, association, island style and annotative state. DRaw order asks the five
 orders of -HATCH. ADd boundaries asks `Specify internal point or [Select objects]:` until Enter and adds each area found, or the
-loops of the closed objects selected, to the hatch, which follows their objects too where it followed those it had. Remove
+loops of the closed objects selected, along with their seed points, to the hatch, which follows their objects too where it followed those it had. Remove
 boundaries asks `Select objects:` and takes out the loops made of the objects selected (for a hatch that follows none, the loop
 with the same corners), an outer loop taking its nested islands with it while selecting one island leaves sibling islands alone. recreate Boundary asks `Enter type of boundary object
 [Region/Polyline] <Polyline>:` and `Reassociate hatch with new boundary? [Yes/No] <N>:`, and makes on the current layer a closed

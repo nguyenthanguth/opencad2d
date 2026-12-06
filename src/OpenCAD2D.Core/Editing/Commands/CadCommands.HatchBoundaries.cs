@@ -507,6 +507,7 @@ namespace OpenCAD2D
 
                 List<CadBoundaryLoop> added = KeptLoops(picks);
                 AppendLoops(h, added);
+                AppendSeeds(h, added);
 
                 if (follow)
                 {
