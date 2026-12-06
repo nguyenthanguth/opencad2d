@@ -640,25 +640,29 @@ namespace OpenCAD2D
                         PreserveStored(currentField, priorDraft);
                     }
 
-                    if (Update(entity, new CadFieldContext(document, reason) { Variable = variable }))
+                    bool textChanged = Update(entity, new CadFieldContext(document, reason) { Variable = variable });
+
+                    if (textChanged)
                     {
                         changed++;
+                    }
 
-                        if (undo != null)
+                    // Update always rewrites the entity's FIELD record (e.g. stored value/timestamp on MTEXT, TEXT, ATTRIB, ATTDEF),
+                    // so record an undo entry whenever Update ran even when the shown words stayed the same.
+                    if (undo != null)
+                    {
+                        DxfEntity capturedEntity = entity;
+                        DxfFieldDraft capturedDraft = priorDraft;
+                        string capturedWords = priorWords;
+                        undo.Add(() =>
                         {
-                            DxfEntity capturedEntity = entity;
-                            DxfFieldDraft capturedDraft = priorDraft;
-                            string capturedWords = priorWords;
-                            undo.Add(() =>
+                            if (capturedDraft != null)
                             {
-                                if (capturedDraft != null)
-                                {
-                                    capturedEntity.SetField("TEXT", capturedDraft);
-                                }
+                                capturedEntity.SetField("TEXT", capturedDraft);
+                            }
 
-                                SetWords(capturedEntity, capturedWords);
-                            });
-                        }
+                            SetWords(capturedEntity, capturedWords);
+                        });
                     }
                 }
                 // One text that cannot be worked out (a bad format, a DIESEL call out of range) is skipped; the rest go on.
@@ -675,17 +679,24 @@ namespace OpenCAD2D
                 {
                     try
                     {
-                        if (CadTableEditor.UpdateFields(document, table, reason, variable) > 0)
+                        var tableUndo = undo != null ? new List<Action>() : null;
+
+                        if (CadTableEditor.UpdateFields(document, table, reason, variable, tableUndo) > 0)
                         {
                             CadTableEditor.Redraw(table, document);
                             changed++;
 
-                            if (undo != null)
+                            if (undo != null && tableUndo.Count > 0)
                             {
                                 DxfTable capturedTable = table;
+                                List<Action> capturedRestores = tableUndo;
                                 undo.Add(() =>
                                 {
-                                    CadTableEditor.UpdateFields(document, capturedTable, reason, variable);
+                                    for (int i = capturedRestores.Count - 1; i >= 0; i--)
+                                    {
+                                        capturedRestores[i]();
+                                    }
+
                                     CadTableEditor.Redraw(capturedTable, document);
                                 });
                             }

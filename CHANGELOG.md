@@ -12,7 +12,6 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `-PLOT` and `EXPORTPDF` write failures no longer print a contradictory missing PDF writer message, and `TABLEEXPORT` and vector exports validate invalid output paths cleanly.
 - **FIXED.** External references, PDF underlays and bitonal images now recover once a temporary file lock is released, cancelling a background open releases Xref folder watchers, and eTransmit can package files open for writing in other programs without leaving empty output folders on failure.
 - **FIXED.** Drag-and-drop handles invalid paths and folders named `*.dwg` or `*.lsp` safely while still ignoring Python tool folders quietly when no drawing is open or a command is waiting; file dialogs handle invalid paths and missing folders safely; `RECOVER` hides internal error details and handles long paths; and settings, plugin and Share installs reject damaged blank settings files, avoid overwriting unread settings, and report when plugin settings cannot be saved.
-
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

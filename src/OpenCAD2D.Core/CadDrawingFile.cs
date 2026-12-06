@@ -527,15 +527,15 @@ namespace OpenCAD2D
                 }
 
                 // Stage a copy-over backup only when the target can be opened for writing with write sharing.
-                if (backup != null && CanWrite(target, FileShare.ReadWrite))
+                bool targetWasWritable = CadSettingsFile.CanOpenForWrite(target);
+
+                if (backup != null && targetWasWritable)
                 {
                     stagedBackup = StageCopy(target, backup);
                 }
 
                 string beforeHash =
-                    stagedBackup == null && CanWrite(target, FileShare.ReadWrite)
-                        ? CadSettingsFile.TrySha256(target)
-                        : null;
+                    stagedBackup == null && targetWasWritable ? CadSettingsFile.TrySha256(target) : null;
 
                 try
                 {
@@ -560,20 +560,18 @@ namespace OpenCAD2D
                         && stagedBackup == null
                         && File.Exists(temporary)
                         && (
-                            !File.Exists(target)
-                            || (
-                                beforeHash != null
-                                && !string.Equals(
-                                    CadSettingsFile.TrySha256(target),
-                                    beforeHash,
-                                    StringComparison.Ordinal
-                                )
-                            )
+                            CadSettingsFile.IsKept(temporary)
+                            || !CadSettingsFile.IsTargetProvenUnchanged(target, true, beforeHash, targetWasWritable)
                         )
                     )
                 {
-                    // Copy-over truncated or corrupted the target without a staged copy: keep the finished temporary file
+                    // Copy-over failed without proving the target unchanged: keep the finished temporary file
                     // so neither the old file nor the new save is lost.
+                    if (CadSettingsFile.IsKept(temporary))
+                    {
+                        throw;
+                    }
+
                     keepTemporary = true;
                     throw new IOException(
                         exception.Message

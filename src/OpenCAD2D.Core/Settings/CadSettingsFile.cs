@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -346,7 +347,6 @@ namespace OpenCAD2D
             string full = ResolveLink(FullPath(path));
             string target = LongIfNeeded(full);
             string temp = TempName(full);
-            bool keepTemp = false;
 
             try
             {
@@ -364,7 +364,6 @@ namespace OpenCAD2D
                             + exception.Message
                     );
                     string elsewhere = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tmp");
-                    bool keepElsewhere = false;
 
                     try
                     {
@@ -380,14 +379,11 @@ namespace OpenCAD2D
                             }
                         }
 
-                        CopyOverOrKeepTemp(elsewhere, target, copyOver ?? DefaultCopyOver, ref keepElsewhere);
+                        CopyOverOrKeepTemp(elsewhere, target, copyOver ?? DefaultCopyOver);
                     }
                     finally
                     {
-                        if (!keepElsewhere)
-                        {
-                            Discard(elsewhere);
-                        }
+                        Discard(elsewhere);
                     }
 
                     return;
@@ -401,14 +397,11 @@ namespace OpenCAD2D
                     }
                 }
 
-                Replace(temp, target, null, copyOver, ref keepTemp);
+                Replace(temp, target, null, copyOver);
             }
             finally
             {
-                if (!keepTemp)
-                {
-                    Discard(temp);
-                }
+                Discard(temp);
             }
         }
 
@@ -586,19 +579,12 @@ namespace OpenCAD2D
         /// <param name="target">The file to replace, not a link.</param>
         internal static void Replace(string temp, string target) => Replace(temp, target, null);
 
-        internal static void Replace(string temp, string target, Action onRetry)
-        {
-            bool keepTemp = false;
-            Replace(temp, target, onRetry, null, ref keepTemp);
-        }
+        private static readonly HashSet<string> KeptTemporaries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        private static void Replace(
-            string temp,
-            string target,
-            Action onRetry,
-            Action<string, string> copyOver,
-            ref bool keepTemp
-        )
+        internal static void Replace(string temp, string target, Action onRetry) =>
+            Replace(temp, target, onRetry, null);
+
+        private static void Replace(string temp, string target, Action onRetry, Action<string, string> copyOver)
         {
             temp = LongIfNeeded(temp);
             target = LongIfNeeded(target);
@@ -642,27 +628,71 @@ namespace OpenCAD2D
                             + " could not be replaced; it is written over: "
                             + exception.Message
                     );
-                    CopyOverOrKeepTemp(temp, target, copyOver ?? DefaultCopyOver, ref keepTemp);
+                    CopyOverOrKeepTemp(temp, target, copyOver ?? DefaultCopyOver);
                     return;
                 }
             }
         }
 
-        private static void DefaultCopyOver(string source, string target) => File.Copy(source, target, true);
+        private static void DefaultCopyOver(string source, string target)
+        {
+            if (!File.Exists(target))
+            {
+                File.Copy(source, target, true);
+                return;
+            }
+
+            // Open the existing target without truncating first and lock the full byte range before writing any byte,
+            // so another process's byte-range lock fails cleanly without emptying or NUL-filling the target.
+            using (
+                var dst = new FileStream(
+                    target,
+                    FileMode.Open,
+                    FileAccess.Write,
+                    FileShare.ReadWrite | FileShare.Delete
+                )
+            )
+            {
+                dst.Lock(0, long.MaxValue);
+
+                try
+                {
+                    using (
+                        var src = new FileStream(
+                            source,
+                            FileMode.Open,
+                            FileAccess.Read,
+                            FileShare.ReadWrite | FileShare.Delete
+                        )
+                    )
+                    {
+                        dst.Position = 0;
+                        src.CopyTo(dst);
+                        dst.SetLength(dst.Position);
+                        dst.Flush(true);
+                    }
+                }
+                finally
+                {
+                    try
+                    {
+                        dst.Unlock(0, long.MaxValue);
+                    }
+                    catch (IOException) { }
+                }
+            }
+        }
 
         /// <summary>
-        /// Copies <paramref name="source"/> over <paramref name="target"/>; if the copy throws after removing or altering
-        /// <paramref name="target"/>, keeps <paramref name="source"/> and names it in the thrown <see cref="IOException"/>.
+        /// Copies <paramref name="source"/> over <paramref name="target"/>; if the copy throws and <paramref name="target"/>
+        /// cannot be proven unchanged, keeps <paramref name="source"/> (protected against subsequent <see cref="Discard"/>)
+        /// and names it in the thrown <see cref="IOException"/>.
         /// </summary>
-        private static void CopyOverOrKeepTemp(
-            string source,
-            string target,
-            Action<string, string> copyOver,
-            ref bool keepSource
-        )
+        private static void CopyOverOrKeepTemp(string source, string target, Action<string, string> copyOver)
         {
             bool targetExisted = File.Exists(target);
             string beforeHash = targetExisted ? TrySha256(target) : null;
+            bool targetWasWritable = targetExisted && CanOpenForWrite(target);
 
             try
             {
@@ -671,20 +701,10 @@ namespace OpenCAD2D
             catch (Exception exception)
                 when ((exception is IOException || exception is UnauthorizedAccessException)
                     && File.Exists(source)
-                    && (
-                        !targetExisted
-                            ? File.Exists(target)
-                            : (
-                                !File.Exists(target)
-                                || (
-                                    beforeHash != null
-                                    && !string.Equals(TrySha256(target), beforeHash, StringComparison.Ordinal)
-                                )
-                            )
-                    )
+                    && !IsTargetProvenUnchanged(target, targetExisted, beforeHash, targetWasWritable)
                 )
             {
-                keepSource = true;
+                MarkKept(source);
                 throw new IOException(
                     exception.Message
                         + " The target file may be damaged and the finished copy is kept as "
@@ -692,6 +712,88 @@ namespace OpenCAD2D
                         + ".",
                     exception
                 );
+            }
+        }
+
+        internal static bool CanOpenForWrite(string path)
+        {
+            try
+            {
+                using (
+                    new FileStream(
+                        LongIfNeeded(path),
+                        FileMode.Open,
+                        FileAccess.Write,
+                        FileShare.ReadWrite | FileShare.Delete
+                    )
+                ) { }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        internal static bool IsTargetProvenUnchanged(
+            string target,
+            bool targetExisted,
+            string beforeHash,
+            bool targetWasWritable
+        )
+        {
+            if (!targetExisted)
+            {
+                return !File.Exists(target);
+            }
+
+            if (!File.Exists(target))
+            {
+                return false;
+            }
+
+            if (beforeHash != null)
+            {
+                return string.Equals(TrySha256(target), beforeHash, StringComparison.Ordinal);
+            }
+
+            // Target could not be hashed before the copy: only safe to assume untouched when it could not be opened for write (e.g. FileShare.None).
+            return !targetWasWritable;
+        }
+
+        internal static void MarkKept(string temp)
+        {
+            if (string.IsNullOrEmpty(temp))
+            {
+                return;
+            }
+
+            string key = LongIfNeeded(temp);
+
+            lock (KeptTemporaries)
+            {
+                if (KeptTemporaries.Count >= 256)
+                {
+                    KeptTemporaries.Clear();
+                }
+
+                KeptTemporaries.Add(key);
+            }
+        }
+
+        internal static bool IsKept(string temp)
+        {
+            if (string.IsNullOrEmpty(temp))
+            {
+                return false;
+            }
+
+            string key = LongIfNeeded(temp);
+
+            lock (KeptTemporaries)
+            {
+                return KeptTemporaries.Contains(key);
             }
         }
 
@@ -719,13 +821,21 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Deletes a temporary file, clearing a read-only mark a copy of a read-only file carries; a file already gone or one that cannot be deleted is passed over.</summary>
+        /// <summary>Deletes a temporary file, clearing a read-only mark a copy of a read-only file carries; a file kept after a failed replace, already gone, or one that cannot be deleted is passed over.</summary>
         /// <param name="temp">The temporary file.</param>
         internal static void Discard(string temp)
         {
             try
             {
                 temp = LongIfNeeded(temp);
+
+                lock (KeptTemporaries)
+                {
+                    if (KeptTemporaries.Remove(temp))
+                    {
+                        return;
+                    }
+                }
 
                 if (File.Exists(temp))
                 {

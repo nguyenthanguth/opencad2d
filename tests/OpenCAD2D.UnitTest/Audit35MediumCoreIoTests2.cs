@@ -106,6 +106,78 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void Row20_SaveAs_failure_restores_table_field_cells_and_attribute_field_records()
+        {
+            string folder = Path.Combine(_root, "row20-table-att");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "fields-table-att.dxf");
+
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var table = new DxfTable(new GeoPoint3(0, 0, 0), 2, 2, 10.0, 20.0);
+            db.ModelSpace.AppendEntity(table);
+
+            var block = new DxfBlockTableRecord { Name = "TITLEBLK" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            var attDef = new DxfAttributeDefinition(new GeoPoint3(0, 0, 0), "init", "SAVED", "Saved", null)
+            {
+                Height = 2.5,
+            };
+            block.AppendEntity(attDef);
+
+            var insert = new DxfBlockReference(new GeoPoint3(50, 0, 0), block);
+            db.ModelSpace.AppendEntity(insert);
+            var attRef = new DxfAttributeReference();
+            attRef.SetAttributeFromBlock(attDef, insert.BlockTransform);
+            insert.AttributeCollection.AppendAttribute(attRef);
+
+            CadDocument doc = CadDocument.From(db);
+            doc.SaveAs(path);
+
+            const string oldJulian = "2450000.25";
+            doc.Database.SetHeader("$TDUPDATE", new DxfTypedValue(40, oldJulian));
+            var oldCtx = new CadFieldContext(doc)
+            {
+                Now = new DateTime(1995, 10, 9, 12, 0, 0),
+                Culture = CultureInfo.InvariantCulture,
+            };
+
+            // Attach SaveDate field to the table cell (via CadTableEditor so ACAD_FIELDLIST lists the table) and to the attribute.
+            CadEditResult inserted = CadTableEditor.InsertField(
+                doc,
+                table.Handle,
+                0,
+                0,
+                "%<\\AcVar SaveDate \\f \"yyyy-MM-dd\">%"
+            );
+            Assert.True(inserted.Succeeded);
+            table.SetFieldValue(0, 0, "1995-10-09");
+            Assert.True(CadFields.Set(attRef, "%<\\AcVar SaveDate \\f \"yyyy-MM-dd\">%", oldCtx));
+
+            string beforeTableCell = table.GetValue(0, 0, 0) as string;
+            string beforeAttText = attRef.TextString;
+            string beforeAttFieldShown = Assert.Single(CadFields.ShownOf(attRef));
+            Assert.Equal("1995-10-09", beforeTableCell);
+            Assert.Equal("1995-10-09", beforeAttText);
+            Assert.Equal("1995-10-09", beforeAttFieldShown);
+
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+
+            try
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => doc.SaveAs(path));
+
+                Assert.Equal(beforeTableCell, table.GetValue(0, 0, 0) as string);
+                Assert.Equal(beforeAttText, attRef.TextString);
+                Assert.Equal(beforeAttFieldShown, Assert.Single(CadFields.ShownOf(attRef)));
+            }
+            finally
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+            }
+        }
+
         // Row #21
         [Fact]
         public void Row21_GlobalSettings_SaveChanged_does_not_overwrite_when_on_disk_file_cannot_be_read()
@@ -204,9 +276,10 @@ namespace OpenCAD2D.UnitTest
                 Directory.CreateDirectory(parent);
 
                 // Install B must contend on the exact same lock file and time out instead of acquiring a second lock.
-                await Assert.ThrowsAsync<ShareException>(() =>
+                ShareException blocked = await Assert.ThrowsAsync<ShareException>(() =>
                     ShareInstaller.AcquireFolderLockAsync(target, CancellationToken.None, timeoutMilliseconds: 200)
                 );
+                Assert.Contains("did not finish in time", blocked.Message, StringComparison.OrdinalIgnoreCase);
             }
 
             // Once A releases the lock, B acquires it immediately.

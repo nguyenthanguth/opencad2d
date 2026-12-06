@@ -189,6 +189,152 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void Row01_Byte_range_locked_target_preserves_old_target_and_kept_temp_across_all_save_paths()
+        {
+            string oldText = new string('A', 200000);
+            string newText = new string('B', 300000);
+            byte[] oldBytes = Encoding.ASCII.GetBytes(oldText);
+            byte[] newBytes = Encoding.ASCII.GetBytes(newText);
+
+            // 1. CadSettingsFile.ReplacingText with byte-range lock at offset 4096.
+            string dir1 = Path.Combine(_root, "row01-brl-replacing");
+            Directory.CreateDirectory(dir1);
+            string path1 = Path.Combine(dir1, "plan.json");
+            File.WriteAllBytes(path1, oldBytes);
+
+            using (var holder = new FileStream(path1, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                holder.Lock(4096, 4096);
+                try
+                {
+                    IOException ex = Assert.Throws<IOException>(() =>
+                        CadSettingsFile.ReplacingText(path1, newText, new UTF8Encoding(false))
+                    );
+                    string[] temps = Directory.GetFiles(dir1, "plan.json.*.tmp");
+                    Assert.Single(temps);
+                    Assert.Contains(temps[0], ex.Message);
+                    Assert.Equal(newBytes, File.ReadAllBytes(temps[0]));
+                }
+                finally
+                {
+                    holder.Unlock(4096, 4096);
+                }
+            }
+
+            Assert.Equal(oldBytes, File.ReadAllBytes(path1));
+
+            // 2. CadDrawingFile.WriteAtomically (keepBackup: false, lock from 0) and (keepBackup: true, lock from 4096).
+            foreach (bool keepBackup in new[] { false, true })
+            {
+                string dir2 = Path.Combine(_root, keepBackup ? "row01-brl-dwg-bak" : "row01-brl-dwg-nobak");
+                Directory.CreateDirectory(dir2);
+                string path2 = Path.Combine(dir2, "plan.dxf");
+                File.WriteAllBytes(path2, oldBytes);
+                long offset = keepBackup ? 4096 : 0;
+
+                using (var holder = new FileStream(path2, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+                {
+                    holder.Lock(offset, 4096);
+                    try
+                    {
+                        IOException ex = Assert.Throws<IOException>(() =>
+                            CadDrawingFile.WriteAtomically(
+                                path2,
+                                tmp => File.WriteAllBytes(tmp, newBytes),
+                                keepBackup: keepBackup
+                            )
+                        );
+                        string[] temps = Directory.GetFiles(dir2, "plan.dxf.*.tmp");
+                        Assert.Single(temps);
+                        Assert.Contains(temps[0], ex.Message);
+                        Assert.Equal(newBytes, File.ReadAllBytes(temps[0]));
+                    }
+                    finally
+                    {
+                        holder.Unlock(offset, 4096);
+                    }
+                }
+
+                Assert.Equal(oldBytes, File.ReadAllBytes(path2));
+            }
+
+            // 3. 2-argument and 3-argument CadSettingsFile.Replace followed by CadSettingsFile.Discard (as CadWorkbook calls it).
+            foreach (bool useThreeArg in new[] { false, true })
+            {
+                string dir3 = Path.Combine(_root, useThreeArg ? "row01-brl-rep3" : "row01-brl-rep2");
+                Directory.CreateDirectory(dir3);
+                string path3 = Path.Combine(dir3, "book.xlsx");
+                string temp3 = CadSettingsFile.TempName(path3);
+                File.WriteAllBytes(path3, oldBytes);
+                File.WriteAllBytes(temp3, newBytes);
+
+                using (var holder = new FileStream(path3, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+                {
+                    holder.Lock(4096, 4096);
+                    try
+                    {
+                        IOException ex = Assert.Throws<IOException>(() =>
+                        {
+                            try
+                            {
+                                if (useThreeArg)
+                                {
+                                    CadSettingsFile.Replace(temp3, path3, () => { });
+                                }
+                                else
+                                {
+                                    CadSettingsFile.Replace(temp3, path3);
+                                }
+                            }
+                            finally
+                            {
+                                CadSettingsFile.Discard(temp3);
+                            }
+                        });
+
+                        Assert.Contains(temp3, ex.Message);
+                        Assert.True(
+                            File.Exists(temp3),
+                            "Discard after a failed Replace must keep the temporary copy named in the exception."
+                        );
+                        Assert.Equal(newBytes, File.ReadAllBytes(temp3));
+                    }
+                    finally
+                    {
+                        holder.Unlock(4096, 4096);
+                    }
+                }
+
+                Assert.Equal(oldBytes, File.ReadAllBytes(path3));
+            }
+
+            // 4. Regression check: unlocked FileShare.ReadWrite (S4) still succeeds via copy-over with no temp left,
+            //    and FileShare.None (S2) leaves old file intact with no temp left.
+            string dir4 = Path.Combine(_root, "row01-s4-s2");
+            Directory.CreateDirectory(dir4);
+            string path4 = Path.Combine(dir4, "shared.json");
+            File.WriteAllBytes(path4, oldBytes);
+
+            using (new FileStream(path4, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            {
+                CadSettingsFile.ReplacingText(path4, newText, new UTF8Encoding(false));
+            }
+
+            Assert.Equal(newBytes, File.ReadAllBytes(path4));
+            Assert.Empty(Directory.GetFiles(dir4, "shared.json.*.tmp"));
+
+            using (new FileStream(path4, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.Throws<IOException>(() =>
+                    CadSettingsFile.ReplacingText(path4, oldText, new UTF8Encoding(false))
+                );
+            }
+
+            Assert.Equal(newBytes, File.ReadAllBytes(path4));
+            Assert.Empty(Directory.GetFiles(dir4, "shared.json.*.tmp"));
+        }
+
         // Row #2
         [Fact]
         public void Row02_RefClose_Save_uses_atomic_replace_when_xref_is_held_with_FileShare_Read_and_Delete()

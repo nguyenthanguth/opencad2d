@@ -71,9 +71,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadDrawingFile.Save(host, hostPath);
 
                 var reached = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                CadDocument captured = null;
                 var model = new MainViewModel();
                 model.PrepareOpeningDisplay = (doc, space, progress, stop) =>
                 {
+                    captured = doc;
+                    doc.Xrefs.WatchFiles = true;
                     doc.PrepareDisplay(space, progress, stop);
                     reached.TrySetResult(true);
                     stop.WaitHandle.WaitOne(TimeSpan.FromSeconds(10));
@@ -85,9 +88,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(model.CancelOpening());
                 Assert.False(Wait(opened));
 
-                // If TellClosed disposed document.Xrefs, no FileSystemWatcher still holds an open handle on xrefDir.
-                Directory.Delete(xrefDir, true);
-                Assert.False(Directory.Exists(xrefDir));
+                // TellClosed must dispose document.Xrefs (stopping watching and ignoring subsequent WatchFiles = true).
+                Assert.NotNull(captured);
+                Assert.False(captured.Xrefs.WatchFiles);
+                captured.Xrefs.WatchFiles = true;
+                Assert.False(captured.Xrefs.WatchFiles);
             });
         }
 
