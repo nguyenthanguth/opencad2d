@@ -90,7 +90,6 @@ namespace OpenCAD2D
             "EXPORTDWFX",
             "EXPORTPDF",
             "JPGOUT",
-            "LAYTRANS",
             "NEWSHEETSET",
             "PLOT",
             "-PLOT",

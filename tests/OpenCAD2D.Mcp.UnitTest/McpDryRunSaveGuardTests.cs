@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -459,6 +461,318 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             Assert.Null(last);
         }
+
+        [Fact]
+        public async Task File_mode_dry_run_refuses_lisp_file_writes_to_drawing_path_and_allows_reads()
+        {
+            string folder = TestFolder.Make("fu6-r2-lisp-file");
+            string path = Drawings.Plate(folder);
+            byte[] originalBytes = File.ReadAllBytes(path);
+            string junkPath = Path.Combine(folder, "junk.txt");
+            string movedPath = Path.Combine(folder, "moved.dxf");
+            File.WriteAllText(junkPath, "junk\n");
+
+            string qPath = LispQuote(path);
+            string qAlias = LispQuote(Path.Combine(folder, "..", Path.GetFileName(folder), Path.GetFileName(path)));
+            string qJunk = LispQuote(junkPath);
+            string qMoved = LispQuote(movedPath);
+
+            await using McpHarness harness = await McpHarness.StartAsync(
+                new McpOptions { File = path, AllowScripts = true }
+            );
+
+            string[] badScripts =
+            {
+                "(setq f (open " + qPath + " \"w\")) (write-line \"x\" f) (close f)",
+                "(setq f (open " + qAlias + " \"w\")) (write-line \"x\" f) (close f)",
+                "(vl-catch-all-apply 'open (list " + qPath + " \"w\"))",
+                "(setq f (open " + qPath + " \"a\")) (write-line \"x\" f) (close f)",
+                "(vl-file-copy " + qJunk + " " + qPath + " T)",
+                "(vl-file-rename " + qPath + " " + qMoved + ")",
+                "(vl-file-rename " + qJunk + " " + qPath + ")",
+                "(vl-file-delete " + qPath + ")",
+            };
+
+            foreach (string script in badScripts)
+            {
+                string steps = StepsJson(new { tool = "run_command", arguments = new { text = script } });
+                JsonNode result = await Plan(harness, steps, dryRun: true);
+                Assert.False((bool)result["ok"], "Expected dry-run refusal for LISP file script: " + script);
+                string message = (string)result["message"];
+                Assert.DoesNotContain("everything was taken back", message);
+                string error = (string)result["steps"][0]["error"];
+                Assert.NotNull(error);
+                Assert.Contains("dry run", error, StringComparison.OrdinalIgnoreCase);
+                Assert.True(File.Exists(path), "Drawing file was removed by: " + script);
+                Assert.False(File.Exists(movedPath), "Drawing file was moved by: " + script);
+                Assert.Equal(originalBytes, File.ReadAllBytes(path));
+            }
+
+            // Reading the drawing file via (open ... "r") during a dry run is still allowed.
+            string readSteps = StepsJson(
+                new
+                {
+                    tool = "run_command",
+                    arguments = new { text = "(setq f (open " + qPath + " \"r\")) (read-line f) (close f)" },
+                }
+            );
+            JsonNode readOk = await Plan(harness, readSteps, dryRun: true);
+            Assert.True((bool)readOk["ok"], readOk.ToJsonString());
+            Assert.Equal(originalBytes, File.ReadAllBytes(path));
+        }
+
+        [Fact]
+        public async Task Attached_mode_dry_run_refuses_lisp_file_writes_to_drawing_path()
+        {
+            using TestApp app = TestApp.Start();
+            string folder = TestFolder.Make("fu6-r2-lisp-attach");
+            string path = Drawings.Plate(folder);
+            byte[] originalBytes = File.ReadAllBytes(path);
+            string junkPath = Path.Combine(folder, "junk.txt");
+            string movedPath = Path.Combine(folder, "moved.dxf");
+            File.WriteAllText(junkPath, "junk\n");
+            await app.OpenAsync(path);
+
+            string qPath = LispQuote(path);
+            string qJunk = LispQuote(junkPath);
+            string qMoved = LispQuote(movedPath);
+
+            await using McpHarness harness = await McpHarness.StartAsync(
+                new McpOptions
+                {
+                    Attach = true,
+                    RemoteFolder = app.Folder,
+                    AllowScripts = true,
+                }
+            );
+
+            McpServerTool probe = McpServerTool.Create(
+                () =>
+                {
+                    RemoteBackend remote = Assert.IsType<RemoteBackend>(harness.Session.Backend);
+                    CadRemoteDocument doc = remote.Document;
+
+                    foreach (
+                        string script in new[]
+                        {
+                            "(setq f (open " + qPath + " \"w\")) (write-line \"x\" f) (close f)\n",
+                            "(setq f (open " + qPath + " \"a\")) (write-line \"x\" f) (close f)\n",
+                            "(vl-file-copy " + qJunk + " " + qPath + " T)\n",
+                            "(vl-file-rename " + qPath + " " + qMoved + ")\n",
+                            "(vl-file-rename " + qJunk + " " + qPath + ")\n",
+                            "(vl-file-delete " + qPath + ")\n",
+                        }
+                    )
+                    {
+                        AssertDryRun<CadRemoteException>(
+                            () => doc.SendCommand(script, TimeSpan.FromSeconds(5)),
+                            "Attached LISP: " + script
+                        );
+                    }
+
+                    return new { ok = true };
+                },
+                new McpServerToolCreateOptions { Name = "probe_attached_lisp_files" }
+            );
+
+            CallToolResult raw = await McpAudit10FixTests.RunCustomPlanAsync(
+                harness.Session,
+                new[] { probe },
+                "[{\"id\":\"p\",\"tool\":\"probe_attached_lisp_files\",\"arguments\":{}}]",
+                dryRun: true
+            );
+            JsonNode res = ParseResult(raw);
+            Assert.True((bool)res["ok"], res.ToJsonString());
+            Assert.True(File.Exists(path));
+            Assert.False(File.Exists(movedPath));
+            Assert.Equal(originalBytes, File.ReadAllBytes(path));
+        }
+
+        [Fact]
+        public async Task Dry_run_refuses_layer_state_export_and_data_link_write_out()
+        {
+            string folder = TestFolder.Make("fu6-r2-las-dlu");
+            string path = Drawings.Plate(folder);
+            string lasPath = Path.Combine(folder, "plan.las");
+            string csvPath = Path.Combine(folder, "source.csv");
+            File.WriteAllText(csvPath, "Mark,Qty\r\nB-12,2\r\nB-13,3\r\n");
+            byte[] csvBefore = File.ReadAllBytes(csvPath);
+
+            // Attach a CSV data link with write-back allowed and a linked table with a modified cell.
+            CadDocument setupDoc = CadDocument.Open(path);
+            if (setupDoc.Database.TableStyleDictionary == null)
+            {
+                setupDoc.Database.NamedObjectsDictionary.SetAt("ACAD_TABLESTYLE", new DxfDBDictionary());
+            }
+
+            if (!setupDoc.Database.TableStyleDictionary.Contains("Standard"))
+            {
+                setupDoc.Database.TableStyleDictionary.SetAt("Standard", new DxfTableStyle());
+            }
+
+            var table = new DxfTable(new GeoPoint3(0, 0, 0), 3, 2, 9.0, 30.0);
+            setupDoc.Database.ModelSpace.AppendEntity(table);
+            setupDoc.Save();
+
+            setupDoc = CadDocument.Open(path);
+            DxfTable openedTable = setupDoc.Database.ModelSpace.OfType<DxfTable>().Single();
+            Assert.True(
+                CadDataLinks
+                    .Create(
+                        setupDoc,
+                        new CadDataLinkSettings
+                        {
+                            Name = "LINK1",
+                            File = csvPath,
+                            AllowWritingToSource = true,
+                        }
+                    )
+                    .Succeeded
+            );
+            Assert.True(CadDataLinks.LinkCells(setupDoc, openedTable.Handle, 0, 0, "LINK1").Succeeded);
+            CadTableEditor.SetText(setupDoc, openedTable.Handle, 1, 0, "N-1");
+            setupDoc.Save();
+            byte[] originalBytes = File.ReadAllBytes(path);
+
+            await using McpHarness harness = await McpHarness.StartAsync(
+                new McpOptions { File = path, AllowScripts = true }
+            );
+
+            // -LAYER stAte EXport writes a .las file -> must be refused in dry run.
+            string lasScript = "-LAYER\nstAte\nSave\nPlan\n\nEXport\nPlan\n" + lasPath + "\n\n\n";
+            JsonNode lasResult = await Plan(
+                harness,
+                StepsJson(new { tool = "run_command", arguments = new { text = lasScript } }),
+                dryRun: true
+            );
+            Assert.False((bool)lasResult["ok"], lasResult.ToJsonString());
+            Assert.Contains("dry run", (string)lasResult["steps"][0]["error"], StringComparison.OrdinalIgnoreCase);
+            Assert.False(File.Exists(lasPath), "Dry run must not create .las file.");
+            Assert.Equal(originalBytes, File.ReadAllBytes(path));
+
+            // DATALINKUPDATE Write data link writes back to external CSV -> must be refused in dry run.
+            string dluScript = "DATALINKUPDATE\nWrite\nK\n";
+            JsonNode dluResult = await Plan(
+                harness,
+                StepsJson(new { tool = "run_command", arguments = new { text = dluScript } }),
+                dryRun: true
+            );
+            Assert.False((bool)dluResult["ok"], dluResult.ToJsonString());
+            Assert.Contains("dry run", (string)dluResult["steps"][0]["error"], StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(csvBefore, File.ReadAllBytes(csvPath));
+            Assert.Equal(originalBytes, File.ReadAllBytes(path));
+        }
+
+        [Fact]
+        public void FileWriteTools_matches_WritesFile_tools_and_save()
+        {
+            using var session = new McpSession(new McpOptions());
+            McpServerOptions options = McpHost.Options(session);
+            var expected = new HashSet<string>(
+                options
+                    .ToolCollection.Where(t => t.Metadata.OfType<WritesFileAttribute>().Any())
+                    .Select(t => t.ProtocolTool.Name),
+                StringComparer.Ordinal
+            )
+            {
+                "save",
+            };
+
+            Assert.True(expected.SetEquals(McpSession.FileWriteTools));
+        }
+
+        [Fact]
+        public async Task Dry_run_allows_LAYTRANS_translation_while_refusing_save_and_log_write()
+        {
+            string folder = TestFolder.Make("fu6-r2-laytrans");
+            string path = Drawings.Plate(folder);
+            string savedStandards = Path.Combine(folder, "saved-standards.dxf");
+            string logPath = Path.ChangeExtension(path, ".log");
+
+            CadDocument setup = CadDocument.Open(path);
+            Assert.True(CadLayerEditor.Add(setup, "OLD-WALL").Succeeded);
+            Assert.True(CadLayerEditor.Add(setup, "OLD-DOOR").Succeeded);
+            Assert.True(CadLayerEditor.Add(setup, "NEW-WALL").Succeeded);
+            setup.Save();
+
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = path });
+
+            McpServerTool probe = McpServerTool.Create(
+                () =>
+                {
+                    LocalBackend backend = Assert.IsType<LocalBackend>(harness.Session.Backend);
+                    CadDocument doc = backend.Document;
+
+                    CadLayerTranslatorRequest captured = null;
+                    var session = new CadCommandSession(doc);
+                    session.UiRequested += (_, e) =>
+                    {
+                        if (e.Name == "LAYTRANS")
+                        {
+                            captured = (CadLayerTranslatorRequest)e.Payload;
+                            captured.Settings.WriteTransactionLog = false;
+                            captured.Map(new[] { "OLD-WALL" }, "NEW-WALL");
+                            captured.Action = CadDialogAction.Ok;
+                            e.Handled = true;
+                        }
+                    };
+                    session.Start("LAYTRANS");
+
+                    // Pure layer translation succeeds during a dry run without writing a log file.
+                    Assert.NotNull(captured);
+                    Assert.False(doc.Database.LayerTable.Has("OLD-WALL"));
+                    Assert.True(doc.Database.LayerTable.Has("NEW-WALL"));
+                    Assert.Null(captured.LogFile);
+                    Assert.False(File.Exists(logPath));
+
+                    // Save... from the Layer Translator must be refused during a dry run.
+                    Assert.False(captured.Save(savedStandards));
+                    Assert.Contains("dry run", captured.Message, StringComparison.OrdinalIgnoreCase);
+                    Assert.False(File.Exists(savedStandards));
+
+                    // Translating with WriteTransactionLog enabled must refuse writing the .log file.
+                    var session2 = new CadCommandSession(doc);
+                    CadLayerTranslatorRequest captured2 = null;
+                    session2.UiRequested += (_, e) =>
+                    {
+                        if (e.Name == "LAYTRANS")
+                        {
+                            captured2 = (CadLayerTranslatorRequest)e.Payload;
+                            captured2.Settings.WriteTransactionLog = true;
+                            captured2.Map(new[] { "OLD-DOOR" }, "NEW-WALL");
+                            captured2.Action = CadDialogAction.Ok;
+                            e.Handled = true;
+                        }
+                    };
+                    session2.Start("LAYTRANS");
+                    Assert.NotNull(captured2);
+                    Assert.Null(captured2.LogFile);
+                    Assert.Contains("dry run", captured2.Message, StringComparison.OrdinalIgnoreCase);
+                    Assert.False(File.Exists(logPath));
+
+                    return new { ok = true };
+                },
+                new McpServerToolCreateOptions { Name = "probe_laytrans_dry_run" }
+            );
+
+            CallToolResult raw = await McpAudit10FixTests.RunCustomPlanAsync(
+                harness.Session,
+                new[] { probe },
+                "[{\"id\":\"p\",\"tool\":\"probe_laytrans_dry_run\",\"arguments\":{}}]",
+                dryRun: true
+            );
+            JsonNode res = ParseResult(raw);
+            Assert.True((bool)res["ok"], res.ToJsonString());
+            Assert.False(File.Exists(savedStandards));
+            Assert.False(File.Exists(logPath));
+
+            // Dry run rolled back the layer translation too.
+            LocalBackend after = Assert.IsType<LocalBackend>(harness.Session.Backend);
+            Assert.True(after.Document.Database.LayerTable.Has("OLD-WALL"));
+            Assert.True(after.Document.Database.LayerTable.Has("OLD-DOOR"));
+        }
+
+        private static string LispQuote(string path) => "\"" + path.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
         private static void AssertDryRun<TException>(Action action, string label = null)
             where TException : Exception

@@ -4,7 +4,9 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using ModelContextProtocol;
+using ModelContextProtocol.Server;
 using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
@@ -33,16 +35,29 @@ namespace OpenCAD2D.Mcp
         public McpOptions Options { get; }
 
         /// <summary>Tools that write the drawing or an output file to disk and are refused during a dry run.</summary>
-        private static readonly HashSet<string> FileWriteTools = new HashSet<string>(StringComparer.Ordinal)
+        internal static readonly HashSet<string> FileWriteTools = BuildFileWriteTools();
+
+        private static HashSet<string> BuildFileWriteTools()
         {
-            "dump_drawing",
-            "export_svg",
-            "export_to_file",
-            "plot_pdf",
-            "publish_pdf",
-            "save",
-            "save_as",
-        };
+            var set = new HashSet<string>(StringComparer.Ordinal) { "save" };
+
+            foreach (MethodInfo method in typeof(DrawingTools).GetMethods(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (method.GetCustomAttribute<WritesFileAttribute>() == null)
+                {
+                    continue;
+                }
+
+                McpServerToolAttribute tool = method.GetCustomAttribute<McpServerToolAttribute>();
+
+                if (tool != null && !string.IsNullOrEmpty(tool.Name))
+                {
+                    set.Add(tool.Name);
+                }
+            }
+
+            return set;
+        }
 
         /// <summary>Gets or sets whether a plan holds its group of undo steps open on the app: the drawing the tools are given then adds no group of its own.</summary>
         public bool PlanOpen { get; set; }
