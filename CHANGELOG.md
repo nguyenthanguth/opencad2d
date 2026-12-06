@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `STRETCH` now supports the standard `Select objects:` options (except `Group`, matching AutoCAD 2021) and lists them on invalid input while keeping crossing-window and crossing-polygon stretching and first-pick semantics (`docs/presenter/editing.md`).
+- **FIXED.** `-HATCH` now rejects unknown patterns immediately with `Pattern file not found.`, offers `<User defined>` with its angle and double-hatch prompts, and refuses invalid Yes/No answers with `Yes or No, please.`; `-BLOCK` `Redefine it?` and `-ARRAY` `Rotate arrayed objects?` do the same.
+- **FIXED.** `-ARRAY`, `-INSERT`, `-LINETYPE` and `-LAYER` now match AutoCAD 2021 prompts and refusals for spacing, zero polar angle, X/Y scale factors, `-LINETYPE` `Set`/`?`/`Load`, `-LAYER` `PStyle` `<Normal>`, `TRansparency` and `LWeight` rounding.
+- **FIXED.** `TRIM` and `EXTEND` now match AutoCAD 2021 Quick and Standard mode prompts, keep the loop open when switching from Quick to Standard, write `Command has been completely undone.` on last `Undo`, and match `Fence` prompts and first-point `Undo` (`docs/presenter/editing.md`).
+- **FIXED.** `COPY`, `FILLET`, `CHAMFER`, `EXPLODE` and `LENGTHEN` now match AutoCAD 2021 messages and prompts: `Command has been completely undone.` on `Undo` in `COPY`, `FILLET`, `CHAMFER` and `LENGTHEN`; `Fillet radius is too large`; immediate non-explodable filtering and `None found.` in `EXPLODE`; and `LENGTHEN` `Percent`, `[Undo]` and `AUPREC` formatting.
+- **FIXED.** Command-line refusals now match AutoCAD 2021 for angle prompts with keywords, base-point distance and integer prompts without keywords, and single-line `Expects a point or ...` selection refusals.
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

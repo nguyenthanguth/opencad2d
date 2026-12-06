@@ -45,7 +45,7 @@ namespace OpenCAD2D.UnitTest
             string ordHandle = Assert.Single(All<DxfOrdinateDimension>(document.ModelSpace)).Handle;
             string before = document.Database.ToText();
 
-            Start(document, "EXTEND", "O", "S", new[] { boundary }, Enter, P(10, 8), Enter);
+            Start(document, "EXTEND", "O", "S", "B", new[] { boundary }, Enter, P(10, 8), Enter);
 
             DxfOrdinateDimension after = Entity<DxfOrdinateDimension>(document, ordHandle);
             Near(new GeoPoint3(10, 0, 0), after.DefiningPoint);
@@ -62,11 +62,11 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(10, 20, 0), Entity<DxfOrdinateDimension>(document, ordHandle).LeaderEndPoint);
             Assert.True(document.Undo());
 
-            Start(document, "EXTEND", "O", "S", new[] { boundary }, Enter, "F", P(8, 8), P(12, 8), Enter, Enter);
+            Start(document, "EXTEND", "O", "S", "B", new[] { boundary }, Enter, "F", P(8, 8), P(12, 8), Enter, Enter);
             Near(new GeoPoint3(10, 20, 0), Entity<DxfOrdinateDimension>(document, ordHandle).LeaderEndPoint);
             Assert.True(document.Undo());
 
-            Start(document, "EXTEND", "O", "S", new[] { boundary }, Enter, "C", P(8, 7), P(12, 9), Enter);
+            Start(document, "EXTEND", "O", "S", "B", new[] { boundary }, Enter, "C", P(8, 7), P(12, 9), Enter);
             Near(new GeoPoint3(10, 20, 0), Entity<DxfOrdinateDimension>(document, ordHandle).LeaderEndPoint);
 
             // Oblique boundary (0,15)-(20,25) intersects x=10 at (10,20).
@@ -76,7 +76,7 @@ namespace OpenCAD2D.UnitTest
             string obliqueBnd = Assert.Single(All<DxfLine>(doc2.ModelSpace)).Handle;
             Start(doc2, "DIMORDINATE", P(10, 0), "X", P(10, 10));
             string ord2 = Assert.Single(All<DxfOrdinateDimension>(doc2.ModelSpace)).Handle;
-            Start(doc2, "EXTEND", "O", "S", new[] { obliqueBnd }, Enter, P(10, 8), Enter);
+            Start(doc2, "EXTEND", "O", "S", "B", new[] { obliqueBnd }, Enter, P(10, 8), Enter);
             Near(new GeoPoint3(10, 20, 0), Entity<DxfOrdinateDimension>(doc2, ord2).LeaderEndPoint);
         }
 
@@ -89,7 +89,7 @@ namespace OpenCAD2D.UnitTest
             string bBelow = Assert.Single(All<DxfLine>(doc1.ModelSpace)).Handle;
             Start(doc1, "DIMORDINATE", P(10, 0), "X", P(10, 10));
             string d1 = Assert.Single(All<DxfOrdinateDimension>(doc1.ModelSpace)).Handle;
-            Start(doc1, "EXTEND", "O", "S", new[] { bBelow }, Enter, P(10, 2), Enter);
+            Start(doc1, "EXTEND", "O", "S", "B", new[] { bBelow }, Enter, P(10, 2), Enter);
             DxfOrdinateDimension after1 = Entity<DxfOrdinateDimension>(doc1, d1);
             Near(new GeoPoint3(10, -10, 0), after1.DefiningPoint);
             Near(new GeoPoint3(10, 10, 0), after1.LeaderEndPoint);
@@ -103,9 +103,9 @@ namespace OpenCAD2D.UnitTest
             string bLeft = All<DxfLine>(doc2.ModelSpace).Single(l => l.Handle != bRight).Handle;
             Start(doc2, "DIMORDINATE", P(0, 10), "Y", P(10, 10));
             string d2 = Assert.Single(All<DxfOrdinateDimension>(doc2.ModelSpace)).Handle;
-            Start(doc2, "EXTEND", "O", "S", new[] { bRight }, Enter, P(8, 10), Enter);
+            Start(doc2, "EXTEND", "O", "S", "B", new[] { bRight }, Enter, P(8, 10), Enter);
             Near(new GeoPoint3(25, 10, 0), Entity<DxfOrdinateDimension>(doc2, d2).LeaderEndPoint);
-            Start(doc2, "EXTEND", "O", "S", new[] { bLeft }, Enter, P(2, 10), Enter);
+            Start(doc2, "EXTEND", "O", "S", "B", new[] { bLeft }, Enter, P(2, 10), Enter);
             Near(new GeoPoint3(-10, 10, 0), Entity<DxfOrdinateDimension>(doc2, d2).DefiningPoint);
 
             // AutoCAD 2021: jogged X-datum 13=(10,0), 14=(15,10) extends along the chord 13-14:
@@ -117,10 +117,10 @@ namespace OpenCAD2D.UnitTest
             string bBot = All<DxfLine>(doc3.ModelSpace).Single(l => l.Handle != bTop).Handle;
             Start(doc3, "DIMORDINATE", P(10, 0), "X", P(15, 10));
             string d3 = Assert.Single(All<DxfOrdinateDimension>(doc3.ModelSpace)).Handle;
-            Start(doc3, "EXTEND", "O", "S", new[] { bTop }, Enter, P(15, 9), Enter);
+            Start(doc3, "EXTEND", "O", "S", "B", new[] { bTop }, Enter, P(15, 9), Enter);
             Near(new GeoPoint3(20, 20, 0), Entity<DxfOrdinateDimension>(doc3, d3).LeaderEndPoint);
             Assert.True(doc3.Undo());
-            Start(doc3, "EXTEND", "O", "S", new[] { bBot }, Enter, P(10, 2), Enter);
+            Start(doc3, "EXTEND", "O", "S", "B", new[] { bBot }, Enter, P(10, 2), Enter);
             DxfOrdinateDimension afterJog = Entity<DxfOrdinateDimension>(doc3, d3);
             Near(new GeoPoint3(5, -10, 0), afterJog.DefiningPoint);
             Near(new GeoPoint3(15, 10, 0), afterJog.LeaderEndPoint);
@@ -133,7 +133,7 @@ namespace OpenCAD2D.UnitTest
             string bShort = Assert.Single(All<DxfLine>(doc4.ModelSpace)).Handle;
             Start(doc4, "DIMORDINATE", P(10, 0), "X", P(10, 10));
             string d4 = Assert.Single(All<DxfOrdinateDimension>(doc4.ModelSpace)).Handle;
-            Start(doc4, "EXTEND", "O", "S", new[] { bShort }, Enter, "E", "E", P(10, 2), Enter);
+            Start(doc4, "EXTEND", "O", "S", "B", new[] { bShort }, Enter, "E", "E", P(10, 2), Enter);
             Near(new GeoPoint3(10, -10, 0), Entity<DxfOrdinateDimension>(doc4, d4).DefiningPoint);
         }
 
@@ -157,13 +157,33 @@ namespace OpenCAD2D.UnitTest
             Start(document, "DIMORDINATE", P(10, 0), "X", P(10, 10));
             string d = Assert.Single(All<DxfOrdinateDimension>(document.ModelSpace)).Handle;
 
-            CadCommandSession sBehind = Start(document, "EXTEND", "O", "S", new[] { bBehind }, Enter, P(10, 8), Enter);
+            CadCommandSession sBehind = Start(
+                document,
+                "EXTEND",
+                "O",
+                "S",
+                "B",
+                new[] { bBehind },
+                Enter,
+                P(10, 8),
+                Enter
+            );
             Assert.Contains("No edge in that direction.", sBehind.History);
             Near(new GeoPoint3(10, 10, 0), Entity<DxfOrdinateDimension>(document, d).LeaderEndPoint);
 
             foreach (string edge in new[] { bParallel, bShort, bAt14, bMid })
             {
-                CadCommandSession sMiss = Start(document, "EXTEND", "O", "S", new[] { edge }, Enter, P(10, 8), Enter);
+                CadCommandSession sMiss = Start(
+                    document,
+                    "EXTEND",
+                    "O",
+                    "S",
+                    "B",
+                    new[] { edge },
+                    Enter,
+                    P(10, 8),
+                    Enter
+                );
                 Assert.Contains("Path does not intersect with the bounding edge.", sMiss.History);
                 Near(new GeoPoint3(10, 10, 0), Entity<DxfOrdinateDimension>(document, d).LeaderEndPoint);
             }
@@ -191,7 +211,7 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(Entity<DxfOrdinateDimension>(document, ord).DimAssoc);
 
             // Extend leader end 14 -> stays associative.
-            CadCommandSession s1 = Start(document, "EXTEND", "O", "S", new[] { bTop }, Enter, P(10, 8), Enter);
+            CadCommandSession s1 = Start(document, "EXTEND", "O", "S", "B", new[] { bTop }, Enter, P(10, 8), Enter);
             Assert.DoesNotContain("Dimension disassociated.", s1.History);
             Assert.NotNull(Entity<DxfOrdinateDimension>(document, ord).DimAssoc);
             Near(new GeoPoint3(10, 20, 0), Entity<DxfOrdinateDimension>(document, ord).LeaderEndPoint);
@@ -205,7 +225,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
 
             // Extend feature end 13 -> disassociates with "Dimension disassociated.".
-            CadCommandSession s2 = Start(document, "EXTEND", "O", "S", new[] { bBot }, Enter, P(10, 2), Enter);
+            CadCommandSession s2 = Start(document, "EXTEND", "O", "S", "B", new[] { bBot }, Enter, P(10, 2), Enter);
             Assert.Contains("Dimension disassociated.", s2.History);
             DxfOrdinateDimension disassoc = Entity<DxfOrdinateDimension>(document, ord);
             Assert.Null(disassoc.DimAssoc);
@@ -236,7 +256,7 @@ namespace OpenCAD2D.UnitTest
             string dim = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace)).Handle;
             string before = document.Database.ToText();
 
-            Start(document, "TRIM", "O", "S", new[] { cut }, Enter, P(16, 10), Enter);
+            Start(document, "TRIM", "O", "S", "T", new[] { cut }, Enter, P(16, 10), Enter);
             DxfRotatedDimension right = Entity<DxfRotatedDimension>(document, dim);
             Near(new GeoPoint3(0, 2, 0), right.XLine1Point);
             Near(new GeoPoint3(12, 3.2, 0), right.XLine2Point);
@@ -249,7 +269,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before, document.Database.ToText());
 
             // Pick left of cutting edge at (11,10) (closer to 14 than 13, but on the left side of x=12).
-            Start(document, "TRIM", "O", "S", new[] { cut }, Enter, P(11, 10), Enter);
+            Start(document, "TRIM", "O", "S", "T", new[] { cut }, Enter, P(11, 10), Enter);
             DxfRotatedDimension left = Entity<DxfRotatedDimension>(document, dim);
             Near(new GeoPoint3(12, 3.2, 0), left.XLine1Point);
             Near(new GeoPoint3(20, 4, 0), left.XLine2Point);
@@ -259,7 +279,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
 
             // Pick on right extension line (20,6).
-            Start(document, "TRIM", "O", "S", new[] { cut }, Enter, P(20, 6), Enter);
+            Start(document, "TRIM", "O", "S", "T", new[] { cut }, Enter, P(20, 6), Enter);
             Near(new GeoPoint3(12, 3.2, 0), Entity<DxfRotatedDimension>(document, dim).XLine2Point);
 
             // Vertical DIMLINEAR 13=(0,0), 14=(0,20), 10=(10,20), horizontal cut y=12, pick (10,16) -> 14=(0,12), 10=(10,12).
@@ -268,7 +288,7 @@ namespace OpenCAD2D.UnitTest
             string hcut = Assert.Single(All<DxfLine>(vdoc.ModelSpace)).Handle;
             Start(vdoc, "DIMLINEAR", P(0, 0), P(0, 20), P(10, 10));
             string vdim = Assert.Single(All<DxfRotatedDimension>(vdoc.ModelSpace)).Handle;
-            Start(vdoc, "TRIM", "O", "S", new[] { hcut }, Enter, P(10, 16), Enter);
+            Start(vdoc, "TRIM", "O", "S", "T", new[] { hcut }, Enter, P(10, 16), Enter);
             DxfRotatedDimension vafter = Entity<DxfRotatedDimension>(vdoc, vdim);
             Near(new GeoPoint3(0, 12, 0), vafter.XLine2Point);
             Near(new GeoPoint3(10, 12, 0), vafter.DimLinePoint);
@@ -285,7 +305,7 @@ namespace OpenCAD2D.UnitTest
             string cOb = Assert.Single(All<DxfLine>(docOb.ModelSpace)).Handle;
             Start(docOb, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
             string dOb = Assert.Single(All<DxfRotatedDimension>(docOb.ModelSpace)).Handle;
-            Start(docOb, "TRIM", "O", "S", new[] { cOb }, Enter, P(17, 10), Enter);
+            Start(docOb, "TRIM", "O", "S", "T", new[] { cOb }, Enter, P(17, 10), Enter);
             DxfRotatedDimension afterOb = Entity<DxfRotatedDimension>(docOb, dOb);
             Near(new GeoPoint3(10, 0, 0), afterOb.XLine2Point);
             Near(new GeoPoint3(10, 10, 0), afterOb.DimLinePoint);
@@ -297,7 +317,7 @@ namespace OpenCAD2D.UnitTest
             string cAl = Assert.Single(All<DxfLine>(docAl.ModelSpace)).Handle;
             Start(docAl, "DIMALIGNED", P(0, 0), P(20, 10), P(5, 15));
             string dAl = Assert.Single(All<DxfAlignedDimension>(docAl.ModelSpace)).Handle;
-            Start(docAl, "TRIM", "O", "S", new[] { cAl }, Enter, P(14, 19.5), Enter);
+            Start(docAl, "TRIM", "O", "S", "T", new[] { cAl }, Enter, P(14, 19.5), Enter);
             DxfAlignedDimension afterAl = Entity<DxfAlignedDimension>(docAl, dAl);
             Near(new GeoPoint3(10, 5, 0), afterAl.XLine2Point);
             Near(new GeoPoint3(5, 15, 0), afterAl.DimLinePoint);
@@ -309,7 +329,7 @@ namespace OpenCAD2D.UnitTest
             string cRot = Assert.Single(All<DxfLine>(docRot.ModelSpace)).Handle;
             Start(docRot, "DIMLINEAR", P(0, 0), P(20, 10), "R", "30", P(5, 15));
             string dRot = Assert.Single(All<DxfRotatedDimension>(docRot.ModelSpace)).Handle;
-            Start(docRot, "TRIM", "O", "S", new[] { cRot }, Enter, P(14, 19.5), Enter);
+            Start(docRot, "TRIM", "O", "S", "T", new[] { cRot }, Enter, P(14, 19.5), Enter);
             DxfRotatedDimension afterRot = Entity<DxfRotatedDimension>(docRot, dRot);
             Near(new GeoPoint3(10, 5, 0), afterRot.XLine2Point);
             double expectedRot = 10.0 * Math.Cos(Math.PI / 6.0) + 5.0 * Math.Sin(Math.PI / 6.0);
@@ -322,7 +342,7 @@ namespace OpenCAD2D.UnitTest
             Start(docObl, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
             string dObl = Assert.Single(All<DxfRotatedDimension>(docObl.ModelSpace)).Handle;
             Start(docObl, "DIMEDIT", "O", new[] { dObl }, Enter, "30");
-            Start(docObl, "TRIM", "O", "S", new[] { cObl }, Enter, P(18, 10), Enter);
+            Start(docObl, "TRIM", "O", "S", "T", new[] { cObl }, Enter, P(18, 10), Enter);
             DxfRotatedDimension afterObl = Entity<DxfRotatedDimension>(docObl, dObl);
             Near(new GeoPoint3(12, 0, 0), afterObl.XLine2Point);
             Near(new GeoPoint3(12.0 + 10.0 / Math.Tan(Math.PI / 6.0), 10, 0), afterObl.DimLinePoint);
@@ -334,7 +354,7 @@ namespace OpenCAD2D.UnitTest
             Start(docTxt, "DIMLINEAR", P(0, 0), P(20, 0), "T", "CUSTOM", P(10, 10));
             string dTxt = Assert.Single(All<DxfRotatedDimension>(docTxt.ModelSpace)).Handle;
             Start(docTxt, "DIMTEDIT", P(10, 10), P(5, 15));
-            Start(docTxt, "TRIM", "O", "S", new[] { cTxt }, Enter, P(16, 15), Enter);
+            Start(docTxt, "TRIM", "O", "S", "T", new[] { cTxt }, Enter, P(16, 15), Enter);
             DxfRotatedDimension afterTxt = Entity<DxfRotatedDimension>(docTxt, dTxt);
             Assert.Equal("CUSTOM", afterTxt.DimensionText);
             Assert.False(afterTxt.UsingDefaultTextPosition);
@@ -355,14 +375,14 @@ namespace OpenCAD2D.UnitTest
             Start(doc, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
             string dim = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace)).Handle;
 
-            CadCommandSession split = Start(doc, "TRIM", "O", "S", new[] { c6, c14 }, Enter, P(10, 10), Enter);
+            CadCommandSession split = Start(doc, "TRIM", "O", "S", "T", new[] { c6, c14 }, Enter, P(10, 10), Enter);
             Assert.Contains("Dimensions may not be split", split.History);
             Assert.Equal(20.0, Entity<DxfRotatedDimension>(doc, dim).Measurement, 4);
 
-            Start(doc, "TRIM", "O", "S", new[] { c6, c14 }, Enter, P(17, 10), Enter);
+            Start(doc, "TRIM", "O", "S", "T", new[] { c6, c14 }, Enter, P(17, 10), Enter);
             Near(new GeoPoint3(14, 0, 0), Entity<DxfRotatedDimension>(doc, dim).XLine2Point);
             Assert.True(doc.Undo());
-            Start(doc, "TRIM", "O", "S", new[] { c6, c14 }, Enter, P(3, 10), Enter);
+            Start(doc, "TRIM", "O", "S", "T", new[] { c6, c14 }, Enter, P(3, 10), Enter);
             Near(new GeoPoint3(6, 0, 0), Entity<DxfRotatedDimension>(doc, dim).XLine1Point);
 
             // Short cutting edge only crossing dim line (12,8)-(12,15): misses with Edge=None, trims with Edge=Extend.
@@ -378,12 +398,12 @@ namespace OpenCAD2D.UnitTest
 
             foreach (string edge in new[] { cDimOnly, cHoriz, cAtOrigin })
             {
-                CadCommandSession miss = Start(docEdge, "TRIM", "O", "S", new[] { edge }, Enter, P(16, 10), Enter);
+                CadCommandSession miss = Start(docEdge, "TRIM", "O", "S", "T", new[] { edge }, Enter, P(16, 10), Enter);
                 Assert.Contains("Does not intersect with the cutting edge.", miss.History);
                 Assert.Equal(20.0, Entity<DxfRotatedDimension>(docEdge, dEdge).Measurement, 4);
             }
 
-            Start(docEdge, "TRIM", "O", "S", new[] { cDimOnly }, Enter, "E", "E", P(16, 10), Enter);
+            Start(docEdge, "TRIM", "O", "S", "T", new[] { cDimOnly }, Enter, "E", "E", P(16, 10), Enter);
             Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(docEdge, dEdge).XLine2Point);
 
             // Quick mode: erases a picked linear dimension when no explicit cutting edges are chosen (even with a
@@ -426,7 +446,7 @@ namespace OpenCAD2D.UnitTest
             string cShift = Assert.Single(All<DxfLine>(docShift2.ModelSpace)).Handle;
             Start(docShift2, "DIMLINEAR", P(0, 0), P(20, 0), P(10, 10));
             string linShift = Assert.Single(All<DxfRotatedDimension>(docShift2.ModelSpace)).Handle;
-            CadCommandSession sExtShift = Start(docShift2, "EXTEND", "O", "S", new[] { cShift }, Enter);
+            CadCommandSession sExtShift = Start(docShift2, "EXTEND", "O", "S", "B", new[] { cShift }, Enter);
             sExtShift.Feed(P(16, 10), true);
             Run(sExtShift, Enter);
             Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(docShift2, linShift).XLine2Point);
@@ -468,7 +488,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, Entity<DxfRotatedDimension>(document, dim).DimAssoc.PointReferences.Count);
 
             // First trim: right side (point index 1) dropped, left side (point index 0) kept.
-            CadCommandSession s1 = Start(document, "TRIM", "O", "S", new[] { c14 }, Enter, P(17, 10), Enter);
+            CadCommandSession s1 = Start(document, "TRIM", "O", "S", "T", new[] { c14 }, Enter, P(17, 10), Enter);
             Assert.Contains("Dimension extension disassociated.", s1.History);
             Assert.DoesNotContain("Dimension disassociated.", s1.History);
             DxfRotatedDimension after1 = Entity<DxfRotatedDimension>(document, dim);
@@ -490,7 +510,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
 
             // Second trim: left side (the only remaining tie) dropped -> "Dimension disassociated.".
-            CadCommandSession s2 = Start(document, "TRIM", "O", "S", new[] { c6 }, Enter, P(3, 10), Enter);
+            CadCommandSession s2 = Start(document, "TRIM", "O", "S", "T", new[] { c6 }, Enter, P(3, 10), Enter);
             Assert.Contains("Dimension disassociated.", s2.History);
             DxfRotatedDimension after2 = Entity<DxfRotatedDimension>(document, dim);
             Near(new GeoPoint3(6, 0, 0), after2.XLine1Point);
@@ -524,7 +544,7 @@ namespace OpenCAD2D.UnitTest
             Run(s, P(10, 10));
             string dim = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace)).Handle;
 
-            CadCommandSession sUntied = Start(doc, "TRIM", "O", "S", new[] { c12 }, Enter, P(4, 10), Enter);
+            CadCommandSession sUntied = Start(doc, "TRIM", "O", "S", "T", new[] { c12 }, Enter, P(4, 10), Enter);
             Assert.DoesNotContain("Dimension disassociated.", sUntied.History);
             Assert.DoesNotContain("Dimension extension disassociated.", sUntied.History);
             Assert.NotNull(Entity<DxfRotatedDimension>(doc, dim).DimAssoc);
@@ -535,7 +555,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(doc.Undo());
 
             // Inner Undo inside TRIM restores geometry and associativity.
-            CadCommandSession sTied = Start(doc, "TRIM", "O", "S", new[] { c12 }, Enter, P(16, 10));
+            CadCommandSession sTied = Start(doc, "TRIM", "O", "S", "T", new[] { c12 }, Enter, P(16, 10));
             Near(new GeoPoint3(12, 0, 0), Entity<DxfRotatedDimension>(doc, dim).XLine2Point);
             Assert.Contains("Dimension disassociated.", sTied.History);
             Run(sTied, "U", Enter);
@@ -591,6 +611,7 @@ namespace OpenCAD2D.UnitTest
                 "TRIM",
                 "O",
                 "S",
+                "T",
                 new[] { cut },
                 Enter,
                 "F",
@@ -607,6 +628,7 @@ namespace OpenCAD2D.UnitTest
                 "TRIM",
                 "O",
                 "S",
+                "T",
                 new[] { cut },
                 Enter,
                 "C",
@@ -622,6 +644,7 @@ namespace OpenCAD2D.UnitTest
                 "TRIM",
                 "O",
                 "S",
+                "T",
                 new[] { cut },
                 Enter,
                 "F",
@@ -638,6 +661,7 @@ namespace OpenCAD2D.UnitTest
                 "TRIM",
                 "O",
                 "S",
+                "T",
                 new[] { cut },
                 Enter,
                 "C",
@@ -676,7 +700,7 @@ namespace OpenCAD2D.UnitTest
             string ali = Assert.Single(All<DxfAlignedDimension>(doc.ModelSpace)).Handle;
 
             // Standard mode <select all>: writes "Does not intersect with the cutting edge." and leaves unchanged.
-            CadCommandSession stdAll = Start(doc, "TRIM", "O", "S", Enter, P(15, 10), Enter);
+            CadCommandSession stdAll = Start(doc, "TRIM", "O", "S", P(15, 10), Enter);
             Assert.Contains("Does not intersect with the cutting edge.", stdAll.History);
             Near(new GeoPoint3(20, 0, 0), Entity<DxfRotatedDimension>(doc, lin).XLine2Point);
 
