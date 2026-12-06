@@ -4575,7 +4575,11 @@ namespace OpenCAD2D
                 return;
             }
 
-            GeoPoint3 at = read.At;
+            GeoPoint3 at =
+                read.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                || read.HorizontalMode == DxfTextHorizontalMode.TextFit
+                    ? text.Position
+                    : read.At;
             int horizontal;
 
             switch (read.HorizontalMode)

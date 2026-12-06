@@ -889,7 +889,7 @@ namespace OpenCAD2D
                     case 'W':
                         double widthNow = times ? (_look.WidthFactor ?? _styleWidth) * number : number;
                         bool widthOk = hasNumber && !double.IsNaN(widthNow) && !double.IsInfinity(widthNow);
-                        _look = _look.WithWidthFactor(widthOk ? Math.Max(0.1, widthNow) : 0.1);
+                        _look = _look.WithWidthFactor(widthOk ? Math.Min(10.0, Math.Max(0.1, widthNow)) : 0.1);
                         break;
                     case 'Q':
                         if (hasNumber && !double.IsNaN(number) && !double.IsInfinity(number))
@@ -901,7 +901,7 @@ namespace OpenCAD2D
                     case 'T':
                         double trackingNow = times ? (_look.Tracking ?? 1.0) * number : number;
                         bool trackingOk = hasNumber && !double.IsNaN(trackingNow) && !double.IsInfinity(trackingNow);
-                        _look = _look.WithTracking(trackingOk ? Math.Max(0.75, trackingNow) : 0.75);
+                        _look = _look.WithTracking(trackingOk ? Math.Min(4.0, Math.Max(0.75, trackingNow)) : 0.75);
                         break;
                 }
             }

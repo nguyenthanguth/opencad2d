@@ -235,7 +235,7 @@ namespace OpenCAD2D
             double scaled = value * Factor;
             string body;
 
-            if (isAngle && HasAngleUnits)
+            if (HasAngleUnits)
             {
                 body = Angle(scaled);
             }
@@ -560,7 +560,7 @@ namespace OpenCAD2D
                     foreach (char c in text)
                     {
                         each.Append(start ? char.ToUpperInvariant(c) : c);
-                        start = !char.IsLetterOrDigit(c);
+                        start = char.IsWhiteSpace(c);
                     }
 
                     return each.ToString();

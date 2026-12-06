@@ -1788,7 +1788,11 @@ namespace OpenCAD2D
             DxfDimStyleTableRecord style,
             double measured,
             bool angular = false
-        ) => CadPrompt.ForString("Enter dimension text", DimTextDefault(c, style, measured, angular)).AllowingSpaces();
+        ) =>
+            CadPrompt
+                .ForString("Enter dimension text", DimTextDefault(c, style, measured, angular))
+                .AllowingSpaces()
+                .KeepingWhitespaceOnly();
 
         /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
         private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
@@ -2012,8 +2016,9 @@ namespace OpenCAD2D
         ) => FormatDimensionWords(dimension, measured, typed, prefix, style);
 
         /// <summary>
-        /// Formats a dimension's displayed text, optionally using a detached copy with <paramref name="style"/> applied
-        /// (for creation before the dimension is in a drawing), with a narrowed fallback in degrees for angular dimensions.
+        /// Formats a dimension's displayed text via GeometryHelper's <see cref="DxfDimension.FormatMeasurement"/>,
+        /// optionally using a detached copy with <paramref name="style"/> applied (for creation before the dimension is
+        /// in a drawing), suppressing text on a single space (<c>" "</c>) and replacing only the first <c>&lt;&gt;</c>.
         /// </summary>
         internal static string FormatDimensionWords(
             DxfDimension dimension,
@@ -2023,6 +2028,11 @@ namespace OpenCAD2D
             DxfDimStyleTableRecord style = null
         )
         {
+            if (typed == " ")
+            {
+                return string.Empty;
+            }
+
             string number;
 
             try
@@ -2057,7 +2067,45 @@ namespace OpenCAD2D
                 return number;
             }
 
-            return typed.Replace("<>", number);
+            int at = typed.IndexOf("<>", StringComparison.Ordinal);
+            return at < 0 ? typed : typed.Substring(0, at) + number + typed.Substring(at + 2);
+        }
+
+        private static bool TrySplitDimensionX(string words, out string above, out string below)
+        {
+            above = words;
+            below = null;
+
+            if (string.IsNullOrEmpty(words))
+            {
+                return false;
+            }
+
+            for (int i = 0; i + 1 < words.Length; i++)
+            {
+                if (words[i] != '\\')
+                {
+                    continue;
+                }
+
+                int run = 0;
+
+                while (i + run < words.Length && words[i + run] == '\\')
+                {
+                    run++;
+                }
+
+                if (run % 2 == 1 && i + run < words.Length && words[i + run] == 'X')
+                {
+                    above = words.Substring(0, i + run - 1);
+                    below = words.Substring(i + run + 1);
+                    return true;
+                }
+
+                i += run - 1;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -2114,9 +2162,39 @@ namespace OpenCAD2D
                 angle += Math.PI;
             }
 
-            DxfEntity text = Words(style, default, angle, height, words, scale);
-            // The words laid out as high as the font measures them, past the height their text is written with.
-            double width = WordsWidth(style, words, height, out height);
+            bool suppressedWords = string.IsNullOrEmpty(words);
+            string aboveWords = null;
+            string belowWords = null;
+            bool splitX = !suppressedWords && TrySplitDimensionX(words, out aboveWords, out belowWords);
+            double textDrawHeight = height;
+            double aboveHeight = height;
+            double belowHeight = height;
+            double width;
+
+            if (suppressedWords)
+            {
+                width = 0.0;
+            }
+            else if (splitX)
+            {
+                double aw = string.IsNullOrEmpty(aboveWords)
+                    ? 0.0
+                    : WordsWidth(style, aboveWords, textDrawHeight, out aboveHeight);
+                double bw = string.IsNullOrEmpty(belowWords)
+                    ? 0.0
+                    : WordsWidth(style, belowWords, textDrawHeight, out belowHeight);
+                width = Math.Max(aw, bw);
+                height = aboveHeight;
+            }
+            else
+            {
+                // The words laid out as high as the font measures them, past the height their text is written with.
+                width = WordsWidth(style, words, textDrawHeight, out height);
+            }
+
+            DxfEntity text = suppressedWords
+                ? null
+                : Words(style, default, angle, textDrawHeight, splitX ? aboveWords : words, scale);
             LinearLayout layout = LayOut(
                 style,
                 p1,
@@ -2133,6 +2211,11 @@ namespace OpenCAD2D
                 placed,
                 turned
             );
+
+            if (suppressedWords)
+            {
+                layout.Break = 0.0;
+            }
 
             if (layout.Slide != 0.0)
             {
@@ -2210,7 +2293,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (layout.Break > 0.0)
+            if (!suppressedWords && layout.Break > 0.0)
             {
                 segments = Broken(segments, layout.Middle, along, layout.Break);
             }
@@ -2320,22 +2403,47 @@ namespace OpenCAD2D
                 AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, q2, inside[1] ? along : -along, arrow);
             }
 
-            var mtext = (DxfMText)text;
-            mtext.Location = P3(layout.At);
-
-            if (layout.Angle != angle)
+            if (!suppressedWords)
             {
-                mtext.Rotation = layout.Angle < 0.0 ? layout.Angle + 2.0 * Math.PI : layout.Angle;
+                var mtext = (DxfMText)text;
+
+                if (layout.Angle != angle)
+                {
+                    mtext.Rotation = layout.Angle < 0.0 ? layout.Angle + 2.0 * Math.PI : layout.Angle;
+                }
+
+                if (splitX)
+                {
+                    var textUp = new GeoVector2(-Math.Sin(layout.Angle), Math.Cos(layout.Angle));
+                    double step = Math.Abs(gap);
+                    GeoPoint2 center =
+                        placed.HasValue || layout.Start.HasValue ? layout.At : q1 + along * Dot(layout.At - q1, along);
+                    mtext.Location = P3(center + textUp * (step + aboveHeight / 2.0));
+                    picture.Add(mtext);
+
+                    var belowText = (DxfMText)Words(
+                        style,
+                        center - textUp * (step + belowHeight / 2.0),
+                        layout.Angle,
+                        textDrawHeight,
+                        belowWords,
+                        scale
+                    );
+                    picture.Add(belowText);
+                }
+                else
+                {
+                    mtext.Location = P3(layout.At);
+                    picture.Add(text);
+                }
+                if (layout.Start.HasValue)
+                {
+                    WordsStarts.Add(mtext, new StrongBox<GeoPoint3>(P3(layout.Start.Value)));
+                }
+
+                AddFrame(picture, style, layout.At, mtext.Rotation, width, height, gap);
             }
 
-            picture.Add(text);
-
-            if (layout.Start.HasValue)
-            {
-                WordsStarts.Add(mtext, new StrongBox<GeoPoint3>(P3(layout.Start.Value)));
-            }
-
-            AddFrame(picture, style, layout.At, mtext.Rotation, width, height, gap);
             picture.Add(Definition(p1));
             picture.Add(Definition(p2));
             picture.Add(Definition(q2));
@@ -3797,6 +3905,12 @@ namespace OpenCAD2D
                 );
                 Recorded(dimension, picture);
                 MakeAnnotativeAsStyled(c, dimension, named);
+
+                if (!string.IsNullOrEmpty(dimension.DimensionText) && dimension.DimensionText.Contains("%<\\"))
+                {
+                    CadFields.Set(dimension, dimension.DimensionText, FieldContext(c.Session, CadFieldContexts.Demand));
+                }
+
                 s.Added(space, dimension);
             });
         }

@@ -113,7 +113,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Run(Session(document), "-TABLE", "3", "2", "W", "40", "S", "OC_NONE", P(0, 0));
 
             Assert.Contains(session.History, line =>
-                line.Contains("Current table style: \"Standard\"  Cell width: 63.5  Cell height: 1 line(s)")
+                line.Contains("Current table style: Standard  Cell width: 63.5000  Cell height: 1 line(s)")
             );
             Assert.Contains(session.History, line => line.Contains("Cannot find table style \"OC_NONE\"."));
             DxfTable table = Assert.Single(All<DxfTable>(document.ModelSpace));

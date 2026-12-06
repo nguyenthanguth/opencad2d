@@ -46,7 +46,7 @@ namespace OpenCAD2D
 
             if (kind == "New")
             {
-                yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces();
+                yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces().KeepingWhitespaceOnly();
                 text = c.Input.Kind == CadInputKind.Text ? c.Input.Text : "<>";
             }
             else if (kind == "Rotate")
@@ -114,7 +114,19 @@ namespace OpenCAD2D
 
                         break;
                     case "New":
-                        d.DimensionText = text;
+                        if (CadFields.Has(d) || (!string.IsNullOrEmpty(text) && text.Contains("%<\\")))
+                        {
+                            CadFields.Set(
+                                d,
+                                text == "<>" ? string.Empty : text,
+                                FieldContext(c.Session, CadFieldContexts.Demand)
+                            );
+                        }
+                        else
+                        {
+                            d.DimensionText = text;
+                        }
+
                         break;
                     case "Rotate":
                         d.TextRotation = StoredTextRotation(d, textAngle);

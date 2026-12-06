@@ -285,14 +285,24 @@ namespace OpenCAD2D
 
                 if (twoPoints)
                 {
-                    yield return CadPrompt.ForPoint("Specify second endpoint of text baseline", at);
-
-                    if (!c.Input.IsPoint || (c.Input.Point - at).Length <= c.Session.Tolerance.EqualPoint)
+                    while (true)
                     {
-                        yield break;
-                    }
+                        yield return CadPrompt.ForPoint("Specify second endpoint of text baseline", at);
 
-                    second = c.Input.Point;
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        if ((c.Input.Point - at).Length <= c.Session.Tolerance.EqualPoint)
+                        {
+                            c.Write("The distance between the two points must be nonzero.");
+                            continue;
+                        }
+
+                        second = c.Input.Point;
+                        break;
+                    }
                 }
 
                 // Re-read the current text style in case a transparent 'STYLE renamed or switched it while waiting for points.
@@ -487,6 +497,11 @@ namespace OpenCAD2D
                     {
                         MakeAnnotative(s.Database, made);
                     }
+
+                    if (made is DxfDBText dbText && !dbText.IsDefaultAlignment)
+                    {
+                        RealignDbText(s.Document, dbText);
+                    }
                 });
                 at += down;
                 second += down;
@@ -627,9 +642,90 @@ namespace OpenCAD2D
                         + "  Obliquing angle: "
                         + Number(style.ObliquingAngle * 180.0 / Math.PI)
                 );
+                c.Write("   Generation: " + StyleGeneration(style));
             }
 
             c.Write("Current text style: \"" + current + "\"");
+        }
+
+        private static string StyleGeneration(DxfTextStyleTableRecord style)
+        {
+            var flags = new List<string>();
+
+            if ((style.FlagBits & 2) != 0)
+            {
+                flags.Add("Backwards");
+            }
+
+            if ((style.FlagBits & 4) != 0)
+            {
+                flags.Add("Upside-down");
+            }
+
+            if (style.IsVertical)
+            {
+                flags.Add("Vertical");
+            }
+
+            return flags.Count == 0 ? "Normal" : string.Join(", ", flags);
+        }
+
+        private static void RealignDbText(CadDocument document, DxfDBText text)
+        {
+            if (document == null || text == null || text.IsDefaultAlignment)
+            {
+                return;
+            }
+
+            DxfTextHorizontalMode horizontal = text.HorizontalMode;
+            bool twoPoints =
+                horizontal == DxfTextHorizontalMode.TextAlign || horizontal == DxfTextHorizontalMode.TextFit;
+            double beforeHeight = text.Height;
+            double beforeWidth = text.WidthFactor;
+            GeoPoint3 beforePos = text.Position;
+
+            using (new Lisp.LispActiveX.MeasuringScope(document))
+            {
+                text.Realign();
+            }
+
+            if (twoPoints)
+            {
+                if (Math.Abs(text.Height - beforeHeight) <= 1E-12 && Math.Abs(text.WidthFactor - beforeWidth) <= 1E-12)
+                {
+                    GeoPoint3 p1 = text.Position;
+                    GeoPoint3 p2 = text.AlignmentPoint;
+                    double span = Math.Sqrt(((p2.X - p1.X) * (p2.X - p1.X)) + ((p2.Y - p1.Y) * (p2.Y - p1.Y)));
+                    double measured = new DisplayBuilder(document.Database, document).WidthOf(text);
+
+                    if (span > 1E-9 && measured > 1E-9)
+                    {
+                        double factor = span / measured;
+
+                        if (horizontal == DxfTextHorizontalMode.TextAlign)
+                        {
+                            text.Height = beforeHeight * factor;
+                        }
+                        else
+                        {
+                            text.WidthFactor = beforeWidth * factor;
+                        }
+                    }
+                }
+
+                return;
+            }
+
+            if ((text.Position - beforePos).Length <= 1E-12)
+            {
+                TextFrame frame = FrameOf(document, text);
+
+                if (frame != null)
+                {
+                    GeoPoint2 start = frame.At(0, 0);
+                    text.Position = new GeoPoint3(start.X, start.Y, beforePos.Z);
+                }
+            }
         }
 
         /// <summary>
@@ -1173,6 +1269,13 @@ namespace OpenCAD2D
                 {
                     // The height and columns given in the editor, or those it opened with, once the MTEXT is in the drawing.
                     refused = ApplyFrame(text, edit);
+                }
+
+                if (text.ColumnType == DxfColumnType.DynamicColumns && text.ColumnWidth > 0.0)
+                {
+                    CadMTextLayout laid = s.Document.LayoutOf(text);
+                    int actualColumns = Math.Max(1, laid.ColumnCount);
+                    text.Width = actualColumns * text.ColumnWidth + (actualColumns - 1) * text.ColumnGutterWidth;
                 }
             });
 

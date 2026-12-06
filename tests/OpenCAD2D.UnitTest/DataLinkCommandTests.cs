@@ -216,7 +216,7 @@ namespace OpenCAD2D.UnitTest
             File.WriteAllText(At("parts.csv"), "Mark,Qty,Note\r\nB-12,2,x\r\nB-13,3,y\r\nB-14,4,z\r\n");
 
             CadCommandSession session = Run(Session(document), "-TABLE");
-            Assert.Equal("Enter number of columns or [data Link] <5>:", session.PromptText);
+            Assert.Equal("Enter number of columns or [Auto/from Style/data Link] <5>:", session.PromptText);
             Run(session, "L");
             Assert.Equal("Enter the name of a data link or [?]:", session.PromptText);
             Run(session, "?");

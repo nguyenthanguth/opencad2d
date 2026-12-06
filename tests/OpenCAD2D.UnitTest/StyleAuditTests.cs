@@ -164,7 +164,7 @@ namespace OpenCAD2D.UnitTest
             string radialAfter = radial.DimBlock.OfType<DxfMText>().Single().Contents;
             Assert.Equal(radialBefore, radialAfter);
 
-            // Repeated "<>" placeholders with DIMALT off agree between DLI/DAN creation and Redraw.
+            // Repeated "<>" placeholders with DIMALT off agree between DLI/DAN creation and Redraw (AutoCAD 2021 replaces only the first "<>").
             style.Dimpost = string.Empty;
             style.Dimalt = false;
             document.Database.SetDimstyleData(style);
@@ -172,7 +172,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DLI", P(0, 80), P(100, 80), "Text", "<> / <>", P(50, 100));
             DxfRotatedDimension repeatedLinear = All<DxfRotatedDimension>(document.ModelSpace).Last();
             string repeatedLinearBefore = repeatedLinear.DimBlock.OfType<DxfMText>().Single().Contents;
-            Assert.Equal("100 / 100", repeatedLinearBefore);
+            Assert.Equal("100 / <>", repeatedLinearBefore);
             Assert.True(CadCommands.Redraw(repeatedLinear, document.Database));
             string repeatedLinearAfter = repeatedLinear.DimBlock.OfType<DxfMText>().Single().Contents;
             Assert.Equal(repeatedLinearBefore, repeatedLinearAfter);
@@ -182,7 +182,7 @@ namespace OpenCAD2D.UnitTest
                 All<DxfPoint3AngularDimension>(document.ModelSpace)
             );
             string repeatedAngularBefore = repeatedAngular.DimBlock.OfType<DxfMText>().Single().Contents;
-            Assert.DoesNotContain("<>", repeatedAngularBefore, StringComparison.Ordinal);
+            Assert.EndsWith(" / <>", repeatedAngularBefore, StringComparison.Ordinal);
             Assert.True(CadCommands.Redraw(repeatedAngular, document.Database));
             string repeatedAngularAfter = repeatedAngular.DimBlock.OfType<DxfMText>().Single().Contents;
             Assert.Equal(repeatedAngularBefore, repeatedAngularAfter);
