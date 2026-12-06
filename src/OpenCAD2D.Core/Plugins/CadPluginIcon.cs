@@ -131,7 +131,7 @@ namespace OpenCAD2D.Plugins
                 throw new ArgumentNullException(nameof(path));
             }
 
-            if (!Path.IsPathRooted(path))
+            if (!IsFullPath(path))
             {
                 throw new ArgumentException(
                     "The icon file " + path + " needs a full path: Path.Combine(host.Folder, ...).",
@@ -140,6 +140,21 @@ namespace OpenCAD2D.Plugins
             }
 
             return FromImage(File.ReadAllBytes(path));
+        }
+
+        private static bool IsFullPath(string path)
+        {
+            if (path.Length >= 3 && char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
+            {
+                return true;
+            }
+
+            if (path.Length >= 5 && (path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/'))
+            {
+                return true;
+            }
+
+            return Path.DirectorySeparatorChar == '/' && path.Length >= 1 && path[0] == '/';
         }
     }
 }

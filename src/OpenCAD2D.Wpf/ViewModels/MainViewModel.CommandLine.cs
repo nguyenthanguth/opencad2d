@@ -1347,6 +1347,19 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void ActOnContent(string kind, string name)
         {
+            string command =
+                kind == "Layer" ? "CLAYER"
+                : kind == "Block" ? "-INSERT"
+                : kind == "Text Style" ? "TEXTSTYLE"
+                : kind == "Dim Style" ? "DIMSTYLE"
+                : kind == "Hatch" ? "HATCH"
+                : null;
+
+            if (_current == null || command == null || RefusedWhileOpening(command))
+            {
+                return;
+            }
+
             switch (kind)
             {
                 case "Layer":

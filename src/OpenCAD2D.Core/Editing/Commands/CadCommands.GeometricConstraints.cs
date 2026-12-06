@@ -149,7 +149,12 @@ namespace OpenCAD2D
         /// Applies a constraint: the objects moved to meet it (the first picked held), the constraint written; one undo step.
         /// False, with the reason written and nothing changed, where it cannot be met or only repeats the constraints there are.
         /// </summary>
-        private static bool ApplyGeometric(CadCommandContext c, CadConstraints.Work work, CadGeoConstraint constraint)
+        private static bool ApplyGeometric(
+            CadCommandContext c,
+            CadConstraints.Work work,
+            CadGeoConstraint constraint,
+            bool allowPartialRank = false
+        )
         {
             string anchor = constraint.Refs.Count > 0 ? constraint.Refs[0].Handle : null;
             var held =
@@ -175,7 +180,11 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (result.Equations - result.Rank > before.Equations - before.Rank)
+            bool overConstrained = allowPartialRank
+                ? result.Rank <= before.Rank
+                : result.Equations - result.Rank > before.Equations - before.Rank;
+
+            if (overConstrained)
             {
                 work.Set.Geometric.Remove(constraint);
                 c.Write("The constraint would over-constrain the objects: the others already hold them so.");
@@ -653,7 +662,12 @@ namespace OpenCAD2D
 
                     foreach (CadPart part in parts)
                     {
-                        ApplyGeometric(c, work, new CadGeoConstraint(CadGeoKind.Fix, new[] { whole.Of(part) }));
+                        ApplyGeometric(
+                            c,
+                            work,
+                            new CadGeoConstraint(CadGeoKind.Fix, new[] { whole.Of(part) }),
+                            allowPartialRank: shape.Kind == CadShapeKind.Arc && part == CadPart.End
+                        );
                         work = ConstraintWork(c);
 
                         if (work == null || !work.Take(whole.Handle))

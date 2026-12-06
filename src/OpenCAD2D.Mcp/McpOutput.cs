@@ -60,8 +60,7 @@ namespace OpenCAD2D.Mcp
             }
 
             CadDocument document = McpKit.Snapshot(drawing);
-            Directory.CreateDirectory(Path.GetDirectoryName(full));
-            return PageOf(request.Layout, CadOutputJobs.PlotPdf(full, document, request));
+            return WithOutputFolder(full, () => PageOf(request.Layout, CadOutputJobs.PlotPdf(full, document, request)));
         }
 
         /// <summary>
@@ -108,9 +107,12 @@ namespace OpenCAD2D.Mcp
             }
 
             CadDocument document = McpKit.Snapshot(drawing);
-            Directory.CreateDirectory(Path.GetDirectoryName(full));
             request.Box = request.Box ?? (McpKit.IsApp(drawing) ? null : McpViews.Get(document, request.Layout));
-            CadOutputJobs.WriteSvg(full, document, RenderOptions.Remote(request));
+            WithOutputFolder(full, () =>
+            {
+                CadOutputJobs.WriteSvg(full, document, RenderOptions.Remote(request));
+                return 0;
+            });
         }
 
         /// <summary>
@@ -182,10 +184,14 @@ namespace OpenCAD2D.Mcp
                 }
                 finally
                 {
-                    if (File.Exists(temporary))
+                    try
                     {
-                        File.Delete(temporary);
+                        if (File.Exists(temporary))
+                        {
+                            File.Delete(temporary);
+                        }
                     }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
                 }
             }
 
@@ -246,6 +252,48 @@ namespace OpenCAD2D.Mcp
             )
                 ? done
                 : null;
+
+        /// <summary>Creates missing parent folders of <paramref name="full"/> for <paramref name="work"/>, and removes empty folders it created if <paramref name="work"/> fails.</summary>
+        private static T WithOutputFolder<T>(string full, Func<T> work)
+        {
+            var created = new List<string>();
+            string folder = Path.GetDirectoryName(full);
+
+            for (
+                string dir = folder;
+                !string.IsNullOrEmpty(dir) && !Directory.Exists(dir);
+                dir = Path.GetDirectoryName(dir)
+            )
+            {
+                created.Add(dir);
+            }
+
+            if (created.Count > 0)
+            {
+                Directory.CreateDirectory(folder);
+            }
+
+            try
+            {
+                return work();
+            }
+            catch
+            {
+                foreach (string dir in created)
+                {
+                    try
+                    {
+                        if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+                        {
+                            Directory.Delete(dir);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+                }
+
+                throw;
+            }
+        }
 
         private static CadRemotePlottedPage PageOf(string layout, CadPlotPage page) =>
             new CadRemotePlottedPage(

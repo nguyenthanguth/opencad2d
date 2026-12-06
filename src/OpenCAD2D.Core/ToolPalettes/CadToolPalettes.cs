@@ -165,8 +165,9 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(tools));
             }
 
+            List<CadTool> copies = tools.Select(t => t.Clone()).ToList();
             _clipboard.Clear();
-            _clipboard.AddRange(tools.Select(t => t.Clone()));
+            _clipboard.AddRange(copies);
         }
 
         /// <summary>Puts the tools on the clipboard and takes them out of the palette, as Cut does.</summary>
@@ -186,6 +187,12 @@ namespace OpenCAD2D
             }
 
             List<CadTool> cut = tools.Where(t => palette.Tools.Contains(t)).ToList();
+
+            if (cut.Count == 0)
+            {
+                return;
+            }
+
             Copy(cut);
             cut.ForEach(t => palette.Remove(t));
             IsModified = true;
@@ -204,11 +211,12 @@ namespace OpenCAD2D
             }
 
             var made = new List<CadTool>();
+            int at = Math.Max(0, Math.Min(index, palette.Tools.Count));
 
             foreach (CadTool tool in _clipboard)
             {
                 CadTool copy = tool.Clone();
-                palette.Insert(index + made.Count, copy);
+                palette.Insert(at + made.Count, copy);
                 made.Add(copy);
             }
 
@@ -227,6 +235,11 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the name, the file or the names are null.</exception>
         public CadToolPalette AddBlocks(string name, string file, IEnumerable<string> blockNames)
         {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
             if (file == null)
             {
                 throw new ArgumentNullException(nameof(file));
@@ -237,11 +250,18 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(blockNames));
             }
 
-            CadToolPalette palette = Add(name ?? throw new ArgumentNullException(nameof(name)));
+            var built = new List<CadTool>();
 
             foreach (string block in blockNames)
             {
-                palette.Add(CadTool.ForBlock(block, file, block));
+                built.Add(CadTool.ForBlock(block, file, block));
+            }
+
+            CadToolPalette palette = Add(name);
+
+            foreach (CadTool tool in built)
+            {
+                palette.Add(tool);
             }
 
             return palette;

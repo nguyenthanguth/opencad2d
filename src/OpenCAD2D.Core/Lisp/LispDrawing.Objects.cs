@@ -63,7 +63,7 @@ namespace OpenCAD2D.Lisp
 
             if (IsRecordType(type))
             {
-                string name = given.Find(p => p.Key == 2).Value as string ?? string.Empty;
+                string name = given.FindLast(p => p.Key == 2).Value as string ?? string.Empty;
                 int at = IndexOfRecord(RecordsOf(document, type), name);
                 return at < 0 ? null : new LispEntityName(RecordsOf(document, type)[at].Handle);
             }
@@ -84,7 +84,7 @@ namespace OpenCAD2D.Lisp
                 case "ENDBLK":
                     return true;
                 case "INSERT":
-                    return given.Exists(p => p.Key == 66 && p.Value is int attributes && attributes != 0);
+                    return HasAttributesFlag(given);
                 default:
                     return false;
             }
@@ -179,6 +179,11 @@ namespace OpenCAD2D.Lisp
             XdataChange xdata = null;
 
             if (xdataGiven.Count > 0 && !TryXdata(session.Lisp, session.Document, xdataGiven, out xdata))
+            {
+                return true;
+            }
+
+            if (xdata != null && XdataExceedsLimit(xdata.Written))
             {
                 return true;
             }
@@ -461,7 +466,7 @@ namespace OpenCAD2D.Lisp
                             throw BadGroup(group);
                         }
 
-                        if (name != null)
+                        if (name != null || !LispEntityData.IsStorable("DICTIONARY", 3, text))
                         {
                             return null;
                         }

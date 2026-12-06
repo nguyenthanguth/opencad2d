@@ -246,5 +246,52 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(clipboard.GetObjectsSource());
             Assert.False(CadCommands.CameFrom(clipboard, docA));
         }
+
+        [Fact]
+        public void PasteBlockFromAnInchesDrawing_PreservesTheDrawingUnitsOnTheBlock()
+        {
+            CadDocument document = Blank();
+            document.Database.Insunits = DxfUnits.Inches;
+            document.Database.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0)));
+            document.Regen();
+            string handle = All<DxfLine>(document.ModelSpace).Single().Handle;
+            var clipboard = new CadMemoryClipboard();
+            CadCommandSession session = Session(document, clipboard);
+
+            Run(session, "COPYCLIP", new[] { handle }, Enter, "PASTEBLOCK", P(20, 0));
+
+            DxfBlockReference insert = All<DxfBlockReference>(document.ModelSpace).Single();
+            Assert.Equal(DxfUnits.Inches, insert.BlockTableRecord.Units);
+        }
+
+        private sealed class ThrowingClipboard : ICadClipboard
+        {
+            public CadClipboardData GetData() => throw new System.InvalidOperationException("Clipboard is locked.");
+
+            public void SetData(CadClipboardData data) { }
+        }
+
+        [Theory]
+        [InlineData("TEXT", "The Clipboard holds no text.")]
+        [InlineData("PICTURE", "The Clipboard holds no picture.")]
+        public void PasteSpecialTextAndPicture_HandleLockedClipboardWithoutThrowing(string choice, string expected)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document, new ThrowingClipboard());
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "PASTESPEC")
+                {
+                    e.Answer = choice;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "PASTESPEC");
+
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", System.StringComparison.Ordinal));
+            Assert.Contains(expected, session.History);
+            Assert.False(session.IsRunning);
+        }
     }
 }

@@ -254,7 +254,9 @@ namespace OpenCAD2D
         )
         {
             CadUcs ucs = c.Session.Ucs;
-            GeoPoint2[] corners = { first, new GeoPoint2(other.X, first.Y), other, new GeoPoint2(first.X, other.Y) };
+            GeoPoint2 a = ucs.ToUcs(first);
+            GeoPoint2 b = ucs.ToUcs(other);
+            GeoPoint2[] corners = { a, new GeoPoint2(b.X, a.Y), b, new GeoPoint2(a.X, b.Y) };
 
             c.Apply(null, s =>
             {
@@ -334,12 +336,49 @@ namespace OpenCAD2D
         /// </summary>
         private static int RemoveHyperlinks(CadCommandContext c, IReadOnlyList<string> handles, string which)
         {
-            int removed = 0;
+            var targets = new List<KeyValuePair<string, int>>();
             var planned = new List<CadEditRecord>();
+            int parsed = 0;
+            bool hasNumber =
+                which != null && int.TryParse(which, NumberStyles.Integer, CultureInfo.InvariantCulture, out parsed);
+            int wantedIndex = hasNumber ? parsed - 1 : -1;
 
             foreach (DxfEntity entity in CadHyperlinks.WithLinks(c.Document, handles))
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, "Hyperlink"));
+                DxfHyperLinkCollection links = entity.Hyperlinks;
+
+                if (which == null)
+                {
+                    if (links.Count > 0)
+                    {
+                        targets.Add(new KeyValuePair<string, int>(entity.Handle, -1));
+                        planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, "Hyperlink"));
+                    }
+
+                    continue;
+                }
+
+                int index = hasNumber ? wantedIndex : -1;
+
+                if (!hasNumber)
+                {
+                    for (int i = 0; i < links.Count && index < 0; i++)
+                    {
+                        if (
+                            string.Equals(links[i].Name, which, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(links[i].DisplayString, which, StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            index = i;
+                        }
+                    }
+                }
+
+                if (index >= 0 && index < links.Count)
+                {
+                    targets.Add(new KeyValuePair<string, int>(entity.Handle, index));
+                    planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, "Hyperlink"));
+                }
             }
 
             if (planned.Count == 0)
@@ -347,43 +386,22 @@ namespace OpenCAD2D
                 return 0;
             }
 
+            int removed = 0;
             CadEditResult result = c.Apply(planned, s =>
             {
-                foreach (CadEditRecord record in planned)
+                foreach (KeyValuePair<string, int> target in targets)
                 {
-                    DxfEntity entity = s.Document.FindEntity(record.Handle);
+                    DxfEntity entity = s.Document.FindEntity(target.Key);
                     DxfHyperLinkCollection links = entity.Hyperlinks;
 
-                    if (which == null)
+                    if (target.Value < 0)
                     {
                         removed += links.Count;
                         links.Clear();
-                        continue;
                     }
-
-                    int index = -1;
-
-                    if (int.TryParse(which, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
+                    else if (target.Value < links.Count)
                     {
-                        index = number - 1;
-                    }
-                    else
-                    {
-                        for (int i = 0; i < links.Count && index < 0; i++)
-                        {
-                            if (
-                                string.Equals(links[i].Name, which, StringComparison.OrdinalIgnoreCase)
-                                || string.Equals(links[i].DisplayString, which, StringComparison.OrdinalIgnoreCase)
-                            )
-                            {
-                                index = i;
-                            }
-                        }
-                    }
-
-                    if (index >= 0 && index < links.Count)
-                    {
-                        links.RemoveAt(index);
+                        links.RemoveAt(target.Value);
                         removed++;
                     }
                 }

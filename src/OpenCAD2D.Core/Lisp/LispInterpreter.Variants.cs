@@ -388,24 +388,7 @@ namespace OpenCAD2D.Lisp
                 throw InvalidIndex();
             }
 
-            int offset = 0;
-            return ListOfDimension(array, 0, ref offset);
-        }
-
-        private object ListOfDimension(LispSafeArray array, int dimension, ref int offset)
-        {
-            int size = array.Upper[dimension] - array.Lower[dimension] + 1;
-            var items = new object[size];
-
-            for (int i = 0; i < size; i++)
-            {
-                items[i] =
-                    dimension == array.Rank - 1
-                        ? ItemValue(array.Items[offset++])
-                        : ListOfDimension(array, dimension + 1, ref offset);
-            }
-
-            return ListOf(items);
+            return array.ToList(ItemValue);
         }
 
         /// <summary>The place of an element in <see cref="LispSafeArray.Items"/>, from one index per dimension.</summary>

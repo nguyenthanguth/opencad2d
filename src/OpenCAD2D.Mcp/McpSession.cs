@@ -21,6 +21,7 @@ namespace OpenCAD2D.Mcp
         private CadApplication _app;
         private CadRemoteDocument _chosen;
         private int _restartedFrom;
+        private bool _disposed;
 
         /// <summary>Makes the session; call <see cref="Start"/> to open the file the options name.</summary>
         public McpSession(McpOptions options)
@@ -33,6 +34,9 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>Gets or sets whether a plan holds its group of undo steps open on the app: the drawing the tools are given then adds no group of its own.</summary>
         public bool PlanOpen { get; set; }
+
+        /// <summary>Gets or sets the drawing pinned for the steps of a running plan, so that switching tabs in the app mid-plan never redirects a step to another drawing.</summary>
+        internal IDrawingBackend PlanDrawing { get; set; }
 
         /// <summary>Opens the file of <c>--file</c>, where there is one; a file that cannot be opened throws.</summary>
         public void Start()
@@ -201,6 +205,11 @@ namespace OpenCAD2D.Mcp
         {
             get
             {
+                if (PlanDrawing != null)
+                {
+                    return PlanDrawing;
+                }
+
                 if (!Options.Attach)
                 {
                     return _file
@@ -212,6 +221,7 @@ namespace OpenCAD2D.Mcp
                 // Walking the app's drawings asks it again: a drawing the user closed is dropped, and the facts of the rest
                 // (modified, active) are as the app has them now.
                 List<CadRemoteDocument> open = Live(out _);
+                Snapshots.DropExcept(open.Select(RemoteBackend.KeyOf));
                 CadRemoteDocument chosen = _chosen;
 
                 if (chosen != null && !open.Any(d => d.Id == chosen.Id))
@@ -240,7 +250,7 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("open_drawing needs the path of a DXF or DWG file.");
             }
 
-            string full = McpKit.FullPath(path);
+            string full = McpKit.FullPath(path.Trim());
 
             if (!File.Exists(full))
             {
@@ -253,6 +263,7 @@ namespace OpenCAD2D.Mcp
                 return;
             }
 
+            EnsureCanReplace(discard);
             Replace(LocalBackend.Open(full), discard);
         }
 
@@ -266,10 +277,11 @@ namespace OpenCAD2D.Mcp
                 return;
             }
 
+            EnsureCanReplace(discard);
             Replace(LocalBackend.New(), discard);
         }
 
-        private void Replace(LocalBackend next, bool discard)
+        private void EnsureCanReplace(bool discard)
         {
             if (_file != null && _file.IsModified && !discard)
             {
@@ -279,7 +291,11 @@ namespace OpenCAD2D.Mcp
                         + " has changes that are not saved: call save first, or pass discard true to throw them away."
                 );
             }
+        }
 
+        private void Replace(LocalBackend next, bool discard)
+        {
+            EnsureCanReplace(discard);
             Snapshots.ReleaseAll();
             _file?.Dispose();
             _file = next;
@@ -327,6 +343,7 @@ namespace OpenCAD2D.Mcp
                 when (Options.ProcessId == 0 && !IsRunning(app.Running.ProcessId, app.Running.Instance.ProcessStarted))
             {
                 int gone = app.Running.ProcessId;
+                Snapshots.ReleaseAll();
                 app.Dispose();
                 _app = null;
                 _chosen = null;
@@ -416,9 +433,20 @@ namespace OpenCAD2D.Mcp
         /// <summary>Closes the connection to the app and the open file; the app keeps its drawings.</summary>
         public void Dispose()
         {
-            Snapshots.ReleaseAll();
-            _file?.Dispose();
-            _app?.Dispose();
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                Snapshots.ReleaseAll();
+                _file?.Dispose();
+                _file = null;
+                _app?.Dispose();
+                _app = null;
+            }
         }
     }
 }

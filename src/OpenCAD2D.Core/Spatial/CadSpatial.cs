@@ -107,11 +107,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the entity of a slot has a box: one that draws nothing and keeps no extents has the empty box, and no row.</summary>
-        private static bool HasBox(CadSpatialIndex index, int slot)
-        {
-            double[] box = index.HandleBox;
-            return !(box[4 * slot] > box[4 * slot + 2] || box[4 * slot + 1] > box[4 * slot + 3]);
-        }
+        private static bool HasBox(CadSpatialIndex index, int slot) => index.HasBox(slot);
 
         private static void AddRow(CadSpatialIndex index, int slot, List<string> handles, List<double> boxes)
         {
@@ -301,7 +297,10 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    found.Add(Row(Math.Min(wordHandle, underHandle), Math.Max(wordHandle, underHandle), meeting));
+                    bool symmetric = (flags[underHandle] & WordFlag) != 0 && (flags[wordHandle] & OverFlag) != 0;
+                    int firstHandle = symmetric ? Math.Min(wordHandle, underHandle) : wordHandle;
+                    int secondHandle = symmetric ? Math.Max(wordHandle, underHandle) : underHandle;
+                    found.Add(Row(firstHandle, secondHandle, meeting));
                     continue;
                 }
 
@@ -321,7 +320,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static void MeetCurve(
+        internal static void MeetCurve(
             in CadTextFrame frame,
             double margin,
             double flatness,

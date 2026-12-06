@@ -47,7 +47,7 @@ namespace OpenCAD2D
 
             if (hasApostrophe)
             {
-                text = text.Substring(1).TrimStart('_', '.');
+                text = text.Substring(1).TrimStart().TrimStart('_', '.');
             }
 
             var words = new List<string>();
@@ -55,7 +55,7 @@ namespace OpenCAD2D
 
             foreach (char c in text)
             {
-                if (c == ' ' || c == '\t')
+                if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
                 {
                     if (current.Length > 0)
                     {
@@ -106,14 +106,34 @@ namespace OpenCAD2D
             string linetype = c.Database.Celtype;
             DxfLineWeight weight = c.Database.Celweight;
             CadHatchSettings hatch = c.Document.HatchSettings;
+            bool heldGroup = false;
 
             try
             {
                 Apply(c, tool);
 
-                foreach (CadPrompt prompt in inner.Body(c))
+                if (c.Document.IsInGroup)
                 {
-                    yield return prompt;
+                    c.Document.BeginGroup(inner.Name);
+                    heldGroup = true;
+                }
+
+                using (IEnumerator<CadPrompt> prompts = inner.Body(c).GetEnumerator())
+                {
+                    while (prompts.MoveNext())
+                    {
+                        if (!c.Document.IsInGroup)
+                        {
+                            heldGroup = false;
+                        }
+                        else if (!heldGroup)
+                        {
+                            c.Document.BeginGroup(inner.Name);
+                            heldGroup = true;
+                        }
+
+                        yield return prompts.Current;
+                    }
                 }
             }
             finally
@@ -131,7 +151,15 @@ namespace OpenCAD2D
                     database.Cecolor = color;
                 }
 
-                if (tool.Linetype != null && !string.Equals(database.Celtype, linetype, StringComparison.Ordinal))
+                if (
+                    tool.Linetype != null
+                    && (
+                        string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                        || database.LinetypeTable.Has(linetype)
+                    )
+                    && !string.Equals(database.Celtype, linetype, StringComparison.Ordinal)
+                )
                 {
                     database.Celtype = linetype;
                 }
@@ -144,6 +172,11 @@ namespace OpenCAD2D
                 if (tool.Kind == CadToolKind.Hatch)
                 {
                     c.Document.HatchSettings = hatch;
+                }
+
+                if (heldGroup && c.Document.IsInGroup)
+                {
+                    c.Document.EndGroup();
                 }
             }
         }
@@ -223,10 +256,12 @@ namespace OpenCAD2D
         /// <summary>Makes a layer current, the layer made first where the drawing has none; a frozen one, or a name no layer has, is said and left.</summary>
         private static void SetLayer(CadCommandContext c, string name)
         {
-            if (!c.Database.LayerTable.Has(name))
+            string trimmed = name.Trim();
+
+            if (!c.Database.LayerTable.Has(trimmed))
             {
                 c.OpenUndoStep();
-                CadEditResult made = CadLayerEditor.Add(c.Document, name);
+                CadEditResult made = CadLayerEditor.Add(c.Document, trimmed);
 
                 if (!made.Succeeded)
                 {
@@ -235,7 +270,7 @@ namespace OpenCAD2D
                 }
             }
 
-            DxfLayerTableRecord layer = c.Database.LayerTable[name];
+            DxfLayerTableRecord layer = c.Database.LayerTable[trimmed];
 
             if (layer.IsFrozen || layer.IsDependent)
             {

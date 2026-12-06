@@ -51,7 +51,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<RegionPart> parts = Coplanar(c, RegionParts(c, c.Selected));
+            List<RegionPart> parts = Coplanar(c, RegionParts(c, c.SelectedInOrder()));
 
             if (parts.Count < 2)
             {
@@ -80,7 +80,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<RegionPart> parts = Coplanar(c, RegionParts(c, c.Selected));
+            List<RegionPart> parts = Coplanar(c, RegionParts(c, c.SelectedInOrder()));
 
             if (parts.Count < 2)
             {
@@ -115,7 +115,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<RegionPart> sources = RegionParts(c, c.Selected);
+            List<RegionPart> sources = RegionParts(c, c.SelectedInOrder());
 
             if (sources.Count == 0)
             {
@@ -135,7 +135,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<RegionPart> tools = RegionParts(c, c.Selected);
+            List<RegionPart> tools = RegionParts(c, c.SelectedInOrder());
 
             if (tools.Count == 0)
             {

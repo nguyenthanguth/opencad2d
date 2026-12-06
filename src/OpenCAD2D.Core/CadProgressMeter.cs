@@ -59,8 +59,15 @@ namespace OpenCAD2D
                 throw new ArgumentOutOfRangeException(nameof(limit), "The limit of a progress meter is 0 or more.");
             }
 
-            Volatile.Write(ref _limit, limit);
+            if (!IsRunning)
+            {
+                return;
+            }
+
+            // Clear limit before resetting position so a concurrent MeterProgress cannot flash 100 % against the new limit.
+            Volatile.Write(ref _limit, 0);
             Volatile.Write(ref _position, 0);
+            Volatile.Write(ref _limit, limit);
             Show(limit > 0 ? 0 : -1);
         }
 
@@ -70,6 +77,11 @@ namespace OpenCAD2D
         /// </summary>
         public void MeterProgress()
         {
+            if (!IsRunning)
+            {
+                return;
+            }
+
             int limit = Volatile.Read(ref _limit);
 
             if (limit <= 0)
@@ -97,7 +109,7 @@ namespace OpenCAD2D
                 value > 1.0 ? 1.0
                 : value > 0.0 ? value
                 : 0.0;
-            Show((int)Math.Floor(share * 100.0));
+            Show(Math.Min(100, (int)Math.Floor(share * 100.0 + 1E-12)));
         }
 
         /// <summary>Stops it, taking it off the status bar and showing the meter under it, if any; stopping it again does nothing.</summary>

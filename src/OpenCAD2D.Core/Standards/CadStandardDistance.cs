@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -46,6 +47,11 @@ namespace OpenCAD2D
         /// <summary>Whether a point lies in a convex polygon of four counter-clockwise corners, its edges included.</summary>
         public static bool Inside(double[] corners, double x, double y)
         {
+            if (!Guard.IsFinite(x) || !Guard.IsFinite(y))
+            {
+                return false;
+            }
+
             for (int i = 0; i < 4; i++)
             {
                 int j = (i + 1) % 4;
@@ -53,7 +59,7 @@ namespace OpenCAD2D
                     (corners[2 * j] - corners[2 * i]) * (y - corners[2 * i + 1])
                     - (corners[2 * j + 1] - corners[2 * i + 1]) * (x - corners[2 * i]);
 
-                if (cross < 0.0)
+                if (!(cross >= 0.0))
                 {
                     return false;
                 }
@@ -141,6 +147,11 @@ namespace OpenCAD2D
         /// <summary>The distance from a frame, a turned rectangle, to a segment: the first point of the answer is on the frame.</summary>
         public static CadNearest FrameSegment(double[] corners, double ax, double ay, double bx, double by)
         {
+            if (!Guard.IsFinite(ax) || !Guard.IsFinite(ay) || !Guard.IsFinite(bx) || !Guard.IsFinite(by))
+            {
+                return CadNearest.None;
+            }
+
             if (Inside(corners, ax, ay))
             {
                 return new CadNearest

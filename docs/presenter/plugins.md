@@ -177,7 +177,7 @@ code instead (`CadCustomSnap` through the host, `[CadSetting]` on a property): `
   a plugin that is not loaded stay; a value the setting no longer takes (a range a new version narrowed) is dropped with a line
   in the log and the default kept. A C# plugin's properties are given their kept values when the plugin loads.
 
-A plugin targets netstandard2.0 and references `OpenCAD2D` only, without copying it: the presenter gives a
+A plugin targets netstandard2.0 and references `OpenCAD2D.Core` (and `GeometryHelper` when using DXF or geometry types) without copying them: the presenter gives a
 plugin its own, so that the `CadCommandContext` it is handed is of the type it was built against.
 
 ## Where a plugin lives
@@ -193,13 +193,15 @@ output of every project that uses the presenter. To install a plugin, put it the
   name, version and API, as above; where it has none, the plugin is named after the folder.
 - **A folder with a `.csproj`** is one plugin given as C# source ([below](#a-plugin-as-c-source)), the walk not going below
   it either; a folder that holds only `.cs` files is refused, and says it needs a `.csproj`.
-- **A folder with no .dll, no `.csproj` and no `plugin.json`** is walked into: `Plugins\Company\ToolA\ToolA.dll` is the plugin `ToolA`,
-  and `Plugins\Company\ToolB\ToolB.dll` the plugin `ToolB`. A subfolder of a plugin's own folder is not looked at, since the
+- **A folder with no .dll, no `.csproj`, no `.cs` and no `plugin.json`** is walked into: `Plugins\Company\ToolA\ToolA.dll` is the plugin `ToolA`,
+  and `Plugins\Company\ToolB\ToolB.dll` the plugin `ToolB`. A folder that directly contains any `.cs` file stops the walk there
+  (and is refused if it has no `.csproj`), so subfolders beneath it are not visited. A subfolder of a plugin's own folder is not looked at, since the
   plugin is the folder above it. A subfolder that is a junction or a symbolic link, or is hidden or a system folder, is not
   entered, and one that cannot be read is passed over.
 
-Everything there is loaded once, when the app starts, in the order of the walk: the .dll files directly in `Plugins` first,
-by the order of their names (either case the same), then the folders, depth first, the folders of each level in the same
+Everything there is loaded once, when the app starts, in the order of the walk: the `.dll` files directly in `Plugins` first,
+by the order of their names (either case the same), then any lone `.cs` files directly in `Plugins` (each refused with the lone-source message),
+then the folders, depth first, the folders of each level in the same
 name order; then the plugins of the startup list below. Loading goes through the manager
 described next, so a plugin of `Plugins` is copied to the shadow folder, loaded into its own load context on .NET 8, added
 to the command line of every drawing, written in the load log and given the plugin API's window extensions. The folder
@@ -208,7 +210,7 @@ with no command, say) or that cannot be loaded is one line of the log, and the n
 not loaded twice. A .ghplugin put there is not read: a plugin is no longer a package.
 
 A .dll or a folder at a place of your own, such as a build output, loads for the session with `PLUGINLOAD` (a `plugin.json`
-beside a .dll is read there, and the name is the assembly's where there is none), and at every start from
+beside a .dll is read there, and where there is none the plugin is named after the `.dll` file without its extension), and at every start from
 the startup list below.
 
 ## A plugin as C# source
@@ -289,9 +291,9 @@ none), written into the assembly as the SDK writes it.
 | `ImplicitUsings`, `UseWPF`, `UseWindowsForms` | the SDK's global usings: `System`, `System.Collections.Generic`, `System.IO`, `System.Linq`, `System.Net.Http`, `System.Threading` and `System.Threading.Tasks`, less `System.IO` and `System.Net.Http` for `UseWPF`, plus `System.Drawing` and `System.Windows.Forms` for `UseWindowsForms` |
 | `<Using Include="...">`, `<Using Remove="...">` | a global using; `Static="true"` and `Alias="..."` as in the SDK; `Remove` takes out an implicit using (`System.Net.Http`) and an `Include` of the same name before it |
 | `DefineConstants`, `AllowUnsafeBlocks` | as in the SDK |
-| `<PackageReference>` to `OpenCAD2D.Core`, `OpenCAD2D.Remote`, `OpenCAD2D.Wpf` or `GeometryHelper` | the app's own: the plugin is built against the app's copy and nothing is downloaded, never asked of nuget.org. A version above the app's gives a line and the compile goes on against the app's: `Stairs was written for OpenCAD2D.Core 1.2.0; this app has 1.0.0.` |
+| `<PackageReference>` to `OpenCAD2D.Core`, `OpenCAD2D.Remote`, `OpenCAD2D.Rendering`, `OpenCAD2D.Wpf` or `GeometryHelper` | the app's own: the plugin is built against the app's copy and nothing is downloaded, never asked of nuget.org. A version above the app's gives a line and the compile goes on against the app's: `Stairs was written for OpenCAD2D.Core 1.2.0; this app has 1.0.0.` |
 | any other `<PackageReference>` | a NuGet package, restored from nuget.org after asking (see *NuGet packages* below); one with `PrivateAssets="all"`, or an `IncludeAssets` with none of `compile`, `runtime` and `all` (an analyzer, `CSharpier.MsBuild`), is for the build alone and is skipped |
-| `<Reference Include="...">` | a name of the app's own (the four above, or an assembly of .NET or WPF) is the app's, and its `HintPath` is ignored, so a project that points at `C:\Program Files\OpenCAD2D\OpenCAD2D.Core.dll` loads unchanged; any other needs a `HintPath` to a .dll inside the plugin's folder |
+| `<Reference Include="...">` | a name of the app's own (the five above, or an assembly of .NET or WPF) is the app's, and its `HintPath` is ignored, so a project that points at `C:\Program Files\OpenCAD2D\OpenCAD2D.Core.dll` loads unchanged; any other needs a `HintPath` to a .dll inside the plugin's folder |
 | `<Compile Remove="...">` | takes files out of the sources |
 
 The preprocessor symbols are the SDK's for `net8.0-windows` in Release (`TRACE`, `RELEASE`, `NET`, `NET8_0`, `NETCOREAPP`,
@@ -315,8 +317,8 @@ folder, a `<ProjectReference>`, a `<PackageReference>` with no version, a `<Refe
 one whose .dll is missing is `error CS0006: Metadata file 'libs\x.dll' could not be found`. A file that is not an
 SDK-style project (`<Project Sdk="...">`) is refused too.
 
-**What the source can use.** The .NET 8 runtime the app runs on, WPF, `GeometryHelper`, `OpenCAD2D.Core` and
-`OpenCAD2D.Wpf`, as a .dll plugin can, the libraries the `.csproj` names and the NuGet packages it asks for.
+**What the source can use.** The .NET 8 runtime the app runs on, WPF, `GeometryHelper`, `OpenCAD2D.Core`, `OpenCAD2D.Rendering` and
+`OpenCAD2D.Wpf` (plus `OpenCAD2D.Remote` when present alongside the app), as a .dll plugin can, the libraries the `.csproj` names and the NuGet packages it asks for.
 
 **NuGet packages.** A `<PackageReference Include="Foo" Version="1.2.0" />` that is not the app's own is a package of nuget.org. The app restores
 it with no .NET SDK, as `dotnet restore` does, and compiles and runs the plugin against it.
@@ -371,7 +373,7 @@ it with no .NET SDK, as `dotnet restore` does, and compiles and runs the plugin 
   its own. This holds for a library the app does not carry itself. A name the app has (the .NET runtime and its libraries,
   WPF, SkiaSharp, Roslyn's and NuGet's own, `Newtonsoft.Json` among them) is **shared**: the app's copy is compiled against and
   runs (also where the app's copy lies in the app's folder and in no .NET folder: a plugin that asks `Newtonsoft.Json` 13.0.3
-  compiles `JsonConvert.SerializeObject(5)` against the app's own `Newtonsoft.Json.dll`), and a package that asks a higher assembly version gets a line: `Stairs asks System.Text.Json 9.0.0; the app runs 8.0.0.`
+  compiles `JsonConvert.SerializeObject(5)` against the app's own `Newtonsoft.Json.dll`), and a package that asks a higher assembly version gets a line: `Stairs asks System.Text.Json 11.0.0; the app runs 10.0.0.`
 - **Native files.** A package's `runtimes\win-x64\native\*.dll` (or `runtimes\win\native`) is loaded by its full path in the
   cache folder when the plugin's code asks for it by name. .NET cannot unload a native library, so it stays loaded until the
   app exits, also after the plugin is unloaded. Two plugins with two different native files of one name (`foo.dll`) load
@@ -446,7 +448,7 @@ NUMCIRCLES.` Every load is a line of `Log`, with the full path of the file and w
 ...; PLUGINRELOAD loads it again.`
 
 **The shadow copy.** The manager copies a plugin's files to a folder of its own, `ShadowFolder` (under the temporary
-folder, one for each process, those of processes that have ended deleted at the next start), and loads the copies, so the
+folder, one for each manager instance keyed by process id, those of processes that have ended deleted at the next start), and loads the copies, so the
 .dll its author builds is never locked: build again, and PLUGINRELOAD picks it up.
 
 **What unloading can do** depends on the runtime, and the loader given to the manager is what differs. The window gives
@@ -457,8 +459,10 @@ folder, one for each process, those of processes that have ended deleted at the 
 | .NET 8, the standalone app | each plugin into a collectible load context of its own, so two plugins' dependencies do not clash | frees the code; a new build is taken without a restart |
 | .NET Framework, hosted in Tekla | every plugin into the one AppDomain | only switches it off: `Switched Circle tools off: its commands are gone, and its code stays loaded until the presenter restarts.` A reload says the build loaded first runs |
 
-The presenter's own assemblies (`GeometryHelper`, `OpenCAD2D` and the controls) are never loaded from a
-plugin's folder, on either runtime. The manager's files are `plugins.json`, the startup list and the trusted folders; the
+The presenter's core assemblies (`GeometryHelper`, `OpenCAD2D.Core` and `OpenCAD2D.Wpf`) are never loaded from a
+plugin's folder on either runtime. On .NET 8, any other assembly the default load context holds or can load (such as
+`OpenCAD2D.Remote` and `OpenCAD2D.Rendering` beside the app) is also shared from the app; on .NET Framework, other host
+assemblies are shared once already loaded into the AppDomain. The manager's files are `plugins.json`, the startup list and the trusted folders; the
 app keeps them in a folder of its own, OpenCAD2D in `%AppData%\OpenCAD2D`; the `Plugins` folder is not
 there but beside the app, so that every user of an install has the same plugins. A plugin that earlier versions installed
 into `%AppData%\OpenCAD2D\Plugins` is not loaded now: move its folder to `Plugins` beside the app.
@@ -525,7 +529,7 @@ which an upgrade changes.
 The window has no ribbon tab of its own for plugins and no button per command: a plugin's commands are typed at the command
 line, or started by name. A plugin is loaded from the Applications panel of the Manage tab: Load Plugin runs NETLOAD, the
 Open dialog for a `.dll` or a `.csproj`, and Load Manager opens [Load/Unload Applications](lisp.md#appload) (APPLOAD: a table of the
-plugins and the AutoLISP files, with On, Commands, File and At start, Load…, Reload, Unload and Remove), with a dialog before a load
+plugins, Python tools and AutoLISP files, with six columns — On, Name, Kind, Commands, File and At start — and Load… (.lsp, .dll), Load folder…, Reload, Unload, Remove and Settings…), with a dialog before a load
 outside the trusted folders. The plugin's load
 lines go to the command history, and a plugin that fails to load is also told by the red [load-result line](lisp.md#the-load-result-line) of that window.
 
@@ -567,8 +571,9 @@ first item, whose drop-down runs its buttons and closes after a click unless pin
 `SlideOutItems` (laid out as its `Items`, opened by its title "Number ▾"), a `DialogLauncher` (the small arrow at the
 right of its title; its tooltip is the button's, grey when `CanRun` is false) and macro buttons made with
 `CadRibbonButton.FromMacro("Circle R10", @"^C^C_CIRCLE;\10;")`, which run as AutoCAD's CUI macros: `^C` cancels, `;`, a
-space and `^M` are Enter, `\` waits for the user, `_` and `.` as typed, `(...)` is AutoLISP; `*`, `$M=` and the other
-`^` pairs are refused with a line saying so. The coordinate rows of a point made with `CadPropertyRow.Point` and a setter
+space, a tab (`\t`) and `^M` are Enter, `^P` is accepted and ignored, `\` waits for the user, `_` and `.` as typed, `(...)` is
+AutoLISP; a leading `*` (repeat macro), `$M=` and any other
+`^` pair are refused with a line saying so (`*` inside a macro body, such as `^C^C-LAYER;?;*;;`, is accepted). The coordinate rows of a point made with `CadPropertyRow.Point` and a setter
 show a pick button on the row being edited: `Pick a point in the drawing:`, a rubber band from the point, the setter
 called once with the point picked and the row's Z.
 
@@ -626,7 +631,7 @@ panel and holds nothing but those panels, plugin by plugin. The presenter has no
 so `ShowsCommandButtons` changes nothing. A panel's items are buttons and split
 buttons. A `Large` item has its icon in a slot of 32 pixels over its text, alone in its column; `Standard` items have a
 slot of 16 beside their text, or the icon alone where `ShowText` is false, and stand three to a column, as AutoCAD's row
-panels do. An icon is a path on a square of 24 drawn 2 wide like the presenter's own (`FromPathData`), or a PNG, BMP,
+panels do. An icon is a path on a square of 24 drawn 1.6 wide for large items and 1.8 wide for standard items like the presenter's own (`FromPathData`), or a PNG, BMP,
 JPEG, GIF or ICO from bytes, an embedded resource or a file by its full path (`FromImage`, `FromResource`, `FromFile`,
 `Path.Combine(host.Folder, "icons", "count.png")`): its bytes are copied when it is made, so no file stays locked. An icon
 the window cannot draw shows the plugin icon. A button runs a command, started as the presenter's ribbon buttons start
@@ -720,7 +725,7 @@ public IEnumerable<CadPrompt> ZoomToPlan(CadCommandContext c)
 
 - **Undo.** Inside a running command the call joins the command's undo step (the command above is one step, `ZOOMTOPLAN`);
   at rest each call is a step of its own named as the command is: `ZOOM`, `PAN`, `VIEW` (`SaveView`, `RestoreView`,
-  `DeleteView`) or `SETVAR` (a variable the drawing keeps). `ZoomPrevious()` goes back through the same list ZOOM Previous
+  `DeleteView`) or `SETVAR` (every undoable variable — drawing, session or app — except the six non-undoable variables `CONSTRAINTSOLVEMODE`, `ERRNO`, `ANNOAUTOSCALE`, `POLARADDANG`, `USRTIMER` and `SMALLTEXTBARS`). `ZoomPrevious()` goes back through the same list ZOOM Previous
   does, 20 deep, and says false, writing nothing, where there is none.
 - **Through a viewport** (MSPACE on a layout) `ZoomExtents`, `ZoomWindow`, `ZoomScaled`, `ZoomPrevious` and `Pan` change the
   viewport's view, as ZOOM and -PAN do there; `ZoomCenter` and `ZoomObjects` throw `InvalidOperationException`, as ZOOM does

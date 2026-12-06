@@ -53,46 +53,50 @@ namespace OpenCAD2D.Lisp
                 throw new LispException("bad DXF group: " + LispInterpreter.Print(cell, true));
             }
 
-            if (!(groups.Where(g => g.Key == -1).Select(g => g.Value).FirstOrDefault() is LispEntityName name))
-            {
-                return null;
-            }
-
-            string handle = State.Resolve(name.Handle);
-            DxfItem found = LispDrawing.FindItem(Document, handle);
-
-            if (found == null || IsNonEntityObject(handle, found))
-            {
-                return null;
-            }
-
-            DxfEntity entity = DxfEntity.Of(found);
             GeoPoint3 at;
             DxfEntity copy;
 
-            // The words are measured on a copy turned back to nought with any alist overrides applied, as the entity is not touched.
-            try
+            if (groups.Where(g => g.Key == -1).Select(g => g.Value).FirstOrDefault() is LispEntityName name)
             {
-                copy = entity?.Clone();
+                string handle = State.Resolve(name.Handle);
+                DxfItem found = LispDrawing.FindItem(Document, handle);
 
-                if (copy is DxfDBText text)
+                if (found == null || IsNonEntityObject(handle, found))
                 {
-                    ApplyTextOverrides(text, groups);
-                    text.Rotation = 0.0;
-                    at = text.Position;
+                    return null;
                 }
-                else if (copy is DxfMText mtext)
+
+                DxfEntity entity = DxfEntity.Of(found);
+
+                // The words are measured on a copy turned back to nought with any alist overrides applied, as the entity is not touched.
+                try
                 {
-                    ApplyMTextOverrides(mtext, groups);
-                    mtext.Rotation = 0.0;
-                    at = mtext.Location;
+                    copy = entity?.Clone();
+
+                    if (copy is DxfDBText text)
+                    {
+                        ApplyTextOverrides(text, groups);
+                        text.Rotation = 0.0;
+                        at = text.Position;
+                    }
+                    else if (copy is DxfMText mtext)
+                    {
+                        ApplyMTextOverrides(mtext, groups);
+                        mtext.Rotation = 0.0;
+                        at = mtext.Location;
+                    }
+                    else
+                    {
+                        return null;
+                    }
                 }
-                else
+                catch (Exception exception)
+                    when (exception is InvalidOperationException || exception is ArgumentException)
                 {
                     return null;
                 }
             }
-            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            else if (!TryBuildSyntheticText(groups, out copy, out at))
             {
                 return null;
             }
@@ -127,6 +131,85 @@ namespace OpenCAD2D.Lisp
                     ),
                 }
             );
+        }
+
+        private bool TryBuildSyntheticText(List<KeyValuePair<int, object>> groups, out DxfEntity copy, out GeoPoint3 at)
+        {
+            copy = null;
+            at = GeoPoint3.Origin;
+            string kind = null;
+            string explicitStyle = null;
+
+            foreach (KeyValuePair<int, object> group in groups)
+            {
+                if (group.Key == 0 && group.Value is string typeName)
+                {
+                    kind = typeName.Trim().ToUpperInvariant();
+                }
+                else if (group.Key == 7 && group.Value is string styleName)
+                {
+                    explicitStyle = styleName;
+                }
+            }
+
+            if (explicitStyle != null && !Document.Database.TextStyleTable.Has(explicitStyle))
+            {
+                return false;
+            }
+
+            if (kind != null && kind != "TEXT" && kind != "ATTRIB" && kind != "ATTDEF" && kind != "MTEXT")
+            {
+                return false;
+            }
+
+            double defaultHeight = Document.Database.Textsize > 0.0 ? Document.Database.Textsize : 2.5;
+            string defaultStyle = Document.Database.Textstyle;
+
+            if (string.IsNullOrEmpty(defaultStyle) || !Document.Database.TextStyleTable.Has(defaultStyle))
+            {
+                defaultStyle = "Standard";
+            }
+
+            try
+            {
+                if (kind == "MTEXT")
+                {
+                    var mtext = (DxfMText)DxfEntity.Of(Document.Database.File.CopyOf(new DxfMText().Item));
+                    mtext.TextHeight = defaultHeight;
+                    mtext.TextStyleName = defaultStyle;
+                    ApplyMTextOverrides(mtext, groups);
+
+                    if (string.IsNullOrEmpty(mtext.Contents))
+                    {
+                        return false;
+                    }
+
+                    mtext.Rotation = 0.0;
+                    copy = mtext;
+                    at = mtext.Location;
+                    return true;
+                }
+
+                DxfDBText template = kind == "ATTDEF" ? (DxfDBText)new DxfAttributeDefinition() : new DxfDBText();
+                var text = (DxfDBText)DxfEntity.Of(Document.Database.File.CopyOf(template.Item));
+                text.Height = defaultHeight;
+                text.TextStyleName = defaultStyle;
+                ApplyTextOverrides(text, groups);
+
+                if (string.IsNullOrEmpty(text.TextString))
+                {
+                    return false;
+                }
+
+                text.Rotation = 0.0;
+                copy = text;
+                at = text.Position;
+                return true;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                return false;
+            }
         }
 
         private void ApplyTextOverrides(DxfDBText text, List<KeyValuePair<int, object>> groups)

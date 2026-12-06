@@ -518,6 +518,13 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> OrderGroup(CadCommandContext c, string name)
         {
             int count = FindGroup(c, name).NumEntities;
+
+            if (count == 0)
+            {
+                c.Write("Group contains no objects.");
+                yield break;
+            }
+
             string last = (count - 1).ToString(CultureInfo.InvariantCulture);
             yield return CadPrompt.ForInteger("Replace objects at position number (0-" + last + ")");
 
@@ -538,7 +545,7 @@ namespace OpenCAD2D
             yield return CadPrompt.ForInteger("Number of objects to re-order", null, "1");
             int many = c.Input.Kind == CadInputKind.Number ? (int)c.Input.Number : 1;
 
-            if (from < 0 || to < 0 || many < 1 || from + many > count || to + many > count)
+            if (from < 0 || to < 0 || many < 1 || (long)from + many > count || (long)to + many > count)
             {
                 c.Write("Invalid position number.");
                 yield break;

@@ -348,11 +348,15 @@ namespace OpenCAD2D
                 // Two vertices make a cloud, as AutoCAD's do for a circle of 5 at arcs of 20; one or none is too small, and the
                 // object is asked for again.
                 var picked = (DxfCurve)entity;
-                points = RevCloudAlong(picked, picked.Closed, cloud);
+                points = RevCloudAlong(picked, picked.Closed, cloud, out bool tooLarge);
 
                 if (points.Count < 2)
                 {
-                    c.Write("Unable to convert object, object is too small for the cloud's arcs.");
+                    c.Write(
+                        tooLarge
+                            ? "Unable to convert object, object is too large for the cloud's arcs."
+                            : "Unable to convert object, object is too small for the cloud's arcs."
+                    );
                     continue;
                 }
 
@@ -394,14 +398,19 @@ namespace OpenCAD2D
             double elevation
         )
         {
-            List<GeoPoint2> Corners(GeoPoint2 second) =>
-                new List<GeoPoint2>
+            CadUcs ucs = c.Session.Ucs;
+            GeoPoint2 firstUcs = ucs.ToUcs(first);
+            List<GeoPoint2> Corners(GeoPoint2 second)
+            {
+                GeoPoint2 secondUcs = ucs.ToUcs(second);
+                return new List<GeoPoint2>
                 {
                     first,
-                    new GeoPoint2(first.X, second.Y),
+                    ucs.ToWorld(new GeoPoint2(firstUcs.X, secondUcs.Y)),
                     second,
-                    new GeoPoint2(second.X, first.Y),
+                    ucs.ToWorld(new GeoPoint2(secondUcs.X, firstUcs.Y)),
                 };
+            }
             yield return CadPrompt
                 .ForPoint("Specify opposite corner", first)
                 .Previewing(
@@ -627,8 +636,8 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 end = path[path.Count - 1];
-            double from = old.GetParameterAtPoint(P3(start));
-            double to = old.GetParameterAtPoint(P3(end));
+            double from = old.GetParameterAtPoint(old.GetClosestPointTo(P3(start, old.Elevation), false));
+            double to = old.GetParameterAtPoint(old.GetClosestPointTo(P3(end, old.Elevation), false));
 
             if (Math.Abs(to - from) <= 1E-9)
             {
@@ -643,7 +652,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            double picked = old.GetParameterAtPoint(old.GetClosestPointTo(P3(c.Input.Point), false));
+            double picked = old.GetParameterAtPoint(old.GetClosestPointTo(P3(c.Input.Point, old.Elevation), false));
             yield return CadPrompt.ForKeyword("Reverse direction", new[] { "Yes", "No" }, "No");
             bool reverse = c.Input.Is("Yes");
 
@@ -660,6 +669,12 @@ namespace OpenCAD2D
             }
 
             List<GeoPoint2> arcs = RevCloudAlong(line, false, cloud, false);
+
+            if (arcs.Count < 2)
+            {
+                c.Write("Invalid shape to create revision cloud.");
+                yield break;
+            }
             List<PeditPoint> kept = erasesFromStart ? RevCloudPart(old, to, from) : RevCloudPart(old, from, to);
             double side = RevCloudSide(old);
 
@@ -905,7 +920,7 @@ namespace OpenCAD2D
 
         /// <summary>The point of a polyline nearest a point.</summary>
         private static GeoPoint2 RevCloudOn(DxfCurve curve, GeoPoint2 point) =>
-            RevCloudFlat(curve.GetClosestPointTo(P3(point), false));
+            RevCloudFlat(curve.GetClosestPointTo(P3(point, curve.StartPoint.Z), false));
 
         /// <summary>
         /// A cloud along a path of corners (closed or open), added in the current layer as a new polyline. AutoCAD 2021 draws a
@@ -945,6 +960,12 @@ namespace OpenCAD2D
 
         /// <summary>The fewest vertices a cloud has before AutoCAD 2021 calls its shape invalid.</summary>
         private const int RevCloudFewest = 6;
+
+        /// <summary>
+        /// Our cap on the arcs laid along a revision cloud: AutoCAD 2021 accepted 109.2x109.2 at 0.01 (perimeter / min arc =
+        /// 65,520, making 43,690 vertices) and refused 109.3x109.3 (65,580) with "Invalid shape to create revision cloud.".
+        /// </summary>
+        private const int RevCloudMost = 65535;
 
         /// <summary>The preview of the cloud the point at the cursor would give, in the current layer as it is added.</summary>
         private static CadPreview RevCloudPreview(CadCommandContext c, Func<CadInput, DxfPolyline> make) =>
@@ -1000,11 +1021,36 @@ namespace OpenCAD2D
         /// the point halfway along it, as AutoCAD 2021 gives it (a line 15 long at arcs of 20 is (0, 0) and (7.5, 0), one 20 long
         /// (0, 0) and (20, 0)).
         /// </summary>
-        private static List<GeoPoint2> RevCloudAlong(DxfCurve curve, bool closed, RevCloudLook cloud, bool halve = true)
+        private static List<GeoPoint2> RevCloudAlong(
+            DxfCurve curve,
+            bool closed,
+            RevCloudLook cloud,
+            bool halve = true
+        ) => RevCloudAlong(curve, closed, cloud, out _, halve);
+
+        private static List<GeoPoint2> RevCloudAlong(
+            DxfCurve curve,
+            bool closed,
+            RevCloudLook cloud,
+            out bool tooLarge,
+            bool halve = true
+        )
         {
             double length = curve.GetDistanceAtParameter(curve.EndParam);
+            tooLarge = false;
 
-            if (halve && length > 0.0 && length < cloud.Most)
+            if (!(cloud.Least > 0.0) || !(length > 0.0))
+            {
+                return new List<GeoPoint2>();
+            }
+
+            if (length / cloud.Least > RevCloudMost)
+            {
+                tooLarge = true;
+                return new List<GeoPoint2>();
+            }
+
+            if (halve && length < cloud.Most)
             {
                 return new List<GeoPoint2>
                 {

@@ -614,8 +614,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Start: the check from the first text where to check says.</summary>
         public void Start()
         {
-            LoadDictionary();
             _message = string.Empty;
+            LoadDictionary();
             Check.Start();
             Refresh();
         }

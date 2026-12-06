@@ -416,12 +416,9 @@ namespace OpenCAD2D.Mcp
 
             foreach (string handle in handles)
             {
-                // An app that reads objects by handle gives a viewport too; the edits of the tools leave it alone, as they always have.
                 DxfEntity entity =
                     read == null ? OldApp(() => Document.GetObject(handle))
-                    : read.TryGetValue(Document.HandleOfTicket(handle), out DxfEntity shallow)
-                    && !(shallow is DxfViewport)
-                        ? shallow
+                    : read.TryGetValue(Document.HandleOfTicket(handle), out DxfEntity shallow) ? shallow
                     : null;
                 found.Add(
                     entity ?? throw new ArgumentException("The drawing " + Name + " has no object " + handle + ".")
@@ -446,6 +443,39 @@ namespace OpenCAD2D.Mcp
 
         public void Erase(IReadOnlyList<string> handles)
         {
+            var locked = new HashSet<string>(
+                Document.Layers.Where(l => l.IsLocked).Select(l => l.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            if (locked.Count > 0)
+            {
+                var byHandle = new Dictionary<string, EntityRef>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (EntityRef item in Objects(handles))
+                {
+                    if (!byHandle.ContainsKey(item.Handle))
+                    {
+                        byHandle[item.Handle] = item;
+                    }
+                }
+
+                foreach (string handle in handles)
+                {
+                    if (!byHandle.TryGetValue(Document.HandleOfTicket(handle), out EntityRef item))
+                    {
+                        throw new ArgumentException("The drawing " + Name + " has no object " + handle + ".");
+                    }
+
+                    if (!string.IsNullOrEmpty(item.Entity.Layer) && locked.Contains(item.Entity.Layer))
+                    {
+                        throw new InvalidOperationException(
+                            "The object " + item.Handle + " is on the locked layer " + item.Entity.Layer + "."
+                        );
+                    }
+                }
+            }
+
             foreach (string handle in handles)
             {
                 Document.Delete(handle);
@@ -456,51 +486,29 @@ namespace OpenCAD2D.Mcp
 
         public void SetProperties(IReadOnlyList<string> handles, string layer, int? color, string linetype)
         {
-            void ApplyEntityChanges()
+            var rows = new List<string[]>();
+
+            if (layer != null)
             {
-                foreach (DxfEntity entity in Found(handles))
-                {
-                    if (!string.IsNullOrEmpty(layer))
-                    {
-                        entity.Layer = layer;
-                    }
-
-                    if (color.HasValue)
-                    {
-                        entity.ColorIndex = color.Value;
-                    }
-
-                    Document.Modify(entity);
-                }
-
-                Document.CommitChanges();
+                rows.Add(new[] { "Layer", layer.Trim() });
             }
 
-            if (string.IsNullOrEmpty(linetype))
+            if (color.HasValue)
             {
-                ApplyEntityChanges();
+                rows.Add(new[] { "Color", LocalBackend.ColorText(color.Value) });
+            }
+
+            if (linetype != null)
+            {
+                rows.Add(new[] { "Linetype", linetype.Trim() });
+            }
+
+            if (rows.Count == 0)
+            {
                 return;
             }
 
-            void ApplyLinetype() =>
-                Make(
-                    "set_rows",
-                    new CadMakeArgs()
-                        .Set("handles", handles.ToArray())
-                        .Set("rows", new[] { new[] { "Linetype", linetype.Trim() } })
-                );
-
-            if (string.IsNullOrEmpty(layer) && !color.HasValue)
-            {
-                ApplyLinetype();
-                return;
-            }
-
-            Group(() =>
-            {
-                ApplyLinetype();
-                ApplyEntityChanges();
-            });
+            Make("set_rows", new CadMakeArgs().Set("handles", handles.ToArray()).Set("rows", rows.ToArray()));
         }
 
         public bool Undo()

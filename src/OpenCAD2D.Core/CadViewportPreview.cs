@@ -12,7 +12,6 @@ namespace OpenCAD2D
     internal static class CadViewportPreview
     {
         private const double Alike = 1E-9;
-        private const double QuarterTurn = 1E-6;
 
         /// <summary>
         /// The viewport once a transformation has been carried out on it, as the edit leaves it: a move takes the frame and the
@@ -31,8 +30,10 @@ namespace OpenCAD2D
         /// <returns>The viewport as it will be drawn.</returns>
         internal static DisplayViewport2 After(DisplayViewport2 v, Affine2 m, GeoPoint2 target)
         {
-            double centerX = m.X(v.CenterX, v.CenterY);
-            double centerY = m.Y(v.CenterX, v.CenterY);
+            double movedX = m.X(v.CenterX, v.CenterY);
+            double movedY = m.Y(v.CenterX, v.CenterY);
+            double centerX = movedX;
+            double centerY = movedY;
             double width = v.Width;
             double height = v.Height;
             DisplayClip2 clip = v.Clip?.Transformed(m);
@@ -44,19 +45,49 @@ namespace OpenCAD2D
             {
                 // The frame scales and the model stays where it is on the sheet.
                 content = Affine2.Identity;
-                width *= s;
-                height *= s;
+
+                if (clip != null)
+                {
+                    DisplayBox clipBox = ClipBounds(clip);
+                    centerX = (clipBox.MinX + clipBox.MaxX) / 2.0;
+                    centerY = (clipBox.MinY + clipBox.MaxY) / 2.0;
+                    width = clipBox.Width;
+                    height = clipBox.Height;
+                }
+                else
+                {
+                    width *= s;
+                    height *= s;
+                }
             }
             else if (m.Determinant < 0.0)
             {
-                // The frame's centre goes to its mirror image, the model with it, but not itself mirrored.
-                content = Affine2.Translation(centerX - v.CenterX, centerY - v.CenterY);
+                // The frame's centre goes to its mirror image (or the mirrored clip's box), the model with it, not mirrored;
+                // a mirrored copy of a clipped viewport whose frame changes size (such as a triangle mirrored across a diagonal)
+                // keeps the model standing still on the sheet, matching CadViewportClips.Refit(copy: true).
+                content = Affine2.Translation(movedX - v.CenterX, movedY - v.CenterY);
+
+                if (clip != null)
+                {
+                    DisplayBox clipBox = ClipBounds(clip);
+                    centerX = (clipBox.MinX + clipBox.MaxX) / 2.0;
+                    centerY = (clipBox.MinY + clipBox.MaxY) / 2.0;
+                    width = clipBox.Width;
+                    height = clipBox.Height;
+
+                    if (
+                        Math.Abs(width - v.Width) > CadViewportClips.SameSize
+                        || Math.Abs(height - v.Height) > CadViewportClips.SameSize
+                    )
+                    {
+                        content = Affine2.Identity;
+                    }
+                }
             }
             else
             {
                 double angle = m.Rotation;
-                double quarters = Math.Round(angle / (Math.PI / 2.0));
-                bool square = Math.Abs(angle - quarters * Math.PI / 2.0) <= QuarterTurn;
+                bool square = CadViewportClips.IsQuarterTurn(angle, out double quarters);
 
                 if (square && quarters == 0.0)
                 {
@@ -64,7 +95,20 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    if (square)
+                    if (clip != null)
+                    {
+                        if (square)
+                        {
+                            angle = quarters * Math.PI / 2.0;
+                        }
+
+                        DisplayBox clipBox = ClipBounds(clip);
+                        centerX = (clipBox.MinX + clipBox.MaxX) / 2.0;
+                        centerY = (clipBox.MinY + clipBox.MaxY) / 2.0;
+                        width = clipBox.Width;
+                        height = clipBox.Height;
+                    }
+                    else if (square)
                     {
                         angle = quarters * Math.PI / 2.0;
 
@@ -79,7 +123,7 @@ namespace OpenCAD2D
                         DisplayBox box = TurnedBox(v, m, out DisplayClip2 turned);
                         width = box.Width;
                         height = box.Height;
-                        clip = clip ?? turned;
+                        clip = turned;
                     }
 
                     twist = v.Twist + angle;
@@ -99,8 +143,8 @@ namespace OpenCAD2D
                         centerY,
                         width,
                         height,
-                        clipped ? 2.0 * viewX - centerX : viewX,
-                        clipped ? 2.0 * viewY - centerY : viewY,
+                        clipped ? 2.0 * viewX - movedX : viewX,
+                        clipped ? 2.0 * viewY - movedY : viewY,
                         twist,
                         clip
                     );
@@ -179,6 +223,28 @@ namespace OpenCAD2D
 
             turned = new DisplayClip2(xy, new double[4]);
             return new DisplayBox(minX, minY, maxX, maxY);
+        }
+
+        /// <summary>The axis-aligned box of a transformed clip outline across all its rings.</summary>
+        private static DisplayBox ClipBounds(DisplayClip2 clip)
+        {
+            DisplayBox box = DisplayBox.Empty;
+            AddRingBounds(clip.RegionRing(), ref box);
+
+            foreach (DisplayClip2 other in clip.Others)
+            {
+                AddRingBounds(other.RegionRing(), ref box);
+            }
+
+            return box;
+        }
+
+        private static void AddRingBounds(double[] ring, ref DisplayBox box)
+        {
+            for (int i = 0; i + 1 < ring.Length; i += 2)
+            {
+                box = box.Add(ring[i], ring[i + 1]);
+            }
         }
     }
 }

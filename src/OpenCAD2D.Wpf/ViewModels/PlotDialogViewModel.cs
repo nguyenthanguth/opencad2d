@@ -1006,6 +1006,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets how the window shows the Plot Stamp dialog: true when OK was pressed.</summary>
         public Func<PlotStampViewModel, bool> EditPlotStamp { get; set; }
 
+        private CadPlotStamp _localStamp;
+
         /// <summary>Gets or sets whether the plot is stamped (Plot stamp on); the plot carries a copy of the session's stamp.</summary>
         public bool PlotStampOn
         {
@@ -1016,7 +1018,7 @@ namespace OpenCAD2D.Wpf
 
                 if (value)
                 {
-                    stamp = (SessionStamp ?? new CadPlotStamp()).Clone();
+                    stamp = (SessionStamp ?? _localStamp ?? new CadPlotStamp()).Clone();
                     stamp.On = true;
                 }
 
@@ -1034,14 +1036,22 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            CadPlotStamp edited = (SessionStamp ?? new CadPlotStamp()).Clone();
+            CadPlotStamp edited = (SessionStamp ?? _localStamp ?? _settings.PlotStamp ?? new CadPlotStamp()).Clone();
 
             if (!EditPlotStamp(new PlotStampViewModel(edited)))
             {
                 return false;
             }
 
-            SessionStamp?.CopyFrom(edited);
+            if (SessionStamp != null)
+            {
+                SessionStamp.CopyFrom(edited);
+            }
+            else
+            {
+                _localStamp = edited;
+            }
+
             PlotStampOn = PlotStampOn;
             return true;
         }

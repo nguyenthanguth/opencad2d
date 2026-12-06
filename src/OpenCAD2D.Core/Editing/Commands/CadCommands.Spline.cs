@@ -166,6 +166,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Undo"))
                 {
                     points.RemoveAt(count - 1);
+                    c.Session.LastPoint = P2(points[points.Count - 1]);
                     continue;
                 }
 
@@ -240,30 +241,6 @@ namespace OpenCAD2D
 
                 yield break;
             }
-        }
-
-        /// <summary>
-        /// The cubic AutoCAD's SPLINE of the fit method makes through 2D points at <c>Z = 0</c>, delegating to
-        /// <see cref="FitSpline(CadCommandContext, IReadOnlyList{GeoPoint3}, int, double, GeoVector2?, GeoVector2?, bool)"/>.
-        /// </summary>
-        private static DxfSpline FitSpline(
-            CadCommandContext c,
-            IReadOnlyList<GeoPoint2> points,
-            int knots,
-            double tolerance,
-            GeoVector2? start,
-            GeoVector2? end,
-            bool close
-        )
-        {
-            var points3 = new GeoPoint3[points.Count];
-
-            for (int i = 0; i < points.Count; i++)
-            {
-                points3[i] = P3(points[i]);
-            }
-
-            return FitSpline(c, points3, knots, tolerance, start, end, close);
         }
 
         /// <summary>
