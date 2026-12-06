@@ -56,7 +56,15 @@ namespace OpenCAD2D
         private const string Expects =
             "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
 
+        private const string ExpectsWithoutGroup =
+            "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
+
         private static readonly CadPrompt Options = CadPrompt.ForKeyword("Select objects", Expects.Split('/'));
+
+        private static readonly CadPrompt OptionsWithoutGroup = CadPrompt.ForKeyword(
+            "Select objects",
+            ExpectsWithoutGroup.Split('/')
+        );
 
         private readonly List<GeoPoint2> _band = new List<GeoPoint2>();
 
@@ -330,6 +338,11 @@ namespace OpenCAD2D
                 if (_asked.EntityFilter != null)
                 {
                     prompt = prompt.Filtering(_asked.EntityFilter);
+                }
+
+                if (_asked.NoGroup)
+                {
+                    prompt = prompt.WithoutGroup();
                 }
             }
 
@@ -626,7 +639,8 @@ namespace OpenCAD2D
 
                 if (window.HasValue)
                 {
-                    _windows.AddRange(grouped.Select(h => Tuple.Create(h, window.Value, crossing)));
+                    var windowBox = new SelectionBox(window.Value, crossing);
+                    _windows.AddRange(grouped.Select(h => new KeyValuePair<string, SelectionBox>(h, windowBox)));
 
                     if (!crossing)
                     {
@@ -755,7 +769,7 @@ namespace OpenCAD2D
                 _whole.Remove(handle);
                 _unwindowed.Remove(handle);
                 _clicks.RemoveAll(p => string.Equals(p.Key, handle, StringComparison.OrdinalIgnoreCase));
-                _windows.RemoveAll(w => string.Equals(w.Item1, handle, StringComparison.OrdinalIgnoreCase));
+                _windows.RemoveAll(w => string.Equals(w.Key, handle, StringComparison.OrdinalIgnoreCase));
                 _crossingPolygons.RemoveAll(p => string.Equals(p.Item1, handle, StringComparison.OrdinalIgnoreCase));
                 _firstNotCrossing.Remove(handle);
             }
@@ -776,11 +790,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>The invalid answer at "Select objects:", with the options AutoCAD lists.</summary>
-        private bool InvalidSelection(string echo)
+        private bool InvalidSelection(string echo, CadPrompt asked = null)
         {
             Echo(echo);
             Write("*Invalid selection*");
-            return Invalid("Expects a point or " + Expects);
+            string list = (asked ?? Prompt)?.NoGroup == true ? ExpectsWithoutGroup : Expects;
+            return Invalid("Expects a point or " + list);
         }
 
         /// <summary>

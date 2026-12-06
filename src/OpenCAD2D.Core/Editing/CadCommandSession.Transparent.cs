@@ -397,11 +397,12 @@ namespace OpenCAD2D
             private readonly List<string> _pickOrder;
             private readonly List<KeyValuePair<string, GeoPoint2>> _clicks;
             private readonly List<string> _whole;
-            private readonly List<Tuple<string, DisplayBox, bool>> _windows;
+            private readonly List<KeyValuePair<string, SelectionBox>> _windows;
             private readonly List<string> _unwindowed;
             private readonly List<Tuple<string, IReadOnlyList<GeoPoint2>>> _crossingPolygons;
             private readonly List<string> _firstNotCrossing;
             private readonly bool _lockedSeen;
+            private readonly bool _rejectedSeen;
             private readonly List<KeyValuePair<List<string>, List<string>>> _steps;
             private bool _outerGatheringCleared;
 
@@ -442,11 +443,12 @@ namespace OpenCAD2D
                     _pickOrder = new List<string>(session._pickOrder);
                     _clicks = new List<KeyValuePair<string, GeoPoint2>>(session._clicks);
                     _whole = new List<string>(session._whole);
-                    _windows = new List<Tuple<string, DisplayBox, bool>>(session._windows);
+                    _windows = new List<KeyValuePair<string, SelectionBox>>(session._windows);
                     _unwindowed = new List<string>(session._unwindowed);
                     _crossingPolygons = new List<Tuple<string, IReadOnlyList<GeoPoint2>>>(session._crossingPolygons);
                     _firstNotCrossing = new List<string>(session._firstNotCrossing);
                     _lockedSeen = session._lockedSeen;
+                    _rejectedSeen = session._rejectedSeen;
                     _steps = new List<KeyValuePair<List<string>, List<string>>>(session._steps);
                 }
             }
@@ -524,6 +526,7 @@ namespace OpenCAD2D
                     session._crossingPolygons.AddRange(_crossingPolygons);
                     session._firstNotCrossing.UnionWith(_firstNotCrossing);
                     session._lockedSeen = _lockedSeen;
+                    session._rejectedSeen = _rejectedSeen;
                     session._steps.Clear();
                     session._steps.AddRange(_steps);
                 }

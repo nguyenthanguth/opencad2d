@@ -33,7 +33,11 @@ namespace OpenCAD2D
             else
             {
                 c.Write("Select objects to stretch by crossing-window or crossing-polygon...");
-                yield return CadPrompt.ForSelection("Select objects").WhenFound(c.ReportLocked).OpeningWindowOnMiss();
+                yield return CadPrompt
+                    .ForSelection("Select objects")
+                    .WhenFound(c.ReportLocked)
+                    .OpeningWindowOnMiss()
+                    .WithoutGroup();
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {

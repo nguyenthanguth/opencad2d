@@ -242,11 +242,15 @@ command before. Typed, it leaves the objects it took selected, as the implied se
 SELECT takes them with `1 found` and no prompt; run by a routine, `(command "_.SELECT" ss "")`, it leaves nothing selected
 (AutoCAD 2021, console).
 
-The commands that ask the corners themselves draw the same band. STRETCH uses `Select objects:` with all standard selection options (`Window`, `Last`, `Crossing`, `BOX`, `ALL`, `Fence`, `WPolygon`, `CPolygon`, `Group`, `Add`, `Remove`, `Multiple`, `Previous`, `Undo`, `AUto`, `SIngle`), and its `Specify opposite corner:` draws the box of `Select objects:` (solid blue, filled, dragged left to right; dashed green, filled, right to left; the crossing or window the typed C or W makes), while its CP draws the polygon through the points given. The crossing and the fence of TRIM and
-EXTEND draw their box and their line through all the points so far. Every other prompt that asks the opposite corner of
-a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT and PDF output, the rectangle of XCLIP and
-IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from the first
-corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
+The commands that ask the corners themselves draw the same band. STRETCH uses `Select objects:` with the standard
+selection options except `Group` (`Window`, `Last`, `Crossing`, `BOX`, `ALL`, `Fence`, `WPolygon`, `CPolygon`, `Add`,
+`Remove`, `Multiple`, `Previous`, `Undo`, `AUto`, `SIngle`), and its `Specify opposite corner:` draws the box of
+`Select objects:` (solid blue, filled, dragged left to right; dashed green, filled, right to left; the crossing or
+window the typed C or W makes), while its CP draws the polygon through the points given. The crossing and the fence of
+TRIM and EXTEND draw their box and their line through all the points so far. Every other prompt that asks the opposite
+corner of a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT and PDF output, the rectangle of XCLIP
+and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from
+the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
 MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
 of an INSERT stay readable: the box of their words is mirrored, and they read within the half of the circle they read in
@@ -354,10 +358,13 @@ command is typed; the console does not clear it between lines as long as the lin
 - Commands for one object that take it when exactly one object is selected, and say nothing: PEDIT (a line too, which it offers to
   turn into a polyline; two objects selected and it asks `Select polyline or [Multiple]:`), SPLINEDIT (the one spline among a mixed
   selection), HATCHEDIT, TEXTEDIT.
-- TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode (TRIMEXTENDMODE
-  0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even when `Edge=Extend` is remembered, matching AutoCAD 2021. A command started in Standard mode asks the edges as AutoCAD 2021's console does,
-  `Select objects or [mOde] <select all>:`; mOde asks `Enter a trim mode option [Quick/Standard] <Standard>:` (`Enter an
-  extend mode option` for EXTEND), Quick going on in Quick mode and Standard asking the edges again. Switching `mOde` from Quick to Standard inside the trim/extend loop keeps the loop open (offering `cuTting edges`/`Boundary edges`, `Fence` and `Edge`) without interrupting to ask for edges.
+- TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode
+  (TRIMEXTENDMODE 0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even
+  when `Edge=Extend` is remembered, matching AutoCAD 2021. A command started in Standard mode asks the edges as AutoCAD
+  2021's console does, `Select objects or [mOde] <select all>:`; mOde asks `Enter a trim mode option [Quick/Standard]
+  <Standard>:` (`Enter an extend mode option` for EXTEND), Quick going on in Quick mode and Standard asking the edges
+  again. Switching `mOde` from Quick to Standard inside the trim/extend loop keeps the loop open (offering
+  `cuTting edges`/`Boundary edges`, `Fence` and `Edge`) without interrupting to ask for edges.
 - Commands that ask whatever is selected: REGION, UNION, INTERSECT, SUBTRACT and MASSPROP, and the commands that pick one object, LAYOFF,
   LAYFRZ, LAYLCK, LAYULK, FILLET, CHAMFER, OFFSET, BREAK, DIVIDE, MEASURE, LENGTHEN, DIMBREAK and DIMSPACE. LAYDEL, LAYMRG and MATCHPROP run
   no further in the console, so they are not probed and stay as they were (LAYDEL and LAYMRG ask).
@@ -3173,7 +3180,8 @@ nothing. With no window, or as -REFEDIT, the command line asks as before. The re
 
 A prompt for a number refuses what it cannot take in the words AutoCAD 2021's console gives that prompt, probed with text,
 2.5, nought, a negative number and one past the most, and asks it again: POLYGON's sides say `Requires an integer between 3
-and 1024.` to all of them (the text and 2.5 too, where a prompt with no range of its own says `Requires an integer value or option keyword.`);
+and 1024.` to all of them (the text and 2.5 too, where a prompt with no range of its own says `Requires an integer
+value.` when it has no options and `Requires an integer value or option keyword.` when it does);
 -ARRAY's rows, columns and items `Requires an integer between 1 and 32767.`; the counts of ARRAYRECT and ARRAYPOLAR, and its
 levels, `Requires a positive nonzero integer or option keyword.` for text and 2.5, `Value must be positive and nonzero.` for
 nought and below and `Requires an integer between 1 and 32767, or option keyword.` for 32768 and more; DIVIDE's segments `Requires an integer between 2

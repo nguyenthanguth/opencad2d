@@ -387,6 +387,16 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>Whether "Select objects:" omits the Group option, as AutoCAD 2021's STRETCH does.</summary>
+        internal bool NoGroup { get; private set; }
+
+        /// <summary>Omits the Group option from "Select objects:" (<see cref="NoGroup"/>).</summary>
+        internal CadPrompt WithoutGroup()
+        {
+            NoGroup = true;
+            return this;
+        }
+
         /// <summary>The words written for a pick on nothing where they are not "Nothing selected.": CAL's "No object picked."; null for the usual.</summary>
         internal string MissText { get; private set; }
 

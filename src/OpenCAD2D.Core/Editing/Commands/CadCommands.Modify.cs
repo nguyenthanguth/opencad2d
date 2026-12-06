@@ -321,7 +321,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Takes back the last step inside TRIM, EXTEND or LENGTHEN and writes AutoCAD's "Command has been completely undone." once none remain.</summary>
+        /// <summary>Takes back the last step inside TRIM, EXTEND, LENGTHEN, FILLET or CHAMFER and writes AutoCAD's "Command has been completely undone." once none remain.</summary>
         private static void TakeBackModify(CadCommandContext c, List<CadGroupMark> marks)
         {
             if (marks.Count > 0)

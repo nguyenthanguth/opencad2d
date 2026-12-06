@@ -108,10 +108,24 @@ namespace OpenCAD2D
         private readonly List<KeyValuePair<string, GeoPoint2>> _clicks = new List<KeyValuePair<string, GeoPoint2>>();
         private readonly SortedSet<string> _whole = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>One window or crossing box drawn during "Select objects:", shared by reference across every handle it took so crossing boxes deduplicate in O(1) without coordinate equality.</summary>
+        private sealed class SelectionBox
+        {
+            internal SelectionBox(DisplayBox box, bool crossing)
+            {
+                Box = box;
+                Crossing = crossing;
+            }
+
+            internal DisplayBox Box { get; }
+            internal bool Crossing { get; }
+        }
+
         // The objects a window or crossing box took, each with the box and whether it crossed, and those another option took
         // whole all the same: -ATTEDIT takes only the attributes a window took. Crossing polygons and objects first selected
         // non-crossing are tracked for STRETCH.
-        private readonly List<Tuple<string, DisplayBox, bool>> _windows = new List<Tuple<string, DisplayBox, bool>>();
+        private readonly List<KeyValuePair<string, SelectionBox>> _windows =
+            new List<KeyValuePair<string, SelectionBox>>();
         private readonly SortedSet<string> _unwindowed = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<Tuple<string, IReadOnlyList<GeoPoint2>>> _crossingPolygons =
             new List<Tuple<string, IReadOnlyList<GeoPoint2>>>();
@@ -120,6 +134,10 @@ namespace OpenCAD2D
         // Whether an earlier pick of this selection found objects on a locked layer (ssget with :L), which AutoCAD counts in the
         // "total" of the next "N found" though it did not select them.
         private bool _lockedSeen;
+
+        // Whether an earlier pick of this selection had objects dropped by FilterFound (such as EXPLODE rejecting a
+        // non-explodable primitive), so a subsequent pick still prints ", N total" as AutoCAD 2021 does ("1 found, 0 total").
+        private bool _rejectedSeen;
         private IEnumerator<CadPrompt> _body;
         private CadCommandContext _context;
 
@@ -1092,7 +1110,8 @@ namespace OpenCAD2D
                 case CadPromptKind.Entity:
                     if (Prompt.Kind == CadPromptKind.Selection)
                     {
-                        string option = Options.MatchKeyword(typed);
+                        CadPrompt options = Prompt.NoGroup ? OptionsWithoutGroup : Options;
+                        string option = options.MatchKeyword(typed);
 
                         if (option != null)
                         {
@@ -1400,6 +1419,8 @@ namespace OpenCAD2D
 
             // The object a click picked is kept with the click's point, as -ATTEDIT takes the one attribute clicked; any
             // other way of selecting takes an object whole.
+            SelectionBox windowBox = window.HasValue ? new SelectionBox(window.Value, crossing) : null;
+
             foreach (string handle in gathered)
             {
                 if (clicked.HasValue && string.Equals(handle, found[0], StringComparison.OrdinalIgnoreCase))
@@ -1415,9 +1436,9 @@ namespace OpenCAD2D
                 {
                     _whole.Add(handle);
 
-                    if (window.HasValue)
+                    if (windowBox != null)
                     {
-                        _windows.Add(Tuple.Create(handle, window.Value, crossing));
+                        _windows.Add(new KeyValuePair<string, SelectionBox>(handle, windowBox));
 
                         if (!crossing && !_gathered.Contains(handle))
                         {
@@ -1815,6 +1836,7 @@ namespace OpenCAD2D
             _crossingPolygons.Clear();
             _firstNotCrossing.Clear();
             _lockedSeen = false;
+            _rejectedSeen = false;
             _pickAdd0Replaced = null;
         }
 
@@ -1829,24 +1851,34 @@ namespace OpenCAD2D
             List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p =>
                 _gathered.Contains(p.Key) && !_whole.Contains(p.Key)
             );
-            List<Tuple<string, DisplayBox, bool>> windows = _windows.FindAll(w =>
-                _gathered.Contains(w.Item1) && !_unwindowed.Contains(w.Item1)
-            );
+            var windows = new List<Tuple<string, DisplayBox, bool>>();
             var crossingBoxes = new List<DisplayBox>();
+            var seenCrossingBoxes = new HashSet<SelectionBox>();
 
-            foreach (Tuple<string, DisplayBox, bool> w in _windows)
+            foreach (KeyValuePair<string, SelectionBox> entry in _windows)
             {
-                if (w.Item3 && _gathered.Contains(w.Item1))
+                if (!_gathered.Contains(entry.Key))
                 {
-                    crossingBoxes.Add(w.Item2);
+                    continue;
+                }
+
+                if (!_unwindowed.Contains(entry.Key))
+                {
+                    windows.Add(Tuple.Create(entry.Key, entry.Value.Box, entry.Value.Crossing));
+                }
+
+                if (entry.Value.Crossing && seenCrossingBoxes.Add(entry.Value))
+                {
+                    crossingBoxes.Add(entry.Value.Box);
                 }
             }
 
             var crossingPolygons = new List<IReadOnlyList<GeoPoint2>>();
+            var seenCrossingPolygons = new HashSet<IReadOnlyList<GeoPoint2>>();
 
             foreach (Tuple<string, IReadOnlyList<GeoPoint2>> p in _crossingPolygons)
             {
-                if (_gathered.Contains(p.Item1) && !crossingPolygons.Contains(p.Item2))
+                if (_gathered.Contains(p.Item1) && seenCrossingPolygons.Add(p.Item2))
                 {
                     crossingPolygons.Add(p.Item2);
                 }
@@ -1917,6 +1949,7 @@ namespace OpenCAD2D
             int found = handles.Count;
             int locked = 0;
             bool lockedBefore = _lockedSeen;
+            bool rejectedBefore = _rejectedSeen;
 
             if (!remove && _lispAsk?.Locked != null)
             {
@@ -1936,7 +1969,7 @@ namespace OpenCAD2D
 
                 if (handles.Count < found)
                 {
-                    _lockedSeen = true;
+                    _rejectedSeen = true;
                 }
             }
 
@@ -1975,7 +2008,7 @@ namespace OpenCAD2D
                     _whole.Remove(handle);
                     _unwindowed.Remove(handle);
                     _clicks.RemoveAll(p => string.Equals(p.Key, handle, StringComparison.OrdinalIgnoreCase));
-                    _windows.RemoveAll(w => string.Equals(w.Item1, handle, StringComparison.OrdinalIgnoreCase));
+                    _windows.RemoveAll(w => string.Equals(w.Key, handle, StringComparison.OrdinalIgnoreCase));
                     _crossingPolygons.RemoveAll(p =>
                         string.Equals(p.Item1, handle, StringComparison.OrdinalIgnoreCase)
                     );
@@ -2014,7 +2047,7 @@ namespace OpenCAD2D
                     foundText += " (" + duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate)";
                 }
 
-                if (before > 0 || duplicates > 0 || lockedBefore)
+                if (before > 0 || duplicates > 0 || lockedBefore || rejectedBefore)
                 {
                     foundText += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
                 }

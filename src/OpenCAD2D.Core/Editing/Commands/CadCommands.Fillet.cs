@@ -33,11 +33,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Undo"))
                 {
-                    if (marks.Count > 0)
-                    {
-                        TakeBackLast(c, marks);
-                    }
-
+                    TakeBackModify(c, marks);
                     continue;
                 }
 
@@ -219,11 +215,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Undo"))
                 {
-                    if (marks.Count > 0)
-                    {
-                        TakeBackLast(c, marks);
-                    }
-
+                    TakeBackModify(c, marks);
                     continue;
                 }
 

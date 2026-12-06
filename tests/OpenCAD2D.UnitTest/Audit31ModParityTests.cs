@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
+using Xunit.Abstractions;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
@@ -52,7 +54,7 @@ namespace OpenCAD2D.UnitTest
             return document;
         }
 
-        // Row #1: STRETCH accepts all standard Select objects keywords and lists full options on invalid input.
+        // Row #1: STRETCH accepts standard Select objects keywords (without Group) and lists options without Group on invalid input.
         [Fact]
         public void Row01_Stretch_AcceptsStandardSelectionKeywordsAndListsAllOptionsOnInvalidInput()
         {
@@ -61,9 +63,32 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("*Invalid selection*", session.History);
             Assert.Contains(
-                "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle",
+                "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Multiple/Previous/Undo/AUto/SIngle",
                 session.History
             );
+
+            // AutoCAD 2021 STRETCH does not accept Group: "G" is refused with *Invalid selection* and the list without Group.
+            int beforeG = session.History.Count;
+            Run(session, "G");
+            Assert.Contains("*Invalid selection*", session.History.Skip(beforeG));
+            Assert.Contains(
+                "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Multiple/Previous/Undo/AUto/SIngle",
+                session.History.Skip(beforeG)
+            );
+            Assert.Equal("Select objects:", session.PromptText);
+
+            // Remove mode also keeps Group disabled.
+            Run(session, "R");
+            Assert.Equal("Remove objects:", session.PromptText);
+            int beforeRemoveG = session.History.Count;
+            Run(session, "G");
+            Assert.Contains("*Invalid selection*", session.History.Skip(beforeRemoveG));
+            Assert.Contains(
+                "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Multiple/Previous/Undo/AUto/SIngle",
+                session.History.Skip(beforeRemoveG)
+            );
+            Run(session, "A");
+            Assert.Equal("Select objects:", session.PromptText);
 
             Run(session, "L");
             Assert.Contains("1 found", session.History);
@@ -328,7 +353,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("[Boundary edges/Fence/Crossing/mOde/Project/Edge]:", ext.PromptText);
         }
 
-        // Row #27: FILLET radius too large wording, CHAMFER Undo quiet when nothing to undo.
+        // Row #27: FILLET radius too large wording, CHAMFER and FILLET empty Undo write "Command has been completely undone.".
         [Fact]
         public void Row27_FilletRadiusTooLargeAndChamferEmptyUndo()
         {
@@ -338,13 +363,19 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Fillet radius is too large", fillet.History);
             Assert.DoesNotContain("Radius is too large.", fillet.History);
 
-            CadDocument doc2 = CornerLines();
-            CadCommandSession chamfer = Start(doc2, "CHAMFER", "U");
+            CadCommandSession filletUndo = Start(CornerLines(), "FILLET", "U");
+            Assert.Contains("Command has been completely undone.", filletUndo.History);
+            Assert.DoesNotContain("Everything has been undone", filletUndo.History);
+            Assert.StartsWith("Select first object", filletUndo.PromptText);
+
+            CadCommandSession chamfer = Start(CornerLines(), "CHAMFER", "U");
+            Assert.Contains("Command has been completely undone.", chamfer.History);
             Assert.DoesNotContain("Everything has been undone", chamfer.History);
             Assert.StartsWith("Select first line", chamfer.PromptText);
         }
 
-        // Row #28: EXPLODE reports non-explodable entity immediately after "1 found" and writes "None found." on Enter.
+        // Row #28: EXPLODE reports non-explodable entity immediately after "1 found" and writes "None found." on Enter,
+        // while still exploding WIPEOUT into lines at selection time (matching AutoCAD 2021).
         [Fact]
         public void Row28_Explode_ReportsNonExplodableDuringSelectionAndNoneFoundOnEnter()
         {
@@ -356,9 +387,26 @@ namespace OpenCAD2D.UnitTest
             int refusedAt = session.History.ToList().IndexOf("1 was not able to be exploded.");
             Assert.True(foundAt >= 0 && refusedAt == foundAt + 1);
 
+            // A second pick after a filtered-out pick reports "1 found, 0 total" as AutoCAD 2021 does.
+            int beforeSecond = session.History.Count;
+            Run(session, "L");
+            List<string> secondPick = session.History.Skip(beforeSecond).ToList();
+            Assert.Contains("1 found, 0 total", secondPick);
+            Assert.Contains("1 was not able to be exploded.", secondPick);
+
             Run(session, Enter);
             Assert.False(session.IsRunning);
             Assert.Equal("None found.", session.History.Last());
+
+            // WIPEOUT must remain explodable into 3 lines as AutoCAD 2021 does.
+            CadDocument wipeDoc = Blank();
+            CadCommandSession wipeSession = Start(wipeDoc, "WIPEOUT", P(30, 30), P(40, 30), P(40, 40), Enter);
+            Assert.Single(All<DxfWipeout>(wipeDoc.ModelSpace));
+
+            Run(wipeSession, "EXPLODE", "L", Enter);
+            Assert.Empty(All<DxfWipeout>(wipeDoc.ModelSpace));
+            Assert.Equal(3, All<DxfLine>(wipeDoc.ModelSpace).Count);
+            Assert.DoesNotContain("1 was not able to be exploded.", wipeSession.History);
         }
 
         // Row #29: LENGTHEN Percent refusal, Select object to change always shows [Undo] with Fence/Undo Expecting, Total Angle respects AUPREC.
@@ -480,6 +528,52 @@ namespace OpenCAD2D.UnitTest
 
             Run(s3, "Y", "H", "abc");
             Assert.Equal("Yes or No, please.", s3.History.Last());
+        }
+    }
+
+    /// <summary>Speed guard ensuring STRETCH over a large crossing box stays linear in the number of objects.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public class Audit31ModStretchSpeedTests
+    {
+        private readonly ITestOutputHelper _output;
+
+        public Audit31ModStretchSpeedTests(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Row01_StretchCrossingOver20000Lines_DeduplicatesCrossingBoxAndStaysLinear()
+        {
+            var db = new DxfDatabase("AC1027");
+            const int count = 20000;
+
+            for (int i = 0; i < count; i++)
+            {
+                db.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(i * 2.0, 0.0, 0.0), new GeoPoint3(i * 2.0, 10.0, 0.0))
+                );
+            }
+
+            CadDocument document = CadDocument.From(db, "stretch-20k.dxf");
+            document.GetPickIndex(document.ModelSpace);
+
+            // Warm up on a tiny crossing first so JIT is excluded from measurement.
+            CadCommandSession session = Session(document);
+            var sw = Stopwatch.StartNew();
+            Run(session, "STRETCH", "C", P(-5, 5), P(count * 2.0 + 5, 15), Enter, P(0, 0), P(0, 5));
+            sw.Stop();
+
+            _output.WriteLine("STRETCH 20,000 lines elapsed: " + sw.ElapsedMilliseconds + " ms");
+            Assert.False(session.IsRunning);
+            DxfLine first = All<DxfLine>(document.ModelSpace).First();
+            Assert.Equal(0.0, first.StartPoint.Y, 6);
+            Assert.Equal(15.0, first.EndPoint.Y, 6);
+            Assert.True(
+                sw.ElapsedMilliseconds < 2000,
+                "Expected STRETCH over 20,000 lines under 2000 ms, took " + sw.ElapsedMilliseconds + " ms."
+            );
         }
     }
 }

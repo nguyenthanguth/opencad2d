@@ -630,42 +630,42 @@ namespace OpenCAD2D
             return pieces.Count == 0 ? null : pieces;
         }
 
-        /// <summary>Whether an entity can be exploded at selection time; primitives and non-explodable blocks are reported immediately as AutoCAD 2021 does.</summary>
-        private static bool IsExplodableInSelection(CadCommandContext c, DxfEntity entity)
+        /// <summary>
+        /// Explodes <paramref name="entity"/> using the same rules as the EXPLODE body (associative array, MTEXT, or
+        /// <see cref="DxfEntity.Explode"/>), returning null when the entity cannot be exploded.
+        /// </summary>
+        private static IReadOnlyList<DxfEntity> TryExplodePieces(
+            CadCommandContext c,
+            DxfEntity entity,
+            IDictionary<string, string> styles
+        )
         {
-            if (entity == null || entity is DxfMInsertBlock || entity is DxfTolerance)
+            try
             {
-                return true;
+                // An MTEXT breaks into its TEXTs where the picture draws them; one in no drawing as the library breaks it.
+                // An associative array breaks into the source objects of each item, not into the INSERTs of its block.
+                IReadOnlyList<DxfEntity> pieces = ExplodedArray(c, entity)
+                    ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
+                    ?? entity.Explode();
+                return pieces != null && pieces.Count > 0 ? pieces : null;
             }
-
-            if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
+            catch (NotSupportedException)
             {
-                return true;
+                return null;
             }
-
-            if (entity is DxfBlockReference insert)
+            catch (InvalidOperationException)
             {
-                return insert.BlockTableRecord == null || insert.BlockTableRecord.Explodable;
+                return null;
             }
-
-            return entity is DxfPolyline
-                || entity is DxfPolyline2d
-                || entity is DxfPolyline3d
-                || entity is DxfDimension
-                || entity is DxfHatch
-                || entity is DxfMText
-                || entity is DxfLeader
-                || entity is DxfMLeader
-                || entity is DxfTable
-                || entity is DxfPolyFaceMesh
-                || entity is DxfPolygonMesh
-                || entity is DxfUnknownEntity;
         }
 
         private static IEnumerable<CadPrompt> Explode(CadCommandContext c)
         {
             IReadOnlyList<string> chosen;
             bool interactive = !c.HasPreSelection;
+            var cached = new Dictionary<string, KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>>(
+                StringComparer.OrdinalIgnoreCase
+            );
 
             if (!interactive)
             {
@@ -702,12 +702,47 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            if (!IsExplodableInSelection(c, entity))
+                            // Keep MINSERT, TOLERANCE and owner-restricted objects in the selection so the body writes
+                            // their dedicated messages after Enter.
+                            if (
+                                entity is DxfMInsertBlock
+                                || entity is DxfTolerance
+                                || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
+                            )
+                            {
+                                kept.Add(handle);
+                                continue;
+                            }
+
+                            if (
+                                entity is DxfBlockReference blockRef
+                                && blockRef.BlockTableRecord != null
+                                && !blockRef.BlockTableRecord.Explodable
+                            )
                             {
                                 rejected++;
                                 continue;
                             }
 
+                            if (cached.ContainsKey(handle))
+                            {
+                                kept.Add(handle);
+                                continue;
+                            }
+
+                            var localStyles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            IReadOnlyList<DxfEntity> preview = TryExplodePieces(c, entity, localStyles);
+
+                            if (preview == null)
+                            {
+                                rejected++;
+                                continue;
+                            }
+
+                            cached[handle] = new KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>(
+                                preview,
+                                localStyles
+                            );
                             kept.Add(handle);
                         }
 
@@ -752,8 +787,6 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                IReadOnlyList<DxfEntity> pieces = null;
-
                 // A MINSERT is not exploded, as AutoCAD 2021's EXPLODE says: "1 was minserted."
                 if (entity is DxfMInsertBlock)
                 {
@@ -762,7 +795,7 @@ namespace OpenCAD2D
                 }
 
                 // An entity of an owner is not exploded: its owner would take the erase as its own and the pieces be lost.
-                if (entity != null && c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
+                if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
                 {
                     c.Write(
                         "This "
@@ -790,21 +823,25 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                try
+                IReadOnlyList<DxfEntity> pieces;
+
+                if (
+                    cached.TryGetValue(
+                        handle,
+                        out KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>> hit
+                    )
+                )
                 {
-                    // An MTEXT breaks into its TEXTs where the picture draws them; one in no drawing as the library breaks it.
-                    // An associative array breaks into the source objects of each item, not into the INSERTs of its block.
-                    pieces = ExplodedArray(c, entity)
-                        ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
-                        ?? entity.Explode();
+                    pieces = hit.Key;
+
+                    foreach (KeyValuePair<string, string> entry in hit.Value)
+                    {
+                        styles[entry.Key] = entry.Value;
+                    }
                 }
-                catch (NotSupportedException)
+                else
                 {
-                    pieces = null;
-                }
-                catch (InvalidOperationException)
-                {
-                    pieces = null;
+                    pieces = TryExplodePieces(c, entity, styles);
                 }
 
                 if (pieces == null || pieces.Count == 0)
