@@ -173,8 +173,7 @@ namespace OpenCAD2D
                     }
                     else if (planes == 1)
                     {
-                        int bit = x * bits;
-                        c = colours[(line[bit >> 3] >> (8 - bits - (bit & 7))) & ((1 << bits) - 1)];
+                        c = colours[CadBmpFile.IndexedPixel(line, 0, x, bits)];
                     }
                     else
                     {

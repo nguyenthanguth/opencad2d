@@ -7,13 +7,13 @@ namespace OpenCAD2D.UnitTest
 {
     public sealed class RasterAuditFixesTests
     {
-        private static void WriteLe16(byte[] b, int at, int v)
+        internal static void WriteLe16(byte[] b, int at, int v)
         {
             b[at] = (byte)(v & 0xFF);
             b[at + 1] = (byte)((v >> 8) & 0xFF);
         }
 
-        private static void WriteLe32(byte[] b, int at, uint v)
+        internal static void WriteLe32(byte[] b, int at, uint v)
         {
             b[at] = (byte)(v & 0xFF);
             b[at + 1] = (byte)((v >> 8) & 0xFF);
@@ -21,7 +21,7 @@ namespace OpenCAD2D.UnitTest
             b[at + 3] = (byte)((v >> 24) & 0xFF);
         }
 
-        private static byte[] MakeTiff(
+        internal static byte[] MakeTiff(
             IReadOnlyList<(ushort tag, ushort type, uint count, uint value)> entries,
             byte[] extra = null
         )

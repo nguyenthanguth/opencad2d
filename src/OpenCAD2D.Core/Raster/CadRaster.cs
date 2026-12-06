@@ -63,26 +63,28 @@ namespace OpenCAD2D
         private readonly int _reduction;
         private readonly int _keptWidth;
         private readonly int _keptHeight;
+        private readonly bool _bottomUp;
         private readonly byte[] _rgba;
-        private readonly int[] _sums;
+        private readonly long[] _sums;
         private int _inBlock;
         private int _row;
 
         /// <summary>Makes a sink for a picture.</summary>
         /// <param name="raster">The picture whose size is set and whose pixels are filled.</param>
-        internal CadRasterSink(CadRaster raster)
+        /// <param name="bottomUp">Whether rows will be fed from the bottom up instead of the top down.</param>
+        internal CadRasterSink(CadRaster raster, bool bottomUp = false)
         {
             _raster = raster;
             _width = raster.Width;
-            double pixels = (double)raster.Width * raster.Height;
-            _reduction = pixels <= MostPixels ? 1 : (int)Math.Ceiling(Math.Sqrt(pixels / MostPixels));
-            _keptWidth = (raster.Width + _reduction - 1) / _reduction;
-            _keptHeight = (raster.Height + _reduction - 1) / _reduction;
+            _bottomUp = bottomUp;
+            _reduction = ReductionFor(raster.Width, raster.Height);
+            _keptWidth = (int)Kept(raster.Width, _reduction);
+            _keptHeight = (int)Kept(raster.Height, _reduction);
             _rgba = new byte[_keptWidth * _keptHeight * 4];
 
             if (_reduction > 1)
             {
-                _sums = new int[_keptWidth * 4];
+                _sums = new long[_keptWidth * 4];
             }
 
             raster.Reduction = _reduction;
@@ -92,7 +94,49 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Takes the next row from the top: <see cref="CadRaster.Width"/> pixels of 4 bytes, from <paramref name="offset"/>.
+        /// The smallest whole reduction factor whose kept pixel grid fits within <see cref="MostPixels"/>, even for extreme
+        /// aspect ratios where one side rounds up to 1 before the other shrinks enough.
+        /// </summary>
+        internal static int ReductionFor(int width, int height)
+        {
+            long most = (long)MostPixels;
+
+            if ((long)width * height <= most)
+            {
+                return 1;
+            }
+
+            int lo = Math.Max(2, (int)Math.Ceiling(Math.Sqrt((double)width * height / MostPixels)));
+
+            if (Kept(width, lo) * Kept(height, lo) <= most)
+            {
+                return lo;
+            }
+
+            int hi = Math.Max(width, height);
+
+            while (lo < hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+
+                if (Kept(width, mid) * Kept(height, mid) <= most)
+                {
+                    hi = mid;
+                }
+                else
+                {
+                    lo = mid + 1;
+                }
+            }
+
+            return lo;
+        }
+
+        private static long Kept(int size, int reduction) => ((long)size + reduction - 1) / reduction;
+
+        /// <summary>
+        /// Takes the next row from the top (or from the bottom when constructed bottom-up): <see cref="CadRaster.Width"/>
+        /// pixels of 4 bytes, from <paramref name="offset"/>.
         /// </summary>
         /// <param name="rgba">The bytes of the row.</param>
         /// <param name="offset">Where the row starts in them.</param>
@@ -105,7 +149,8 @@ namespace OpenCAD2D
 
             if (_reduction == 1)
             {
-                Buffer.BlockCopy(rgba, offset, _rgba, _row * _width * 4, _width * 4);
+                int targetRow = _bottomUp ? _raster.Height - 1 - _row : _row;
+                Buffer.BlockCopy(rgba, offset, _rgba, targetRow * _width * 4, _width * 4);
                 _row++;
                 return;
             }
@@ -114,18 +159,28 @@ namespace OpenCAD2D
             {
                 int to = x / _reduction * 4;
                 int from = offset + x * 4;
-                _sums[to] += rgba[from];
-                _sums[to + 1] += rgba[from + 1];
-                _sums[to + 2] += rgba[from + 2];
-                _sums[to + 3] += rgba[from + 3];
+                long a = rgba[from + 3];
+                _sums[to] += rgba[from] * a;
+                _sums[to + 1] += rgba[from + 1] * a;
+                _sums[to + 2] += rgba[from + 2] * a;
+                _sums[to + 3] += a;
             }
 
             _inBlock++;
             _row++;
 
-            if (_inBlock == _reduction || _row == _raster.Height)
+            if (_bottomUp)
             {
-                Flush();
+                int imageY = _raster.Height - _row;
+
+                if (imageY % _reduction == 0)
+                {
+                    Flush(imageY / _reduction);
+                }
+            }
+            else if (_inBlock == _reduction || _row == _raster.Height)
+            {
+                Flush((_row - 1) / _reduction);
             }
         }
 
@@ -134,28 +189,32 @@ namespace OpenCAD2D
         {
             if (_reduction > 1 && _inBlock > 0)
             {
-                Flush();
+                int outRow = _bottomUp ? (_raster.Height - _row) / _reduction : (_row - 1) / _reduction;
+                Flush(outRow);
             }
 
             return _raster;
         }
 
-        private void Flush()
+        private void Flush(int outRow)
         {
-            int outRow = (_row - 1) / _reduction;
             int rows = _inBlock;
 
             for (int ox = 0; ox < _keptWidth; ox++)
             {
                 int columns = Math.Min(_reduction, _width - ox * _reduction);
-                int count = columns * rows;
+                long count = (long)columns * rows;
                 int at = (outRow * _keptWidth + ox) * 4;
+                long alphaSum = _sums[ox * 4 + 3];
+                _rgba[at + 3] = (byte)((alphaSum + count / 2) / count);
 
-                for (int c = 0; c < 4; c++)
+                for (int c = 0; c < 3; c++)
                 {
-                    _rgba[at + c] = (byte)((_sums[ox * 4 + c] + count / 2) / count);
+                    _rgba[at + c] = alphaSum > 0 ? (byte)((_sums[ox * 4 + c] + alphaSum / 2) / alphaSum) : (byte)0;
                     _sums[ox * 4 + c] = 0;
                 }
+
+                _sums[ox * 4 + 3] = 0;
             }
 
             _inBlock = 0;
