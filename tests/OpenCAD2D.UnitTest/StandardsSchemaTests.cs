@@ -73,6 +73,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("\"layers\":{\"allowed\":[{\"name\":\"A\",\"colour\":1}]}", "'colour' is not in the schema")]
         [InlineData("\"layers\":{\"allowed\":[{\"name\":\"A\",\"color\":300}]}", "fits 0 of the alternatives")]
         [InlineData("\"layers\":{\"allowed\":[{\"name\":\"A\",\"color\":\"red\"}]}", "fits 0 of the alternatives")]
+        [InlineData("\"layers\":{\"allowed\":[{\"name\":\"A\",\"color\":null}]}", "fits 0 of the alternatives")]
         [InlineData("\"textHeights\":{}", "the member 'paper' is missing")]
         [InlineData("\"textHeights\":{\"paper\":[]}", "fewer than 1 items")]
         [InlineData("\"textHeights\":{\"paper\":[2.5,-1]}", "is not above 0")]

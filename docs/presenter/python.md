@@ -392,7 +392,7 @@ inside = drawing.select_window((-1, 5), (101, 35))  # Select objects: Window
 across = drawing.select_crossing((50, 15), (60, 25))  # Select objects: Crossing
 everything = drawing.select_all()                   # every object of the working space, frozen layers included (unlike ALL at Select objects:); copies, as entities() gives them
 
-drawing.set_variable("LTSCALE", 2.5)                # setvar; one undo step, SETVAR, for a variable the drawing keeps
+drawing.set_variable("LTSCALE", 2.5)                # setvar; one undo step, SETVAR, for every undoable variable (drawing, session or app)
 drawing.get_variable("LTSCALE")                     # getvar: an int, a float, a str or a tuple of 2 or 3 numbers
 ```
 

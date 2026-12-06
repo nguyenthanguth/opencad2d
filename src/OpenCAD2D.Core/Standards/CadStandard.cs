@@ -458,11 +458,6 @@ namespace OpenCAD2D
 
         private static DxfColor ColorOf(object value, string where)
         {
-            if (value == null)
-            {
-                return null;
-            }
-
             if (value is long aci && aci >= 1 && aci <= 255)
             {
                 return DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)aci);

@@ -577,6 +577,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Save As PDF's Page Setup Override now lists None and the plot style tables of the drawing's plot style folder (keeping the current table when missing from the folder, such as `company.ctb`) and writes `StyleSheet` by name instead of clearing custom tables to None with `PlotWithPlotStyles` off; it also preserves any non-standard paper size already set on the layout.
 - **FIXED.** Plotting from PREVIEW now writes the normalized settings shown in the preview (for example, when a layout's page setup names a deleted view and the preview falls back to Display, Plot writes Display instead of the raw page setup's Extents fallback).
 - **FIXED.** Disabled controls with explanatory tooltips in the Plot dialog (Number of copies when plotting to a file) and Save As PDF (`Window <` when Export is not Window) now set `ToolTipService.ShowOnDisabled="True"` so their tooltips appear while disabled.
+- **FIXED.** Source C# plugins on framework-dependent .NET 8 builds now compile against `OpenCAD2D.Remote` automatically alongside `GeometryHelper`, `OpenCAD2D.Core`, `OpenCAD2D.Rendering` and `OpenCAD2D.Wpf` instead of failing with `CS0234`.
+- **FIXED.** Reading a company drawing standard JSON now refuses an explicit `"color": null` on a layer rule with an error naming the member, matching the standard schema and every other optional field.
 
 ## 2.4.1 (2026-12-04)
 
