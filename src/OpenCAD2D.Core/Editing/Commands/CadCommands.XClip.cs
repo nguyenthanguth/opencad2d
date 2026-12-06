@@ -32,44 +32,56 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> XClip(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjects())
-            {
-                yield return prompt;
-            }
-
             var references = new List<string>();
-            int ineligible = 0;
 
-            foreach (string handle in c.Selected)
+            while (true)
             {
-                if (c.Document.FindEntity(handle) is DxfBlockReference)
+                bool fromPreSelection = c.HasPreSelection;
+
+                foreach (CadPrompt prompt in c.SelectObjects())
                 {
-                    references.Add(handle);
+                    yield return prompt;
                 }
-                else
+
+                references.Clear();
+                int ineligible = 0;
+
+                foreach (string handle in c.Selected)
                 {
-                    ineligible++;
+                    if (c.Document.FindEntity(handle) is DxfBlockReference)
+                    {
+                        references.Add(handle);
+                    }
+                    else
+                    {
+                        ineligible++;
+                    }
                 }
-            }
 
-            if (ineligible > 0)
-            {
-                c.Write(
-                    ineligible.ToString(CultureInfo.InvariantCulture)
-                        + (ineligible == 1 ? " was" : " were")
-                        + " ineligible for clipping."
-                );
-            }
+                if (ineligible > 0)
+                {
+                    c.Write(
+                        ineligible.ToString(CultureInfo.InvariantCulture)
+                            + (ineligible == 1 ? " was" : " were")
+                            + " ineligible for clipping."
+                    );
+                }
 
-            if (references.Count == 0)
-            {
-                c.Write("None found.");
-                yield break;
+                if (references.Count > 0)
+                {
+                    break;
+                }
+
+                if (!fromPreSelection)
+                {
+                    c.Write("None found.");
+                    yield break;
+                }
             }
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter clipping option", XClipOptions, "New boundary");
+                yield return CadPrompt.ForKeyword("Enter clipping option", XClipOptions, "New");
 
                 if (c.Input.Is("New boundary") || c.Input.IsNone)
                 {
@@ -127,7 +139,7 @@ namespace OpenCAD2D
                 }
                 else if (polyline)
                 {
-                    c.Apply(Reshaped(clipped), s =>
+                    c.Apply(null, s =>
                     {
                         foreach (string handle in clipped)
                         {
@@ -340,8 +352,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The boundary-option prompt shared by XCLIP, PDFCLIP and IMAGECLIP, matching AutoCAD 2021's colon and line break
+        /// before the brackets: <c>Specify clipping boundary or select invert option:\n[Select polyline/Polygonal/Rectangular/Invert clip] &lt;Rectangular&gt;:</c>.
+        /// </summary>
+        private static CadPrompt ClipBoundaryPrompt() =>
+            CadPrompt
+                .ForKeyword(
+                    "Specify clipping boundary or select invert option:",
+                    new[] { "Select polyline", "Polygonal", "Rectangular", "Invert clip" },
+                    "Rectangular"
+                )
+                .BreakingBeforeKeywords();
+
+        /// <summary>
         /// New boundary: "Delete old boundary(s)? [Yes/No] &lt;Yes&gt;:" where a reference has one, then "Specify clipping boundary or
-        /// select invert option: [Select polyline/Polygonal/Rectangular/Invert clip] &lt;Rectangular&gt;:", Invert clip turning "Outside
+        /// select invert option:\n[Select polyline/Polygonal/Rectangular/Invert clip] &lt;Rectangular&gt;:", Invert clip turning "Outside
         /// mode - Objects outside boundary will be hidden." to "Inside mode - Objects inside boundary will be hidden." and back.
         /// </summary>
         private static IEnumerable<CadPrompt> XClipNew(CadCommandContext c, IReadOnlyList<string> references)
@@ -370,11 +395,7 @@ namespace OpenCAD2D
 
             while (boundary.Count == 0)
             {
-                yield return CadPrompt.ForKeyword(
-                    "Specify clipping boundary or select invert option",
-                    new[] { "Select polyline", "Polygonal", "Rectangular", "Invert clip" },
-                    "Rectangular"
-                );
+                yield return ClipBoundaryPrompt();
 
                 if (c.Input.Is("Invert clip"))
                 {
@@ -422,6 +443,12 @@ namespace OpenCAD2D
                     if (points.Count < 3 || Math.Abs(Area(points)) <= c.Session.Tolerance.EqualPoint)
                     {
                         c.Write("Boundaries with zero area are not acceptable.");
+                        yield break;
+                    }
+
+                    if (IsSelfIntersecting(points, c.Session.Tolerance.EqualPoint))
+                    {
+                        c.Write("Self-intersecting clip boundaries are not acceptable.");
                         yield break;
                     }
 
@@ -483,7 +510,17 @@ namespace OpenCAD2D
             GeoTransform3 worldToClip
         )
         {
-            GeoAabb3 box = reference.GeometricExtents;
+            GeoAabb3 box;
+
+            try
+            {
+                box = reference.GeometricExtents;
+            }
+            catch (InvalidOperationException)
+            {
+                box = GeoAabb3.Empty;
+            }
+
             double minX = double.MaxValue,
                 minY = double.MaxValue,
                 maxX = double.MinValue,
@@ -503,10 +540,14 @@ namespace OpenCAD2D
             {
                 GeoPoint3[] corners =
                 {
-                    new GeoPoint3(box.Min.X, box.Min.Y, 0.0),
-                    new GeoPoint3(box.Max.X, box.Min.Y, 0.0),
-                    new GeoPoint3(box.Max.X, box.Max.Y, 0.0),
-                    new GeoPoint3(box.Min.X, box.Max.Y, 0.0),
+                    new GeoPoint3(box.Min.X, box.Min.Y, box.Min.Z),
+                    new GeoPoint3(box.Max.X, box.Min.Y, box.Min.Z),
+                    new GeoPoint3(box.Max.X, box.Max.Y, box.Min.Z),
+                    new GeoPoint3(box.Min.X, box.Max.Y, box.Min.Z),
+                    new GeoPoint3(box.Min.X, box.Min.Y, box.Max.Z),
+                    new GeoPoint3(box.Max.X, box.Min.Y, box.Max.Z),
+                    new GeoPoint3(box.Max.X, box.Max.Y, box.Max.Z),
+                    new GeoPoint3(box.Min.X, box.Max.Y, box.Max.Z),
                 };
 
                 foreach (GeoPoint3 corner in corners)
@@ -636,6 +677,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // Repeating the first point after at least three corners closes the polygon, as AutoCAD 2021 accepts.
+                if (points.Count >= 3 && (next - points[0]).Length <= tolerance)
+                {
+                    yield break;
+                }
+
                 if (Crosses(points, next, tolerance))
                 {
                     c.Write("Invalid point, polygon segments cannot intersect.");
@@ -646,7 +693,11 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether a point added to a chain of points would make its last side or the closing side cross a side that does not touch it.</summary>
+        /// <summary>
+        /// Whether a point added to a chain of points would make its last side or the closing side strictly cross a side that
+        /// does not share that corner (matching AutoCAD 2021: proper crossings are refused at pick time, while touching
+        /// T-junctions and collinear fold-backs are caught on Enter by <see cref="IsSelfIntersecting"/>).
+        /// </summary>
         private static bool Crosses(IReadOnlyList<GeoPoint2> points, GeoPoint2 next, double tolerance)
         {
             int n = points.Count;
@@ -654,7 +705,7 @@ namespace OpenCAD2D
             // The side from the last point to the new one against the sides before the last.
             for (int j = 0; j + 2 < n; j++)
             {
-                if (SidesCross(points[n - 1], next, points[j], points[j + 1], tolerance))
+                if (SidesStrictlyCross(points[n - 1], next, points[j], points[j + 1], tolerance))
                 {
                     return true;
                 }
@@ -665,7 +716,7 @@ namespace OpenCAD2D
             {
                 for (int j = 1; j + 1 < n; j++)
                 {
-                    if (SidesCross(next, points[0], points[j], points[j + 1], tolerance))
+                    if (SidesStrictlyCross(next, points[0], points[j], points[j + 1], tolerance))
                     {
                         return true;
                     }
@@ -675,8 +726,45 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>Whether two sides cross one another, or one ends on the other.</summary>
-        private static bool SidesCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolerance)
+        /// <summary>Whether a closed polygon crosses itself, touches a non-adjacent side, or folds back along an adjacent side.</summary>
+        private static bool IsSelfIntersecting(IReadOnlyList<GeoPoint2> points, double tolerance)
+        {
+            int n = points.Count;
+
+            for (int i = 0; i < n; i++)
+            {
+                GeoPoint2 a = points[i];
+                GeoPoint2 b = points[(i + 1) % n];
+                GeoPoint2 next = points[(i + 2) % n];
+
+                if (SidesOverlapAdjacent(a, b, next, tolerance))
+                {
+                    return true;
+                }
+
+                for (int j = i + 2; j < n; j++)
+                {
+                    if (i == 0 && j == n - 1)
+                    {
+                        continue;
+                    }
+
+                    if (SidesCross(a, b, points[j], points[(j + 1) % n], tolerance))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether two consecutive sides AB and BC fold back onto one another at B.</summary>
+        private static bool SidesOverlapAdjacent(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, double tolerance) =>
+            OnSegment(a, b, c, tolerance) || OnSegment(b, c, a, tolerance);
+
+        /// <summary>Whether two sides strictly cross one another.</summary>
+        private static bool SidesStrictlyCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolerance)
         {
             double d1 = Side(a, b, c);
             double d2 = Side(a, b, d);
@@ -684,6 +772,50 @@ namespace OpenCAD2D
             double d4 = Side(c, d, b);
             return ((d1 > tolerance && d2 < -tolerance) || (d1 < -tolerance && d2 > tolerance))
                 && ((d3 > tolerance && d4 < -tolerance) || (d3 < -tolerance && d4 > tolerance));
+        }
+
+        /// <summary>Whether two sides cross one another, or one ends on or overlaps the other.</summary>
+        private static bool SidesCross(GeoPoint2 a, GeoPoint2 b, GeoPoint2 c, GeoPoint2 d, double tolerance)
+        {
+            if (
+                Math.Max(a.X, b.X) < Math.Min(c.X, d.X) - tolerance
+                || Math.Max(c.X, d.X) < Math.Min(a.X, b.X) - tolerance
+                || Math.Max(a.Y, b.Y) < Math.Min(c.Y, d.Y) - tolerance
+                || Math.Max(c.Y, d.Y) < Math.Min(a.Y, b.Y) - tolerance
+            )
+            {
+                return false;
+            }
+
+            if (SidesStrictlyCross(a, b, c, d, tolerance))
+            {
+                return true;
+            }
+
+            return OnSegment(a, b, c, tolerance)
+                || OnSegment(a, b, d, tolerance)
+                || OnSegment(c, d, a, tolerance)
+                || OnSegment(c, d, b, tolerance);
+        }
+
+        /// <summary>Whether point <paramref name="p"/> lies on segment <paramref name="a"/>-<paramref name="b"/> within <paramref name="tolerance"/>.</summary>
+        private static bool OnSegment(GeoPoint2 a, GeoPoint2 b, GeoPoint2 p, double tolerance)
+        {
+            GeoVector2 span = b - a;
+            double length = span.Length;
+
+            if (length <= tolerance)
+            {
+                return (p - a).Length <= tolerance;
+            }
+
+            if (Math.Abs(Side(a, b, p)) > tolerance)
+            {
+                return false;
+            }
+
+            double along = ((p.X - a.X) * span.X + (p.Y - a.Y) * span.Y) / length;
+            return along >= -tolerance && along <= length + tolerance;
         }
 
         private static double Side(GeoPoint2 a, GeoPoint2 b, GeoPoint2 p) =>
@@ -732,17 +864,34 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                double tolerance = c.Session.Tolerance.EqualPoint;
                 var points = new List<GeoPoint2>();
 
                 for (int i = 0; i < count; i++)
                 {
                     GeoPoint3 world = vertex(i);
-                    points.Add(ucs.ToUcs(new GeoPoint2(world.X, world.Y)));
+                    GeoPoint2 point = ucs.ToUcs(new GeoPoint2(world.X, world.Y));
+
+                    if (points.Count == 0 || (point - points[points.Count - 1]).Length > tolerance)
+                    {
+                        points.Add(point);
+                    }
                 }
 
-                if (points.Count < 3 || Math.Abs(Area(points)) <= c.Session.Tolerance.EqualPoint)
+                if (points.Count > 1 && (points[points.Count - 1] - points[0]).Length <= tolerance)
+                {
+                    points.RemoveAt(points.Count - 1);
+                }
+
+                if (points.Count < 3 || Math.Abs(Area(points)) <= tolerance)
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
+                    yield break;
+                }
+
+                if (IsSelfIntersecting(points, tolerance))
+                {
+                    c.Write("Self-intersecting clip boundaries are not acceptable.");
                     yield break;
                 }
 

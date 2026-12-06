@@ -324,46 +324,48 @@ namespace OpenCAD2D.Lisp
         /// A value a member gave, as a LISP value: a Boolean is <c>:vlax-true</c> or <c>:vlax-false</c>, for the old functions -1
         /// or 0, and a variant or a safearray for them a list, nested by dimension.
         /// </summary>
-        internal object ToLisp(object value, bool legacy)
+        internal object ToLisp(object value, bool legacy) => ToLisp(value, legacy, null);
+
+        private object ToLisp(object value, bool legacy, HashSet<LispSafeArray> visited)
         {
+            LispPrinter.CheckStack();
+
             switch (value)
             {
                 case bool flag:
                     return legacy ? (object)(flag ? -1 : 0) : Lisp.Intern(flag ? ":VLAX-TRUE" : ":VLAX-FALSE");
                 case LispVariant variant when legacy:
-                    return ToLisp(variant.Value, true);
+                    return ToLisp(variant.Value, true, visited);
                 case LispSafeArray array when legacy:
-                    return ListOfArray(array);
+                    return ListOfArray(array, visited);
                 default:
                     return value;
             }
         }
 
         /// <summary>The items of a safearray as a list, nested by dimension; an element that is a variant gives its value.</summary>
-        internal object ListOfArray(LispSafeArray array)
-        {
-            int at = 0;
-            return ListOfDimension(array, 0, ref at);
-        }
+        internal object ListOfArray(LispSafeArray array) => ListOfArray(array, null);
 
-        private object ListOfDimension(LispSafeArray array, int dimension, ref int at)
+        private object ListOfArray(LispSafeArray array, HashSet<LispSafeArray> visited)
         {
-            int count = Math.Max(0, array.Upper[dimension] - array.Lower[dimension] + 1);
-            var items = new List<object>(count);
-
-            for (int i = 0; i < count; i++)
+            if (visited == null)
             {
-                if (dimension == array.Rank - 1)
-                {
-                    items.Add(ToLisp(array.Items[at++], true));
-                }
-                else
-                {
-                    items.Add(ListOfDimension(array, dimension + 1, ref at));
-                }
+                visited = new HashSet<LispSafeArray>();
             }
 
-            return LispInterpreter.ListOf(items);
+            if (!visited.Add(array))
+            {
+                throw Mismatch();
+            }
+
+            try
+            {
+                return array.ToList(item => ToLisp(item, true, visited));
+            }
+            finally
+            {
+                visited.Remove(array);
+            }
         }
 
         /// <summary>
@@ -441,11 +443,12 @@ namespace OpenCAD2D.Lisp
 
             if (held is LispSafeArray array && array.Rank == 1)
             {
+                var visited = new HashSet<LispSafeArray> { array };
                 var items = new List<object>(array.Items.Length);
 
                 foreach (object item in array.Items)
                 {
-                    items.Add(ToLisp(item, true));
+                    items.Add(ToLisp(item, true, visited));
                 }
 
                 return items;
@@ -515,7 +518,7 @@ namespace OpenCAD2D.Lisp
                     );
                 }
 
-                List<object> items = LispInterpreter.ItemsOf(held);
+                List<object> items = ProperListOrMismatch(held);
                 return PointOfItems(items);
             }
 

@@ -78,7 +78,14 @@ namespace OpenCAD2D.Lisp
         {
             if (double.IsNaN(value))
             {
-                return "-nan(ind).0";
+                ulong bits = unchecked((ulong)BitConverter.DoubleToInt64Bits(value));
+
+                if (bits == 0xFFF8000000000000UL)
+                {
+                    return "-nan(ind).0";
+                }
+
+                return (bits >> 63) != 0 ? "-nan.0" : "nan.0";
             }
 
             if (double.IsInfinity(value))

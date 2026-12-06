@@ -39,7 +39,68 @@ namespace OpenCAD2D.Lisp
         private static GeoPoint3 ToPoint(object converted)
         {
             var point = (double[])converted;
+
+            if (
+                double.IsNaN(point[0])
+                || double.IsInfinity(point[0])
+                || double.IsNaN(point[1])
+                || double.IsInfinity(point[1])
+                || double.IsNaN(point[2])
+                || double.IsInfinity(point[2])
+            )
+            {
+                throw Automation("Invalid argument");
+            }
+
             return new GeoPoint3(point[0], point[1], point[2]);
+        }
+
+        private static double Finite(object value)
+        {
+            double number = (double)value;
+
+            if (double.IsNaN(number) || double.IsInfinity(number))
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return number;
+        }
+
+        private static double NonNegative(object value)
+        {
+            double number = (double)value;
+
+            if (!(number >= 0.0) || double.IsInfinity(number))
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return number;
+        }
+
+        private static string ValidTag(object value)
+        {
+            string tag = (string)value;
+
+            if (string.IsNullOrEmpty(tag) || tag.IndexOfAny(new[] { ' ', '\r', '\n' }) >= 0)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return tag;
+        }
+
+        private static string ValidPrompt(object value)
+        {
+            string prompt = (string)value;
+
+            if (prompt.IndexOfAny(new[] { '\r', '\n' }) >= 0)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return prompt;
         }
 
         private T As<T>(LispVlaObject target)
@@ -62,14 +123,22 @@ namespace OpenCAD2D.Lisp
                 line,
                 o => PointOf(Line(o).StartPoint),
                 LispAxType.Point,
-                (o, v) => Set<DxfLine>(o, "Start point", e => e.StartPoint = ToPoint(v))
+                (o, v) =>
+                {
+                    GeoPoint3 point = ToPoint(v);
+                    Set<DxfLine>(o, "Start point", e => e.StartPoint = point);
+                }
             );
             Property(
                 "EndPoint",
                 line,
                 o => PointOf(Line(o).EndPoint),
                 LispAxType.Point,
-                (o, v) => Set<DxfLine>(o, "End point", e => e.EndPoint = ToPoint(v))
+                (o, v) =>
+                {
+                    GeoPoint3 point = ToPoint(v);
+                    Set<DxfLine>(o, "End point", e => e.EndPoint = point);
+                }
             );
             Property("Length", line, o => Line(o).Length);
             Property("Angle", line, o => Line(o).Angle);
@@ -79,7 +148,11 @@ namespace OpenCAD2D.Lisp
                 line,
                 o => Line(o).Thickness,
                 LispAxType.Double,
-                (o, v) => Set<DxfLine>(o, "Thickness", e => e.Thickness = (double)v)
+                (o, v) =>
+                {
+                    double thickness = Finite(v);
+                    Set<DxfLine>(o, "Thickness", e => e.Thickness = thickness);
+                }
             );
         }
 
@@ -105,7 +178,11 @@ namespace OpenCAD2D.Lisp
                 circle,
                 o => PointOf(Circle(o).Center),
                 LispAxType.Point,
-                (o, v) => Set<DxfCircle>(o, "Center", e => e.Center = ToPoint(v))
+                (o, v) =>
+                {
+                    GeoPoint3 center = ToPoint(v);
+                    Set<DxfCircle>(o, "Center", e => e.Center = center);
+                }
             );
             Property(
                 "Radius",
@@ -149,13 +226,7 @@ namespace OpenCAD2D.Lisp
                 LispAxType.Double,
                 (o, v) =>
                 {
-                    double area = (double)v;
-
-                    if (!(area >= 0.0) || double.IsInfinity(area))
-                    {
-                        throw Automation("Invalid argument");
-                    }
-
+                    double area = Positive(v);
                     Set<DxfCircle>(o, "Area", e => e.Radius = Math.Sqrt(area / Math.PI));
                 }
             );
@@ -171,7 +242,11 @@ namespace OpenCAD2D.Lisp
                 arc,
                 o => PointOf(Arc(o).Center),
                 LispAxType.Point,
-                (o, v) => Set<DxfArc>(o, "Center", e => e.Center = ToPoint(v))
+                (o, v) =>
+                {
+                    GeoPoint3 center = ToPoint(v);
+                    Set<DxfArc>(o, "Center", e => e.Center = center);
+                }
             );
             Property(
                 "Radius",
@@ -189,14 +264,22 @@ namespace OpenCAD2D.Lisp
                 arc,
                 o => Arc(o).StartAngle,
                 LispAxType.Double,
-                (o, v) => Set<DxfArc>(o, "Start angle", e => e.StartAngle = (double)v)
+                (o, v) =>
+                {
+                    double angle = Finite(v);
+                    Set<DxfArc>(o, "Start angle", e => e.StartAngle = angle);
+                }
             );
             Property(
                 "EndAngle",
                 arc,
                 o => Arc(o).EndAngle,
                 LispAxType.Double,
-                (o, v) => Set<DxfArc>(o, "End angle", e => e.EndAngle = (double)v)
+                (o, v) =>
+                {
+                    double angle = Finite(v);
+                    Set<DxfArc>(o, "End angle", e => e.EndAngle = angle);
+                }
             );
 
             // StartPoint and EndPoint are read only on an arc: a write is Type mismatch (AutoCAD 2021, GUI g2).
@@ -244,7 +327,11 @@ namespace OpenCAD2D.Lisp
                 polyline,
                 o => Polyline(o).Elevation,
                 LispAxType.Double,
-                (o, v) => Set<DxfPolyline>(o, "Elevation", e => e.Elevation = (double)v)
+                (o, v) =>
+                {
+                    double elevation = Finite(v);
+                    Set<DxfPolyline>(o, "Elevation", e => e.Elevation = elevation);
+                }
             );
             Property("Length", polyline, o => Polyline(o).Length);
             Property("Area", polyline, o => Polyline(o).Area);
@@ -269,7 +356,7 @@ namespace OpenCAD2D.Lisp
                     );
                 }
 
-                raw = LispInterpreter.ItemsOf(held);
+                raw = ProperListOrMismatch(held);
             }
             else if (held is LispSafeArray array && array.Rank == 1)
             {
@@ -454,14 +541,22 @@ namespace OpenCAD2D.Lisp
                 text,
                 o => Text(o).WidthFactor,
                 LispAxType.Double,
-                (o, v) => ChangeText(o, "Width factor", e => ((DxfDBText)e).WidthFactor = (double)v)
+                (o, v) =>
+                {
+                    double factor = Positive(v);
+                    ChangeText(o, "Width factor", e => ((DxfDBText)e).WidthFactor = factor);
+                }
             );
             Property(
                 "ObliqueAngle",
                 text,
                 o => Text(o).Oblique,
                 LispAxType.Double,
-                (o, v) => ChangeText(o, "Oblique angle", e => ((DxfDBText)e).Oblique = (double)v)
+                (o, v) =>
+                {
+                    double oblique = Finite(v);
+                    ChangeText(o, "Oblique angle", e => ((DxfDBText)e).Oblique = oblique);
+                }
             );
             Property(
                 "Alignment",
@@ -502,7 +597,8 @@ namespace OpenCAD2D.Lisp
                         throw Automation("Not applicable");
                     }
 
-                    ChangeText(o, "Alignment point", e => ((DxfDBText)e).AlignmentPoint = ToPoint(v));
+                    GeoPoint3 point = ToPoint(v);
+                    ChangeText(o, "Alignment point", e => ((DxfDBText)e).AlignmentPoint = point);
                 }
             );
 
@@ -512,14 +608,22 @@ namespace OpenCAD2D.Lisp
                 textLike,
                 o => Text(o).Height,
                 LispAxType.Double,
-                (o, v) => ChangeText(o, "Height", e => ((DxfDBText)e).Height = (double)v)
+                (o, v) =>
+                {
+                    double height = Positive(v);
+                    ChangeText(o, "Height", e => ((DxfDBText)e).Height = height);
+                }
             );
             Property(
                 "Rotation",
                 textLike,
                 o => Text(o).Rotation,
                 LispAxType.Double,
-                (o, v) => ChangeText(o, "Rotation", e => ((DxfDBText)e).Rotation = (double)v)
+                (o, v) =>
+                {
+                    double rotation = Finite(v);
+                    ChangeText(o, "Rotation", e => ((DxfDBText)e).Rotation = rotation);
+                }
             );
             Property(
                 "StyleName",
@@ -537,7 +641,11 @@ namespace OpenCAD2D.Lisp
                 textLike,
                 o => PointOf(Text(o).Position),
                 LispAxType.Point,
-                (o, v) => ChangeText(o, "Position", e => ((DxfDBText)e).Position = ToPoint(v))
+                (o, v) =>
+                {
+                    GeoPoint3 point = ToPoint(v);
+                    ChangeText(o, "Position", e => ((DxfDBText)e).Position = point);
+                }
             );
 
             Method("FieldCode", OfInterfaces("IAcadText", "IAcadMText"), 0, NoParameters, (o, a) =>
@@ -556,14 +664,22 @@ namespace OpenCAD2D.Lisp
                 mtext,
                 o => MText(o).TextHeight,
                 LispAxType.Double,
-                (o, v) => Set<DxfMText>(o, "Text height", e => e.TextHeight = (double)v)
+                (o, v) =>
+                {
+                    double height = Positive(v);
+                    Set<DxfMText>(o, "Text height", e => e.TextHeight = height);
+                }
             );
             Property(
                 "Rotation",
                 mtext,
                 o => MText(o).Rotation,
                 LispAxType.Double,
-                (o, v) => Set<DxfMText>(o, "Rotation", e => e.Rotation = (double)v)
+                (o, v) =>
+                {
+                    double rotation = Finite(v);
+                    Set<DxfMText>(o, "Rotation", e => e.Rotation = rotation);
+                }
             );
             Property(
                 "StyleName",
@@ -581,14 +697,22 @@ namespace OpenCAD2D.Lisp
                 mtext,
                 o => PointOf(MText(o).Location),
                 LispAxType.Point,
-                (o, v) => Set<DxfMText>(o, "Location", e => e.Location = ToPoint(v))
+                (o, v) =>
+                {
+                    GeoPoint3 location = ToPoint(v);
+                    Set<DxfMText>(o, "Location", e => e.Location = location);
+                }
             );
             Property(
                 "Width",
                 mtext,
                 o => MText(o).Width,
                 LispAxType.Double,
-                (o, v) => Set<DxfMText>(o, "Width", e => e.Width = (double)v)
+                (o, v) =>
+                {
+                    double width = NonNegative(v);
+                    Set<DxfMText>(o, "Width", e => e.Width = width);
+                }
             );
             Property(
                 "AttachmentPoint",
@@ -641,14 +765,22 @@ namespace OpenCAD2D.Lisp
                 reference,
                 o => PointOf(Reference(o).Position),
                 LispAxType.Point,
-                (o, v) => Set<DxfBlockReference>(o, "Position", e => e.Position = ToPoint(v))
+                (o, v) =>
+                {
+                    GeoPoint3 position = ToPoint(v);
+                    Set<DxfBlockReference>(o, "Position", e => e.Position = position);
+                }
             );
             Property(
                 "Rotation",
                 reference,
                 o => Reference(o).Rotation,
                 LispAxType.Double,
-                (o, v) => Set<DxfBlockReference>(o, "Rotation", e => e.Rotation = (double)v)
+                (o, v) =>
+                {
+                    double rotation = Finite(v);
+                    Set<DxfBlockReference>(o, "Rotation", e => e.Rotation = rotation);
+                }
             );
             Property(
                 "XScaleFactor",
@@ -732,21 +864,33 @@ namespace OpenCAD2D.Lisp
                 reference,
                 o => Reference(o).Tag,
                 LispAxType.String,
-                (o, v) => ChangeText(o, "Tag", e => ((DxfAttributeReference)e).Tag = (string)v)
+                (o, v) =>
+                {
+                    string tag = ValidTag(v);
+                    ChangeText(o, "Tag", e => ((DxfAttributeReference)e).Tag = tag);
+                }
             );
             Property(
                 "TagString",
                 definition,
                 o => Definition(o).Tag,
                 LispAxType.String,
-                (o, v) => ChangeText(o, "Tag", e => ((DxfAttributeDefinition)e).Tag = (string)v)
+                (o, v) =>
+                {
+                    string tag = ValidTag(v);
+                    ChangeText(o, "Tag", e => ((DxfAttributeDefinition)e).Tag = tag);
+                }
             );
             Property(
                 "PromptString",
                 definition,
                 o => Definition(o).Prompt,
                 LispAxType.String,
-                (o, v) => ChangeText(o, "Prompt", e => ((DxfAttributeDefinition)e).Prompt = (string)v)
+                (o, v) =>
+                {
+                    string prompt = ValidPrompt(v);
+                    ChangeText(o, "Prompt", e => ((DxfAttributeDefinition)e).Prompt = prompt);
+                }
             );
             Property(
                 "TextString",

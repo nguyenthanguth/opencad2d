@@ -299,5 +299,46 @@ namespace OpenCAD2D.UnitTest
             Assert.False(DxfWipeoutVariables.GetWipeoutVariables(again).ShowFrames);
             Assert.IsType<DxfWipeout>(again.ModelSpace.First());
         }
+
+        [Fact]
+        public void FramesOnAnR12Drawing_IsRefusedWithoutThrowing()
+        {
+            DxfDatabase r12 = DxfDatabase.Parse(
+                "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"
+            );
+            var document = CadDocument.From(r12, "r12.dxf");
+            CadCommandSession session = Session(document);
+
+            Run(session, "WIPEOUT", "F", "OFF");
+
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Contains(
+                "WIPEOUTFRAME is kept in the drawing's objects, which a drawing of R12 has none of.",
+                session.History
+            );
+            Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void UndoAndRedoOfWipeoutFrame_RestoreDisplayButNotPlotMode()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "WIPEOUT", "F", "D");
+            Assert.Equal(2, CadCommands.WipeoutFrameOf(session));
+
+            Assert.True(document.Undo());
+            Assert.Equal(1, CadCommands.WipeoutFrameOf(session));
+
+            Assert.True(document.Redo());
+            Assert.Equal(2, CadCommands.WipeoutFrameOf(session));
+
+            Run(session, "WIPEOUTFRAME", "0");
+            Assert.Equal(0, CadCommands.WipeoutFrameOf(session));
+
+            Assert.True(document.Undo());
+            Assert.Equal(2, CadCommands.WipeoutFrameOf(session));
+        }
     }
 }

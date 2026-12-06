@@ -379,6 +379,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     takes Standard back before the style is made (bb206623). F3INT20: build, unit 19733/19734 (that test, fixed), wpf
     4766/4767 (AutoCadReferencePicturesTests flake, 9/9 alone), plugins, remote 448, pystubs 77, mcp 757, python 1815
     (both), csharpier green. MERGED to main.
+  - fix3/int21 (from main acbb81f5): a13rest, a17data, a9blk, a13code, a9etc, a17sel, a17ent, a17core; lead fix:
+    PDFCLIP and IMAGECLIP keep the proper-crossing self-intersection test (f68e55af). F3INT21: build, unit 19942/19943
+    (Medium41, fixed; Pdf 139/139 after), wpf 4766/4768 (AutoCadReferencePicturesTests flake and a ToolHostTests NRE
+    at CadToolHost.cs:307, both 32/32 alone), plugins 165, remote 448, pystubs 77, mcp 757, python 1821 (both),
+    csharpier green. MERGED to main.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against
@@ -404,7 +409,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     audit17 DONE (72 rows + 23 duplicated helpers, AutoLISP second pass): a17ent, a17core, a17sel, a17data running.
     audit18 DONE (104 rows, Editing second pass): a18ses, a18doc, a18snap, a18rest; audit19 DONE (74 rows: Text, Fields,
     DataLinks, Xrefs, Hatching, Fonts): a19txt, a19fld, a19xh. a19txt, a19fld, a18rest, a18ses, a18snap done (review queue);
-    a18doc, a19xh running on G3; a17core and a17data in round 2.
+    a18doc, a19xh done; a17ent r3 in int21, a17core r3 done. audit20 DONE (64 rows + 6 duplicated helpers): a20plt,
+    a20rex (G3), a20pdf, a20ss (other1). audit21
+    (Display/Styles/Linetypes/Ucs/Dcl) DONE (73 rows): a21dsp, a21dcl (G3), a21sty (other1); audit22 DONE (44 rows, Remote/Settings/Security/Share): a22srv
+    (G3), a22cli, a22set (other1).
   - PARKED (misc60 review): the row-15 Remote stop test waits a fixed 200 ms before asserting.
   - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
     could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).
