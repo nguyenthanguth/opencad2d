@@ -62,6 +62,9 @@ namespace OpenCAD2D
         private int _tiledEnd;
         private bool _tiled = true;
 
+        // Entities and nested blocks skipped before drawing because their local bounds missed the active XCLIP region.
+        private int _preDrawCulled;
+
         // The bit of each layer the runs read, numbered as the layers were first met; looked up only, never enumerated.
         private readonly Dictionary<string, int> _layerBits;
 
@@ -112,6 +115,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets the number of items.</summary>
         public int Count => _count;
+
+        /// <summary>Gets the number of entities and nested blocks skipped before drawing by XCLIP pre-draw culling.</summary>
+        internal int PreDrawCulledCount => _preDrawCulled;
+
+        /// <summary>Records an entity or nested block skipped before drawing by XCLIP pre-draw culling.</summary>
+        internal void NotePreDrawCulled() => _preDrawCulled++;
 
         /// <summary>Adds an item at the front.</summary>
         /// <param name="item">The item.</param>

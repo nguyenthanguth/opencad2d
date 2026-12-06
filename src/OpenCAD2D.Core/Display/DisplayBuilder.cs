@@ -2915,6 +2915,7 @@ namespace OpenCAD2D
                             && ShouldCullBlock(block, placed.Then(frame.Matrix), activeClip)
                         )
                         {
+                            list.NotePreDrawCulled();
                             RecordBlockAnonymousReads(block, own: frame.Depth == 0);
                         }
                         else
@@ -3300,6 +3301,7 @@ namespace OpenCAD2D
 
                     if (canCull && ShouldCullEntity(content, i, frame.Matrix, similarity, clip))
                     {
+                        list.NotePreDrawCulled();
                         continue;
                     }
 
