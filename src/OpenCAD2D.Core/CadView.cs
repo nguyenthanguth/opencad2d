@@ -169,8 +169,16 @@ namespace OpenCAD2D
             }
 
             Unturn(dx / PixelsPerUnit, -dy / PixelsPerUnit, out double mx, out double my);
-            CenterX -= mx;
-            CenterY -= my;
+            double nextX = CenterX - mx;
+            double nextY = CenterY - my;
+
+            if (!Guard.IsFinite(nextX) || !Guard.IsFinite(nextY))
+            {
+                return;
+            }
+
+            CenterX = nextX;
+            CenterY = nextY;
         }
 
         /// <summary>Zooms about a pixel: the point of the drawing under it stays under it.</summary>
@@ -185,15 +193,19 @@ namespace OpenCAD2D
             }
 
             ScreenToDrawing(px, py, out double x, out double y);
-            PixelsPerUnit = Math.Max(MinZoom, Math.Min(MaxZoom, PixelsPerUnit * factor));
-            Unturn(
-                (px - Width / 2.0) / PixelsPerUnit,
-                -(py - Height / 2.0) / PixelsPerUnit,
-                out double dx,
-                out double dy
-            );
-            CenterX = x - dx;
-            CenterY = y - dy;
+            double nextZoom = Math.Max(MinZoom, Math.Min(MaxZoom, PixelsPerUnit * factor));
+            Unturn((px - Width / 2.0) / nextZoom, -(py - Height / 2.0) / nextZoom, out double dx, out double dy);
+            double nextX = x - dx;
+            double nextY = y - dy;
+
+            if (!Guard.IsFinite(nextX) || !Guard.IsFinite(nextY))
+            {
+                return;
+            }
+
+            PixelsPerUnit = nextZoom;
+            CenterX = nextX;
+            CenterY = nextY;
         }
 
         /// <summary>Puts a point of the drawing at the centre at a zoom and a turn, as a view through a viewport is made.</summary>
@@ -220,13 +232,7 @@ namespace OpenCAD2D
         /// <param name="marginFraction">The margin as a fraction of the canvas, 0.05 for 5 per cent on each side.</param>
         public void ZoomTo(DisplayBox box, double marginFraction = 0.05)
         {
-            if (
-                box.IsEmpty
-                || !Guard.IsFinite(box.MinX)
-                || !Guard.IsFinite(box.MinY)
-                || !Guard.IsFinite(box.MaxX)
-                || !Guard.IsFinite(box.MaxY)
-            )
+            if (!box.IsFinite)
             {
                 CenterX = 0.0;
                 CenterY = 0.0;
@@ -234,8 +240,8 @@ namespace OpenCAD2D
                 return;
             }
 
-            double w = Math.Max(box.Width, 1E-9);
-            double h = Math.Max(box.Height, 1E-9);
+            double w = Guard.IsFinite(box.Width) ? Math.Max(box.Width, 1E-9) : double.PositiveInfinity;
+            double h = Guard.IsFinite(box.Height) ? Math.Max(box.Height, 1E-9) : double.PositiveInfinity;
 
             if (Twist != 0.0)
             {
@@ -245,8 +251,8 @@ namespace OpenCAD2D
             double margin = Guard.IsFinite(marginFraction) ? Math.Max(0.0, Math.Min(0.49, marginFraction)) : 0.05;
             double usable = 1.0 - 2.0 * margin;
             PixelsPerUnit = Math.Max(MinZoom, Math.Min(MaxZoom, Math.Min(Width * usable / w, Height * usable / h)));
-            CenterX = (box.MinX + box.MaxX) / 2.0;
-            CenterY = (box.MinY + box.MaxY) / 2.0;
+            CenterX = box.MidX;
+            CenterY = box.MidY;
         }
 
         /// <summary>

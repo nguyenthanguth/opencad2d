@@ -2525,6 +2525,23 @@ namespace OpenCAD2D
                     {
                         kept.ShownView = sameLayout.ShownView;
                         ViewHistory.MoveSpace(sameLayout, kept);
+
+                        if (ReferenceEquals(_lastPaperSpace, sameLayout))
+                        {
+                            _lastPaperSpace = kept;
+                        }
+                    }
+                    else if (
+                        _lastPaperSpace != null
+                        && !string.IsNullOrEmpty(layout.Handle)
+                        && string.Equals(
+                            _lastPaperSpace.Layout?.Handle,
+                            layout.Handle,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        _lastPaperSpace = kept;
                     }
                 }
                 else
@@ -2645,6 +2662,11 @@ namespace OpenCAD2D
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
+
+                    if (ReferenceEquals(_lastPaperSpace, space))
+                    {
+                        _lastPaperSpace = replaced;
+                    }
 
                     if (CurrentSpace == space)
                     {

@@ -613,7 +613,7 @@ namespace OpenCAD2D
             var removed = new List<int>();
             var added = new List<int>();
             var keptSpans = new List<KeptSpan>();
-            bool anyShift = hiOld != hiNew;
+            bool anyShift = hiOld < oldCount && hiOld != hiNew;
 
             int oi = lo;
             int ni = lo;
@@ -1506,6 +1506,11 @@ namespace OpenCAD2D
 
                 double distance = frame.DistanceTo(x, y);
 
+                if (distance <= tolerance && frame.BlockClip != null)
+                {
+                    distance = ClippedDistanceTo(frame, x, y);
+                }
+
                 if (distance <= tolerance && (!best.TryGetValue(frame.Handle, out double known) || distance < known))
                 {
                     best[frame.Handle] = distance;
@@ -1520,7 +1525,9 @@ namespace OpenCAD2D
                 handles.Sort(
                     (a, b) =>
                     {
-                        int byOrder = ByDrawOrder ? Top(b).CompareTo(Top(a)) : First(a).CompareTo(First(b));
+                        int byOrder = ByDrawOrder
+                            ? CompareDrawOrder(b, a, last: true)
+                            : CompareDrawOrder(a, b, last: false);
                         return byOrder != 0 ? byOrder : string.CompareOrdinal(a, b);
                     }
                 );
@@ -1529,32 +1536,43 @@ namespace OpenCAD2D
             return handles;
         }
 
-        /// <summary>The place in the list of the last item an entity is drawn as: the higher, the nearer the top.</summary>
-        private int Top(string handle)
+        private int CompareDrawOrder(string a, string b, bool last)
         {
-            RunsByHandle runs = _runs ?? (_runs = new RunsByHandle(_list));
-
-            if (runs.IsWhole)
-            {
-                return runs.TryLastRun(handle, out int run) ? run : HiddenFrameRun(handle, last: true);
-            }
-
-            return ByHandle().TryGetValue(handle, out List<int> group)
-                ? group[group.Count - 1]
-                : HiddenFrameRun(handle, last: true);
+            DrawOrderKey(a, last, out int aPrimary, out int aSecondary);
+            DrawOrderKey(b, last, out int bPrimary, out int bSecondary);
+            int primary = aPrimary.CompareTo(bPrimary);
+            return primary != 0 ? primary : aSecondary.CompareTo(bSecondary);
         }
 
-        /// <summary>The place in the list of the first item an entity is drawn as: the lower, the earlier it is drawn.</summary>
-        private int First(string handle)
+        /// <summary>
+        /// Gets a comparable draw-order key for <paramref name="handle"/>. When runs are whole, every entity is ranked by
+        /// run index; otherwise real items occupy odd slots <c>2 * itemIndex + 1</c> and hidden-only frames occupy even
+        /// boundary slots <c>2 * runStart</c> (broken by run index) so item and run scales are never compared directly.
+        /// </summary>
+        private void DrawOrderKey(string handle, bool last, out int primary, out int secondary)
         {
             RunsByHandle runs = _runs ?? (_runs = new RunsByHandle(_list));
 
             if (runs.IsWhole)
             {
-                return runs.TryFirstRun(handle, out int run) ? run : HiddenFrameRun(handle, last: false);
+                bool hasRun = last ? runs.TryLastRun(handle, out int run) : runs.TryFirstRun(handle, out run);
+                primary = hasRun ? run : HiddenFrameRun(handle, last);
+                secondary = 0;
+                return;
             }
 
-            return ByHandle().TryGetValue(handle, out List<int> group) ? group[0] : HiddenFrameRun(handle, last: false);
+            if (ByHandle().TryGetValue(handle, out List<int> group))
+            {
+                primary = (last ? group[group.Count - 1] : group[0]) * 2 + 1;
+                secondary = 0;
+                return;
+            }
+
+            int frameRun = HiddenFrameRun(handle, last);
+            int itemBoundary =
+                frameRun >= 0 && frameRun < _list.Runs.Count ? _list.Runs[frameRun].Start : _list.Items.Count;
+            primary = itemBoundary * 2;
+            secondary = frameRun;
         }
 
         private int HiddenFrameRun(string handle, bool last)
@@ -1584,7 +1602,6 @@ namespace OpenCAD2D
         public IReadOnlyList<string> Window(DisplayBox box)
         {
             var inside = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var spoiled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var handles = new List<string>();
 
             foreach (int i in Candidates(box))
@@ -1612,6 +1629,7 @@ namespace OpenCAD2D
             foreach (string handle in inside)
             {
                 bool all = true;
+                bool anyVisible = false;
 
                 foreach (int i in PlacesOf(handle))
                 {
@@ -1620,14 +1638,13 @@ namespace OpenCAD2D
                     // A block clipped (XCLIP) is as big as what is shown of it: its items outside the boundary count for nothing.
                     if (item.BlockClip != null)
                     {
-                        DisplayBox shown = item.VisibleBounds;
-
-                        if (!shown.IsEmpty && !box.Contains(shown))
+                        if (!ClippedIsInside(item, box, out bool visible))
                         {
                             all = false;
                             break;
                         }
 
+                        anyVisible |= visible;
                         continue;
                     }
 
@@ -1636,6 +1653,8 @@ namespace OpenCAD2D
                         all = false;
                         break;
                     }
+
+                    anyVisible = true;
                 }
 
                 if (all && hiddenFrames > 0)
@@ -1651,29 +1670,30 @@ namespace OpenCAD2D
 
                         if (frame.BlockClip != null)
                         {
-                            DisplayBox shown = frame.VisibleBounds;
-
-                            if (!shown.IsEmpty && !box.Contains(shown))
+                            if (!ClippedIsInside(frame, box, out bool visible))
                             {
                                 all = false;
                                 break;
                             }
+
+                            anyVisible |= visible;
                         }
-                        else if (!frame.IsInside(box))
+                        else
                         {
-                            all = false;
-                            break;
+                            if (!frame.IsInside(box))
+                            {
+                                all = false;
+                                break;
+                            }
+
+                            anyVisible = true;
                         }
                     }
                 }
 
-                if (all)
+                if (all && anyVisible)
                 {
                     handles.Add(handle);
-                }
-                else
-                {
-                    spoiled.Add(handle);
                 }
             }
 
@@ -1719,7 +1739,7 @@ namespace OpenCAD2D
                     !string.IsNullOrEmpty(frame.Handle)
                     && !found.Contains(frame.Handle)
                     && frame.Touches(box)
-                    && (frame.BlockClip == null || frame.BlockClip.Meets(box))
+                    && (frame.BlockClip == null || (frame.BlockClip.Meets(box) && ClippedTouches(frame, box)))
                 )
                 {
                     found.Add(frame.Handle);

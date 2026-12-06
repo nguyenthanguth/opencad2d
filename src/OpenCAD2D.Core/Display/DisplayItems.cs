@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -515,6 +516,25 @@ namespace OpenCAD2D
                 double yj = ring[2 * j + 1];
 
                 if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi)
+                {
+                    inside = !inside;
+                }
+            }
+
+            return inside;
+        }
+
+        /// <summary>Whether a point lies inside a closed ring of points by the even-odd ray-casting rule.</summary>
+        internal static bool PointInRing(IReadOnlyList<GeoPoint2> ring, double x, double y)
+        {
+            bool inside = false;
+
+            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+            {
+                GeoPoint2 a = ring[i];
+                GeoPoint2 b = ring[j];
+
+                if ((a.Y > y) != (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X)
                 {
                     inside = !inside;
                 }
@@ -1809,6 +1829,36 @@ namespace OpenCAD2D
             y1 = top + shift;
         }
 
+        /// <summary>Gets whether a point lies inside or on the boundary of this text's rotated box (not recursing into <see cref="Parts"/>).</summary>
+        internal bool Contains(double x, double y)
+        {
+            double cos = Math.Cos(-Rotation);
+            double sin = Math.Sin(-Rotation);
+            double lx = (x - X) * cos - (y - Y) * sin;
+            double ly = (x - X) * sin + (y - Y) * cos;
+            GetFrame(out double x0, out double y0, out double x1, out double y1);
+            return lx >= x0 && lx <= x1 && ly >= y0 && ly <= y1;
+        }
+
+        /// <summary>Gets the four corners of this text's rotated box as x, y pairs (not recursing into <see cref="Parts"/>).</summary>
+        internal double[] Corners()
+        {
+            GetFrame(out double x0, out double y0, out double x1, out double y1);
+            double cos = Math.Cos(Rotation);
+            double sin = Math.Sin(Rotation);
+            return new[]
+            {
+                X + x0 * cos - y0 * sin,
+                Y + x0 * sin + y0 * cos,
+                X + x1 * cos - y0 * sin,
+                Y + x1 * sin + y0 * cos,
+                X + x1 * cos - y1 * sin,
+                Y + x1 * sin + y1 * cos,
+                X + x0 * cos - y1 * sin,
+                Y + x0 * sin + y1 * cos,
+            };
+        }
+
         private DisplayBox ComputeBounds()
         {
             GetFrame(out double x0, out double y0, out double x1, out double y1);
@@ -1972,6 +2022,65 @@ namespace OpenCAD2D
         /// <summary>Gets whether a point on the picture picks it, as it does for an OLE frame; an IMAGE is picked by its frame alone.</summary>
         public bool IsPickedInside { get; internal set; }
 
+        internal bool Contains(double x, double y)
+        {
+            if (Clip != null && Clip.Count > 0)
+            {
+                bool inClip = false;
+
+                for (int r = 0; r < Clip.Count; r++)
+                {
+                    if (PointInRing(Clip[r], x, y))
+                    {
+                        inClip = !inClip;
+                    }
+                }
+
+                return IsClipInverted ? InParallelogram(x, y) && !inClip : inClip;
+            }
+
+            return InParallelogram(x, y);
+        }
+
+        internal IReadOnlyList<double[]> OutlineRings()
+        {
+            if (Clip != null && Clip.Count > 0 && !IsClipInverted)
+            {
+                return Clip;
+            }
+
+            var rings = new List<double[]>(1 + (Clip?.Count ?? 0))
+            {
+                new[] { X, Y, X + Ux, Y + Uy, X + Ux + Vx, Y + Uy + Vy, X + Vx, Y + Vy },
+            };
+
+            if (Clip != null && IsClipInverted)
+            {
+                for (int r = 0; r < Clip.Count; r++)
+                {
+                    rings.Add(Clip[r]);
+                }
+            }
+
+            return rings;
+        }
+
+        private bool InParallelogram(double x, double y)
+        {
+            double det = Ux * Vy - Uy * Vx;
+
+            if (!(Math.Abs(det) > 0.0))
+            {
+                return false;
+            }
+
+            double dx = x - X;
+            double dy = y - Y;
+            double a = (dx * Vy - dy * Vx) / det;
+            double b = (Ux * dy - Uy * dx) / det;
+            return a >= 0.0 && a <= 1.0 && b >= 0.0 && b <= 1.0;
+        }
+
         /// <summary>
         /// Gets the distance from a point to the picture: infinite for an IMAGE, which is picked by its frame, never by a
         /// point on it; for an OLE frame, nought on the picture and infinite off it.
@@ -1986,18 +2095,7 @@ namespace OpenCAD2D
                 return double.PositiveInfinity;
             }
 
-            double det = Ux * Vy - Uy * Vx;
-
-            if (!(Math.Abs(det) > 0.0))
-            {
-                return double.PositiveInfinity;
-            }
-
-            double dx = x - X;
-            double dy = y - Y;
-            double a = (dx * Vy - dy * Vx) / det;
-            double b = (Ux * dy - Uy * dx) / det;
-            return a >= 0.0 && a <= 1.0 && b >= 0.0 && b <= 1.0 ? 0.0 : double.PositiveInfinity;
+            return InParallelogram(x, y) ? 0.0 : double.PositiveInfinity;
         }
     }
 }

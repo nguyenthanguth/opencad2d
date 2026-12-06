@@ -259,7 +259,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (crossing ? any : all)
+                if (crossing ? any : all && any)
                 {
                     found.Add(handle);
                 }
@@ -269,53 +269,39 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether an item lies wholly inside a ring: every visible vertex strictly inside and no visible edge meeting the ring; and whether its visible part touches the ring at all.</summary>
-        private static bool Inside(DisplayItem2 item, IReadOnlyList<GeoPoint2> ring, out bool touches)
-        {
-            DisplayClipRegion clip = item.BlockClip;
+        private static bool Inside(DisplayItem2 item, IReadOnlyList<GeoPoint2> ring, out bool touches) =>
+            Inside(item, item.BlockClip, ring, out touches);
 
-            if (clip != null && item.VisibleBounds.IsEmpty)
+        private static bool Inside(
+            DisplayItem2 item,
+            DisplayClipRegion clip,
+            IReadOnlyList<GeoPoint2> ring,
+            out bool touches
+        )
+        {
+            if (clip != null && BoundsForClip(item, clip).IsEmpty)
             {
                 touches = false;
                 return true;
             }
 
-            if (item is DisplayRay2 ray)
+            if (item is DisplayText2 composite && composite.Parts != null)
             {
-                if (clip != null)
+                bool allParts = true;
+                touches = false;
+
+                foreach (DisplayItem2 part in composite.Parts)
                 {
-                    touches = false;
-
-                    if (!ray.TryClip(clip.Bounds, out double rx0, out double ry0, out double rx1, out double ry1))
-                    {
-                        return true;
-                    }
-
-                    var pieces = new List<double>();
-                    ClipSegmentToRegion(clip, rx0, ry0, rx1, ry1, pieces);
-
-                    if (pieces.Count == 0)
-                    {
-                        return true;
-                    }
-
-                    bool rayInside = true;
-
-                    for (int p = 0; p + 3 < pieces.Count; p += 4)
-                    {
-                        TestSegmentAgainstRing(
-                            ring,
-                            pieces[p],
-                            pieces[p + 1],
-                            pieces[p + 2],
-                            pieces[p + 3],
-                            ref rayInside,
-                            ref touches
-                        );
-                    }
-
-                    return rayInside;
+                    bool partInside = Inside(part, clip, ring, out bool partTouches);
+                    touches |= partTouches;
+                    allParts &= partInside;
                 }
 
+                return allParts;
+            }
+
+            if (item is DisplayRay2 ray && clip == null)
+            {
                 // A line without end is never wholly inside; it touches the ring where its part across the ring's box,
                 // grown so that its ends lie outside the ring, meets an edge.
                 DisplayBox around = Bounds(ring);
@@ -329,97 +315,46 @@ namespace OpenCAD2D
             bool inside = true;
             touches = false;
 
-            var clipped = clip != null ? new List<double>() : null;
-
-            if (item is DisplayFill2 fill)
+            if (IsSolidArea(item))
             {
                 for (int r = 0; r < ring.Count; r++)
                 {
                     double rx = ring[r].X;
                     double ry = ring[r].Y;
 
-                    if (fill.Contains(rx, ry) && (clip == null || PointInClip(clip, rx, ry)))
+                    if (AreaContains(item, rx, ry) && (clip == null || PointInClip(clip, rx, ry)))
                     {
                         touches = true;
                         inside = false;
                         break;
                     }
                 }
-
-                if (clip != null)
-                {
-                    ClipClipEdgesToFill(fill, clip, clipped);
-
-                    for (int p = 0; p + 3 < clipped.Count; p += 4)
-                    {
-                        TestSegmentAgainstRing(
-                            ring,
-                            clipped[p],
-                            clipped[p + 1],
-                            clipped[p + 2],
-                            clipped[p + 3],
-                            ref inside,
-                            ref touches
-                        );
-                    }
-                }
             }
 
-            foreach (KeyValuePair<double[], bool> chain in Chains(item))
-            {
-                double[] xy = chain.Key;
-                int n = xy.Length / 2;
+            bool segInside = inside;
+            bool segTouches = touches;
 
-                if (n == 1)
+            VisitVisible(
+                item,
+                clip,
+                DisplayBox.Empty,
+                (ax, ay, bx, by) =>
                 {
-                    double px = xy[0];
-                    double py = xy[1];
-
-                    if (clip == null || PointInClip(clip, px, py))
-                    {
-                        bool onEdge = MeetsRingEdge(ring, px, py, px, py);
-                        bool inRing = Contains(ring, px, py);
-                        touches |= inRing || onEdge;
-                        inside &= inRing && !onEdge;
-                    }
-
-                    continue;
-                }
-
-                for (int k = 0; k + 1 < n || (chain.Value && n > 2 && k < n); k++)
+                    TestSegmentAgainstRing(ring, ax, ay, bx, by, ref segInside, ref segTouches);
+                    return true;
+                },
+                (px, py) =>
                 {
-                    int next = k + 1 < n ? k + 1 : 0;
-                    double ax = xy[2 * k];
-                    double ay = xy[2 * k + 1];
-                    double bx = xy[2 * next];
-                    double by = xy[2 * next + 1];
-
-                    if (clip != null)
-                    {
-                        clipped.Clear();
-                        ClipSegmentToRegion(clip, ax, ay, bx, by, clipped);
-
-                        for (int p = 0; p + 3 < clipped.Count; p += 4)
-                        {
-                            TestSegmentAgainstRing(
-                                ring,
-                                clipped[p],
-                                clipped[p + 1],
-                                clipped[p + 2],
-                                clipped[p + 3],
-                                ref inside,
-                                ref touches
-                            );
-                        }
-                    }
-                    else
-                    {
-                        TestSegmentAgainstRing(ring, ax, ay, bx, by, ref inside, ref touches);
-                    }
+                    bool onEdge = MeetsRingEdge(ring, px, py, px, py);
+                    bool inRing = DisplayItem2.PointInRing(ring, px, py);
+                    segTouches |= inRing || onEdge;
+                    segInside &= inRing && !onEdge;
+                    return true;
                 }
-            }
+            );
 
-            return inside;
+            touches = segTouches;
+            return segInside;
         }
 
         private static void TestSegmentAgainstRing(
@@ -432,8 +367,8 @@ namespace OpenCAD2D
             ref bool touches
         )
         {
-            bool aIn = Contains(ring, ax, ay);
-            bool bIn = Contains(ring, bx, by);
+            bool aIn = DisplayItem2.PointInRing(ring, ax, ay);
+            bool bIn = DisplayItem2.PointInRing(ring, bx, by);
             bool edgeHit = MeetsRingEdge(ring, ax, ay, bx, by);
             touches |= aIn || bIn || edgeHit;
             inside &= aIn && bIn && !edgeHit;
@@ -442,114 +377,496 @@ namespace OpenCAD2D
         /// <summary>Whether an item meets a fence: a visible segment of its outline meeting a segment of the fence, touching counted; a line without end clipped to the fence's box first.</summary>
         private static bool Meets(DisplayItem2 item, IReadOnlyList<GeoPoint2> fence, DisplayBox bounds)
         {
-            DisplayClipRegion clip = item.BlockClip;
+            DisplayBox rayHint = bounds.Inflate(Math.Max(1.0, Math.Max(bounds.Width, bounds.Height)));
+            bool hit = false;
 
-            if (clip != null && item.VisibleBounds.IsEmpty)
-            {
-                return false;
-            }
-
-            if (item is DisplayRay2 ray)
-            {
-                if (clip != null)
+            VisitVisible(
+                item,
+                item.BlockClip,
+                rayHint,
+                (ax, ay, bx, by) =>
                 {
-                    if (!ray.TryClip(clip.Bounds, out double rx0, out double ry0, out double rx1, out double ry1))
+                    if (MeetsFence(fence, ax, ay, bx, by))
                     {
+                        hit = true;
                         return false;
                     }
 
-                    var pieces = new List<double>();
-                    ClipSegmentToRegion(clip, rx0, ry0, rx1, ry1, pieces);
-
-                    for (int p = 0; p + 3 < pieces.Count; p += 4)
-                    {
-                        if (MeetsFence(fence, pieces[p], pieces[p + 1], pieces[p + 2], pieces[p + 3]))
-                        {
-                            return true;
-                        }
-                    }
-
-                    return false;
-                }
-
-                DisplayBox around = bounds.Inflate(Math.Max(1.0, Math.Max(bounds.Width, bounds.Height)));
-                return ray.TryClip(around, out double x0, out double y0, out double x1, out double y1)
-                    && MeetsFence(fence, x0, y0, x1, y1);
-            }
-
-            var clipped = clip != null ? new List<double>() : null;
-
-            if (clip != null && item is DisplayFill2 clippedFill)
-            {
-                ClipClipEdgesToFill(clippedFill, clip, clipped);
-
-                for (int p = 0; p + 3 < clipped.Count; p += 4)
+                    return true;
+                },
+                (px, py) =>
                 {
-                    if (MeetsFence(fence, clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3]))
+                    if (MeetsFence(fence, px, py, px, py))
                     {
-                        return true;
+                        hit = true;
+                        return false;
                     }
+
+                    return true;
                 }
-            }
+            );
 
-            foreach (KeyValuePair<double[], bool> chain in Chains(item))
-            {
-                double[] xy = chain.Key;
-                int n = xy.Length / 2;
-
-                if (n == 1)
-                {
-                    if (
-                        (clip == null || PointInClip(clip, xy[0], xy[1]))
-                        && MeetsFence(fence, xy[0], xy[1], xy[0], xy[1])
-                    )
-                    {
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                for (int k = 0; k + 1 < n || (chain.Value && n > 2 && k < n); k++)
-                {
-                    int next = k + 1 < n ? k + 1 : 0;
-                    double ax = xy[2 * k];
-                    double ay = xy[2 * k + 1];
-                    double bx = xy[2 * next];
-                    double by = xy[2 * next + 1];
-
-                    if (clip != null)
-                    {
-                        clipped.Clear();
-                        ClipSegmentToRegion(clip, ax, ay, bx, by, clipped);
-
-                        for (int p = 0; p + 3 < clipped.Count; p += 4)
-                        {
-                            if (MeetsFence(fence, clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3]))
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                    else if (MeetsFence(fence, ax, ay, bx, by))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
+            return hit;
         }
 
         /// <summary>How far along the fence an item first meets it, as a segment number plus the part of that segment; infinity where it does not.</summary>
         private static double FirstAlong(DisplayItem2 item, IReadOnlyList<GeoPoint2> fence, DisplayBox bounds)
         {
+            DisplayBox rayHint = bounds.Inflate(Math.Max(1.0, Math.Max(bounds.Width, bounds.Height)));
             double first = double.PositiveInfinity;
-            DisplayClipRegion clip = item.BlockClip;
 
-            if (clip != null && item.VisibleBounds.IsEmpty)
+            VisitVisible(
+                item,
+                item.BlockClip,
+                rayHint,
+                (ax, ay, bx, by) =>
+                {
+                    first = Math.Min(first, AlongFence(fence, ax, ay, bx, by));
+                    return true;
+                },
+                (px, py) =>
+                {
+                    first = Math.Min(first, AlongFence(fence, px, py, px, py));
+                    return true;
+                }
+            );
+
+            return first;
+        }
+
+        private static double ClipBoundaryTolerance(DisplayClipRegion clip)
+        {
+            DisplayBox b = clip.Bounds;
+
+            if (b.IsEmpty)
             {
-                return first;
+                return 0.0;
+            }
+
+            double coord = Math.Max(
+                Math.Max(Math.Abs(b.MinX), Math.Abs(b.MaxX)),
+                Math.Max(Math.Abs(b.MinY), Math.Abs(b.MaxY))
+            );
+            double span = Guard.IsFinite(b.Width) && Guard.IsFinite(b.Height) ? Math.Max(b.Width, b.Height) : coord;
+            return Math.Max(span * 1E-10, coord * 1E-14);
+        }
+
+        private static bool PointInClip(DisplayClipRegion clip, double x, double y) =>
+            clip.Contains(x, y) || clip.Reaches(x, y, ClipBoundaryTolerance(clip));
+
+        /// <summary>Distance from a point to the visible (clipped) part of an item carrying a <see cref="DisplayItem2.BlockClip"/>.</summary>
+        internal static double ClippedDistanceTo(DisplayItem2 item, double x, double y) =>
+            ClippedDistanceTo(item, item.BlockClip, x, y);
+
+        private static double ClippedDistanceTo(DisplayItem2 item, DisplayClipRegion clip, double x, double y)
+        {
+            if (clip == null)
+            {
+                return item.DistanceTo(x, y);
+            }
+
+            if (BoundsForClip(item, clip).IsEmpty)
+            {
+                return double.PositiveInfinity;
+            }
+
+            if (item is DisplayText2 composite && composite.Parts != null)
+            {
+                double nearest = double.PositiveInfinity;
+
+                foreach (DisplayItem2 part in composite.Parts)
+                {
+                    nearest = Math.Min(nearest, ClippedDistanceTo(part, clip, x, y));
+                }
+
+                return nearest;
+            }
+
+            if (item is DisplayArc2 arc)
+            {
+                return ClippedArcDistanceTo(arc, clip, x, y);
+            }
+
+            if (item is DisplayImage2 image)
+            {
+                if (!image.IsPickedInside)
+                {
+                    return double.PositiveInfinity;
+                }
+
+                return image.Contains(x, y) && PointInClip(clip, x, y) ? 0.0 : double.PositiveInfinity;
+            }
+
+            if (IsSolidArea(item) && AreaContains(item, x, y) && PointInClip(clip, x, y))
+            {
+                return 0.0;
+            }
+
+            double best = double.PositiveInfinity;
+
+            VisitVisible(
+                item,
+                clip,
+                DisplayBox.Empty,
+                (ax, ay, bx, by) =>
+                {
+                    best = Math.Min(best, DisplayItem2.SegmentDistance(x, y, ax, ay, bx, by));
+                    return best > 0.0;
+                },
+                (px, py) =>
+                {
+                    best = Math.Min(best, Hypot(x - px, y - py));
+                    return best > 0.0;
+                }
+            );
+
+            return best;
+        }
+
+        /// <summary>Exact analytic distance from a point to the visible sub-arcs of a clipped <see cref="DisplayArc2"/>.</summary>
+        private static double ClippedArcDistanceTo(DisplayArc2 arc, DisplayClipRegion clip, double x, double y)
+        {
+            if (!(arc.Radius > 0.0))
+            {
+                return PointInClip(clip, arc.Cx, arc.Cy) ? Hypot(x - arc.Cx, y - arc.Cy) : double.PositiveInfinity;
+            }
+
+            double sweep = arc.Sweep;
+
+            if (Math.Abs(sweep) <= 1E-12)
+            {
+                arc.PointAt(arc.Start, out double px, out double py);
+                return PointInClip(clip, px, py) ? Hypot(x - px, y - py) : double.PositiveInfinity;
+            }
+
+            // Fast path: if the closest point on the unclipped arc is itself inside the clip, exact distance equals item.DistanceTo.
+            if (arc.IsCircle || arc.CoversDirection(x, y))
+            {
+                double dx = x - arc.Cx;
+                double dy = y - arc.Cy;
+                double distFromCenter = Hypot(dx, dy);
+
+                if (distFromCenter > 0.0)
+                {
+                    double nearX = arc.Cx + arc.Radius * (dx / distFromCenter);
+                    double nearY = arc.Cy + arc.Radius * (dy / distFromCenter);
+
+                    if (PointInClip(clip, nearX, nearY))
+                    {
+                        return Math.Abs(distFromCenter - arc.Radius);
+                    }
+                }
+            }
+
+            var cuts = new List<double>(8) { 0.0, 1.0 };
+
+            for (DisplayClipRegion region = clip; region != null; region = region.Parent)
+            {
+                foreach (double[] ring in region.Rings)
+                {
+                    CollectArcRingCuts(arc, ring, cuts);
+                }
+            }
+
+            cuts.Sort();
+            double best = double.PositiveInfinity;
+            double pointAngle = Math.Atan2(y - arc.Cy, x - arc.Cx);
+            double pointDist = Hypot(x - arc.Cx, y - arc.Cy);
+
+            for (int k = 0; k + 1 < cuts.Count; k++)
+            {
+                double t0 = cuts[k];
+                double t1 = cuts[k + 1];
+
+                if (t1 - t0 <= 1E-12)
+                {
+                    continue;
+                }
+
+                double tm = 0.5 * (t0 + t1);
+                arc.PointAt(arc.Start + tm * sweep, out double mx, out double my);
+
+                if (!PointInClip(clip, mx, my))
+                {
+                    continue;
+                }
+
+                double subStart = arc.Start + t0 * sweep;
+                double subSweep = (t1 - t0) * sweep;
+
+                if (AngleInSubArc(pointAngle, subStart, subSweep))
+                {
+                    best = Math.Min(best, Math.Abs(pointDist - arc.Radius));
+                }
+                else
+                {
+                    arc.PointAt(subStart, out double p0x, out double p0y);
+                    arc.PointAt(subStart + subSweep, out double p1x, out double p1y);
+                    best = Math.Min(best, Math.Min(Hypot(x - p0x, y - p0y), Hypot(x - p1x, y - p1y)));
+                }
+            }
+
+            return best;
+        }
+
+        private static bool AngleInSubArc(double angle, double start, double sweep)
+        {
+            if (Math.Abs(sweep) >= 2.0 * Math.PI - 1E-12)
+            {
+                return true;
+            }
+
+            double delta = angle - start;
+
+            if (sweep > 0.0)
+            {
+                delta -= Math.Floor(delta / (2.0 * Math.PI)) * (2.0 * Math.PI);
+                return delta <= sweep + 1E-12;
+            }
+
+            delta -= Math.Ceiling(delta / (2.0 * Math.PI)) * (2.0 * Math.PI);
+            return delta >= sweep - 1E-12;
+        }
+
+        private static void CollectArcRingCuts(DisplayArc2 arc, double[] ring, List<double> cuts)
+        {
+            int n = ring.Length / 2;
+            double cx = arc.Cx;
+            double cy = arc.Cy;
+            double r = arc.Radius;
+            double start = arc.Start;
+            double sweep = arc.Sweep;
+
+            for (int i = 0, j = n - 1; i < n; j = i++)
+            {
+                double ax = ring[2 * j];
+                double ay = ring[2 * j + 1];
+                double bx = ring[2 * i];
+                double by = ring[2 * i + 1];
+                double dx = bx - ax;
+                double dy = by - ay;
+                double segLen = Hypot(dx, dy);
+
+                if (segLen <= 1E-12)
+                {
+                    continue;
+                }
+
+                double ux = dx / segLen;
+                double uy = dy / segLen;
+                double fx = ax - cx;
+                double fy = ay - cy;
+                double proj = -(fx * ux + fy * uy);
+                double perp = fx * uy - fy * ux;
+                double disc = r * r - perp * perp;
+
+                if (disc < 0.0)
+                {
+                    continue;
+                }
+
+                double halfChord = Math.Sqrt(disc);
+
+                for (int sign = -1; sign <= 1; sign += 2)
+                {
+                    double s = proj + sign * halfChord;
+
+                    if (s < -1E-9 * segLen || s > segLen * (1.0 + 1E-9))
+                    {
+                        continue;
+                    }
+
+                    double px = ax + s * ux;
+                    double py = ay + s * uy;
+                    double ang = Math.Atan2(py - cy, px - cx);
+                    double delta = ang - start;
+
+                    if (sweep > 0.0)
+                    {
+                        delta -= Math.Floor(delta / (2.0 * Math.PI)) * (2.0 * Math.PI);
+                    }
+                    else
+                    {
+                        delta -= Math.Ceiling(delta / (2.0 * Math.PI)) * (2.0 * Math.PI);
+                    }
+
+                    double t = delta / sweep;
+
+                    if (t > 1E-12 && t < 1.0 - 1E-12)
+                    {
+                        cuts.Add(t);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Whether the visible (clipped) part of an item carrying a <see cref="DisplayItem2.BlockClip"/> touches a box.</summary>
+        internal static bool ClippedTouches(DisplayItem2 item, DisplayBox box) =>
+            ClippedTouches(item, item.BlockClip, box);
+
+        private static bool ClippedTouches(DisplayItem2 item, DisplayClipRegion clip, DisplayBox box)
+        {
+            if (clip == null)
+            {
+                return item.Touches(box);
+            }
+
+            DisplayBox vis = BoundsForClip(item, clip);
+
+            if (vis.IsEmpty || !vis.Intersects(box))
+            {
+                return false;
+            }
+
+            if (item is DisplayText2 composite && composite.Parts != null)
+            {
+                foreach (DisplayItem2 part in composite.Parts)
+                {
+                    if (ClippedTouches(part, clip, box))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            if (
+                IsSolidArea(item)
+                && (
+                    (AreaContains(item, box.MinX, box.MinY) && PointInClip(clip, box.MinX, box.MinY))
+                    || (AreaContains(item, box.MaxX, box.MinY) && PointInClip(clip, box.MaxX, box.MinY))
+                    || (AreaContains(item, box.MaxX, box.MaxY) && PointInClip(clip, box.MaxX, box.MaxY))
+                    || (AreaContains(item, box.MinX, box.MaxY) && PointInClip(clip, box.MinX, box.MaxY))
+                )
+            )
+            {
+                return true;
+            }
+
+            bool hit = false;
+
+            VisitVisible(
+                item,
+                clip,
+                DisplayBox.Empty,
+                (ax, ay, bx, by) =>
+                {
+                    if (DisplayItem2.SegmentTouchesBox(ax, ay, bx, by, box))
+                    {
+                        hit = true;
+                        return false;
+                    }
+
+                    return true;
+                },
+                (px, py) =>
+                {
+                    if (box.Contains(px, py))
+                    {
+                        hit = true;
+                        return false;
+                    }
+
+                    return true;
+                }
+            );
+
+            return hit;
+        }
+
+        /// <summary>
+        /// Whether every visible (clipped) part of an item carrying a <see cref="DisplayItem2.BlockClip"/> lies inside
+        /// <paramref name="box"/>, and whether the item has any visible geometry at all.
+        /// </summary>
+        internal static bool ClippedIsInside(DisplayItem2 item, DisplayBox box, out bool hasVisible) =>
+            ClippedIsInside(item, item.BlockClip, box, out hasVisible);
+
+        private static bool ClippedIsInside(
+            DisplayItem2 item,
+            DisplayClipRegion clip,
+            DisplayBox box,
+            out bool hasVisible
+        )
+        {
+            if (clip == null)
+            {
+                hasVisible = !item.Bounds.IsEmpty;
+                return item.IsInside(box);
+            }
+
+            if (BoundsForClip(item, clip).IsEmpty)
+            {
+                hasVisible = false;
+                return true;
+            }
+
+            bool all = true;
+            bool visible = false;
+
+            VisitVisible(
+                item,
+                clip,
+                DisplayBox.Empty,
+                (ax, ay, bx, by) =>
+                {
+                    visible = true;
+
+                    if (!box.Contains(ax, ay) || !box.Contains(bx, by))
+                    {
+                        all = false;
+                        return false;
+                    }
+
+                    return true;
+                },
+                (px, py) =>
+                {
+                    visible = true;
+
+                    if (!box.Contains(px, py))
+                    {
+                        all = false;
+                        return false;
+                    }
+
+                    return true;
+                }
+            );
+
+            hasVisible = visible;
+            return all;
+        }
+
+        /// <summary>
+        /// Walks every visible segment and isolated point of <paramref name="item"/> clipped to <paramref name="clip"/>
+        /// (including composite <see cref="DisplayText2.Parts"/>, rays, and clip boundary pieces inside solid areas),
+        /// stopping early when a callback returns <c>false</c>.
+        /// </summary>
+        private static bool VisitVisible(
+            DisplayItem2 item,
+            DisplayClipRegion clip,
+            DisplayBox rayHint,
+            Func<double, double, double, double, bool> onSegment,
+            Func<double, double, bool> onPoint
+        )
+        {
+            if (clip != null && BoundsForClip(item, clip).IsEmpty)
+            {
+                return true;
+            }
+
+            if (item is DisplayText2 composite && composite.Parts != null)
+            {
+                foreach (DisplayItem2 part in composite.Parts)
+                {
+                    if (!VisitVisible(part, clip, rayHint, onSegment, onPoint))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
             }
 
             if (item is DisplayRay2 ray)
@@ -558,7 +875,7 @@ namespace OpenCAD2D
                 {
                     if (!ray.TryClip(clip.Bounds, out double rx0, out double ry0, out double rx1, out double ry1))
                     {
-                        return first;
+                        return true;
                     }
 
                     var pieces = new List<double>();
@@ -566,33 +883,37 @@ namespace OpenCAD2D
 
                     for (int p = 0; p + 3 < pieces.Count; p += 4)
                     {
-                        first = Math.Min(
-                            first,
-                            AlongFence(fence, pieces[p], pieces[p + 1], pieces[p + 2], pieces[p + 3])
-                        );
+                        if (!onSegment(pieces[p], pieces[p + 1], pieces[p + 2], pieces[p + 3]))
+                        {
+                            return false;
+                        }
                     }
 
-                    return first;
+                    return true;
                 }
 
-                DisplayBox around = bounds.Inflate(Math.Max(1.0, Math.Max(bounds.Width, bounds.Height)));
-                return ray.TryClip(around, out double x0, out double y0, out double x1, out double y1)
-                    ? AlongFence(fence, x0, y0, x1, y1)
-                    : first;
+                if (
+                    !rayHint.IsEmpty && ray.TryClip(rayHint, out double x0, out double y0, out double x1, out double y1)
+                )
+                {
+                    return onSegment(x0, y0, x1, y1);
+                }
+
+                return true;
             }
 
             var clipped = clip != null ? new List<double>() : null;
 
-            if (clip != null && item is DisplayFill2 clippedFill)
+            if (clip != null && TryGetSolidArea(item, out IReadOnlyList<double[]> areaRings))
             {
-                ClipClipEdgesToFill(clippedFill, clip, clipped);
+                ClipClipEdgesToArea(item, areaRings, clip, clipped);
 
                 for (int p = 0; p + 3 < clipped.Count; p += 4)
                 {
-                    first = Math.Min(
-                        first,
-                        AlongFence(fence, clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3])
-                    );
+                    if (!onSegment(clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3]))
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -605,7 +926,10 @@ namespace OpenCAD2D
                 {
                     if (clip == null || PointInClip(clip, xy[0], xy[1]))
                     {
-                        first = Math.Min(first, AlongFence(fence, xy[0], xy[1], xy[0], xy[1]));
+                        if (!onPoint(xy[0], xy[1]))
+                        {
+                            return false;
+                        }
                     }
 
                     continue;
@@ -626,248 +950,97 @@ namespace OpenCAD2D
 
                         for (int p = 0; p + 3 < clipped.Count; p += 4)
                         {
-                            first = Math.Min(
-                                first,
-                                AlongFence(fence, clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3])
-                            );
+                            if (!onSegment(clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3]))
+                            {
+                                return false;
+                            }
                         }
                     }
-                    else
+                    else if (!onSegment(ax, ay, bx, by))
                     {
-                        first = Math.Min(first, AlongFence(fence, ax, ay, bx, by));
+                        return false;
                     }
                 }
             }
 
-            return first;
+            return true;
         }
 
-        private static bool PointInClip(DisplayClipRegion clip, double x, double y) =>
-            clip.Contains(x, y) || clip.Reaches(x, y, 1E-9);
-
-        /// <summary>Distance from a point to the visible (clipped) part of an item carrying a <see cref="DisplayItem2.BlockClip"/>.</summary>
-        internal static double ClippedDistanceTo(DisplayItem2 item, double x, double y)
+        private static DisplayBox BoundsForClip(DisplayItem2 item, DisplayClipRegion clip)
         {
-            DisplayClipRegion clip = item.BlockClip;
-
-            if (clip == null)
+            if (ReferenceEquals(item.BlockClip, clip))
             {
-                return item.DistanceTo(x, y);
+                return item.VisibleBounds;
             }
 
-            if (item.VisibleBounds.IsEmpty)
+            DisplayBox b = item.Bounds;
+            DisplayBox c = clip.Bounds;
+
+            if (b.IsEmpty || c.IsEmpty)
             {
-                return double.PositiveInfinity;
+                return DisplayBox.Empty;
             }
 
-            double best = double.PositiveInfinity;
-
-            if (item is DisplayRay2 ray)
-            {
-                if (!ray.TryClip(clip.Bounds, out double rx0, out double ry0, out double rx1, out double ry1))
-                {
-                    return best;
-                }
-
-                var pieces = new List<double>();
-                ClipSegmentToRegion(clip, rx0, ry0, rx1, ry1, pieces);
-
-                for (int p = 0; p + 3 < pieces.Count; p += 4)
-                {
-                    best = Math.Min(
-                        best,
-                        DistanceToSegment(x, y, pieces[p], pieces[p + 1], pieces[p + 2], pieces[p + 3])
-                    );
-                }
-
-                return best;
-            }
-
-            if (
-                !(item is DisplayPolyline2)
-                && !(item is DisplaySegments2)
-                && !(item is DisplayArc2)
-                && !(item is DisplayFill2)
-            )
-            {
-                return DistanceToBox(x, y, item.VisibleBounds);
-            }
-
-            var clipped = new List<double>();
-
-            if (item is DisplayFill2 fill)
-            {
-                if (fill.Contains(x, y) && PointInClip(clip, x, y))
-                {
-                    return 0.0;
-                }
-
-                ClipClipEdgesToFill(fill, clip, clipped);
-
-                for (int p = 0; p + 3 < clipped.Count; p += 4)
-                {
-                    best = Math.Min(
-                        best,
-                        DistanceToSegment(x, y, clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3])
-                    );
-                }
-            }
-
-            foreach (KeyValuePair<double[], bool> chain in Chains(item))
-            {
-                double[] xy = chain.Key;
-                int n = xy.Length / 2;
-
-                if (n == 1)
-                {
-                    if (PointInClip(clip, xy[0], xy[1]))
-                    {
-                        best = Math.Min(best, Math.Sqrt((x - xy[0]) * (x - xy[0]) + (y - xy[1]) * (y - xy[1])));
-                    }
-
-                    continue;
-                }
-
-                for (int k = 0; k + 1 < n || (chain.Value && n > 2 && k < n); k++)
-                {
-                    int next = k + 1 < n ? k + 1 : 0;
-                    clipped.Clear();
-                    ClipSegmentToRegion(clip, xy[2 * k], xy[2 * k + 1], xy[2 * next], xy[2 * next + 1], clipped);
-
-                    for (int p = 0; p + 3 < clipped.Count; p += 4)
-                    {
-                        best = Math.Min(
-                            best,
-                            DistanceToSegment(x, y, clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3])
-                        );
-                    }
-                }
-            }
-
-            return best;
+            return new DisplayBox(
+                Math.Max(b.MinX, c.MinX),
+                Math.Max(b.MinY, c.MinY),
+                Math.Min(b.MaxX, c.MaxX),
+                Math.Min(b.MaxY, c.MaxY)
+            );
         }
 
-        /// <summary>Whether the visible (clipped) part of an item carrying a <see cref="DisplayItem2.BlockClip"/> touches a box.</summary>
-        internal static bool ClippedTouches(DisplayItem2 item, DisplayBox box)
+        private static bool IsSolidArea(DisplayItem2 item) =>
+            item is DisplayFill2 || (item is DisplayText2 text && text.Parts == null) || item is DisplayImage2;
+
+        private static bool AreaContains(DisplayItem2 item, double x, double y)
         {
-            DisplayClipRegion clip = item.BlockClip;
-
-            if (clip == null)
+            switch (item)
             {
-                return item.Touches(box);
-            }
-
-            if (item.VisibleBounds.IsEmpty || !item.VisibleBounds.Intersects(box))
-            {
-                return false;
-            }
-
-            if (item is DisplayRay2 ray)
-            {
-                if (!ray.TryClip(clip.Bounds, out double rx0, out double ry0, out double rx1, out double ry1))
-                {
+                case DisplayFill2 fill:
+                    return fill.Contains(x, y);
+                case DisplayText2 text when text.Parts == null:
+                    return text.Contains(x, y);
+                case DisplayImage2 image:
+                    return image.Contains(x, y);
+                default:
                     return false;
-                }
-
-                var pieces = new List<double>();
-                ClipSegmentToRegion(clip, rx0, ry0, rx1, ry1, pieces);
-
-                for (int p = 0; p + 3 < pieces.Count; p += 4)
-                {
-                    if (DisplayItem2.SegmentTouchesBox(pieces[p], pieces[p + 1], pieces[p + 2], pieces[p + 3], box))
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
             }
+        }
 
-            if (
-                !(item is DisplayPolyline2)
-                && !(item is DisplaySegments2)
-                && !(item is DisplayArc2)
-                && !(item is DisplayFill2)
-            )
+        private static bool TryGetSolidArea(DisplayItem2 item, out IReadOnlyList<double[]> rings)
+        {
+            switch (item)
             {
-                return true;
-            }
-
-            var clipped = new List<double>();
-
-            if (item is DisplayFill2 fill)
-            {
-                if (
-                    (fill.Contains(box.MinX, box.MinY) && PointInClip(clip, box.MinX, box.MinY))
-                    || (fill.Contains(box.MaxX, box.MinY) && PointInClip(clip, box.MaxX, box.MinY))
-                    || (fill.Contains(box.MaxX, box.MaxY) && PointInClip(clip, box.MaxX, box.MaxY))
-                    || (fill.Contains(box.MinX, box.MaxY) && PointInClip(clip, box.MinX, box.MaxY))
-                )
-                {
+                case DisplayFill2 fill:
+                    rings = fill.Rings;
                     return true;
-                }
-
-                ClipClipEdgesToFill(fill, clip, clipped);
-
-                for (int p = 0; p + 3 < clipped.Count; p += 4)
-                {
-                    if (DisplayItem2.SegmentTouchesBox(clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3], box))
-                    {
-                        return true;
-                    }
-                }
+                case DisplayText2 text when text.Parts == null:
+                    rings = new[] { text.Corners() };
+                    return true;
+                case DisplayImage2 image:
+                    rings = image.OutlineRings();
+                    return true;
+                default:
+                    rings = null;
+                    return false;
             }
-
-            foreach (KeyValuePair<double[], bool> chain in Chains(item))
-            {
-                double[] xy = chain.Key;
-                int n = xy.Length / 2;
-
-                if (n == 1)
-                {
-                    if (PointInClip(clip, xy[0], xy[1]) && box.Contains(xy[0], xy[1]))
-                    {
-                        return true;
-                    }
-
-                    continue;
-                }
-
-                for (int k = 0; k + 1 < n || (chain.Value && n > 2 && k < n); k++)
-                {
-                    int next = k + 1 < n ? k + 1 : 0;
-                    clipped.Clear();
-                    ClipSegmentToRegion(clip, xy[2 * k], xy[2 * k + 1], xy[2 * next], xy[2 * next + 1], clipped);
-
-                    for (int p = 0; p + 3 < clipped.Count; p += 4)
-                    {
-                        if (
-                            DisplayItem2.SegmentTouchesBox(
-                                clipped[p],
-                                clipped[p + 1],
-                                clipped[p + 2],
-                                clipped[p + 3],
-                                box
-                            )
-                        )
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            return false;
         }
 
         /// <summary>
         /// Appends the pieces of <paramref name="clip"/>'s ring edges (and its parents') that lie inside
-        /// <paramref name="fill"/> and the full clip region, completing the boundary of <c>fill ∩ clip</c> alongside
-        /// the clipped edges of <paramref name="fill"/>.
+        /// the solid area <paramref name="item"/> and the full clip region, completing the boundary of
+        /// <c>area ∩ clip</c> alongside the clipped edges of <paramref name="item"/>.
         /// </summary>
-        private static void ClipClipEdgesToFill(DisplayFill2 fill, DisplayClipRegion clip, List<double> pieces)
+        private static void ClipClipEdgesToArea(
+            DisplayItem2 item,
+            IReadOnlyList<double[]> areaRings,
+            DisplayClipRegion clip,
+            List<double> pieces
+        )
         {
-            if (fill.Bounds.IsEmpty || clip.Bounds.IsEmpty || !fill.Bounds.Intersects(clip.Bounds))
+            DisplayBox areaBounds = item.Bounds;
+
+            if (areaBounds.IsEmpty || clip.Bounds.IsEmpty || !areaBounds.Intersects(clip.Bounds))
             {
                 return;
             }
@@ -876,18 +1049,18 @@ namespace OpenCAD2D
 
             for (DisplayClipRegion region = clip; region != null; region = region.Parent)
             {
-                ClipClipRingEdgesToFill(region.Ring, fill, clip, cuts, pieces);
-
-                foreach (DisplayClip2 other in region.Outline.Others)
+                foreach (double[] ring in region.Rings)
                 {
-                    ClipClipRingEdgesToFill(other.RegionRing(), fill, clip, cuts, pieces);
+                    ClipClipRingEdgesToArea(ring, item, areaBounds, areaRings, clip, cuts, pieces);
                 }
             }
         }
 
-        private static void ClipClipRingEdgesToFill(
+        private static void ClipClipRingEdgesToArea(
             double[] clipRing,
-            DisplayFill2 fill,
+            DisplayItem2 item,
+            DisplayBox areaBounds,
+            IReadOnlyList<double[]> areaRings,
             DisplayClipRegion clip,
             List<double> cuts,
             List<double> pieces
@@ -912,7 +1085,7 @@ namespace OpenCAD2D
                     || !Guard.IsFinite(ay)
                     || !Guard.IsFinite(bx)
                     || !Guard.IsFinite(by)
-                    || !DisplayClipRegion.SegmentMeets(fill.Bounds, ax, ay, bx, by)
+                    || !DisplayClipRegion.SegmentMeets(areaBounds, ax, ay, bx, by)
                     || !DisplayClipRegion.SegmentMeets(clip.Bounds, ax, ay, bx, by)
                 )
                 {
@@ -921,9 +1094,9 @@ namespace OpenCAD2D
 
                 double sx = bx - ax;
                 double sy = by - ay;
-                double lenSq = sx * sx + sy * sy;
+                double segLen = Hypot(sx, sy);
 
-                if (lenSq <= 1E-24)
+                if (segLen <= 1E-12)
                 {
                     continue;
                 }
@@ -932,18 +1105,16 @@ namespace OpenCAD2D
                 cuts.Add(0.0);
                 cuts.Add(1.0);
 
-                foreach (double[] fillRing in fill.Rings)
+                for (int r = 0; r < areaRings.Count; r++)
                 {
-                    CollectRingCuts(fillRing, ax, ay, sx, sy, lenSq, cuts);
+                    CollectRingCuts(areaRings[r], ax, ay, sx, sy, segLen, cuts);
                 }
 
                 for (DisplayClipRegion region = clip; region != null; region = region.Parent)
                 {
-                    CollectRingCuts(region.Ring, ax, ay, sx, sy, lenSq, cuts);
-
-                    foreach (DisplayClip2 other in region.Outline.Others)
+                    foreach (double[] ring in region.Rings)
                     {
-                        CollectRingCuts(other.RegionRing(), ax, ay, sx, sy, lenSq, cuts);
+                        CollectRingCuts(ring, ax, ay, sx, sy, segLen, cuts);
                     }
                 }
 
@@ -963,7 +1134,7 @@ namespace OpenCAD2D
                     double mx = ax + tm * sx;
                     double my = ay + tm * sy;
 
-                    if (fill.Contains(mx, my) && PointInClip(clip, mx, my))
+                    if (AreaContains(item, mx, my) && PointInClip(clip, mx, my))
                     {
                         pieces.Add(ax + t0 * sx);
                         pieces.Add(ay + t0 * sy);
@@ -974,34 +1145,20 @@ namespace OpenCAD2D
             }
         }
 
-        private static double DistanceToSegment(double px, double py, double ax, double ay, double bx, double by)
+        private static double Hypot(double dx, double dy)
         {
-            double dx = bx - ax;
-            double dy = by - ay;
-            double lenSq = dx * dx + dy * dy;
+            double ax = Math.Abs(dx);
+            double ay = Math.Abs(dy);
+            double max = Math.Max(ax, ay);
 
-            if (lenSq <= 0.0)
+            if (max == 0.0)
             {
-                return Math.Sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay));
+                return 0.0;
             }
 
-            double t = Math.Max(0.0, Math.Min(1.0, ((px - ax) * dx + (py - ay) * dy) / lenSq));
-            double cx = ax + t * dx - px;
-            double cy = ay + t * dy - py;
-            return Math.Sqrt(cx * cx + cy * cy);
-        }
-
-        private static double DistanceToBox(double px, double py, DisplayBox box)
-        {
-            double dx =
-                px < box.MinX ? box.MinX - px
-                : px > box.MaxX ? px - box.MaxX
-                : 0.0;
-            double dy =
-                py < box.MinY ? box.MinY - py
-                : py > box.MaxY ? py - box.MaxY
-                : 0.0;
-            return Math.Sqrt(dx * dx + dy * dy);
+            double rx = ax / max;
+            double ry = ay / max;
+            return max * Math.Sqrt(rx * rx + ry * ry);
         }
 
         /// <summary>Clips a segment to a block clip region, appending each visible sub-segment (x0, y0, x1, y1) to <paramref name="pieces"/>.</summary>
@@ -1027,9 +1184,9 @@ namespace OpenCAD2D
 
             double sx = bx - ax;
             double sy = by - ay;
-            double lenSq = sx * sx + sy * sy;
+            double segLen = Hypot(sx, sy);
 
-            if (lenSq <= 1E-24)
+            if (segLen <= 1E-12)
             {
                 if (PointInClip(clip, ax, ay))
                 {
@@ -1046,11 +1203,9 @@ namespace OpenCAD2D
 
             for (DisplayClipRegion region = clip; region != null; region = region.Parent)
             {
-                CollectRingCuts(region.Ring, ax, ay, sx, sy, lenSq, cuts);
-
-                foreach (DisplayClip2 other in region.Outline.Others)
+                foreach (double[] ring in region.Rings)
                 {
-                    CollectRingCuts(other.RegionRing(), ax, ay, sx, sy, lenSq, cuts);
+                    CollectRingCuts(ring, ax, ay, sx, sy, segLen, cuts);
                 }
             }
 
@@ -1084,11 +1239,13 @@ namespace OpenCAD2D
             double ay,
             double sx,
             double sy,
-            double lenSq,
+            double segLen,
             List<double> cuts
         )
         {
             int n = ring.Length / 2;
+            double ux = sx / segLen;
+            double uy = sy / segLen;
 
             for (int i = 0, j = n - 1; i < n; j = i++)
             {
@@ -1096,22 +1253,23 @@ namespace OpenCAD2D
                 double cy = ring[2 * j + 1];
                 double ex = ring[2 * i] - cx;
                 double ey = ring[2 * i + 1] - cy;
-                double eLenSq = ex * ex + ey * ey;
+                double eLen = Hypot(ex, ey);
 
-                if (eLenSq <= 1E-24)
+                if (eLen <= 1E-12)
                 {
                     continue;
                 }
 
-                double denom = sx * ey - sy * ex;
-                double scale = Math.Sqrt(lenSq * eLenSq);
+                double vx = ex / eLen;
+                double vy = ey / eLen;
+                double denom = ux * vy - uy * vx;
 
-                if (Math.Abs(denom) > 1E-12 * scale)
+                if (Math.Abs(denom) > 1E-12)
                 {
                     double qx = cx - ax;
                     double qy = cy - ay;
-                    double t = (qx * ey - qy * ex) / denom;
-                    double u = (qx * sy - qy * sx) / denom;
+                    double t = (qx * vy - qy * vx) / denom / segLen;
+                    double u = (qx * uy - qy * ux) / denom / eLen;
 
                     if (t > 0.0 && t < 1.0 && u >= -1E-9 && u <= 1.0 + 1E-9)
                     {
@@ -1120,12 +1278,12 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    double cross = (cx - ax) * sy - (cy - ay) * sx;
+                    double perp = Math.Abs((cx - ax) * uy - (cy - ay) * ux);
 
-                    if (Math.Abs(cross) <= 1E-9 * Math.Sqrt(lenSq))
+                    if (perp <= 1E-9 * segLen)
                     {
-                        double tc = ((cx - ax) * sx + (cy - ay) * sy) / lenSq;
-                        double td = ((ring[2 * i] - ax) * sx + (ring[2 * i + 1] - ay) * sy) / lenSq;
+                        double tc = ((cx - ax) * ux + (cy - ay) * uy) / segLen;
+                        double td = ((ring[2 * i] - ax) * ux + (ring[2 * i + 1] - ay) * uy) / segLen;
 
                         if (tc > 0.0 && tc < 1.0)
                         {
@@ -1158,19 +1316,34 @@ namespace OpenCAD2D
                 double ry = d.Y - c.Y;
                 double sx = bx - ax;
                 double sy = by - ay;
-                double rr = rx * rx + ry * ry;
+                double rLen = Hypot(rx, ry);
 
-                if (!(rr > 0.0))
+                if (!(rLen > 0.0))
                 {
                     return i - 1;
                 }
 
                 // Across the fence's segment: where the two lines cross. Along it, or a point: the first end met.
-                double cross = rx * sy - ry * sx;
-                double part =
-                    Math.Abs(cross) > 1E-12 * Math.Sqrt(rr * (sx * sx + sy * sy))
-                        ? ((ax - c.X) * sy - (ay - c.Y) * sx) / cross
-                        : Math.Min((ax - c.X) * rx + (ay - c.Y) * ry, (bx - c.X) * rx + (by - c.Y) * ry) / rr;
+                double sLen = Hypot(sx, sy);
+                double ux = rx / rLen;
+                double uy = ry / rLen;
+                double part;
+
+                if (sLen > 0.0)
+                {
+                    double vx = sx / sLen;
+                    double vy = sy / sLen;
+                    double cross = ux * vy - uy * vx;
+                    part =
+                        Math.Abs(cross) > 1E-12
+                            ? ((ax - c.X) * vy - (ay - c.Y) * vx) / cross / rLen
+                            : Math.Min((ax - c.X) * ux + (ay - c.Y) * uy, (bx - c.X) * ux + (by - c.Y) * uy) / rLen;
+                }
+                else
+                {
+                    part = ((ax - c.X) * ux + (ay - c.Y) * uy) / rLen;
+                }
+
                 return i - 1 + Math.Min(1.0, Math.Max(0.0, part));
             }
 
@@ -1218,10 +1391,11 @@ namespace OpenCAD2D
                 return false;
             }
 
-            double cdLen = Math.Sqrt((d.X - c.X) * (d.X - c.X) + (d.Y - c.Y) * (d.Y - c.Y));
-            double abLen = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
-            double epsCd = 1E-12 * Math.Max(1.0, cdLen);
-            double epsAb = 1E-12 * Math.Max(1.0, abLen);
+            double cdLen = Hypot(d.X - c.X, d.Y - c.Y);
+            double abLen = Hypot(bx - ax, by - ay);
+            double scale = Math.Max(cdLen, abLen);
+            double epsCd = 1E-12 * cdLen * scale;
+            double epsAb = 1E-12 * abLen * scale;
             double d1 = Side(c.X, c.Y, d.X, d.Y, ax, ay);
             double d2 = Side(c.X, c.Y, d.X, d.Y, bx, by);
             double d3 = Side(ax, ay, bx, by, c.X, c.Y);
@@ -1254,7 +1428,7 @@ namespace OpenCAD2D
                 && !(d3 < 0.0 && d4 < 0.0);
         }
 
-        /// <summary>The outline of an item as chains of points, each with whether it closes: an arc flattened, a fill's rings, the box of a text or a viewport.</summary>
+        /// <summary>The outline of an item as chains of points, each with whether it closes: an arc flattened, a fill's rings, a text's rotated box, an image's clip/parallelogram, or a viewport's clip/frame.</summary>
         private static IEnumerable<KeyValuePair<double[], bool>> Chains(DisplayItem2 item)
         {
             switch (item)
@@ -1285,8 +1459,27 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case DisplayText2 text when text.Parts == null:
+                    yield return new KeyValuePair<double[], bool>(text.Corners(), true);
+                    break;
+                case DisplayImage2 image:
+                    foreach (double[] ring in image.OutlineRings())
+                    {
+                        yield return new KeyValuePair<double[], bool>(ring, true);
+                    }
+
+                    break;
+                case DisplayViewport2 viewport when viewport.Clip != null:
+                    yield return new KeyValuePair<double[], bool>(viewport.Clip.RegionRing(), true);
+
+                    foreach (DisplayClip2 other in viewport.Clip.Others)
+                    {
+                        yield return new KeyValuePair<double[], bool>(other.RegionRing(), true);
+                    }
+
+                    break;
                 default:
-                    DisplayBox box = item.BlockClip != null ? item.VisibleBounds : item.Bounds;
+                    DisplayBox box = item.Bounds;
 
                     if (!box.IsEmpty)
                     {
@@ -1298,25 +1491,6 @@ namespace OpenCAD2D
 
                     break;
             }
-        }
-
-        /// <summary>Whether a point lies inside a ring, by the even-odd rule.</summary>
-        private static bool Contains(IReadOnlyList<GeoPoint2> ring, double x, double y)
-        {
-            bool inside = false;
-
-            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
-            {
-                GeoPoint2 a = ring[i];
-                GeoPoint2 b = ring[j];
-
-                if ((a.Y > y) != (b.Y > y) && x < (b.X - a.X) * (y - a.Y) / (b.Y - a.Y) + a.X)
-                {
-                    inside = !inside;
-                }
-            }
-
-            return inside;
         }
 
         /// <summary>Whether a segment meets any edge of a ring, touching a vertex or overlapping an edge counted.</summary>

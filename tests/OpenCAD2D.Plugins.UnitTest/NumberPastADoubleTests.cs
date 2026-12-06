@@ -29,6 +29,36 @@ namespace OpenCAD2D.Plugins.UnitTest
             DxfMText made = document.Database.ModelSpace.OfType<DxfMText>().Single();
             Assert.Equal("####", made.Contents);
         }
+
+        [Fact]
+        public void Properties_ObliqueSmallNegativeAngle_DoesNotDisplayNegativeZeroOnNet8()
+        {
+            var db = new DxfDatabase("AC1032") { Auprec = 0 };
+            var text = new DxfDBText
+            {
+                TextString = "A",
+                Height = 10.0,
+                Oblique = -0.001,
+            };
+            db.ModelSpace.AppendEntity(text);
+            CadDocument doc = CadDocument.From(db);
+
+            string shown = CadProperties
+                .Describe(doc, doc.ModelSpace, new[] { text.Handle })
+                .Groups.SelectMany(g => g.Rows)
+                .Single(r => r.Label == "Obliquing")
+                .Value;
+            Assert.Equal("0", shown);
+
+            db.Auprec = 2;
+            text.Oblique = -0.00001;
+            string shown2 = CadProperties
+                .Describe(doc, doc.ModelSpace, new[] { text.Handle })
+                .Groups.SelectMany(g => g.Rows)
+                .Single(r => r.Label == "Obliquing")
+                .Value;
+            Assert.Equal("0.00", shown2);
+        }
     }
 }
 #endif

@@ -304,16 +304,12 @@ namespace OpenCAD2D
         /// <summary>Adds the Windows extended-length prefix (<c>\\?\</c> or <c>\\?\UNC\</c>) when <paramref name="full"/> reaches <see cref="MaxPlainPath"/>.</summary>
         internal static string LongIfNeeded(string full)
         {
-            if (
-                string.IsNullOrEmpty(full)
-                || full.Length < MaxPlainPath
-                || full.StartsWith(@"\\?\", StringComparison.Ordinal)
-            )
+            if (string.IsNullOrEmpty(full) || full.Length < MaxPlainPath)
             {
                 return full;
             }
 
-            return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full.Substring(2) : @"\\?\" + full;
+            return CadPaths.AddExtendedPrefix(full);
         }
 
         /// <summary>
@@ -425,7 +421,7 @@ namespace OpenCAD2D
                     return path;
                 }
 
-                using (SafeFileHandle handle = CreateFile(path, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                using (SafeFileHandle handle = CadPaths.OpenExistingHandle(path))
                 {
                     return FinalPath(handle, path, reserveTempSuffix: true);
                 }
@@ -446,17 +442,7 @@ namespace OpenCAD2D
         {
             try
             {
-                using (
-                    SafeFileHandle handle = CreateFile(
-                        folder,
-                        0,
-                        7,
-                        IntPtr.Zero,
-                        3,
-                        FileFlagBackupSemantics,
-                        IntPtr.Zero
-                    )
-                )
+                using (SafeFileHandle handle = CadPaths.OpenExistingHandle(folder, FileFlagBackupSemantics))
                 {
                     return FinalPath(handle, null, reserveTempSuffix: false);
                 }
@@ -504,17 +490,6 @@ namespace OpenCAD2D
             int margin = reserveTempSuffix ? MaxTempSuffix : 0;
             return plain.Length + margin < MaxPlainPath ? plain : final;
         }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern SafeFileHandle CreateFile(
-            string fileName,
-            uint access,
-            uint share,
-            IntPtr security,
-            uint disposition,
-            uint flags,
-            IntPtr template
-        );
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern uint GetFinalPathNameByHandle(
