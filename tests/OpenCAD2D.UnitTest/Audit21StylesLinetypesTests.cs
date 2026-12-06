@@ -187,6 +187,193 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Database.TextStyleTable.Has("DimOvText"));
         }
 
+        // Row 10 (Round 3): Dimensions, tolerances and multileaders that only inherit a text style through their
+        // dimension/multileader style must not be counted again — only the style record references count.
+        [Fact]
+        public void Row10_CountUses_DoesNotCountInheritedDimensionsAndMLeadersAgain()
+        {
+            CadDocument document = Blank();
+            Assert.True(CadMLeaderStyleEditor.AddStandard(document).Succeeded);
+            int standardBefore = CadTextStyleEditor.CountUses(document.Database, "Standard");
+            Assert.True(standardBefore > 0);
+            Assert.True(CadTextStyleEditor.IsUsed(document.Database, "Standard"));
+
+            var emptyDimBlock = new DxfBlockTableRecord { Name = "EMPTYDIM_INHERIT" };
+            document.Database.BlockTable.Add(emptyDimBlock);
+            DxfMLeaderStyle stdMls = CadMLeaderStyleEditor.Find(document.Database, "Standard");
+
+            for (int i = 0; i < 20; i++)
+            {
+                var dim = new DxfRotatedDimension
+                {
+                    XLine1Point = new GeoPoint3(i, 0.0, 0.0),
+                    XLine2Point = new GeoPoint3(i + 10.0, 0.0, 0.0),
+                    DimLinePoint = new GeoPoint3(i + 5.0, 5.0, 0.0),
+                    DimensionStyleName = "Standard",
+                    DimBlock = emptyDimBlock,
+                };
+                document.Database.ModelSpace.AppendEntity(dim);
+            }
+
+            for (int i = 0; i < 10; i++)
+            {
+                DxfMLeader ml = CadMLeaderStyleEditor.Make(
+                    stdMls,
+                    1.0,
+                    new GeoPoint3(i, 0.0, 0.0),
+                    new GeoPoint3(i + 10.0, 10.0, 0.0),
+                    "INHERITED"
+                );
+                document.Database.ModelSpace.AppendEntity(ml);
+                ml.SetFromStyle();
+            }
+
+            for (int i = 0; i < 5; i++)
+            {
+                var tol = new DxfTolerance { Location = new GeoPoint3(i, 20.0, 0.0), Text = "A" };
+                document.Database.ModelSpace.AppendEntity(tol);
+            }
+
+            // Inheriting entities do not hold their own text style reference; the count stays at the style-record refs.
+            Assert.Equal(standardBefore, CadTextStyleEditor.CountUses(document.Database, "Standard"));
+
+            // Same check with a dedicated custom text style referenced by 1 dimstyle + 1 mleaderstyle and inherited by entities.
+            Assert.True(CadTextStyleEditor.Add(document, "InheritedOnly", null).Succeeded);
+            Assert.Equal(0, CadTextStyleEditor.CountUses(document.Database, "InheritedOnly"));
+            Assert.False(CadTextStyleEditor.IsUsed(document.Database, "InheritedOnly"));
+
+            Assert.True(CadDimStyleEditor.Add(document, "DimUsingCustom", "Standard", null).Succeeded);
+            document.Database.DimStyleTable["DimUsingCustom"].Dimtxsty = document.Database.TextStyleTable[
+                "InheritedOnly"
+            ];
+
+            Assert.True(CadMLeaderStyleEditor.Add(document, "MlsUsingCustom", "Standard").Succeeded);
+            DxfMLeaderStyle customMls = CadMLeaderStyleEditor.Find(document.Database, "MlsUsingCustom");
+            customMls.TextStyle = document.Database.TextStyleTable["InheritedOnly"];
+
+            for (int i = 0; i < 5; i++)
+            {
+                var dim = new DxfRotatedDimension
+                {
+                    XLine1Point = new GeoPoint3(i, 30.0, 0.0),
+                    XLine2Point = new GeoPoint3(i + 10.0, 30.0, 0.0),
+                    DimLinePoint = new GeoPoint3(i + 5.0, 35.0, 0.0),
+                    DimensionStyleName = "DimUsingCustom",
+                    DimBlock = emptyDimBlock,
+                };
+                document.Database.ModelSpace.AppendEntity(dim);
+
+                DxfMLeader ml = CadMLeaderStyleEditor.Make(
+                    customMls,
+                    1.0,
+                    new GeoPoint3(i, 40.0, 0.0),
+                    new GeoPoint3(i + 10.0, 50.0, 0.0),
+                    "CUSTOM"
+                );
+                document.Database.ModelSpace.AppendEntity(ml);
+                ml.MLeaderStyle = "MlsUsingCustom";
+                ml.SetFromStyle();
+            }
+
+            Assert.Equal(2, CadTextStyleEditor.CountUses(document.Database, "InheritedOnly"));
+            Assert.True(CadTextStyleEditor.IsUsed(document.Database, "InheritedOnly"));
+            Assert.True(CadTextStyleEditor.Delete(document, "InheritedOnly").Refused);
+        }
+
+        // Row 10 (Round 3): Per-entity text style overrides on dimensions, tolerances and multileaders are counted
+        // by CountUses/IsUsed and refused by Delete, and stop counting once cleared with SetFromStyle.
+        [Fact]
+        public void Row10_CountUsesAndDelete_CountPerEntityOverridesOnDimensionToleranceAndMLeader()
+        {
+            CadDocument document = Blank();
+            Assert.True(CadMLeaderStyleEditor.AddStandard(document).Succeeded);
+            Assert.True(CadTextStyleEditor.Add(document, "DimOv", null).Succeeded);
+            Assert.True(CadTextStyleEditor.Add(document, "TolOv", null).Succeeded);
+            Assert.True(CadTextStyleEditor.Add(document, "MldOv", null).Succeeded);
+            Assert.True(CadTextStyleEditor.Add(document, "Unused", null).Succeeded);
+
+            var emptyDimBlock = new DxfBlockTableRecord { Name = "EMPTYDIM_OV" };
+            document.Database.BlockTable.Add(emptyDimBlock);
+
+            // Dimension per-entity DIMTXSTY override
+            var dim = new DxfRotatedDimension
+            {
+                XLine1Point = new GeoPoint3(0.0, 0.0, 0.0),
+                XLine2Point = new GeoPoint3(10.0, 0.0, 0.0),
+                DimLinePoint = new GeoPoint3(5.0, 5.0, 0.0),
+                DimensionStyleName = "Standard",
+                DimBlock = emptyDimBlock,
+            };
+            document.Database.ModelSpace.AppendEntity(dim);
+            Assert.Equal(0, CadTextStyleEditor.CountUses(document.Database, "DimOv"));
+            Assert.False(CadTextStyleEditor.IsUsed(document.Database, "DimOv"));
+
+            dim.TextStyle = document.Database.TextStyleTable["DimOv"];
+            Assert.Equal(1, CadTextStyleEditor.CountUses(document.Database, "DimOv"));
+            Assert.True(CadTextStyleEditor.IsUsed(document.Database, "DimOv"));
+            Assert.True(CadTextStyleEditor.Delete(document, "DimOv").Refused);
+
+            dim.SetFromStyle();
+            Assert.Equal(0, CadTextStyleEditor.CountUses(document.Database, "DimOv"));
+            Assert.False(CadTextStyleEditor.IsUsed(document.Database, "DimOv"));
+            Assert.True(CadTextStyleEditor.Delete(document, "DimOv").Succeeded);
+
+            // Tolerance per-entity XDATA DSTYLE 340 override
+            var tol = new DxfTolerance { Location = new GeoPoint3(0.0, 20.0, 0.0), Text = "A" };
+            document.Database.ModelSpace.AppendEntity(tol);
+            string tolStyleHandle = document.Database.TextStyleTable["TolOv"].Handle;
+            tol.XData = new[]
+            {
+                new DxfTypedValue(1001, "ACAD"),
+                new DxfTypedValue(1000, "DSTYLE"),
+                new DxfTypedValue(1002, "{"),
+                new DxfTypedValue(1070, "340"),
+                new DxfTypedValue(1005, tolStyleHandle),
+                new DxfTypedValue(1002, "}"),
+            };
+            Assert.Equal(1, CadTextStyleEditor.CountUses(document.Database, "TolOv"));
+            Assert.True(CadTextStyleEditor.IsUsed(document.Database, "TolOv"));
+            Assert.True(CadTextStyleEditor.Delete(document, "TolOv").Refused);
+
+            // MLeader per-entity text style override
+            DxfMLeaderStyle stdMls = CadMLeaderStyleEditor.Find(document.Database, "Standard");
+            DxfMLeader ml = CadMLeaderStyleEditor.Make(
+                stdMls,
+                1.0,
+                new GeoPoint3(0.0, 30.0, 0.0),
+                new GeoPoint3(10.0, 40.0, 0.0),
+                "OV"
+            );
+            document.Database.ModelSpace.AppendEntity(ml);
+            ml.SetFromStyle();
+            Assert.Equal(0, CadTextStyleEditor.CountUses(document.Database, "MldOv"));
+            Assert.False(CadTextStyleEditor.IsUsed(document.Database, "MldOv"));
+
+            DxfMText mt = ml.MText;
+            mt.TextStyleName = "MldOv";
+            ml.MText = mt;
+            Assert.Equal(1, CadTextStyleEditor.CountUses(document.Database, "MldOv"));
+            Assert.True(CadTextStyleEditor.IsUsed(document.Database, "MldOv"));
+            Assert.True(CadTextStyleEditor.Delete(document, "MldOv").Refused);
+
+            ml.SetFromStyle();
+            Assert.Equal(0, CadTextStyleEditor.CountUses(document.Database, "MldOv"));
+            Assert.False(CadTextStyleEditor.IsUsed(document.Database, "MldOv"));
+            Assert.True(CadTextStyleEditor.Delete(document, "MldOv").Succeeded);
+
+            Assert.Equal(0, CadTextStyleEditor.CountUses(document.Database, "Unused"));
+            Assert.False(CadTextStyleEditor.IsUsed(document.Database, "Unused"));
+
+            // Live $DIMTXSTY header mutation is reflected immediately without stale cache hits.
+            DxfTextStyleTableRecord oldHeader = document.Database.Dimtxsty;
+            document.Database.Dimtxsty = document.Database.TextStyleTable["Unused"];
+            Assert.Equal(1, CadTextStyleEditor.CountUses(document.Database, "Unused"));
+            Assert.True(CadTextStyleEditor.IsUsed(document.Database, "Unused"));
+            document.Database.Dimtxsty = oldHeader;
+            Assert.Equal(0, CadTextStyleEditor.CountUses(document.Database, "Unused"));
+            Assert.False(CadTextStyleEditor.IsUsed(document.Database, "Unused"));
+        }
+
         // Row 11: MLeaderStyle and TableStyle Standard/Add must not throw when text style "Standard" has been renamed.
         [Fact]
         public void Row11_MLeaderAndTableStyleAddStandard_SucceedWhenStandardTextStyleWasRenamed()
