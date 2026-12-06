@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 
 namespace OpenCAD2D.Wpf
@@ -211,7 +212,7 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>Save: the request given the file, ".pdf" added where it has no extension; refused for an empty name.</summary>
+        /// <summary>Save: the request given the file, ".pdf" added where it has no extension; refused for an empty or invalid name.</summary>
         /// <returns>True where the dialog may close.</returns>
         public bool Accept()
         {
@@ -223,7 +224,21 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (!ViewModelPaths.HasExtension(file))
+            if (CadTrueTypeFonts.HasInvalidPathChars(file))
+            {
+                Message = "Invalid file name.";
+                return false;
+            }
+
+            string fileName = Path.GetFileName(file);
+
+            if (string.IsNullOrEmpty(fileName) || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                Message = "Invalid file name.";
+                return false;
+            }
+
+            if (!Path.HasExtension(file))
             {
                 file += ".pdf";
             }

@@ -681,10 +681,14 @@ namespace OpenCAD2D.Wpf
             {
                 if (kind == null)
                 {
-                    Active.Insert(
-                        index,
-                        CadTool.ForBlock(ViewModelPaths.GetFileNameWithoutExtension(path), path, string.Empty)
-                    );
+                    string name = CadTrueTypeFonts.SafeFileNameWithoutExtension(path);
+
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        return false;
+                    }
+
+                    Active.Insert(index, CadTool.ForBlock(name, path, string.Empty));
                     count = 1;
                 }
                 else if (kind == CadDesignCenterKind.Blocks)

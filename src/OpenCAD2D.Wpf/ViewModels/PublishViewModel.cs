@@ -678,8 +678,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Publish: checks what the dialog holds before it is carried out: the number of copies a number from 1 to 99, and a
-        /// sheet that can be published.
+        /// Publish: checks what the dialog holds before it is carried out: when publishing to a plotter, the number of copies
+        /// is a number from 1 to 99, and at least one sheet can be published.
         /// </summary>
         /// <returns>True where the list may be published; else <see cref="Message"/> says what is wrong.</returns>
         public bool Accept()

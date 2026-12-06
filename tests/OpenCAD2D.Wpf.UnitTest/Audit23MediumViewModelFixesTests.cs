@@ -74,29 +74,31 @@ namespace OpenCAD2D.Wpf.UnitTest
             var tableStyle = new DxfTableStyle();
             db.TableStyleDictionary.SetAt("Standard", tableStyle);
             var table = new DxfTable(GeoPoint3.Origin, 2, 2, 10.0, 20.0);
+            table.SetAlignment(1, 0, DxfCellAlignment.BottomRight);
             db.ModelSpace.AppendEntity(table);
-            // Simulate a DXF/DWG file whose table style holds alignment 0 (none/unset).
+            // Simulate a DXF/DWG file whose table cell carries alignment 0 (none/unset).
             string dxfText = db.ToText();
-            int tsIdx = dxfText.IndexOf("TABLESTYLE", StringComparison.Ordinal);
-            Assert.True(tsIdx >= 0);
-            string head = dxfText.Substring(0, tsIdx);
+            int entIdx = dxfText.IndexOf("ACAD_TABLE", StringComparison.Ordinal);
+            Assert.True(entIdx >= 0);
+            string head = dxfText.Substring(0, entIdx);
             string tail = dxfText
-                .Substring(tsIdx)
-                .Replace("\n170\n5\n", "\n170\n0\n")
-                .Replace("\r\n170\r\n5\r\n", "\r\n170\r\n0\r\n");
+                .Substring(entIdx)
+                .Replace("\n170\n9\n", "\n170\n0\n")
+                .Replace("\r\n170\r\n9\r\n", "\r\n170\r\n0\r\n");
             DxfDatabase parsed = DxfDatabase.Parse(head + tail);
             DxfTable parsedTable = parsed.ModelSpace.OfType<DxfTable>().Single();
+            Assert.Equal((DxfCellAlignment)0, parsedTable.Alignment(1, 0));
             CadDocument doc = CadDocument.From(parsed, "tbl.dxf");
             model.OpenDocument(doc, "tbl.dxf");
 
-            var cellVm = new TableCellViewModel(model, parsedTable.Handle, 0, 0);
-            Assert.NotEmpty(cellVm.AlignmentName);
+            var cellVm = new TableCellViewModel(model, parsedTable.Handle, 1, 0);
+            Assert.Equal("Middle Center", cellVm.AlignmentName);
             MethodInfo sharedAlign = typeof(TableCellViewModel).GetMethod(
                 "SharedAlignment",
                 BindingFlags.Instance | BindingFlags.NonPublic
             );
             Assert.NotNull(sharedAlign);
-            Assert.NotNull(sharedAlign.Invoke(cellVm, new object[] { parsedTable }));
+            Assert.Equal("Middle Center", sharedAlign.Invoke(cellVm, new object[] { parsedTable }));
 
             var insertVm = new InsertTableBlockViewModel("A1", new[] { "B1" }, null);
             insertVm.AutoFit = false;
@@ -580,8 +582,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(gapRaised);
             hatchTab.GapTolerance = "1"; // Document is null, must not throw NullReferenceException
 
-            // (2) ImageTabViewModel with Document == null
-            var imageTab = new ImageTabViewModel(main, Array.Empty<string>());
+            // (2) ImageTabViewModel with Document == null and a non-empty handle list
+            var imageTab = new ImageTabViewModel(main, new[] { "1A" });
             imageTab.ShowImage = false;
             imageTab.Transparency = true;
 
@@ -618,12 +620,14 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.False(tpVm.Export("C:\\bad|file.json", true));
             Assert.False(tpVm.Import("C:\\bad|file.json"));
-            Assert.True(
+            int countBeforeBadDrop = tpVm.Active.Tools.Count;
+            Assert.False(
                 tpVm.Drop(
                     DesignCenterDrag.Format,
                     DesignCenterDrag.Write("C:\\bad|draw.dwg", null, Array.Empty<string>())
                 )
             );
+            Assert.Equal(countBeforeBadDrop, tpVm.Active.Tools.Count);
         }
 
         // ---- #58: SheetSetCustomPropertiesViewModel trim & NewSheetSetViewModel owner change
@@ -693,7 +697,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             };
             var pdfVm = new SaveAsPdfViewModel(pdfJob);
             pdfVm.FileName = "C:\\bad|export";
-            Assert.True(pdfVm.Accept());
+            Assert.False(pdfVm.Accept());
+            Assert.NotEmpty(pdfVm.Message);
         }
 
         // ---- #60: Precision preserved on OK without editing (ShownNumber) & MlineStyleEditViewModel invalid Offset
@@ -795,6 +800,38 @@ namespace OpenCAD2D.Wpf.UnitTest
             var sizeVm = new MTextSizeViewModel(false, 0.123456, 0);
             Assert.True(sizeVm.Ok());
             Assert.Equal(0.123456, sizeVm.Value, 9);
+
+            // UcsDepthViewModel: exact precision preserved when OK is clicked without editing
+            var ucsReq = new CadUcsDialogRequest(doc);
+            ucsReq.SetDepth(ucsReq.OrthoRows[0], 1.23456789);
+            var ucsVm = new UcsManagerViewModel(ucsReq);
+            ucsVm.SelectedOrtho = ucsVm.OrthoRows[0];
+            UcsDepthViewModel depthVm = null;
+            ucsVm.DepthRequested += (s, d) => depthVm = d;
+            ucsVm.OrthoDepthCommand.Execute(null);
+            Assert.NotNull(depthVm);
+            Assert.Equal("1.2346", depthVm.Text);
+            Assert.True(depthVm.Accept());
+            Assert.Equal(1.23456789, ucsVm.OrthoRows[0].Row.Depth, 9);
+
+            // ColumnSettingsViewModel: exact precision preserved for None and Static when LUPREC = 0
+            var noneColVm = new ColumnSettingsViewModel(CadMTextFrame.Of(120.123456), 2.5, 1, 0);
+            Assert.Equal("120", noneColVm.TotalText);
+            Assert.True(noneColVm.Ok());
+            Assert.Equal(120.123456, noneColVm.Result.Width, 9);
+
+            CadMTextFrame staticFrame = CadMTextFrame
+                .Of(120.0)
+                .WithColumns(DxfColumnType.StaticColumns, 40.123456, 5.678912, 2, false)
+                .WithHeight(80.234567);
+            var staticColVm = new ColumnSettingsViewModel(staticFrame, 2.5, 2, 0);
+            Assert.Equal("40", staticColVm.ColumnText);
+            Assert.Equal("6", staticColVm.GutterText);
+            Assert.Equal("80", staticColVm.HeightText);
+            Assert.True(staticColVm.Ok());
+            Assert.Equal(40.123456, staticColVm.Result.ColumnWidth, 9);
+            Assert.Equal(5.678912, staticColVm.Result.Gutter, 9);
+            Assert.Equal(80.234567, staticColVm.Result.Height, 9);
         }
     }
 }

@@ -919,7 +919,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The installed family the system matches a name to where the name is not its own (a localized name); null for none.</summary>
         private FontItemViewModel Alias(string name)
         {
-            if (string.IsNullOrWhiteSpace(name) || ViewModelPaths.HasExtension(name))
+            if (string.IsNullOrWhiteSpace(name) || CadTrueTypeFonts.SafeExtension(name).Length > 0)
             {
                 return null;
             }
@@ -944,7 +944,10 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            string bare = ViewModelPaths.HasExtension(name) ? ViewModelPaths.GetFileNameWithoutExtension(name) : name;
+            string bare =
+                CadTrueTypeFonts.SafeExtension(name).Length > 0
+                    ? CadTrueTypeFonts.SafeFileNameWithoutExtension(name)
+                    : name;
             return trueType
                 && (
                     SkiaCanvasRenderer.MatchedFamily(bare) != null
@@ -956,7 +959,7 @@ namespace OpenCAD2D.Wpf
         private static bool IsFontFile(string name) =>
             name != null
             && !name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
-            && ViewModelPaths.GetExtension(name).Length > 0;
+            && CadTrueTypeFonts.SafeExtension(name).Length > 0;
 
         /// <summary>A setting changed: Apply enabled where it differs from the style's, the preview drawn again.</summary>
         private void Changed()
@@ -1020,8 +1023,9 @@ namespace OpenCAD2D.Wpf
             if (IsTrueType)
             {
                 string family =
-                    ViewModelPaths.GetExtension(_fontName ?? string.Empty).Length > 0
-                        ? CadTrueTypeFonts.FamilyOf(_fontName) ?? ViewModelPaths.GetFileNameWithoutExtension(_fontName)
+                    CadTrueTypeFonts.SafeExtension(_fontName).Length > 0
+                        ? CadTrueTypeFonts.FamilyOf(_fontName)
+                            ?? CadTrueTypeFonts.SafeFileNameWithoutExtension(_fontName)
                         : _fontName;
                 bool bold = _fontStyle.StartsWith("Bold", StringComparison.Ordinal);
                 bool italic = _fontStyle.EndsWith("Italic", StringComparison.Ordinal);
@@ -1088,9 +1092,9 @@ namespace OpenCAD2D.Wpf
             {
                 return BuiltInFont;
             }
-            string extension = ViewModelPaths.GetExtension(file).ToLowerInvariant();
+            string extension = CadTrueTypeFonts.SafeExtension(file);
 
-            if (extension == ".ttf" || extension == ".ttc" || extension == ".otf")
+            if (CadTrueTypeFonts.IsTrueTypeExtension(extension))
             {
                 return CadTrueTypeFonts.FamilyOf(file) ?? file;
             }

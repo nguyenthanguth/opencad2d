@@ -557,7 +557,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _settings.PathType =
-                ViewModelPaths.IsPathRooted(file) ? CadDataLinkPathType.FullPath
+                !CadTrueTypeFonts.HasInvalidPathChars(file) && Path.IsPathRooted(file) ? CadDataLinkPathType.FullPath
                 : file.IndexOfAny(new[] { '\\', '/' }) >= 0 ? CadDataLinkPathType.RelativePath
                 : CadDataLinkPathType.NoPath;
             _settings.File = CadDataSource.Resolve(file, CadDataLinks.FolderOf(_document)) ?? file;

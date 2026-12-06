@@ -247,7 +247,10 @@ namespace OpenCAD2D.Wpf
             });
         }
 
-        private string FolderOf(string name) => ViewModelPaths.Combine(_parentLocation, name);
+        private string FolderOf(string name) =>
+            CadTrueTypeFonts.HasInvalidPathChars(_parentLocation) || CadTrueTypeFonts.HasInvalidPathChars(name)
+                ? string.Empty
+                : Path.Combine(_parentLocation ?? string.Empty, name ?? string.Empty);
 
         /// <summary>The group and the groups it is in, up to the sheet set, nearest first.</summary>
         private static IEnumerable<CadSheetSubset> Chain(CadSheetSubset group)

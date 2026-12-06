@@ -821,9 +821,9 @@ namespace OpenCAD2D.Wpf
             _request.Format = format;
             string output = _request.OutputFile ?? string.Empty;
 
-            if (output.Length > 0)
+            if (output.Length > 0 && !CadTrueTypeFonts.HasInvalidPathChars(output))
             {
-                OutputFile = ViewModelPaths.ChangeExtension(output, format == CadAttextFormat.Dxf ? ".dxx" : ".txt");
+                OutputFile = Path.ChangeExtension(output, format == CadAttextFormat.Dxf ? ".dxx" : ".txt");
             }
 
             Raise(nameof(IsCdf));

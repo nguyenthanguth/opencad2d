@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Windows.Media;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -1083,18 +1084,31 @@ namespace OpenCAD2D.Wpf
         {
             string path = item.Drawing.Database.BlockTable[item.Name].PathName;
 
-            if (string.IsNullOrEmpty(path))
+            if (string.IsNullOrEmpty(path) || CadTrueTypeFonts.HasInvalidPathChars(path))
             {
                 return null;
             }
 
-            string folder = item.Path == null ? null : ViewModelPaths.GetDirectoryName(item.Path);
-            string full =
-                ViewModelPaths.IsPathRooted(path) || string.IsNullOrEmpty(folder)
-                    ? path
-                    : ViewModelPaths.Combine(folder, path);
-            string resolved = ViewModelPaths.TryFullPath(full);
-            return resolved != null && File.Exists(resolved) ? resolved : null;
+            try
+            {
+                string folder =
+                    string.IsNullOrEmpty(item.Path) || CadTrueTypeFonts.HasInvalidPathChars(item.Path)
+                        ? null
+                        : Path.GetDirectoryName(item.Path);
+                string full =
+                    Path.IsPathRooted(path) || string.IsNullOrEmpty(folder) ? path : Path.Combine(folder, path);
+                string resolved = Path.GetFullPath(full);
+                return File.Exists(resolved) ? resolved : null;
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException
+                    || ex is NotSupportedException
+                    || ex is PathTooLongException
+                    || ex is SecurityException
+                )
+            {
+                return null;
+            }
         }
 
         private static IEnumerable<string> DefaultRoots()

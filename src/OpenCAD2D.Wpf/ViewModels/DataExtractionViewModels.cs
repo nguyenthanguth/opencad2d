@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Text;
 
 namespace OpenCAD2D.Wpf
@@ -1019,7 +1020,7 @@ namespace OpenCAD2D.Wpf
                     Message =
                         path.Length == 0
                             ? "Choose a data extraction file (.dxe)."
-                            : "\"" + ViewModelPaths.GetFileName(path) + "\": Can't find file.";
+                            : "\"" + (CadTrueTypeFonts.SafeFileName(path) ?? path) + "\": Can't find file.";
                     return false;
                 }
 
@@ -1042,11 +1043,30 @@ namespace OpenCAD2D.Wpf
 
             if (_start == DataExtractionStart.EditExisting)
             {
-                string full = ViewModelPaths.TryFullPath((_existingFile ?? string.Empty).Trim().Trim('"'));
+                string trimmed = (_existingFile ?? string.Empty).Trim().Trim('"');
+                string full = null;
+
+                if (trimmed.Length > 0 && !CadTrueTypeFonts.HasInvalidPathChars(trimmed))
+                {
+                    try
+                    {
+                        full = Path.GetFullPath(trimmed);
+                    }
+                    catch (Exception ex)
+                        when (ex is ArgumentException
+                            || ex is NotSupportedException
+                            || ex is PathTooLongException
+                            || ex is SecurityException
+                        )
+                    {
+                        full = null;
+                    }
+                }
 
                 if (full == null)
                 {
-                    Message = "\"" + ViewModelPaths.GetFileName(_existingFile) + "\": Can't find file.";
+                    Message =
+                        "\"" + (CadTrueTypeFonts.SafeFileName(_existingFile) ?? _existingFile) + "\": Can't find file.";
                     return false;
                 }
 

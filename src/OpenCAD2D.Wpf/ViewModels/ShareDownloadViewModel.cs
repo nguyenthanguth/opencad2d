@@ -522,7 +522,20 @@ namespace OpenCAD2D.Wpf
         // …: the folder chosen is the one the tool's own folder goes in, so a folder of the Plugins kind need not be made by hand.
         private void ChooseFolder()
         {
-            string start = ViewModelPaths.GetDirectoryName(_saveTo);
+            string start = string.Empty;
+
+            if (!string.IsNullOrEmpty(_saveTo) && !CadTrueTypeFonts.HasInvalidPathChars(_saveTo))
+            {
+                try
+                {
+                    start = Path.GetDirectoryName(_saveTo) ?? string.Empty;
+                }
+                catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException)
+                {
+                    start = string.Empty;
+                }
+            }
+
             string parent = AskFolder?.Invoke(start);
 
             if (!string.IsNullOrWhiteSpace(parent))
