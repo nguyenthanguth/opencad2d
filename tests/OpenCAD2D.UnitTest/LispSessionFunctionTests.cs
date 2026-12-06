@@ -97,7 +97,8 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(Blank());
 
             Assert.Equal("; error: bad argument type: 2D/3D point: 5", Value(session, "(trans 5 0 1)"));
-            Assert.Equal("nil", Value(session, "(trans '(1 2 3) 0 7)"));
+            Assert.Equal("nil", Value(session, "(trans '(1 2 3) -1 0)"));
+            Assert.Equal("(1.0 2.0 3.0)", Value(session, "(trans '(1 2 3) 0 7)"));
         }
 
         [Theory]

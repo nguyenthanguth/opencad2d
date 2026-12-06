@@ -133,7 +133,7 @@ extents are highlighted in about 150 ms rather than 300 on 24 processors under .
 lies in a patch of a few hundred pixels, as the first 100 000 entities of a million at the extents, every item waits on
 its neighbours and the threads gain nothing.
 
-The picture of the drawing itself is drawn in the same way when a frame shows 2 500 items or more: the canvas is cut
+The picture of the drawing itself is drawn in the same way when a frame shows 2 500 items or more after view culling (counted through the pick index up to the band cap, so a stray far-off entity does not turn banding off): the canvas is cut
 into up to 8 horizontal bands (one for every 600 items shown, none under 48 rows tall, and never more than there are
 processors), and a thread draws each band onto the one picture with the canvas clipped to its rows, looking only at the
 items that can reach them (found by the pick index) and at the texts whose letters can (the descenders, the slant and wide glyphs lie outside a

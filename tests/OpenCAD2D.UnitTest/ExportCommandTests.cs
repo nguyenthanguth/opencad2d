@@ -913,7 +913,8 @@ namespace OpenCAD2D.UnitTest
             int seedValueEnd = text.IndexOf('\n', seedValueStart);
             text = text.Substring(0, seedValueStart) + newSeed + text.Substring(seedValueEnd);
 
-            // Insert AcDbVariableDictionary into the root named object dictionary (first DICTIONARY in OBJECTS).
+            // Insert EXPORTMODELSPACE / EXPORTPAPERSPACE into the existing AcDbVariableDictionary (which CadTemplate.CreateMetric
+            // now creates for CENTEREXE=3.5), or add AcDbVariableDictionary to the root named object dictionary if absent.
             int objectsStart = text.IndexOf("  0\nSECTION\n  2\nOBJECTS\n", StringComparison.Ordinal);
             Assert.True(objectsStart >= 0);
             int rootDictHandleTag = text.IndexOf("  0\nDICTIONARY\n  5\n", objectsStart, StringComparison.Ordinal);
@@ -923,40 +924,78 @@ namespace OpenCAD2D.UnitTest
             string rootHandle = text.Substring(rootHandleStart, rootHandleEnd - rootHandleStart).Trim();
             int nextObjectAfterRoot = text.IndexOf("\n  0\n", rootHandleEnd, StringComparison.Ordinal);
             Assert.True(nextObjectAfterRoot >= 0);
-            text =
-                text.Substring(0, nextObjectAfterRoot)
-                + "\n  3\nAcDbVariableDictionary\n350\n"
-                + dictHandle
-                + text.Substring(nextObjectAfterRoot);
+
+            string rootEntry = "\n  3\nAcDbVariableDictionary\n350\n";
+            int existingVarDictEntry = text.IndexOf(
+                rootEntry,
+                rootHandleEnd,
+                nextObjectAfterRoot - rootHandleEnd,
+                StringComparison.Ordinal
+            );
+            string actualDictHandle = dictHandle;
+            string dictionaryObjects;
+
+            if (existingVarDictEntry >= 0)
+            {
+                int handleStart = existingVarDictEntry + rootEntry.Length;
+                int handleEnd = text.IndexOf('\n', handleStart);
+                actualDictHandle = text.Substring(handleStart, handleEnd - handleStart).Trim();
+                string existingDictTag = "  0\nDICTIONARY\n  5\n" + actualDictHandle + "\n";
+                int existingDictPos = text.IndexOf(existingDictTag, objectsStart, StringComparison.Ordinal);
+                Assert.True(existingDictPos >= 0);
+                int existingDictEnd = text.IndexOf(
+                    "\n  0\n",
+                    existingDictPos + existingDictTag.Length,
+                    StringComparison.Ordinal
+                );
+                Assert.True(existingDictEnd >= 0);
+                text =
+                    text.Substring(0, existingDictEnd)
+                    + "\n  3\nEXPORTMODELSPACE\n350\n"
+                    + msHandle
+                    + "\n  3\nEXPORTPAPERSPACE\n350\n"
+                    + psHandle
+                    + text.Substring(existingDictEnd);
+                dictionaryObjects = string.Empty;
+            }
+            else
+            {
+                text =
+                    text.Substring(0, nextObjectAfterRoot)
+                    + rootEntry
+                    + dictHandle
+                    + text.Substring(nextObjectAfterRoot);
+                dictionaryObjects =
+                    "  0\nDICTIONARY\n  5\n"
+                    + dictHandle
+                    + "\n102\n{ACAD_REACTORS\n330\n"
+                    + rootHandle
+                    + "\n102\n}\n330\n"
+                    + rootHandle
+                    + "\n100\nAcDbDictionary\n281\n1\n"
+                    + "  3\nEXPORTMODELSPACE\n350\n"
+                    + msHandle
+                    + "\n  3\nEXPORTPAPERSPACE\n350\n"
+                    + psHandle
+                    + "\n";
+            }
 
             int objectsEnd = text.IndexOf("  0\nENDSEC\n", objectsStart, StringComparison.Ordinal);
             Assert.True(objectsEnd >= 0);
-            string dictionaryObjects =
-                "  0\nDICTIONARY\n  5\n"
-                + dictHandle
-                + "\n102\n{ACAD_REACTORS\n330\n"
-                + rootHandle
-                + "\n102\n}\n330\n"
-                + rootHandle
-                + "\n100\nAcDbDictionary\n281\n1\n"
-                + "  3\nEXPORTMODELSPACE\n350\n"
-                + msHandle
-                + "\n  3\nEXPORTPAPERSPACE\n350\n"
-                + psHandle
-                + "\n"
-                + "  0\nDICTIONARYVAR\n  5\n"
+            dictionaryObjects +=
+                "  0\nDICTIONARYVAR\n  5\n"
                 + msHandle
                 + "\n102\n{ACAD_REACTORS\n330\n"
-                + dictHandle
+                + actualDictHandle
                 + "\n102\n}\n330\n"
-                + dictHandle
+                + actualDictHandle
                 + "\n100\nDictionaryVariables\n280\n     0\n  1\n2\n"
                 + "  0\nDICTIONARYVAR\n  5\n"
                 + psHandle
                 + "\n102\n{ACAD_REACTORS\n330\n"
-                + dictHandle
+                + actualDictHandle
                 + "\n102\n}\n330\n"
-                + dictHandle
+                + actualDictHandle
                 + "\n100\nDictionaryVariables\n280\n     0\n  1\n1\n";
             text = text.Substring(0, objectsEnd) + dictionaryObjects + text.Substring(objectsEnd);
 

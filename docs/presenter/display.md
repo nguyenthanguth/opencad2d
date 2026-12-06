@@ -23,7 +23,7 @@ document.Layers;                                                  // 0 (white) a
 | `From(database, name)` | a drawing already in memory, as a model drawing's is |
 | a drawing with no handles | one of R12 written by hand, with neither header nor tables, is read anew with a handle for each entity, as AutoCAD gives them on opening it: the next above every handle of the file, in its order, with `$HANDSEED` above them and `$HANDLING` 1, a header made where it has none. The document picks, snaps and edits by handle and an undo reads the drawing back from its saved bytes, so the handles are written, and saved with it, as AutoCAD saves it. Three walls and a column read as LINEs 1 to 3 and the CIRCLE 4, and `Database` is the copy read anew |
 | `Database` | the [`DxfDatabase`](xref:GeometryHelper.Dxf.DxfDatabase); a new object after an undo or a redo, so hold the handle of an entity, not the entity |
-| `FindEntity(handle)`, `FindSpace(handle)` | the entity of a handle, or null where there is none or it is erased; the space that holds it |
+| `FindEntity(handle)`, `FindSpace(handle)` | the entity of a handle, or null where there is none or it is erased; the space that holds it (safe to call from another thread while edits, REGEN or undo/redo run) |
 | `Layers` | a [`CadLayerInfo`](xref:OpenCAD2D.CadLayerInfo) for each layer: name, colour as 0xRRGGBB, on, frozen, locked, linetype, line weight in millimetres |
 | `Selection` | the [`CadSelection`](xref:OpenCAD2D.CadSelection) of the document (see [Selecting](#selecting)) |
 
@@ -809,7 +809,7 @@ the space draws nothing of keep the library's extents.
 ```csharp
 var options = new CadOverlapOptions
 {
-    Words = new[] { "TEXT", "MTEXT", "DIMENSION" },   // null: TEXT, MTEXT, DIMENSION and MULTILEADER
+    Words = new[] { "TEXT", "MTEXT", "DIMENSION" },   // null: TEXT, MTEXT, DIMENSION, ARC_DIMENSION, LARGE_RADIAL_DIMENSION and MULTILEADER
     Over = new[] { "LINE", "ARC", "CIRCLE" },        // null: every kind, the words included
     Handles = null,                                   // or the handles the answer is about
 };

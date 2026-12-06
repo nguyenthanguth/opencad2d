@@ -19,14 +19,16 @@ namespace OpenCAD2D
 
             // Which properties SETBYLAYER sets, and its two last questions' defaults: AutoCAD keeps it in the registry, 255 at first.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "SETBYLAYERMODE",
-                    false,
-                    0,
-                    255,
-                    s => SetByLayerMode(s),
-                    (c, v) => c.Remember("setbylayermode", v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "SETBYLAYERMODE",
+                        false,
+                        0,
+                        255,
+                        s => SetByLayerMode(s),
+                        (c, v) => c.Remember("setbylayermode", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
         }
 

@@ -118,7 +118,7 @@ are made of these calls from outside the app.
 `CadRemoteBounds`: `Handles` and `Boxes`, four numbers a row. `drawing.GetBoundsOf(handles)` gives those of some handles, in the
 order asked, each in the space that holds it. `drawing.GetOverlaps(layout, words, over, handles, tolerance)` gives the entities whose
 words overlap what is drawn near them, as a `CadRemoteOverlaps` (`Words`, `Others`, `Boxes`); the kinds are DXF names (`TEXT`,
-`MTEXT`, `DIMENSION`, `MULTILEADER`, `LINE`) and null takes the defaults. They are the requests `bounds` and `overlaps` and the
+`MTEXT`, `DIMENSION`, `ARC_DIMENSION`, `LARGE_RADIAL_DIMENSION`, `MULTILEADER`, `LINE`) and null takes the six default word kinds (`TEXT`, `MTEXT`, `DIMENSION`, `ARC_DIMENSION`, `LARGE_RADIAL_DIMENSION`, `MULTILEADER`). They are the requests `bounds` and `overlaps` and the
 answers of `CadSpatial` in the app, whose [guide](display.md#where-things-are-drawn) says what a box and an overlap are. The arrays
 are the whole answer, which a program copies as it does: Python gives them as NumPy arrays (`drawing.bounds()`,
 `drawing.overlaps()`, `entity.bounds`). A layout that is not there is a `CadRemoteException`.
@@ -230,7 +230,7 @@ refuses the request in words.
 | `RenderPng(CadRemoteRenderRequest)` | `renderPng` | a layout, or a part of it, as a PNG (8-bit red, green and blue), drawn from the display the app has, on white with colour 7 black or on the canvas's ground (`Background` is `white` or `dark`; `Text` is `canvas`, `full`, or a non-negative finite number of pixels such as `"2.5"`); with `PlotPreview` (feature `plotStyle`) what a plot draws instead, through the plot style table `PlotStyle` names in the app's own plot style folder |
 | `ExportSvg(path, overwrite, request)` | `exportSvg` | the same picture as an SVG file the app writes |
 | `PlotPdf(path, overwrite, CadRemotePlotRequest)` | `plotPdf` | a layout plotted to a PDF of one page, as PLOT to the PDF plotter does (a Display layout plots the live view shown on screen when open, falling back to viewport 1's saved view): its own page setup, or `Paper`, `Scale` or `Fit` for this plot alone, or the `Box` window, or `PlotStyle` (a table of the app's plot style folder, or `none`; feature `plotStyle`); the answer gives the file and the sheet, scale and area of the page |
-| `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does (a Display sheet of the open drawing plots its live view); every sheet is checked before the file or its folder is made |
+| `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does (a Display sheet of the open drawing plots its live view); every sheet is checked before the file or its folder is made. The request also accepts an optional top-level `plotStyle` member, which the app validates so an unknown call-level plot style table name is refused even when every sheet sets its own `plotStyle` |
 | `SaveCopy(path, format, version, overwrite)` | `saveCopy` | a copy of the drawing as a DXF or DWG (`AC1027` and so on) written by the app, the open drawing left as it is; the answer lists what a DWG could not hold |
 | `Audit()` | `audit` | how many errors AUDIT finds, by kind, and the sentences of the first 20; nothing is fixed |
 | `Timings("regen" or "render", layout, runs)` | `timings` | the time of each of 1 to 20 runs in the app, in milliseconds, the request and the pipe not in it |

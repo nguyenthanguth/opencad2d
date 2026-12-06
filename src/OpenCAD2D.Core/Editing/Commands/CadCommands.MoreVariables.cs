@@ -179,14 +179,16 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "TRIMEXTENDMODE",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, ModeKey, 1.0),
-                    (c, v) => c.Remember(ModeKey, v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "TRIMEXTENDMODE",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, ModeKey, 1.0),
+                        (c, v) => c.Remember(ModeKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 KeptWhole("ARRAYASSOCIATIVITY", 0, 1, ArrayAssociativityKey, 1).KeptIn(CadVariableStorage.App)
@@ -196,19 +198,25 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("CMDECHO", 0, 1, "cmdecho", 1));
             registry.AddVariable(KeptWhole("EXPERT", 0, 5, "expert", 0));
             registry.AddVariable(KeptWhole("HIGHLIGHT", 0, 1, "highlight", 1));
-            registry.AddVariable(KeptWhole("PICKAUTO", -7, 7, "pickauto", 5));
-            registry.AddVariable(KeptWhole("PICKDRAG", 0, 2, "pickdrag", 2));
+            registry.AddVariable(KeptWhole("PICKAUTO", -7, 7, "pickauto", 5).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("PICKDRAG", 0, 2, "pickdrag", 2).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OSNAPZ", 0, 1, "osnapz", 0));
 
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).
-            registry.AddVariable(KeptWhole("HPDLGMODE", 0, 2, HatchDialogModeKey, 2));
+            registry.AddVariable(KeptWhole("HPDLGMODE", 0, 2, HatchDialogModeKey, 2).KeptIn(CadVariableStorage.App));
 
             // Whether HATCH keeps a polyline of each boundary it found, which -HATCH's Retain boundary sets too.
             registry.AddVariable(KeptWhole("HPBOUNDRETAIN", 0, 1, HatchRetainKey, 0));
 
             // The settings of the next hatch, which the hatch dialog and -HATCH hold too.
             registry.AddVariable(
-                CadSystemVariable.Text("HPNAME", false, s => HatchNameOf(s.Document.HatchSettings), HatchNameTyped)
+                CadSystemVariable.Text(
+                    "HPNAME",
+                    false,
+                    s => HatchNameOf(s.Document.HatchSettings),
+                    HatchNameTyped,
+                    customUndo: true
+                )
             );
             registry.AddVariable(
                 CadSystemVariable.Number(
@@ -238,22 +246,26 @@ namespace OpenCAD2D
                         "use current",
                         s => s.Document.HatchSettings.Layer ?? "use current",
                         (c, typed) =>
-                        {
-                            c.Document.HatchSettings.Layer = typed.Length == 0 ? null : typed;
-                            return null;
-                        }
+                            WriteDrawingLayerVariable(c, "HPLAYER", typed, v =>
+                                c.Document.HatchSettings.SetLayerMemory(v)
+                            ),
+                        true,
+                        lispNone: "."
                     )
+                    .StoredInDictionary()
                     .AllowingSpaces()
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "HPASSOC",
-                    false,
-                    0,
-                    1,
-                    s => s.Document.HatchSettings.Associative ? 1 : 0,
-                    (c, v) => c.Document.HatchSettings.Associative = v != 0
-                )
+                CadSystemVariable
+                    .Whole(
+                        "HPASSOC",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.HatchSettings.Associative ? 1 : 0,
+                        (c, v) => c.Document.HatchSettings.Associative = v != 0
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable.Whole(
@@ -266,15 +278,17 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Number(
-                    "HPGAPTOL",
-                    false,
-                    CadSystemVariable.RealBound.Finite,
-                    false,
-                    s => s.Document.HatchSettings.GapTolerance,
-                    (c, v) => c.Document.HatchSettings.GapTolerance = v,
-                    check: v => v < 0.0 || v > 5000.0 ? "Cannot set HPGAPTOL to that value." : null
-                )
+                CadSystemVariable
+                    .Number(
+                        "HPGAPTOL",
+                        false,
+                        CadSystemVariable.RealBound.Finite,
+                        false,
+                        s => s.Document.HatchSettings.GapTolerance,
+                        (c, v) => c.Document.HatchSettings.GapTolerance = v,
+                        check: v => v < 0.0 || v > 5000.0 ? "Cannot set HPGAPTOL to that value." : null
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable.Whole(
@@ -287,14 +301,16 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "HPORIGINMODE",
-                    false,
-                    0,
-                    5,
-                    s => (int)s.Document.HatchSettings.OriginMode,
-                    (c, v) => c.Document.HatchSettings.OriginMode = (CadHatchOriginMode)v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "HPORIGINMODE",
+                        false,
+                        0,
+                        5,
+                        s => (int)s.Document.HatchSettings.OriginMode,
+                        (c, v) => c.Document.HatchSettings.OriginMode = (CadHatchOriginMode)v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // The layer new dimensions go on, which DIM's LAyer sets too; "." for the current layer.
@@ -305,11 +321,11 @@ namespace OpenCAD2D
                         "use current",
                         s => s.DimLayer ?? "use current",
                         (c, typed) =>
-                        {
-                            c.Session.DimLayer = typed.Length == 0 ? null : typed;
-                            return null;
-                        }
+                            WriteDrawingLayerVariable(c, "DIMLAYER", typed, v => c.Session.SetDimLayerMemory(v)),
+                        true,
+                        lispNone: "."
                     )
+                    .StoredInDictionary()
                     .AllowingSpaces()
             );
 
@@ -321,11 +337,11 @@ namespace OpenCAD2D
                         "use current",
                         s => s.TextLayer ?? "use current",
                         (c, typed) =>
-                        {
-                            c.Session.TextLayer = typed.Length == 0 ? null : typed;
-                            return null;
-                        }
+                            WriteDrawingLayerVariable(c, "TEXTLAYER", typed, v => c.Session.SetTextLayerMemory(v)),
+                        true,
+                        lispNone: "."
                     )
+                    .StoredInDictionary()
                     .AllowingSpaces()
             );
 
@@ -360,7 +376,26 @@ namespace OpenCAD2D
                     "\"Microsoft Windows NT Version 6.2 (x64)\""
                 )
             );
-            registry.AddVariable(KeptWhole("ERRNO", short.MinValue, short.MaxValue, "errno", 0).WithoutUndo());
+            registry.AddVariable(
+                KeptWhole("ERRNO", 0, short.MaxValue, "errno", 0)
+                    .WithoutUndo()
+                    .AllowingLispSet(
+                        (c, v) =>
+                        {
+                            if (
+                                !CadSystemVariable.TryWhole(v, out int number)
+                                || number < short.MinValue
+                                || number > short.MaxValue
+                            )
+                            {
+                                return false;
+                            }
+
+                            c.Remember("errno", number);
+                            return true;
+                        }
+                    )
+            );
 
             // The centre of the view in the user coordinate system (the origin where the session has no canvas, which is ours: the
             // console's own 3.8274,0,0 is its default window), and the state of UNDO as the bits AutoCAD adds (probe p5): 1 on, 2
@@ -393,9 +428,7 @@ namespace OpenCAD2D
                     s => new double[] { UndoBits(s.Document) }
                 )
             );
-            registry.AddVariable(
-                CadSystemVariable.ReadOnly("LISPINIT", CadVariableKind.Integer, s => "1", s => new[] { 1.0 })
-            );
+            registry.AddVariable(KeptWhole("LISPINIT", 0, 1, "lispinit", 1).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
                 CadSystemVariable.ReadOnly(
                     "CMDACTIVE",
@@ -409,8 +442,8 @@ namespace OpenCAD2D
                     "\"" + (s.ActiveCommand?.Name ?? string.Empty) + "\""
                 )
             );
-            registry.AddVariable(KeptWhole("BLIPMODE", 0, 1, "blipmode", 0));
-            registry.AddVariable(KeptWhole("MENUECHO", 0, 31, "menuecho", 0));
+            registry.AddVariable(KeptWhole("BLIPMODE", 0, 1, "blipmode", 0).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("MENUECHO", 0, 15, "menuecho", 0));
 
             // The axes of the user coordinate system, in the world's.
             registry.AddVariable(
@@ -612,59 +645,114 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>HPNAME as the next hatch holds it: SOLID, a gradient's name, _USER for lines made by the user, else the pattern's.</summary>
+        /// <summary>Writes a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) into <c>AcDbVariableDictionary</c> as one drawing undo step, or into session memory on drawings without <c>DICTIONARYVAR</c>.</summary>
+        internal static string WriteDrawingLayerVariable(
+            CadCommandContext c,
+            string name,
+            string typed,
+            Action<string> setMemory
+        )
+        {
+            string next = string.IsNullOrEmpty(typed) || typed == "." ? null : typed;
+
+            if (CanWriteDictionaryVariable(c.Database))
+            {
+                string previous = ReadDrawingLayerVariable(c.Database, name, null);
+                WriteDictionaryVariableStep(c, name, previous ?? ".", next ?? ".");
+            }
+
+            setMemory(next);
+            return null;
+        }
+
+        /// <summary>HPNAME as AutoCAD 2021 holds it: SOLID, _USER for lines made by the user, else the pattern name (kept apart from gradient fills).</summary>
         private static string HatchNameOf(CadHatchSettings settings) =>
-            settings.Type == CadHatchType.Solid ? "SOLID"
-            : settings.Type == CadHatchType.Gradient ? settings.GradientName
-            : settings.Type == CadHatchType.UserDefined ? "_USER"
+            settings.PatternType == CadHatchType.Solid ? "SOLID"
+            : settings.PatternType == CadHatchType.UserDefined ? "_USER"
             : settings.PatternName;
 
         /// <summary>
-        /// HPNAME set: SOLID, one of the nine gradients, U or _USER for lines made by the user, or a pattern of the presenter's
-        /// set, in letters of either case; a period keeps the name; any other is refused as AutoCAD refuses "xyz".
+        /// HPNAME set: SOLID, U or _USER for lines made by the user, or a pattern of the presenter's
+        /// set, in letters of either case; "." and gradient names (GR_*) are refused as AutoCAD 2021 refuses them.
+        /// Records a lightweight replay step that restores the full hatch choice (type, pattern kind/name and gradient name) on U.
         /// </summary>
         private static string HatchNameTyped(CadCommandContext c, string typed)
         {
             CadHatchSettings settings = c.Document.HatchSettings;
             string name = typed.Trim();
             string upper = name.ToUpperInvariant();
-
-            if (name == ".")
-            {
-                return null;
-            }
+            CadHatchType nextType;
+            string nextPatternName = settings.PatternName;
+            string nextPatternFile = settings.PatternFile;
 
             if (upper == "SOLID")
             {
-                settings.Type = CadHatchType.Solid;
+                nextType = CadHatchType.Solid;
+            }
+            else if (upper == "U" || upper == "_USER")
+            {
+                nextType = CadHatchType.UserDefined;
+            }
+            else if (name.Length > 0 && CadPatternFile.FindBuiltIn(upper) != null)
+            {
+                nextType = CadHatchType.Pattern;
+                nextPatternName = upper;
+                nextPatternFile = null;
+            }
+            else
+            {
+                return "Cannot set HPNAME to that value.";
+            }
+
+            CadHatchType oldType = settings.Type;
+            CadHatchType oldPatternType = settings.PatternType;
+            string oldPatternName = settings.PatternName;
+            string oldPatternFile = settings.PatternFile;
+            string oldGradientName = settings.GradientName;
+
+            if (
+                oldType == nextType
+                && oldPatternType == nextType
+                && string.Equals(oldPatternName, nextPatternName, StringComparison.Ordinal)
+                && string.Equals(oldPatternFile, nextPatternFile, StringComparison.Ordinal)
+            )
+            {
                 return null;
             }
 
-            if (upper == "U" || upper == "_USER")
-            {
-                settings.Type = CadHatchType.UserDefined;
-                return null;
-            }
-
-            for (int i = 0; i < CadHatchSettings.GradientNames.Count; i++)
-            {
-                if (string.Equals(CadHatchSettings.GradientNames[i], name, StringComparison.OrdinalIgnoreCase))
-                {
-                    settings.Type = CadHatchType.Gradient;
-                    settings.GradientName = CadHatchSettings.GradientNames[i];
-                    return null;
-                }
-            }
-
-            if (name.Length > 0 && CadPatternFile.FindBuiltIn(upper) != null)
-            {
-                settings.Type = CadHatchType.Pattern;
-                settings.PatternName = upper;
-                settings.PatternFile = null;
-                return null;
-            }
-
-            return "Cannot set HPNAME to that value.";
+            string oldShown = "\"" + HatchNameOf(settings) + "\"";
+            string newShown =
+                "\""
+                + (
+                    nextType == CadHatchType.Solid ? "SOLID"
+                    : nextType == CadHatchType.UserDefined ? "_USER"
+                    : nextPatternName
+                )
+                + "\"";
+            CadSystemVariable.StoreMemory(
+                c,
+                "HPNAME",
+                oldShown,
+                newShown,
+                () =>
+                    c.Document.HatchSettings.RestoreFillChoice(
+                        nextType,
+                        nextType,
+                        nextPatternName,
+                        nextPatternFile,
+                        oldGradientName
+                    ),
+                () =>
+                    c.Document.HatchSettings.RestoreFillChoice(
+                        oldType,
+                        oldPatternType,
+                        oldPatternName,
+                        oldPatternFile,
+                        oldGradientName
+                    ),
+                false
+            );
+            return null;
         }
     }
 }

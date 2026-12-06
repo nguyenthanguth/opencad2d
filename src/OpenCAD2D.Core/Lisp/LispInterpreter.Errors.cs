@@ -123,7 +123,7 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                return Apply(function, ArgumentsOf(arguments));
+                return Apply(function, CallArgumentsOf(arguments, "bad tail of lambda formal arguments list: "));
             }
             catch (LispException error) when (!error.IsHard)
             {

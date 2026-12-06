@@ -431,10 +431,20 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     machine crashed (BSOD 0x3B, NVIDIA container crash loop before it) during python; after dbg28: build, unit
     20523/20527 (3 timing tests under load, each 2/2 alone), wpf Region 3/3, python 1862 (both), csharpier green.
     MERGED to main.
-  - (running, 2026-12-06 night) int29 next: fu5, fu7, a37mcp, a32var, p33lisp (approved). In rounds/review: p33ren r2,
-    p33core r2, a35io r3, a36py, a39txt. Gemini: plot40a/plot40b (audit40 PDF plots vs AutoCAD), dim41a/dim41b/ghdim41
-    (audit41 dimensions), ghdw3 (GH DWG writer). GeometryHelper ghint3: ghdx3, ghfu1 approved, ghdw3 to come. Waiting
-    on the maintainer: a viewport 2 on a layout's first visit (LAYOUTCREATEVIEWPORT) vs MCP/API-built sheets.
+  - fix3/int29 (from main 3db23fc7): a32var, p33lisp (with a34lisp), fu7, fu5, a37mcp, lead fixes 39acc1c4 (shared
+    drawing-variable readers back to round 2 with only EXPORT* reading stored values, trans between near-equal
+    extrusion vectors, short CHANGELOG lines, test timeouts) and a PageSetupDesign test reading the new ON/OFF switch.
+    F3INT29: build; unit 20695/20698 (Row51 and the XClip ratio under load, each 2/2 alone); wpf cut at 40 min under
+    load, rerun alone 4922/4926 (PageSetupDesign fixed, StylePreview timing), both classes 41/41 alone; plugins
+    170+135; remote 481/482 (Row16_Pick 30 s under load, 2/2 alone); pystubs 77; mcp 847; python 1863 (both);
+    csharpier green. MERGED to main.
+  - (running, 2026-12-06 night) int30 next (approved): p33ren, p33core, a35io, dim41a, a39txt, a36py, plot40a, dim41b,
+    fu8, flk1. In review/rounds: plot40b r3, hat42a r2, hat42b, hat42c, fld1, lay43a r2, lay43b, ghdw4 (GH). New
+    read-only audits done: audit40 (PDF plots), audit41 (dimensions), audit42 (hatch), audit43 (layouts/viewports),
+    each split into fix packages. GeometryHelper ghint3 (ghdx3, ghfu1, ghdim41, ghfu2, ghdw3 + lead fixes) built;
+    full GH suite next, then GH main and the Lib update. The machine crashed at 18:18 (BSOD 0x3B; NVIDIA container
+    crash loop before it); all work resumed. Waiting on the maintainer: a viewport on a layout's first visit
+    (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

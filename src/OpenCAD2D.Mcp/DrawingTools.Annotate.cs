@@ -53,14 +53,22 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("A handle is not empty.");
                 }
 
-                string cleanJustify = string.IsNullOrWhiteSpace(justify) ? null : justify.Trim();
+                string cleanJustify = justify?.Trim();
 
-                if (cleanJustify != null && !EditTextJustifications.Contains(cleanJustify.Replace("_", string.Empty)))
+                if (
+                    justify != null
+                    && (
+                        cleanJustify.Length == 0
+                        || !EditTextJustifications.Contains(cleanJustify.Replace("_", string.Empty))
+                    )
+                )
                 {
                     throw new ArgumentException(
                         "The justification is one of TopLeft, TopCenter, TopRight, MiddleLeft, MiddleCenter, MiddleRight, BottomLeft, BottomCenter, BottomRight."
                     );
                 }
+
+                string cleanStyle = style == null ? null : RecordName(style, "text style");
 
                 IDrawingEditing editing = Editing(drawing);
                 DxfEntity target = editing.Objects(new[] { trimmed }).FirstOrDefault()?.Entity;
@@ -82,7 +90,7 @@ namespace OpenCAD2D.Mcp
                         .Set("contents", contents)
                         .Set("height", height.HasValue ? (object)height.Value : null)
                         .Set("rotation", rotation.HasValue ? (object)rotation.Value : null)
-                        .Set("style", string.IsNullOrWhiteSpace(style) ? null : style.Trim())
+                        .Set("style", cleanStyle)
                         .Set("justify", cleanJustify)
                 );
                 return Changed(trimmed);
@@ -264,7 +272,7 @@ namespace OpenCAD2D.Mcp
                 rows.Add(new[] { "Color", ColorRow(color.Value) });
             }
 
-            if (!string.IsNullOrEmpty(linetype))
+            if (linetype != null)
             {
                 rows.Add(
                     new[]

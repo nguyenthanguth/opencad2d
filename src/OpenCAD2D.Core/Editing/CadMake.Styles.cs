@@ -238,6 +238,27 @@ namespace OpenCAD2D
             string name = Required(args, "name");
             DxfMLeaderStyle found = CadMLeaderStyleEditor.Find(document.Database, name)
                 ?? throw new InvalidOperationException("The drawing has no multileader style \"" + name + "\".");
+
+            if (
+                !HasAnySetting(
+                    args,
+                    "text_style",
+                    "text_height",
+                    "arrow",
+                    "arrow_size",
+                    "landing_gap",
+                    "landing_length",
+                    "landing",
+                    "scale",
+                    "annotative"
+                )
+            )
+            {
+                throw new ArgumentException(
+                    "Give a setting to change: text_style, text_height, arrow, arrow_size, landing_gap, landing_length, landing, scale or annotative."
+                );
+            }
+
             return InOneStep(document, "MLEADERSTYLE", () =>
             {
                 ChangeMLeaderStyle(document, found.Name, args);
@@ -252,15 +273,21 @@ namespace OpenCAD2D
             string textStyle = args.Text("text_style");
             string arrow = args.Text("arrow");
 
-            if (!string.IsNullOrWhiteSpace(textStyle))
+            if (textStyle != null)
             {
+                if (string.IsNullOrWhiteSpace(textStyle))
+                {
+                    throw new ArgumentException("A text style needs a name.");
+                }
+
                 settings.TextStyle = textStyle.Trim();
             }
 
-            if (!string.IsNullOrWhiteSpace(arrow))
+            if (arrow != null)
             {
+                string trimmedArrow = arrow.Trim();
                 settings.Arrowhead = CadArrowheads.Names.FirstOrDefault(n =>
-                    string.Equals(n, arrow.Trim(), StringComparison.OrdinalIgnoreCase)
+                    string.Equals(n, trimmedArrow, StringComparison.OrdinalIgnoreCase)
                 ) ?? throw new ArgumentException("The arrowheads are " + string.Join(", ", CadArrowheads.Names) + ".");
             }
 
@@ -331,6 +358,25 @@ namespace OpenCAD2D
             string name = Required(args, "name");
             DxfTableStyle found = CadTableStyleEditor.Find(document.Database, name)
                 ?? throw new InvalidOperationException("The drawing has no table style \"" + name + "\".");
+
+            if (
+                !HasAnySetting(
+                    args,
+                    "text_style",
+                    "title_height",
+                    "header_height",
+                    "data_height",
+                    "horizontal_margin",
+                    "vertical_margin",
+                    "description"
+                )
+            )
+            {
+                throw new ArgumentException(
+                    "Give a setting to change: text_style, title_height, header_height, data_height, horizontal_margin, vertical_margin or description."
+                );
+            }
+
             return InOneStep(document, "TABLESTYLE", () =>
             {
                 ChangeTableStyle(document, found.Name, args);
@@ -364,16 +410,26 @@ namespace OpenCAD2D
             settings.Header.TextHeight = Above(args, "header_height") ?? settings.Header.TextHeight;
             settings.Data.TextHeight = Above(args, "data_height") ?? settings.Data.TextHeight;
 
-            if (!string.IsNullOrWhiteSpace(textStyle))
+            if (textStyle != null)
             {
+                if (string.IsNullOrWhiteSpace(textStyle))
+                {
+                    throw new ArgumentException("A text style needs a name.");
+                }
+
+                string trimmedTextStyle = textStyle.Trim();
+
                 foreach (DxfRowType kind in CadTableStyleSettings.Kinds)
                 {
-                    settings.Cell(kind).TextStyle = textStyle.Trim();
+                    settings.Cell(kind).TextStyle = trimmedTextStyle;
                 }
             }
 
             Check(CadTableStyleEditor.Apply(document, name, settings));
         }
+
+        private static bool HasAnySetting(CadMakeArgs args, params string[] keys) =>
+            keys.Any(k => args.Values.ContainsKey(k));
 
         /// <summary>
         /// Refuses a style to start from that the drawing lacks, as a name typed wrong; Standard is the one a drawing may lack, which
@@ -381,11 +437,17 @@ namespace OpenCAD2D
         /// </summary>
         private static void Known(string from, bool found, string kind)
         {
-            if (
-                !string.IsNullOrWhiteSpace(from)
-                && !found
-                && !string.Equals(from.Trim(), "Standard", StringComparison.OrdinalIgnoreCase)
-            )
+            if (from == null)
+            {
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(from))
+            {
+                throw new ArgumentException("A " + kind + " style to start from needs a name.");
+            }
+
+            if (!found && !string.Equals(from.Trim(), "Standard", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException(
                     "The drawing has no " + kind + " style \"" + from.Trim() + "\" to start from."

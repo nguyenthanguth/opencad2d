@@ -185,7 +185,12 @@ namespace OpenCAD2D
         /// </summary>
         private static double RevCloudLength(CadCommandContext c)
         {
-            double kept = c.Remembered("revcloud.approx", 0.0);
+            double kept = ReadDrawingRealVariable(
+                c.Database,
+                "REVCLOUDAPPROXARCLEN",
+                0.0,
+                c.Remembered("revcloud.approx", 0.0)
+            );
 
             if (kept > 0.0)
             {
@@ -299,7 +304,7 @@ namespace OpenCAD2D
         private static void RevCloudKeep(CadCommandContext c, double length)
         {
             bool varies = c.Remembered("revcloud.variance", 1.0) != 0.0;
-            c.Remember("revcloud.approx", length);
+            WriteDrawingRealVariable(c.Database, "REVCLOUDAPPROXARCLEN", length, v => c.Remember("revcloud.approx", v));
             c.Remember("revcloud.least", varies ? length * 2.0 / 3.0 : length);
             c.Remember("revcloud.most", varies ? length * 4.0 / 3.0 : length);
         }
@@ -310,9 +315,14 @@ namespace OpenCAD2D
         /// </summary>
         private static void RevCloudSettle(CadCommandContext c, double approximate)
         {
-            if (c.Remembered("revcloud.approx", 0.0) <= 0.0)
+            if (
+                ReadDrawingRealVariable(c.Database, "REVCLOUDAPPROXARCLEN", 0.0, c.Remembered("revcloud.approx", 0.0))
+                <= 0.0
+            )
             {
-                c.Remember("revcloud.approx", approximate);
+                WriteDrawingRealVariable(c.Database, "REVCLOUDAPPROXARCLEN", approximate, v =>
+                    c.Remember("revcloud.approx", v)
+                );
             }
         }
 
@@ -825,7 +835,12 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            double approximate = c.Remembered("revcloud.approx", 0.0);
+            double approximate = ReadDrawingRealVariable(
+                c.Database,
+                "REVCLOUDAPPROXARCLEN",
+                0.0,
+                c.Remembered("revcloud.approx", 0.0)
+            );
             bool varies = c.Remembered("revcloud.variance", 1.0) != 0.0;
             double least = varies ? approximate * 2.0 / 3.0 : approximate;
             double most = varies ? approximate * 4.0 / 3.0 : approximate;

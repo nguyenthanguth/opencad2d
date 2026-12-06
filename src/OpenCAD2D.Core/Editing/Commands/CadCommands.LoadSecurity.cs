@@ -41,13 +41,12 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Whole(
+                    .Switch(
                         "LEGACYCODESEARCH",
                         false,
-                        0,
-                        1,
-                        s => s.LoadSecurity.LegacyCodeSearch ? 1 : 0,
-                        (c, v) => c.Session.LoadSecurity.LegacyCodeSearch = v == 1
+                        s => s.LoadSecurity.LegacyCodeSearch,
+                        (c, v) => c.Session.LoadSecurity.LegacyCodeSearch = v,
+                        null
                     )
                     .KeptIn(CadVariableStorage.App)
             );

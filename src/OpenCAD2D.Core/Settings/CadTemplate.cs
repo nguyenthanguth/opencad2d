@@ -71,6 +71,8 @@ namespace OpenCAD2D
             // library's new drawing, as acadiso.dwt has it.
             Pin(database, "$DIMTXSTY", 7, "Standard");
             Pin(database, "$DIMSTYLE", 2, DimensionStyle);
+            database.XclipFrame = 2;
+            database.CenterExe = 3.5;
             UseMillimetreSheet(database);
             CadAnnotationScale.EnsureList(database);
             return database;
@@ -162,6 +164,17 @@ namespace OpenCAD2D
             Pin(database, "$DIMTXSTY", 7, "Standard");
             database.SetDimstyleData(database.DimStyleTable["Standard"]);
             database.Dimstyle = "Standard";
+            database.XclipFrame = 2;
+            database.Cmlscale = 1.0;
+            database.Sketchinc = 0.1;
+
+            if (database.ViewportTable.Has("*Active"))
+            {
+                DxfViewportTableRecord active = database.ViewportTable["*Active"];
+                active.SnapIncrements = new GeoVector2(0.5, 0.5);
+                active.GridIncrements = new GeoVector2(0.5, 0.5);
+            }
+
             CadAnnotationScale.EnsureList(database);
             return database;
         }

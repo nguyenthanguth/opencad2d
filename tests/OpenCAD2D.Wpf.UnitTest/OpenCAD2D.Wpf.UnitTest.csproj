@@ -24,8 +24,10 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Reference Include="ReachFramework" />
         <Reference Include="System.IO.Compression" />
         <Reference Include="System.Net.Http" />
+        <Reference Include="System.Printing" />
         <Reference Include="GeometryHelper" HintPath="$(GeometryHelperLib)GeometryHelper.dll" />
         <ProjectReference Include="..\..\src\OpenCAD2D.Core\OpenCAD2D.Core.csproj" />
         <ProjectReference Include="..\..\src\OpenCAD2D.Remote\OpenCAD2D.Remote.csproj" />

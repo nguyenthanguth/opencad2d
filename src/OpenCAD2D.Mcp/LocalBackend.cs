@@ -590,9 +590,10 @@ namespace OpenCAD2D.Mcp
             Found(handles);
             Group(() =>
             {
-                Set(handles, "Layer", layer);
+                // Layer runs last so moving onto a locked layer does not block color or linetype in the same call.
                 Set(handles, "Color", color.HasValue ? ColorText(color.Value) : null);
                 Set(handles, "Linetype", linetype);
+                Set(handles, "Layer", layer);
             });
         }
 

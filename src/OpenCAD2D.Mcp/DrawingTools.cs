@@ -100,7 +100,17 @@ namespace OpenCAD2D.Mcp
             [Description(OverwriteText)] bool overwrite = false
         ) => _session.Run("save", true, drawing =>
             {
-                drawing.Save(string.IsNullOrEmpty(path) ? null : McpKit.SaveTarget(path, overwrite, drawing.Path));
+                string target = path == null ? null : McpKit.SaveTarget(path, overwrite, drawing.Path);
+
+                if (target == null)
+                {
+                    drawing.Save(null);
+                }
+                else
+                {
+                    McpOutput.WithOutputFolder(target, () => drawing.Save(target));
+                }
+
                 return Describe(drawing);
             });
 
@@ -383,7 +393,7 @@ namespace OpenCAD2D.Mcp
         )]
         public OverlapsResult Overlaps(
             [Description(
-                "The kinds whose words are looked at, as [\"TEXT\", \"MTEXT\"]; TEXT, MTEXT, DIMENSION, MULTILEADER and INSERT (a block reference's attributes and the text of its block) where left out."
+                "The kinds whose words are looked at, as [\"TEXT\", \"MTEXT\"]; TEXT, MTEXT, DIMENSION, ARC_DIMENSION, LARGE_RADIAL_DIMENSION, MULTILEADER and INSERT (a block reference's attributes and the text of its block) where left out."
             )]
                 string[] kinds = null,
             [Description("The kinds the words are looked at against; every kind where left out.")] string[] over = null,
@@ -421,27 +431,39 @@ namespace OpenCAD2D.Mcp
             });
 
         /// <summary>
-        /// The kinds whose words <c>overlaps</c> looks at where none are given: the core's four, and INSERT, whose words are the
-        /// attributes of a block reference and the text of its block (the core leaves them out unless asked, as check_standard
-        /// does not).
+        /// The kinds whose words <c>overlaps</c> looks at where none are given: the core's defaults (TEXT, MTEXT, DIMENSION,
+        /// ARC_DIMENSION, LARGE_RADIAL_DIMENSION and MULTILEADER), and INSERT, whose words are the attributes of a block
+        /// reference and the text of its block (the core leaves them out unless asked, as check_standard does not).
         /// </summary>
-        private static readonly string[] DefaultWords = { "TEXT", "MTEXT", "DIMENSION", "MULTILEADER", "INSERT" };
+        private static readonly string[] DefaultWords = CadSpatial.DefaultWords.Concat(new[] { "INSERT" }).ToArray();
 
         /// <summary>The layout name the tools use: the one given, else model space.</summary>
         private static string Layout(IDrawingBackend drawing, string layout)
         {
-            if (string.IsNullOrWhiteSpace(layout) || string.Equals(layout, "Model", StringComparison.OrdinalIgnoreCase))
+            if (layout == null)
+            {
+                return "Model";
+            }
+
+            string trimmed = layout.Trim();
+
+            if (trimmed.Length == 0)
+            {
+                throw new ArgumentException("A layout needs a name.");
+            }
+
+            if (string.Equals(trimmed, "Model", StringComparison.OrdinalIgnoreCase))
             {
                 return "Model";
             }
 
             string found = drawing.Layouts.FirstOrDefault(l =>
-                string.Equals(l, layout, StringComparison.OrdinalIgnoreCase)
+                string.Equals(l, trimmed, StringComparison.OrdinalIgnoreCase)
             );
             return found
                 ?? throw new ArgumentException(
                     "The drawing has no layout named "
-                        + layout
+                        + trimmed
                         + ": its layouts are "
                         + string.Join(", ", drawing.Layouts)
                         + "."

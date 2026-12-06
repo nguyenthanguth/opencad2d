@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace OpenCAD2D.Mcp
 {
@@ -200,6 +201,18 @@ namespace OpenCAD2D.Mcp
         public string Handle { get; set; }
 
         public string Kind { get; set; }
+    }
+
+    /// <summary>What <c>insert_block_with_attributes</c> answers: the handle of the INSERT and any preset tags that kept their default.</summary>
+    internal sealed class InsertedBlockResult
+    {
+        public string Handle { get; set; }
+
+        public string Kind { get; set; }
+
+        /// <summary>Gets or sets the preset attribute tags that kept their default even though values were given for them; omitted when none.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string> PresetKeptDefault { get; set; }
     }
 
     /// <summary>What <c>move</c>, <c>rotate</c>, <c>scale</c>, <c>erase</c> and <c>set_properties</c> answer.</summary>

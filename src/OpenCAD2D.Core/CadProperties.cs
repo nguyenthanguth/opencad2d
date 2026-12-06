@@ -2280,22 +2280,21 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>A transparency as AutoCAD's CETRANSPARENCY integer: -1 ByLayer, -2 ByBlock, or 0 to 90 per cent.</summary>
+        internal static int TransparencyCode(DxfTransparency transparency) =>
+            transparency.IsByBlock ? -2
+            : !transparency.IsByAlpha ? -1
+            : (int)Math.Round((255 - transparency.Alpha) * 100.0 / 255.0, MidpointRounding.AwayFromZero);
+
         /// <summary>A transparency as the palette writes it: ByLayer, ByBlock, or a per cent from 0, solid, to 90.</summary>
-        internal static string TransparencyText(DxfTransparency transparency)
-        {
-            if (transparency.IsByBlock)
-            {
-                return "ByBlock";
-            }
+        internal static string TransparencyText(DxfTransparency transparency) =>
+            TransparencyTextFromCode(TransparencyCode(transparency));
 
-            if (!transparency.IsByAlpha)
-            {
-                return "ByLayer";
-            }
-
-            int percent = (int)Math.Round((255 - transparency.Alpha) * 100.0 / 255.0, MidpointRounding.AwayFromZero);
-            return percent.ToString(CultureInfo.InvariantCulture);
-        }
+        /// <summary>Formats a CETRANSPARENCY integer code (-1 ByLayer, -2 ByBlock, 0 to 90) for display.</summary>
+        internal static string TransparencyTextFromCode(int code) =>
+            code == -2 ? "ByBlock"
+            : code == -1 ? "ByLayer"
+            : code.ToString(CultureInfo.InvariantCulture);
 
         internal static string ScaleText(DxfStandardScaleType scale)
         {
