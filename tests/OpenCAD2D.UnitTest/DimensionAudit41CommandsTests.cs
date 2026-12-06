@@ -159,5 +159,78 @@ namespace OpenCAD2D.UnitTest
                 Assert.Null(DimjustOverride(Entity<DxfOrdinateDimension>(doc, ord)));
             }
         }
+
+        [Fact]
+        public void Row07_DimPost_WithPlaceholderSuppressesRadiusAndDiameterPrefix_WhilePlainSuffixKeepsIt()
+        {
+            CadDocument doc = Blank();
+            doc.Database.DimStyleTable["Standard"].Dimzin = 0;
+            doc.Database.DimStyleTable["Standard"].Dimdec = 4;
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc, "CIRCLE", P(0, 0), "10");
+            string circle = Assert.Single(All<DxfCircle>(doc.ModelSpace)).Handle;
+
+            // 1. DIMPOST = "L=<> mm": suppresses default R / %%c prefix on DIMRADIUS, DIMDIAMETER, DIMJOGGED, and QDIM.
+            Run(s, "DIMPOST", "L=<> mm");
+            Run(s, "DIMRADIUS", new[] { circle }, P(15, 0));
+            DxfRadialDimension rad1 = All<DxfRadialDimension>(doc.ModelSpace).Last();
+            Assert.Equal("L=10.0000 mm", rad1.DimBlock.OfType<DxfMText>().Single().Contents);
+            CadCommands.Redraw(rad1);
+            Assert.Equal("L=10.0000 mm", rad1.DimBlock.OfType<DxfMText>().Single().Contents);
+
+            Run(s, "DIMDIAMETER", new[] { circle }, P(0, 15));
+            DxfDiametricDimension dia1 = All<DxfDiametricDimension>(doc.ModelSpace).Last();
+            Assert.Equal("L=20.0000 mm", dia1.DimBlock.OfType<DxfMText>().Single().Contents);
+            CadCommands.Redraw(dia1);
+            Assert.Equal("L=20.0000 mm", dia1.DimBlock.OfType<DxfMText>().Single().Contents);
+
+            Run(s, "DIMJOGGED", new[] { circle }, P(2, 2), P(15, 15), P(8, 8));
+            DxfRadialDimensionLarge jog1 = All<DxfRadialDimensionLarge>(doc.ModelSpace).Last();
+            Assert.Equal("L=10.0000 mm", jog1.DimBlock.OfType<DxfMText>().Single().Contents);
+
+            Run(s, "QDIM", new[] { circle }, Enter, "Radius", P(-15, 0));
+            DxfRadialDimension qrad = All<DxfRadialDimension>(doc.ModelSpace).Last();
+            Assert.Equal("L=10.0000 mm", qrad.DimBlock.OfType<DxfMText>().Single().Contents);
+
+            // User text override "dia <>" with DIMPOST = "L=<> mm" produces "dia L=10.0000 mm" / "dia L=20.0000 mm".
+            Run(s, "DIMRADIUS", new[] { circle }, "T", "dia <>", P(14, 14));
+            Assert.Equal(
+                "dia L=10.0000 mm",
+                All<DxfRadialDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
+            );
+
+            // 2. DIMPOST = "<> mm" (empty prefix before <>) and "<>" also suppress R / %%c.
+            Run(s, "DIMPOST", "<> mm");
+            Run(s, "DIMRADIUS", new[] { circle }, P(15, 0));
+            Assert.Equal(
+                "10.0000 mm",
+                All<DxfRadialDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
+            );
+            Run(s, "DIMDIAMETER", new[] { circle }, P(0, 15));
+            Assert.Equal(
+                "20.0000 mm",
+                All<DxfDiametricDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
+            );
+
+            Run(s, "DIMPOST", "<>");
+            Run(s, "DIMRADIUS", new[] { circle }, P(-15, 0));
+            Assert.Equal(
+                "10.0000",
+                All<DxfRadialDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
+            );
+
+            // 3. Plain suffix without "<>" keeps R / %%c prefix.
+            Run(s, "DIMPOST", "mm");
+            Run(s, "DIMRADIUS", new[] { circle }, P(15, 0));
+            Assert.Equal(
+                "R10.0000mm",
+                All<DxfRadialDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
+            );
+            Run(s, "DIMDIAMETER", new[] { circle }, P(0, 15));
+            Assert.Equal(
+                "%%c20.0000mm",
+                All<DxfDiametricDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
+            );
+        }
     }
 }

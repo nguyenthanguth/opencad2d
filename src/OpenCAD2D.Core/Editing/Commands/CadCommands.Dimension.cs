@@ -1938,12 +1938,14 @@ namespace OpenCAD2D
         )
         {
             string number;
+            string dimpost = null;
 
             try
             {
                 if (style != null)
                 {
                     dimension.DimensionStyleName = style.Name;
+                    dimpost = style.Dimpost;
 
                     // A dimension in no drawing yet reads AutoCAD's own variables, not its style's: the measurement is written by a
                     // copy given the style's variables as its own, as the dimension reads them once it is in the drawing.
@@ -1953,6 +1955,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    dimpost = dimension.GetDimstyleData()?.Dimpost;
                     number = dimension.FormatMeasurement(measured, string.Empty);
                 }
             }
@@ -1964,7 +1967,15 @@ namespace OpenCAD2D
                 number = fallback.ToString("0.##", CultureInfo.InvariantCulture);
             }
 
-            number = prefix + number;
+            // AutoCAD 2021 suppresses the default R / diameter prefix whenever DIMPOST contains "<>" (even with an
+            // empty prefix such as "<> mm" or "<>"), keeping it only when DIMPOST is a plain suffix without "<>".
+            if (
+                !string.IsNullOrEmpty(prefix)
+                && (string.IsNullOrEmpty(dimpost) || dimpost.IndexOf("<>", StringComparison.Ordinal) < 0)
+            )
+            {
+                number = prefix + number;
+            }
 
             if (string.IsNullOrEmpty(typed))
             {
