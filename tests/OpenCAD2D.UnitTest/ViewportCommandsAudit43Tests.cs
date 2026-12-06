@@ -60,5 +60,22 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.False(Entity<DxfViewport>(document, vp).NonRectClipOn);
         }
+
+        [Fact]
+        public void Row16_Vpscale_ReportsScaleAndEndsWithoutAskingForANewScale()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "REC", P(0, 0), P(2000, 1000));
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MVIEW", P(10, 10), P(210, 110));
+            string vp = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number != 1).Handle;
+
+            Run(session, "VPSCALE", new[] { vp });
+
+            Assert.False(session.IsRunning);
+            Assert.Contains("PS:MS == 1:10", session.History);
+            Assert.Contains("Viewport Scale Factor = 0.1000", session.History);
+        }
     }
 }

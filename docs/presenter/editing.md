@@ -4971,8 +4971,7 @@ use?` and, on Yes, deletes the others, the scale that stands where the first of 
 would leave the list empty it says `The scale list must contain at least one scale.`. OK writes the list as it stands as one undo step: the scales taken out
 deleted, the ones renamed or given other units changed, the new ones added, each in its place (Move Up and Move Down
 move the entry of ACAD_SCALELIST, the SCALE and its handle kept); Cancel writes nothing. With no window to show the
-dialog, SCALELISTEDIT asks -SCALELISTEDIT's prompts. VPSCALE writes `PS:MS == 1:20` and asks
-a new scale, as 1:37.5. -SCALELISTEDIT asks as AutoCAD 2021's console does, word for word: `Enter option
+dialog, SCALELISTEDIT asks -SCALELISTEDIT's prompts. VPSCALE writes `PS:MS == 1:20` and `Viewport Scale Factor = 0.0500` and ends without prompting for a new scale. -SCALELISTEDIT asks as AutoCAD 2021's console does, word for word: `Enter option
 [?/Add/Delete/Reset/Exit] <Add>:`; ? lists each scale with its paper and drawing units and the scale they give; Add asks
 `Enter name for new scale:` (an empty name says `Must enter a valid name.` and one of more than 64 characters `Scale name
 too long.`, and the name is asked again) and `Enter scale ratio:` (1:3 or 2.5:1; anything else answers `Invalid entry. Expects a ratio

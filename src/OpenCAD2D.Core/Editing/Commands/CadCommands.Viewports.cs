@@ -46,9 +46,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// VPSCALE: the scale of the viewport worked through or selected alone, else of one picked, written as AutoCAD writes it
-        /// ("PS:MS == 1:20", "Viewport Scale Factor = 0.0500"); then a new scale asked, as 1:50 or 2:1, Enter keeping it, one
-        /// undo step.
+        /// VPSCALE: reports the scale of the viewport worked through or selected alone, else of one picked, written as AutoCAD's
+        /// Express Tools VPSCALE writes it ("PS:MS == 1:20", "Viewport Scale Factor = 0.0500") and ends without prompting for a
+        /// new scale.
         /// </summary>
         private static IEnumerable<CadPrompt> ViewportScale(CadCommandContext c)
         {
@@ -78,32 +78,6 @@ namespace OpenCAD2D
             string name = CadViewports.ScaleName(viewport.CustomScale);
             c.Write("PS:MS == " + name);
             c.Write("Viewport Scale Factor = " + CadCommandContext.Length(viewport.CustomScale));
-            yield return CadPrompt.ForString("Enter a new viewport scale (1:50, 2:1)", name);
-            string typed = (c.Input.Text ?? string.Empty).Trim();
-
-            if (c.Input.IsNone || typed.Length == 0 || string.Equals(typed, name, StringComparison.Ordinal))
-            {
-                yield break;
-            }
-
-            if (!CadViewports.TryReadScale(typed, out double scale))
-            {
-                c.Write("A scale is written as 1:50 or 2:1.");
-                yield break;
-            }
-
-            c.OpenUndoStep();
-            CadEditResult result = CadPropertyEditor.Set(
-                c.Document,
-                new[] { viewport.Handle },
-                "Custom scale",
-                scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
-            );
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>
