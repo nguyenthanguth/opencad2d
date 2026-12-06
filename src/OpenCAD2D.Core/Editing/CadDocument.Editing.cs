@@ -1565,7 +1565,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Keeps the drawing as it stands before the first edit, once.</summary>
-        private void EnsureStart()
+        internal void EnsureStart()
         {
             if (_states.Count == 0)
             {

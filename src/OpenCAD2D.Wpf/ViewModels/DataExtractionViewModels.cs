@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security;
 using System.Text;
 
 namespace OpenCAD2D.Wpf
@@ -1044,24 +1043,7 @@ namespace OpenCAD2D.Wpf
             if (_start == DataExtractionStart.EditExisting)
             {
                 string trimmed = (_existingFile ?? string.Empty).Trim().Trim('"');
-                string full = null;
-
-                if (trimmed.Length > 0 && !CadTrueTypeFonts.HasInvalidPathChars(trimmed))
-                {
-                    try
-                    {
-                        full = Path.GetFullPath(trimmed);
-                    }
-                    catch (Exception ex)
-                        when (ex is ArgumentException
-                            || ex is NotSupportedException
-                            || ex is PathTooLongException
-                            || ex is SecurityException
-                        )
-                    {
-                        full = null;
-                    }
-                }
+                string full = CadPaths.TryFullPath(trimmed);
 
                 if (full == null)
                 {

@@ -676,7 +676,7 @@ namespace OpenCAD2D.Wpf
             Details.Add(new SheetSetDetailRow("Subset", node.Parent?.Text ?? string.Empty));
             AddDescription(sheet?.Description);
             Details.Add(new SheetSetDetailRow("File", CadTrueTypeFonts.SafeFileName(drawing) ?? drawing));
-            Details.Add(new SheetSetDetailRow("Folder", DirectoryOf(drawing)));
+            Details.Add(new SheetSetDetailRow("Folder", CadPaths.SafeDirectoryName(drawing)));
             Details.Add(new SheetSetDetailRow("Layout", node.Found.LayoutName));
 
             if (exists)
@@ -848,23 +848,6 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex) when (IsFileProblem(ex))
             {
                 return false;
-            }
-        }
-
-        private static string DirectoryOf(string path)
-        {
-            if (string.IsNullOrEmpty(path) || CadTrueTypeFonts.HasInvalidPathChars(path))
-            {
-                return string.Empty;
-            }
-
-            try
-            {
-                return Path.GetDirectoryName(path) ?? string.Empty;
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException)
-            {
-                return string.Empty;
             }
         }
 
