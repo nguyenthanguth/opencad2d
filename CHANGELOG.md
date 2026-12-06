@@ -4,6 +4,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `MLEADER` now supports `leader Landing first`, `Content first` and the full `Options` loop (`Leader type`, `leader lAnding`, `Content type`, `Maxpoints`, `First angle`, `Second angle`, `eXit options`), remembers the placement order across runs, and writes `Invalid Input.` on invalid text at arrowhead and landing prompts, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** `-MTEXT` now validates and re-prompts on non-positive `Height`, out-of-range or negative `Line spacing` (with the inclusive distance range), negative `Width`, invalid or non-positive `Columns` widths/counts/gutters/heights, unknown `Style` names (`Invalid style name`), and Enter at `Specify opposite corner` (`2D point or option keyword required.`), and `TEXT`/`-TEXT` `Style` now re-prompts after reporting an unknown text style, matching AutoCAD 2021.
+
+- **FIXED.** `DIMRADIUS` and `DIMDIAMETER` now re-prompt `Select arc or circle:` instead of ending when a non-arc/circle is picked; `DIMLINEAR`, `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER` and `DIMANGULAR` now match AutoCAD 2021's `Invalid point input.` and `Invalid Input.` refusals, report the measured value (without `R`/`%%c` prefixes or text overrides) in `Dimension text = ...`, and report `Non-associative dimension created.` on `DIMANGULAR` vertex picks; and `QLEADER` now writes `Invalid Input.` on invalid text at its point and width prompts.
+
+- **FIXED.** `-STYLE` now refuses negative text heights with `Value must be positive.`, refuses non-numeric or non-positive width factors immediately (`Requires numeric value.` / `Value must be positive and nonzero.`), and refuses invalid answers at its Yes/No prompts with `Yes or No, please.`, re-prompting in each case as AutoCAD 2021 does.
+
+- **FIXED.** Draw and curve commands (`LINE`, `PLINE`, `CIRCLE`, `ARC`, `RECTANG`, `ELLIPSE`, `SPLINE`) now match AutoCAD 2021's validation loops and wording: `LINE` re-prompts `Specify first point:` on Enter with no prior segment or `Undo` at the first point; `PLINE` refuses negative widths/half-widths and `0`/`360` arc included angles immediately and re-prompts; `CIRCLE` writes `*Invalid*` for collinear `3P` / coincident `2P` and `Requires a TAN object-snap and selection of Circle, Arc, or Line.` for `Ttr`; `ARC` re-prompts `Value must be nonzero.` on `0` radius or chord length and exits with `*Invalid*` on collinear 3-point arcs (and after `No line or arc to continue.`); `RECTANG` `Area` uses `Requires numeric value.` and exits cleanly on `0` length or width; `ELLIPSE` re-prompts `Value must be positive and nonzero.` on `0` or negative other-axis distance; and `SPLINE` `Object` asks `Select polyline:` (`docs/presenter/editing.md`).
+
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

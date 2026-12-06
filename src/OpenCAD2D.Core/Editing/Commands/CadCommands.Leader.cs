@@ -262,7 +262,9 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify first leader point,", null, new[] { "Settings" }, "Settings");
+                yield return CadPrompt
+                    .ForPoint("Specify first leader point,", null, new[] { "Settings" }, "Settings")
+                    .Refusing("Invalid Input.");
 
                 if (c.Input.IsPoint)
                 {
@@ -291,6 +293,7 @@ namespace OpenCAD2D
                     : CadQLeaderAngle.Any;
                 yield return CadPrompt
                     .ForPoint("Specify next point", last)
+                    .Refusing("Invalid Input.")
                     .Previewing(LeaderPreview(c, points, settings.Spline, true, angle));
 
                 if (c.Input.IsPoint)
@@ -399,7 +402,9 @@ namespace OpenCAD2D
             // nought as nought. It asks none with Always left justify.
             if (settings.PromptForWidth && !settings.AlwaysLeftJustify)
             {
-                yield return CadPrompt.ForDistance("Specify text width", points[points.Count - 1], null, Length(0.0));
+                yield return CadPrompt
+                    .ForDistance("Specify text width", points[points.Count - 1], null, Length(0.0))
+                    .Refusing("Invalid Input.");
                 words.Width = c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0 ? c.Input.Number : 0.0;
 
                 if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Number)

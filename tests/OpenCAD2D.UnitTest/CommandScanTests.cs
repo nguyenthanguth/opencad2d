@@ -182,8 +182,12 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
             Run(session, "C");
-            Assert.False(session.IsRunning);
-            Assert.Contains(session.History, line => line.Contains("Content first"));
+            Assert.True(session.IsRunning);
+            Assert.Equal(
+                "Specify first corner of text or [leader arrowHead first/leader Landing first/Options] <Options>:",
+                session.PromptText
+            );
+            Run(session, Esc);
         }
 
         [Fact]
