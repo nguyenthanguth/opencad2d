@@ -1923,7 +1923,7 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Fit"))
             {
-                frame = c.Space.PaperBounds;
+                frame = c.Space.PrintableBounds;
             }
             else if (c.Input.Is("Object"))
             {

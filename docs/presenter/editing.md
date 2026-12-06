@@ -5131,7 +5131,7 @@ recording a cursor move for 20 000 lines in view, 4.2 ms for 100 000); a drawing
 the frame alone. The preview is worked out by the rules the edit itself follows (the turn of a viewport, clipped or not,
 included), and tests compare it with what each edit then leaves. PASTECLIP of a viewport copied from a layout previews it at the cursor
 the same way, the model being that of the drawing it goes into. A viewport has no place in model space: PASTECLIP there leaves the
-viewports of the copy out, says so, and pastes the rest. MVIEW's Object option makes a viewport of a closed
+viewports of the copy out, says so, and pastes the rest. MVIEW's Fit option (the default on Enter) sizes the new viewport to the layout's printable area inside its plot margins rather than the whole paper sheet (10.5 by 8.0 on Letter with 0.25 in margins, 405 by 257 on A3 with 7.5/20 mm margins). MVIEW's Object option makes a viewport of a closed
 polyline, circle, ellipse, spline or region picked (`Select object to clip viewport:`): its frame the box of the object, the
 object its border; an open polyline says `Clip object must be closed.` and any other entity `Invalid viewport clip object.`,
 and the command asks again. Its Polygonal option asks `Specify start point:` and `Specify next point or [Arc/Close/Length/Undo]:` as

@@ -183,5 +183,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Viewport is view-locked. Switching to Paper space.", added);
             Assert.Equal("Switching back to Model space.", added.Last());
         }
+
+        [Fact]
+        public void Row6_MviewFit_UsesPrintableAreaNotWholeSheet()
+        {
+            // Letter 11x8.5 in landscape with 0.25 in margins: sheet (-0.25,-0.25)-(10.75,8.25), printable (0,0)-(10.5,8.0).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", P(0, 0), P(100, 80), Enter);
+            CadSpace layout = document.Spaces[1];
+            layout.Layout.CanonicalMediaName = "Letter_(215.90_x_279.40_MM)";
+            layout.Layout.PlotPaperUnits = DxfPlotPaperUnit.Inches;
+            layout.Layout.PlotRotation = DxfPlotRotation.Degrees090;
+            layout.Layout.PlotPaperMargins = new DxfExtents2d(
+                new GeometryHelper.Geometry.GeoPoint2(6.35, 6.35),
+                new GeometryHelper.Geometry.GeoPoint2(6.35, 6.35)
+            );
+            layout.Layout.PlotOrigin = new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0);
+            layout.ForgetPaper();
+            document.CurrentSpace = layout;
+
+            Run(session, "MVIEW", "F");
+
+            DxfViewport vp = All<DxfViewport>(layout).Last(v => v.Number != 1);
+            Assert.Equal(5.25, vp.CenterPoint.X, 6);
+            Assert.Equal(4.0, vp.CenterPoint.Y, 6);
+            Assert.Equal(10.5, vp.Width, 6);
+            Assert.Equal(8.0, vp.Height, 6);
+
+            // A3 420x297 mm with 7.5 mm side margins and 20 mm top/bottom margins: printable (0,0)-(405,257).
+            CadDocument a3Doc = LayoutTests.TwoViewports();
+            CadSpace plan = a3Doc.Spaces.Single(s => s.Name == "Plan");
+            a3Doc.CurrentSpace = plan;
+            CadCommandSession a3Session = Session(a3Doc);
+            Run(a3Session, "MVIEW", Enter);
+
+            DxfViewport a3Vp = All<DxfViewport>(plan).Last(v => v.Number != 1);
+            Assert.Equal(202.5, a3Vp.CenterPoint.X, 6);
+            Assert.Equal(128.5, a3Vp.CenterPoint.Y, 6);
+            Assert.Equal(405.0, a3Vp.Width, 6);
+            Assert.Equal(257.0, a3Vp.Height, 6);
+        }
     }
 }

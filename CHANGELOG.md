@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `MVIEW Fit` now sizes the new viewport to the layout's printable area (inside the plot margins, e.g. 10.5×8.0 on Letter with 0.25 in margins and 405×257 on A3 with 7.5/20 mm margins) instead of the whole paper sheet, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `ZOOM` now accepts `nXP` in Model Space, Paper Space and locked viewports (scaling relative to the current view like `nX`, matching AutoCAD 2021) and prints `Viewport is view-locked. Switching to Paper space.` and `Switching back to Model space.` when zooming inside a locked viewport (`docs/presenter/editing.md`).
 
 - **FIXED.** `VPMAX` in Paper Space now reports `No viewports available to maximize.` and exits when the layout has no enterable viewport, and maximizes the sole viewport directly without prompting when the layout has only one viewport, matching AutoCAD 2021 (`docs/presenter/editing.md`).
