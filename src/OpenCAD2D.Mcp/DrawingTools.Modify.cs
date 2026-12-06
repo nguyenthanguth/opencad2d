@@ -705,9 +705,14 @@ namespace OpenCAD2D.Mcp
             [Description("The radius in millimetres, 0 or more.")] double radius,
             [Description("The second object; leave out to round every corner of the polyline first.")]
                 string second = null,
-            [Description("A point [x, y] on the first object, to choose the side where two objects cross.")]
+            [Description(
+                "A point [x, y] on the first object (away from any crossing so it is nearest; refused if another object is nearer), to choose the side where two objects cross."
+            )]
                 double[] first_point = null,
-            [Description("A point [x, y] on the second object.")] double[] second_point = null
+            [Description(
+                "A point [x, y] on the second object (away from any crossing so it is nearest; refused if another object is nearer)."
+            )]
+                double[] second_point = null
         ) => _session.Run("fillet", true, drawing =>
             {
                 List<string> list = Handles(second == null ? new[] { first } : new[] { first, second });
@@ -749,9 +754,14 @@ namespace OpenCAD2D.Mcp
             [Description("The distance cut from the first line, in millimetres, 0 or more.")] double distance1,
             [Description("The distance cut from the second line; the same as distance1 where left out.")]
                 double? distance2 = null,
-            [Description("A point [x, y] on the first line, to choose the side where the lines cross.")]
+            [Description(
+                "A point [x, y] on the first line (away from the crossing so it is nearest; refused if another object is nearer), to choose the side where the lines cross."
+            )]
                 double[] first_point = null,
-            [Description("A point [x, y] on the second line.")] double[] second_point = null
+            [Description(
+                "A point [x, y] on the second line (away from the crossing so it is nearest; refused if another object is nearer)."
+            )]
+                double[] second_point = null
         ) => _session.Run("chamfer", true, drawing =>
             {
                 List<string> list = Handles(new[] { first, second });
@@ -829,7 +839,10 @@ namespace OpenCAD2D.Mcp
             [Description("How: delta, total or percent.")] string mode,
             [Description("The delta or total length in millimetres, or the percentage (100 leaves the length).")]
                 double value,
-            [Description("A point [x, y] on the object near the end to change.")] double[] end_point
+            [Description(
+                "A point [x, y] on the object near the end to change (refused if another object is nearer than the given handle)."
+            )]
+                double[] end_point
         ) => _session.Run("lengthen", true, drawing =>
             {
                 List<string> list = Handles(new[] { handle });

@@ -279,12 +279,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The spline of control vertices AutoCAD's SPLINE of the CV method makes on points: of the degree, lowered to the
-        /// points less one where they are fewer, clamped, its knots a step apart; closed, the periodic spline on the points as
-        /// SPLINEDIT closes one, of the degree asked however few the points. Null for fewer than two points, or three for a
-        /// closed one.
-        /// </summary>
-        /// <summary>
         /// Builds a closed periodic NURBS spline on control points using AutoCAD 2021's clamped periodic representation
         /// (shared by the SPLINE command and MCP <c>add_spline</c>).
         /// </summary>
@@ -295,6 +289,12 @@ namespace OpenCAD2D
             return spline;
         }
 
+        /// <summary>
+        /// The spline of control vertices AutoCAD's SPLINE of the CV method makes on points: of the degree, lowered to the
+        /// points less one where they are fewer, clamped, its knots a step apart; closed, the periodic spline on the points as
+        /// SPLINEDIT closes one, of the degree asked however few the points. Null for fewer than two points, or three for a
+        /// closed one.
+        /// </summary>
         private static DxfSpline ControlSpline(
             CadCommandContext c,
             IReadOnlyList<GeoPoint3> points,

@@ -254,7 +254,7 @@ namespace OpenCAD2D.Mcp
                 : null;
 
         /// <summary>Creates missing parent folders of <paramref name="full"/> for <paramref name="work"/>, and removes empty folders it created if <paramref name="work"/> fails.</summary>
-        private static T WithOutputFolder<T>(string full, Func<T> work)
+        internal static T WithOutputFolder<T>(string full, Func<T> work)
         {
             var created = new List<string>();
             string folder = Path.GetDirectoryName(full);

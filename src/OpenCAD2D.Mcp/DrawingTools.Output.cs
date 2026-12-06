@@ -459,7 +459,9 @@ namespace OpenCAD2D.Mcp
                 IReadOnlyList<string> left =
                     drawing is RemoteBackend app && app.AppHas(RemoteOps.SaveCopy)
                         ? McpOutput.SaveCopy(drawing, full, kind, code, overwrite)
-                        : WithNewFolder(full, () => McpOutput.SaveCopy(drawing, full, kind, code, overwrite));
+                        : McpOutput.WithOutputFolder(full, () =>
+                            McpOutput.SaveCopy(drawing, full, kind, code, overwrite)
+                        );
                 string writtenVersion = code
                     ?? (
                         kind == "dwg"
@@ -475,48 +477,6 @@ namespace OpenCAD2D.Mcp
                     LeftOut = left,
                 };
             });
-
-        /// <summary>Creates missing parent folders of <paramref name="full"/> for <paramref name="work"/>, removing empty folders it created if <paramref name="work"/> fails.</summary>
-        private static T WithNewFolder<T>(string full, Func<T> work)
-        {
-            var created = new List<string>();
-            string folder = Path.GetDirectoryName(full);
-
-            for (
-                string dir = folder;
-                !string.IsNullOrEmpty(dir) && !Directory.Exists(dir);
-                dir = Path.GetDirectoryName(dir)
-            )
-            {
-                created.Add(dir);
-            }
-
-            if (created.Count > 0)
-            {
-                Directory.CreateDirectory(folder);
-            }
-
-            try
-            {
-                return work();
-            }
-            catch
-            {
-                foreach (string dir in created)
-                {
-                    try
-                    {
-                        if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
-                        {
-                            Directory.Delete(dir);
-                        }
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
-                }
-
-                throw;
-            }
-        }
 
         private static string Format(string path, string format)
         {

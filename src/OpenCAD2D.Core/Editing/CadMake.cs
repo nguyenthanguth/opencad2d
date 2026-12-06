@@ -110,7 +110,7 @@ namespace OpenCAD2D
     /// <item><term>set_transparency</term><description><c>handles</c>, <c>percent</c> (0 solid to 90, or -1 for ByLayer); the handles.</description></item>
     /// <item><term>hatchFromHandles</term><description><c>handles</c> of closed polylines, circles, whole ellipses, or lines, arcs, open polylines and elliptic arcs that join end to end, each once, all in the layout, and any of <c>layout</c> (Model where left out), <c>pattern</c> (ANSI31 where left out), <c>scale</c> (1), <c>angle</c> (degrees, 0), <c>layer</c> (the current layer where left out), <c>color</c> (an index) and <c>linetype</c>: a hatch of the area they enclose, the first outline the outer one, which follows no object; one undo step; the handle of the hatch. Only the objects of the handles are read, whatever else the drawing holds.</description></item>
     /// <item><term>set_attribute</term><description><c>handle</c> of a block reference, <c>tag</c>, <c>value</c>; the handle.</description></item>
-    /// <item><term>insert_block</term><description><c>name</c> of a block, <c>at</c> ([x, y]), <c>scale</c> (above 0; 1 where left out), <c>rotation</c> (degrees, counter-clockwise; 0 where left out) and <c>rows</c> (pairs of an attribute's tag and its words; an attribute left out or given no words keeps its default): an INSERT in the working space as the command makes it, with no prompt and no dialog; the handle of the INSERT.</description></item>
+    /// <item><term>insert_block</term><description><c>name</c> of a block, <c>at</c> ([x, y]), <c>scale</c> (above 0; 1 where left out), <c>rotation</c> (degrees, counter-clockwise; 0 where left out), <c>rows</c> (pairs of an attribute's tag and its words; an attribute left out or given no words keeps its default) and any of <c>layer</c> (created in the same step where missing), <c>color</c> (0 to 256) and <c>layout</c> (the working space where left out): an INSERT as the command makes it, with no prompt and no dialog; the handle of the INSERT.</description></item>
     /// <item><term>current_layer</term><description><c>name</c>; the name.</description></item>
     /// <item><term>add_mleader_style</term><description><c>name</c> (a name no multileader style has), <c>from</c> (the style whose settings it takes; the presenter's metric Standard where left out) and any of <c>text_style</c>, <c>text_height</c> (above 0), <c>arrow</c> (an arrowhead of <see cref="CadArrowheads.Names"/>), <c>arrow_size</c>, <c>landing_gap</c>, <c>landing_length</c> (0 or more), <c>landing</c> (whether a landing is made), <c>scale</c> (above 0) or <c>annotative</c> (true; not with <c>scale</c>); all lengths in millimetres; the name. One undo step.</description></item>
     /// <item><term>add_dim_style</term><description><c>name</c> (a name no dimension style has, no <c>$</c>), optional <c>text_style</c>, <c>scale</c>, <c>text_height</c>, <c>arrow_size</c> and <c>variables</c> (pairs of a variable name and its number); starts from ISO-25 defaults even when the drawing lacks ISO-25; the name. One undo step.</description></item>
@@ -428,33 +428,13 @@ namespace OpenCAD2D
                                 if (place.HasValue)
                                 {
                                     int idx = (int)place.Value - 1;
-
-                                    if (idx >= 0 && idx < 9)
-                                    {
-                                        CadCommands.RejustifyDbText(
-                                            scope.Document,
-                                            text,
-                                            place.Value,
-                                            idx % 3,
-                                            3 - idx / 3
-                                        );
-                                    }
-                                    else
-                                    {
-                                        GeoPoint3 anchor = text.IsDefaultAlignment
-                                            ? text.Position
-                                            : text.AlignmentPoint;
-                                        text.Justify = place.Value;
-
-                                        if (place.Value == DxfAttachmentPoint.BaseLeft)
-                                        {
-                                            text.Position = anchor;
-                                        }
-                                        else
-                                        {
-                                            text.AlignmentPoint = anchor;
-                                        }
-                                    }
+                                    CadCommands.RejustifyDbText(
+                                        scope.Document,
+                                        text,
+                                        place.Value,
+                                        idx % 3,
+                                        3 - idx / 3
+                                    );
                                 }
                             }
                             else if (live is DxfMText mtext)

@@ -614,7 +614,7 @@ namespace OpenCAD2D.Mcp
                 string text = kind == "graph" ? drawing.ExportGraph(space, tolerance) : drawing.ExportJson(space);
 
                 var encoding = new UTF8Encoding(false);
-                WithNewFolder(full, () =>
+                McpOutput.WithOutputFolder(full, () =>
                 {
                     File.WriteAllText(full, text, encoding);
                     return 0;

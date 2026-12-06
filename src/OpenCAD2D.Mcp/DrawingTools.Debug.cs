@@ -215,7 +215,7 @@ namespace OpenCAD2D.Mcp
                 }
                 else
                 {
-                    WithNewFolder(full, () =>
+                    McpOutput.WithOutputFolder(full, () =>
                     {
                         McpOutput.Dump(drawing, full);
                         return 0;
