@@ -336,7 +336,11 @@ namespace OpenCAD2D
 
             if (!result.Succeeded && erased != null)
             {
-                c.Write("Unable to erase polyline.");
+                if (string.IsNullOrEmpty(result.Message))
+                {
+                    c.Write("Unable to erase polyline.");
+                }
+
                 c.Apply(null, s => s.Append(c.Space, wipeout));
             }
         }

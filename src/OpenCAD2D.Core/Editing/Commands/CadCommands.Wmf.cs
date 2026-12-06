@@ -362,12 +362,7 @@ namespace OpenCAD2D
             };
         }
 
-        /// <summary>
-        /// The text style of a look of a face, "WMF-Arial0" for the first look of Arial the file uses, "WMF-Arial1" for the second
-        /// and so on: made of the face with its bold and italic file, or the one the drawing has already with the look. A look is
-        /// the face (letters of either case the same), bold (a weight of 700), italic, character set and pitch and family, as
-        /// AutoCAD 2021 tells them apart; underline and strike-out do not make another.
-        /// </summary>
+        /// <summary>Strips characters illegal in DXF symbol table names from a font face name.</summary>
         private static string SanitizeTableFace(string face)
         {
             if (string.IsNullOrEmpty(face))
@@ -385,9 +380,16 @@ namespace OpenCAD2D
                 }
             }
 
-            return clean.Length > 0 ? clean.ToString().Trim() : "Font";
+            string trimmed = clean.ToString().Trim();
+            return trimmed.Length > 0 ? trimmed : "Font";
         }
 
+        /// <summary>
+        /// The text style of a look of a face, "WMF-Arial0" for the first look of Arial the file uses, "WMF-Arial1" for the second
+        /// and so on: made of the face with its bold and italic file, or the one the drawing has already with the look. A look is
+        /// the face (letters of either case the same), bold (a weight of 700), italic, character set and pitch and family, as
+        /// AutoCAD 2021 tells them apart; underline and strike-out do not make another.
+        /// </summary>
         private static string WmfStyle(DxfDatabase database, CadWmfShape shape)
         {
             string safeFace = SanitizeTableFace(shape.Face);

@@ -184,11 +184,7 @@ namespace OpenCAD2D
             public GeoPoint2? TopLeft { get; set; }
         }
 
-        /// <summary>
-        /// The words of a text as MTEXT writes them: a backslash and a brace as their codes, a TEXT's <c>%%u</c> and <c>%%o</c>
-        /// toggles as <c>\L \l</c> and <c>\O \o</c> (one left open closed at the end) and its <c>%%nnn</c> as the character, an
-        /// MTEXT's own codes kept; its lines run together by spaces where the paragraphs are not kept.
-        /// </summary>
+        /// <summary>Replaces unescaped <c>\P</c> paragraph breaks with spaces while preserving escaped backslashes such as <c>\\P</c>.</summary>
         private static string FlattenParagraphBreaks(string contents)
         {
             var result = new StringBuilder(contents.Length);
@@ -226,6 +222,11 @@ namespace OpenCAD2D
             return result.ToString();
         }
 
+        /// <summary>
+        /// The words of a text as MTEXT writes them: a backslash and a brace as their codes, a TEXT's <c>%%u</c> and <c>%%o</c>
+        /// toggles as <c>\L \l</c> and <c>\O \o</c> (one left open closed at the end) and its <c>%%nnn</c> as the character, an
+        /// MTEXT's own codes kept; its lines run together by spaces where the paragraphs are not kept.
+        /// </summary>
         private static string ContentsOf(DxfEntity entity, bool paragraphs)
         {
             if (entity is DxfMText mtext)

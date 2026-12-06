@@ -63,6 +63,12 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal(2, document.Database.Aunits);
             Assert.Equal(Math.PI, document.Database.Angbase, 5);
+
+            // Under UCS rotated 45 deg, picking UCS 0,0 -> 10,0 sets ANGBASE to 0 (UCS east, matching AutoCAD 2021 probe7).
+            Run(session, "UCS", "Z", "45");
+            Run(session, "-UNITS", "2", "4", "1", "4", "0,0", "10,0", "N");
+            Assert.False(session.IsRunning);
+            Assert.Equal(0.0, document.Database.Angbase, 5);
         }
 
         // #121c: SPELL skips DxfAttributeReference sitting on a locked layer even when its parent insert is on an unlocked layer.

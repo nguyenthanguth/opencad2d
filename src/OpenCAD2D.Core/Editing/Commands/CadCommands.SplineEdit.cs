@@ -186,14 +186,11 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>
-        /// A spline of fit points closed through its first point, the periodic cubic AutoCAD makes (its first point again as
-        /// the last), or opened again: the cubic through the points without that last one, as AutoCAD gives back (the library
-        /// keeps a closed spline closed, so the open one is fitted on a spline of its own and its data given to this one).
-        /// </summary>
+        /// <summary>Maps a non-writable custom knot parameterization (from Kink/Trim/Break) to Chord before writing FitData.</summary>
         private static DxfKnotParameterizationEnum WritableKnotParam(DxfKnotParameterizationEnum param) =>
             param == DxfKnotParameterizationEnum.CustomParameterization ? DxfKnotParameterizationEnum.Chord : param;
 
+        /// <summary>Builds a writable copy of <paramref name="data"/> with <paramref name="points"/>.</summary>
         private static DxfFitData RebuildFitData(DxfFitData data, IReadOnlyList<GeoPoint3> points) =>
             new DxfFitData(points, data.Degree, data.FitTolerance)
             {
@@ -204,6 +201,11 @@ namespace OpenCAD2D
                 Periodic = data.Periodic,
             };
 
+        /// <summary>
+        /// A spline of fit points closed through its first point, the periodic cubic AutoCAD makes (its first point again as
+        /// the last), or opened again: the cubic through the points without that last one, as AutoCAD gives back (the library
+        /// keeps a closed spline closed, so the open one is fitted on a spline of its own and its data given to this one).
+        /// </summary>
         private static void SplineClosed(DxfSpline spline, bool close, Tolerance tolerance)
         {
             DxfFitData data = spline.FitData;

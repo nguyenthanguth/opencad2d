@@ -470,7 +470,9 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (XClipHasZeroArea(points, c.Session.Tolerance.EqualPoint))
+                    double areaTolerance = c.Session.Tolerance.EqualPoint * c.Session.Tolerance.EqualPoint;
+
+                    if (points.Count < 3 || Math.Abs(Area(points)) <= areaTolerance)
                     {
                         c.Write("Boundaries with zero area are not acceptable.");
                         yield break;
@@ -596,11 +598,19 @@ namespace OpenCAD2D
         /// <summary>The area of a polygon, positive where it runs counter-clockwise.</summary>
         private static double Area(IReadOnlyList<GeoPoint2> points)
         {
+            if (points.Count < 3)
+            {
+                return 0.0;
+            }
+
+            GeoPoint2 origin = points[0];
             double sum = 0.0;
 
             for (int i = 0, j = points.Count - 1; i < points.Count; j = i++)
             {
-                sum += points[j].X * points[i].Y - points[i].X * points[j].Y;
+                sum +=
+                    (points[j].X - origin.X) * (points[i].Y - origin.Y)
+                    - (points[i].X - origin.X) * (points[j].Y - origin.Y);
             }
 
             return sum / 2.0;
@@ -913,7 +923,7 @@ namespace OpenCAD2D
                     points.RemoveAt(points.Count - 1);
                 }
 
-                if (XClipHasZeroArea(points, tolerance))
+                if (points.Count < 3 || Math.Abs(Area(points)) <= tolerance * tolerance)
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
                     yield break;
@@ -928,30 +938,6 @@ namespace OpenCAD2D
                 picked.AddRange(points);
                 yield break;
             }
-        }
-
-        /// <summary>Whether a clip boundary polygon is degenerate (fewer than 3 vertices, area below tolerance squared, or altitude below tolerance).</summary>
-        private static bool XClipHasZeroArea(IReadOnlyList<GeoPoint2> points, double tolerance)
-        {
-            if (points.Count < 3)
-            {
-                return true;
-            }
-
-            GeoPoint2 origin = points[0];
-            double twice = 0.0;
-            double perimeter = 0.0;
-
-            for (int i = 0; i < points.Count; i++)
-            {
-                GeoPoint2 a = points[i];
-                GeoPoint2 b = points[(i + 1) % points.Count];
-                twice += (a.X - origin.X) * (b.Y - origin.Y) - (b.X - origin.X) * (a.Y - origin.Y);
-                perimeter += (b - a).Length;
-            }
-
-            double area = Math.Abs(twice) * 0.5;
-            return area <= tolerance * tolerance || 2.0 * area <= perimeter * tolerance;
         }
     }
 }

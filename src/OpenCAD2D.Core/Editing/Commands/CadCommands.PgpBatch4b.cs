@@ -461,7 +461,6 @@ namespace OpenCAD2D
             next.TakeBlockOf(layout);
 
             IReadOnlyList<DxfEntity> order = nextBlock.DrawOrderTable?.GetFullDrawOrder();
-            ForgetOverrides(database, block);
 
             foreach (DxfEntity entity in block.ToList())
             {

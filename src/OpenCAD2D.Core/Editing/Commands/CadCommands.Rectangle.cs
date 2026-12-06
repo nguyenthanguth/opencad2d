@@ -106,6 +106,13 @@ namespace OpenCAD2D
             return new[] { first, p1, new GeoPoint2(p1.X - sin * ly, p1.Y + cos * ly), p3 };
         }
 
+        /// <summary>Whether both coordinates of <paramref name="point"/> are finite numbers.</summary>
+        private static bool IsFinitePoint(GeoPoint2 point) =>
+            !double.IsNaN(point.X)
+            && !double.IsInfinity(point.X)
+            && !double.IsNaN(point.Y)
+            && !double.IsInfinity(point.Y);
+
         /// <summary>
         /// The rectangle of four corners, in the modes in force: the corners cut by a chamfer or rounded by a fillet where
         /// the sides are long enough (one side at least the two distances, or twice the radius), which AutoCAD otherwise draws
@@ -113,12 +120,6 @@ namespace OpenCAD2D
         /// takes its chamfer back along the side that comes to it by the first distance and forward along the side that leaves
         /// it by the second, a negative distance cutting outwards, and a fillet is the arc of a quarter between the same points.
         /// </summary>
-        private static bool IsFinitePoint(GeoPoint2 point) =>
-            !double.IsNaN(point.X)
-            && !double.IsInfinity(point.X)
-            && !double.IsNaN(point.Y)
-            && !double.IsInfinity(point.Y);
-
         private static DxfPolyline BuildRectangle(CadCommandContext c, GeoPoint2[] corners, double defaultElevation)
         {
             CadUcs ucs = c.Session.Ucs;

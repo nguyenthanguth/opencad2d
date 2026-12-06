@@ -162,7 +162,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-5.0, updated.BackClip.Value, 6);
         }
 
-        // #89b: XCLIP Polygonal accepts valid small 0.02 x 0.02 triangle (area 2e-4 < EqualPoint 1e-3) and rejects thin sliver 1e6 x 5e-4 (area 250 >> EqualPoint).
+        // #89b: XCLIP Polygonal compares area against EqualPoint^2 (accepting valid 0.02 x 0.02 triangle and rejecting degenerate 1e8 x 1e-15 sliver, matching AutoCAD 2021 probe7).
         [Fact]
         public void XClip_PolygonalAreaCheck_AcceptsTinyTriangleAndRejectsThinSliver()
         {
@@ -176,58 +176,50 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(database, "xclip-area.dxf");
             CadCommandSession session = Session(document);
 
-            // Small valid 0.02 x 0.02 triangle (side 0.02 >> EqualPoint 1e-3, area = 2e-4 < EqualPoint 1e-3).
+            // Small valid 0.02 x 0.02 triangle (side 0.02 >> EqualPoint 1e-3, area = 2e-4 < EqualPoint 1e-3 but > EqualPoint^2 1e-6).
             Run(session, "XCLIP", new[] { insert.Handle }, Enter, "N", "P", P(0, 0), P(0.02, 0), P(0, 0.02), Enter);
             Assert.False(session.IsRunning);
             Assert.NotNull(((DxfBlockReference)document.FindEntity(insert.Handle)).SpatialFilter);
 
-            // Degenerate thin sliver 1e6 x 5e-4 (area = 250 >> EqualPoint, but altitude ~5e-4 <= EqualPoint 1e-3).
-            Run(session, "XCLIP", new[] { insert.Handle }, Enter, "N", "Y", "P", P(0, 0), P(1e6, 0), P(0, 5e-4), Enter);
+            // Degenerate sliver 1e8 x 1e-15 (area = 5e-8 <= EqualPoint^2 1e-6, rejected by AutoCAD 2021 probe7).
+            Run(
+                session,
+                "XCLIP",
+                new[] { insert.Handle },
+                Enter,
+                "N",
+                "Y",
+                "P",
+                P(0, 0),
+                P(1e8, 0),
+                P(0, 1e-15),
+                Enter
+            );
             Assert.Contains("Boundaries with zero area are not acceptable.", session.History);
         }
 
-        // #98: Deleting Layout1 (*Paper_Space) cleans VP layer overrides; deleting Layout2 clears DxfViewTableRecord.Layout.
+        // #98: Deleting a non-primary layout (Layout2) strips the dangling group 330 layout handle from ADSK_XREC_VTRVIEWINFO on its saved views.
         [Fact]
-        public void LayoutDelete_CleansOverridesOnPaperSpaceHolderAndClearsViewLayoutOnOtherLayout()
+        public void LayoutDelete_ClearsDanglingViewLayoutHandleOnNonPrimaryLayout()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
-            // Create Layout2 and switch to it to save a paperspace view on Layout2.
+            // Create Layout2 and save a paperspace view on Layout2 (writes group 330 -> Layout2 handle in ADSK_XREC_VTRVIEWINFO).
             Run(session, "-LAYOUT", "N", "Layout2");
             Run(session, "CTAB", "Layout2");
             Run(session, "-VIEW", "W", "V_L2", P(0, 0), P(100, 100));
-            DxfViewTableRecord viewL2 = document.Database.ViewTable["V_L2"];
-            Assert.NotNull(viewL2.Layout);
+            DxfViewTableRecord viewBefore = document.Database.ViewTable["V_L2"];
+            Assert.NotNull(viewBefore.Layout);
+            DxfXrecord infoBefore = (DxfXrecord)viewBefore.ExtensionDictionary.GetAt("ADSK_XREC_VTRVIEWINFO");
+            Assert.Contains(infoBefore.Data, g => g.TypeCode == 330);
 
-            // Put a VP color override on a viewport in Layout1 (*Paper_Space).
-            Run(session, "CTAB", "Layout1");
-            var vp = new DxfViewport
-            {
-                CenterPoint = new GeoPoint3(50, 50, 0),
-                Width = 40,
-                Height = 30,
-                ViewCenter = new GeoPoint2(0, 0),
-                ViewHeight = 30,
-                On = true,
-            };
-            document.ApplyEdit("add-vp-l1", null, s =>
-            {
-                s.Append(document.CurrentSpace, vp);
-                s.Database.LayerTable["0"].GetViewportOverrides(vp).Color = DxfColor.FromColorIndex(
-                    DxfColorMethod.ByAci,
-                    1
-                );
-            });
-            Assert.True(document.Database.LayerTable["0"].HasOverrides);
-
-            // Delete Layout2 -> view V_L2's Layout must be cleared to null.
+            // Delete Layout2 -> V_L2 stays in ViewTable with Layout == null AND no dangling group 330 handle in ADSK_XREC_VTRVIEWINFO.
             Run(session, "-LAYOUT", "D", "Layout2");
-            Assert.Null(document.Database.ViewTable["V_L2"].Layout);
-
-            // Delete Layout1 (*Paper_Space holder) -> VP override on layer "0" must be forgotten.
-            Run(session, "-LAYOUT", "D", "Layout1");
-            Assert.False(document.Database.LayerTable["0"].HasOverrides);
+            DxfViewTableRecord viewAfter = document.Database.ViewTable["V_L2"];
+            Assert.Null(viewAfter.Layout);
+            DxfXrecord infoAfter = (DxfXrecord)viewAfter.ExtensionDictionary.GetAt("ADSK_XREC_VTRVIEWINFO");
+            Assert.DoesNotContain(infoAfter.Data, g => g.TypeCode == 330);
         }
 
         // #100: -VIEW Window rejects infinite box; -VIEW Settings Layer snapshot accepts C/Cancel.

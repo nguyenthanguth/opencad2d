@@ -554,7 +554,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    angbase = Math.Atan2(dir.Y, dir.X);
+                    angbase = c.Session.Ucs.AngleToUcs(Math.Atan2(dir.Y, dir.X));
                     break;
                 }
 
