@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `ZOOM` now accepts `nXP` in Model Space, Paper Space and locked viewports (scaling relative to the current view like `nX`, matching AutoCAD 2021) and prints `Viewport is view-locked. Switching to Paper space.` and `Switching back to Model space.` when zooming inside a locked viewport (`docs/presenter/editing.md`).
+
 - **FIXED.** `VPMAX` in Paper Space now reports `No viewports available to maximize.` and exits when the layout has no enterable viewport, and maximizes the sole viewport directly without prompting when the layout has only one viewport, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `VPSCALE` now ends immediately after reporting `PS:MS == ...` and `Viewport Scale Factor = ...`, without prompting for a new scale, matching AutoCAD Express Tools (`docs/presenter/editing.md`).

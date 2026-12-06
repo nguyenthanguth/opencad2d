@@ -118,5 +118,70 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal(second, document.MaximizedViewportHandle);
         }
+
+        [Fact]
+        public void Row10_ZoomNxp_WorksInModelSpacePaperSpaceAndLockedViewportWithSpaceMessages()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "REC", P(0, 0), P(2000, 1000));
+
+            // 1) Model space: ZOOM 2XP and ZOOM S 0.5XP scale the current view like nX.
+            var modelView = new CadView(1000, 500);
+            modelView.ZoomToHeight(1000, 500, 1000);
+            session.View = modelView;
+            double startModelPpu = modelView.PixelsPerUnit;
+
+            Run(session, "ZOOM", "2XP");
+            Assert.False(session.IsRunning);
+            Assert.Equal(2.0 * startModelPpu, modelView.PixelsPerUnit, 9);
+
+            Run(session, "ZOOM", "S", "0.5XP");
+            Assert.False(session.IsRunning);
+            Assert.Equal(startModelPpu, modelView.PixelsPerUnit, 9);
+
+            // 2) Paper space: ZOOM 2XP and ZOOM S 0.5XP scale the paper view like nX.
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MVIEW", P(10, 10), P(210, 110));
+            string vp = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number != 1).Handle;
+            var paperView = new CadView(800, 600);
+            paperView.ZoomTo(new DisplayBox(0, 0, 420, 297));
+            session.View = paperView;
+            double startPaperPpu = paperView.PixelsPerUnit;
+
+            Run(session, "ZOOM", "2XP");
+            Assert.False(session.IsRunning);
+            Assert.Equal(2.0 * startPaperPpu, paperView.PixelsPerUnit, 9);
+
+            Run(session, "ZOOM", "S", "0.5XP");
+            Assert.False(session.IsRunning);
+            Assert.Equal(startPaperPpu, paperView.PixelsPerUnit, 9);
+
+            // 3) Locked viewport in MSPACE: prints AutoCAD's space-switch messages, keeps viewport ViewHeight, scales paper.
+            Entity<DxfViewport>(document, vp).Locked = true;
+            double vpHeightBefore = Entity<DxfViewport>(document, vp).ViewHeight;
+            Assert.True(document.EnterViewport(vp));
+
+            int historyBefore = session.History.Count;
+            Run(session, "ZOOM", "2XP");
+            Assert.False(session.IsRunning);
+            Assert.Equal(vpHeightBefore, Entity<DxfViewport>(document, vp).ViewHeight, 9);
+            Assert.Equal(2.0 * startPaperPpu, paperView.PixelsPerUnit, 9);
+            Assert.Equal(vp, document.ActiveViewport?.Handle);
+            string[] added = session.History.Skip(historyBefore).ToArray();
+            Assert.Contains("Viewport is view-locked. Switching to Paper space.", added);
+            Assert.Equal("Switching back to Model space.", added.Last());
+
+            // ZOOM S 0.5XP in a locked viewport also switches to paper space and back.
+            historyBefore = session.History.Count;
+            Run(session, "ZOOM", "S", "0.5XP");
+            Assert.False(session.IsRunning);
+            Assert.Equal(vpHeightBefore, Entity<DxfViewport>(document, vp).ViewHeight, 9);
+            Assert.Equal(startPaperPpu, paperView.PixelsPerUnit, 9);
+            Assert.Equal(vp, document.ActiveViewport?.Handle);
+            added = session.History.Skip(historyBefore).ToArray();
+            Assert.Contains("Viewport is view-locked. Switching to Paper space.", added);
+            Assert.Equal("Switching back to Model space.", added.Last());
+        }
     }
 }
