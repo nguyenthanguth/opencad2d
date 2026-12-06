@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `DIMSD1` and `DIMSD2` now suppress the matching arrowhead as well as the dimension line half on linear, aligned, angular, arc-length and inside diameter dimensions, run the remaining half under text positioned off the line (`DIMTAD` 1–4), and leave outside radial and diameter dimensions unchanged, matching AutoCAD 2021.
+
 - **FIXED.** Dimension blocks now apply `DIMLTYPE`, `DIMLTEX1` and `DIMLTEX2` across linear, aligned, angular, arc-length, radial, diameter, jogged and ordinate dimensions (and keep those linetypes across `DIMBREAK`), matching AutoCAD 2021.
 
 - **FIXED.** Dimension blocks now draw the default closed-filled arrowheads in `DIMCLRD` colour and radial/diameter centre marks and centre lines in `DIMCLRE` colour and `DIMLWE` lineweight, matching AutoCAD 2021.

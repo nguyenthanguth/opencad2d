@@ -2117,7 +2117,43 @@ namespace OpenCAD2D
 
             if (layout.ArrowsInside || style.Dimtofl)
             {
-                DimensionLine(segments, style, q1, q2, along, scale, layout.ArrowsInside ? arrow : 0.0);
+                GeoPoint2? splitFirst = null;
+                GeoPoint2? splitSecond = null;
+
+                if (style.Dimsd1 != style.Dimsd2)
+                {
+                    if (layout.Break > 0.0)
+                    {
+                        splitFirst = layout.Middle;
+                        splitSecond = layout.Middle;
+                    }
+                    else if (layout.OverExtension == 0)
+                    {
+                        GeoPoint2 textFoot = Foot(layout.At, q1, along, 0.0);
+                        double tText = Dot(textFoot - q1, along);
+
+                        if (tText >= -1E-9 && tText <= span + 1E-9)
+                        {
+                            double under = Parallel(layout.Angle, angle)
+                                ? width / 2.0 + gap
+                                : Reach(width, height, gap, layout.Angle - angle) / 2.0;
+                            splitFirst = textFoot + along * under;
+                            splitSecond = textFoot - along * under;
+                        }
+                    }
+                }
+
+                DimensionLine(
+                    segments,
+                    style,
+                    q1,
+                    q2,
+                    along,
+                    scale,
+                    layout.ArrowsInside ? arrow : 0.0,
+                    splitFirst,
+                    splitSecond
+                );
 
                 if (layout.Doubled)
                 {
@@ -2169,7 +2205,12 @@ namespace OpenCAD2D
 
             for (int end = 0; end < 2 && !layout.ArrowsSuppressed; end++)
             {
-                if (!flips[end] || CadArrowheads.TakesNoRoom(ArrowOf(style, ends[end])))
+                if (
+                    (end == 0 && style.Dimsd1)
+                    || (end == 1 && style.Dimsd2)
+                    || !flips[end]
+                    || CadArrowheads.TakesNoRoom(ArrowOf(style, ends[end]))
+                )
                 {
                     continue;
                 }
@@ -2236,8 +2277,15 @@ namespace OpenCAD2D
 
             if (!layout.ArrowsSuppressed)
             {
-                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, q1, inside[0] ? -along : along, arrow);
-                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, q2, inside[1] ? along : -along, arrow);
+                if (!style.Dimsd1)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, q1, inside[0] ? -along : along, arrow);
+                }
+
+                if (!style.Dimsd2)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, q2, inside[1] ? along : -along, arrow);
+                }
             }
 
             var mtext = (DxfMText)text;
@@ -2444,6 +2492,11 @@ namespace OpenCAD2D
 
             for (int end = 1; end <= 2 && arrowsOut; end++)
             {
+                if ((end == 1 && style.Dimsd1) || (end == 2 && style.Dimsd2))
+                {
+                    continue;
+                }
+
                 // The short line an arrowhead outside stands on, an arrowhead long; on the side of words outside the line run on
                 // to them is drawn instead.
                 if (textInside || over || end != outerSide)
@@ -3422,7 +3475,9 @@ namespace OpenCAD2D
             GeoPoint2 q2,
             GeoVector2 along,
             double scale,
-            double arrow
+            double arrow,
+            GeoPoint2? splitFirst = null,
+            GeoPoint2? splitSecond = null
         )
         {
             double dle = Math.Max(0.0, style.Dimdle) * scale;
@@ -3446,11 +3501,25 @@ namespace OpenCAD2D
             }
             else if (first)
             {
-                segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(a, middle));
+                GeoPoint2 stop = splitFirst ?? middle;
+                double limit = Dot(b - a, along);
+                double run = Math.Min(Dot(stop - a, along), limit);
+
+                if (run > 1E-12)
+                {
+                    segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(a, a + along * run));
+                }
             }
             else if (second)
             {
-                segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(middle, b));
+                GeoPoint2 start = splitSecond ?? middle;
+                double limit = Dot(b - a, along);
+                double from = Math.Max(Dot(start - a, along), 0.0);
+
+                if (limit - from > 1E-12)
+                {
+                    segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(a + along * from, b));
+                }
             }
         }
 

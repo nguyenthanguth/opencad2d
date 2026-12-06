@@ -370,7 +370,41 @@ namespace OpenCAD2D
             {
                 // Inside between two arrowheads: the line from the back of one to the back of the other, broken about words on it.
                 GeoPoint2 farBack = far + u * farTrim;
-                wordsAt = words2.Centred(lines, farBack, back, knee, u, level, ref angle);
+
+                if (style.Dimsd1 && style.Dimsd2)
+                {
+                    var scratch = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
+                    wordsAt = words2.Centred(scratch, farBack, back, knee, u, level, ref angle);
+                    nearArrow = false;
+                    farArrow = false;
+                }
+                else if (style.Dimsd1 || style.Dimsd2)
+                {
+                    var halves = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
+                    wordsAt = words2.Centred(halves, farBack, back, knee, u, level, ref angle);
+
+                    if (halves.Count == 2)
+                    {
+                        if (style.Dimsd1)
+                        {
+                            lines.Add(halves[1]);
+                            farArrow = false;
+                        }
+                        else
+                        {
+                            lines.Add(halves[0]);
+                            nearArrow = false;
+                        }
+                    }
+                    else
+                    {
+                        lines.AddRange(halves);
+                    }
+                }
+                else
+                {
+                    wordsAt = words2.Centred(lines, farBack, back, knee, u, level, ref angle);
+                }
             }
             else if (diameter)
             {
@@ -405,6 +439,10 @@ namespace OpenCAD2D
                 if (arrowOut && !style.Dimtofl)
                 {
                     lines.RemoveRange(before, lines.Count - before);
+                }
+                else if (!arrowOut && style.Dimsd1 && lines.Count - before == 2)
+                {
+                    lines.RemoveAt(before);
                 }
             }
 
@@ -1905,6 +1943,7 @@ namespace OpenCAD2D
             double middle = from + sweep / 2.0;
             double breakFrom = 0.0;
             double breakTo = 0.0;
+            double textTheta = middle;
             bool overArc = false;
 
             if (placed.HasValue && style.Dimtmove == 0)
@@ -2189,6 +2228,7 @@ namespace OpenCAD2D
                     side > 0.0 && style.Dimjust == 1 ? to - side
                     : side > 0.0 && style.Dimjust == 2 ? from + side
                     : middle;
+                textTheta = theta;
                 wordsFirst = theta < middle - 1E-9;
                 double tangent = Readable(theta + Math.PI / 2.0);
 
@@ -2511,17 +2551,52 @@ namespace OpenCAD2D
             {
                 double a = from + (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0);
                 double b = to - (trim2 > 0.0 ? ChordTurn(radius, trim2) : 0.0);
+                bool keepFirst = !style.Dimsd1;
+                bool keepSecond = !style.Dimsd2;
 
-                if (b > a + 1E-12 && breakTo > breakFrom && breakTo > a && breakFrom < b)
+                if (!keepFirst && !keepSecond)
                 {
-                    if (breakFrom > a + 1E-12)
+                    // Both dimension arc halves suppressed by DIMSD1 and DIMSD2.
+                }
+                else if (b > a + 1E-12 && breakTo > breakFrom && breakTo > a && breakFrom < b)
+                {
+                    if (keepFirst && breakFrom > a + 1E-12)
                     {
                         arcs.Add(new KeyValuePair<double, double>(a, breakFrom));
                     }
 
-                    if (breakTo < b - 1E-12)
+                    if (keepSecond && breakTo < b - 1E-12)
                     {
                         arcs.Add(new KeyValuePair<double, double>(breakTo, b));
+                    }
+                }
+                else if (!keepFirst || !keepSecond)
+                {
+                    if (b > a + 1E-12)
+                    {
+                        double underHalf =
+                            textInside && !onInside && !turned.HasValue && radius > 1E-12
+                                ? ((width + before) / 2.0 + gap) / radius
+                                : 0.0;
+
+                        if (keepFirst)
+                        {
+                            double endArc = Math.Min(b, textTheta + underHalf);
+
+                            if (endArc > a + 1E-12)
+                            {
+                                arcs.Add(new KeyValuePair<double, double>(a, endArc));
+                            }
+                        }
+                        else
+                        {
+                            double startArc = Math.Max(a, textTheta - underHalf);
+
+                            if (b > startArc + 1E-12)
+                            {
+                                arcs.Add(new KeyValuePair<double, double>(startArc, b));
+                            }
+                        }
                     }
                 }
                 else if (Math.Abs(b - a) > 1E-12)
@@ -2535,17 +2610,17 @@ namespace OpenCAD2D
             {
                 // The arrowheads outside on arcs of their own, back to back with them, and the arc between by DIMTOFL, or always
                 // under words over the arc, as AutoCAD 2021 draws it.
-                if (turn > 1E-12 && !CadArrowheads.TakesNoRoom(firstName))
+                if (turn > 1E-12 && !CadArrowheads.TakesNoRoom(firstName) && !style.Dimsd1)
                 {
                     arcs.Add(new KeyValuePair<double, double>(from - 2.0 * turn, from - turn));
                 }
 
-                if (turn > 1E-12 && !CadArrowheads.TakesNoRoom(secondName))
+                if (turn > 1E-12 && !CadArrowheads.TakesNoRoom(secondName) && !style.Dimsd2)
                 {
                     arcs.Add(new KeyValuePair<double, double>(to + turn, to + 2.0 * turn));
                 }
 
-                if ((style.Dimtofl || overArc) && to - from > 1E-12)
+                if ((style.Dimtofl || overArc) && to - from > 1E-12 && !(style.Dimsd1 && style.Dimsd2))
                 {
                     arcs.Add(new KeyValuePair<double, double>(from, to));
                 }
@@ -2595,8 +2670,15 @@ namespace OpenCAD2D
                 GeoVector2 secondWay = CadArrowheads.TakesNoRoom(secondName)
                     ? new GeoVector2(-Math.Sin(to), Math.Cos(to)) * sign
                     : UnitOf(end2 - (vertex + Heading(to - sign * turn) * radius));
-                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, start2, firstWay, arrow);
-                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, end2, secondWay, arrow);
+                if (!style.Dimsd1)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, start2, firstWay, arrow);
+                }
+
+                if (!style.Dimsd2)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, end2, secondWay, arrow);
+                }
             }
 
             text.Location = P3(at);

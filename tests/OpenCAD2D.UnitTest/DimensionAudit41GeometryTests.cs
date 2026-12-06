@@ -229,5 +229,237 @@ namespace OpenCAD2D.UnitTest
             DxfDimension ordY = Assert.IsType<DxfOrdinateDimension>(LastDim(session));
             Assert.All(ordY.DimBlock.OfType<DxfLine>(), l => Assert.Equal("HIDDEN", l.Linetype));
         }
+
+        [Fact]
+        public void Row02_Dimsd1Dimsd2_SuppressLinesAndArrowsOnLinearAngularArcAndInsideDiameter()
+        {
+            // 1. Linear DIMTAD=0: SD1 hides dim line 1 + arrow 1; SD1+SD2 hides both lines + both arrows.
+            {
+                CadCommandSession s = AcadStandard((_, st) => st.Dimsd1 = true);
+                Run(s, "DLI", P(0, 0), P(10, 0), P(5, 5));
+                DxfDimension d = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                List<DxfLine> dimLines = d
+                    .DimBlock.OfType<DxfLine>()
+                    .Where(l => Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6)
+                    .ToList();
+                DxfLine kept = Assert.Single(dimLines);
+                Assert.Equal(9.82, Math.Max(kept.StartPoint.X, kept.EndPoint.X), 6);
+                Assert.True(Math.Min(kept.StartPoint.X, kept.EndPoint.X) > 5.0);
+                DxfSolid arrow = Assert.Single(d.DimBlock.OfType<DxfSolid>());
+                Assert.Equal(10.0, arrow.GetPointAt(0).X, 6);
+            }
+
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimsd1 = true;
+                        st.Dimsd2 = true;
+                    }
+                );
+                Run(s, "DLI", P(0, 0), P(10, 0), P(5, 5));
+                DxfDimension d = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                Assert.DoesNotContain(d.DimBlock.OfType<DxfLine>(), l =>
+                    Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6
+                );
+                Assert.Empty(d.DimBlock.OfType<DxfSolid>());
+            }
+
+            // 2. Linear DIMTAD=1 (and 2, 4) with DIMSD1=1 / DIMSD2=1: remaining line runs all the way under the text to the far edge.
+            foreach (int tad in new[] { 1, 2, 4 })
+            {
+                CadCommandSession s1 = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtad = tad;
+                        st.Dimsd1 = true;
+                    }
+                );
+                Run(s1, "DLI", P(0, 0), P(10, 0), P(5, 5));
+                DxfDimension d1 = Assert.IsType<DxfRotatedDimension>(LastDim(s1));
+                DxfLine line1 = Assert.Single(d1.DimBlock.OfType<DxfLine>(), l =>
+                    Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6
+                );
+                Assert.Equal(9.82, Math.Max(line1.StartPoint.X, line1.EndPoint.X), 6);
+                // Runs past midpoint x=5.0 all the way under the text (left edge < 5.0 - gap = 4.91).
+                Assert.True(Math.Min(line1.StartPoint.X, line1.EndPoint.X) < 4.91);
+                Assert.Single(d1.DimBlock.OfType<DxfSolid>());
+            }
+
+            {
+                CadCommandSession s2 = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtad = 1;
+                        st.Dimsd2 = true;
+                    }
+                );
+                Run(s2, "DLI", P(0, 0), P(10, 0), P(5, 5));
+                DxfDimension d2 = Assert.IsType<DxfRotatedDimension>(LastDim(s2));
+                DxfLine line2 = Assert.Single(d2.DimBlock.OfType<DxfLine>(), l =>
+                    Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6
+                );
+                Assert.Equal(0.18, Math.Min(line2.StartPoint.X, line2.EndPoint.X), 6);
+                Assert.True(Math.Max(line2.StartPoint.X, line2.EndPoint.X) > 5.09);
+                DxfSolid arrow1 = Assert.Single(d2.DimBlock.OfType<DxfSolid>());
+                Assert.Equal(0.0, arrow1.GetPointAt(0).X, 6);
+            }
+
+            // 3. Angular & Arc with DIMSD1=1, DIMSD2=1, both, and DIMTAD=1 + DIMTIH=0.
+            {
+                CadCommandSession s = AcadStandard((_, st) => st.Dimsd1 = true);
+                string a90 = AddArc(s, 40, 40, 50, 40, 40, 50);
+                Run(s, "DAN", new[] { a90 }, P(54, 54));
+                DxfDimension ang = Assert.IsType<DxfPoint3AngularDimension>(LastDim(s));
+                DxfArc keptArc = Assert.Single(ang.DimBlock.OfType<DxfArc>());
+                Assert.True(keptArc.StartAngle > Math.PI / 4.0);
+                DxfSolid keptArrow = Assert.Single(ang.DimBlock.OfType<DxfSolid>());
+                Assert.Equal(40.0, keptArrow.GetPointAt(0).X, 4);
+
+                Run(s, "DIMARC", new[] { a90 }, P(58, 58));
+                DxfDimension arcDim = Assert.IsType<DxfArcDimension>(LastDim(s));
+                // 1 dim arc + 1 small arc symbol.
+                Assert.Equal(1, arcDim.DimBlock.OfType<DxfArc>().Count(a => a.Radius > 5.0));
+                Assert.Single(arcDim.DimBlock.OfType<DxfSolid>());
+            }
+
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimsd1 = true;
+                        st.Dimtad = 1;
+                        st.Dimtih = false;
+                    }
+                );
+                string a90 = AddArc(s, 40, 40, 50, 40, 40, 50);
+                Run(s, "DAN", new[] { a90 }, P(58, 58));
+                DxfDimension angTad1 = Assert.IsType<DxfPoint3AngularDimension>(LastDim(s));
+                DxfArc keptArc = Assert.Single(angTad1.DimBlock.OfType<DxfArc>());
+                // Runs under the aligned text past the midpoint pi/4.
+                Assert.True(keptArc.StartAngle < Math.PI / 4.0);
+                Assert.Single(angTad1.DimBlock.OfType<DxfSolid>());
+            }
+
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimsd1 = true;
+                        st.Dimsd2 = true;
+                    }
+                );
+                string a90 = AddArc(s, 40, 40, 50, 40, 40, 50);
+                Run(s, "DAN", new[] { a90 }, P(56, 56));
+                DxfDimension angBoth = Assert.IsType<DxfPoint3AngularDimension>(LastDim(s));
+                Assert.Empty(angBoth.DimBlock.OfType<DxfArc>());
+                Assert.Empty(angBoth.DimBlock.OfType<DxfSolid>());
+            }
+
+            // 4. Diameter with text inside (DIMATFIT=0): DIMSD1 hides far half+arrow, DIMSD2 hides chord half+arrow, both hides all.
+            {
+                CadCommandSession s1 = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimatfit = 0;
+                        st.Dimsd1 = true;
+                    }
+                );
+                string c1 = AddCircle(s1, 0, 40, 10);
+                Run(s1, "DDI", new[] { c1 }, P(0, 40));
+                DxfDimension d1 = Assert.IsType<DxfDiametricDimension>(LastDim(s1));
+                DxfLine kept1 = Assert.Single(d1.DimBlock.OfType<DxfLine>());
+                Assert.Equal(9.82, Math.Max(kept1.StartPoint.X, kept1.EndPoint.X), 6);
+                Assert.True(Math.Min(kept1.StartPoint.X, kept1.EndPoint.X) > 0.0);
+                DxfSolid arrow1 = Assert.Single(d1.DimBlock.OfType<DxfSolid>());
+                Assert.Equal(10.0, arrow1.GetPointAt(0).X, 6);
+
+                CadCommandSession s2 = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimatfit = 0;
+                        st.Dimsd2 = true;
+                    }
+                );
+                string c2 = AddCircle(s2, 0, 40, 10);
+                Run(s2, "DDI", new[] { c2 }, P(0, 40));
+                DxfDimension d2 = Assert.IsType<DxfDiametricDimension>(LastDim(s2));
+                DxfLine kept2 = Assert.Single(d2.DimBlock.OfType<DxfLine>());
+                Assert.Equal(-9.82, Math.Min(kept2.StartPoint.X, kept2.EndPoint.X), 6);
+                Assert.True(Math.Max(kept2.StartPoint.X, kept2.EndPoint.X) < 0.0);
+                DxfSolid arrow2 = Assert.Single(d2.DimBlock.OfType<DxfSolid>());
+                Assert.Equal(-10.0, arrow2.GetPointAt(0).X, 6);
+
+                CadCommandSession sBoth = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimatfit = 0;
+                        st.Dimsd1 = true;
+                        st.Dimsd2 = true;
+                    }
+                );
+                string cBoth = AddCircle(sBoth, 0, 40, 10);
+                Run(sBoth, "DDI", new[] { cBoth }, P(0, 40));
+                DxfDimension dBoth = Assert.IsType<DxfDiametricDimension>(LastDim(sBoth));
+                Assert.Empty(dBoth.DimBlock.OfType<DxfLine>());
+                Assert.Empty(dBoth.DimBlock.OfType<DxfSolid>());
+            }
+
+            // 5. Matches row 9: Diameter and Radius with text OUTSIDE keep their dim line and arrowhead even with DIMSD1/DIMSD2.
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimsd1 = true;
+                        st.Dimsd2 = true;
+                    }
+                );
+                string c = AddCircle(s, 0, 40, 10);
+                Run(s, "DRA", new[] { c }, P(16, 40));
+                DxfDimension radOut = Assert.IsType<DxfRadialDimension>(LastDim(s));
+                Assert.Single(radOut.DimBlock.OfType<DxfSolid>());
+                Assert.Contains(radOut.DimBlock.OfType<DxfLine>(), l => Math.Max(l.StartPoint.X, l.EndPoint.X) > 10.0);
+
+                Run(s, "DDI", new[] { c }, P(16, 40));
+                DxfDimension diaOut = Assert.IsType<DxfDiametricDimension>(LastDim(s));
+                Assert.Single(diaOut.DimBlock.OfType<DxfSolid>());
+                Assert.Contains(diaOut.DimBlock.OfType<DxfLine>(), l => Math.Max(l.StartPoint.X, l.EndPoint.X) > 10.0);
+            }
+
+            // 6. Linear DIMTAD=1 + DIMJUST=1/2 with DIMSD1=1 runs under the justified text; DIA_IN with DIMTAD=1 & SD1 alone keeps line+arrows.
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtad = 1;
+                        st.Dimjust = 1;
+                        st.Dimsd1 = true;
+                    }
+                );
+                Run(s, "DLI", P(80, 120), P(90, 120), P(85, 125));
+                DxfDimension dj1 = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                DxfLine lj1 = Assert.Single(dj1.DimBlock.OfType<DxfLine>(), l =>
+                    Math.Abs(l.StartPoint.Y - 125.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 125.0) < 1E-6
+                );
+                Assert.Equal(89.82, Math.Max(lj1.StartPoint.X, lj1.EndPoint.X), 6);
+                Assert.True(Math.Min(lj1.StartPoint.X, lj1.EndPoint.X) < 81.0);
+                Assert.Single(dj1.DimBlock.OfType<DxfSolid>());
+
+                CadCommandSession sd = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimatfit = 0;
+                        st.Dimtad = 1;
+                        st.Dimtih = false;
+                        st.Dimsd1 = true;
+                    }
+                );
+                string c = AddCircle(sd, 0, 40, 10);
+                Run(sd, "DDI", new[] { c }, P(0, 40));
+                DxfDimension diaTad1 = Assert.IsType<DxfDiametricDimension>(LastDim(sd));
+                Assert.Single(diaTad1.DimBlock.OfType<DxfLine>());
+                Assert.Equal(2, diaTad1.DimBlock.OfType<DxfSolid>().Count());
+            }
+        }
     }
 }
