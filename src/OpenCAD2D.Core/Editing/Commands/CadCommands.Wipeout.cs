@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -56,26 +57,106 @@ namespace OpenCAD2D
             };
         }
 
-        /// <summary>WIPEOUTFRAME as the drawing keeps it: 0 for frames off, 2 where they are shown and the session has them not plotted, 1 otherwise, and where the drawing keeps no variables of wipeouts.</summary>
+        /// <summary>
+        /// WIPEOUTFRAME as the drawing keeps it: reads <c>AcDbVariableDictionary["WIPEOUTFRAME"]</c> first (as AutoCAD
+        /// 2021 writes it), falling back to <c>ACAD_WIPEOUT_VARS</c> group 70 when the dictionary variable is absent, or 1
+        /// when neither is present.
+        /// </summary>
+        internal static int WipeoutFrameOf(DxfDatabase database)
+        {
+            if (database == null)
+            {
+                return 1;
+            }
+
+            return TryReadDictionaryWipeoutFrame(database, out int dictValue)
+                ? dictValue
+                : WipeoutVarsFrameOf(database);
+        }
+
+        /// <summary>WIPEOUTFRAME as the drawing keeps it, with the session fallback for drawings that cannot store DICTIONARYVAR.</summary>
         internal static int WipeoutFrameOf(CadCommandSession session)
         {
-            DxfDBDictionary root = session.Document.Database.NamedObjectsDictionary;
+            DxfDatabase database = session.Document.Database;
 
-            if (
-                root?.Contains("ACAD_WIPEOUT_VARS") == true
-                && root.GetAt("ACAD_WIPEOUT_VARS") is DxfWipeoutVariables variables
-                && !variables.ShowFrames
-            )
+            if (TryReadDictionaryWipeoutFrame(database, out int dictValue))
             {
-                return 0;
+                return dictValue;
+            }
+
+            int fallback = WipeoutVarsFrameOf(database);
+
+            if (fallback == 0 || fallback == 2)
+            {
+                return fallback;
             }
 
             return session.Remembered.TryGetValue(WipeoutFrameKey, out double kept) && kept == 2.0 ? 2 : 1;
         }
 
+        private static bool TryReadDictionaryWipeoutFrame(DxfDatabase database, out int value)
+        {
+            if (
+                int.TryParse(
+                    database.Variable("WIPEOUTFRAME"),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int parsed
+                )
+                && parsed >= 0
+                && parsed <= 2
+            )
+            {
+                value = parsed;
+                return true;
+            }
+
+            value = 1;
+            return false;
+        }
+
+        private static int WipeoutVarsFrameOf(DxfDatabase database)
+        {
+            DxfDBDictionary root = database.NamedObjectsDictionary;
+
+            if (
+                root?.Contains("ACAD_WIPEOUT_VARS") == true
+                && root.GetAt("ACAD_WIPEOUT_VARS") is DxfWipeoutVariables variables
+            )
+            {
+                foreach (DxfTypedValue group in variables.Item.File.ObjectGroupsOf(variables.Item))
+                {
+                    if (
+                        group.TypeCode == 70
+                        && int.TryParse(
+                            group.Value?.Trim(),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out int mode
+                        )
+                        && mode >= 0
+                        && mode <= 2
+                    )
+                    {
+                        return mode;
+                    }
+                }
+
+                return variables.ShowFrames ? 1 : 0;
+            }
+
+            return 1;
+        }
+
         private static void SetWipeoutFrame(CadCommandContext c, int value)
         {
             DxfWipeoutVariables.GetWipeoutVariables(c.Database).ShowFrames = value != 0;
+
+            if (CanWriteDictionaryVariable(c.Database))
+            {
+                c.Database.SetVariable("WIPEOUTFRAME", value.ToString(CultureInfo.InvariantCulture));
+            }
+
             c.Remember(WipeoutFrameKey, value);
         }
 

@@ -3453,8 +3453,9 @@ written as AutoCAD's command writes it: the frame the square on the box of the p
 from (10, 10) to (50, 40) has the frame of side 40 at (10, 10), where `DxfWipeout.SetFrom` lays it on the origin too), the
 points in it from -0.5 to 0.5 as written, the first again at the end, and the variables of wipeouts made with the first
 one (`DxfWipeoutVariables`, group 70 of 1). The frames of the wipeouts are drawn in the entity's colour over their mask while
-WIPEOUTFRAME is 1 or 2 and left out at 0; "Display but not plot" is written as 1, as AutoCAD 2021 writes it, and kept by
-the session (restored across UNDO and REDO), and the plot draws the frames as the screen does.
+WIPEOUTFRAME is 1 or 2 and left out at 0; "Display but not plot" (2) shows the frame on screen and omits it from plots.
+WIPEOUTFRAME is read from `AcDbVariableDictionary` first (falling back to `ACAD_WIPEOUT_VARS` when absent), and writing keeps
+both `AcDbVariableDictionary` and `ACAD_WIPEOUT_VARS` in step (matching AutoCAD 2021, restored across UNDO and REDO).
 
 OOPS brings back the objects the last ERASE, BLOCK or WBLOCK took out, with no question and no message, in the space they
 were erased from, one undo step. Only the last set comes back: a second OOPS does nothing, and neither does one after an

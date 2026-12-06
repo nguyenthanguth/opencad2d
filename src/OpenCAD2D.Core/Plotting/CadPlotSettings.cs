@@ -1371,7 +1371,7 @@ namespace OpenCAD2D
         private void Write(DxfPlotSettings layout)
         {
             CadPaper paper = Paper;
-            bool turned = Landscape != (paper.Width >= paper.Height);
+            bool turned = CadPlotPage.IsTurned(this);
             layout.PlotConfigurationName = DeviceName ?? PdfDevice;
             layout.PlotPaperUnits = paper.IsPixels ? DxfPlotPaperUnit.Pixels : DxfPlotPaperUnit.Millimeters;
 

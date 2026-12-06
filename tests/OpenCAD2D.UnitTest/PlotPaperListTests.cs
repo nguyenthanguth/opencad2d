@@ -14,19 +14,22 @@ namespace OpenCAD2D.UnitTest
         {
             IReadOnlyList<CadPaper> list = CadPaper.Standard;
 
-            // Original 10 entries kept untouched in order at indices 0..9.
-            var original = new (string Name, double Width, double Height, string Canonical)[]
+            // Landscape ISO A0..A4 kept first at indices 0..4: ISO A0 is AutoCAD's portrait ISO A0 turned 90°
+            // (17/5/17/5), while ISO A1..A4 are native landscape media (5/17/5/17).
+            var original = new (
+                string Name,
+                double Width,
+                double Height,
+                double MarginX,
+                double MarginY,
+                string Canonical
+            )[]
             {
-                ("ISO A0", 1189.0, 841.0, "ISO_A0_(1189.00_x_841.00_MM)"),
-                ("ISO A1", 841.0, 594.0, "ISO_A1_(841.00_x_594.00_MM)"),
-                ("ISO A2", 594.0, 420.0, "ISO_A2_(594.00_x_420.00_MM)"),
-                ("ISO A3", 420.0, 297.0, "ISO_A3_(420.00_x_297.00_MM)"),
-                ("ISO A4", 297.0, 210.0, "ISO_A4_(297.00_x_210.00_MM)"),
-                ("ANSI A", 279.4, 215.9, "ANSI_A_(279.40_x_215.90_MM)"),
-                ("ANSI B", 431.8, 279.4, "ANSI_B_(431.80_x_279.40_MM)"),
-                ("ANSI C", 558.8, 431.8, "ANSI_C_(558.80_x_431.80_MM)"),
-                ("ANSI D", 863.6, 558.8, "ANSI_D_(863.60_x_558.80_MM)"),
-                ("ANSI E", 1117.6, 863.6, "ANSI_E_(1117.60_x_863.60_MM)"),
+                ("ISO A0", 1189.0, 841.0, 17.0, 5.0, "ISO_A0_(1189.00_x_841.00_MM)"),
+                ("ISO A1", 841.0, 594.0, 5.0, 17.0, "ISO_A1_(841.00_x_594.00_MM)"),
+                ("ISO A2", 594.0, 420.0, 5.0, 17.0, "ISO_A2_(594.00_x_420.00_MM)"),
+                ("ISO A3", 420.0, 297.0, 5.0, 17.0, "ISO_A3_(420.00_x_297.00_MM)"),
+                ("ISO A4", 297.0, 210.0, 5.0, 17.0, "ISO_A4_(297.00_x_210.00_MM)"),
             };
 
             for (int i = 0; i < original.Length; i++)
@@ -35,17 +38,17 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(original[i].Name, sheet.Name);
                 Assert.Equal(original[i].Width, sheet.Width, 6);
                 Assert.Equal(original[i].Height, sheet.Height, 6);
-                Assert.Equal(5.0, sheet.MarginLeft, 6);
-                Assert.Equal(5.0, sheet.MarginBottom, 6);
-                Assert.Equal(5.0, sheet.MarginRight, 6);
-                Assert.Equal(5.0, sheet.MarginTop, 6);
+                Assert.Equal(original[i].MarginX, sheet.MarginLeft, 6);
+                Assert.Equal(original[i].MarginY, sheet.MarginBottom, 6);
+                Assert.Equal(original[i].MarginX, sheet.MarginRight, 6);
+                Assert.Equal(original[i].MarginY, sheet.MarginTop, 6);
                 Assert.Equal(original[i].Canonical, sheet.CanonicalName);
             }
 
             Assert.Same(list[3], CadPaper.Default);
 
-            // 10 original + 89 remaining AutoCAD 2021 DWG To PDF.pc3 media (93 measured minus the 4 exact-label ISO A1..A4 landscape collisions).
-            Assert.Equal(99, list.Count);
+            // 5 landscape ISO A0..A4 + 89 remaining AutoCAD 2021 DWG To PDF.pc3 media (93 measured minus the 4 exact-label ISO A1..A4 landscape entries; no duplicate MM ANSI entries).
+            Assert.Equal(94, list.Count);
             Assert.Equal(list.Count, list.Select(p => p.Label).Distinct(StringComparer.OrdinalIgnoreCase).Count());
             Assert.Equal(
                 list.Count,
@@ -53,7 +56,7 @@ namespace OpenCAD2D.UnitTest
             );
 
             // First appended AutoCAD entry: ISO full bleed B5 landscape (margins 0).
-            CadPaper firstAdded = list[10];
+            CadPaper firstAdded = list[5];
             Assert.Equal("ISO full bleed B5", firstAdded.Name);
             Assert.Equal("ISO full bleed B5 (250.00 x 176.00 MM)", firstAdded.Label);
             Assert.Equal("ISO_full_bleed_B5_(250.00_x_176.00_MM)", firstAdded.CanonicalName);
@@ -118,7 +121,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("ARCH_full_bleed_D_(36.00_x_24.00_Inches)", 914.4, 609.6, 0.0, 0.0, 0.0, 0.0)]
         [InlineData("ARCH_E1_(30.00_x_42.00_Inches)", 762.0, 1066.8, 5.0, 17.0, 5.0, 17.0)]
         [InlineData("ANSI_A_(11.00_x_8.50_Inches)", 279.4, 215.9, 5.0, 17.0, 5.0, 17.0)]
-        [InlineData("ANSI_A_(279.40_x_215.90_MM)", 279.4, 215.9, 5.0, 5.0, 5.0, 5.0)]
+        [InlineData("ISO_A4_(297.00_x_210.00_MM)", 297.0, 210.0, 5.0, 17.0, 5.0, 17.0)]
         public void StandardSheets_RoundTripThroughLayoutAndPageSetupDxf(
             string canonical,
             double width,

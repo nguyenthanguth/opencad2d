@@ -40,8 +40,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets or sets the colour index (1 to 255) the style's colour was set by, which a colour-dependent plot style table is
         /// read by: colours 10, 50, 90, 130, 170, 210 and 255 have the same RGB as 1 to 7 and are told apart only by it. Nought
-        /// for a colour that is not one of the index (a true colour, a gradient's middle), which takes the index nearest its
-        /// RGB. Set once, where the style is made, before any item holds it.
+        /// for a colour that is not one of the index (a true colour, a gradient's middle, a PDF underlay), which bypasses a
+        /// colour-dependent plot style table rather than taking the nearest index. Set once, where the style is made, before any
+        /// item holds it.
         /// </summary>
         internal int ColorIndex { get; set; }
 

@@ -372,6 +372,7 @@ namespace OpenCAD2D.Wpf
         )
         {
             var laid = new List<CadPlotPage>();
+            var rotations = new List<int>(jobs.Count);
             var lines = new List<IReadOnlyList<string>>();
 
             for (int j = 0; j < jobs.Count; j++)
@@ -388,6 +389,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 laid.Add(page);
+                rotations.Add(PdfRotation(job.Settings));
                 lines.Add(
                     job.Settings.PlotStamp == null
                         ? Array.Empty<string>()
@@ -432,8 +434,10 @@ namespace OpenCAD2D.Wpf
                         CadDocument document = documents[i];
                         CadPlotPage page = laid[i];
                         CadPlotSettings settings = jobs[i].Settings;
-                        double width = page.SheetWidthPoints;
-                        double height = page.SheetHeightPoints;
+                        int rotate = rotations[i];
+                        bool turned = rotate == 90 || rotate == 270;
+                        double width = turned ? page.SheetHeightPoints : page.SheetWidthPoints;
+                        double height = turned ? page.SheetWidthPoints : page.SheetHeightPoints;
 
                         if (
                             !CadRender.IsFinite(width)
@@ -480,6 +484,16 @@ namespace OpenCAD2D.Wpf
                             }
 
                             canvas.Translate(0f, (float)(roundedHeight - height));
+
+                            if (turned)
+                            {
+                                // AutoCAD 2021 DWG To PDF.pc3 keeps the physical MediaBox and rotates the content 90 deg
+                                // clockwise into media space while setting /Rotate 270 (or /Rotate 90 when UpsideDown
+                                // already turned the sheet 180 deg) so every PDF viewer shows the page upright.
+                                canvas.Translate((float)width, 0f);
+                                canvas.RotateDegrees(90f);
+                            }
+
                             renderer.RenderPlot(
                                 canvas,
                                 document,
@@ -544,8 +558,8 @@ namespace OpenCAD2D.Wpf
             // Each font cut to the glyphs the pages show, SkiaSharp having embedded it whole.
             written = CadPdfFontSubset.Apply(written);
 
-            // Each page given its exact box, in its own page object.
-            written = ExactPages(written, laid);
+            // Each page given its exact box and /Rotate, in its own page object.
+            written = ExactPages(written, laid, rotations);
 
             return bookmarks == null || bookmarks.Count == 0
                 ? written
@@ -887,13 +901,29 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// The PDF page /Rotate (0, 90, 180 or 270 clockwise) that AutoCAD 2021's DWG To PDF.pc3 writes:
+        /// PlotRotation 0 -> 0, 1 (turned 90°) -> 270, 2 (upside down) -> 180, 3 (turned + upside down) -> 90.
+        /// </summary>
+        private static int PdfRotation(CadPlotSettings settings)
+        {
+            int rot73 = (CadPlotPage.IsTurned(settings) ? 1 : 0) + (settings.UpsideDown ? 2 : 0);
+            return (360 - rot73 * 90) % 360;
+        }
+
+        /// <summary>
         /// The PDF with each page's <c>/MediaBox [0 0 1191 842]</c> given its exact size, as <c>[0 0 1190.5512 841.8898]</c>, the
         /// offsets of its cross-reference table moved with the bytes added. Each page's box is found in the dictionary of its own
         /// page object, by the page tree, so two sheets that round to the same whole points (ISO A3 and one 420.1 by 297 mm) each
         /// keep their own size; the box is never looked for in a stream, and a file not laid out as SkiaSharp writes one is left
         /// as it is.
         /// </summary>
-        internal static byte[] ExactPages(byte[] pdf, IReadOnlyList<CadPlotPage> pages)
+        internal static byte[] ExactPages(byte[] pdf, IReadOnlyList<CadPlotPage> pages) => ExactPages(pdf, pages, null);
+
+        /// <summary>
+        /// Same as <see cref="ExactPages(byte[], IReadOnlyList{CadPlotPage})"/>, also writing <c>/Rotate</c> on each page
+        /// whose rotation is non-zero (90, 180 or 270) and matching its physical unrotated MediaBox.
+        /// </summary>
+        internal static byte[] ExactPages(byte[] pdf, IReadOnlyList<CadPlotPage> pages, IReadOnlyList<int> rotations)
         {
             Encoding latin = Encoding.GetEncoding(28591);
             string text = latin.GetString(pdf);
@@ -977,18 +1007,18 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                string was =
-                    "/MediaBox [0 0 "
-                    + Whole(Rounded(pages[p].SheetWidthPoints))
-                    + " "
-                    + Whole(Rounded(pages[p].SheetHeightPoints))
-                    + "]";
+                int rotate = rotations != null && p < rotations.Count ? rotations[p] : 0;
+                bool turned = rotate == 90 || rotate == 270;
+                double mediaWidth = turned ? pages[p].SheetHeightPoints : pages[p].SheetWidthPoints;
+                double mediaHeight = turned ? pages[p].SheetWidthPoints : pages[p].SheetHeightPoints;
+                string was = "/MediaBox [0 0 " + Whole(Rounded(mediaWidth)) + " " + Whole(Rounded(mediaHeight)) + "]";
                 string now =
                     "/MediaBox [0 0 "
-                    + Points(pages[p].SheetWidthPoints)
+                    + Points(mediaWidth)
                     + " "
-                    + Points(pages[p].SheetHeightPoints)
-                    + "]";
+                    + Points(mediaHeight)
+                    + "]"
+                    + (rotate != 0 ? "\n/Rotate " + Whole(rotate) : string.Empty);
 
                 if (was == now)
                 {

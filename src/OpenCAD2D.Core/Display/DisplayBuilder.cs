@@ -285,30 +285,9 @@ namespace OpenCAD2D
 
             try
             {
-                if (
-                    database.NamedObjectsDictionary?.Contains("ACAD_WIPEOUT_VARS") == true
-                    && database.NamedObjectsDictionary.GetAt("ACAD_WIPEOUT_VARS") is DxfWipeoutVariables wipeouts
-                )
-                {
-                    _wipeoutFrames = wipeouts.ShowFrames;
-
-                    foreach (DxfTypedValue group in wipeouts.Item.File.ObjectGroupsOf(wipeouts.Item))
-                    {
-                        if (
-                            group.TypeCode == 70
-                            && int.TryParse(
-                                group.Value?.Trim(),
-                                NumberStyles.Integer,
-                                CultureInfo.InvariantCulture,
-                                out int mode
-                            )
-                        )
-                        {
-                            _wipeoutFramesNotPlotted = mode == 2;
-                            break;
-                        }
-                    }
-                }
+                int wipeoutFrame = CadCommands.WipeoutFrameOf(database);
+                _wipeoutFrames = wipeoutFrame != 0;
+                _wipeoutFramesNotPlotted = wipeoutFrame == 2;
             }
             catch (Exception)
             {
@@ -2052,6 +2031,7 @@ namespace OpenCAD2D
             {
                 Matrix = matrix;
                 BlockRgb = 0xFFFFFF;
+                BlockColorIndex = 7;
                 BlockLineWeight = defaultLineWeight;
                 BlockLinetype = "Continuous";
             }
@@ -2153,11 +2133,12 @@ namespace OpenCAD2D
             return color.ColorValue & 0xFFFFFF;
         }
 
-        /// <summary>The colour index a colour is set by, for a plot style table: 1 to 255 for a colour of the index, nought for a true colour, BYLAYER or BYBLOCK.</summary>
+        /// <summary>The colour index a colour is set by, for a plot style table: 1 to 255 for a colour of the index, 7 where absent, nought for a true colour, BYLAYER or BYBLOCK.</summary>
         private static int IndexOfColor(DxfColor color) =>
-            color != null && (color.IsByAci || color.IsForeground) && color.ColorIndex >= 1 && color.ColorIndex <= 255
+            color == null ? 7
+            : (color.IsByAci || color.IsForeground) && color.ColorIndex >= 1 && color.ColorIndex <= 255
                 ? color.ColorIndex
-                : 0;
+            : 0;
 
         private string LayerOf(DxfEntity entity, Frame frame)
         {
@@ -2227,7 +2208,7 @@ namespace OpenCAD2D
             if (color == null || color.IsByLayer)
             {
                 rgb = layer != null ? layer.Rgb : 0xFFFFFF;
-                index = layer != null ? layer.ColorIndex : 0;
+                index = layer != null ? layer.ColorIndex : 7;
             }
             else if (color.IsByBlock)
             {

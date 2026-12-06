@@ -173,13 +173,15 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 string text = Latin(pdf);
                 Assert.Equal(layouts, Regex.Matches(text, @"/Type /Page\b").Count);
+                // Landscape ISO A1 (841 x 594 MM) plotted portrait writes the physical 841 x 594 MediaBox with /Rotate 270 (viewed as 594 x 841), matching AutoCAD 2021.
                 string box =
                     "/MediaBox [0 0 "
-                    + (594 * 72 / 25.4).ToString("0.####", CultureInfo.InvariantCulture)
-                    + " "
                     + (841 * 72 / 25.4).ToString("0.####", CultureInfo.InvariantCulture)
+                    + " "
+                    + (594 * 72 / 25.4).ToString("0.####", CultureInfo.InvariantCulture)
                     + "]";
                 Assert.Equal(layouts, Regex.Matches(text, Regex.Escape(box)).Count);
+                Assert.Equal(layouts, Regex.Matches(text, @"/Rotate 270\b").Count);
 
                 // The override is kept for the next EXPORTPDF, Page Setup on Override.
                 string kept = null;

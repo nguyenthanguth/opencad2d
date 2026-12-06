@@ -405,15 +405,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the drawing shows the frames of its wipeouts (WIPEOUTFRAME not 0): they are shown where the drawing keeps none.</summary>
-        internal static bool FramesShown(DxfDatabase database)
-        {
-            DxfDBDictionary root = database.NamedObjectsDictionary;
-            return !(
-                root?.Contains("ACAD_WIPEOUT_VARS") == true
-                && root.GetAt("ACAD_WIPEOUT_VARS") is DxfWipeoutVariables variables
-                && !variables.ShowFrames
-            );
-        }
+        internal static bool FramesShown(DxfDatabase database) => CadCommands.WipeoutFrameOf(database) != 0;
 
         private static string EdgeVisibilityText(bool visible) => visible ? "Visible" : "Hidden";
 
