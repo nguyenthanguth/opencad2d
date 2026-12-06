@@ -98,7 +98,7 @@ namespace OpenCAD2D.UnitTest
         #region MEDIUM #28 — Feed / FeedLine spaces-only input at TakesSpaces prompt
 
         [Fact]
-        public void Audit18_Row28_SpacesOnlyInputAtTakesSpacesPrompt_ReturnsSpacesNotEmpty()
+        public void Audit18_Row28_SpacesOnlyInputAtLispGetstringTAndReadLine_ReturnsSpacesWhileMinusMTextEnds()
         {
             CadCommandSession s1 = NewSession();
             Run(s1, "(setq s (getstring T \"S: \"))", "   ");
@@ -108,6 +108,13 @@ namespace OpenCAD2D.UnitTest
             Run(s2, "(setq r (read-line))");
             s2.FeedLine("   ");
             Assert.Equal("   ", s2.Lisp.Run("r").Value);
+
+            // -MTEXT still treats a spaces-only line as Enter, matching AutoCAD 2021.
+            CadCommandSession s3 = NewSession();
+            s3.FeedLine("-MTEXT 0,20 50,10 One line MText");
+            Assert.True(s3.IsRunning);
+            s3.FeedLine("   ");
+            Assert.False(s3.IsRunning);
         }
 
         #endregion
@@ -177,9 +184,15 @@ namespace OpenCAD2D.UnitTest
         #region MEDIUM #56 — CadCalcValue.ToInput round-trips large reals and small values
 
         [Fact]
-        public void Audit18_Row56_CalculatorToInput_RoundTripsLargeAndTinyReals()
+        public void Audit18_Row56_CalculatorToInput_RoundTripsLargeExactAndTinyReals()
         {
-            CadCalcValue big = CadCalculator.Evaluate("100000*100000");
+            CadCalcValue exact = CadCalculator.Evaluate("12345678901.5");
+            string exactInput = exact.ToInput();
+            Assert.Equal("12345678901.5", exactInput);
+            CadCalcValue backExact = CadCalculator.Evaluate(exactInput);
+            Assert.Equal(12345678901.5, backExact.Number);
+
+            CadCalcValue big = CadCalculator.Evaluate("100000.0*100000.0");
             string bigInput = big.ToInput();
             CadCalcValue backBig = CadCalculator.Evaluate(bigInput);
             Assert.True(Math.Abs(backBig.Number - 1E10) < 1.0, "Got " + bigInput);
@@ -346,9 +359,12 @@ namespace OpenCAD2D.UnitTest
             editor.ZoomScaled(2.0);
             Assert.Single(s.Views.Views(vp.Handle));
 
+            double heightBeforeRefusal = ((DxfViewport)doc.FindEntity(vp.Handle)).ViewHeight;
             doc.EditGate = new DenyGate();
-            Assert.False(CadZoom.PreviousOfViewport(s, "ZOOM", vp.Handle));
+            Run(s, "ZOOM", "P");
             Assert.Single(s.Views.Views(vp.Handle));
+            Assert.Equal(heightBeforeRefusal, ((DxfViewport)doc.FindEntity(vp.Handle)).ViewHeight, 9);
+            Assert.DoesNotContain("No previous view saved.", s.History);
         }
 
         #endregion

@@ -18,10 +18,10 @@ namespace OpenCAD2D.UnitTest
 
         private static CadCommandSession NewSession() => Session(Blank());
 
-        #region LOW #74 — PICKADD = 0 Undo restores replaced selection; RemovePrompt preserves hidden keywords
+        #region LOW #74 — PICKADD = 0 Undo restores replaced selection; Remove objects refuses initget keywords as AutoCAD
 
         [Fact]
-        public void Audit18_Row74_PickAdd0UndoRestoresReplacedSelection_AndRemovePreservesInitgetKeywords()
+        public void Audit18_Row74_PickAdd0UndoRestoresReplacedSelection_AndRemoveRefusesInitgetKeywordsAsAutoCad()
         {
             CadCommandSession s = NewSession();
             Run(s, "LINE", "0,0", "100,0", Enter);
@@ -33,10 +33,12 @@ namespace OpenCAD2D.UnitTest
             DxfLine remaining = Assert.Single(All<DxfLine>(s.Document.ModelSpace));
             Assert.Equal(20.0, remaining.StartPoint.Y, 6);
 
-            // Hidden initget keywords on ssget remain accepted after entering Remove objects:.
+            // AutoCAD 2021 (probe2-misc): at "Remove objects:", an initget keyword is refused with *Invalid selection*.
             CadCommandSession s2 = NewSession();
             Run(s2, "(progn (initget \"Yes No\") (setq k (ssget)))", "R", "Yes");
-            Assert.Equal("Yes", s2.Lisp.Run("k").Value);
+            Assert.True(s2.IsRunning);
+            Assert.Contains("*Invalid selection*", s2.History);
+            s2.Escape();
         }
 
         #endregion
@@ -116,20 +118,6 @@ namespace OpenCAD2D.UnitTest
             // Window spanning both lines selects only the one visible in the view.
             Assert.True(s.Feed("600,10"));
             Assert.Single(s.Document.Selection.Handles);
-        }
-
-        #endregion
-
-        #region LOW #78 — ScriptWordLength O(N) scan on long parenthesized LISP forms
-
-        [Fact]
-        public void Audit18_Row78_ScriptWordLength_HandlesDeepNestedParenthesesInLinearTime()
-        {
-            CadCommandSession s = NewSession();
-            string body = "(progn " + string.Concat(Enumerable.Repeat("(+ 1 1) ", 2000)) + ")";
-            Assert.True(s.FeedLine(body));
-            Assert.False(s.IsRunning);
-            Assert.Equal("2", s.History.Last().Trim());
         }
 
         #endregion

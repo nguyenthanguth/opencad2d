@@ -949,10 +949,7 @@ namespace OpenCAD2D
                 return FeedGrReadText(text ?? string.Empty);
             }
 
-            if (
-                string.IsNullOrEmpty(text)
-                || (string.IsNullOrWhiteSpace(text) && !(Prompt != null && Prompt.TakesSpaces))
-            )
+            if (string.IsNullOrEmpty(text) || (string.IsNullOrWhiteSpace(text) && !KeepsWhitespaceLine))
             {
                 Enter();
                 return true;
@@ -1004,13 +1001,7 @@ namespace OpenCAD2D
 
             if (Prompt.Kind != CadPromptKind.String)
             {
-                bool prefersLispNumber =
-                    ReferenceEquals(Prompt, _lispAskPrompt)
-                    && (_lispAsk.Kind == LispAskKind.Integer || _lispAsk.Kind == LispAskKind.Real)
-                    && TryLispNumber(_lispAsk, typed, out _);
-                string keyword = prefersLispNumber
-                    ? null
-                    : Prompt.MatchKeyword(typed) ?? (_removing && _asked != null ? _asked.MatchKeyword(typed) : null);
+                string keyword = Prompt.MatchKeyword(typed);
 
                 if (keyword != null)
                 {
@@ -1193,18 +1184,9 @@ namespace OpenCAD2D
 
                     if (Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 far))
                     {
-                        TypedSnapResult snapped = SnapTyped(ref far, echo, out string none, out CadSnapResult snap);
-
-                        if (snapped == TypedSnapResult.Asking)
+                        if (!TrySnapTypedPoint(ref far, echo, Refused(Prompt), out bool result))
                         {
-                            return true;
-                        }
-
-                        if (snapped == TypedSnapResult.Missing)
-                        {
-                            Echo(echo);
-                            Write(none);
-                            return Invalid(Refused(Prompt));
+                            return result;
                         }
 
                         return AnswerDistance((far - Prompt.BasePoint.Value).Length, far, typed, echo, far);
@@ -1213,18 +1195,9 @@ namespace OpenCAD2D
                     // AutoCAD 2021's words: a distance asked with no base point is given by a number or two points.
                     if (TryPoint(typed, out GeoPoint2 first))
                     {
-                        TypedSnapResult snapped = SnapTyped(ref first, echo, out string none, out CadSnapResult snap);
-
-                        if (snapped == TypedSnapResult.Asking)
+                        if (!TrySnapTypedPoint(ref first, echo, Refused(Prompt), out bool result))
                         {
-                            return true;
-                        }
-
-                        if (snapped == TypedSnapResult.Missing)
-                        {
-                            Echo(echo);
-                            Write(none);
-                            return Invalid(Refused(Prompt));
+                            return result;
                         }
 
                         return StartSecondPoint(first, echo);
@@ -1244,18 +1217,16 @@ namespace OpenCAD2D
 
                     if (Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 toward2))
                     {
-                        TypedSnapResult snapped = SnapTyped(ref toward2, echo, out string none, out CadSnapResult snap);
-
-                        if (snapped == TypedSnapResult.Asking)
+                        if (
+                            !TrySnapTypedPoint(
+                                ref toward2,
+                                echo,
+                                "Requires valid numeric angle or second point.",
+                                out bool result
+                            )
+                        )
                         {
-                            return true;
-                        }
-
-                        if (snapped == TypedSnapResult.Missing)
-                        {
-                            Echo(echo);
-                            Write(none);
-                            return Invalid("Requires valid numeric angle or second point.");
+                            return result;
                         }
 
                         GeoVector2 way = toward2 - Prompt.BasePoint.Value;
@@ -1264,18 +1235,16 @@ namespace OpenCAD2D
 
                     if (Prompt.BasePoint == null && TryPoint(typed, out GeoPoint2 from2))
                     {
-                        TypedSnapResult snapped = SnapTyped(ref from2, echo, out string none, out CadSnapResult snap);
-
-                        if (snapped == TypedSnapResult.Asking)
+                        if (
+                            !TrySnapTypedPoint(
+                                ref from2,
+                                echo,
+                                "Requires valid numeric angle or two points.",
+                                out bool result
+                            )
+                        )
                         {
-                            return true;
-                        }
-
-                        if (snapped == TypedSnapResult.Missing)
-                        {
-                            Echo(echo);
-                            Write(none);
-                            return Invalid("Requires valid numeric angle or two points.");
+                            return result;
                         }
 
                         return StartSecondPoint(from2, echo);
@@ -2513,16 +2482,41 @@ namespace OpenCAD2D
         /// <returns>Whether every word was taken.</returns>
         internal bool FeedLine(string line)
         {
-            if (
-                string.IsNullOrEmpty(line)
-                || (string.IsNullOrWhiteSpace(line) && !(Prompt != null && Prompt.TakesSpaces))
-            )
+            if (string.IsNullOrEmpty(line) || (string.IsNullOrWhiteSpace(line) && !KeepsWhitespaceLine))
             {
                 Enter();
                 return true;
             }
 
             return FeedScriptLine(line, true);
+        }
+
+        private bool KeepsWhitespaceLine =>
+            Prompt != null
+            && ReferenceEquals(Prompt, _lispAskPrompt)
+            && _lispAsk != null
+            && ((_lispAsk.Kind == LispAskKind.String && _lispAsk.Spaces) || _lispAsk.Kind == LispAskKind.Line);
+
+        private bool TrySnapTypedPoint(ref GeoPoint2 point, string echo, string refusal, out bool handledResult)
+        {
+            TypedSnapResult snapped = SnapTyped(ref point, echo, out string none);
+
+            if (snapped == TypedSnapResult.Asking)
+            {
+                handledResult = true;
+                return false;
+            }
+
+            if (snapped == TypedSnapResult.Missing)
+            {
+                Echo(echo);
+                Write(none);
+                handledResult = Invalid(refusal);
+                return false;
+            }
+
+            handledResult = false;
+            return true;
         }
 
         /// <summary>
@@ -2620,51 +2614,18 @@ namespace OpenCAD2D
                 || (rest.StartsWith("!(", StringComparison.Ordinal) && IsLispInput(rest))
             )
             {
-                bool inString = false;
-                int depth = _lispText == null ? 0 : LispInterpreter.OpenParens(_lispText + "\n", out inString);
-                int i = 0;
+                string open = _lispText == null ? string.Empty : _lispText + "\n";
 
-                while (i < rest.Length)
+                for (int i = 0; i < rest.Length; i++)
                 {
-                    char c = rest[i];
-
-                    if (inString)
+                    if (
+                        rest[i] == ')'
+                        && LispInterpreter.OpenParens(open + rest.Substring(0, i + 1), out bool inString) == 0
+                        && !inString
+                    )
                     {
-                        if (c == '\\')
-                        {
-                            i++;
-                        }
-                        else if (c == '"')
-                        {
-                            inString = false;
-                        }
+                        return i + 1;
                     }
-                    else if (c == '"')
-                    {
-                        inString = true;
-                    }
-                    else if (c == ';')
-                    {
-                        i = LispReader.SkipComment(rest, i) - 1;
-                    }
-                    else if (c == '(')
-                    {
-                        depth++;
-                    }
-                    else if (c == ')')
-                    {
-                        if (depth > 0)
-                        {
-                            depth--;
-                        }
-
-                        if (depth == 0)
-                        {
-                            return i + 1;
-                        }
-                    }
-
-                    i++;
                 }
 
                 return rest.Length;
@@ -2768,11 +2729,16 @@ namespace OpenCAD2D
                 AngleOverride.HasValue ? Overridden(from)
                 : Cursor.HasValue ? (IsTrackingOn() ? Square(from, Cursor.Value) : Cursor.Value) - from
                 : new GeoVector2(1.0, 0.0);
-            double scale = Math.Max(Math.Abs(toward.X), Math.Abs(toward.Y));
+            double length = toward.Length;
             GeoVector2 unit;
 
-            if (scale > 0.0 && Guard.IsFinite(scale))
+            if (length > 0.0 && Guard.IsFinite(length))
             {
+                unit = toward / length;
+            }
+            else if (double.IsInfinity(length))
+            {
+                double scale = Math.Max(Math.Abs(toward.X), Math.Abs(toward.Y));
                 double sx = toward.X / scale;
                 double sy = toward.Y / scale;
                 double norm = Math.Sqrt(sx * sx + sy * sy);

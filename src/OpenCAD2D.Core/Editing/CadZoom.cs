@@ -552,25 +552,18 @@ namespace OpenCAD2D
             ref double height
         )
         {
-            double next = height;
-
             if (paper)
             {
-                next = viewport.Height / factor;
+                height = viewport.Height / factor;
             }
             else
             {
                 if (!relative && !extents.IsEmpty)
                 {
-                    CadViewports.Fit(viewport, extents, out center, out next);
+                    CadViewports.Fit(viewport, extents, out center, out height);
                 }
 
-                next /= factor;
-            }
-
-            if (next > 0.0 && Guard.IsFinite(next))
-            {
-                height = next;
+                height /= factor;
             }
         }
 
@@ -645,13 +638,12 @@ namespace OpenCAD2D
                 CadDocument.ViewWriter(handle, center, height)
             );
 
-            if (!taken.Succeeded)
+            if (taken.Succeeded)
             {
-                return false;
+                session.Views.TryTake(handle, out _, out _);
+                document.TookViewportView(taken, handle, center, height);
             }
 
-            session.Views.TryTake(handle, out _, out _);
-            document.TookViewportView(taken, handle, center, height);
             return true;
         }
 

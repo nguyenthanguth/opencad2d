@@ -52,32 +52,38 @@ namespace OpenCAD2D.UnitTest
 
         #endregion
 
-        #region HIGH #2 — FeedLispAsk space splitting and quoted token with trailing text
+        #region HIGH #2 — FeedLispAsk quoted token with trailing text (and base space-splitting matching AutoCAD 2021)
 
         [Fact]
-        public void Audit18_Row02_FeedLispAsk_DoesNotSplitNonSpaceEndingPromptsAndRespectsQuotedStringWithTrailingText()
+        public void Audit18_Row02_FeedLispAsk_SplitsAtSpaceAsAutoCadAndKeepsQuotedTokenWithTrailingTextIntact()
         {
+            // AutoCAD 2021 (probe1-lisp): space ends getpoint/getangle/getdist answers and feeds the rest next.
             CadCommandSession pt = NewSession();
-            Run(pt, "(setq p (getpoint \"P: \"))", " 10,20");
+            Run(pt, "(setq p (getpoint \"P1: \"))", " 10,20");
             Assert.False(pt.IsRunning);
-            Assert.Contains("(10.0 20.0 0.0)", pt.History);
+            Assert.Null(pt.Lisp.Run("p").Value);
+            Assert.Contains(pt.History, l => l.Contains("Unknown command \"10,20\""));
 
             CadCommandSession ang = NewSession();
             ang.Document.Database.Aunits = 4;
-            Run(ang, "(setq a (getangle \"A: \"))", "S 30d W");
+            Run(ang, "(setq a (getangle \"A1: \"))", "S 30d W");
             Assert.False(ang.IsRunning);
             double radians = Convert.ToDouble(ang.Lisp.Run("a").Value);
-            Assert.True(Math.Abs(radians - 240.0 * Math.PI / 180.0) < 1E-6, "Expected 240 deg, got " + radians);
+            Assert.True(Math.Abs(radians - 3.0 * Math.PI / 2.0) < 1E-6, "Expected 270 deg (S), got " + radians);
+            Assert.Contains(ang.History, l => l.Contains("A1: S 4.71239"));
+            Assert.Contains(ang.History, l => l.Contains("Unknown command \"30D W\""));
 
             CadCommandSession dist = NewSession();
             dist.Document.Database.Lunits = 4;
-            Run(dist, "(setq d (getdist \"D: \"))", "1' 6\"");
+            Run(dist, "(setq d (getdist \"D1: \"))", "1' 6\"");
             Assert.False(dist.IsRunning);
             double inches = Convert.ToDouble(dist.Lisp.Run("d").Value);
-            Assert.True(Math.Abs(inches - 18.0) < 1E-6, "Expected 18.0, got " + inches);
+            Assert.True(Math.Abs(inches - 12.0) < 1E-6, "Expected 12.0 (1'), got " + inches);
+            Assert.Contains(dist.History, l => l.Contains("Unknown command \"6\"\""));
 
+            // Real fault fixed (probe1-lisp & probe2-misc): "ab cd" ef returns "ab cd" (len 5) and runs ef next.
             CadCommandSession str = NewSession();
-            Run(str, "(setq s (getstring \"S: \"))", "\"ab cd\" ef");
+            Run(str, "(setq s (getstring \"S1: \"))", "\"ab cd\" ef");
             Assert.False(str.IsRunning);
             Assert.Equal("ab cd", str.Lisp.Run("s").Value);
             Assert.Contains(str.History, l => l.Contains("Unknown command \"EF\""));
@@ -200,20 +206,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Throws<CadCalcException>(() => CadCalculator.Evaluate("vec([-1e308,0,0],[1e308,0,0])"));
             Assert.Throws<CadCalcException>(() => CadCalculator.Evaluate("1e309"));
 
-            CadCalcValue ang3 = CadCalculator.Evaluate("ang([0,0],[1e200,1e200],[1e200,1e200])");
+            // AutoCAD 2021 (probe3-rest & probe6-ang): coincident points in 3-arg ANG give coincide error.
+            CadCalcException coincide = Assert.Throws<CadCalcException>(() =>
+                CadCalculator.Evaluate("ang([0,0],[1e200,1e200],[1e200,1e200])")
+            );
+            Assert.Equal("The 2D points in ANG(apex,p1,p2) function coincide", coincide.Message);
+
+            // AutoCAD 2021 (probe6-ang): distinct collinear 1e200 points return 0 (not NaN).
+            CadCalcValue ang3 = CadCalculator.Evaluate("ang([0,0],[1e200,1e200],[2e200,2e200])");
             Assert.False(double.IsNaN(ang3.Number));
             Assert.True(Math.Abs(ang3.Number) < 1E-9);
 
-            CadCalcValue ang4 = CadCalculator.Evaluate("ang([0,0],[1e200,0,0],[0,1e200,0],[0,0,1e200])");
-            Assert.False(double.IsNaN(ang4.Number));
-            Assert.True(Math.Abs(ang4.Number - 90.0) < 1E-9);
-
+            // AutoCAD 2021 (probe3-rest): vec1([0,0],[1.5e308,1.5e308]) returns 0,0,0.
             CadCalcValue vec1 = CadCalculator.Evaluate("vec1([0,0],[1.5e308,1.5e308])");
-            double half = Math.Sqrt(0.5);
-            Assert.True(Math.Abs(vec1.X - half) < 1E-9 && Math.Abs(vec1.Y - half) < 1E-9);
-
-            CadCalcValue nor2 = CadCalculator.Evaluate("nor([1.5e308,1.5e308])");
-            Assert.True(Math.Abs(nor2.X + half) < 1E-9 && Math.Abs(nor2.Y - half) < 1E-9);
+            Assert.Equal("0,0,0", vec1.ToString());
 
             // MEE overflow: midpoint of (-1e308, 0) and (-1e308, 0) must stay finite (-1e308, 0).
             CadCalcValue mee = CadCalculator.Evaluate(

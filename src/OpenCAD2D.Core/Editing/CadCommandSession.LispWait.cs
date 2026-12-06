@@ -744,12 +744,6 @@ namespace OpenCAD2D
                     || Refuse(integer ? "Requires an integer value." : "Requires numeric value.");
             }
 
-            if (TryLispNumber(ask, typed, out object parsed))
-            {
-                answer = parsed;
-                return !NumberRefused(ask.Flags, Convert.ToDouble(parsed, CultureInfo.InvariantCulture));
-            }
-
             string keyword = prompt.MatchKeyword(typed);
 
             if (keyword != null)
@@ -964,7 +958,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (!ReferenceEquals(Prompt, _lispAskPrompt) || !Prompt.EndsAtSpaceWhenTyped)
+            if (!ReferenceEquals(Prompt, _lispAskPrompt) || Prompt.TakesSpaces)
             {
                 return false;
             }
