@@ -1900,7 +1900,7 @@ reads its distance from the arc point it holds and the radius the arc has come t
 the radius of the point it held, not 0.8.
 DIMORDINATE
 (DOR) measures a point from the origin of the UCS along X where its leader runs up or down, along Y where it runs aside:
-(300, 40) with its leader ending at (310, 80) is an X datum of 300, the leader jogged two arrowheads before its end.
+(300, 40) with its leader ending at (310, 80) is an X datum of 300, the leader jogged two arrowheads before its end; both point prompts refuse unrecognised text with `Invalid point input.`, and an unsnapped feature point writes `Non-associative dimension created.` under `DIMASSOC 2`.
 Under DIMFXLON its first leg runs DIMFXL up to the jog, no nearer the point than DIMEXO: a jog at 30 and DIMFXL 10 start
 it at 20.
 DIMCONTINUE, DIMBASELINE and QDIM's Ordinate go on from an ordinate dimension, each leader ending level with the last.

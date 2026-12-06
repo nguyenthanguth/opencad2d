@@ -420,5 +420,50 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, DimjustOverride(dims[3]));
             Assert.True(dims[3].TextPosition.X > 90.0);
         }
+
+        [Fact]
+        public void Row12_DimOrdinate_RefusesInvalidPoints_WritesNonAssociativeNotice_AndOffersNonNegativeTextDefault()
+        {
+            CadDocument doc = Blank();
+            doc.Database.DimStyleTable["Standard"].Dimzin = 0;
+            doc.Database.DimStyleTable["Standard"].Dimdec = 4;
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc);
+
+            // 1. Both point prompts refuse invalid text with "Invalid point input." and unsnapped feature writes
+            // "Non-associative dimension created." under DIMASSOC=2.
+            int before = s.History.Count;
+            Run(s, "DIMORDINATE", "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            Assert.Equal("Specify feature location:", s.PromptText);
+
+            before = s.History.Count;
+            Run(s, P(-12.5, -7.25));
+            Assert.Contains("Non-associative dimension created.", s.History.Skip(before));
+            Assert.Equal("Specify leader endpoint or [Xdatum/Ydatum/Mtext/Text/Angle]:", s.PromptText);
+
+            before = s.History.Count;
+            Run(s, "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            Assert.Equal("Specify leader endpoint or [Xdatum/Ydatum/Mtext/Text/Angle]:", s.PromptText);
+
+            // 2. Negative feature coordinates offer non-negative default text for Xdatum and Ydatum (and under DIMLFAC=2).
+            Run(s, "X", "T");
+            Assert.Equal("Enter dimension text <12.5000>:", s.PromptText);
+            Run(s, Enter, "Y", "T");
+            Assert.Equal("Enter dimension text <7.2500>:", s.PromptText);
+            Run(s, Enter, P(-25, -7.25));
+            Assert.False(s.IsRunning);
+
+            Run(s, "DIMLFAC", "2", "DIMORDINATE", P(-12.5, -7.25), "X", "T");
+            Assert.Equal("Enter dimension text <25.0000>:", s.PromptText);
+            s.Escape();
+
+            // 3. Under DIMASSOC=1, no "Non-associative dimension created." notice is written.
+            doc.Database.DimAssoc = 1;
+            before = s.History.Count;
+            Run(s, "DIMORDINATE", P(10, 20), P(10, 30));
+            Assert.DoesNotContain("Non-associative dimension created.", s.History.Skip(before));
+        }
     }
 }
