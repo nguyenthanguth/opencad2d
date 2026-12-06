@@ -477,8 +477,8 @@ namespace OpenCAD2D.Wpf
                 using (var dashes = new DashCache(stroke))
                 {
                     // Drawn as selected, at least two pixels wide, in the background's colour: the objects blanked out.
-                    stroke.ColorFilter = blank;
-                    fill.ColorFilter = blank;
+                    // ColorOf returns Color(background, 255) directly while _blankFilter is set, avoiding a per-pixel
+                    // SKColorFilter pass on solid strokes and fills; _blankFilter is used on transparent images.
                     _blankFilter = blank;
 
                     try
@@ -504,8 +504,6 @@ namespace OpenCAD2D.Wpf
                     finally
                     {
                         _blankFilter = null;
-                        stroke.ColorFilter = null;
-                        fill.ColorFilter = null;
                     }
 
                     if (clampedShare > 0.0)
@@ -1470,12 +1468,6 @@ namespace OpenCAD2D.Wpf
                 {
                     bool blanking = _blankFilter != null;
 
-                    if (blanking)
-                    {
-                        stroke.ColorFilter = _blankFilter;
-                        fill.ColorFilter = _blankFilter;
-                    }
-
                     for (int k = 0; k < count; k++)
                     {
                         DisplayItem2 item = items[shown == null ? k : shown[k]];
@@ -1502,8 +1494,7 @@ namespace OpenCAD2D.Wpf
                             continue;
                         }
 
-                        bool isSelected =
-                            blanking || (selected != null && item.Handle != null && selected.Contains(item.Handle));
+                        bool isSelected = selected != null && item.Handle != null && selected.Contains(item.Handle);
                         bool isHover =
                             (hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase))
                             || (preview != null && item.Handle != null && preview.Contains(item.Handle));
@@ -1542,8 +1533,6 @@ namespace OpenCAD2D.Wpf
                     }
 
                     dots.Flush(canvas);
-                    stroke.ColorFilter = null;
-                    fill.ColorFilter = null;
                 }
             }
             finally
@@ -1651,6 +1640,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private SKColor ColorOf(DisplayItem2 item, CanvasOptions options, bool isSelected, bool isHover, int background)
         {
+            if (_blankFilter != null)
+            {
+                return Color(background, 255);
+            }
+
             if (options.IdOf != null && _plot == null)
             {
                 int id = options.IdOf(item);
@@ -1843,7 +1837,17 @@ namespace OpenCAD2D.Wpf
                         DrawChain(canvas, chain, m, stroke, fill, color);
                         break;
                     case DisplaySegments2 segments:
-                        DrawSegments(canvas, segments, m, zoom, stroke, fill, color, _plot != null);
+                        DrawSegments(
+                            canvas,
+                            segments,
+                            m,
+                            zoom,
+                            stroke,
+                            fill,
+                            color,
+                            _plot != null,
+                            _blankFilter != null
+                        );
                         break;
                     case DisplayRay2 ray:
                         DrawRay(canvas, ray, m, stroke);
@@ -1956,45 +1960,8 @@ namespace OpenCAD2D.Wpf
         )
         {
             double[] frame = PictureFrame(picture);
-
-            if (_blankFilter != null)
-            {
-                if (picture.IsTransparent)
-                {
-                    return;
-                }
-
-                if (picture.FilePath != null || picture.Picture != null)
-                {
-                    canvas.Save();
-
-                    try
-                    {
-                        canvas.ClipPath(RingsPath(new[] { frame }, m), SKClipOperation.Intersect, true);
-
-                        if (picture.Clip != null)
-                        {
-                            canvas.ClipPath(
-                                RingsPath(picture.Clip, m),
-                                picture.IsClipInverted ? SKClipOperation.Difference : SKClipOperation.Intersect,
-                                true
-                            );
-                        }
-
-                        using (var blankPaint = new SKPaint { IsStroke = false, Color = Color(background, 255) })
-                        {
-                            canvas.DrawPath(RingsPath(new[] { frame }, m), blankPaint);
-                        }
-                    }
-                    finally
-                    {
-                        canvas.Restore();
-                    }
-                }
-
-                canvas.DrawPath(RingsPath(PictureOutline(picture), m), stroke);
-                return;
-            }
+            bool blanking = _blankFilter != null;
+            bool drewImage = false;
 
             if (picture.FilePath != null || picture.Picture != null)
             {
@@ -2006,6 +1973,7 @@ namespace OpenCAD2D.Wpf
 
                 if (image != null && image.Width > 0 && image.Height > 0)
                 {
+                    drewImage = true;
                     double x0 = m.X(picture.X, picture.Y);
                     double y0 = m.Y(picture.X, picture.Y);
                     double ux = m.X(picture.X + picture.Ux, picture.Y + picture.Uy) - x0;
@@ -2051,24 +2019,67 @@ namespace OpenCAD2D.Wpf
                                 paint.Color = SKColors.Black;
                             }
 
-                            using (
-                                SKColorFilter filter =
-                                    _plot != null && picture.IsMonochrome ? Monochrome()
-                                    : picture.IsBitonal ? Bitonal(stroke.Color)
-                                    : Adjustments(picture, background)
-                            )
+                            if (!blanking || picture.IsTransparent)
                             {
-                                paint.ColorFilter = filter;
-                                canvas.DrawImage(
-                                    image,
-                                    SKRect.Create((float)w, (float)h),
-                                    SKRect.Create((float)w, (float)h),
-                                    picture.IsDraft
-                                        ? new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None)
-                                        : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear),
-                                    paint
-                                );
-                                paint.ColorFilter = null;
+                                SKSamplingOptions sampling = picture.IsDraft
+                                    ? new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None)
+                                    : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+
+                                if (blanking)
+                                {
+                                    // Transparent image: SrcIn in the background colour blanks only opaque pixels,
+                                    // leaving non-faded geometry under clear pixels untouched.
+                                    if (picture.IsBitonal)
+                                    {
+                                        using (SKColorFilter bitonal = Bitonal(stroke.Color))
+                                        using (
+                                            SKColorFilter composed = SKColorFilter.CreateCompose(_blankFilter, bitonal)
+                                        )
+                                        {
+                                            paint.ColorFilter = composed;
+                                            canvas.DrawImage(
+                                                image,
+                                                SKRect.Create((float)w, (float)h),
+                                                SKRect.Create((float)w, (float)h),
+                                                sampling,
+                                                paint
+                                            );
+                                            paint.ColorFilter = null;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        paint.ColorFilter = _blankFilter;
+                                        canvas.DrawImage(
+                                            image,
+                                            SKRect.Create((float)w, (float)h),
+                                            SKRect.Create((float)w, (float)h),
+                                            sampling,
+                                            paint
+                                        );
+                                        paint.ColorFilter = null;
+                                    }
+                                }
+                                else
+                                {
+                                    using (
+                                        SKColorFilter filter =
+                                            _plot != null && picture.IsMonochrome ? Monochrome()
+                                            : picture.IsBitonal ? Bitonal(stroke.Color)
+                                            : Adjustments(picture, background)
+                                    )
+                                    {
+                                        paint.ColorFilter = filter;
+                                        canvas.DrawImage(
+                                            image,
+                                            SKRect.Create((float)w, (float)h),
+                                            SKRect.Create((float)w, (float)h),
+                                            sampling,
+                                            paint
+                                        );
+                                        paint.ColorFilter = null;
+                                    }
+                                }
                             }
                         }
                     }
@@ -2079,7 +2090,7 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            if (highlighted)
+            if (highlighted && (!blanking || (!picture.IsTransparent && drewImage)))
             {
                 canvas.DrawPath(RingsPath(PictureOutline(picture), m), stroke);
             }
@@ -2621,7 +2632,8 @@ namespace OpenCAD2D.Wpf
             SKPaint stroke,
             SKPaint fill,
             SKColor color,
-            bool plot
+            bool plot,
+            bool blanking
         )
         {
             PatternSpacings pattern = !plot && segments.Rings.Count > 0 ? Spacings(segments) : null;
@@ -2648,8 +2660,11 @@ namespace OpenCAD2D.Wpf
 
             if (widest > 0.0 && widest < DenseHatchPixels)
             {
-                // A tint is a share of the colour: in id mode (no antialiasing) the area is the hatch's, whole.
-                fill.Color = stroke.IsAntialias ? color.WithAlpha((byte)Math.Round(color.Alpha * (1.0 - bare))) : color;
+                // A tint is a share of the colour: in id mode (no antialiasing) or blanking the area is whole.
+                fill.Color =
+                    stroke.IsAntialias && !blanking
+                        ? color.WithAlpha((byte)Math.Round(color.Alpha * (1.0 - bare)))
+                        : color;
                 canvas.DrawPath(RingsPath(segments.Rings, m), fill);
                 return;
             }

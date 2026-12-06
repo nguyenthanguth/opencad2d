@@ -559,11 +559,31 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void H7_RenderFaded_TransparentImage_BlanksNothingAndPreservesWorkingSetLines()
+        public void H7_RenderFaded_TransparentImage_BlanksOpaquePixelsAndPreservesWorkingSetLines()
         {
             using (var folder = new TestFolder())
             {
-                string transparentPng = WriteSolidPng(folder, "clear.png", new SKColor(0, 0, 0, 0));
+                // 64x64 PNG: left half opaque blue, right half fully clear (transparent).
+                string halfClearPng = Path.Combine(folder.FullPath, "half-clear.png");
+
+                using (var src = new SKBitmap(64, 64, SKColorType.Bgra8888, SKAlphaType.Premul))
+                {
+                    for (int y = 0; y < 64; y++)
+                    {
+                        for (int x = 0; x < 64; x++)
+                        {
+                            src.SetPixel(x, y, x < 32 ? new SKColor(30, 60, 220, 255) : new SKColor(0, 0, 0, 0));
+                        }
+                    }
+
+                    using (SKImage encoded = SKImage.FromBitmap(src))
+                    using (SKData data = encoded.Encode(SKEncodedImageFormat.Png, 100))
+                    using (FileStream fs = File.Create(halfClearPng))
+                    {
+                        data.SaveTo(fs);
+                    }
+                }
+
                 var imgDb = new DxfDatabase("AC1027");
                 var workingLine = new DxfLine(new GeoPoint3(10, 50, 0), new GeoPoint3(90, 50, 0))
                 {
@@ -572,8 +592,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 };
                 imgDb.ModelSpace.AppendEntity(workingLine);
                 DxfDBDictionary dict = DxfRasterImageDef.CreateImageDictionary(imgDb);
-                var def = new DxfRasterImageDef(transparentPng, new GeoVector2(32, 32));
-                dict.SetAt("clear", def);
+                var def = new DxfRasterImageDef(halfClearPng, new GeoVector2(64, 64));
+                dict.SetAt("half-clear", def);
                 var img = new DxfRasterImage(def) { ImageTransparency = true };
                 img.SetOrientation(new GeoPoint3(10, 10, 0), new GeoVector3(80, 0, 0), new GeoVector3(0, 80, 0));
                 imgDb.ModelSpace.AppendEntity(img);
@@ -596,7 +616,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                         );
                     }))
                 {
-                    int greenPixels = 0;
+                    int bluePixels = 0;
+                    int greenUnderClearHalf = 0;
+                    int midX = (int)Math.Round(imgView.DrawingToScreen.X(50, 50));
 
                     for (int y = 0; y < 200; y++)
                     {
@@ -604,17 +626,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                         {
                             SKColor c = bmp.GetPixel(x, y);
 
-                            if (c.Green > 180 && c.Red < 50 && c.Blue < 50)
+                            if (c.Blue > 150 && c.Red < 80 && c.Green < 100)
                             {
-                                greenPixels++;
+                                bluePixels++;
+                            }
+
+                            if (x > midX + 2 && c.Green > 180 && c.Red < 50 && c.Blue < 50)
+                            {
+                                greenUnderClearHalf++;
                             }
                         }
                     }
 
                     Assert.True(
-                        greenPixels > 20,
-                        "Non-faded line under a transparent faded image must stay drawn, got "
-                            + greenPixels
+                        bluePixels == 0,
+                        "Opaque pixels of a transparent faded image must be blanked at share 0, got "
+                            + bluePixels
+                            + " blue pixels."
+                    );
+                    Assert.True(
+                        greenUnderClearHalf > 20,
+                        "Non-faded line under the clear half of a transparent faded image must stay drawn, got "
+                            + greenUnderClearHalf
                             + " green pixels."
                     );
                 }
