@@ -58,6 +58,12 @@ namespace OpenCAD2D
         /// <summary>Whether the loop is one closed object selected, which a hatch stores as its edges, as AutoCAD does, and not as a polyline.</summary>
         internal bool Selected { get; set; }
 
+        /// <summary>Exact boundary edges (lines, arcs, ellipses, splines) for a loop that carries analytic curve edges; null for a plain corner/bulge or single-curve loop.</summary>
+        internal IReadOnlyList<object> Edges { get; set; }
+
+        /// <summary>Whether the loop is an open polyline selected directly, stored as <see cref="DxfHatchLoopTypes.NotClosed"/> with its N-1 edges.</summary>
+        internal bool IsOpen { get; set; }
+
         /// <summary>The points the loop is drawn through, for testing what lies inside it.</summary>
         internal IReadOnlyList<GeoPoint2> Outline { get; }
 
@@ -227,6 +233,7 @@ namespace OpenCAD2D
             }
 
             var loops = new List<CadBoundaryLoop>();
+            var openPieces = new List<OpenPiece>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
             passed = 0;
@@ -238,26 +245,49 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                DxfEntity entity = document.FindEntity(handle);
                 CadBoundaryLoop loop = null;
 
                 try
                 {
-                    loop = LoopOf(document.FindEntity(handle), tolerance);
+                    loop = LoopOf(entity, tolerance);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
                     loop = null;
                 }
 
-                if (loop == null)
-                {
-                    passed++;
-                }
-                else
+                if (loop != null)
                 {
                     loop.Selected = true;
                     loops.Add(loop);
+                    continue;
                 }
+
+                OpenPiece piece = null;
+
+                try
+                {
+                    piece = OpenPieceOf(entity, tolerance);
+                }
+                catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                {
+                    piece = null;
+                }
+
+                if (piece != null)
+                {
+                    openPieces.Add(piece);
+                }
+                else
+                {
+                    passed++;
+                }
+            }
+
+            if (openPieces.Count > 0)
+            {
+                ChainOpenPieces(openPieces, tol, loops, ref passed);
             }
 
             AssignDepths(loops, 0, tol);
@@ -919,6 +949,466 @@ namespace OpenCAD2D
             return Corners(vertices, bulges, new[] { handle });
         }
 
+        /// <summary>An open curve selected via Select objects that may chain end-to-end into a closed loop (or stand alone as an open polyline).</summary>
+        private sealed class OpenPiece
+        {
+            public OpenPiece(string handle, GeoPoint2[] points, double[] bulges, GeoSpline3 spline, bool isOpenPolyline)
+            {
+                Handle = handle;
+                Points = points;
+                Bulges = bulges;
+                Spline = spline;
+                IsOpenPolyline = isOpenPolyline;
+            }
+
+            public string Handle { get; }
+
+            public GeoPoint2[] Points { get; }
+
+            public double[] Bulges { get; }
+
+            public GeoSpline3 Spline { get; }
+
+            public bool IsOpenPolyline { get; }
+
+            public GeoPoint2 Start => Points[0];
+
+            public GeoPoint2 End => Points[Points.Length - 1];
+
+            public OpenPiece Reversed() =>
+                new OpenPiece(
+                    Handle,
+                    Enumerable.Reverse(Points).ToArray(),
+                    Enumerable.Reverse(Bulges).Select(b => -b).ToArray(),
+                    Spline?.Reverse(),
+                    IsOpenPolyline
+                );
+        }
+
+        private static OpenPiece OpenPieceOf(DxfEntity entity, Tolerance tolerance)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                    GeoLine2 l = line.ToGeoLine2(tolerance);
+                    if (l.StartPoint.DistanceTo(l.EndPoint) <= tolerance.EqualPoint)
+                    {
+                        return null;
+                    }
+
+                    return new OpenPiece(entity.Handle, new[] { l.StartPoint, l.EndPoint }, new[] { 0.0 }, null, false);
+                case DxfArc arc:
+                    GeoArc2 a = arc.ToGeoArc2(tolerance);
+                    if (Math.Abs(a.SweptAngle) > Math.PI)
+                    {
+                        double midAngle = a.StartAngle + a.SweptAngle / 2.0;
+                        var mid = new GeoPoint2(
+                            a.Center.X + a.Radius * Math.Cos(midAngle),
+                            a.Center.Y + a.Radius * Math.Sin(midAngle)
+                        );
+                        double halfBulge = Math.Tan(a.SweptAngle / 8.0);
+                        return new OpenPiece(
+                            entity.Handle,
+                            new[] { a.StartPoint, mid, a.EndPoint },
+                            new[] { halfBulge, halfBulge },
+                            null,
+                            false
+                        );
+                    }
+
+                    return new OpenPiece(
+                        entity.Handle,
+                        new[] { a.StartPoint, a.EndPoint },
+                        new[] { Math.Tan(a.SweptAngle / 4.0) },
+                        null,
+                        false
+                    );
+                case DxfPolyline pl when !pl.Closed && pl.NumberOfVertices >= 2:
+                    double sign = pl.Normal.Z < 0.0 ? -1.0 : 1.0;
+                    int n = pl.NumberOfVertices;
+                    var pts = new GeoPoint2[n];
+                    var bulges = new double[n - 1];
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        GeoPoint3 p = pl.GetPoint3dAt(i);
+                        pts[i] = new GeoPoint2(p.X, p.Y);
+                        if (i < n - 1)
+                        {
+                            bulges[i] = sign * pl.GetBulgeAt(i);
+                        }
+                    }
+
+                    return new OpenPiece(entity.Handle, pts, bulges, null, true);
+                case DxfPolyline2d old when !old.Closed:
+                    GeoPolylineArc2 chain = old.ToGeoPolylineArc2(tolerance);
+                    if (chain.Vertices.Count < 2)
+                    {
+                        return null;
+                    }
+
+                    return new OpenPiece(
+                        entity.Handle,
+                        chain.Vertices.ToArray(),
+                        chain.Bulges.Take(chain.Vertices.Count - 1).ToArray(),
+                        null,
+                        true
+                    );
+                case DxfEllipse ellipse when !ellipse.Closed:
+                    GeoSpline3 ellSpline = ellipse
+                        .ToGeoSpline3()
+                        .Translate(new GeoVector3(0.0, 0.0, -ellipse.Center.Z));
+                    return new OpenPiece(
+                        entity.Handle,
+                        new[]
+                        {
+                            new GeoPoint2(ellSpline.StartPoint.X, ellSpline.StartPoint.Y),
+                            new GeoPoint2(ellSpline.EndPoint.X, ellSpline.EndPoint.Y),
+                        },
+                        new[] { 0.0 },
+                        ellSpline,
+                        false
+                    );
+                case DxfSpline spline when !spline.Closed:
+                    GeoSpline3 openSpline = spline.ToGeoSpline3();
+                    GeoSpline3 flatSpline =
+                        Math.Abs(openSpline.StartPoint.Z) > tolerance.EqualPoint
+                            ? openSpline.Translate(new GeoVector3(0.0, 0.0, -openSpline.StartPoint.Z))
+                            : openSpline;
+                    return new OpenPiece(
+                        entity.Handle,
+                        new[]
+                        {
+                            new GeoPoint2(flatSpline.StartPoint.X, flatSpline.StartPoint.Y),
+                            new GeoPoint2(flatSpline.EndPoint.X, flatSpline.EndPoint.Y),
+                        },
+                        new[] { 0.0 },
+                        flatSpline,
+                        false
+                    );
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// Chains open curves whose endpoints meet within <paramref name="tol"/> into closed loops; leftover standalone
+        /// open polylines become <see cref="DxfHatchLoopTypes.NotClosed"/> loops (matching AutoCAD 2021 Select objects),
+        /// and remaining unclosed curves increment <paramref name="passed"/>.
+        /// </summary>
+        private static void ChainOpenPieces(
+            List<OpenPiece> pieces,
+            double tol,
+            List<CadBoundaryLoop> loops,
+            ref int passed
+        )
+        {
+            int count = pieces.Count;
+            var active = new bool[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                active[i] = true;
+            }
+
+            // Iteratively exclude pieces whose start or end touches no other active piece within tol.
+            bool changed = true;
+
+            while (changed)
+            {
+                changed = false;
+
+                for (int i = 0; i < count; i++)
+                {
+                    if (!active[i])
+                    {
+                        continue;
+                    }
+
+                    bool startMeets = false;
+                    bool endMeets = false;
+                    GeoPoint2 si = pieces[i].Start;
+                    GeoPoint2 ei = pieces[i].End;
+
+                    for (int j = 0; j < count && (!startMeets || !endMeets); j++)
+                    {
+                        if (j == i || !active[j])
+                        {
+                            continue;
+                        }
+
+                        GeoPoint2 sj = pieces[j].Start;
+                        GeoPoint2 ej = pieces[j].End;
+
+                        if (!startMeets && (si.DistanceTo(sj) <= tol || si.DistanceTo(ej) <= tol))
+                        {
+                            startMeets = true;
+                        }
+
+                        if (!endMeets && (ei.DistanceTo(sj) <= tol || ei.DistanceTo(ej) <= tol))
+                        {
+                            endMeets = true;
+                        }
+                    }
+
+                    if (!startMeets || !endMeets)
+                    {
+                        active[i] = false;
+                        changed = true;
+                    }
+                }
+            }
+
+            var consumed = new bool[count];
+
+            for (int first = 0; first < count; first++)
+            {
+                if (!active[first] || consumed[first])
+                {
+                    continue;
+                }
+
+                var chainIndices = new List<int> { first };
+                var chain = new List<OpenPiece> { pieces[first] };
+                var inChain = new bool[count];
+                inChain[first] = true;
+                bool closed = false;
+
+                while (true)
+                {
+                    GeoPoint2 tail = chain[chain.Count - 1].End;
+
+                    if (chain.Count > 1 && tail.DistanceTo(chain[0].Start) <= tol)
+                    {
+                        closed = true;
+                        break;
+                    }
+
+                    int next = -1;
+                    bool reverse = false;
+
+                    for (int j = 0; j < count; j++)
+                    {
+                        if (!active[j] || consumed[j] || inChain[j])
+                        {
+                            continue;
+                        }
+
+                        if (pieces[j].Start.DistanceTo(tail) <= tol)
+                        {
+                            next = j;
+                            break;
+                        }
+
+                        if (pieces[j].End.DistanceTo(tail) <= tol)
+                        {
+                            next = j;
+                            reverse = true;
+                            break;
+                        }
+                    }
+
+                    if (next < 0)
+                    {
+                        break;
+                    }
+
+                    inChain[next] = true;
+                    chainIndices.Add(next);
+                    chain.Add(reverse ? pieces[next].Reversed() : pieces[next]);
+                }
+
+                if (!closed)
+                {
+                    continue;
+                }
+
+                CadBoundaryLoop made = LoopFromChain(chain);
+
+                if (made != null)
+                {
+                    foreach (int idx in chainIndices)
+                    {
+                        consumed[idx] = true;
+                    }
+
+                    made.Selected = true;
+                    loops.Add(made);
+                }
+            }
+
+            // Leftover open polylines become NotClosed loops; other unclosed curves are rejected and counted.
+            for (int i = 0; i < count; i++)
+            {
+                if (consumed[i])
+                {
+                    continue;
+                }
+
+                OpenPiece piece = pieces[i];
+
+                if (
+                    piece.IsOpenPolyline
+                    && (piece.Points.Length >= 3 || (piece.Points.Length == 2 && IsArcBulge(piece.Bulges[0])))
+                )
+                {
+                    CadBoundaryLoop openLoop = OpenPolylineLoop(piece);
+
+                    if (openLoop != null)
+                    {
+                        loops.Add(openLoop);
+                        continue;
+                    }
+                }
+
+                passed++;
+            }
+        }
+
+        private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain)
+        {
+            var sources = new List<string>();
+
+            foreach (OpenPiece piece in chain)
+            {
+                if (!sources.Contains(piece.Handle, StringComparer.OrdinalIgnoreCase))
+                {
+                    sources.Add(piece.Handle);
+                }
+            }
+
+            bool hasSpline = chain.Any(p => p.Spline != null);
+
+            if (!hasSpline)
+            {
+                var vertices = new List<GeoPoint2>();
+                var bulges = new List<double>();
+
+                foreach (OpenPiece piece in chain)
+                {
+                    for (int i = 0; i < piece.Bulges.Length; i++)
+                    {
+                        vertices.Add(piece.Points[i]);
+                        bulges.Add(piece.Bulges[i]);
+                    }
+                }
+
+                if (vertices.Count < 2)
+                {
+                    return null;
+                }
+
+                return Corners(vertices, bulges, sources.AsReadOnly());
+            }
+
+            var edges = new List<object>();
+            var outline = new List<GeoPoint2>();
+            var up = new GeoVector3(0.0, 0.0, 1.0);
+
+            foreach (OpenPiece piece in chain)
+            {
+                if (piece.Spline != null)
+                {
+                    edges.Add(piece.Spline);
+
+                    for (int k = 0; k < CurvePoints; k++)
+                    {
+                        GeoPoint3 pt = piece.Spline.GetPointAtParameter((double)k / CurvePoints);
+                        outline.Add(new GeoPoint2(pt.X, pt.Y));
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < piece.Bulges.Length; i++)
+                    {
+                        GeoPoint2 a = piece.Points[i];
+                        GeoPoint2 b = piece.Points[i + 1];
+                        double bulge = piece.Bulges[i];
+                        var from = new GeoPoint3(a.X, a.Y, 0.0);
+                        var to = new GeoPoint3(b.X, b.Y, 0.0);
+                        edges.Add(IsArcBulge(bulge) ? new GeoEdge3(from, to, bulge, up) : new GeoEdge3(from, to));
+                        AddEdgeOutline(a, b, bulge, outline);
+                    }
+                }
+            }
+
+            return new CadBoundaryLoop(
+                Array.Empty<GeoPoint2>(),
+                Array.Empty<double>(),
+                null,
+                outline.AsReadOnly(),
+                sources.AsReadOnly(),
+                Math.Abs(Signed(outline, null))
+            )
+            {
+                Edges = edges.AsReadOnly(),
+            };
+        }
+
+        private static CadBoundaryLoop OpenPolylineLoop(OpenPiece piece)
+        {
+            var outline = new List<GeoPoint2>();
+
+            for (int i = 0; i < piece.Bulges.Length; i++)
+            {
+                AddEdgeOutline(piece.Points[i], piece.Points[i + 1], piece.Bulges[i], outline);
+            }
+
+            outline.Add(piece.Points[piece.Points.Length - 1]);
+            var closedBulges = new double[piece.Points.Length];
+            Array.Copy(piece.Bulges, closedBulges, piece.Bulges.Length);
+
+            return new CadBoundaryLoop(
+                piece.Points,
+                piece.Bulges,
+                null,
+                outline.AsReadOnly(),
+                new[] { piece.Handle },
+                Math.Abs(Signed(piece.Points, closedBulges))
+            )
+            {
+                Selected = true,
+                IsOpen = true,
+            };
+        }
+
+        private static void AddEdgeOutline(GeoPoint2 a, GeoPoint2 b, double bulge, List<GeoPoint2> outline)
+        {
+            outline.Add(a);
+
+            if (
+                IsArcBulge(bulge)
+                && Arc(a, b, bulge, out GeoPoint2 centre, out double radius, out double from, out double sweep)
+            )
+            {
+                int baseSteps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 32.0)));
+                int factor = 1;
+
+                while (factor < 8 && radius > 1E-6)
+                {
+                    double halfStep = Math.Abs(sweep) / (2.0 * baseSteps * factor);
+                    double sagitta = radius * (1.0 - Math.Cos(halfStep));
+
+                    if (sagitta <= 0.1)
+                    {
+                        break;
+                    }
+
+                    factor *= 2;
+                }
+
+                int steps = baseSteps * factor;
+
+                for (int k = 1; k < steps; k++)
+                {
+                    double angle = from + sweep * k / steps;
+                    outline.Add(
+                        new GeoPoint2(centre.X + radius * Math.Cos(angle), centre.Y + radius * Math.Sin(angle))
+                    );
+                }
+            }
+        }
+
         /// <summary>Smallest bulge treated as a circular arc; smaller values behave as a straight segment.</summary>
         internal const double MinBulge = 1E-9;
 
@@ -937,43 +1427,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < vertices.Count; i++)
             {
-                GeoPoint2 a = vertices[i];
-                GeoPoint2 b = vertices[(i + 1) % vertices.Count];
-                outline.Add(a);
-
-                if (
-                    IsArcBulge(bulges[i])
-                    && Arc(a, b, bulges[i], out GeoPoint2 centre, out double radius, out double from, out double sweep)
-                )
-                {
-                    // Refine by powers of two over the base pi/32 subdivision only when the arc sagitta exceeds 0.1 units,
-                    // keeping every base vertex (including all quadrant points) as an exact subset.
-                    int baseSteps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 32.0)));
-                    int factor = 1;
-
-                    while (factor < 8 && radius > 1E-6)
-                    {
-                        double halfStep = Math.Abs(sweep) / (2.0 * baseSteps * factor);
-                        double sagitta = radius * (1.0 - Math.Cos(halfStep));
-
-                        if (sagitta <= 0.1)
-                        {
-                            break;
-                        }
-
-                        factor *= 2;
-                    }
-
-                    int steps = baseSteps * factor;
-
-                    for (int k = 1; k < steps; k++)
-                    {
-                        double angle = from + sweep * k / steps;
-                        outline.Add(
-                            new GeoPoint2(centre.X + radius * Math.Cos(angle), centre.Y + radius * Math.Sin(angle))
-                        );
-                    }
-                }
+                AddEdgeOutline(vertices[i], vertices[(i + 1) % vertices.Count], bulges[i], outline);
             }
 
             return new CadBoundaryLoop(

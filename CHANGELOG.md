@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `HATCH` / `-HATCH` `Select objects` (and `HATCHSETBOUNDARY` / `-HATCHEDIT` `ADd boundaries`) now chains separate open objects (such as lines, arcs, open polylines, elliptic arcs and splines) whose endpoints meet into closed hatch loops, and accepts standalone open polylines as `NotClosed` loops (`docs/presenter/editing.md`).
+
 - **FIXED.** `BOUNDARY` and `-BOUNDARY` now read and write the `HPBOUND` system variable (`1` polyline, `0` region), `-BOUNDARY` `Advanced options` includes `Boundary set` (`[New/Everything]`), and `Region` mode creates regions for whole ellipses and elliptic-arc loops (`docs/presenter/editing.md`).
 
 - **FIXED.** `HATCHGENERATEBOUNDARY` and `-HATCHEDIT` `recreate Boundary` now generate `ELLIPSE` and `SPLINE` entities (and composite polyline + curve entities, plus `REGION` for ellipse loops) instead of skipping ellipse and spline hatch loops (`docs/presenter/editing.md`).

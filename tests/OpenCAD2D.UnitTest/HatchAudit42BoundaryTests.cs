@@ -298,5 +298,74 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 5: Select objects chains open curves and accepts open LWPOLYLINE
+
+        [Fact]
+        public void HatchSelectObjects_ChainsSeparateLinesArcsAndOpenPolylines_AndAcceptsOpenPolyline()
+        {
+            // 1) 4 separate LINEs forming a 100x100 square.
+            var dbLines = new DxfDatabase("AC1027");
+            var l1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            var l2 = new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(100, 100, 0));
+            var l3 = new DxfLine(new GeoPoint3(100, 100, 0), new GeoPoint3(0, 100, 0));
+            var l4 = new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(0, 0, 0));
+            foreach (DxfLine l in new[] { l1, l2, l3, l4 })
+            {
+                dbLines.ModelSpace.AppendEntity(l);
+            }
+
+            CadDocument docLines = CadDocument.From(dbLines, "r5-lines.dxf");
+            CadCommandSession sLines = Fresh(docLines);
+            Run(sLines, "-HATCH", "S", new[] { l1.Handle, l2.Handle, l3.Handle, l4.Handle }, Enter, Enter);
+            DxfHatch hLines = Assert.Single(All<DxfHatch>(docLines.ModelSpace));
+            Assert.Equal(1, hLines.NumberOfLoops);
+            Assert.Equal(10000.0, hLines.Area, 4);
+            Assert.Equal(4, hLines.GetAssociatedObjectsAt(0).Count);
+
+            // 2) LINE + ARC forming a D-shape (100x50 semicircle).
+            var dbArc = new DxfDatabase("AC1027");
+            var baseLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            var topArc = new DxfArc(new GeoPoint3(50, 0, 0), 50.0, 0.0, Math.PI);
+            dbArc.ModelSpace.AppendEntity(baseLine);
+            dbArc.ModelSpace.AppendEntity(topArc);
+            CadDocument docArc = CadDocument.From(dbArc, "r5-line-arc.dxf");
+            CadCommandSession sArc = Fresh(docArc);
+            Run(sArc, "-HATCH", "S", new[] { baseLine.Handle, topArc.Handle }, Enter, Enter);
+            DxfHatch hArc = Assert.Single(All<DxfHatch>(docArc.ModelSpace));
+            Assert.Equal(1, hArc.NumberOfLoops);
+            Assert.Equal(Math.PI * 50.0 * 50.0 / 2.0, hArc.Area, 2);
+            Assert.Equal(2, hArc.GetAssociatedObjectsAt(0).Count);
+
+            // 3) Single open LWPOLYLINE (4 vertices, 3 segments): creates hatch loop flagged External | NotClosed with 3 edges.
+            var dbOpen = new DxfDatabase("AC1027");
+            var openPl = new DxfPolyline { Closed = false };
+            openPl.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
+            openPl.AddVertexAt(1, new GeoPoint2(100, 0), 0.0, 0.0, 0.0);
+            openPl.AddVertexAt(2, new GeoPoint2(100, 100), 0.0, 0.0, 0.0);
+            openPl.AddVertexAt(3, new GeoPoint2(0, 100), 0.0, 0.0, 0.0);
+            dbOpen.ModelSpace.AppendEntity(openPl);
+            CadDocument docOpen = CadDocument.From(dbOpen, "r5-openpl.dxf");
+            CadCommandSession sOpen = Fresh(docOpen);
+            Run(sOpen, "-HATCH", "S", new[] { openPl.Handle }, Enter, Enter);
+            DxfHatch hOpen = Assert.Single(All<DxfHatch>(docOpen.ModelSpace));
+            Assert.Equal(1, hOpen.NumberOfLoops);
+            DxfHatchLoop openLoop = hOpen.GetLoopAt(0);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.NotClosed, openLoop.LoopType);
+            Assert.Equal(3, openLoop.Curves.Count);
+            Assert.Same(openPl, Assert.Single(hOpen.GetAssociatedObjectsAt(0)));
+
+            // 4) Single standalone LINE is still rejected.
+            var dbOne = new DxfDatabase("AC1027");
+            var oneLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            dbOne.ModelSpace.AppendEntity(oneLine);
+            CadDocument docOne = CadDocument.From(dbOne, "r5-one.dxf");
+            CadCommandSession sOne = Fresh(docOne);
+            Run(sOne, "-HATCH", "S", new[] { oneLine.Handle }, Enter, Enter);
+            Assert.Empty(All<DxfHatch>(docOne.ModelSpace));
+            Assert.Contains("1 object is not closed and cannot be a hatch boundary.", sOne.History);
+        }
+
+        #endregion
     }
 }

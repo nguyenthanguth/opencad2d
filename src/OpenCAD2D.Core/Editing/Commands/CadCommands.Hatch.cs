@@ -555,26 +555,25 @@ namespace OpenCAD2D
                         : DxfHatchLoopTypes.Default
                     );
 
-                if (run != null && run.Drawn.Contains(loop))
+                if ((run != null && run.Drawn.Contains(loop) && run.Open.Contains(loop)) || loop.IsOpen)
                 {
-                    if (run.Open.Contains(loop))
+                    try
                     {
-                        try
-                        {
-                            var corners = loop.Vertices.Select(v => new GeoPoint3(v.X, v.Y, 0.0)).ToList();
-                            var up = new GeoVector3(0.0, 0.0, 1.0);
-                            var chain = new GeoPolylineArc3(corners, loop.Bulges, loop.Bulges.Select(b => up));
-                            hatch.AppendLoop(
-                                new DxfHatchLoop(type | DxfHatchLoopTypes.NotClosed, new object[] { chain })
-                            );
-                        }
-                        catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
-
-                        continue;
+                        var corners = loop.Vertices.Select(v => new GeoPoint3(v.X, v.Y, 0.0)).ToList();
+                        var up = new GeoVector3(0.0, 0.0, 1.0);
+                        var chain = new GeoPolylineArc3(corners, loop.Bulges, loop.Bulges.Select(b => up));
+                        hatch.AppendLoop(new DxfHatchLoop(type | DxfHatchLoopTypes.NotClosed, new object[] { chain }));
                     }
+                    catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+
+                    continue;
                 }
 
-                if (loop.Curve != null)
+                if (loop.Edges != null && loop.Edges.Count > 0)
+                {
+                    hatch.AppendLoop(new DxfHatchLoop(type, loop.Edges));
+                }
+                else if (loop.Curve != null)
                 {
                     hatch.AppendLoop(new DxfHatchLoop(type, new[] { loop.Curve }));
                 }

@@ -534,7 +534,7 @@ namespace OpenCAD2D
                 {
                     if (
                         loop.Sources.Count > 0
-                        && string.Equals(order[i], loop.Sources[0], StringComparison.OrdinalIgnoreCase)
+                        && loop.Sources.Any(s => string.Equals(order[i], s, StringComparison.OrdinalIgnoreCase))
                     )
                     {
                         return i;
