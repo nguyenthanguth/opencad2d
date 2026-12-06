@@ -383,38 +383,7 @@ namespace OpenCAD2D
                 {
                     if (isDynamic && !s.Database.BlockTable.Has(name))
                     {
-                        bool copied;
-
-                        if (!ReferenceEquals(edited, s.Database))
-                        {
-                            // Discard already replaced s.Database, so edited is detached and transfers just this
-                            // block (including ACAD_ENHANCEDBLOCK) without copying the rest of the drawing.
-                            from.Name = name;
-
-                            try
-                            {
-                                copied = CadSymbolCopy.Block(s.Database, edited, name);
-                            }
-                            finally
-                            {
-                                from.Name = editor.Name;
-                            }
-                        }
-                        else
-                        {
-                            // No unsaved edits: clone only this block definition through an empty scratch database so
-                            // the live drawing is not duplicated.
-                            var singleBlock = new DxfDatabase(edited.Version);
-                            copied = CadSymbolCopy.Block(singleBlock, edited, editor.Name);
-
-                            if (copied)
-                            {
-                                singleBlock.BlockTable[editor.Name].Name = name;
-                                copied = CadSymbolCopy.Block(s.Database, singleBlock, name);
-                            }
-                        }
-
-                        if (copied)
+                        if (CopyDynamicBlock(s.Database, edited, from, editor.Name, name))
                         {
                             DxfBlockTableRecord savedBlock = s.Database.BlockTable[name];
                             KeepValue(
@@ -627,6 +596,45 @@ namespace OpenCAD2D
         /// <summary>A new space of the Block Editor over the block of a name in the drawing as it stands.</summary>
         private CadSpace SpaceOf(string name) =>
             new CadSpace(this, CadBlockEditor.SpacePrefix + name, true, Database.BlockTable[name], null);
+
+        /// <summary>
+        /// Copies a single dynamic block definition (including ACAD_ENHANCEDBLOCK) into <paramref name="target"/> under
+        /// <paramref name="targetName"/> without appending or erasing any carrier INSERT in <paramref name="target"/>'s
+        /// model space: the carrier is cloned into a scratch database's paper space so the scratch model space stays
+        /// empty, then <see cref="DxfDatabase.Insert(GeoTransform3, DxfDatabase, bool)"/> transfers only the renamed
+        /// block table record into <paramref name="target"/>.
+        /// </summary>
+        private static bool CopyDynamicBlock(
+            DxfDatabase target,
+            DxfDatabase source,
+            DxfBlockTableRecord from,
+            string sourceName,
+            string targetName
+        )
+        {
+            var singleBlock = new DxfDatabase(source.Version);
+            DxfBlockTableRecord carrierSpace = source.PaperSpace ?? source.ModelSpace;
+            var carrier = new DxfBlockReference(GeoPoint3.Origin, from);
+            carrierSpace.AppendEntity(carrier);
+
+            try
+            {
+                source.WblockCloneObjects(new DxfEntity[] { carrier }, singleBlock.PaperSpace);
+            }
+            finally
+            {
+                carrier.Erase();
+            }
+
+            if (!singleBlock.BlockTable.Has(sourceName))
+            {
+                return false;
+            }
+
+            singleBlock.BlockTable[sourceName].Name = targetName;
+            target.Insert(GeoTransform3.Identity, singleBlock, false);
+            return target.BlockTable.Has(targetName);
+        }
 
         /// <summary>Points the Block Editor's space at its block in a drawing read again, as undo reads it; left as it is where the drawing has no such block.</summary>
         private void RebindBlockEditor(DxfDatabase database)

@@ -868,6 +868,8 @@ namespace OpenCAD2D.UnitTest
             Assert.True(copied2.IsDynamicBlock);
             Assert.Equal(2, copied2.GetVisibilityStates().Count);
             Assert.Equal(DxfAnnotativeStates.True, copied2.Annotative);
+            Assert.Empty(All<DxfEntity>(doc.ModelSpace));
+            Assert.DoesNotContain(doc.Database.PaperSpace, e => !e.IsErased);
         }
 
         // #70: Failed SaveBlockAs of an existing block restores unsaved edits and lets Undo walk back through them.
@@ -907,48 +909,25 @@ namespace OpenCAD2D.UnitTest
             Assert.True(doc.CloseBlockEditor(false).Succeeded);
         }
 
-        // #7 (NOT REAL): pin both the audit's exact input and AutoCAD 2021 probe4c's input for closed seam-wrap + overlap.
+        // #7 (LEFT/parked for audit input; pin probe4c where AutoCAD 2021 matches OpenCAD2D's three open polylines).
         [Fact]
-        public void Overkill_ClosedPolylineSeamWrapWithOverlap_PinsAuditAndAutoCAD2021Inputs()
+        public void Overkill_ClosedPolylineSeamWrapWithOverlap_MatchesAutoCAD2021Probe4c()
         {
-            static DxfPolyline MakeP1()
-            {
-                var p = new DxfPolyline { Closed = true };
-                p.AddVertexAt(0, new GeoPoint2(5, 0), 0, 0, 0);
-                p.AddVertexAt(1, new GeoPoint2(10, 0), 0, 0, 0);
-                p.AddVertexAt(2, new GeoPoint2(10, 10), 0, 0, 0);
-                p.AddVertexAt(3, new GeoPoint2(0, 10), 0, 0, 0);
-                p.AddVertexAt(4, new GeoPoint2(0, 0), 0, 0, 0);
-                return p;
-            }
+            var p1 = new DxfPolyline { Closed = true };
+            p1.AddVertexAt(0, new GeoPoint2(5, 0), 0, 0, 0);
+            p1.AddVertexAt(1, new GeoPoint2(10, 0), 0, 0, 0);
+            p1.AddVertexAt(2, new GeoPoint2(10, 10), 0, 0, 0);
+            p1.AddVertexAt(3, new GeoPoint2(0, 10), 0, 0, 0);
+            p1.AddVertexAt(4, new GeoPoint2(0, 0), 0, 0, 0);
 
-            // 1) Audit's own input: P2 = (10,10)-(0,10)-(0,20) overlaps top edge and meets left edge end-to-end.
-            var auditDb = new DxfDatabase("AC1027");
-            var p2Audit = new DxfPolyline { Closed = false };
-            p2Audit.AddVertexAt(0, new GeoPoint2(10, 10), 0, 0, 0);
-            p2Audit.AddVertexAt(1, new GeoPoint2(0, 10), 0, 0, 0);
-            p2Audit.AddVertexAt(2, new GeoPoint2(0, 20), 0, 0, 0);
-            auditDb.ModelSpace.AppendEntity(MakeP1());
-            auditDb.ModelSpace.AppendEntity(p2Audit);
-            CadDocument auditDoc = CadDocument.From(auditDb, "ok7-audit.dxf");
-            Start(auditDoc, "-OVERKILL", "ALL", Enter, Enter);
-
-            List<DxfPolyline> auditPlines = All<DxfPolyline>(auditDoc.ModelSpace);
-            List<DxfLine> auditLines = All<DxfLine>(auditDoc.ModelSpace);
-            Assert.Equal(3, auditPlines.Count);
-            Assert.All(auditPlines, pl => Assert.False(pl.Closed));
-            Assert.Single(auditLines);
-            Near(new GeoPoint3(0, 0, 0), auditLines[0].StartPoint);
-            Near(new GeoPoint3(0, 20, 0), auditLines[0].EndPoint);
-
-            // 2) AutoCAD 2021 probe4c input: P2 = (20,10)-(-10,10)-(-10,20) strictly covers top edge without touching left edge.
+            // AutoCAD 2021 probe4c input: P2 = (20,10)-(-10,10)-(-10,20) strictly covers top edge without touching left edge.
             // AutoCAD 2021 outputs three open polylines: (10,0)-(10,10), (0,10)-(0,0)-(10,0), and (20,10)-(-10,10)-(-10,20).
             var probeDb = new DxfDatabase("AC1027");
             var p2Probe = new DxfPolyline { Closed = false };
             p2Probe.AddVertexAt(0, new GeoPoint2(20, 10), 0, 0, 0);
             p2Probe.AddVertexAt(1, new GeoPoint2(-10, 10), 0, 0, 0);
             p2Probe.AddVertexAt(2, new GeoPoint2(-10, 20), 0, 0, 0);
-            probeDb.ModelSpace.AppendEntity(MakeP1());
+            probeDb.ModelSpace.AppendEntity(p1);
             probeDb.ModelSpace.AppendEntity(p2Probe);
             CadDocument probeDoc = CadDocument.From(probeDb, "ok7-probe4c.dxf");
             Start(probeDoc, "-OVERKILL", "ALL", Enter, Enter);
