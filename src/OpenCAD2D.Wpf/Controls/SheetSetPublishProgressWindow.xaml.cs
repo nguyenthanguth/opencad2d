@@ -16,6 +16,7 @@ namespace OpenCAD2D.Wpf
     public partial class SheetSetPublishProgressWindow : Window
     {
         private bool _finished;
+        private bool _waiting;
 
         /// <summary>Makes the window over its view model.</summary>
         /// <param name="model">The view model.</param>
@@ -103,7 +104,21 @@ namespace OpenCAD2D.Wpf
                     () => model.Cancel(),
                     () =>
                     {
-                        WaitOnDispatcher(run, window.Dispatcher);
+                        if (window._waiting)
+                        {
+                            return;
+                        }
+
+                        window._waiting = true;
+
+                        try
+                        {
+                            WaitOnDispatcher(run, window.Dispatcher);
+                        }
+                        finally
+                        {
+                            window._waiting = false;
+                        }
 
                         if (!window._finished && window.IsLoaded)
                         {
@@ -155,6 +170,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>A window closed before the publish is done asks it to stop, and closes when it has.</summary>
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            if (_waiting)
+            {
+                e.Cancel = true;
+                return;
+            }
+
             if (!_finished)
             {
                 e.Cancel = true;

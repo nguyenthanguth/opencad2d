@@ -108,28 +108,6 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Returns <see cref="Path.GetFileName(string)"/> or an empty string when <paramref name="path"/> is null or contains invalid path characters (notably on .NET Framework 4.8).</summary>
-        internal static string SafeFileName(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return string.Empty;
-            }
-
-            try
-            {
-                return Path.GetFileName(path) ?? string.Empty;
-            }
-            catch (Exception exception)
-                when (exception is ArgumentException
-                    || exception is NotSupportedException
-                    || exception is PathTooLongException
-                )
-            {
-                return string.Empty;
-            }
-        }
-
         /// <summary>Returns <see cref="Path.GetDirectoryName(string)"/> when it exists on disk, or null when <paramref name="path"/> is empty, invalid, or does not exist.</summary>
         internal static string SafeExistingDirectory(string path)
         {
@@ -150,6 +128,30 @@ namespace OpenCAD2D.Wpf
                 )
             {
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// Sets <see cref="FileDialog.FileName"/> (and optionally <c>InitialDirectory</c>) from a
+        /// user-typed path without throwing on invalid path characters or overly long paths on .NET Framework 4.8.
+        /// </summary>
+        internal static void ApplyInitialPath(FileDialog dialog, string path, bool setDirectory = false)
+        {
+            if (dialog == null)
+            {
+                return;
+            }
+
+            dialog.FileName = CadTrueTypeFonts.SafeFileName(path) ?? string.Empty;
+
+            if (setDirectory)
+            {
+                string folder = SafeExistingDirectory(path);
+
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    dialog.InitialDirectory = folder;
+                }
             }
         }
 

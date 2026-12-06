@@ -89,13 +89,7 @@ namespace OpenCAD2D.Wpf
             };
             if (!string.IsNullOrWhiteSpace(current))
             {
-                dialog.FileName = CadGetFileDialog.SafeFileName(current);
-                string folder = CadGetFileDialog.SafeExistingDirectory(current);
-
-                if (!string.IsNullOrEmpty(folder))
-                {
-                    dialog.InitialDirectory = folder;
-                }
+                CadGetFileDialog.ApplyInitialPath(dialog, current, setDirectory: true);
             }
 
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;

@@ -387,6 +387,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             )
             {
                 CadFolderTool tool = host.Add(toolFolder, "python.exe", new[] { "MYCMD" });
+                tool.AddWatchForTest(1);
                 tool.Unload();
                 dispatcher.Invokes = 0;
 
@@ -394,11 +395,14 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.Empty(tool.BoundCommands);
                 Assert.Equal(0, tool.InterpreterId);
+                Assert.True(tool.HasWatch(1));
 
-                // A run's "ended" still clears its watch on the window's thread.
+                // A run's "ended" still clears its watch after unload, directly under _startLock without invoking
+                // the UI dispatcher (avoiding the 3-way shutdown deadlock while CadToolHost.Dispose waits on the UI thread).
                 tool.HandleControl("{\"op\":\"ended\",\"run\":1}");
 
-                Assert.Equal(1, dispatcher.Invokes);
+                Assert.False(tool.HasWatch(1));
+                Assert.Equal(0, dispatcher.Invokes);
             }
         }
 

@@ -25,8 +25,8 @@ namespace OpenCAD2D.Wpf
                 {
                     Title = "Open Excel File",
                     Filter = "Excel and comma delimited files (*.xlsx;*.csv)|*.xlsx;*.csv|All files (*.*)|*.*",
-                    FileName = CadGetFileDialog.SafeFileName(file),
                 };
+                CadGetFileDialog.ApplyInitialPath(dialog, file);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
             model.CloseRequested += (s, ok) =>

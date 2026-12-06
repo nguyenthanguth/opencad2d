@@ -4564,27 +4564,13 @@ namespace OpenCAD2D.Wpf
                     switch (item)
                     {
                         case DisplayPolyline2 chain:
-                            IReadOnlyList<double> chainXy = chain.Xy;
+                            double[] xy = CadGhost.PolylineCoordinates(chain);
 
-                            if (chainXy.Count < 4)
+                            if (xy != null)
                             {
-                                break;
+                                Trace(context, view, scale, xy, Affine2.Identity, false);
                             }
 
-                            var xy = new double[chainXy.Count + (chain.Closed ? 2 : 0)];
-
-                            for (int i = 0; i < chainXy.Count; i++)
-                            {
-                                xy[i] = chainXy[i];
-                            }
-
-                            if (chain.Closed)
-                            {
-                                xy[xy.Length - 2] = chainXy[0];
-                                xy[xy.Length - 1] = chainXy[1];
-                            }
-
-                            Trace(context, view, scale, xy, Affine2.Identity, false);
                             break;
                         case DisplaySegments2 segments:
                             for (int i = 0; i + 3 < segments.Xy.Count; i += 4)

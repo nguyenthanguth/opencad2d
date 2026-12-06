@@ -173,8 +173,8 @@
                 </Setter>
             </Style>
 
-            <!-- The picture of a folder, a drawing and a layout of the Choose Layouts tree. -->
-            <Style x:Key="WizKind" TargetType="Path">
+            <!-- Shared base file-icon geometry; WizKind adds Kind-based triggers for the Choose Layouts tree. -->
+            <Style x:Key="WizFileIcon" TargetType="Path">
                 <Setter Property="Width" Value="16" />
                 <Setter Property="Height" Value="16" />
                 <Setter Property="Stretch" Value="None" />
@@ -182,6 +182,10 @@
                 <Setter Property="StrokeLineJoin" Value="Round" />
                 <Setter Property="Stroke" Value="{StaticResource GhIcon}" />
                 <Setter Property="Data" Value="M3 1.5h6l3.5 3.5v9.5H3z M9 1.5v3.5h3.5" />
+            </Style>
+
+            <!-- The picture of a folder, a drawing and a layout of the Choose Layouts tree. -->
+            <Style x:Key="WizKind" TargetType="Path" BasedOn="{StaticResource WizFileIcon}">
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding Kind}" Value="Folder">
                         <Setter Property="Data" Value="M1.5 3.5h4.5l1.5 1.5h7v8h-13z" />
@@ -245,12 +249,7 @@
             <DataTemplate x:Key="ExampleRow" DataType="{x:Type local:NewSheetSetExampleRow}">
                 <StackPanel Orientation="Horizontal" Height="20">
                     <Path
-                        Width="16"
-                        Height="16"
-                        Stretch="None"
-                        StrokeThickness="1.2"
-                        StrokeLineJoin="Round"
-                        Data="M3 1.5h6l3.5 3.5v9.5H3z M9 1.5v3.5h3.5"
+                        Style="{StaticResource WizFileIcon}"
                         Margin="2,0,8,0"
                         VerticalAlignment="Center"
                         Stroke="{StaticResource GhAccent}"

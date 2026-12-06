@@ -54,15 +54,9 @@ namespace OpenCAD2D.Wpf
                 Title = "Transmittal Zip File",
                 Filter = "Zip files (*.zip)|*.zip",
                 DefaultExt = ".zip",
-                FileName = CadGetFileDialog.SafeFileName(path),
                 OverwritePrompt = false,
             };
-            string folder = CadGetFileDialog.SafeExistingDirectory(path);
-
-            if (!string.IsNullOrEmpty(folder))
-            {
-                dialog.InitialDirectory = folder;
-            }
+            CadGetFileDialog.ApplyInitialPath(dialog, path, setDirectory: true);
 
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }

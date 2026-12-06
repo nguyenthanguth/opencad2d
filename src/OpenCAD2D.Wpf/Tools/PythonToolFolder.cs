@@ -64,26 +64,13 @@ namespace OpenCAD2D.Wpf
         /// <summary>Whether a path is a <c>.py</c> file, a lone Python file that is no tool.</summary>
         /// <param name="path">A path.</param>
         /// <returns>True for a path that ends in <c>.py</c>, whatever the case.</returns>
-        public static bool IsLoneFile(string path)
-        {
-            if (string.IsNullOrEmpty(path))
-            {
-                return false;
-            }
-
-            try
-            {
-                return string.Equals(
-                    Path.GetExtension(path.Trim().Trim('"')),
-                    ".py",
-                    StringComparison.OrdinalIgnoreCase
-                );
-            }
-            catch (ArgumentException)
-            {
-                return false;
-            }
-        }
+        public static bool IsLoneFile(string path) =>
+            !string.IsNullOrEmpty(path)
+            && string.Equals(
+                CadTrueTypeFonts.SafeExtension(path.Trim().Trim('"')),
+                ".py",
+                StringComparison.OrdinalIgnoreCase
+            );
 
         /// <summary>The line that refuses a lone <c>.py</c> file where a tool is wanted, and says how to make it one.</summary>
         /// <param name="path">The file.</param>
@@ -91,18 +78,12 @@ namespace OpenCAD2D.Wpf
         public static string LoneFileLine(string path)
         {
             string trimmed = (path ?? string.Empty).Trim().Trim('"');
-            string name;
-            string stem;
+            string name = CadTrueTypeFonts.SafeFileName(trimmed) ?? trimmed;
+            string stem = CadTrueTypeFonts.SafeFileNameWithoutExtension(name);
 
-            try
+            if (string.IsNullOrEmpty(stem))
             {
-                name = Path.GetFileName(trimmed);
-                stem = Path.GetFileNameWithoutExtension(name);
-            }
-            catch (ArgumentException)
-            {
-                name = trimmed;
-                stem = trimmed;
+                stem = name;
             }
 
             return name

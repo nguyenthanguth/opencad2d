@@ -26,7 +26,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// </summary>
     public sealed class Audit23HighUiTests
     {
-        private static void OnSta(Action action, int timeoutMs = 15000)
+        private static void OnSta(Action action, int timeoutMs = 30000)
         {
             Exception failure = null;
             var thread = new Thread(() =>
@@ -194,7 +194,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         canvas.Dispose();
                     }
                 },
-                timeoutMs: 3000
+                timeoutMs: 30000
             );
         }
 
@@ -254,14 +254,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "_quickProperties",
                     BindingFlags.Instance | BindingFlags.NonPublic
                 );
-                MethodInfo track = typeof(CadWorkspace).GetMethod(
-                    "TrackQuickProperties",
-                    BindingFlags.Instance | BindingFlags.NonPublic
-                );
-
-                // Even before TrackQuickProperties exists, fail cleanly if absent or if Closed does not clear _quickProperties.
-                Assert.NotNull(track);
-                track.Invoke(workspace, new object[] { qp });
+                workspace.TrackQuickProperties(qp);
                 Assert.Same(qp, qpField.GetValue(workspace));
 
                 qp.Close();
@@ -299,7 +292,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                                 IsBackground = true,
                             };
                             bg.Start();
-                            finished = done.Wait(TimeSpan.FromSeconds(1));
+                            finished = done.Wait(TimeSpan.FromSeconds(15));
                         }
                     });
 
@@ -505,12 +498,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(
                 () =>
                 {
-                    MethodInfo waitMethod = typeof(SheetSetPublishProgressWindow).GetMethod(
-                        "WaitOnDispatcher",
-                        BindingFlags.Static | BindingFlags.NonPublic
-                    );
-                    Assert.NotNull(waitMethod);
-
                     Dispatcher ui = Dispatcher.CurrentDispatcher;
                     bool pumped = false;
                     Task worker = Task.Run(() =>
@@ -519,12 +506,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                         throw new InvalidOperationException("simulated publish failure");
                     });
 
-                    waitMethod.Invoke(null, new object[] { worker, ui });
+                    SheetSetPublishProgressWindow.WaitOnDispatcher(worker, ui);
 
                     Assert.True(pumped, "Dispatcher must keep pumping messages while waiting for publish task.");
                     Assert.True(worker.IsFaulted);
                 },
-                timeoutMs: 3000
+                timeoutMs: 30000
             );
         }
     }

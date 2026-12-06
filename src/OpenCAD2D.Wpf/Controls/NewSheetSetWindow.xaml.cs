@@ -27,8 +27,8 @@ namespace OpenCAD2D.Wpf
                 {
                     Title = "Select Sheet Set Example",
                     Filter = "Sheet set data (*.dst)|*.dst|All files (*.*)|*.*",
-                    FileName = CadGetFileDialog.SafeFileName(present),
                 };
+                CadGetFileDialog.ApplyInitialPath(dialog, present);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
             model.AskStorageFolder = present => AskFolder("Store Sheet Set Data File In", present);

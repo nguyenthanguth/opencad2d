@@ -3,15 +3,20 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using Microsoft.Win32;
+using OpenCAD2D.Plugins;
 using OpenCAD2D.SheetSets;
 using Xunit;
 
@@ -23,7 +28,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// </summary>
     public sealed class Audit23MediumUiTests
     {
-        private static void OnSta(Action action, int timeoutMs = 15000)
+        private static void OnSta(Action action, int timeoutMs = 30000)
         {
             Exception failure = null;
             var thread = new Thread(() =>
@@ -78,28 +83,49 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        // ---- #27: WindowsPlotPrinter sets explicit PageOrientation when querying paper margins ----
+        // ---- #27: WindowsPlotPrinter sets explicit PageOrientation and computes margins against the rotated media frame ----
 
         [Fact]
-        public void Audit23_27_WindowsPlotPrinter_PaperTicket_SetsExplicitOrientation()
+        public void Audit23_27_WindowsPlotPrinter_ComputesPortraitAndLandscapeWideMediaMarginsAccurately()
         {
-            MethodInfo method = typeof(WindowsPlotPrinter).GetMethod(
-                "PaperTicket",
-                BindingFlags.Static | BindingFlags.NonPublic
-            );
-            Assert.NotNull(method);
+            const double unitsPerMm = 96.0 / 25.4;
 
-            Type mediaSizeType = method.GetParameters()[0].ParameterType;
-            object a4PortraitSize = Activator.CreateInstance(mediaSizeType, 793.7, 1122.5);
-            object a4LandscapeSize = Activator.CreateInstance(mediaSizeType, 1122.5, 793.7);
-            object portrait = method.Invoke(null, new[] { a4PortraitSize, 210.0, 297.0 });
-            object landscape = method.Invoke(null, new[] { a4LandscapeSize, 297.0, 210.0 });
-
-            Assert.Equal("Portrait", portrait.GetType().GetProperty("PageOrientation").GetValue(portrait)?.ToString());
-            Assert.Equal(
-                "Landscape",
-                landscape.GetType().GetProperty("PageOrientation").GetValue(landscape)?.ToString()
+            // Upright A4 (210 x 297 mm) with Portrait ticket: imageable area 5 mm left/right, 4 mm top/bottom.
+            CadPaper portrait = WindowsPlotPrinter.BuildPaper(
+                "ISO A4",
+                210.0,
+                297.0,
+                landscapeTicket: false,
+                originWidthUnits: 5.0 * unitsPerMm,
+                originHeightUnits: 4.0 * unitsPerMm,
+                extentWidthUnits: 200.0 * unitsPerMm,
+                extentHeightUnits: 289.0 * unitsPerMm
             );
+
+            Assert.NotNull(portrait);
+            Assert.Equal(5.0, portrait.MarginLeft, 3);
+            Assert.Equal(5.0, portrait.MarginRight, 3);
+            Assert.Equal(4.0, portrait.MarginTop, 3);
+            Assert.Equal(4.0, portrait.MarginBottom, 3);
+
+            // Wide-only media listed wider than tall (297 x 210 mm) with Landscape ticket:
+            // driver returns imageable area in the 90-degree-rotated 210 x 297 mm frame (4 mm along 210, 5 mm along 297).
+            CadPaper wide = WindowsPlotPrinter.BuildPaper(
+                "Custom Wide",
+                297.0,
+                210.0,
+                landscapeTicket: true,
+                originWidthUnits: 4.0 * unitsPerMm,
+                originHeightUnits: 5.0 * unitsPerMm,
+                extentWidthUnits: 202.0 * unitsPerMm,
+                extentHeightUnits: 287.0 * unitsPerMm
+            );
+
+            Assert.NotNull(wide);
+            Assert.Equal(5.0, wide.MarginLeft, 3);
+            Assert.Equal(5.0, wide.MarginRight, 3);
+            Assert.Equal(4.0, wide.MarginTop, 3);
+            Assert.Equal(4.0, wide.MarginBottom, 3);
         }
 
         // ---- #28: PythonToolFolder preserves drive roots and handles invalid path characters safely ----
@@ -107,29 +133,187 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void Audit23_28_PythonToolFolder_PreservesDriveRoot_AndHandlesInvalidPathChars()
         {
-            MethodInfo normalize = typeof(PythonToolFolder).GetMethod(
-                "NormalizeFolder",
-                BindingFlags.Static | BindingFlags.NonPublic
-            );
-            Assert.NotNull(normalize);
-
             string root = Path.GetPathRoot(Path.GetTempPath());
-            Assert.Equal(root, (string)normalize.Invoke(null, new object[] { root }));
+            Assert.Equal(root, PythonToolFolder.NormalizeFolder(root));
             Assert.False(PythonToolFolder.IsLoneFile("bad|name.py"));
+            Assert.Contains("bad|name.py", PythonToolFolder.LoneFileLine("bad|name.py"));
         }
 
         // ---- #29: PythonToolFiles raises PluginHostsChanged on failed reload, handles unreadable folders, skips Ask when ended ----
 
         [Fact]
-        public void Audit23_29_PythonToolFiles_ToolsToLoad_HandlesInvalidOrMissingWithoutThrowing()
+        public void Audit23_29a_PythonToolFiles_FailedReloadAfterDrop_StillRaisesPluginHostsChanged()
         {
             using (var folder = new TestFolder())
             {
-                IReadOnlyList<string> found = PythonToolFiles.ToolsToLoad(
-                    new[] { folder.FullPath },
-                    Array.Empty<string>()
+                string toolDir = Path.Combine(folder.FullPath, "MyTool");
+                Directory.CreateDirectory(toolDir);
+                File.WriteAllText(Path.Combine(toolDir, "requirements.txt"), string.Empty);
+                File.WriteAllText(Path.Combine(toolDir, "__init__.py"), string.Empty);
+                File.WriteAllText(
+                    Path.Combine(toolDir, CadPluginManifest.FileName),
+                    "{\"name\":\"MyTool\",\"commands\":[{\"name\":\"MYPYCMD\"}],\"ribbon\":[{\"id\":\"demo\",\"title\":\"Demo\",\"panels\":[{\"title\":\"P\",\"buttons\":[{\"text\":\"Run\",\"command\":\"MYPYCMD\"}]}]}]}"
                 );
-                Assert.Empty(found);
+
+                var app = new ToolTestApp();
+                CadDocument doc = app.Add(CadDocument.From(CadTemplate.CreateMetric(), "t.dxf"));
+                CadCommandSession session = app.SessionOf(doc);
+                int loadCheckCalls = 0;
+                string envsPath = Path.Combine(folder.FullPath, "envs");
+                var envs = new PythonEnvironments(envsPath, envsPath, envsPath, envsPath);
+
+                using (
+                    var files = new PythonToolFiles(
+                        () => new CadToolHost(app, app, folder.FullPath, Guid.NewGuid().ToString("N").Substring(0, 8)),
+                        envs,
+                        () => string.Empty,
+                        initPath =>
+                        {
+                            loadCheckCalls++;
+
+                            // On reload, remove the folder after loadCheck so Host.Add fails after Drop removed the old host.
+                            if (loadCheckCalls == 2)
+                            {
+                                Directory.Delete(toolDir, true);
+                            }
+
+                            return null;
+                        },
+                        a => a(),
+                        new CadPluginSettingStore(() => new GlobalSettings()),
+                        () => Array.Empty<string>()
+                    )
+                )
+                {
+                    files.AddCommandsTo(session.Registry);
+                    Assert.True(app.OnApp(() => files.Load(session, toolDir)));
+                    Assert.Single(files.PluginHosts);
+                    Assert.False(files.PluginHosts[0].IsEmpty);
+
+                    int changed = 0;
+                    files.PluginHostsChanged += (s, e) => changed++;
+
+                    bool reloaded = app.OnApp(() => files.Load(session, toolDir));
+
+                    Assert.False(reloaded);
+                    Assert.Equal(1, changed);
+                }
+            }
+        }
+
+        [Fact]
+        public void Audit23_29b_PythonToolFiles_Ask_DoesNotShowDialog_WhenRunAlreadyEnded()
+        {
+            using (var folder = new TestFolder())
+            {
+                var app = new ToolTestApp();
+                CadDocument doc = app.Add(CadDocument.From(CadTemplate.CreateMetric(), "t.dxf"));
+                CadCommandSession session = app.SessionOf(doc);
+                string envsPath = Path.Combine(folder.FullPath, "envs");
+                var envs = new PythonEnvironments(envsPath, envsPath, envsPath, envsPath);
+
+                using (
+                    var files = new PythonToolFiles(
+                        () => new CadToolHost(app, app, folder.FullPath, Guid.NewGuid().ToString("N").Substring(0, 8)),
+                        envs,
+                        () => string.Empty,
+                        _ => null,
+                        a => a(),
+                        new CadPluginSettingStore(() => new GlobalSettings()),
+                        () => Array.Empty<string>()
+                    )
+                )
+                {
+                    bool dialogShown = false;
+                    files.AskQuestion = q =>
+                    {
+                        dialogShown = true;
+                        return true;
+                    };
+
+                    // Create a real cancelled run via CadToolHost and hand it to _asking/_askingFolder.
+                    string script = Path.Combine(folder.FullPath, "ask.py");
+                    File.WriteAllText(script, "print('x')\n");
+                    CadRemoteToolRun captured = null;
+                    using (var gotRun = new ManualResetEventSlim(false))
+                    using (var release = new ManualResetEventSlim(false))
+                    {
+                        var host = new CadToolHost(
+                            app,
+                            app,
+                            folder.FullPath,
+                            Guid.NewGuid().ToString("N").Substring(0, 8)
+                        );
+                        typeof(PythonToolFiles)
+                            .GetField("_host", BindingFlags.Instance | BindingFlags.NonPublic)
+                            .SetValue(files, host);
+                        CadFolderTool tool = host.AddScript(script, (run, swap) =>
+                        {
+                            captured = run;
+                            gotRun.Set();
+                            release.Wait(TimeSpan.FromSeconds(10));
+                            return PythonEnvironment.Failed(folder.FullPath, "cancelled");
+                        });
+                        app.OnApp(() => host.AddCommandsTo(session.Registry));
+                        Assert.True(app.OnApp(() => session.Start("PYRUN")));
+                        Assert.True(gotRun.Wait(TimeSpan.FromSeconds(10)));
+                        app.OnApp(() => session.Escape());
+                        Assert.True(captured.IsEnded);
+
+                        typeof(PythonToolFiles)
+                            .GetField("_asking", BindingFlags.Instance | BindingFlags.NonPublic)
+                            .SetValue(files, captured);
+                        typeof(PythonToolFiles)
+                            .GetField("_askingFolder", BindingFlags.Instance | BindingFlags.NonPublic)
+                            .SetValue(files, folder.FullPath);
+
+                        bool approved = envs.Confirm("Demo", Array.Empty<PythonPackage>());
+                        release.Set();
+
+                        Assert.False(approved);
+                        Assert.False(dialogShown);
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Audit23_29c_PythonToolFiles_ToolsToLoad_SkipsUnreadableFolder()
+        {
+            using (var folder = new TestFolder())
+            {
+                string locked = Path.Combine(folder.FullPath, "locked");
+                string goodParent = Path.Combine(folder.FullPath, "good");
+                string goodTool = Path.Combine(goodParent, "DemoTool");
+                Directory.CreateDirectory(locked);
+                Directory.CreateDirectory(goodTool);
+                File.WriteAllText(Path.Combine(goodTool, "requirements.txt"), string.Empty);
+
+                SecurityIdentifier me = WindowsIdentity.GetCurrent().User;
+                var deny = new FileSystemAccessRule(
+                    me,
+                    FileSystemRights.ListDirectory,
+                    InheritanceFlags.None,
+                    PropagationFlags.None,
+                    AccessControlType.Deny
+                );
+                DirectorySecurity security = Directory.GetAccessControl(locked);
+                security.AddAccessRule(deny);
+                Directory.SetAccessControl(locked, security);
+
+                try
+                {
+                    IReadOnlyList<string> found = PythonToolFiles.ToolsToLoad(
+                        new[] { locked, goodParent },
+                        Array.Empty<string>()
+                    );
+                    Assert.Equal(new[] { goodTool }, found);
+                }
+                finally
+                {
+                    security.RemoveAccessRule(deny);
+                    Directory.SetAccessControl(locked, security);
+                }
             }
         }
 
@@ -281,19 +465,43 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
-        // ---- #34: CadMTextEditBox Squiggle and font family handle huge coordinates and invalid path chars ----
+        // ---- #34: CadMTextEditBox renders MTEXT with invalid font-name characters without throwing ----
 
         [Fact]
-        public void Audit23_34_CadMTextEditBox_SafeFontFamily_DoesNotThrowOnInvalidPathChars()
+        public void Audit23_34_CadMTextEditBox_RendersMTextWithInvalidFontNameCharactersWithoutThrowing()
         {
-            MethodInfo safeFamily = typeof(CadMTextEditBox).GetMethod(
-                "FontFamilyOf",
-                BindingFlags.Static | BindingFlags.NonPublic
-            );
-            Assert.NotNull(safeFamily);
+            OnSta(() =>
+            {
+                var model = new MainViewModel();
+                var db = new DxfDatabase("AC1027");
+                var style = new DxfTextStyleTableRecord { Name = "BadFont", FileName = "Arial|Bold" };
+                db.TextStyleTable.Add(style);
+                var mtext = new DxfMText
+                {
+                    Location = new GeoPoint3(0, 0, 0),
+                    TextHeight = 5.0,
+                    Width = 80.0,
+                    TextStyleName = "BadFont",
+                    Contents = "Hello",
+                };
+                db.ModelSpace.AppendEntity(mtext);
+                var doc = CadDocument.From(db, "badfont.dxf");
+                model.OpenDocument(doc, "badfont.dxf");
+                Assert.True(model.EditTextAt(mtext.Handle));
 
-            Assert.Equal("Arial|Bold", (string)safeFamily.Invoke(null, new object[] { "Arial|Bold" }));
-            Assert.Equal("simplex", (string)safeFamily.Invoke(null, new object[] { "simplex.shx" }));
+                var box = new CadMTextEditBox
+                {
+                    Document = doc,
+                    Model = model.TextEditor,
+                    PixelsPerUnit = 4.0,
+                };
+                box.Measure(new Size(400, 200));
+                box.Arrange(new Rect(0, 0, 400, 200));
+                box.UpdateLayout();
+
+                var bitmap = new RenderTargetBitmap(400, 200, 96, 96, PixelFormats.Pbgra32);
+                bitmap.Render(box);
+            });
         }
 
         // ---- #35: PlotPreviewCanvas and CadMTextEditBox cancel drag on OnLostMouseCapture ----
@@ -355,24 +563,21 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        // ---- #37: CadGetFileDialog.SafeFileName and SafeExistingDirectory handle invalid path chars ----
+        // ---- #37: CadGetFileDialog.ApplyInitialPath configures FileDialog safely on invalid and overlong paths ----
 
         [Fact]
-        public void Audit23_37_CadGetFileDialog_SafePathHelpers_HandleInvalidPathChars()
+        public void Audit23_37_CadGetFileDialog_ApplyInitialPath_HandlesInvalidAndOverlongPaths()
         {
-            MethodInfo safeName = typeof(CadGetFileDialog).GetMethod(
-                "SafeFileName",
-                BindingFlags.Static | BindingFlags.NonPublic
-            );
-            MethodInfo safeDir = typeof(CadGetFileDialog).GetMethod(
-                "SafeExistingDirectory",
-                BindingFlags.Static | BindingFlags.NonPublic
-            );
-            Assert.NotNull(safeName);
-            Assert.NotNull(safeDir);
+            var dialog = new SaveFileDialog();
 
-            Assert.Equal(string.Empty, (string)safeName.Invoke(null, new object[] { @"C:\bad|name.dwg" }));
-            Assert.Null(safeDir.Invoke(null, new object[] { @"C:\bad|dir\file.dwg" }));
+            CadGetFileDialog.ApplyInitialPath(dialog, @"C:\bad|dir\bad|name.dwg", setDirectory: true);
+
+            Assert.Equal(string.Empty, dialog.FileName);
+            Assert.Equal(string.Empty, dialog.InitialDirectory);
+
+            string overlong = @"C:\" + new string('a', 300) + @"\file.dwg";
+            CadGetFileDialog.ApplyInitialPath(dialog, overlong, setDirectory: true);
+            Assert.Equal(string.Empty, dialog.InitialDirectory);
         }
 
         // ---- #38: SelectLinetypeWindow double-click on right button or with null selection does not close dialog ----

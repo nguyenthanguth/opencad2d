@@ -577,6 +577,29 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Gets whether a hang-timeout watch is currently active for <paramref name="run"/>.</summary>
+        internal bool HasWatch(int run)
+        {
+            lock (_startLock)
+            {
+                return _watches.ContainsKey(run);
+            }
+        }
+
+        /// <summary>Registers an inert watch entry for <paramref name="run"/> so unit tests can verify control-pipe watch cleanup without launching Python.</summary>
+        internal void AddWatchForTest(int run)
+        {
+            lock (_startLock)
+            {
+                if (_watches.TryGetValue(run, out Timer previous))
+                {
+                    previous.Dispose();
+                }
+
+                _watches[run] = new Timer(_ => { }, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            }
+        }
+
         /// <summary>Ends the process: the next command of the tool starts another.</summary>
         private void Stop(Live live, CadCommandSession session, string line)
         {

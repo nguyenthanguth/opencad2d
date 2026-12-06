@@ -120,13 +120,7 @@ namespace OpenCAD2D.Plugins.UnitTest
         [Fact]
         public void Audit23_65_CadPluginRoslyn_RelativePath_HandlesDriveRootFolder()
         {
-            var method = typeof(CadPluginRoslyn).GetMethod(
-                "RelativePath",
-                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic
-            );
-            Assert.NotNull(method);
-
-            string rel = (string)method.Invoke(null, new object[] { @"D:\", @"D:\Sub\A.cs" });
+            string rel = CadPluginRoslyn.RelativePath(@"D:\", @"D:\Sub\A.cs");
             Assert.Equal(@"Sub\A.cs", rel);
         }
     }

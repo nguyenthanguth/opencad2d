@@ -61,9 +61,8 @@ namespace OpenCAD2D.Wpf
                     Title = "Save Data Extraction As",
                     Filter = "Data extraction (*.dxe)|*.dxe",
                     DefaultExt = ".dxe",
-                    FileName = CadGetFileDialog.SafeFileName(offered),
-                    InitialDirectory = CadGetFileDialog.SafeExistingDirectory(offered),
                 };
+                CadGetFileDialog.ApplyInitialPath(dialog, offered, setDirectory: true);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
             model.AskOpenDxe = present =>
@@ -72,8 +71,8 @@ namespace OpenCAD2D.Wpf
                 {
                     Title = "Open Data Extraction",
                     Filter = "Data extraction (*.dxe)|*.dxe|All files (*.*)|*.*",
-                    FileName = CadGetFileDialog.SafeFileName(present),
                 };
+                CadGetFileDialog.ApplyInitialPath(dialog, present);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
             model.AskDrawings = () =>
@@ -93,8 +92,8 @@ namespace OpenCAD2D.Wpf
                 {
                     Title = "Output File",
                     Filter = "Excel workbook (*.xlsx)|*.xlsx|Comma delimited (*.csv)|*.csv|Text (*.txt)|*.txt",
-                    FileName = CadGetFileDialog.SafeFileName(present),
                 };
+                CadGetFileDialog.ApplyInitialPath(dialog, present);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
             model.CloseRequested += (s, ok) =>

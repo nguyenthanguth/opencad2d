@@ -220,11 +220,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>A sheet with the margins of the imageable area the driver gives for it; the margins of 5 where it gives none.</summary>
         private static CadPaper PaperOf(PrintQueue queue, PageMediaSize size, string name, double width, double height)
         {
-            double left = 5.0;
-            double top = 5.0;
-            double right = 5.0;
-            double bottom = 5.0;
-
             try
             {
                 PrintTicket ticket = PaperTicket(size, width, height);
@@ -232,15 +227,69 @@ namespace OpenCAD2D.Wpf
 
                 if (area != null && area.ExtentWidth > 0.0 && area.ExtentHeight > 0.0)
                 {
-                    left = Math.Max(0.0, area.OriginWidth * MillimetresPerUnit);
-                    top = Math.Max(0.0, area.OriginHeight * MillimetresPerUnit);
-                    right = Math.Max(0.0, width - left - area.ExtentWidth * MillimetresPerUnit);
-                    bottom = Math.Max(0.0, height - top - area.ExtentHeight * MillimetresPerUnit);
+                    return BuildPaper(
+                        name,
+                        width,
+                        height,
+                        ticket.PageOrientation == PageOrientation.Landscape,
+                        area.OriginWidth,
+                        area.OriginHeight,
+                        area.ExtentWidth,
+                        area.ExtentHeight
+                    );
                 }
             }
             catch (PrintSystemException exception)
             {
                 GeometryHelperLog.Debug("WindowsPlotPrinter: no margins for " + name + ": " + exception.Message);
+            }
+
+            return FallbackPaper(name, width, height);
+        }
+
+        /// <summary>
+        /// Computes a <see cref="CadPaper"/> from a driver's <see cref="PageImageableArea"/> in 1/96-inch units.
+        /// When <paramref name="landscapeTicket"/> is true, the driver reports the imageable area in the 90-degree-rotated
+        /// media frame (<paramref name="height"/> × <paramref name="width"/>), so margins are measured against that rotated
+        /// frame and mapped back to the sheet's (<paramref name="width"/> × <paramref name="height"/>) axes.
+        /// </summary>
+        internal static CadPaper BuildPaper(
+            string name,
+            double width,
+            double height,
+            bool landscapeTicket,
+            double originWidthUnits,
+            double originHeightUnits,
+            double extentWidthUnits,
+            double extentHeightUnits
+        )
+        {
+            double ox = Math.Max(0.0, originWidthUnits * MillimetresPerUnit);
+            double oy = Math.Max(0.0, originHeightUnits * MillimetresPerUnit);
+            double ex = extentWidthUnits * MillimetresPerUnit;
+            double ey = extentHeightUnits * MillimetresPerUnit;
+
+            double left;
+            double top;
+            double right;
+            double bottom;
+
+            if (landscapeTicket)
+            {
+                // Rotated frame has width = height and height = width; map its axes back to the wide sheet.
+                double rotatedRight = Math.Max(0.0, height - ox - ex);
+                double rotatedBottom = Math.Max(0.0, width - oy - ey);
+                left = oy;
+                right = rotatedBottom;
+                top = ox;
+                bottom = rotatedRight;
+            }
+            else
+            {
+                left = ox;
+                top = oy;
+                right = Math.Max(0.0, width - left - ex);
+                bottom = Math.Max(0.0, height - top - ey);
             }
 
             try
@@ -249,10 +298,12 @@ namespace OpenCAD2D.Wpf
             }
             catch (ArgumentException)
             {
-                // Margins that leave no room on the sheet: a sheet with margins of 5, or none where the sheet is smaller.
-                return width > 10.0 && height > 10.0 ? new CadPaper(name, width, height, 5.0, 5.0, 5.0, 5.0) : null;
+                return FallbackPaper(name, width, height);
             }
         }
+
+        private static CadPaper FallbackPaper(string name, double width, double height) =>
+            width > 10.0 && height > 10.0 ? new CadPaper(name, width, height, 5.0, 5.0, 5.0, 5.0) : null;
 
         /// <summary>Builds a print ticket with explicit orientation matching <paramref name="width"/> and <paramref name="height"/> so a printer whose default preference is Landscape still reports margins for the requested orientation.</summary>
         internal static PrintTicket PaperTicket(PageMediaSize size, double width, double height) =>

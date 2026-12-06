@@ -43,7 +43,7 @@ namespace OpenCAD2D.Wpf
         private string Ask(FileDialog dialog, string file, string filter)
         {
             dialog.Filter = filter + "|All files (*.*)|*.*";
-            dialog.FileName = CadGetFileDialog.SafeFileName(file);
+            CadGetFileDialog.ApplyInitialPath(dialog, file);
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }
 

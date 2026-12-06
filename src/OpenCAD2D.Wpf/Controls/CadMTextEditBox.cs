@@ -1312,26 +1312,6 @@ namespace OpenCAD2D.Wpf
             dc.DrawGeometry(null, pen, geometry);
         }
 
-        /// <summary>Extracts the font family name from a DXF font name without throwing on invalid path characters.</summary>
-        internal static string FontFamilyOf(string fontName)
-        {
-            if (fontName == null)
-            {
-                return "Arial";
-            }
-
-            try
-            {
-                return System.IO.Path.HasExtension(fontName)
-                    ? System.IO.Path.GetFileNameWithoutExtension(fontName)
-                    : fontName;
-            }
-            catch (ArgumentException)
-            {
-                return fontName;
-            }
-        }
-
         /// <summary>A run of letters as the canvas draws it: an SHX font's strokes, or a TrueType font a capital's height high, as wide as its width factor says, slanted.</summary>
         private void DrawText(DrawingContext dc, DisplayText2 text)
         {
@@ -1355,7 +1335,11 @@ namespace OpenCAD2D.Wpf
             }
 
             // The runs of the lines a key did not change are drawn from the letters set for the last frame.
-            string family = FontFamilyOf(text.FontName);
+            string family =
+                text.FontName == null ? "Arial"
+                : !string.IsNullOrEmpty(CadTrueTypeFonts.SafeExtension(text.FontName))
+                    ? CadTrueTypeFonts.SafeFileNameWithoutExtension(text.FontName)
+                : text.FontName;
             string key = string.Join(
                 "\u0001",
                 text.Text,
