@@ -173,6 +173,18 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
         }
 
+        [Theory]
+        [InlineData("*Paper_Space")]
+        [InlineData("*Model_Space")]
+        public void ALayoutBlock_IsRefusedImmediatelyAtTheBlockNamePrompt(string layoutBlock)
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Start(document, "MINSERT", layoutBlock);
+
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+        }
+
         [Fact]
         public void ABlockWithAnAttribute_IsPlaced_AndItsValueIsAskedOnceForTheWholeArray()
         {

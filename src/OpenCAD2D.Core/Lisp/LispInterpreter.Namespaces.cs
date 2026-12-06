@@ -188,6 +188,10 @@ namespace OpenCAD2D.Lisp
                 Restore(error.Frames);
             }
             catch (Exception exception) when (!(exception is ThreadAbortException)) { }
+            finally
+            {
+                _depth = 0;
+            }
         }
 
         /// <summary>

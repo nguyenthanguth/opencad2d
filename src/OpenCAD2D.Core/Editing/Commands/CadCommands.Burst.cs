@@ -202,6 +202,7 @@ namespace OpenCAD2D
             var text = new DxfDBText();
             text.SetPropertiesFrom(attribute);
             text.Normal = attribute.Normal;
+            text.Thickness = attribute.Thickness;
             text.TextString = attribute.TextString;
             text.Position = attribute.Position;
             text.Height = attribute.Height;

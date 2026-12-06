@@ -382,6 +382,41 @@ namespace OpenCAD2D.Lisp
         // A curve that goes round (a circle, a whole ellipse, a closed periodic spline) takes a parameter past its end round, and
         // a distance past its length: parameter 7.0 on a circle of radius 10 is the point at angle 7.0, at distance 70.0 (probe a5).
 
+        /// <summary>Reads the parameter range of a curve safely, returning false for degenerate curves whose bounds cannot be computed.</summary>
+        private static bool TryParameterRange(DxfCurve curve, out double low, out double high)
+        {
+            double? start = Read(() => curve.StartParam);
+            double? end = Read(() => curve.EndParam);
+
+            if (!start.HasValue || !end.HasValue)
+            {
+                low = 0.0;
+                high = 0.0;
+                return false;
+            }
+
+            low = start.Value;
+            high = end.Value;
+            return true;
+        }
+
+        /// <summary>Folds <paramref name="value"/> into [<paramref name="start"/>, <paramref name="end"/>] for a periodic span, reporting how many full turns were wrapped.</summary>
+        private static bool TryWrapPeriodic(double value, double start, double end, out double inside, out double turns)
+        {
+            double span = end - start;
+
+            if (span <= 0.0 || !Guard.IsFinite(value) || value < start - Slack(span))
+            {
+                inside = 0.0;
+                turns = 0.0;
+                return false;
+            }
+
+            turns = Math.Floor((value - start) / span);
+            inside = Math.Max(start, Math.Min(end, value - turns * span));
+            return true;
+        }
+
         private static GeoPoint3? PointAtParam(DxfCurve curve, double value)
         {
             if (curve.IsPeriodic)
@@ -391,8 +426,11 @@ namespace OpenCAD2D.Lisp
                     : (GeoPoint3?)null;
             }
 
-            double low = curve.StartParam;
-            double high = curve.EndParam;
+            if (!TryParameterRange(curve, out double low, out double high))
+            {
+                return null;
+            }
+
             return InRange(ref value, low, high) ? Read(() => curve.GetPointAtParameter(value)) : null;
         }
 
@@ -404,25 +442,23 @@ namespace OpenCAD2D.Lisp
                 return value;
             }
 
+            if (!TryParameterRange(curve, out double low, out double high))
+            {
+                return null;
+            }
+
             if (curve.IsPeriodic)
             {
-                double length = LengthOf(curve);
-                double start = curve.StartParam;
-                double span = curve.EndParam - start;
-
-                if (span <= 0.0 || !Guard.IsFinite(value) || value < start - Slack(span))
+                if (!TryWrapPeriodic(value, low, high, out double inside, out double turns))
                 {
                     return null;
                 }
 
-                double turns = Math.Floor((value - start) / span);
-                double inside = Math.Max(start, Math.Min(curve.EndParam, value - turns * span));
+                double length = LengthOf(curve);
                 double? distance = Read(() => curve.GetDistanceAtParameter(inside));
                 return distance.HasValue ? turns * length + distance.Value : (double?)null;
             }
 
-            double low = curve.StartParam;
-            double high = curve.EndParam;
             return InRange(ref value, low, high) ? Read(() => curve.GetDistanceAtParameter(value)) : null;
         }
 
@@ -432,9 +468,9 @@ namespace OpenCAD2D.Lisp
 
             if (curve.IsPeriodic && length > 0.0)
             {
-                return !Guard.IsFinite(value) || value < -Slack(length)
-                    ? (double?)null
-                    : Read(() => curve.GetParameterAtDistance(AroundLength(value, length)));
+                return TryWrapPeriodic(value, 0.0, length, out double inside, out _)
+                    ? Read(() => curve.GetParameterAtDistance(inside))
+                    : null;
             }
 
             return InRange(ref value, 0.0, length) ? Read(() => curve.GetParameterAtDistance(value)) : null;
@@ -446,34 +482,26 @@ namespace OpenCAD2D.Lisp
 
             if (curve.IsPeriodic && length > 0.0)
             {
-                return !Guard.IsFinite(value) || value < -Slack(length)
-                    ? (GeoPoint3?)null
-                    : Read(() => curve.GetPointAtDist(AroundLength(value, length)));
+                return TryWrapPeriodic(value, 0.0, length, out double inside, out _)
+                    ? Read(() => curve.GetPointAtDist(inside))
+                    : null;
             }
 
             return InRange(ref value, 0.0, length) ? Read(() => curve.GetPointAtDist(value)) : null;
         }
 
-        /// <summary>A distance taken round a curve of a length, from nought up to the length.</summary>
-        private static double AroundLength(double distance, double length) =>
-            Math.Max(0.0, Math.Min(length, distance - Math.Floor(distance / length) * length));
-
         /// <summary>Takes a parameter round a periodic curve into its range and reads the curve there.</summary>
         private static bool Wrapped<T>(DxfCurve curve, double value, Func<DxfCurve, double, T> read, out T result)
         {
             result = default(T);
-            double start = curve.StartParam;
-            double span = curve.EndParam - start;
 
-            if (span <= 0.0 || !Guard.IsFinite(value) || value < start - Slack(span))
+            if (
+                !TryParameterRange(curve, out double start, out double end)
+                || !TryWrapPeriodic(value, start, end, out double inside, out _)
+            )
             {
                 return false;
             }
-
-            double inside = Math.Max(
-                start,
-                Math.Min(curve.EndParam, value - Math.Floor((value - start) / span) * span)
-            );
 
             try
             {
@@ -548,8 +576,10 @@ namespace OpenCAD2D.Lisp
                 return Read(() => ClosestOnStraight(curve, point, unit, extend));
             }
 
-            double low = curve.StartParam;
-            double high = curve.EndParam;
+            if (!TryParameterRange(curve, out double low, out double high))
+            {
+                return null;
+            }
 
             double Distance(double parameter)
             {

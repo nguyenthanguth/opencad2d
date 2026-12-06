@@ -240,8 +240,12 @@ namespace OpenCAD2D
 
             if (c.Selected.Count > 0)
             {
-                RememberErased(c, c.Selected);
-                EraseAll(c, c.Selected);
+                ErasedSet snapshot = CaptureErased(c, c.Selected);
+
+                if (EraseAll(c, c.Selected))
+                {
+                    CommitErased(c, snapshot);
+                }
             }
         }
 
@@ -491,15 +495,23 @@ namespace OpenCAD2D
                     }
 
                     double wanted = target.Value.Value;
-                    c.Remember("scale.new", wanted);
                     factor = wanted / length;
+
+                    if (factor > 0.0 && !double.IsInfinity(factor) && !double.IsNaN(factor))
+                    {
+                        c.Remember("scale.new", wanted);
+                        break;
+                    }
+
+                    c.Write("Value must be positive and nonzero.");
+                    continue;
                 }
                 else
                 {
                     factor = c.Input.Kind == CadInputKind.Number ? c.Input.Number : last;
                 }
 
-                if (factor > 0.0)
+                if (factor > 0.0 && !double.IsInfinity(factor) && !double.IsNaN(factor))
                 {
                     break;
                 }
@@ -785,6 +797,7 @@ namespace OpenCAD2D
             }
 
             var targets = new List<string>();
+            int locked = 0;
 
             foreach (string handle in c.Input.Handles)
             {
@@ -797,11 +810,16 @@ namespace OpenCAD2D
 
                 if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
                 {
-                    c.Write("1 was on a locked layer.");
+                    locked++;
                     continue;
                 }
 
                 targets.Add(handle);
+            }
+
+            if (locked > 0)
+            {
+                c.Write(CadCommandContext.LockedLine(locked));
             }
 
             if (targets.Count == 0)
@@ -995,9 +1013,12 @@ namespace OpenCAD2D
                             c.Write("Plot Style Names:");
                             c.Write("=================");
 
-                            foreach (DxfDBDictionaryEntry entry in c.Database.PlotStyleNameDictionary)
+                            if (c.Database.PlotStyleNameDictionary != null)
                             {
-                                c.Write(entry.Key);
+                                foreach (DxfDBDictionaryEntry entry in c.Database.PlotStyleNameDictionary)
+                                {
+                                    c.Write(entry.Key);
+                                }
                             }
 
                             continue;
@@ -1703,10 +1724,10 @@ namespace OpenCAD2D
             return result.Succeeded ? plan.Made : new List<string>();
         }
 
-        private static void EraseAll(CadCommandContext c, IReadOnlyList<string> handles)
+        private static bool EraseAll(CadCommandContext c, IReadOnlyList<string> handles)
         {
             CadEditPlan plan = CadEdits.Erase(handles);
-            c.Apply(plan.Planned, plan.Write);
+            return c.Apply(plan.Planned, plan.Write).Succeeded;
         }
 
         /// <summary>A value an iterator gives back to the body that ran it.</summary>

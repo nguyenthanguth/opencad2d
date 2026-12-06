@@ -53,8 +53,9 @@ namespace OpenCAD2D.Lisp
             foreach (object item in ItemsOf(a[1]))
             {
                 string command = Str(item);
+                string key = "C:" + command.ToUpperInvariant();
 
-                if (Intern("C:" + command.ToUpperInvariant()).Value != null)
+                if (_symbols.TryGetValue(key, out LispSymbol existing) && existing.Value != null)
                 {
                     continue;
                 }

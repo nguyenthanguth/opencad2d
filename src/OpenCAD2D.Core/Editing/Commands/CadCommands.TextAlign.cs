@@ -50,6 +50,8 @@ namespace OpenCAD2D
 
             while (true)
             {
+                bool fromPreSelection = c.HasPreSelection;
+
                 foreach (
                     CadPrompt asked in c.SelectFirst(
                         CadPrompt
@@ -89,12 +91,16 @@ namespace OpenCAD2D
                 }
 
                 texts = TextsOf(c, c.Input.Handles);
-                break;
-            }
 
-            if (texts.Count == 0)
-            {
-                yield break;
+                if (texts.Count > 0)
+                {
+                    break;
+                }
+
+                if (!fromPreSelection)
+                {
+                    yield break;
+                }
             }
 
             DisplayBox? reference = null;
@@ -108,7 +114,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Point"))
                 {
-                    yield return CadPrompt.ForPoint("Pick first point");
+                    yield return CadPrompt.ForPoint("Pick first point").WithoutColon();
 
                     if (!c.Input.IsPoint)
                     {
