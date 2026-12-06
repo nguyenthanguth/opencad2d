@@ -300,7 +300,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="pageCount">The number of pages the PDF is to have.</param>
         /// <returns>The PDF and the update.</returns>
         /// <exception cref="InvalidOperationException">Thrown when the PDF is not laid out as expected, or has not <paramref name="pageCount"/> pages.</exception>
-        /// <exception cref="ArgumentException">Thrown when a bookmark goes to a page the PDF has not.</exception>
+        /// <exception cref="ArgumentException">Thrown when a bookmark is null, forms a cycle, or goes to a page the PDF has not.</exception>
         internal static byte[] Add(byte[] pdf, IReadOnlyList<CadPdfBookmark> bookmarks, int pageCount)
         {
             if (pdf == null)
@@ -339,7 +339,7 @@ namespace OpenCAD2D.Wpf
             int first = size;
             int next = first + 2;
             var tops = new List<Node>();
-            var seen = new HashSet<CadPdfBookmark>(BookmarkReferenceComparer.Instance);
+            var visiting = new HashSet<CadPdfBookmark>(BookmarkReferenceComparer.Instance);
 
             foreach (CadPdfBookmark bookmark in bookmarks)
             {
@@ -348,7 +348,7 @@ namespace OpenCAD2D.Wpf
                     throw new ArgumentException("A bookmark is null.", nameof(bookmarks));
                 }
 
-                tops.Add(Build(bookmark, null, ref next, seen));
+                tops.Add(Build(bookmark, null, ref next, visiting));
             }
 
             var bodies = new List<string>();
@@ -435,38 +435,45 @@ namespace OpenCAD2D.Wpf
 
         private static string Reference(int number) => number.ToString(CultureInfo.InvariantCulture) + " 0 R";
 
-        private static Node Build(CadPdfBookmark bookmark, Node parent, ref int next, HashSet<CadPdfBookmark> seen)
+        private static Node Build(CadPdfBookmark bookmark, Node parent, ref int next, HashSet<CadPdfBookmark> visiting)
         {
-            if (!seen.Add(bookmark))
+            if (!visiting.Add(bookmark))
             {
-                throw new ArgumentException("The bookmarks contain a cycle or repeated bookmark.", nameof(bookmark));
+                throw new ArgumentException("The bookmarks contain a cycle.", nameof(bookmark));
             }
 
-            var node = new Node
+            try
             {
-                Bookmark = bookmark,
-                Parent = parent,
-                Number = next++,
-            };
-            int descendants = 0;
-
-            if (bookmark.Children != null)
-            {
-                foreach (CadPdfBookmark child in bookmark.Children)
+                var node = new Node
                 {
-                    if (child == null)
+                    Bookmark = bookmark,
+                    Parent = parent,
+                    Number = next++,
+                };
+                int descendants = 0;
+
+                if (bookmark.Children != null)
+                {
+                    foreach (CadPdfBookmark child in bookmark.Children)
                     {
-                        throw new ArgumentException("A child bookmark is null.", nameof(bookmark));
+                        if (child == null)
+                        {
+                            throw new ArgumentException("A child bookmark is null.", nameof(bookmark));
+                        }
+
+                        Node built = Build(child, node, ref next, visiting);
+                        node.Kids.Add(built);
+                        descendants += 1 + built.DescendantCount;
                     }
-
-                    Node built = Build(child, node, ref next, seen);
-                    node.Kids.Add(built);
-                    descendants += 1 + built.DescendantCount;
                 }
-            }
 
-            node.DescendantCount = descendants;
-            return node;
+                node.DescendantCount = descendants;
+                return node;
+            }
+            finally
+            {
+                visiting.Remove(bookmark);
+            }
         }
 
         /// <summary>Writes the bodies of the nodes in the order of their numbers (the parent, then what is under it).</summary>

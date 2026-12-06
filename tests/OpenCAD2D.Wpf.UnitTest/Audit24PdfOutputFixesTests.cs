@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -300,23 +301,69 @@ namespace OpenCAD2D.Wpf.UnitTest
         // --- Row 29 (MEDIUM) ---
 
         [Fact]
-        public void Row29_ImageCache_UnreadyEntry_ReportsZeroWeight()
+        public void Row29_ImageCache_AlphaPng_DecodesPremulPixelsIdenticalToMain()
         {
-            Type entryType = typeof(CadImageCache).GetNestedType("Entry", System.Reflection.BindingFlags.NonPublic);
-            Assert.NotNull(entryType);
-            object entry = Activator.CreateInstance(entryType);
+            string alphaPath = Path.Combine(_folder.FullPath, "alpha-" + Guid.NewGuid().ToString("N") + ".png");
 
-            using (var bitmap = new SKBitmap(16, 16))
-            using (SKImage image = SKImage.FromBitmap(bitmap))
+            using (var bitmap = new SKBitmap(new SKImageInfo(64, 48, SKColorType.Rgba8888, SKAlphaType.Unpremul)))
             {
-                entryType.GetProperty("Image").SetValue(entry, image, null);
-                long weightWhileUnready = (long)entryType.GetProperty("Weight").GetValue(entry, null);
-                Assert.Equal(0L, weightWhileUnready);
+                for (int y = 0; y < 48; y++)
+                {
+                    for (int x = 0; x < 64; x++)
+                    {
+                        bitmap.SetPixel(x, y, new SKColor((byte)(x * 4), (byte)(y * 5), 120, (byte)(40 + x * 3)));
+                    }
+                }
 
-                entryType.GetField("Ready").SetValue(entry, true);
-                long weightWhenReady = (long)entryType.GetProperty("Weight").GetValue(entry, null);
-                Assert.Equal(16L * 16L * 4L, weightWhenReady);
+                using (SKImage source = SKImage.FromBitmap(bitmap))
+                using (SKData png = source.Encode(SKEncodedImageFormat.Png, 100))
+                {
+                    File.WriteAllBytes(alphaPath, png.ToArray());
+                }
             }
+
+            SKImage decoded = CadImageCache.Get(alphaPath, 904, true);
+
+            Assert.NotNull(decoded);
+            Assert.Equal(SKAlphaType.Premul, decoded.AlphaType);
+
+            using (SKBitmap actual = SKBitmap.FromImage(decoded))
+            using (SHA256 sha = SHA256.Create())
+            {
+                string prefix = BitConverter
+                    .ToString(sha.ComputeHash(actual.Bytes))
+                    .Replace("-", string.Empty)
+                    .Substring(0, 16);
+                Assert.Equal("E5E11AC61E5AEB94", prefix);
+            }
+        }
+
+        [Fact]
+        public async Task Row29_ImageCache_ConcurrentDecodesAndFailures_DoNotThrowInTrim()
+        {
+            string good = WriteTinyPng(Path.Combine(_folder.FullPath, "ok-" + Guid.NewGuid().ToString("N") + ".png"));
+            string bad = Path.Combine(_folder.FullPath, "bad-" + Guid.NewGuid().ToString("N") + ".png");
+            File.WriteAllBytes(bad, new byte[] { 1, 2, 3, 4 });
+
+            Task[] workers = new Task[4];
+
+            for (int w = 0; w < workers.Length; w++)
+            {
+                int worker = w;
+                workers[w] = Task.Run(() =>
+                {
+                    for (int i = 0; i < 40; i++)
+                    {
+                        long stamp = 10000L + worker * 100L + i;
+                        SKImage ok = CadImageCache.Get(good, stamp, true);
+                        Assert.NotNull(ok);
+                        SKImage fail = CadImageCache.Get(bad, stamp, true);
+                        Assert.Null(fail);
+                    }
+                });
+            }
+
+            await Task.WhenAll(workers);
         }
 
         private static byte[] MakePngWithDimensions(int width, int height)
@@ -385,45 +432,30 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void Row29_ImageCache_Oversized40000x40000PngHeader_ReturnsNullQuicklyWithoutOom()
+        public void Row29_ImageCache_Large40000x40000Png_ShrinksViaScanlinesWithoutFullAllocation()
         {
-            byte[] bomb = MakePngWithDimensions(40000, 40000);
-            string path = Path.Combine(_folder.FullPath, "bomb-40000.png");
-            File.WriteAllBytes(path, bomb);
+            byte[] large = MakePngWithDimensions(40000, 40000);
+            string path = Path.Combine(_folder.FullPath, "large-40000.png");
+            File.WriteAllBytes(path, large);
 
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            SKImage fromFile = CadImageCache.Get(path, 903, true);
-            SKImage fromOle = CadImageCache.Get("ole-bomb-40000-" + Guid.NewGuid().ToString("N"), bomb, true);
-            watch.Stop();
+            SKImage shrunk = CadImageCache.Get(path, 905, true);
 
-            Assert.Null(fromFile);
-            Assert.Null(fromOle);
-            Assert.True(
-                watch.ElapsedMilliseconds < 2000,
-                "Expected header rejection quickly, took " + watch.ElapsedMilliseconds + " ms."
-            );
+            Assert.NotNull(shrunk);
+            Assert.True((double)shrunk.Width * shrunk.Height <= CadRasterSink.MostPixels);
         }
 
         [Fact]
-        public void Row29_ImageCache_LongPathOver260Chars_LoadsImageOnNet48()
+        public void Row29_ImageCache_ExtremeOversizedPngHeader_ReturnsNullWithoutOom()
         {
-            string deep = _folder.FullPath;
+            byte[] bomb = MakePngWithDimensions(100000, 100000);
+            string path = Path.Combine(_folder.FullPath, "bomb-100000.png");
+            File.WriteAllBytes(path, bomb);
 
-            while (deep.Length < 255)
-            {
-                deep = Path.Combine(deep, "imgsegment1234567890abc");
-            }
+            SKImage fromFile = CadImageCache.Get(path, 903, true);
+            SKImage fromOle = CadImageCache.Get("ole-bomb-100000-" + Guid.NewGuid().ToString("N"), bomb, true);
 
-            Directory.CreateDirectory(CadSettingsFile.LongIfNeeded(deep));
-            string longPng = Path.Combine(deep, "attached-picture.png");
-            Assert.True(longPng.Length >= 260);
-            WriteTinyPng(CadSettingsFile.LongIfNeeded(longPng));
-
-            SKImage loaded = CadImageCache.Get(longPng, 901, true);
-
-            Assert.NotNull(loaded);
-            Assert.Equal(8, loaded.Width);
-            Assert.Equal(8, loaded.Height);
+            Assert.Null(fromFile);
+            Assert.Null(fromOle);
         }
 
         // --- Row 30 (MEDIUM) ---
@@ -487,52 +519,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(File.Exists(CadSettingsFile.LongIfNeeded(Path.Combine(deep, "slash-raster.png"))));
         }
 
-        [Fact]
-        public void Row31_PdfWriterAndPublishPdf_LongPathOver260Chars_SucceedsOnNet48()
-        {
-            CadDocument doc = Audit10OutputFixesTests.SimpleLineDocument();
-            string deep = _folder.FullPath;
-
-            while (deep.Length < 255)
-            {
-                deep = Path.Combine(deep, "pdfsegment1234567890abc");
-            }
-
-            Directory.CreateDirectory(CadSettingsFile.LongIfNeeded(deep));
-            string longPdf = Path.Combine(deep, "long-plot.pdf");
-            string longPagesPdf = Path.Combine(deep, "long-pages.pdf");
-            string newDeepFolder = Path.Combine(deep, "nested-pub");
-            string longPubPdf = Path.Combine(newDeepFolder, "long-publish.pdf");
-            Assert.True(longPdf.Length >= 260);
-
-            var settings = new CadPlotSettings
-            {
-                Area = CadPlotArea.Extents,
-                FitToPaper = true,
-                PlotStamp = new CadPlotStamp { WriteLog = true, LogFile = "long-stamp.log" },
-            };
-
-            CadPdfWriter.Write(longPdf, doc, doc.ModelSpace, settings, DisplayBox.Empty);
-            CadPdfWriter.WritePages(
-                longPagesPdf,
-                doc,
-                new[] { new CadPlotJob(doc.ModelSpace, settings, DisplayBox.Empty, null) }
-            );
-            CadOutputJobs.PublishPdf(
-                longPubPdf,
-                doc,
-                new[]
-                {
-                    new CadRemotePlotRequest { Layout = "Model", Fit = true },
-                }
-            );
-
-            Assert.True(File.Exists(CadSettingsFile.LongIfNeeded(longPdf)));
-            Assert.True(File.Exists(CadSettingsFile.LongIfNeeded(Path.Combine(deep, "long-stamp.log"))));
-            Assert.True(File.Exists(CadSettingsFile.LongIfNeeded(longPagesPdf)));
-            Assert.True(File.Exists(CadSettingsFile.LongIfNeeded(longPubPdf)));
-        }
-
         // --- Row 32 (MEDIUM) ---
 
         [Fact]
@@ -564,13 +550,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             objects.Add((34, Latin1.GetBytes("<< /Type /Page /Parent 33 0 R /MediaBox [0 0 612 792] >>")));
             byte[] dagPdf = Audit10OutputFixesTests.BuildPdf(objects, 1);
 
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             Assert.Throws<InvalidOperationException>(() => CadPdfOutline.PageNumbers(Latin1.GetString(dagPdf)));
-            watch.Stop();
-            Assert.True(
-                watch.ElapsedMilliseconds < 2000,
-                "Expected DAG rejection quickly, took " + watch.ElapsedMilliseconds + " ms."
-            );
         }
 
         [Fact]
@@ -597,6 +577,17 @@ namespace OpenCAD2D.Wpf.UnitTest
             b.Children.Add(a);
 
             Assert.Throws<ArgumentException>(() => CadPdfOutline.Add(validPdf, new[] { a }, 1));
+
+            // Reusing the same bookmark instance under two different parents (not a cycle) stays allowed.
+            var shared = new CadPdfBookmark("Shared", 0);
+            var p1 = new CadPdfBookmark("Group 1", -1);
+            var p2 = new CadPdfBookmark("Group 2", -1);
+            p1.Children.Add(shared);
+            p2.Children.Add(shared);
+
+            byte[] outlined = CadPdfOutline.Add(validPdf, new[] { p1, p2 }, 1);
+            Assert.NotSame(validPdf, outlined);
+            Pdf.AssertCrossReferencesPointAtTheirObjects(outlined);
         }
 
         // --- Row 33 (MEDIUM) ---

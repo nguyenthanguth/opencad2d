@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper;
@@ -16,6 +17,9 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     internal static class CadImageCache
     {
+        // Reject extreme header sizes (> 2 billion pixels, > 8 GB raw RGBA) that cannot fit in memory before decoding.
+        private const double MaxDecodedPixels = 2E9;
+
         // The pictures by file and time. Listed only to let the least recently used go, chosen by its number from the clock, never by order.
         private static readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(
             StringComparer.OrdinalIgnoreCase
@@ -109,11 +113,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static SKBitmap ReadFile(string path)
         {
-            string fullPath = CadRender.LongPath(path);
-
             if (CadRasterReader.IsDecodedByThePlatform(path))
             {
-                using (var stream = System.IO.File.OpenRead(fullPath))
+                using (var stream = System.IO.File.OpenRead(path))
                 using (var codec = SKCodec.Create(stream))
                 {
                     SKBitmap bitmap = DecodeCodec(codec, null, path, out bool rejectedTooLarge);
@@ -125,15 +127,20 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            byte[] bytes = System.IO.File.ReadAllBytes(fullPath);
+            byte[] bytes = System.IO.File.ReadAllBytes(path);
 
             if (!CadRasterReader.TryRead(bytes, path, true, out CadRaster raster))
             {
                 return null;
             }
 
+            return CopyRasterToBitmap(raster, SKAlphaType.Unpremul, null);
+        }
+
+        private static SKBitmap CopyRasterToBitmap(CadRaster raster, SKAlphaType alphaType, SKColorSpace colorSpace)
+        {
             var made = new SKBitmap(
-                new SKImageInfo(raster.KeptWidth, raster.KeptHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul)
+                new SKImageInfo(raster.KeptWidth, raster.KeptHeight, SKColorType.Rgba8888, alphaType, colorSpace)
             );
 
             try
@@ -146,7 +153,7 @@ namespace OpenCAD2D.Wpf
                     return null;
                 }
 
-                System.Runtime.InteropServices.Marshal.Copy(raster.Rgba, 0, target, raster.Rgba.Length);
+                Marshal.Copy(raster.Rgba, 0, target, raster.Rgba.Length);
                 return made;
             }
             catch
@@ -157,9 +164,11 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Decodes a codec's picture with header-first pixel-cap checks: tries codec-native downscaling when over
-        /// <see cref="CadRasterSink.MostPixels"/> and refuses full-size decodes above <see cref="CadRasterReader.MostRawPixels"/>
-        /// so compressed decompression bombs do not allocate gigabytes before resizing.
+        /// Decodes a codec's picture with header-first pixel-cap checks: normal pictures (at most
+        /// <see cref="CadRasterSink.MostPixels"/>) decode with the platform's exact defaults (converting <c>Unpremul</c> to
+        /// <c>Premul</c> when <paramref name="alphaType"/> is null); larger pictures try codec-native downscaling, then
+        /// streaming scanline downsampling into <see cref="CadRasterSink"/> without allocating a full-size bitmap, while
+        /// rejecting extreme header dimensions above <see cref="MaxDecodedPixels"/> before allocating pixels.
         /// </summary>
         private static SKBitmap DecodeCodec(
             SKCodec codec,
@@ -186,46 +195,103 @@ namespace OpenCAD2D.Wpf
             {
                 info = info.WithAlphaType(alphaType.Value);
             }
+            else if (info.AlphaType == SKAlphaType.Unpremul)
+            {
+                info = info.WithAlphaType(SKAlphaType.Premul);
+            }
 
             double pixels = (double)info.Width * info.Height;
 
-            if (pixels > CadRasterSink.MostPixels)
+            if (pixels <= CadRasterSink.MostPixels)
             {
-                float scale = (float)Math.Sqrt(CadRasterSink.MostPixels / pixels);
-                SKSizeI scaled = codec.GetScaledDimensions(scale);
+                return alphaType.HasValue ? SKBitmap.Decode(codec, info) : SKBitmap.Decode(codec);
+            }
 
-                if (
-                    scaled.Width > 0
-                    && scaled.Height > 0
-                    && (scaled.Width < info.Width || scaled.Height < info.Height)
-                    && (double)scaled.Width * scaled.Height <= CadRasterReader.MostRawPixels
-                )
+            float scale = (float)Math.Sqrt(CadRasterSink.MostPixels / pixels);
+            SKSizeI scaled = codec.GetScaledDimensions(scale);
+
+            if (
+                scaled.Width > 0
+                && scaled.Height > 0
+                && (scaled.Width < info.Width || scaled.Height < info.Height)
+                && (double)scaled.Width * scaled.Height <= CadRasterReader.MostRawPixels
+            )
+            {
+                SKBitmap decoded = SKBitmap.Decode(codec, info.WithSize(scaled.Width, scaled.Height));
+
+                if (decoded != null)
                 {
-                    SKBitmap decoded = SKBitmap.Decode(codec, info.WithSize(scaled.Width, scaled.Height));
-
-                    if (decoded != null)
-                    {
-                        return decoded;
-                    }
-                }
-
-                if (pixels > CadRasterReader.MostRawPixels)
-                {
-                    rejectedTooLarge = true;
-                    GeometryHelperLog.Warn(
-                        "CadImageCache: the picture "
-                            + name
-                            + " ("
-                            + info.Width
-                            + " by "
-                            + info.Height
-                            + " pixels) exceeds the maximum decoded size."
-                    );
-                    return null;
+                    return decoded;
                 }
             }
 
-            return SKBitmap.Decode(codec, info);
+            if (pixels > MaxDecodedPixels || (long)info.Width * 4L > 64L * 1024 * 1024)
+            {
+                rejectedTooLarge = true;
+                GeometryHelperLog.Warn(
+                    "CadImageCache: the picture "
+                        + name
+                        + " ("
+                        + info.Width
+                        + " by "
+                        + info.Height
+                        + " pixels) exceeds the maximum decoded size."
+                );
+                return null;
+            }
+
+            SKBitmap streamed = TryDecodeScanlines(codec, info);
+
+            if (streamed != null)
+            {
+                return streamed;
+            }
+
+            return alphaType.HasValue ? SKBitmap.Decode(codec, info) : SKBitmap.Decode(codec);
+        }
+
+        private static SKBitmap TryDecodeScanlines(SKCodec codec, SKImageInfo info)
+        {
+            if (codec.ScanlineOrder != SKCodecScanlineOrder.TopDown)
+            {
+                return null;
+            }
+
+            SKAlphaType rowAlpha = info.AlphaType == SKAlphaType.Opaque ? SKAlphaType.Opaque : SKAlphaType.Premul;
+            var rowInfo = new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, rowAlpha, info.ColorSpace);
+
+            if (codec.StartScanlineDecode(rowInfo) != SKCodecResult.Success)
+            {
+                return null;
+            }
+
+            int rowBytes = info.Width * 4;
+            var rowBuffer = new byte[rowBytes];
+            var raster = new CadRaster { Width = info.Width, Height = info.Height };
+            var sink = new CadRasterSink(raster);
+            GCHandle pin = GCHandle.Alloc(rowBuffer, GCHandleType.Pinned);
+
+            try
+            {
+                IntPtr rowPtr = pin.AddrOfPinnedObject();
+
+                for (int y = 0; y < info.Height; y++)
+                {
+                    if (codec.GetScanlines(rowPtr, 1, rowBytes) <= 0)
+                    {
+                        break;
+                    }
+
+                    sink.Add(rowBuffer, 0);
+                }
+            }
+            finally
+            {
+                pin.Free();
+            }
+
+            sink.Finish();
+            return CopyRasterToBitmap(raster, rowAlpha, info.ColorSpace);
         }
 
         /// <summary>

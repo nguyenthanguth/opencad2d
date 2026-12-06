@@ -332,16 +332,15 @@ namespace OpenCAD2D
             }
 
             // Every sheet is planned before the file's folder is made: a publish that is refused leaves no folder.
-            string target = CadRender.LongPath(path);
-            string folder = Path.GetDirectoryName(target);
+            string folder = Path.GetDirectoryName(path);
 
             if (!string.IsNullOrEmpty(folder))
             {
-                Directory.CreateDirectory(CadRender.LongPath(folder, forDirectory: true));
+                Directory.CreateDirectory(CadSettingsFile.LongIfNeeded(Path.GetFullPath(folder)));
             }
 
             return CadPdfWriter.WritePages(
-                target,
+                path,
                 steps.Select(s => s.Sheet.Document).ToList(),
                 steps.Select(s => new CadPlotJob(s.Sheet.Space, s.Settings, s.Display, path)).ToList()
             );

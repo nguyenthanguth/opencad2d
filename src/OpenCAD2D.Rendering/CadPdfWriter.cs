@@ -61,7 +61,7 @@ namespace OpenCAD2D.Wpf
                 out CadPlotPage page,
                 out IReadOnlyList<string> stamped
             );
-            CadSettingsFile.ReplacingBytes(CadRender.LongPath(path), pdf);
+            CadSettingsFile.ReplacingBytes(path, pdf);
             LogStamp(settings.PlotStamp, stamped, path);
             GeometryHelperLog.Info(
                 "CadPdfWriter: "
@@ -121,8 +121,8 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                log = stamp.LogPath(CadRender.LongPath(plotFile));
-                string full = CadRender.LongPath(log);
+                log = stamp.LogPath(plotFile);
+                string full = CadSettingsFile.LongIfNeeded(Path.GetFullPath(log));
                 File.AppendAllText(full, CadPlotStamp.LogLine(stamped) + "\n");
             }
             catch (Exception exception)
@@ -256,7 +256,7 @@ namespace OpenCAD2D.Wpf
                 out IReadOnlyList<CadPlotPage> laid,
                 out var stamped
             );
-            CadSettingsFile.ReplacingBytes(CadRender.LongPath(path), pdf);
+            CadSettingsFile.ReplacingBytes(path, pdf);
 
             for (int i = 0; i < pages.Count; i++)
             {
