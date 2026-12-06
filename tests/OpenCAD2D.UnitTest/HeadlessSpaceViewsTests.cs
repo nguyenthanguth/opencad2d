@@ -363,7 +363,7 @@ namespace OpenCAD2D.UnitTest
         {
             // Measured in AutoCAD 2021 (probeA): -LAYOUT N L2, TILEMODE 0, MVIEW, -LAYOUT D Layout1, U,
             // switch to Layout1 keeps Layout1's initial view unchanged. In OpenCAD2D, Layout1 without a saved
-            // viewport 1 at open must still read PaperBounds' 10.0 after delete+U, not MVIEW's synthesized 9.9.
+            // viewport 1 at open must still read its sheet fit (8.993) after delete+U, not MVIEW's synthesized 9.9.
             CadCommandSession readFirst = Session(Blank());
             Run(readFirst, "TILEMODE", "0");
             double expectedSize = ViewSize(readFirst);
