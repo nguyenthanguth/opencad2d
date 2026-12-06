@@ -172,7 +172,8 @@ code instead (`CadCustomSnap` through the host, `[CadSetting]` on a property): `
   rule in the message: `The setting textHeight: the default 0.05 lies outside 0.1 to 1000.` A C# plugin's `"settings"` and `"snaps"` are not read
   at all, so that a mistake in them does not keep it from loading (`CadPluginManifest.Snaps` and `Settings` are empty for it).
 - **The values** a user gives settings are kept in the settings file, `pluginSettings`, one entry per setting as
-  `Circles/textHeight=2.5`: the plugin's name as Load/Unload Applications shows it, a slash, the setting's name and the value in the
+  `Circles/textHeight=2.5`: the plugin's name as Load/Unload Applications shows it (a `%` in it written `%25` and a `/`
+  written `%2F`), a slash, the setting's name and the value in the
   invariant culture (`True` or `False` for yes or no, the name of a choice). A setting at its default has no entry; the entries of
   a plugin that is not loaded stay; a value the setting no longer takes (a range a new version narrowed) is dropped with a line
   in the log and the default kept. A C# plugin's properties are given their kept values when the plugin loads.
