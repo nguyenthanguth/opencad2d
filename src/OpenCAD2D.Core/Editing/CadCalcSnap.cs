@@ -147,6 +147,8 @@ namespace OpenCAD2D
                 IsOn = true,
                 Override = modes,
                 SnapOnHit = true,
+                Ucs = session.Ucs,
+                HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
             };
             CadSnapResult found = snap.SnapToObjects(whole, at, aperture, from, null);
             return found != null && found.Kind != CadSnapKind.None ? found.Point : (GeoPoint2?)null;
@@ -191,7 +193,13 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var snap = new ObjectSnap(session.Tolerance) { IsOn = true, Override = ModeOf(kind) };
+            var snap = new ObjectSnap(session.Tolerance)
+            {
+                IsOn = true,
+                Override = ModeOf(kind),
+                Ucs = session.Ucs,
+                HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
+            };
             CadSnapResult found = snap.Snap(index, pick, aperture, from);
 
             if (found == null || found.Kind != kind)
@@ -236,7 +244,13 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var snap = new ObjectSnap(session.Tolerance) { IsOn = true, Override = ModeOf(kind) };
+            var snap = new ObjectSnap(session.Tolerance)
+            {
+                IsOn = true,
+                Override = ModeOf(kind),
+                Ucs = session.Ucs,
+                HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
+            };
             // Extended/apparent intersections between two picked objects can lie far outside their bounding boxes.
             double searchAperture = Math.Max(aperture, 1E9);
             CadSnapResult found = snap.Snap(index, pick, searchAperture, null);

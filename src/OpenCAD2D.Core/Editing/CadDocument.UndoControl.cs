@@ -87,7 +87,10 @@ namespace OpenCAD2D
             if (control != CadUndoControl.All)
             {
                 _undoGroup = 0;
+                _undoMarks.Clear();
             }
+
+            ForgetUndoMarks();
         }
 
         // The marks UNDO Mark set and UNDO Back has not taken: the position of the undo list each was set at, the latest last.
@@ -124,8 +127,8 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Forgets the marks of steps that are no longer done: those above the position, after an undo, a reset or steps merged.</summary>
-        private void ForgetUndoMarks() => _undoMarks.RemoveAll(mark => mark > _position);
+        /// <summary>Forgets the marks of steps that are no longer done or below the undo limit: after an undo, a reset, steps merged or control limit raised.</summary>
+        private void ForgetUndoMarks() => _undoMarks.RemoveAll(mark => mark > _position || mark < _undoLimit);
 
         /// <summary>
         /// Under One only the last step is kept: the one before it cannot be undone. Under None none is. The drawings the steps
@@ -143,6 +146,7 @@ namespace OpenCAD2D
                 _undoLimit = _position;
             }
 
+            ForgetUndoMarks();
             DropKeptStates();
         }
 

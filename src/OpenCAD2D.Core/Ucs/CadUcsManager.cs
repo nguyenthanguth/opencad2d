@@ -349,7 +349,7 @@ namespace OpenCAD2D
 
             foreach (DxfViewport viewport in space.Layout.GetViewports())
             {
-                if (!viewport.IsErased && viewport.Id != 1 && !string.IsNullOrEmpty(viewport.Handle))
+                if (!viewport.IsErased && viewport.Id > 1 && !string.IsNullOrEmpty(viewport.Handle))
                 {
                     targets.Add(IconTarget.ForViewport(viewport.Handle));
                 }
@@ -362,7 +362,8 @@ namespace OpenCAD2D
                 _document.BeginGroup(stepName);
             }
 
-            CadEditResult last = CadEditResult.Done(Array.Empty<CadEditRecord>());
+            var records = new List<CadEditRecord>();
+            CadEditResult refused = null;
 
             try
             {
@@ -370,12 +371,27 @@ namespace OpenCAD2D
                 {
                     int current = ReadIconBits(target);
                     int next = (current & ~mask) | value;
-                    last = ChangeIconBits(target, next, stepName);
+                    CadEditResult step = ChangeIconBits(target, next, stepName);
+
+                    if (!step.Succeeded)
+                    {
+                        refused = step;
+                        break;
+                    }
+
+                    records.AddRange(step.Records);
                 }
 
                 if (ownGroup)
                 {
-                    _document.EndGroup();
+                    if (refused != null)
+                    {
+                        _document.CancelGroup();
+                    }
+                    else
+                    {
+                        _document.EndGroup();
+                    }
                 }
             }
             catch
@@ -388,7 +404,7 @@ namespace OpenCAD2D
                 throw;
             }
 
-            return last;
+            return refused ?? CadEditResult.Done(records);
         }
 
         /// <summary>Changes <see cref="IconBits"/> for <paramref name="target"/> as one undo step (or part of the group open) using the same replay as <see cref="IconBitsRecord(int)"/>.</summary>
@@ -501,8 +517,8 @@ namespace OpenCAD2D
                 ReplayFlag(target, isFollow, was, value),
                 false,
                 false,
-                !isFollow,
-                false
+                !isFollow || target.IsModel,
+                isFollow
             );
         }
 
@@ -528,7 +544,8 @@ namespace OpenCAD2D
                 value ? "1" : "0"
             )
             {
-                InMemory = !isFollow && !addsViewport,
+                InMemory = (!isFollow || target.IsModel) && !addsViewport,
+                MarksModified = isFollow,
                 Replay = addsViewport
                     ? (Action<CadDocument, bool>)(
                         (document, _) =>
@@ -1029,7 +1046,23 @@ namespace OpenCAD2D
                 _named.Add(checkedName, found.WithName(checkedName));
                 _tableChanged = true;
                 NameCurrent(found.Name, checkedName);
+                RenamePrevious(found.Name, checkedName);
                 Raise();
+            });
+        }
+
+        /// <summary>Updates the current system's name in place without pushing onto the Previous stack, used by UCSMAN when a restored Previous system was named in the dialog.</summary>
+        internal void AdoptCurrentName(string name)
+        {
+            Record(() =>
+            {
+                bool model = _document.WorkingSpace.IsModel;
+                CadUcs now = model ? Model : Paper;
+
+                if (!string.Equals(now.Name, name, StringComparison.Ordinal))
+                {
+                    Put(model, now.WithName(name));
+                }
             });
         }
 
@@ -1110,6 +1143,11 @@ namespace OpenCAD2D
 
             foreach (DxfUcsTableRecord record in new List<DxfUcsTableRecord>(table))
             {
+                if (string.IsNullOrEmpty(record.Name))
+                {
+                    continue;
+                }
+
                 if (!_named.ContainsKey(record.Name) && !_unread.Contains(record.Name))
                 {
                     try
@@ -1235,9 +1273,7 @@ namespace OpenCAD2D
             string trimmed = name.Trim();
 
             if (
-                trimmed.Length == 0
-                || trimmed.Length > 255
-                || trimmed.IndexOfAny(CadUcsDialogRequest.UnsupportedCharacters.ToCharArray()) >= 0
+                !CadLayerEditor.IsLayerName(trimmed)
                 || string.Equals(trimmed, "*WORLD*", StringComparison.OrdinalIgnoreCase)
             )
             {
@@ -1275,6 +1311,26 @@ namespace OpenCAD2D
             {
                 Paper = Paper.WithName(name);
                 _paperChanged = true;
+            }
+        }
+
+        /// <summary>Updates entries in the Previous stacks that carry an old UCS name to its new name.</summary>
+        private void RenamePrevious(string old, string name)
+        {
+            for (int i = 0; i < _modelPrevious.Count; i++)
+            {
+                if (string.Equals(_modelPrevious[i].Name, old, StringComparison.OrdinalIgnoreCase))
+                {
+                    _modelPrevious[i] = _modelPrevious[i].WithName(name);
+                }
+            }
+
+            for (int i = 0; i < _paperPrevious.Count; i++)
+            {
+                if (string.Equals(_paperPrevious[i].Name, old, StringComparison.OrdinalIgnoreCase))
+                {
+                    _paperPrevious[i] = _paperPrevious[i].WithName(name);
+                }
             }
         }
 

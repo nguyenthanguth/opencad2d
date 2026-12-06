@@ -36,6 +36,7 @@ namespace OpenCAD2D
         private readonly string _instance;
         private readonly object _requests = new object();
         private readonly object _gate = new object();
+        private readonly object _announceGate = new object();
 
         // How long Stop waits for the clients' threads to let go of their pipes, all together, in milliseconds.
         private const int ConnectionsEndWithin = 2000;
@@ -111,6 +112,8 @@ namespace OpenCAD2D
         /// <exception cref="IOException">Thrown when the pipe cannot be made, or the instance file cannot be written.</exception>
         public void Start()
         {
+            string title = _host.Title ?? string.Empty;
+
             lock (_gate)
             {
                 if (_listener != null || _stopping)
@@ -118,6 +121,7 @@ namespace OpenCAD2D
                     throw new InvalidOperationException("The remote server has been started already.");
                 }
 
+                _title = title;
                 NamedPipeServerStream first = CadRemotePipe.Create(PipeName, true);
                 _listening = true;
                 _listener = new Thread(() => Listen(first))
@@ -136,7 +140,7 @@ namespace OpenCAD2D
 
             try
             {
-                Announce();
+                Announce(true, title);
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {
@@ -176,24 +180,34 @@ namespace OpenCAD2D
             }
         }
 
-        private void Announce(bool activated = true)
+        private void Announce(bool activated = true, string title = null)
         {
-            _title = _host.Title ?? string.Empty;
+            string currentTitle = title ?? _host.Title ?? string.Empty;
 
-            // The channel of the tools is announced nowhere: a tool is given its pipe's name.
-            if (_announced == null)
+            lock (_announceGate)
             {
-                return;
+                if (!_listening || _stopping)
+                {
+                    return;
+                }
+
+                _title = currentTitle;
+
+                // The channel of the tools is announced nowhere: a tool is given its pipe's name.
+                if (_announced == null)
+                {
+                    return;
+                }
+
+                _announced.Title = _title;
+
+                if (activated)
+                {
+                    _announced.LastActivated = DateTime.UtcNow;
+                }
+
+                _announced.Write();
             }
-
-            _announced.Title = _title;
-
-            if (activated)
-            {
-                _announced.LastActivated = DateTime.UtcNow;
-            }
-
-            _announced.Write();
         }
 
         /// <summary>Stops listening, closes the connections and deletes the instance file. Calling it again does nothing.</summary>
@@ -281,7 +295,12 @@ namespace OpenCAD2D
                 catch (IOException) { }
             }
 
-            _announced?.Delete();
+            lock (_announceGate)
+            {
+                _announced?.Delete();
+            }
+
+            ReleaseAllSnapshots();
             GeometryHelperLog.Info("CadRemoteServer: stopped " + PipeName + ".");
         }
 

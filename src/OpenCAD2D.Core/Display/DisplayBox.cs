@@ -40,7 +40,7 @@ namespace OpenCAD2D
         public double MaxY { get; }
 
         /// <summary>Gets whether the box holds nothing.</summary>
-        public bool IsEmpty => MinX > MaxX || MinY > MaxY;
+        public bool IsEmpty => !(MinX <= MaxX) || !(MinY <= MaxY);
 
         /// <summary>Gets the width, nought for an empty box.</summary>
         public double Width => IsEmpty ? 0.0 : MaxX - MinX;

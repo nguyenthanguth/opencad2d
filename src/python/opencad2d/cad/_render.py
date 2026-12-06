@@ -10,11 +10,9 @@ from __future__ import annotations
 
 import ctypes
 import importlib
-import os
-from pathlib import Path
 from typing import Any
 
-from opencad2d import _FOLDER, runtime  # pyright: ignore[reportPrivateUsage]
+from opencad2d import _lib_folder, _loaded_assemblies, runtime  # pyright: ignore[reportPrivateUsage]
 
 _NATIVE = "libSkiaSharp.dll"
 # On .NET Framework python.exe has no binding redirects, so these load first, in the order each needs the one before.
@@ -36,7 +34,7 @@ def load() -> Any:
     global _loaded
     if _loaded is not None:
         return _loaded
-    lib = Path(os.environ.get("OPENCAD2D_LIB", "").strip() or _FOLDER / "lib")
+    lib = _lib_folder()
     # The native library is loaded by its full path: once a module of that name is in the process, SkiaSharp's DllImport binds to
     # it on both runtimes, where .NET Framework would look only beside python.exe, in System32 and on the PATH.
     native = next((p for p in (lib / _NATIVE, lib / "runtimes" / "win-x64" / "native" / _NATIVE) if p.is_file()), None)
@@ -44,8 +42,7 @@ def load() -> Any:
         raise ImportError(f"Rendering needs {_NATIVE}, which is not in {lib}: reinstall opencad2d.")
     ctypes.WinDLL(str(native))
     clr = importlib.import_module("clr")
-    app_domain = importlib.import_module("System").AppDomain
-    present = {assembly.GetName().Name for assembly in app_domain.CurrentDomain.GetAssemblies()}
+    present = _loaded_assemblies()
     # The shared framework of .NET 8 has the System.Memory family; the copies in lib are for .NET Framework only.
     ours = ("SkiaSharp", "OpenCAD2D.Rendering")
     wanted = (*_NETFX_FIRST, *ours) if runtime() == "netfx" else ours

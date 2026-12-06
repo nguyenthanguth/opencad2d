@@ -156,14 +156,6 @@ namespace OpenCAD2D
 
             if (kind == CadSnapKind.Intersection || kind == CadSnapKind.ApparentIntersection)
             {
-                // One object under the point asks for the second; two or more cross, the crossing nearest the point.
-                if (near.Count == 1)
-                {
-                    AskSecondObject(kind, near[0], echo);
-                    missing = null;
-                    return TypedSnapResult.Asking;
-                }
-
                 string[] objects = near.Take(8).ToArray();
 
                 for (int i = 0; i < objects.Length; i++)
@@ -212,6 +204,14 @@ namespace OpenCAD2D
                 return TypedSnapResult.Point;
             }
 
+            // One object under the point (and no viewport crossing found) asks for the second.
+            if ((kind == CadSnapKind.Intersection || kind == CadSnapKind.ApparentIntersection) && near.Count == 1)
+            {
+                AskSecondObject(kind, near[0], echo);
+                missing = null;
+                return TypedSnapResult.Asking;
+            }
+
             return TypedSnapResult.Missing;
         }
 
@@ -248,7 +248,7 @@ namespace OpenCAD2D
                     ),
                     typed,
                     aperture,
-                    Prompt?.BasePoint,
+                    Prompt?.BasePoint ?? Prompt?.SnapFrom,
                     (offer, found) =>
                     {
                         double away = (found - typed).Length;
@@ -397,6 +397,19 @@ namespace OpenCAD2D
             {
                 LastPoint = asking.First.Value;
                 Write(NotFound(asking.Snap == CadSnapKind.Intersection ? "Intersection" : string.Empty));
+
+                if (_option != null)
+                {
+                    return _option == "Window" || _option == "Crossing" || _option == "BOX"
+                        ? InvalidWindow(null)
+                        : Invalid("Invalid response.");
+                }
+
+                if (ReferenceEquals(outermost.Outer, _windowFirst))
+                {
+                    return Invalid("Invalid window specification.");
+                }
+
                 return RefuseAs(outermost.Outer, null);
             }
 

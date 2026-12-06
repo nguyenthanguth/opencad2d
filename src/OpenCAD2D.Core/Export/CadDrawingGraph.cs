@@ -349,6 +349,12 @@ namespace OpenCAD2D
             {
                 var layoutItems = group.ToList();
                 double tolerance2 = tolerance / flat.Entities[layoutItems[0]].Scale;
+
+                if (!Guard.IsFinite(tolerance2))
+                {
+                    tolerance2 = double.MaxValue;
+                }
+
                 var builder = new Builder(items, layoutItems, tolerance2, edges);
                 builder.Fill();
 
@@ -414,6 +420,8 @@ namespace OpenCAD2D
             public GeoPoint2? Start,
                 End;
             public List<GeoPoint2> Outline;
+            private List<List<GeoPoint2>> _hatchLoops;
+            private bool _hatchLoopsLoaded;
 
             public Item(CadFlatEntity flat)
             {
@@ -482,7 +490,151 @@ namespace OpenCAD2D
                 }
             }
 
-            public double Area => (MaxX - MinX) * (MaxY - MinY);
+            public List<List<GeoPoint2>> GetHatchLoops(DxfHatch hatch)
+            {
+                if (!_hatchLoopsLoaded)
+                {
+                    _hatchLoopsLoaded = true;
+
+                    try
+                    {
+                        _hatchLoops = LoopsOf(hatch);
+                    }
+                    catch (Exception exception)
+                        when (exception is InvalidOperationException
+                            || exception is ArgumentException
+                            || exception is NotSupportedException
+                        )
+                    {
+                        _hatchLoops = null;
+                    }
+                }
+
+                return _hatchLoops;
+            }
+
+            public double Area
+            {
+                get
+                {
+                    double w = MaxX - MinX;
+                    double h = MaxY - MinY;
+
+                    if (w <= 0.0 || h <= 0.0)
+                    {
+                        return 0.0;
+                    }
+
+                    double area = w * h;
+                    return Guard.IsFinite(area) ? area : double.PositiveInfinity;
+                }
+            }
+        }
+
+        private static List<List<GeoPoint2>> LoopsOf(DxfHatch hatch)
+        {
+            var loops = new List<List<GeoPoint2>>();
+
+            for (int i = 0; i < hatch.NumberOfLoops; i++)
+            {
+                DxfHatchLoop loop = hatch.GetLoopAt(i);
+                var ring = new List<GeoPoint2>();
+
+                if (loop.Polyline is GeoPolygonArc3 polygon)
+                {
+                    AppendArcChain(ring, polygon.Vertices, polygon.Bulges, polygon.Normals, true);
+                }
+                else if (loop.Polyline is GeoPolylineArc3 polyline)
+                {
+                    AppendArcChain(ring, polyline.Vertices, polyline.Bulges, polyline.Normals, false);
+                }
+                else
+                {
+                    foreach (object curve in loop.Curves)
+                    {
+                        switch (curve)
+                        {
+                            case GeoLine3 line:
+                                ring.Add(new GeoPoint2(line.StartPoint.X, line.StartPoint.Y));
+                                break;
+                            case GeoEdge3 edge:
+                                ring.Add(new GeoPoint2(edge.StartPoint.X, edge.StartPoint.Y));
+                                break;
+                            case GeoArc3 arc:
+                                for (int k = 0; k < ArcChords; k++)
+                                {
+                                    GeoPoint3 p = arc.GetPointAtParameter((double)k / ArcChords);
+                                    ring.Add(new GeoPoint2(p.X, p.Y));
+                                }
+
+                                break;
+                            case GeoCircle3 circle:
+                                for (int k = 0; k < Chords; k++)
+                                {
+                                    GeoPoint3 p = circle.GetPointAtParameter((double)k / Chords);
+                                    ring.Add(new GeoPoint2(p.X, p.Y));
+                                }
+
+                                break;
+                            case GeoEllipse3 ellipse:
+                                for (int k = 0; k < Chords; k++)
+                                {
+                                    GeoPoint3 p = ellipse.GetPointAtAngle(2.0 * Math.PI * k / Chords);
+                                    ring.Add(new GeoPoint2(p.X, p.Y));
+                                }
+
+                                break;
+                            case GeoSpline3 spline:
+                                for (int k = 0; k < 24; k++)
+                                {
+                                    GeoPoint3 p = spline.GetPointAtParameter(k / 24.0);
+                                    ring.Add(new GeoPoint2(p.X, p.Y));
+                                }
+
+                                break;
+                        }
+                    }
+                }
+
+                if (ring.Count >= 3)
+                {
+                    loops.Add(ring);
+                }
+            }
+
+            return loops.Count > 0 ? loops : null;
+        }
+
+        private static void AppendArcChain(
+            List<GeoPoint2> ring,
+            IReadOnlyList<GeoPoint3> vertices,
+            IReadOnlyList<double> bulges,
+            IReadOnlyList<GeoVector3> normals,
+            bool closed
+        )
+        {
+            int count = vertices.Count;
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoPoint3 from = vertices[i];
+                ring.Add(new GeoPoint2(from.X, from.Y));
+
+                if (!closed && i == count - 1)
+                {
+                    continue;
+                }
+
+                double bulge = i < bulges.Count ? bulges[i] : 0.0;
+
+                if (normals != null && i < normals.Count && normals[i].Z < 0.0)
+                {
+                    bulge = -bulge;
+                }
+
+                GeoPoint3 to = vertices[(i + 1) % count];
+                CadPrimitive.AppendBulgeChords(ring, from.X, from.Y, to.X, to.Y, bulge, ArcChords);
+            }
         }
 
         /// <summary>The outline of a closed curve as chords, or null for one that is open or has none to be inside of.</summary>
@@ -535,6 +687,19 @@ namespace OpenCAD2D
                     double bulge = flip ? -vertices[i].Bulge : vertices[i].Bulge;
                     GeoPoint3 to = poly2d.VertexPosition(vertices[(i + 1) % count]);
                     CadPrimitive.AppendBulgeChords(outline, from.X, from.Y, to.X, to.Y, bulge, ArcChords);
+                }
+
+                return outline.Count >= 3 ? outline : null;
+            }
+
+            if (curve is DxfPolyline3d poly3d && poly3d.PolyType == DxfPoly3dType.SimplePoly)
+            {
+                foreach (DxfPolylineVertex3d vertex in poly3d)
+                {
+                    if (vertex.VertexType != DxfVertex3dType.ControlVertex)
+                    {
+                        outline.Add(new GeoPoint2(vertex.Position.X, vertex.Position.Y));
+                    }
                 }
 
                 return outline.Count >= 3 ? outline : null;
@@ -596,6 +761,13 @@ namespace OpenCAD2D
 
             private static long CellKey(int x, int y) => ((long)x << 32) | (uint)y;
 
+            private static bool TooManyCells(int x0, int x1, int y0, int y1)
+            {
+                long dx = (long)x1 - x0 + 1L;
+                long dy = (long)y1 - y0 + 1L;
+                return dx > 1024L || dy > 1024L || dx * dy > 1024L;
+            }
+
             private int CellOf(double v) =>
                 (int)Math.Max(Math.Min(Math.Floor(v / _cell), int.MaxValue / 2), int.MinValue / 2);
 
@@ -619,7 +791,7 @@ namespace OpenCAD2D
 
                     double size = Math.Max(item.MaxX - item.MinX, item.MaxY - item.MinY);
 
-                    if (size > 0.0)
+                    if (size > 0.0 && Guard.IsFinite(size))
                     {
                         sizes.Add(size);
                     }
@@ -638,8 +810,15 @@ namespace OpenCAD2D
 
                 sizes.Sort();
                 double median = sizes.Count == 0 ? 1.0 : sizes[sizes.Count / 2];
-                double extent = Math.Max(maxX - minX, maxY - minY);
-                _cell = Math.Max(Math.Max(median * 4.0, extent / 1024.0), _tolerance * 8.0);
+                double medianStep = Guard.IsFinite(median * 4.0) ? median * 4.0 : median;
+                double extentStep = Math.Max(maxX / 1024.0 - minX / 1024.0, maxY / 1024.0 - minY / 1024.0);
+                double tolStep = Guard.IsFinite(_tolerance * 8.0) ? _tolerance * 8.0 : _tolerance;
+                _cell = Math.Max(Math.Max(medianStep, extentStep), tolStep);
+
+                if (!(_cell > 0.0) || !Guard.IsFinite(_cell))
+                {
+                    _cell = 1.0;
+                }
 
                 foreach (int i in _members)
                 {
@@ -655,7 +834,7 @@ namespace OpenCAD2D
                     int y0 = CellOf(item.MinY - _tolerance),
                         y1 = CellOf(item.MaxY + _tolerance);
 
-                    if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) > 1024L)
+                    if (TooManyCells(x0, x1, y0, y1))
                     {
                         _large.Add(i);
                         continue;
@@ -688,7 +867,7 @@ namespace OpenCAD2D
                 int y0 = CellOf(minY - _tolerance),
                     y1 = CellOf(maxY + _tolerance);
 
-                if ((long)(x1 - x0 + 1) * (y1 - y0 + 1) <= 1024L)
+                if (!TooManyCells(x0, x1, y0, y1))
                 {
                     for (int x = x0; x <= x1; x++)
                     {
@@ -826,11 +1005,22 @@ namespace OpenCAD2D
                 {
                     IReadOnlyList<GeoPoint3> points = a.Curve.IntersectWith(b.Curve, DxfIntersect.OnBothOperands);
 
-                    if (points.Count > 0)
+                    foreach (GeoPoint3 pt in points)
                     {
-                        x = points[0].X;
-                        y = points[0].Y;
-                        return true;
+                        if (!Guard.IsFinite(pt.X) || !Guard.IsFinite(pt.Y))
+                        {
+                            continue;
+                        }
+
+                        GeoPoint3 onA = a.Curve.GetClosestPointTo(pt, false);
+                        GeoPoint3 onB = b.Curve.GetClosestPointTo(pt, false);
+
+                        if (Distance(new GeoPoint2(onA.X, onA.Y), new GeoPoint2(onB.X, onB.Y)) <= _tolerance)
+                        {
+                            x = pt.X;
+                            y = pt.Y;
+                            return true;
+                        }
                     }
                 }
                 catch (Exception exception)
@@ -1155,7 +1345,9 @@ namespace OpenCAD2D
                             j != i
                             && (
                                 item.Curve != null && OnCurve(item.Curve, new GeoPoint2(tip.X, tip.Y), out _, out _)
-                                || item.Flat.Entity is DxfHatch && item.HasBox && Within(item, tip.X, tip.Y)
+                                || item.Flat.Entity is DxfHatch hatch
+                                    && item.HasBox
+                                    && OnHatch(item, hatch, tip.X, tip.Y)
                             );
 
                         if (onIt)
@@ -1163,6 +1355,49 @@ namespace OpenCAD2D
                             Add(CadGraphEdgeKind.Annotates, i, j, tip.X, tip.Y);
                         }
                     }
+                }
+            }
+
+            private bool OnHatch(Item item, DxfHatch hatch, double x, double y)
+            {
+                if (!Within(item, x, y))
+                {
+                    return false;
+                }
+
+                List<List<GeoPoint2>> loops = item.GetHatchLoops(hatch);
+
+                if (loops == null)
+                {
+                    return true;
+                }
+
+                int insideCount = 0;
+
+                foreach (List<GeoPoint2> loop in loops)
+                {
+                    for (int k = 0, prev = loop.Count - 1; k < loop.Count; prev = k++)
+                    {
+                        if (DistanceToSegment(x, y, loop[k], loop[prev]) <= _tolerance)
+                        {
+                            return true;
+                        }
+                    }
+
+                    if (Inside(loop, x, y, true))
+                    {
+                        insideCount++;
+                    }
+                }
+
+                switch (hatch.HatchStyle)
+                {
+                    case DxfHatchStyle.Ignore:
+                        return insideCount > 0;
+                    case DxfHatchStyle.Outer:
+                        return insideCount == 1;
+                    default:
+                        return (insideCount & 1) == 1;
                 }
             }
 

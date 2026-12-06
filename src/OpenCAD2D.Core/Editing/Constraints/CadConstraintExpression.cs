@@ -278,15 +278,24 @@ namespace OpenCAD2D
 
             private double Power()
             {
-                double value = Unary();
+                Enter();
 
-                if (Take('^'))
+                try
                 {
-                    // Right to left: 2^3^2 is 2^9.
-                    return Math.Pow(value, Power());
-                }
+                    double value = Unary();
 
-                return value;
+                    if (Take('^'))
+                    {
+                        // Right to left: 2^3^2 is 2^9.
+                        return Math.Pow(value, Power());
+                    }
+
+                    return value;
+                }
+                finally
+                {
+                    _depth--;
+                }
             }
 
             private double Unary()
@@ -368,6 +377,8 @@ namespace OpenCAD2D
                             CultureInfo.InvariantCulture,
                             out double number
                         )
+                        || double.IsNaN(number)
+                        || double.IsInfinity(number)
                     )
                     {
                         throw new FormatException("\"" + _text.Substring(start, _at - start) + "\" is not a number.");

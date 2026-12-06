@@ -58,8 +58,9 @@ namespace OpenCAD2D.Remote
                 json.Set(member.Key, Carried(member.Value));
             }
 
+            ClearAppHas();
             JsonObject answer = Ask(RemoteOps.Make, request => request.Set("what", what).Set("args", json));
-            return answer.GetArray("results").Select(r => r as string ?? string.Empty).ToList();
+            return StringsOf(answer.GetArray("results"));
         }
 
         private static object Carried(object value)
@@ -71,7 +72,9 @@ namespace OpenCAD2D.Remote
                 case double[] numbers:
                     return new JsonArray(numbers.Cast<object>());
                 case string[][] rows:
-                    return new JsonArray(rows.Select(r => (object)new JsonArray(r.Cast<object>())));
+                    return new JsonArray(
+                        rows.Select(r => (object)(r == null ? new JsonArray() : new JsonArray(r.Cast<object>())))
+                    );
                 default:
                     return value;
             }
@@ -87,6 +90,7 @@ namespace OpenCAD2D.Remote
         /// </summary>
         internal CadRemoteTyped TypeScript(string text, bool continuing, bool ignoreSelection = false)
         {
+            ClearAppHas();
             JsonObject answer = Ask(RemoteOps.Command, request =>
             {
                 request.Set("text", text).Set("timeout", 0L).Set("strict", true).Set("continuing", continuing);
@@ -98,8 +102,8 @@ namespace OpenCAD2D.Remote
             });
             return new CadRemoteTyped(
                 answer.GetBool("completed"),
-                answer.GetArray("output").Select(o => o as string ?? string.Empty).ToList(),
-                (int)answer.GetLong("skipped")
+                StringsOf(answer.GetArray("output")),
+                answer.GetInt("skipped")
             );
         }
 

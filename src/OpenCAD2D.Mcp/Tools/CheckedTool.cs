@@ -17,13 +17,18 @@ namespace OpenCAD2D.Mcp
     /// </summary>
     internal sealed class CheckedTool : DelegatingMcpServerTool
     {
+        private static readonly AsyncLocal<string> ActiveTool = new AsyncLocal<string>();
+
+        /// <summary>Gets the name of the MCP tool currently executing on this async flow, if any.</summary>
+        internal static string CurrentToolName => ActiveTool.Value;
+
         /// <summary>Wraps a tool.</summary>
         /// <param name="inner">The tool.</param>
         public CheckedTool(McpServerTool inner)
             : base(inner) { }
 
         /// <inheritdoc />
-        public override ValueTask<CallToolResult> InvokeAsync(
+        public override async ValueTask<CallToolResult> InvokeAsync(
             RequestContext<CallToolRequestParams> request,
             CancellationToken cancellationToken = default
         )
@@ -37,8 +42,11 @@ namespace OpenCAD2D.Mcp
 
                 foreach (string name in new SortedSet<string>(given.Keys, StringComparer.Ordinal))
                 {
-                    // A client that sends null for an argument that has a default means to leave it out.
-                    if (given[name].ValueKind != JsonValueKind.Null || Required(name))
+                    // A client that sends null for a declared optional argument means to leave it out; unknown null arguments stay so validation refuses them.
+                    if (
+                        given[name].ValueKind != JsonValueKind.Null
+                        || !PlanSchema.IsOptionalProperty(ProtocolTool.InputSchema, name)
+                    )
                     {
                         arguments[name] = JsonSerializer.SerializeToNode(given[name]);
                         kept[name] = given[name];
@@ -56,27 +64,27 @@ namespace OpenCAD2D.Mcp
 
             if (wrong.Count == 0)
             {
-                return base.InvokeAsync(request, cancellationToken);
+                string previous = ActiveTool.Value;
+                ActiveTool.Value = ProtocolTool.Name;
+
+                try
+                {
+                    return await base.InvokeAsync(request, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    ActiveTool.Value = previous;
+                }
             }
 
-            return new ValueTask<CallToolResult>(
-                new CallToolResult
+            return new CallToolResult
+            {
+                IsError = true,
+                Content = new List<ContentBlock>
                 {
-                    IsError = true,
-                    Content = new List<ContentBlock>
-                    {
-                        new TextContentBlock { Text = ProtocolTool.Name + " was not run: " + string.Join(" ", wrong) },
-                    },
-                }
-            );
+                    new TextContentBlock { Text = ProtocolTool.Name + " was not run: " + string.Join(" ", wrong) },
+                },
+            };
         }
-
-        private bool Required(string name) => IsRequired(ProtocolTool.InputSchema, name);
-
-        /// <summary>Whether the input schema of a tool lists the argument as required.</summary>
-        internal static bool IsRequired(JsonElement schema, string name) =>
-            schema.TryGetProperty("required", out JsonElement required)
-            && required.ValueKind == JsonValueKind.Array
-            && required.EnumerateArray().Any(r => string.Equals(r.GetString(), name, StringComparison.Ordinal));
     }
 }

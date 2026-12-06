@@ -31,24 +31,80 @@ namespace OpenCAD2D
                 throw new Refusal(exception.Message);
             }
 
-            _snapshots[++_lastSnapshot] = snapshot;
-            return new JsonObject().Set("snapshot", _lastSnapshot);
+            long id;
+
+            lock (_snapshots)
+            {
+                id = ++_lastSnapshot;
+                _snapshots[id] = snapshot;
+            }
+
+            return new JsonObject().Set("snapshot", id);
         }
 
         /// <summary>The number of snapshots the server keeps, for the tests.</summary>
-        internal int SnapshotsKept => _snapshots.Count;
+        internal int SnapshotsKept
+        {
+            get
+            {
+                lock (_snapshots)
+                {
+                    return _snapshots.Count;
+                }
+            }
+        }
 
         /// <summary>Forgets the snapshots of drawings that are closed: they hold the drawing, and the memory of its undo list, for nothing.</summary>
         private void ForgetClosedSnapshots()
         {
-            foreach (
-                long gone in _snapshots
-                    .Where(p => !_host.Documents.Contains(p.Value.Document))
-                    .Select(p => p.Key)
-                    .ToList()
-            )
+            List<CadSnapshot> released = null;
+
+            lock (_snapshots)
             {
-                _snapshots.Remove(gone);
+                if (_snapshots.Count == 0)
+                {
+                    return;
+                }
+
+                foreach (
+                    KeyValuePair<long, CadSnapshot> gone in _snapshots
+                        .Where(p => !_host.Documents.Contains(p.Value.Document))
+                        .ToList()
+                )
+                {
+                    _snapshots.Remove(gone.Key);
+                    (released ?? (released = new List<CadSnapshot>())).Add(gone.Value);
+                }
+            }
+
+            if (released != null)
+            {
+                foreach (CadSnapshot snapshot in released)
+                {
+                    snapshot.Document.ReleaseSnapshot(snapshot);
+                }
+            }
+        }
+
+        /// <summary>Releases every snapshot held by the server when the server stops.</summary>
+        private void ReleaseAllSnapshots()
+        {
+            List<CadSnapshot> held;
+
+            lock (_snapshots)
+            {
+                if (_snapshots.Count == 0)
+                {
+                    return;
+                }
+
+                held = _snapshots.Values.ToList();
+                _snapshots.Clear();
+            }
+
+            foreach (CadSnapshot snapshot in held)
+            {
+                snapshot.Document.ReleaseSnapshot(snapshot);
             }
         }
 
@@ -63,13 +119,17 @@ namespace OpenCAD2D
             RefuseIfBusy(document, _host.SessionOf(document), "Nothing was reset.");
             ForgetClosedSnapshots();
 
-            if (!_snapshots.TryGetValue(request.GetLong("snapshot", -1), out CadSnapshot snapshot))
+            long number = request.GetLong("snapshot", -1);
+            CadSnapshot snapshot;
+
+            lock (_snapshots)
             {
-                throw new Refusal(
-                    "OpenCAD2D has no snapshot "
-                        + request.GetLong("snapshot", -1)
-                        + ": it was released, or its drawing closed."
-                );
+                _snapshots.TryGetValue(number, out snapshot);
+            }
+
+            if (snapshot == null)
+            {
+                throw new Refusal("OpenCAD2D has no snapshot " + number + ": it was released, or its drawing closed.");
             }
 
             try
@@ -78,7 +138,7 @@ namespace OpenCAD2D
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
             {
-                throw new Refusal(exception.Message.Split('\n')[0].TrimEnd('\r'));
+                throw new Refusal(FirstLine(exception));
             }
 
             return new JsonObject();
@@ -88,11 +148,19 @@ namespace OpenCAD2D
         private JsonObject ReleaseSnapshot(JsonObject request)
         {
             long number = request.GetLong("snapshot", -1);
+            CadSnapshot snapshot;
 
-            if (_snapshots.TryGetValue(number, out CadSnapshot snapshot))
+            lock (_snapshots)
+            {
+                if (_snapshots.TryGetValue(number, out snapshot))
+                {
+                    _snapshots.Remove(number);
+                }
+            }
+
+            if (snapshot != null)
             {
                 snapshot.Document.ReleaseSnapshot(snapshot);
-                _snapshots.Remove(number);
             }
 
             ForgetClosedSnapshots();

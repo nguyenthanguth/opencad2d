@@ -237,7 +237,7 @@ namespace OpenCAD2D
                 {
                     double radius = (to - boundary.Center).Length;
 
-                    if (!(radius > 0.0))
+                    if (!(radius > 0.0) || !Guard.IsFinite(radius))
                     {
                         return CadEditResult.Refuse("A circle needs a radius above nought.");
                     }

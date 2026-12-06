@@ -411,7 +411,11 @@ namespace OpenCAD2D
                     return linetype.Name;
                 }
 
-                if (group.TypeCode == 6 && database.LinetypeTable.Has(group.Value))
+                if (
+                    group.TypeCode == 6
+                    && !string.IsNullOrEmpty(group.Value)
+                    && database.LinetypeTable.Has(group.Value)
+                )
                 {
                     return database.LinetypeTable[group.Value].Name;
                 }
@@ -636,6 +640,27 @@ namespace OpenCAD2D
                     }
                 }
 
+                string plotStyle = PlotStyleOf(database, groups);
+
+                if ((mask & PlotStyle) != 0 && !database.PlotStyleMode && plotStyle != null)
+                {
+                    if (string.Equals(plotStyle, layer.PlotStyleName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        touched |= there.IsPlotStyleOverridden;
+                        there.RemovePlotStyleOverride();
+                    }
+                    else if (
+                        !(
+                            there.IsPlotStyleOverridden
+                            && string.Equals(plotStyle, there.PlotStyleName, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
+                    {
+                        there.PlotStyleName = plotStyle;
+                        touched = true;
+                    }
+                }
+
                 if ((mask & (On | Frozen)) != 0)
                 {
                     int flags = Whole(groups, 90);
@@ -700,9 +725,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return database
-                .PlotStyleNameDictionary.Select(e => e.Key)
-                .FirstOrDefault(k => string.Equals(k, wanted, StringComparison.OrdinalIgnoreCase));
+            return CadLayerEditor.FindPlotStyle(database, wanted);
         }
 
         private static void Apply(DxfDatabase database, DxfLayerTableRecord layer, List<DxfTypedValue> groups, int mask)

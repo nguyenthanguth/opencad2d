@@ -219,9 +219,7 @@ namespace OpenCAD2D
             }
 
             // The text carries every figure, so that the point picked is not rounded to the row's precision.
-            document.BeginGroup("Properties");
-
-            try
+            return document.InOneStep("Properties", () =>
             {
                 CadEditResult result = Set(
                     document,
@@ -232,11 +230,7 @@ namespace OpenCAD2D
                 return result.Succeeded
                     ? Set(document, handles, name + " Y", point.Y.ToString("R", CultureInfo.InvariantCulture))
                     : result;
-            }
-            finally
-            {
-                document.EndGroup();
-            }
+            });
         }
 
         /// <summary>The value a row shows for one entity, as the record's old value.</summary>
@@ -426,26 +420,7 @@ namespace OpenCAD2D
                 case "Arrowhead" when entity is DxfMLeader:
                 {
                     // One of AutoCAD's arrowheads, its block made on first use, or a block of the drawing as a user arrow.
-                    string name = null;
-
-                    foreach (string arrow in CadArrowheads.Names)
-                    {
-                        if (string.Equals(arrow, text, StringComparison.OrdinalIgnoreCase))
-                        {
-                            name = arrow;
-                            break;
-                        }
-                    }
-
-                    if (
-                        name == null
-                        && text.Length > 0
-                        && db.BlockTable.Has(text)
-                        && !text.StartsWith("*", StringComparison.Ordinal)
-                    )
-                    {
-                        name = db.BlockTable[text].Name;
-                    }
+                    string name = ArrowNamed(db, text);
 
                     if (name == null)
                     {
@@ -1129,19 +1104,13 @@ namespace OpenCAD2D
                 return null;
             }
 
-            DxfDBDictionary names = db.PlotStyleNameDictionary;
+            string found = CadLayerEditor.FindPlotStyle(db, text);
 
-            if (names != null)
+            if (found != null)
             {
-                foreach (DxfDBDictionaryEntry entry in names)
-                {
-                    if (string.Equals(entry.Key, text, StringComparison.OrdinalIgnoreCase))
-                    {
-                        name = entry.Key;
-                        handle = entry.Value?.Handle;
-                        return null;
-                    }
-                }
+                name = found;
+                handle = db.PlotStyleNameDictionary.GetAt(found)?.Handle;
+                return null;
             }
 
             return "Plot style \"" + text + "\" not found.";

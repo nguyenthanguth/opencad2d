@@ -75,9 +75,10 @@ namespace OpenCAD2D.Mcp
                                 CultureInfo.InvariantCulture,
                                 out int pid
                             )
+                            || pid <= 0
                         )
                         {
-                            throw new ArgumentException("--pid takes a process id, a whole number.");
+                            throw new ArgumentException("--pid takes a process id, a whole number above zero.");
                         }
 
                         options.ProcessId = pid;

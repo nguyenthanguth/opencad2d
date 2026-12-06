@@ -54,42 +54,49 @@ namespace OpenCAD2D
         internal static DxfViewTableRecord Find(CadCommandContext c, string name) =>
             string.IsNullOrEmpty(name) || !c.Database.ViewTable.Has(name) ? null : c.Database.ViewTable[name];
 
-        internal static DisplayBox Box(GeoPoint2 a, GeoPoint2 b) =>
-            new DisplayBox(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
+        internal static DisplayBox Box(GeoPoint2 a, GeoPoint2 b) => CadZoom.Window(a, b);
 
         /// <summary>A view of a box saved in the space on screen, an edit of the command's step: made, or redefined where the name has one; its layer snapshot saved where asked.</summary>
         internal static void Save(CadCommandContext c, string name, DisplayBox box, bool snapshot)
         {
             bool paper = !c.Document.CurrentSpace.IsModel;
-            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name) }, s =>
-            {
-                DxfViewTableRecord view = Find(c, name);
-
-                if (view == null)
+            CadEditResult saved = c.Apply(
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name) },
+                s =>
                 {
-                    view = new DxfViewTableRecord
+                    DxfViewTableRecord view = Find(c, name);
+
+                    if (view == null)
                     {
-                        Name = name,
-                        IsPaperspaceView = paper,
-                        CenterPoint = new GeoPoint2((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0),
-                        Height = box.Height,
-                        Width = box.Width,
-                    };
-                    s.Database.ViewTable.Add(view);
-                }
-                else
-                {
-                    view.IsPaperspaceView = paper;
-                    Bound(view, box);
-                }
+                        view = new DxfViewTableRecord
+                        {
+                            Name = name,
+                            IsPaperspaceView = paper,
+                            CenterPoint = new GeoPoint2((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0),
+                            Height = box.Height,
+                            Width = box.Width,
+                        };
+                        s.Database.ViewTable.Add(view);
+                    }
+                    else
+                    {
+                        view.IsPaperspaceView = paper;
+                        Bound(view, box);
+                    }
 
-                // A view saved in a layout remembers the layout, as AutoCAD's -VIEW Save does; one of model space has none.
-                view.Layout = paper ? c.Document.CurrentSpace.Layout : null;
-            });
+                    // A view saved in a layout remembers the layout, as AutoCAD's -VIEW Save does; one of model space has none.
+                    view.Layout = paper ? c.Document.CurrentSpace.Layout : null;
+                }
+            );
 
-            if (snapshot)
+            if (snapshot && saved.Succeeded)
             {
-                Snapshot(c, Find(c, name).Name, true);
+                DxfViewTableRecord savedView = Find(c, name);
+
+                if (savedView != null)
+                {
+                    Snapshot(c, savedView.Name, true);
+                }
             }
         }
 

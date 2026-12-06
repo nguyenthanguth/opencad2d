@@ -105,19 +105,42 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The visibility state " + to.Trim() + " already exists. Not renaming.");
             }
 
-            bool wasCurrent = string.Equals(editor.VisibilityState, name.Trim(), StringComparison.OrdinalIgnoreCase);
+            string oldState = editor.VisibilityState;
+            string newState = to.Trim();
+            bool wasCurrent = string.Equals(oldState, name.Trim(), StringComparison.OrdinalIgnoreCase);
             CadEditResult result = ApplyEdit(
                 "BVSTATE",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Visibility state", name.Trim(), to.Trim()),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Visibility state", name.Trim(), newState),
                 },
-                s => DxfBlockVisibility.Rename(s.Database.BlockTable[blockName], name, to)
+                s =>
+                {
+                    DxfBlockVisibility.Rename(s.Database.BlockTable[blockName], name, to);
+
+                    if (wasCurrent)
+                    {
+                        s.Record(
+                            new CadEditRecord(
+                                CadEditRecordKind.SettingChanged,
+                                null,
+                                "Visibility state shown",
+                                oldState,
+                                newState
+                            )
+                            {
+                                InMemory = true,
+                                Replay = (document, forward) =>
+                                    document._blockEditor?.ShowState(forward ? newState : oldState),
+                            }
+                        );
+                    }
+                }
             );
 
             if (result.Succeeded && wasCurrent)
             {
-                _blockEditor.ShowState(to.Trim());
+                _blockEditor.ShowState(newState);
             }
 
             return result;

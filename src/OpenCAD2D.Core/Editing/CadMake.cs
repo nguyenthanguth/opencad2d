@@ -294,7 +294,7 @@ namespace OpenCAD2D
 
             foreach (string[] row in rows)
             {
-                if (row.Length != 2)
+                if (row == null || row.Length != 2)
                 {
                     throw new ArgumentException("A row is a label and a value.");
                 }
@@ -468,7 +468,7 @@ namespace OpenCAD2D
 
             IReadOnlyList<string[]> rows = args.Rows("cells");
 
-            if (rows.Count > table.NumRows || rows.Any(r => r.Length > table.NumColumns))
+            if (rows.Count > table.NumRows || rows.Any(r => r == null || r.Length > table.NumColumns))
             {
                 throw new ArgumentException(
                     "The table has "
@@ -884,6 +884,17 @@ namespace OpenCAD2D
                     var now = (DxfViewport)document.FindEntity(handle);
                     GeoPoint2 center = at.Count == 2 ? new GeoPoint2(at[0], at[1]) : now.ViewCenter;
                     double height = scale.HasValue ? now.Height * scale.Value : now.ViewHeight;
+
+                    if (
+                        (scale.HasValue && !(now.Height > 0.0))
+                        || !(height > 0.0)
+                        || double.IsNaN(height)
+                        || double.IsInfinity(height)
+                    )
+                    {
+                        throw new ArgumentException("The view height is a finite number above nought.");
+                    }
+
                     Check(document.SetViewportView(handle, center, height, "MVIEW"));
                 }
 
@@ -933,7 +944,13 @@ namespace OpenCAD2D
 
         internal static string ColorLabel(double value)
         {
-            if (value < 0.0 || value > 256.0 || value != Math.Floor(value))
+            if (
+                double.IsNaN(value)
+                || double.IsInfinity(value)
+                || value < 0.0
+                || value > 256.0
+                || value != Math.Floor(value)
+            )
             {
                 throw new ArgumentException("A colour index is 0 to 256.");
             }
@@ -1118,7 +1135,8 @@ namespace OpenCAD2D
             foreach (string[] row in args.Rows("rows"))
             {
                 if (
-                    row.Length != 2
+                    row == null
+                    || row.Length != 2
                     || !definitions.Any(d => string.Equals(d.Tag, row[0], StringComparison.OrdinalIgnoreCase))
                 )
                 {
@@ -1126,7 +1144,7 @@ namespace OpenCAD2D
                         "The block "
                             + block.Name
                             + " has no attribute "
-                            + (row.Length > 0 ? row[0] : string.Empty)
+                            + (row != null && row.Length > 0 ? row[0] : string.Empty)
                             + "."
                     );
                 }
@@ -1271,6 +1289,13 @@ namespace OpenCAD2D
                 : CadTableStyleEditor.Current(document.Database);
             CadSpace space = TargetSpace(document, args.Text("layout"));
             string targetLayer = ValidatedOptionalLayer(args.Text("layer"));
+            string checkLayer = targetLayer ?? document.Database.Clayer;
+
+            if (cells.Count > 0 && CadLayerEditor.IsLocked(document.Database, checkLayer))
+            {
+                throw new InvalidOperationException("Layer \"" + checkLayer + "\" is locked.");
+            }
+
             double? color = args.Number("color");
 
             if (color.HasValue)

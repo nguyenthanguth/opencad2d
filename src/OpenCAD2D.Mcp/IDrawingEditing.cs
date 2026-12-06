@@ -77,11 +77,28 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>Answers with a number, written so that it reads back as it is.</summary>
-        public CommandScript Number(double value) => Word(value.ToString("R", CultureInfo.InvariantCulture));
+        public CommandScript Number(double value)
+        {
+            if (!double.IsFinite(value))
+            {
+                throw new ArgumentException("A number of a command must be finite.");
+            }
+
+            return Word(value.ToString("R", CultureInfo.InvariantCulture));
+        }
 
         /// <summary>Answers with a point, typed as <c>x,y</c>: where a prompt asks for objects it picks at that place.</summary>
-        public CommandScript Point(double x, double y) =>
-            Word(x.ToString("R", CultureInfo.InvariantCulture) + "," + y.ToString("R", CultureInfo.InvariantCulture));
+        public CommandScript Point(double x, double y)
+        {
+            if (!double.IsFinite(x) || !double.IsFinite(y))
+            {
+                throw new ArgumentException("The coordinates of a point must be finite.");
+            }
+
+            return Word(
+                x.ToString("R", CultureInfo.InvariantCulture) + "," + y.ToString("R", CultureInfo.InvariantCulture)
+            );
+        }
 
         /// <summary>Answers an object prompt with objects of the drawing, by handle.</summary>
         public CommandScript Pick(IReadOnlyList<string> handles)

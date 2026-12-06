@@ -191,6 +191,42 @@ namespace OpenCAD2D.SheetSets
                 layout.OwnerHandle
             );
 
+        /// <summary>Whether a path is non-empty and rooted; returns false when the path holds illegal characters.</summary>
+        internal static bool IsRooted(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                return IoPath.IsPathRooted(path);
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>The folder of a rooted path; null when the path is empty, not rooted, or not a valid path.</summary>
+        internal static string DirectoryOf(string path)
+        {
+            if (!IsRooted(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                return IoPath.GetDirectoryName(path);
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return null;
+            }
+        }
+
         /// <summary>The full path of a path, trimmed of its closing separators, for comparing two of them (letter case ignored by the caller).</summary>
         internal static string Full(string path) => IoPath.GetFullPath(path).TrimEnd('\\', '/');
 
@@ -288,41 +324,19 @@ namespace OpenCAD2D.SheetSets
         /// </summary>
         internal static void Save(DxfDatabase database, string path, bool refuseLoss)
         {
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".sheetset.tmp.dwg";
-            try
+            byte[] bytes = CadDrawingFile.EncodeDwg(database, null, null, null, out string left);
+            if (refuseLoss && left.Length > 0)
             {
-                string left = CadDrawingFile.Save(database, temp);
-                if (refuseLoss && left.Length > 0)
-                {
-                    throw new NotSupportedException(
-                        "The drawing "
-                            + IoPath.GetFileName(path)
-                            + " cannot be saved as a DWG without losing "
-                            + left
-                            + "; it is left as it was."
-                    );
-                }
+                throw new NotSupportedException(
+                    "The drawing "
+                        + IoPath.GetFileName(path)
+                        + " cannot be saved as a DWG without losing "
+                        + left
+                        + "; it is left as it was."
+                );
+            }
 
-                if (File.Exists(path))
-                {
-                    File.Replace(temp, path, null);
-                }
-                else
-                {
-                    File.Move(temp, path);
-                }
-            }
-            finally
-            {
-                try
-                {
-                    File.Delete(temp);
-                }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-                {
-                    // A temporary file that cannot be deleted is left; the save went on or failed for its own reason.
-                }
-            }
+            CadDrawingFile.WriteAtomically(path, temporary => File.WriteAllBytes(temporary, bytes), false);
         }
 
         /// <summary>

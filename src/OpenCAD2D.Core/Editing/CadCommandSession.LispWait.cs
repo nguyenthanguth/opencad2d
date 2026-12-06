@@ -169,6 +169,7 @@ namespace OpenCAD2D
                 }
 
                 _grouped = false;
+                ClearSuspendedGrouped();
             }
             else if (_lispStep && _grouped)
             {
@@ -322,17 +323,7 @@ namespace OpenCAD2D
             Current = command;
             _context = new CadCommandContext(this, command, Array.Empty<string>());
 
-            try
-            {
-                _body = command.Body(_context).GetEnumerator();
-            }
-            catch (Exception exception)
-            {
-                Fail(exception);
-                return;
-            }
-
-            Advance();
+            StartBody(command);
         }
 
         /// <summary>
@@ -444,6 +435,7 @@ namespace OpenCAD2D
             // A routine the cancel ended is not told so again: the command line keeps what Esc made of the command.
             if (!result.IsWaiting)
             {
+                _routineName = null;
                 RaiseLispEnds(result);
             }
 
@@ -850,21 +842,57 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>The point a prompt was answered with, in the UCS, as a list of three reals; a third coordinate typed is kept.</summary>
+        private double CurrentElevation =>
+            Document.WorkingSpace.IsModel ? Document.Database.Elevation : Document.Database.Pelevation;
+
+        /// <summary>The point a prompt was answered with, in the UCS, as a list of three reals; a third coordinate typed is kept, else the base Z for relative input or the current elevation.</summary>
         private LispCons LispPointOf(LispAsk ask, CadInput input)
         {
             GeoPoint2 inUcs = Ucs.ToUcs(input.Point);
-            double z = 0.0;
+            double elevation = CurrentElevation;
+            double z = elevation;
             string typed = input.Text;
 
-            if (typed != null && typed.IndexOf('<') < 0)
+            if (typed != null)
             {
-                string[] parts = typed.Split(',');
+                string text = typed.Trim();
+                bool relative = text.StartsWith("@", StringComparison.Ordinal);
 
-                if (parts.Length == 3 && TryLength(parts[2], out double height))
+                if (relative)
                 {
-                    bool relative = parts[0].TrimStart().StartsWith("@", StringComparison.Ordinal);
-                    z = height + (relative && ask.BasePoint.HasValue ? ask.BasePoint.Value.Z : 0.0);
+                    text = text.Substring(1).Trim();
+                }
+
+                bool world = text.StartsWith("*", StringComparison.Ordinal);
+
+                if (world)
+                {
+                    text = text.Substring(1).Trim();
+                }
+
+                if (relative && text.Length == 0)
+                {
+                    z = ask.BasePoint.HasValue ? ask.BasePoint.Value.Z : elevation;
+                }
+                else if (text.IndexOf('<') >= 0)
+                {
+                    z = relative && ask.BasePoint.HasValue ? ask.BasePoint.Value.Z : elevation;
+                }
+                else
+                {
+                    string[] parts = text.Split(',');
+
+                    if (parts.Length == 3 && TryLength(parts[2], out double height))
+                    {
+                        z =
+                            relative ? (ask.BasePoint.HasValue ? ask.BasePoint.Value.Z : elevation) + height
+                            : world ? height - Ucs.Origin.Z
+                            : height;
+                    }
+                    else if (relative && ask.BasePoint.HasValue)
+                    {
+                        z = ask.BasePoint.Value.Z;
+                    }
                 }
             }
 
@@ -882,7 +910,8 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = input.IsPickedAt ? Ucs.ToUcs(input.Point) : GeoPoint2.Origin;
-            object point = LispInterpreter.ListOf(new object[] { at.X, at.Y, 0.0 });
+            double z = input.IsPickedAt ? CurrentElevation : 0.0;
+            object point = LispInterpreter.ListOf(new object[] { at.X, at.Y, z });
             return LispInterpreter.ListOf(new[] { new LispEntityName(handle), point });
         }
 
@@ -929,9 +958,26 @@ namespace OpenCAD2D
                 return true;
             }
 
-            int space = text.IndexOf(' ');
+            if (!ReferenceEquals(Prompt, _lispAskPrompt) || Prompt.TakesSpaces)
+            {
+                return false;
+            }
 
-            if (space < 0 || !ReferenceEquals(Prompt, _lispAskPrompt) || Prompt.TakesSpaces || IsQuotedToken(text))
+            int searchFrom = 0;
+
+            if (text.StartsWith("\"", StringComparison.Ordinal))
+            {
+                int close = text.IndexOf('"', 1);
+
+                if (close > 0)
+                {
+                    searchFrom = close + 1;
+                }
+            }
+
+            int space = text.IndexOf(' ', searchFrom);
+
+            if (space < 0)
             {
                 return false;
             }

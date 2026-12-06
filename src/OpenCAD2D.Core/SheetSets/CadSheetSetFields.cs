@@ -516,9 +516,7 @@ namespace OpenCAD2D.SheetSets
 
         /// <summary>The path of the drawing: the file it was opened from, else the one its link says.</summary>
         private static string DrawingPath(CadDocument document, CadSheetSetHint link) =>
-            !string.IsNullOrEmpty(document.FileName) && Path.IsPathRooted(document.FileName)
-                ? document.FileName
-                : link?.SheetDrawingName;
+            CadSheetSetDrawings.IsRooted(document.FileName) ? document.FileName : link?.SheetDrawingName;
 
         /// <summary>Where a set's file may be: the path the code gives, the path the drawing's link gives, and the link's path moved with the drawing.</summary>
         private static IEnumerable<string> CandidatesOf(string given, CadFieldContext context)

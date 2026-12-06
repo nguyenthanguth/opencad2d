@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Mcp
 {
@@ -14,8 +16,10 @@ namespace OpenCAD2D.Mcp
     {
         private sealed class StepViews
         {
-            public Dictionary<string, double[]> Before;
-            public Dictionary<string, double[]> After;
+            public Dictionary<string, double[]> Undo;
+            public Dictionary<string, double[]> Redo;
+            public WeakReference<CadUndoStep> Previous;
+            public WeakReference<CadUndoStep> Next;
         }
 
         private static readonly ConditionalWeakTable<CadDocument, Dictionary<string, double[]>> Views =
@@ -168,11 +172,68 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        /// <summary>Records the before/after views of a layout-changing undo step so undo and redo keep views aligned.</summary>
+        /// <summary>
+        /// Remaps kept views after a free command may have renamed or deleted layouts (matched by each layout's underlying
+        /// block record so swaps and multi-renames stay exact), then prunes layouts that no longer exist.
+        /// </summary>
+        public static void SyncLayouts(CadDocument document, Dictionary<DxfBlockTableRecord, string> beforeLayouts)
+        {
+            if (document == null)
+            {
+                return;
+            }
+
+            if (
+                beforeLayouts != null
+                && Views.TryGetValue(document, out Dictionary<string, double[]> kept)
+                && kept.Count > 0
+            )
+            {
+                var moved = new List<(string OldKey, string NewKey, double[] Box)>();
+
+                foreach (CadSpace space in document.Spaces.Where(s => !s.IsBlockEditor))
+                {
+                    if (
+                        beforeLayouts.TryGetValue(space.Block, out string oldName)
+                        && !string.Equals(oldName, space.Name, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        string oldKey = Key(oldName);
+                        string newKey = Key(space.Name);
+
+                        if (kept.TryGetValue(oldKey, out double[] box))
+                        {
+                            moved.Add((oldKey, newKey, box));
+                        }
+                    }
+                }
+
+                if (moved.Count > 0)
+                {
+                    foreach ((string oldKey, _, _) in moved)
+                    {
+                        kept.Remove(oldKey);
+                    }
+
+                    foreach ((_, string newKey, double[] box) in moved)
+                    {
+                        kept[newKey] = box;
+                    }
+                }
+            }
+
+            Prune(document);
+        }
+
+        /// <summary>
+        /// Records only the per-layout view changes of a step so undo and redo leave unrelated layouts untouched.
+        /// When <paramref name="previous"/> is given, links the steps so a grouped undo or redo replays every step in the range.
+        /// </summary>
         public static void RecordStep(
             CadUndoStep step,
             Dictionary<string, double[]> before,
-            Dictionary<string, double[]> after
+            Dictionary<string, double[]> after,
+            CadUndoStep previous = null
         )
         {
             if (step == null)
@@ -180,19 +241,156 @@ namespace OpenCAD2D.Mcp
                 return;
             }
 
-            Steps.Remove(step);
-            Steps.Add(step, new StepViews { Before = before, After = after });
+            var undo = new Dictionary<string, double[]>(StringComparer.Ordinal);
+            var redo = new Dictionary<string, double[]>(StringComparer.Ordinal);
+            var keys = new SortedSet<string>(StringComparer.Ordinal);
+
+            if (before != null)
+            {
+                keys.UnionWith(before.Keys);
+            }
+
+            if (after != null)
+            {
+                keys.UnionWith(after.Keys);
+            }
+
+            foreach (string key in keys)
+            {
+                double[] oldBox = before != null && before.TryGetValue(key, out double[] b) ? b : null;
+                double[] newBox = after != null && after.TryGetValue(key, out double[] a) ? a : null;
+
+                if (!SameBox(oldBox, newBox))
+                {
+                    undo[key] = oldBox == null ? null : (double[])oldBox.Clone();
+                    redo[key] = newBox == null ? null : (double[])newBox.Clone();
+                }
+            }
+
+            bool hasLink = previous != null && !ReferenceEquals(previous, step);
+
+            if (undo.Count == 0 && !hasLink)
+            {
+                Steps.Remove(step);
+                return;
+            }
+
+            StepViews node = Steps.GetOrCreateValue(step);
+            node.Undo = undo.Count > 0 ? undo : null;
+            node.Redo = redo.Count > 0 ? redo : null;
+            node.Previous = hasLink ? new WeakReference<CadUndoStep>(previous) : null;
+
+            if (hasLink)
+            {
+                StepViews prevNode = Steps.GetOrCreateValue(previous);
+                prevNode.Next = new WeakReference<CadUndoStep>(step);
+            }
         }
 
-        /// <summary>Applies the recorded view state for an undone or redone step, and prunes removed layouts.</summary>
-        public static void ApplyStep(CadDocument document, CadUndoStep step, bool undo)
+        /// <summary>
+        /// Applies recorded per-layout view deltas for every step undone from <paramref name="from"/> back to
+        /// <paramref name="stopAt"/> (exclusive), then prunes removed layouts.
+        /// </summary>
+        public static void ApplyUndo(CadDocument document, CadUndoStep from, CadUndoStep stopAt)
         {
-            if (step != null && Steps.TryGetValue(step, out StepViews recorded))
+            if (document != null && from != null)
             {
-                Restore(document, undo ? recorded.Before : recorded.After);
+                var seen = new HashSet<CadUndoStep>();
+                CadUndoStep current = from;
+
+                while (current != null && !ReferenceEquals(current, stopAt) && seen.Add(current))
+                {
+                    if (!Steps.TryGetValue(current, out StepViews recorded))
+                    {
+                        break;
+                    }
+
+                    ApplyDelta(document, recorded.Undo);
+                    current =
+                        recorded.Previous != null && recorded.Previous.TryGetTarget(out CadUndoStep prev) ? prev : null;
+                }
             }
 
             Prune(document);
+        }
+
+        /// <summary>
+        /// Applies recorded per-layout view deltas for every step redone from <paramref name="from"/> through
+        /// <paramref name="last"/> (inclusive), then prunes removed layouts.
+        /// </summary>
+        public static void ApplyRedo(CadDocument document, CadUndoStep from, CadUndoStep last)
+        {
+            if (document != null && from != null)
+            {
+                var seen = new HashSet<CadUndoStep>();
+                CadUndoStep current = from;
+
+                while (current != null && seen.Add(current))
+                {
+                    if (!Steps.TryGetValue(current, out StepViews recorded))
+                    {
+                        break;
+                    }
+
+                    ApplyDelta(document, recorded.Redo);
+
+                    if (ReferenceEquals(current, last))
+                    {
+                        break;
+                    }
+
+                    current = recorded.Next != null && recorded.Next.TryGetTarget(out CadUndoStep next) ? next : null;
+                }
+            }
+
+            Prune(document);
+        }
+
+        private static void ApplyDelta(CadDocument document, Dictionary<string, double[]> delta)
+        {
+            if (delta == null || delta.Count == 0)
+            {
+                return;
+            }
+
+            Dictionary<string, double[]> kept = Views.GetOrCreateValue(document);
+
+            foreach (KeyValuePair<string, double[]> entry in delta)
+            {
+                if (entry.Value == null)
+                {
+                    kept.Remove(entry.Key);
+                }
+                else
+                {
+                    kept[entry.Key] = (double[])entry.Value.Clone();
+                }
+            }
+        }
+
+        private static bool SameBox(double[] first, double[] second)
+        {
+            if (ReferenceEquals(first, second))
+            {
+                return true;
+            }
+
+            if (first == null || second == null || first.Length != second.Length)
+            {
+                return false;
+            }
+
+            double tol = Tolerance.Default.EqualPoint;
+
+            for (int i = 0; i < first.Length; i++)
+            {
+                if (Math.Abs(first[i] - second[i]) > tol)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

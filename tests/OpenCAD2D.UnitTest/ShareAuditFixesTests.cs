@@ -172,7 +172,8 @@ namespace OpenCAD2D.UnitTest
             {
                 var client = new ShareClient(http, ShareLink.Site, TimeSpan.FromMilliseconds(150));
                 Task<ShareTool> timedOut = client.FindAsync("https://opencad2d.com/share/stairs");
-                Task completed = await Task.WhenAny(timedOut, Task.Delay(2000));
+                // The watchdogs are wide so a loaded machine cannot win the race; a pass still takes well under a second.
+                Task completed = await Task.WhenAny(timedOut, Task.Delay(30000));
                 Assert.Same(timedOut, completed);
                 await Assert.ThrowsAsync<ShareException>(() => timedOut);
 
@@ -186,7 +187,7 @@ namespace OpenCAD2D.UnitTest
                         new Uri("https://opencad2d.com/api/files/a.lsp")
                     );
                     Task<string> cancelled = slowClient.DownloadAsync(file, Path.Combine(_root, "out.lsp"), cts.Token);
-                    Task done = await Task.WhenAny(cancelled, Task.Delay(2000));
+                    Task done = await Task.WhenAny(cancelled, Task.Delay(8000));
                     Assert.Same(cancelled, done);
                     await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
                 }

@@ -371,7 +371,7 @@ namespace OpenCAD2D.Wpf
         /// <returns><see langword="true"/> when the rename succeeded or was unchanged; <see langword="false"/> when refused.</returns>
         public bool CommitRenameTab(SpaceTabViewModel tab, string newName = null)
         {
-            if (tab == null || tab.IsModel || _current == null || IsBlockEditing)
+            if (tab == null || tab.IsModel || _current == null || IsBlockEditing || RefusedWhileOpening("LAYOUT"))
             {
                 return false;
             }
@@ -386,9 +386,21 @@ namespace OpenCAD2D.Wpf
 
             var layout = tab.Space.Layout;
             StartCommand("LAYOUT");
-            Execute("Rename");
-            FeedPromptAnswer(tab.Name);
-            FeedPromptAnswer(candidate);
+
+            if (IsCommandRunning)
+            {
+                Execute("Rename");
+            }
+
+            if (IsCommandRunning)
+            {
+                FeedPromptAnswer(tab.Name);
+            }
+
+            if (IsCommandRunning)
+            {
+                FeedPromptAnswer(candidate);
+            }
 
             bool succeeded = layout != null && string.Equals(layout.LayoutName, candidate, StringComparison.Ordinal);
 
@@ -422,7 +434,7 @@ namespace OpenCAD2D.Wpf
         /// <returns><see langword="true"/> when one or more layouts were deleted.</returns>
         public bool DeleteLayoutTabs(SpaceTabViewModel tab)
         {
-            if (tab == null || tab.IsModel || _current == null || IsBlockEditing)
+            if (tab == null || tab.IsModel || _current == null || IsBlockEditing || RefusedWhileOpening("LAYOUT"))
             {
                 return false;
             }
@@ -468,7 +480,14 @@ namespace OpenCAD2D.Wpf
         /// <returns><see langword="true"/> when a move or copy was applied.</returns>
         public bool MoveOrCopyLayoutTabs(SpaceTabViewModel tab)
         {
-            if (tab == null || tab.IsModel || _current == null || IsBlockEditing || ShowMoveCopyLayout == null)
+            if (
+                tab == null
+                || tab.IsModel
+                || _current == null
+                || IsBlockEditing
+                || ShowMoveCopyLayout == null
+                || RefusedWhileOpening("LAYOUT")
+            )
             {
                 return false;
             }
@@ -502,7 +521,13 @@ namespace OpenCAD2D.Wpf
         /// <returns><see langword="true"/> when the call succeeded.</returns>
         public bool MoveLayoutTabs(IReadOnlyList<string> names, string before)
         {
-            if (_current == null || IsBlockEditing || names == null || names.Count == 0)
+            if (
+                _current == null
+                || IsBlockEditing
+                || names == null
+                || names.Count == 0
+                || RefusedWhileOpening("LAYOUT")
+            )
             {
                 return false;
             }
@@ -535,7 +560,13 @@ namespace OpenCAD2D.Wpf
         /// <returns><see langword="true"/> when copies were created.</returns>
         public bool CopyLayoutTabs(IReadOnlyList<string> names, string before)
         {
-            if (_current == null || IsBlockEditing || names == null || names.Count == 0)
+            if (
+                _current == null
+                || IsBlockEditing
+                || names == null
+                || names.Count == 0
+                || RefusedWhileOpening("LAYOUT")
+            )
             {
                 return false;
             }
@@ -596,16 +627,22 @@ namespace OpenCAD2D.Wpf
 
         private void NewLayoutFromTemplate()
         {
-            if (_current != null && !IsBlockEditing)
+            if (_current == null || IsBlockEditing || RefusedWhileOpening("LAYOUT"))
             {
-                StartCommand("LAYOUT");
+                return;
+            }
+
+            StartCommand("LAYOUT");
+
+            if (IsCommandRunning)
+            {
                 Execute("Template");
             }
         }
 
         private void OpenPageSetupForTab(SpaceTabViewModel tab)
         {
-            if (_current == null || tab == null || IsBlockEditing)
+            if (_current == null || tab == null || IsBlockEditing || RefusedWhileOpening("PAGESETUP"))
             {
                 return;
             }

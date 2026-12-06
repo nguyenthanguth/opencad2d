@@ -8,10 +8,20 @@ namespace OpenCAD2D.Remote
     /// <summary>The table records of a drawing, added in a commit, and the styles and linetypes an inserted object names.</summary>
     public sealed partial class CadRemoteDocument
     {
+        private readonly object _appHasGate = new object();
+
         // The names of the text styles, linetypes and dimension styles the app has, asked once for a commit.
         private readonly Dictionary<string, HashSet<string>> _appHas = new Dictionary<string, HashSet<string>>(
             StringComparer.Ordinal
         );
+
+        internal void ClearAppHas()
+        {
+            lock (_appHasGate)
+            {
+                _appHas.Clear();
+            }
+        }
 
         /// <summary>
         /// Gets the names of the linetypes of the drawing, in the order of its table, asked of the app each time:
@@ -87,31 +97,34 @@ namespace OpenCAD2D.Remote
                 }
             }
 
-            DxfDatabase batch = Batch;
-            var tables = new JsonObject();
-            tables.Set("STYLE", Missing(records.TextStyleTable, batch.TextStyleTable, r => r.Name));
-            tables.Set("LTYPE", Missing(records.LinetypeTable, batch.LinetypeTable, r => r.Name));
-            tables.Set("DIMSTYLE", Missing(records.DimStyleTable, batch.DimStyleTable, r => r.Name));
-            var blocks = new JsonArray();
-
-            foreach (DxfBlockTableRecord block in records.BlockTable)
+            lock (_stateGate)
             {
-                if (
-                    !block.IsLayout
-                    && !block.IsAnonymous
-                    && !block.Name.StartsWith("*", StringComparison.Ordinal)
-                    && !block.IsFromExternalReference
-                    && !block.IsDependent
-                    && !batch.BlockTable.Has(block.Name)
-                )
-                {
-                    blocks.Add(block.Name);
-                }
-            }
+                DxfDatabase batch = BatchLocked();
+                var tables = new JsonObject();
+                tables.Set("STYLE", Missing(records.TextStyleTable, batch.TextStyleTable, r => r.Name));
+                tables.Set("LTYPE", Missing(records.LinetypeTable, batch.LinetypeTable, r => r.Name));
+                tables.Set("DIMSTYLE", Missing(records.DimStyleTable, batch.DimStyleTable, r => r.Name));
+                var blocks = new JsonArray();
 
-            tables.Set("BLOCK", blocks);
-            batch.Insert(GeoTransform3.Identity, records, true);
-            _queue.Add(new Pending { Kind = "records", Tables = tables });
+                foreach (DxfBlockTableRecord block in records.BlockTable)
+                {
+                    if (
+                        !block.IsLayout
+                        && !block.IsAnonymous
+                        && !block.Name.StartsWith("*", StringComparison.Ordinal)
+                        && !block.IsFromExternalReference
+                        && !block.IsDependent
+                        && !batch.BlockTable.Has(block.Name)
+                    )
+                    {
+                        blocks.Add(block.Name);
+                    }
+                }
+
+                tables.Set("BLOCK", blocks);
+                batch.Insert(GeoTransform3.Identity, records, true);
+                _queue.Add(new Pending { Kind = "records", Tables = tables });
+            }
         }
 
         private static JsonArray Missing<T>(IEnumerable<T> records, DxfSymbolTable have, Func<T, string> name)
@@ -177,12 +190,15 @@ namespace OpenCAD2D.Remote
         /// </summary>
         private bool AppHas(string kind, string name)
         {
-            if (_appHas.TryGetValue(kind, out HashSet<string> names) && names.Contains(name))
+            lock (_appHasGate)
             {
-                return true;
+                if (_appHas.TryGetValue(kind, out HashSet<string> cached) && cached.Contains(name))
+                {
+                    return true;
+                }
             }
 
-            names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             if (kind == "LTYPE")
             {
@@ -196,7 +212,11 @@ namespace OpenCAD2D.Remote
                 }
             }
 
-            _appHas[kind] = names;
+            lock (_appHasGate)
+            {
+                _appHas[kind] = names;
+            }
+
             return names.Contains(name);
         }
     }

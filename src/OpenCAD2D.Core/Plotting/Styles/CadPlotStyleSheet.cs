@@ -872,7 +872,7 @@ namespace OpenCAD2D
 
         private static string Real(double value) => value.ToString("0.000000", CultureInfo.InvariantCulture);
 
-        private static string OneLine(string text) =>
+        internal static string OneLine(string text) =>
             (text ?? string.Empty)
                 .Replace("\r\n", " ")
                 .Replace('\r', ' ')
@@ -924,14 +924,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>The text packed as a zlib stream: its head, the deflated text and the Adler-32 of the text, high byte first.</summary>
-        internal static byte[] Zlib(byte[] text)
+        internal static byte[] Zlib(byte[] text, CompressionLevel level = CompressionLevel.Optimal)
         {
             using (var packed = new MemoryStream())
             {
                 packed.WriteByte(0x78);
-                packed.WriteByte(0x9C);
+                packed.WriteByte(level == CompressionLevel.Fastest ? (byte)0x01 : (byte)0x9C);
 
-                using (var deflate = new DeflateStream(packed, CompressionLevel.Optimal, true))
+                using (var deflate = new DeflateStream(packed, level, true))
                 {
                     deflate.Write(text, 0, text.Length);
                 }

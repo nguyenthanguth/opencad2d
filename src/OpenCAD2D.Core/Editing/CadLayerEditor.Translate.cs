@@ -176,7 +176,9 @@ namespace OpenCAD2D
                 planned.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete layer", name, null));
             }
 
-            if (log != null)
+            List<string> pending = log != null ? new List<string>() : null;
+
+            if (pending != null)
             {
                 foreach (
                     string from in goes
@@ -185,7 +187,7 @@ namespace OpenCAD2D
                 )
                 {
                     int count = moved.Count(e => string.Equals(e.Layer, from, StringComparison.OrdinalIgnoreCase));
-                    log.Add(
+                    pending.Add(
                         "Layer "
                             + from
                             + (
@@ -200,26 +202,29 @@ namespace OpenCAD2D
 
                 foreach (string name in targets.Where(t => !database.LayerTable.Has(t)))
                 {
-                    log.Add("Layer " + name + " created.");
+                    pending.Add("Layer " + name + " created.");
                 }
 
                 foreach (string name in deleted)
                 {
-                    log.Add("Layer " + name + " deleted.");
+                    pending.Add("Layer " + name + " deleted.");
                 }
 
                 foreach (
                     string name in goes
                         .Keys.Where(n => left.Contains(n))
                         .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(n => n, StringComparer.Ordinal)
                 )
                 {
-                    log.Add("Layer " + name + " is kept: objects in blocks are still on it.");
+                    pending.Add("Layer " + name + " is kept: objects in blocks are still on it.");
                 }
 
                 foreach (string name in kept)
                 {
-                    log.Add("Layer " + name + " is kept: layer 0 and Defpoints are not translated to another layer.");
+                    pending.Add(
+                        "Layer " + name + " is kept: layer 0 and Defpoints are not translated to another layer."
+                    );
                 }
             }
 
@@ -232,11 +237,11 @@ namespace OpenCAD2D
             }
 
             string current = database.Clayer;
-            return document.ApplyEdit("LAYTRANS", planned, s =>
+            CadEditResult result = document.ApplyEdit("LAYTRANS", planned, s =>
             {
                 foreach (string name in targets)
                 {
-                    WriteTranslated(s.Database, name, specs[name], log);
+                    WriteTranslated(s.Database, name, specs[name], pending);
                 }
 
                 foreach (DxfEntity entity in moved)
@@ -267,11 +272,27 @@ namespace OpenCAD2D
                     }
                 }
 
-                // The current layer translated away is replaced by the layer it went to, a frozen one by layer 0.
+                // The current layer translated away is replaced by the layer it went to, a frozen one by layer 0 (thawed if frozen).
                 if (deleted.Contains(current, StringComparer.OrdinalIgnoreCase))
                 {
                     string next = goes[s.Database.LayerTable[current].Name];
-                    s.Database.Clayer = s.Database.LayerTable[next].IsFrozen ? "0" : next;
+
+                    if (!s.Database.LayerTable[next].IsFrozen)
+                    {
+                        s.Database.Clayer = next;
+                    }
+                    else
+                    {
+                        DxfLayerTableRecord zero = s.Database.LayerTable["0"];
+
+                        if (zero.IsFrozen)
+                        {
+                            zero.IsFrozen = false;
+                            pending?.Add("Layer 0 thawed.");
+                        }
+
+                        s.Database.Clayer = "0";
+                    }
                 }
 
                 if (frozenIn != null && frozenIn.Count > 0)
@@ -284,6 +305,16 @@ namespace OpenCAD2D
                     s.Database.LayerTable[name].Erase();
                 }
             });
+
+            if (result.Succeeded && pending != null)
+            {
+                foreach (string entry in pending)
+                {
+                    log.Add(entry);
+                }
+            }
+
+            return result;
         }
 
         /// <summary>
@@ -358,13 +389,7 @@ namespace OpenCAD2D
                 layer.Transparency = TransparencyFromPercent(spec.TransparencyPercent);
             }
 
-            DxfDBDictionary styles = database.PlotStyleNameDictionary;
-            string plotStyle =
-                string.IsNullOrEmpty(spec.PlotStyleName) || database.PlotStyleMode
-                    ? null
-                    : styles
-                        ?.Select(e => e.Key)
-                        .FirstOrDefault(k => string.Equals(k, spec.PlotStyleName, StringComparison.OrdinalIgnoreCase));
+            string plotStyle = database.PlotStyleMode ? null : FindPlotStyle(database, spec.PlotStyleName);
 
             if (plotStyle != null && !string.Equals(layer.PlotStyleName, plotStyle, StringComparison.Ordinal))
             {

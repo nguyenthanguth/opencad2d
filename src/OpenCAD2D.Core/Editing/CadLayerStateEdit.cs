@@ -133,6 +133,11 @@ namespace OpenCAD2D
                 Transparency = Percent(CadLayerStates.TransparencyValue(record.Transparency)),
                 Key = new DxfTypedValue(330, record.Handle),
             };
+            if (!_database.PlotStyleMode && !string.IsNullOrEmpty(record.PlotStyleName))
+            {
+                layer.Groups.Add(new DxfTypedValue(1, record.PlotStyleName));
+            }
+
             Layers.Add(layer);
             Sort(Layers);
             return layer;
@@ -276,12 +281,14 @@ namespace OpenCAD2D
                     .Groups.Where(g => g.TypeCode == 1 || g.TypeCode == 2)
                     .Select(g => g.Value)
                     .FirstOrDefault();
-                data.Add(
-                    new DxfTypedValue(
-                        layer.Key.TypeCode == 8 ? 2 : 1,
-                        !string.IsNullOrEmpty(existingPlotStyle) ? existingPlotStyle : "Color_" + Int(index)
-                    )
-                );
+                string plotStyle =
+                    !_database.PlotStyleMode && !string.IsNullOrEmpty(existingPlotStyle) ? existingPlotStyle
+                    : !_database.PlotStyleMode
+                    && _database.LayerTable.Has(layer.Name)
+                    && !string.IsNullOrEmpty(_database.LayerTable[layer.Name].PlotStyleName)
+                        ? _database.LayerTable[layer.Name].PlotStyleName
+                    : "Color_" + Int(index);
+                data.Add(new DxfTypedValue(layer.Key.TypeCode == 8 ? 2 : 1, plotStyle));
                 DxfTransparency transparency = CadLayerEditor.TransparencyFromPercent(layer.Transparency);
                 data.Add(new DxfTypedValue(440, Int(CadLayerStates.TransparencyValue(transparency))));
 

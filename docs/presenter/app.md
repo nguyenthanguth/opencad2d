@@ -62,7 +62,7 @@ folder of the drawing is not looked in for fonts, patterns or linetypes (xrefs a
 drawing). TrueType fonts installed in Windows are found as before, first: a style naming a typeface is drawn by the canvas, and a
 style naming a `.ttf` file finds it in the Windows Fonts folder; for a typeface Windows does not have, a `.ttf`, `.ttc` or `.otf`
 file whose family name is that typeface is looked for in the folders of (1) and then in `Fonts` of (2), and drawn from it with no
-installing (and it is not listed as missing); a style's Bold or Italic face is picked where a matching file is present, else the regular face of the family is preferred. Each folder is
+installing (and it is not listed as missing); a style's Bold or Italic face is picked where a matching file is present, else the upright regular face of the family is preferred (including weighted family names such as `Roboto Light` and localized subfamilies). A replacement or substitution named without an extension looks for an `.shx` file before an installed TrueType family of the same name, and a style naming an SHX font with a dot and no `.shx` suffix (such as `my.1`) resolves and reports it as `my.1.shx`. Each folder is
 listed again at each look and the family names of a file are read once, while its size and time stay as they were. `Fonts` holds
 `opencad2d.shx`, the built-in font as a compiled SHX unifont file of 8 685 bytes, to use elsewhere (put it in AutoCAD's Fonts folder
 and a style naming `opencad2d.shx` draws there as it does here; AutoCAD 2021 gives the same text boxes to four decimals);
@@ -369,7 +369,9 @@ AutoCAD's `.dwt` is a DWG with that extension; a `.dwg` or a `.dxf` is as good a
   command line and starts nothing; Cancel starts nothing. The application menu's New › Drawing shows the same dialog; with
   no drawing open NEW needs none. With no dialog to show, NEW starts the drawing QNEW does.
 - With FILEDIA 0 NEW asks "Enter template file name or [. (for none)] <acadiso.dwt>:" (the default template of Global
-  settings where one is set): the file as typed, else in the template folder, `.dwt` given to a name with no extension,
+  settings where one is set): a bare name is looked for in the template folder and its subfolders first, then as typed (a
+  name with a folder is looked for as typed first), with `.dwt` appended where the name does not end in `.dwt`, `.dwg` or
+  `.dxf` (so dotted names such as `v1.2` find `v1.2.dwt`),
   Enter taking the default, `acadiso` and `acad` standing for the built-in metric and imperial templates where no file of
   the name is found, and a period asking "Enter measurement [English/Metric] <Metric>:" for a drawing of no template. A file
   not found is said, `"office.dwt": Can't find file.`

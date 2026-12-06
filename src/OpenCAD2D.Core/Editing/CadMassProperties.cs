@@ -103,12 +103,23 @@ namespace OpenCAD2D
                 minY = double.PositiveInfinity,
                 maxX = double.NegativeInfinity,
                 maxY = double.NegativeInfinity;
+            bool hasOrigin = false;
+            double ox = 0.0,
+                oy = 0.0;
 
             foreach (DxfRegionShape shape in shapes)
             {
                 foreach (DxfRegionLoop loop in shape.Loops)
                 {
-                    double[] sums = LoopIntegrals(loop.Curves);
+                    if (!hasOrigin && loop.Curves != null && loop.Curves.Count > 0)
+                    {
+                        GeoPoint3 p0 = loop.Curves[0].StartPoint;
+                        ox = p0.X;
+                        oy = p0.Y;
+                        hasOrigin = true;
+                    }
+
+                    double[] sums = LoopIntegrals(loop.Curves, ox, oy);
 
                     // An outer loop adds its area and a hole takes its area away, whichever way the curves were found to run.
                     if ((sums[0] < 0.0) != loop.IsHole)
@@ -139,16 +150,25 @@ namespace OpenCAD2D
                 return null;
             }
 
-            double cx = sx / area;
-            double cy = sy / area;
+            double cxLocal = sx / area;
+            double cyLocal = sy / area;
+            double cx = ox + cxLocal;
+            double cy = oy + cyLocal;
 
-            // About the centroid: the moment about the X axis and about the Y axis, and the integral of the product.
-            double ixc = ixx - area * cy * cy;
-            double iyc = iyy - area * cx * cx;
-            double pc = pxy - area * cx * cy;
+            // About the centroid (computed in shifted coordinates to prevent cancellation at large coordinates).
+            double ixc = ixx - area * cyLocal * cyLocal;
+            double iyc = iyy - area * cxLocal * cxLocal;
+            double pc = pxy - area * cxLocal * cyLocal;
+
+            // World moments via the parallel-axis theorem from the centroidal moments.
+            double worldIxx = ixc + area * cy * cy;
+            double worldIyy = iyc + area * cx * cx;
+            double worldPxy = pc + area * cx * cy;
+
+            double scale = Math.Max(Math.Abs(iyc), Math.Abs(ixc));
             double turn =
-                Math.Abs(iyc - ixc) <= 1E-12 * Math.Max(Math.Abs(iyc), Math.Abs(ixc))
-                    ? (Math.Abs(pc) <= 1E-12 * Math.Max(Math.Abs(iyc), 1.0) ? 0.0 : Math.Sign(pc) * Math.PI / 4.0)
+                Math.Abs(iyc - ixc) <= 1E-12 * scale
+                    ? (Math.Abs(pc) <= 1E-12 * scale ? 0.0 : Math.Sign(pc) * Math.PI / 4.0)
                     : 0.5 * Math.Atan(2.0 * pc / (iyc - ixc));
             double c = Math.Cos(turn);
             double s = Math.Sin(turn);
@@ -159,11 +179,11 @@ namespace OpenCAD2D
                 BoxMin = new GeoPoint2(minX, minY),
                 BoxMax = new GeoPoint2(maxX, maxY),
                 Centroid = new GeoPoint2(cx, cy),
-                MomentX = ixx,
-                MomentY = iyy,
-                ProductXY = -pxy,
-                RadiusX = Math.Sqrt(Math.Max(0.0, ixx / area)),
-                RadiusY = Math.Sqrt(Math.Max(0.0, iyy / area)),
+                MomentX = worldIxx,
+                MomentY = worldIyy,
+                ProductXY = -worldPxy,
+                RadiusX = Math.Sqrt(Math.Max(0.0, worldIxx / area)),
+                RadiusY = Math.Sqrt(Math.Max(0.0, worldIyy / area)),
                 PrincipalI = ixc * c * c + iyc * s * s - 2.0 * pc * s * c,
                 DirectionI = new GeoVector2(c, s),
                 PrincipalJ = ixc * s * s + iyc * c * c + 2.0 * pc * s * c,
@@ -246,7 +266,7 @@ namespace OpenCAD2D
         /// integrals of x, of y, of x squared, of y squared and of x times y; the sign says which way round the curves were
         /// taken.
         /// </summary>
-        private static double[] LoopIntegrals(IReadOnlyList<DxfCurve> curves)
+        private static double[] LoopIntegrals(IReadOnlyList<DxfCurve> curves, double ox, double oy)
         {
             var sums = new double[6];
 
@@ -275,20 +295,20 @@ namespace OpenCAD2D
                 at = forward ? end : start;
             }
 
-            Integrate(curves[0], forward, sums);
+            Integrate(curves[0], forward, ox, oy, sums);
 
             for (int i = 1; i < curves.Count; i++)
             {
                 forward = at.DistanceTo(curves[i].StartPoint) <= at.DistanceTo(curves[i].EndPoint);
                 at = forward ? curves[i].EndPoint : curves[i].StartPoint;
-                Integrate(curves[i], forward, sums);
+                Integrate(curves[i], forward, ox, oy, sums);
             }
 
             return sums;
         }
 
-        /// <summary>Adds the boundary integrals of one curve to the sums, taken the way the curve is drawn or against it.</summary>
-        private static void Integrate(DxfCurve curve, bool forward, double[] sums)
+        /// <summary>Adds the boundary integrals of one curve to the sums, shifted by (<paramref name="ox"/>, <paramref name="oy"/>).</summary>
+        private static void Integrate(DxfCurve curve, bool forward, double ox, double oy, double[] sums)
         {
             double t0 = curve.StartParam;
             double t1 = curve.EndParam;
@@ -348,8 +368,8 @@ namespace OpenCAD2D
                     }
 
                     double w = Weights[k] * half * sign;
-                    double x = point.X;
-                    double y = point.Y;
+                    double x = point.X - ox;
+                    double y = point.Y - oy;
                     sums[0] += 0.5 * (x * dy - y * dx) * w;
                     sums[1] += 0.5 * x * x * dy * w;
                     sums[2] -= 0.5 * y * y * dx * w;

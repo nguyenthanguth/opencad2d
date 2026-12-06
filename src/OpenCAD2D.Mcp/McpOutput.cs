@@ -254,46 +254,8 @@ namespace OpenCAD2D.Mcp
                 : null;
 
         /// <summary>Creates missing parent folders of <paramref name="full"/> for <paramref name="work"/>, and removes empty folders it created if <paramref name="work"/> fails.</summary>
-        internal static T WithOutputFolder<T>(string full, Func<T> work)
-        {
-            var created = new List<string>();
-            string folder = Path.GetDirectoryName(full);
-
-            for (
-                string dir = folder;
-                !string.IsNullOrEmpty(dir) && !Directory.Exists(dir);
-                dir = Path.GetDirectoryName(dir)
-            )
-            {
-                created.Add(dir);
-            }
-
-            if (created.Count > 0)
-            {
-                Directory.CreateDirectory(folder);
-            }
-
-            try
-            {
-                return work();
-            }
-            catch
-            {
-                foreach (string dir in created)
-                {
-                    try
-                    {
-                        if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
-                        {
-                            Directory.Delete(dir);
-                        }
-                    }
-                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
-                }
-
-                throw;
-            }
-        }
+        internal static T WithOutputFolder<T>(string full, Func<T> work) =>
+            CadRemoteServer.WithOutputFolder(full, work, refuseCreateError: false);
 
         private static CadRemotePlottedPage PageOf(string layout, CadPlotPage page) =>
             new CadRemotePlottedPage(

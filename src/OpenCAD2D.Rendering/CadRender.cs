@@ -169,6 +169,15 @@ namespace OpenCAD2D
         internal static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
         /// <summary>
+        /// Normalizes <paramref name="path"/> to a full Windows path before adding the extended-length prefix
+        /// (<c>\\?\</c> or <c>\\?\UNC\</c>) when needed, so long paths with forward slashes or <c>..</c> segments work.
+        /// </summary>
+        internal static string LongPath(string path) =>
+            string.IsNullOrEmpty(path) || path.StartsWith(@"\\?\", StringComparison.Ordinal)
+                ? path
+                : CadSettingsFile.LongIfNeeded(Path.GetFullPath(path));
+
+        /// <summary>
         /// Draws a space of a drawing in flat ids and gives, for every pixel, the class of what is drawn on it and the entity that
         /// draws it: the picture <see cref="Draw"/> makes for the same options, as labels for training a vision model. It is the
         /// renderer of the canvas, drawing each item in the colour that is its id with no antialiasing, in the order the drawing draws
@@ -228,10 +237,7 @@ namespace OpenCAD2D
 
             using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
             {
-                CadSettingsFile.ReplacingBytes(
-                    CadSettingsFile.LongIfNeeded(path),
-                    CadRasterWriter.Encode(picture, CadImageFormat.Png)
-                );
+                CadSettingsFile.ReplacingBytes(LongPath(path), CadRasterWriter.Encode(picture, CadImageFormat.Png));
             }
         }
 
@@ -307,7 +313,7 @@ namespace OpenCAD2D
 
             string box = " viewBox=\"0 0 " + width + " " + height + "\"";
             text = new Regex(@"(<svg[^>]*?\sheight=""[^""]*"")").Replace(text, "$1" + box, 1);
-            CadSettingsFile.ReplacingBytes(CadSettingsFile.LongIfNeeded(path), new UTF8Encoding(false).GetBytes(text));
+            CadSettingsFile.ReplacingBytes(LongPath(path), new UTF8Encoding(false).GetBytes(text));
         }
 
         /// <summary>

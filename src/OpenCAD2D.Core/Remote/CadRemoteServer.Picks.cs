@@ -42,6 +42,7 @@ namespace OpenCAD2D
             var run = new PickRun();
             CadCommandSession session = null;
             CadDocument document = null;
+            string title = string.Empty;
             string prompt = request.GetString("prompt");
 
             if (kind != "point" && kind != "objects" && kind != "object")
@@ -56,6 +57,7 @@ namespace OpenCAD2D
                 Dispatch(() =>
                 {
                     document = Find(request);
+                    title = document.Title;
 
                     if (!ReferenceEquals(document, _host.ActiveDocument))
                     {
@@ -85,6 +87,7 @@ namespace OpenCAD2D
                     if (Waiting(session, run))
                     {
                         abandoned = true;
+                        title = document.Title;
                         session.Escape();
                         return null;
                     }
@@ -101,7 +104,7 @@ namespace OpenCAD2D
                     ? new Refusal(
                         _stopping
                             ? "OpenCAD2D is shutting down."
-                            : "The user did not pick in time; the pick was ended in the drawing " + document.Title + "."
+                            : "The user did not pick in time; the pick was ended in the drawing " + title + "."
                     )
                     : new Refusal("The user cancelled the pick.", true);
             }
@@ -147,7 +150,7 @@ namespace OpenCAD2D
         {
             if (kind == "point")
             {
-                yield return CadPrompt.ForPoint(prompt, basePoint);
+                yield return CadPrompt.ForPoint(prompt ?? string.Empty, basePoint);
 
                 if (c.Input.IsPoint)
                 {
@@ -168,7 +171,7 @@ namespace OpenCAD2D
             }
             else
             {
-                foreach (CadPrompt asked in c.SelectOneFirst(CadPrompt.ForEntity(prompt)))
+                foreach (CadPrompt asked in c.SelectOneFirst(CadPrompt.ForEntity(prompt ?? string.Empty)))
                 {
                     yield return asked;
                 }
@@ -188,19 +191,7 @@ namespace OpenCAD2D
                 return new JsonObject().Set("x", run.Point.X).Set("y", run.Point.Y).Set("z", 0.0);
             }
 
-            var entities = new List<DxfEntity>();
-
-            foreach (string handle in run.Handles.OrderBy(HandleNumber).ThenBy(h => h, StringComparer.Ordinal))
-            {
-                DxfEntity entity = document.FindEntity(handle);
-
-                if (entity != null && !entity.IsErased)
-                {
-                    entities.Add(entity);
-                }
-            }
-
-            return Pack(document, entities);
+            return PackByHandles(document, run.Handles);
         }
     }
 }

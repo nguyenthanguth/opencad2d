@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -268,26 +269,27 @@ namespace OpenCAD2D.Wpf
             return sections > 0 && at + 7 <= limit && string.CompareOrdinal(text, at, "trailer", 0, 7) == 0;
         }
 
+        /// <summary>Compares bookmark objects by reference identity so cycles and shared instances are caught regardless of value equality.</summary>
+        private sealed class BookmarkReferenceComparer : IEqualityComparer<CadPdfBookmark>
+        {
+            public static readonly BookmarkReferenceComparer Instance = new BookmarkReferenceComparer();
+
+            public bool Equals(CadPdfBookmark x, CadPdfBookmark y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(CadPdfBookmark obj) => RuntimeHelpers.GetHashCode(obj);
+        }
+
         /// <summary>One bookmark with the number of the object it is written as and the nodes around it.</summary>
         private sealed class Node
         {
             public CadPdfBookmark Bookmark;
             public Node Parent;
             public int Number;
+            public int DescendantCount;
             public readonly List<Node> Kids = new List<Node>();
 
             /// <summary>The nodes under this one, at any depth.</summary>
-            public int Descendants()
-            {
-                int count = 0;
-
-                foreach (Node kid in Kids)
-                {
-                    count += 1 + kid.Descendants();
-                }
-
-                return count;
-            }
+            public int Descendants() => DescendantCount;
         }
 
         /// <summary>
@@ -298,7 +300,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="pageCount">The number of pages the PDF is to have.</param>
         /// <returns>The PDF and the update.</returns>
         /// <exception cref="InvalidOperationException">Thrown when the PDF is not laid out as expected, or has not <paramref name="pageCount"/> pages.</exception>
-        /// <exception cref="ArgumentException">Thrown when a bookmark goes to a page the PDF has not.</exception>
+        /// <exception cref="ArgumentException">Thrown when a bookmark is null, forms a cycle, or goes to a page the PDF has not.</exception>
         internal static byte[] Add(byte[] pdf, IReadOnlyList<CadPdfBookmark> bookmarks, int pageCount)
         {
             if (pdf == null)
@@ -337,6 +339,7 @@ namespace OpenCAD2D.Wpf
             int first = size;
             int next = first + 2;
             var tops = new List<Node>();
+            var visiting = new HashSet<CadPdfBookmark>(BookmarkReferenceComparer.Instance);
 
             foreach (CadPdfBookmark bookmark in bookmarks)
             {
@@ -345,7 +348,7 @@ namespace OpenCAD2D.Wpf
                     throw new ArgumentException("A bookmark is null.", nameof(bookmarks));
                 }
 
-                tops.Add(Build(bookmark, null, ref next));
+                tops.Add(Build(bookmark, null, ref next, visiting));
             }
 
             var bodies = new List<string>();
@@ -432,29 +435,45 @@ namespace OpenCAD2D.Wpf
 
         private static string Reference(int number) => number.ToString(CultureInfo.InvariantCulture) + " 0 R";
 
-        private static Node Build(CadPdfBookmark bookmark, Node parent, ref int next)
+        private static Node Build(CadPdfBookmark bookmark, Node parent, ref int next, HashSet<CadPdfBookmark> visiting)
         {
-            var node = new Node
+            if (!visiting.Add(bookmark))
             {
-                Bookmark = bookmark,
-                Parent = parent,
-                Number = next++,
-            };
-
-            if (bookmark.Children != null)
-            {
-                foreach (CadPdfBookmark child in bookmark.Children)
-                {
-                    if (child == null)
-                    {
-                        throw new ArgumentException("A child bookmark is null.", nameof(bookmark));
-                    }
-
-                    node.Kids.Add(Build(child, node, ref next));
-                }
+                throw new ArgumentException("The bookmarks contain a cycle.", nameof(bookmark));
             }
 
-            return node;
+            try
+            {
+                var node = new Node
+                {
+                    Bookmark = bookmark,
+                    Parent = parent,
+                    Number = next++,
+                };
+                int descendants = 0;
+
+                if (bookmark.Children != null)
+                {
+                    foreach (CadPdfBookmark child in bookmark.Children)
+                    {
+                        if (child == null)
+                        {
+                            throw new ArgumentException("A child bookmark is null.", nameof(bookmark));
+                        }
+
+                        Node built = Build(child, node, ref next, visiting);
+                        node.Kids.Add(built);
+                        descendants += 1 + built.DescendantCount;
+                    }
+                }
+
+                node.DescendantCount = descendants;
+                return node;
+            }
+            finally
+            {
+                visiting.Remove(bookmark);
+            }
         }
 
         /// <summary>Writes the bodies of the nodes in the order of their numbers (the parent, then what is under it).</summary>
@@ -636,33 +655,26 @@ namespace OpenCAD2D.Wpf
             Dictionary<int, int> offsets,
             int node,
             List<int> pages,
-            HashSet<int> visiting
+            HashSet<int> visited
         )
         {
-            if (!visiting.Add(node))
+            if (!visited.Add(node))
             {
-                throw new InvalidOperationException("The PDF's page tree has a cycle.");
+                throw new InvalidOperationException("The PDF's page tree has a cycle or duplicate node.");
             }
 
-            try
+            string body = Body(text, offsets, node);
+            Match kids = Regex.Match(body, @"/Kids\s*\[([^\]]*)\]");
+
+            if (!Regex.IsMatch(body, @"/Type\s*/Pages\b") || !kids.Success)
             {
-                string body = Body(text, offsets, node);
-                Match kids = Regex.Match(body, @"/Kids\s*\[([^\]]*)\]");
-
-                if (!Regex.IsMatch(body, @"/Type\s*/Pages\b") || !kids.Success)
-                {
-                    pages.Add(node);
-                    return;
-                }
-
-                foreach (Match kid in Regex.Matches(kids.Groups[1].Value, @"(\d+) 0 R"))
-                {
-                    PageObjects(text, offsets, Number(kid), pages, visiting);
-                }
+                pages.Add(node);
+                return;
             }
-            finally
+
+            foreach (Match kid in Regex.Matches(kids.Groups[1].Value, @"(\d+) 0 R"))
             {
-                visiting.Remove(node);
+                PageObjects(text, offsets, Number(kid), pages, visited);
             }
         }
     }

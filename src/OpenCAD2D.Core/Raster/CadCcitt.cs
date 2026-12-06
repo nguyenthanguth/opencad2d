@@ -314,6 +314,11 @@ namespace OpenCAD2D
             bool twoDimensional
         )
         {
+            if (width <= 0 || rows <= 0 || width > CadRasterReader.MostRowPixels)
+            {
+                return new byte[0];
+            }
+
             int rowBytes = (width + 7) / 8;
             var result = new byte[rowBytes * rows];
             var bits = new Bits(data, start, length);

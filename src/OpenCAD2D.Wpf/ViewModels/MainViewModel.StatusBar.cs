@@ -588,14 +588,22 @@ namespace OpenCAD2D.Wpf
         private void PickIsoplane(int pair)
         {
             bool wasIsometric = Layout.Isometric;
-            ChangeDrafting("SNAPISOPAIR", s => s.Isoplane = pair, a => a.SnapPair = pair, v => v.SnapIsoPair = pair);
-            Say("SNAPISOPAIR " + pair.ToString(CultureInfo.InvariantCulture));
-
-            if (!wasIsometric)
+            RunAsOneStep("SNAPISOPAIR", () =>
             {
-                SetIsometricSnap(true);
-                Say("SNAPSTYL 1");
-            }
+                ChangeDrafting(
+                    "SNAPISOPAIR",
+                    s => s.Isoplane = pair,
+                    a => a.SnapPair = pair,
+                    v => v.SnapIsoPair = pair
+                );
+                Say("SNAPISOPAIR " + pair.ToString(CultureInfo.InvariantCulture));
+
+                if (!wasIsometric)
+                {
+                    SetIsometricSnap(true);
+                    Say("SNAPSTYL 1");
+                }
+            });
         }
 
         private static string FormatPolarAngle(double degrees) =>

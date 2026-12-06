@@ -136,14 +136,17 @@ namespace OpenCAD2D
 
             var builder = new StringBuilder();
             builder.Append(Header).Append('\n');
-            builder.Append("source=").Append(Source ?? string.Empty).Append('\n');
-            builder.Append("name=").Append(SourceName ?? string.Empty).Append('\n');
-            builder.Append("space=").Append(SpaceName ?? string.Empty).Append('\n');
+            builder.Append("source=").Append(SanitizeHeader(Source)).Append('\n');
+            builder.Append("name=").Append(SanitizeHeader(SourceName)).Append('\n');
+            builder.Append("space=").Append(SanitizeHeader(SpaceName)).Append('\n');
             builder.Append("count=").Append(Count.ToString(CultureInfo.InvariantCulture)).Append('\n');
             builder.Append('\n');
             builder.Append(Drawing);
             return builder.ToString();
         }
+
+        private static string SanitizeHeader(string text) =>
+            (text ?? string.Empty).Replace("\r", string.Empty).Replace("\n", string.Empty);
 
         /// <summary>Reads what <see cref="ToFormat"/> wrote, with the plain text beside it; null where the format is not one this writes.</summary>
         /// <param name="format">The text of the private format; null for none.</param>

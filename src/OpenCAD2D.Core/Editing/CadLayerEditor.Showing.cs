@@ -139,32 +139,43 @@ namespace OpenCAD2D
                 );
             }
 
-            Shown = _document
-                .Database.LayerTable.Select(l => l.Name)
-                .Where(n => wanted.Contains(n))
-                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(n => n, StringComparer.Ordinal)
-                .ToList();
-            return CadLayerEditor.SetShown(_document, _what, wishes);
+            CadEditResult result = CadLayerEditor.SetShown(_document, _what, wishes);
+
+            if (result.Succeeded)
+            {
+                Shown = _document
+                    .Database.LayerTable.Select(l => l.Name)
+                    .Where(n => wanted.Contains(n))
+                    .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(n => n, StringComparer.Ordinal)
+                    .ToList();
+            }
+
+            return result;
         }
 
         /// <summary>Gives every layer the switches it had when this was made; a layer made since is left as it is, a layer deleted since is forgotten.</summary>
         internal CadEditResult Back()
         {
-            Shown = Array.Empty<string>();
             var wishes = new List<KeyValuePair<string, KeyValuePair<bool, bool>>>();
 
             foreach (
-                KeyValuePair<string, KeyValuePair<bool, bool>> before in _before.OrderBy(
-                    b => b.Key,
-                    StringComparer.OrdinalIgnoreCase
-                )
+                KeyValuePair<string, KeyValuePair<bool, bool>> before in _before
+                    .OrderBy(b => b.Key, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(b => b.Key, StringComparer.Ordinal)
             )
             {
                 wishes.Add(new KeyValuePair<string, KeyValuePair<bool, bool>>(before.Key, before.Value));
             }
 
-            return CadLayerEditor.SetShown(_document, _what, wishes);
+            CadEditResult result = CadLayerEditor.SetShown(_document, _what, wishes);
+
+            if (result.Succeeded)
+            {
+                Shown = Array.Empty<string>();
+            }
+
+            return result;
         }
 
         /// <summary>Forgets a layer, as one deleted while the layers are shown.</summary>

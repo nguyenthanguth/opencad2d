@@ -345,8 +345,10 @@ namespace OpenCAD2D
 
             if (after >= SegmentsOf(polyline))
             {
-                // After the last vertex of an open polyline, or of a closed one of two: the end is extended.
-                polyline.AddVertexAt(n, own, 0.0, 0.0, 0.0);
+                // After the last vertex of an open polyline, or of a closed one of two: the end is extended, a polyline of
+                // one constant width giving the new vertex that width, as it would break the constant otherwise.
+                double constant = polyline.ConstantWidth;
+                polyline.AddVertexAt(n, own, 0.0, constant, constant);
                 return true;
             }
 
@@ -356,19 +358,7 @@ namespace OpenCAD2D
             double startWidth = polyline.GetStartWidthAt(after);
             double endWidth = polyline.GetEndWidthAt(after);
 
-            // The width at the point is where its foot falls along the segment.
-            GeoVector2 chord = b - a;
-            double square = chord.X * chord.X + chord.Y * chord.Y;
-            double along = square > 0.0 ? ((own.X - a.X) * chord.X + (own.Y - a.Y) * chord.Y) / square : 0.0;
-            double width = startWidth + (endWidth - startWidth) * Math.Min(1.0, Math.Max(0.0, along));
-
-            double first = 0.0;
-            double second = 0.0;
-
-            if (Math.Abs(bulge) >= 1E-12)
-            {
-                SplitBulge(a, own, b, out first, out second);
-            }
+            SplitSegment(a, own, b, bulge, startWidth, endWidth, out double first, out double second, out double width);
 
             polyline.SetBulgeAt(after, first);
 
@@ -379,6 +369,34 @@ namespace OpenCAD2D
 
             polyline.AddVertexAt(after + 1, own, second, width, endWidth);
             return true;
+        }
+
+        /// <summary>Splits a polyline segment at <paramref name="own"/>: the two bulges and the interpolated width at the split.</summary>
+        private static void SplitSegment(
+            GeoPoint2 a,
+            GeoPoint2 own,
+            GeoPoint2 b,
+            double bulge,
+            double startWidth,
+            double endWidth,
+            out double first,
+            out double second,
+            out double width
+        )
+        {
+            // The width at the point is where its foot falls along the segment.
+            GeoVector2 chord = b - a;
+            double square = chord.X * chord.X + chord.Y * chord.Y;
+            double along = square > 0.0 ? ((own.X - a.X) * chord.X + (own.Y - a.Y) * chord.Y) / square : 0.0;
+            width = startWidth + (endWidth - startWidth) * Math.Min(1.0, Math.Max(0.0, along));
+
+            first = 0.0;
+            second = 0.0;
+
+            if (Math.Abs(bulge) >= 1E-12)
+            {
+                SplitBulge(a, own, b, out first, out second);
+            }
         }
 
         /// <summary>

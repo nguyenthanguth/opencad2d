@@ -482,7 +482,8 @@ How each entity is drawn:
 
 An entity that is not visible, or lies on a layer that is off or frozen, is left out. ByLayer and ByBlock colour, line weight
 and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
-times LTSCALE and the entity's own scale. One entity that cannot be drawn never stops the others: it is passed over.
+(adjacent on-segments and adjacent gaps merged so complex linetypes such as `GAS_LINE` keep their on/off polarity)
+times LTSCALE, the entity's own scale and the enclosing block's scale. One entity that cannot be drawn never stops the others: it is passed over.
 
 ### MTEXT
 
@@ -691,15 +692,15 @@ tolerance and `Contains` and `DistanceToEdge` answering for a point. A REGION bo
 rings (`Others`, `FlattenAll(tolerance)` giving every ring): a point is inside where it is inside an odd number of them, so that a
 ring inside the first is a hole, as AutoCAD 2021 plotted one with nothing of model space in it. The canvas draws model space through that outline in
 place of the frame (arcs kept to a tenth of a pixel), draws no frame of its own, since the boundary entity is the border and
-is drawn as itself, and a pick finds the viewport by the distance to the outline. [`CadViewportClips.OutlineOf(viewport)`](xref:OpenCAD2D.CadViewportClips)
-makes the outline from the viewport. A viewport that is not clipped is drawn as it was, its frame a rectangle.
+is drawn as itself, and a pick or crossing box finds the viewport only along its border or clip outline (never inside the empty interior or outside a clipped corner), matching AutoCAD 2021. [`CadViewportClips.OutlineOf(viewport)`](xref:OpenCAD2D.CadViewportClips)
+makes the outline from the viewport. A viewport that is not clipped is drawn as it was, its frame a rectangle. Likewise, crossing selection tests exact arc-box intersections for [`DisplayArc2`](xref:OpenCAD2D.DisplayArc2) and the rotated frame or individual `Parts` for [`DisplayText2`](xref:OpenCAD2D.DisplayText2).
 
 A block reference or external reference clipped by XCLIP is drawn inside its boundary alone. Each item it keeps has a
 `BlockClip`, a [`DisplayClipRegion`](xref:OpenCAD2D.DisplayClipRegion): the boundary as a ring in drawing
 units (`Ring`, `Outline`), within the region of the clipped block the reference stands in (`Parent`), with the box of
 what is shown (`Bounds`) and `Contains`, `Reaches` (inside, or within a distance, as a pick asks) and `Meets` (a box, as a
-crossing asks) answering for a point or a box. Items whose bounds do not meet their final `BlockClip` are dropped at
-`DisplayList2.Add` rather than stored, and clipped items of the same style, layer and chain flags share one look per clip
+crossing asks) answering for a point or a box. Items whose bounds do not meet their final `BlockClip` (including PDF underlays clipped by `PDFCLIP` or internal PDF clips) are dropped at
+`DisplayList2.Add` rather than stored, keeping clipped extents tight, and clipped items of the same style, layer and chain flags share one look per clip
 region rather than owning one each. During a build, `DisplayBuilder` also caches each block's and entity's conservative
 local 2D box (cleared with the per-build caches) so nested blocks, MINSERT cells and entities whose transformed world box
 does not meet the active clip are skipped before drawing: on a 7.9 MB drawing of ten clipped XREF sheets, kept items drop

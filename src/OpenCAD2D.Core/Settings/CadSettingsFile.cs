@@ -23,6 +23,12 @@ namespace OpenCAD2D
         /// <summary>The length a path must stay under to be written without the long form (<c>\\?\</c>) on .NET Framework.</summary>
         private const int MaxPlainPath = 260;
 
+        /// <summary>The length a directory path must stay under to be created without the long form (<c>\\?\</c>) on Win32 (<c>MAX_PATH - 12</c>).</summary>
+        private const int MaxPlainDirectory = 248;
+
+        /// <summary>The deepest JSON object/array nesting accepted by <see cref="IsWhole"/> and settings readers.</summary>
+        internal const int MaxJsonDepth = 64;
+
         /// <summary>The length of the suffix <see cref="TempName"/> appends (<c>.&lt;32-hex&gt;.tmp</c>).</summary>
         private const int MaxTempSuffix = 37;
 
@@ -53,15 +59,11 @@ namespace OpenCAD2D
             Func<long> elapsedMilliseconds
         )
         {
-            string full = ResolveLink(Path.GetFullPath(path));
-            string folder = Path.GetDirectoryName(full);
-
-            if (!string.IsNullOrEmpty(folder))
-            {
-                Directory.CreateDirectory(folder);
-            }
+            string full = ResolveLink(FullPath(path));
+            EnsureDirectory(Path.GetDirectoryName(full));
 
             string lockPath = LongIfNeeded(full + ".lock");
+            string fullTarget = LongIfNeeded(full);
             System.Diagnostics.Stopwatch watch =
                 elapsedMilliseconds == null ? System.Diagnostics.Stopwatch.StartNew() : null;
             Func<long> elapsed = elapsedMilliseconds ?? (() => watch.ElapsedMilliseconds);
@@ -78,16 +80,15 @@ namespace OpenCAD2D
                 );
             long firstDeniedAt = -1;
             int pause = 5;
+            bool? canCreateInFolder = null;
+            IDisposable handle;
 
             while (true)
             {
                 try
                 {
-                    using (acquire(lockPath))
-                    {
-                        work();
-                        return;
-                    }
+                    handle = acquire(lockPath);
+                    break;
                 }
                 catch (UnauthorizedAccessException exception)
                 {
@@ -112,9 +113,30 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    // A stale read-only .lock file is a permanent denial: report it after 150 ms rather than waiting 3 s.
+                    // Otherwise probe once whether the folder allows creating files: if it does, lockPath is transiently
+                    // delete-pending (held by AV/indexer), so keep retrying lockPath up to LockWaitMilliseconds instead of
+                    // falling back to a separate mutex (note: if delete-pending outlives LockWaitMilliseconds and File.Exists
+                    // reports false, the fallback below still runs, so a >3 s delete-pending only delays rather than removes it).
+                    if (
+                        openLock == null
+                        && now < LockWaitMilliseconds
+                        && !IsReadOnly(lockPath)
+                        && (canCreateInFolder ?? (canCreateInFolder = CanCreateSiblingFile(full))).Value
+                    )
+                    {
+                        if (elapsedMilliseconds == null)
+                        {
+                            Thread.Sleep(pause);
+                        }
+
+                        pause = Math.Min(pause * 2, 25);
+                        continue;
+                    }
+
                     // A folder where the file may be changed but no new file may be created (a share's ACL): serialize through a
                     // path-keyed named mutex instead of failing or running unlocked.
-                    if (!File.Exists(lockPath) && File.Exists(full))
+                    if (!File.Exists(lockPath) && File.Exists(fullTarget))
                     {
                         GeometryHelperLog.Debug(
                             "CadSettingsFile: lock file cannot be created beside "
@@ -145,6 +167,39 @@ namespace OpenCAD2D
                     pause = Math.Min(pause * 2, 30);
                 }
             }
+
+            // Run work outside the lock-acquisition retry loop so IOException/UnauthorizedAccessException thrown by work()
+            // propagates once instead of re-running work() or falling back to a named mutex.
+            using (handle)
+            {
+                work();
+            }
+        }
+
+        private static bool CanCreateSiblingFile(string full)
+        {
+            string probe = LongIfNeeded(full + "." + Guid.NewGuid().ToString("N") + ".probe");
+
+            try
+            {
+                using (
+                    new FileStream(
+                        probe,
+                        FileMode.CreateNew,
+                        FileAccess.ReadWrite,
+                        FileShare.None,
+                        1,
+                        FileOptions.DeleteOnClose
+                    )
+                )
+                {
+                    return true;
+                }
+            }
+            catch (Exception exception) when (exception is UnauthorizedAccessException || exception is IOException)
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -155,15 +210,68 @@ namespace OpenCAD2D
         /// <returns>The named-mutex key.</returns>
         internal static string FallbackMutexName(string path)
         {
-            string full = ResolveLink(Path.GetFullPath(path));
+            string full = CadLoadSecurity.StripExtendedPrefix(ResolveLink(FullPath(path)));
+            return "Local\\OpenCAD2D.Settings." + Sha256Hex(Encoding.UTF8.GetBytes(full.ToUpperInvariant()));
+        }
 
+        /// <summary>Computes the SHA-256 of bytes as 64 lower-case hexadecimal digits.</summary>
+        internal static string Sha256Hex(byte[] bytes)
+        {
             using (SHA256 sha = SHA256.Create())
             {
-                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(full.ToUpperInvariant()));
-                return "Local\\OpenCAD2D.Settings."
-                    + BitConverter.ToString(hash).Replace("-", string.Empty).ToLowerInvariant();
+                return ToLowerHex(sha.ComputeHash(bytes));
             }
         }
+
+        /// <summary>Computes the SHA-256 of a file as 64 lower-case hexadecimal digits.</summary>
+        internal static string Sha256OfFile(string path)
+        {
+            using (SHA256 sha = SHA256.Create())
+            using (FileStream stream = File.OpenRead(LongIfNeeded(path)))
+            {
+                return ToLowerHex(sha.ComputeHash(stream));
+            }
+        }
+
+        /// <summary>Formats bytes as lower-case hexadecimal digits.</summary>
+        internal static string ToLowerHex(byte[] bytes)
+        {
+            var chars = new char[bytes.Length * 2];
+            const string hex = "0123456789abcdef";
+
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                byte b = bytes[i];
+                chars[i * 2] = hex[b >> 4];
+                chars[i * 2 + 1] = hex[b & 0xF];
+            }
+
+            return new string(chars);
+        }
+
+        /// <summary>Whether the first <paramref name="count"/> characters of <paramref name="text"/> are ASCII hexadecimal digits.</summary>
+        internal static bool IsHex(string text, int count)
+        {
+            if (text == null || text.Length < count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                char c = text[i];
+
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether <paramref name="text"/> is 64 hexadecimal digits (a SHA-256 digest).</summary>
+        internal static bool IsSha256(string text) => text != null && text.Length == 64 && IsHex(text, 64);
 
         private static void WithNamedMutex(string full, Action work)
         {
@@ -212,13 +320,7 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
         internal static void Write(string path, string text, Encoding encoding)
         {
-            string folder = Path.GetDirectoryName(ResolveLink(Path.GetFullPath(path)));
-
-            if (!string.IsNullOrEmpty(folder))
-            {
-                Directory.CreateDirectory(folder);
-            }
-
+            EnsureDirectory(Path.GetDirectoryName(ResolveLink(FullPath(path))));
             ReplacingText(path, text, encoding);
         }
 
@@ -237,7 +339,8 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
         internal static void Replacing(string path, Action<string> fill)
         {
-            string full = ResolveLink(Path.GetFullPath(path));
+            string full = ResolveLink(FullPath(path));
+            string target = LongIfNeeded(full);
             string temp = TempName(full);
 
             try
@@ -246,7 +349,7 @@ namespace OpenCAD2D
                 {
                     fill(temp);
                 }
-                catch (UnauthorizedAccessException exception) when (!File.Exists(temp) && File.Exists(full))
+                catch (UnauthorizedAccessException exception) when (!File.Exists(temp) && File.Exists(target))
                 {
                     // A folder where the file may be changed but no file made (a share's ACL): written elsewhere, then copied over the file, as a plain write was.
                     GeometryHelperLog.Debug(
@@ -260,7 +363,7 @@ namespace OpenCAD2D
                     try
                     {
                         fill(elsewhere);
-                        File.Copy(elsewhere, full, true);
+                        File.Copy(elsewhere, target, true);
                     }
                     finally
                     {
@@ -270,7 +373,7 @@ namespace OpenCAD2D
                     return;
                 }
 
-                Replace(temp, full);
+                Replace(temp, target);
             }
             finally
             {
@@ -302,50 +405,59 @@ namespace OpenCAD2D
             LongIfNeeded(full + "." + Guid.NewGuid().ToString("N") + ".tmp");
 
         /// <summary>Adds the Windows extended-length prefix (<c>\\?\</c> or <c>\\?\UNC\</c>) when <paramref name="full"/> reaches <see cref="MaxPlainPath"/>.</summary>
-        internal static string LongIfNeeded(string full)
+        internal static string LongIfNeeded(string full) => LongIfNeeded(full, MaxPlainPath);
+
+        /// <summary>Adds the Windows extended-length prefix when a directory path reaches <see cref="MaxPlainDirectory"/> (248 characters).</summary>
+        internal static string LongDirectoryIfNeeded(string folder) => LongIfNeeded(folder, MaxPlainDirectory);
+
+        private static string LongIfNeeded(string full, int threshold)
         {
             if (
                 string.IsNullOrEmpty(full)
-                || full.Length < MaxPlainPath
+                || full.Length < threshold
                 || full.StartsWith(@"\\?\", StringComparison.Ordinal)
             )
             {
                 return full;
             }
 
-            return full.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\UNC\" + full.Substring(2) : @"\\?\" + full;
+            return CadPaths.ToExtendedPath(full);
+        }
+
+        /// <summary>Creates a directory (if non-empty), using the Win32 extended-length prefix when needed.</summary>
+        internal static void EnsureDirectory(string folder)
+        {
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(LongDirectoryIfNeeded(folder));
+            }
+        }
+
+        /// <summary>Returns the full path without throwing <see cref="PathTooLongException"/> on .NET Framework for paths at or above <see cref="MaxPlainPath"/>.</summary>
+        internal static string FullPath(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return path;
+            }
+
+            try
+            {
+                return Path.GetFullPath(path);
+            }
+            catch (PathTooLongException)
+            {
+                return CadPaths.ToExtendedPath(path);
+            }
         }
 
         /// <summary>
-        /// Whether a Windows path is fully qualified (a drive letter followed by a separator, a UNC path with server and share,
-        /// or a <c>\\?\</c> extended-length path), rejecting drive-relative (<c>C:temp</c>) and root-relative (<c>\temp</c>) paths.
+        /// Whether a Windows path is fully qualified (an ASCII drive letter followed by a separator, a UNC path with non-blank
+        /// server and share, or a <c>\\?\</c> extended-length drive/UNC path), rejecting drive-relative (<c>C:temp</c>),
+        /// root-relative (<c>\temp</c>), device (<c>\\.\</c>) and malformed <c>\\?\</c> paths.
         /// </summary>
-        internal static bool IsFullyQualifiedPath(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path) || path.Length < 3)
-            {
-                return false;
-            }
-
-            if (char.IsLetter(path[0]) && path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
-            {
-                return true;
-            }
-
-            if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
-            {
-                return path.Length > 4;
-            }
-
-            if ((path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/'))
-            {
-                // UNC path: \\server\share (non-empty server and non-empty share).
-                int sep = path.IndexOfAny(new[] { '\\', '/' }, 2);
-                return sep > 2 && sep + 1 < path.Length && path[sep + 1] != '\\' && path[sep + 1] != '/';
-            }
-
-            return false;
-        }
+        internal static bool IsFullyQualifiedPath(string path) =>
+            !string.IsNullOrWhiteSpace(path) && CadLoadSecurity.IsFullRoot(CadLoadSecurity.StripExtendedPrefix(path));
 
         /// <summary>
         /// Puts a finished temporary file in the place of a file: replaced, or moved in where there is none; where that is
@@ -355,6 +467,8 @@ namespace OpenCAD2D
         /// <param name="target">The file to replace, not a link.</param>
         internal static void Replace(string temp, string target)
         {
+            temp = LongIfNeeded(temp);
+            target = LongIfNeeded(target);
             int pause = 15;
 
             for (int attempt = 1; ; attempt++)
@@ -399,6 +513,8 @@ namespace OpenCAD2D
         {
             try
             {
+                temp = LongIfNeeded(temp);
+
                 if (File.Exists(temp))
                 {
                     File.SetAttributes(temp, FileAttributes.Normal);
@@ -411,8 +527,8 @@ namespace OpenCAD2D
         private const uint FileFlagBackupSemantics = 0x02000000;
 
         /// <summary>
-        /// Where a symbolic link leads, for the file at the end of any chain of links; the path itself where it is no link, is
-        /// missing, or cannot be resolved.
+        /// Where a symbolic link or parent directory junction leads, for the file at the end of any chain of links; the path
+        /// itself where neither the file nor any existing ancestor folder is a reparse point, or cannot be resolved.
         /// </summary>
         /// <param name="path">The full path.</param>
         /// <returns>The full path of the file to write.</returns>
@@ -420,17 +536,67 @@ namespace OpenCAD2D
         {
             try
             {
-                if (!File.Exists(path) || (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
+                string target = LongIfNeeded(path);
+
+                if (File.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0)
                 {
-                    return path;
+                    using (SafeFileHandle handle = CreateFile(target, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                    {
+                        return FinalPath(handle, path, reserveTempSuffix: true);
+                    }
                 }
 
-                using (SafeFileHandle handle = CreateFile(path, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                // Resolve directory junctions / symbolic links on any existing ancestor folder so paths through a junction
+                // and their canonical target agree on lock files, mutex keys and IsLeftAlone.
+                string plain = CadLoadSecurity.StripExtendedPrefix(path);
+                string current = Path.GetDirectoryName(plain);
+                string tail = Path.GetFileName(plain);
+
+                while (!string.IsNullOrEmpty(current))
                 {
-                    return FinalPath(handle, path, reserveTempSuffix: true);
+                    string longCurrent = LongDirectoryIfNeeded(current);
+
+                    if (
+                        Directory.Exists(longCurrent)
+                        && (File.GetAttributes(longCurrent) & FileAttributes.ReparsePoint) != 0
+                    )
+                    {
+                        string resolvedDir = ResolveDirectory(current);
+
+                        if (!string.IsNullOrEmpty(resolvedDir))
+                        {
+                            string combined = string.IsNullOrEmpty(tail)
+                                ? resolvedDir
+                                : Path.Combine(resolvedDir, tail);
+                            string combinedPlain = CadLoadSecurity.StripExtendedPrefix(combined);
+                            return combinedPlain.Length + MaxTempSuffix < MaxPlainPath
+                                ? combinedPlain
+                                : CadPaths.ToExtendedPath(combinedPlain);
+                        }
+
+                        break;
+                    }
+
+                    string parent = Path.GetDirectoryName(current);
+
+                    if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.Ordinal))
+                    {
+                        break;
+                    }
+
+                    string segment = Path.GetFileName(current);
+                    tail = string.IsNullOrEmpty(tail) ? segment : Path.Combine(segment, tail);
+                    current = parent;
                 }
+
+                return path;
             }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
             {
                 return path;
             }
@@ -448,7 +614,7 @@ namespace OpenCAD2D
             {
                 using (
                     SafeFileHandle handle = CreateFile(
-                        folder,
+                        LongDirectoryIfNeeded(folder),
                         0,
                         7,
                         IntPtr.Zero,
@@ -533,11 +699,18 @@ namespace OpenCAD2D
         /// <returns>False where an object or array is still open, or a string, at the end.</returns>
         internal static bool IsWhole(byte[] json)
         {
+            if (json == null || json.Length == 0)
+            {
+                return false;
+            }
+
             json = AsUtf8(json);
+            int start = json.Length >= 3 && json[0] == 0xEF && json[1] == 0xBB && json[2] == 0xBF ? 3 : 0;
             int depth = 0;
             bool inString = false;
+            bool closedRoot = false;
 
-            for (int i = 0; i < json.Length; i++)
+            for (int i = start; i < json.Length; i++)
             {
                 byte b = json[i];
 
@@ -552,6 +725,13 @@ namespace OpenCAD2D
                         inString = false;
                     }
                 }
+                else if (closedRoot)
+                {
+                    if (b != (byte)' ' && b != (byte)'\t' && b != (byte)'\r' && b != (byte)'\n')
+                    {
+                        return false;
+                    }
+                }
                 else if (b == (byte)'"')
                 {
                     inString = true;
@@ -559,14 +739,71 @@ namespace OpenCAD2D
                 else if (b == (byte)'{' || b == (byte)'[')
                 {
                     depth++;
+
+                    if (depth > MaxJsonDepth)
+                    {
+                        return false;
+                    }
                 }
                 else if (b == (byte)'}' || b == (byte)']')
                 {
                     depth--;
+
+                    if (depth < 0)
+                    {
+                        return false;
+                    }
+
+                    if (depth == 0)
+                    {
+                        closedRoot = true;
+                    }
                 }
             }
 
             return depth == 0 && !inString;
+        }
+
+        /// <summary>
+        /// Decodes JSON bytes written in UTF-8 or UTF-16 (either byte order, with or without BOM) to a string, stripping any
+        /// leading BOM and rejecting invalid UTF-8 byte sequences.
+        /// </summary>
+        internal static string DecodeText(byte[] bytes)
+        {
+            if (bytes == null)
+            {
+                throw new ArgumentNullException(nameof(bytes));
+            }
+
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                return new UTF8Encoding(false, true).GetString(bytes, 3, bytes.Length - 3);
+            }
+
+            if (bytes.Length >= 2)
+            {
+                if (bytes[0] == 0xFF && bytes[1] == 0xFE)
+                {
+                    return new UnicodeEncoding(false, false, true).GetString(bytes, 2, bytes.Length - 2);
+                }
+
+                if (bytes[0] == 0xFE && bytes[1] == 0xFF)
+                {
+                    return new UnicodeEncoding(true, false, true).GetString(bytes, 2, bytes.Length - 2);
+                }
+
+                if (bytes[0] != 0 && bytes[1] == 0)
+                {
+                    return new UnicodeEncoding(false, false, true).GetString(bytes);
+                }
+
+                if (bytes[0] == 0 && bytes[1] != 0)
+                {
+                    return new UnicodeEncoding(true, false, true).GetString(bytes);
+                }
+            }
+
+            return new UTF8Encoding(false, true).GetString(bytes);
         }
 
         /// <summary>
@@ -644,11 +881,17 @@ namespace OpenCAD2D
         /// <returns>True when the write is to be skipped.</returns>
         internal static bool IsLeftAlone(string notRead, string path)
         {
+            if (notRead == null || path == null)
+            {
+                return false;
+            }
+
+            string resolvedNotRead = CadLoadSecurity.StripExtendedPrefix(ResolveLink(FullPath(notRead)));
+            string resolvedPath = CadLoadSecurity.StripExtendedPrefix(ResolveLink(FullPath(path)));
+
             if (
-                notRead == null
-                || path == null
-                || !string.Equals(Path.GetFullPath(notRead), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)
-                || !File.Exists(path)
+                !string.Equals(resolvedNotRead, resolvedPath, StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(LongIfNeeded(path))
             )
             {
                 return false;
@@ -671,24 +914,26 @@ namespace OpenCAD2D
         {
             try
             {
-                byte[] bytes = File.ReadAllBytes(path);
+                string source = LongIfNeeded(path);
+                byte[] bytes = File.ReadAllBytes(source);
 
                 if (bytes.Length == 0)
                 {
                     return;
                 }
+
                 string target = null;
 
                 for (int i = 1; i <= MostCopies; i++)
                 {
-                    target = path + (i == 1 ? ".bad" : ".bad" + i);
+                    target = LongIfNeeded(path + (i == 1 ? ".bad" : ".bad" + i));
 
                     if (!File.Exists(target))
                     {
                         break;
                     }
 
-                    if (FilesEqual(target, path))
+                    if (FilesEqual(target, source))
                     {
                         return;
                     }
@@ -715,7 +960,8 @@ namespace OpenCAD2D
         {
             try
             {
-                return File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) != 0;
+                string target = LongIfNeeded(path);
+                return File.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReadOnly) != 0;
             }
             catch (Exception exception)
                 when (exception is FileNotFoundException || exception is DirectoryNotFoundException)
@@ -732,6 +978,9 @@ namespace OpenCAD2D
         {
             try
             {
+                first = LongIfNeeded(first);
+                second = LongIfNeeded(second);
+
                 if (!File.Exists(first) || !File.Exists(second))
                 {
                     return false;

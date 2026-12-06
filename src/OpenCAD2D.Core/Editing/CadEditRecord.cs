@@ -186,11 +186,8 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the names of the layouts the step deleted, which undoing the step takes out of the names deleted in the session and redoing gives again; null for a step that deleted none.</summary>
         internal List<string> LayoutsDeleted { get; set; }
 
-        /// <summary>Gets or sets the set of layer settings the step kept for LAYERP, which undoing the step takes out; null for a step that changed none.</summary>
-        internal CadLayerChange LayerMade { get; set; }
-
-        /// <summary>Gets or sets the set of layer settings LAYERP took in the step, which undoing the step gives back; null for every other step.</summary>
-        internal CadLayerChange LayerUsed { get; set; }
+        /// <summary>Gets or sets the ordered layer-previous transitions (kept when true, taken by LAYERP when false) tied to this step; null for a step with none.</summary>
+        internal List<KeyValuePair<CadLayerChange, bool>> LayerSets { get; set; }
 
         /// <inheritdoc/>
         public override string ToString() => Name + " (" + Records.Count + ")";
