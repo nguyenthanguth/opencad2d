@@ -2269,7 +2269,8 @@ namespace OpenCAD2D
                             Lined(
                                 new DxfLine(P3(pair.Key + unit * start), P3(pair.Value + unit * (beyond + longer))),
                                 style.Dimclre,
-                                style.Dimlwe
+                                style.Dimlwe,
+                                side == 0 ? style.Dimltex1 : style.Dimltex2
                             ),
                             side == 0 ? CadStylePart.ExtensionLine1 : CadStylePart.ExtensionLine2
                         )
@@ -2285,7 +2286,53 @@ namespace OpenCAD2D
 
             if (layout.ArrowsInside || style.Dimtofl)
             {
-                DimensionLine(segments, style, q1, q2, along, scale, layout.ArrowsInside ? arrow : 0.0);
+                GeoPoint2? splitFirst = null;
+                GeoPoint2? splitSecond = null;
+
+                if (style.Dimsd1 != style.Dimsd2)
+                {
+                    if (layout.Break > 0.0)
+                    {
+                        splitFirst = layout.Middle;
+                        splitSecond = layout.Middle;
+                    }
+                    else if (layout.OverExtension == 0)
+                    {
+                        GeoPoint2 textFoot = Foot(layout.At, q1, along, 0.0);
+                        double tText = Dot(textFoot - q1, along);
+
+                        if (tText >= -1E-9 && tText <= span + 1E-9)
+                        {
+                            double under = Parallel(layout.Angle, angle)
+                                ? width / 2.0 + gap
+                                : Reach(width, height, gap, layout.Angle - angle) / 2.0;
+                            splitFirst = textFoot + along * under;
+                            splitSecond = textFoot - along * under;
+                        }
+                    }
+                }
+
+                bool hasTicks = HasTicks(style);
+                bool extendFirst =
+                    !hasTicks
+                    || !layout.Outside.Exists(s => (s.Key - q1).Length <= 1E-9 || (s.Value - q1).Length <= 1E-9);
+                bool extendSecond =
+                    !hasTicks
+                    || !layout.Outside.Exists(s => (s.Key - q2).Length <= 1E-9 || (s.Value - q2).Length <= 1E-9);
+
+                DimensionLine(
+                    segments,
+                    style,
+                    q1,
+                    q2,
+                    along,
+                    scale,
+                    layout.ArrowsInside ? arrow : 0.0,
+                    splitFirst,
+                    splitSecond,
+                    extendFirst,
+                    extendSecond
+                );
 
                 if (layout.Doubled)
                 {
@@ -2337,7 +2384,13 @@ namespace OpenCAD2D
 
             for (int end = 0; end < 2 && !layout.ArrowsSuppressed; end++)
             {
-                if (!flips[end] || CadArrowheads.TakesNoRoom(ArrowOf(style, ends[end])))
+                if (
+                    (end == 0 && style.Dimsd1)
+                    || (end == 1 && style.Dimsd2)
+                    || !flips[end]
+                    || HasTicks(style)
+                    || CadArrowheads.TakesNoRoom(ArrowOf(style, ends[end]))
+                )
                 {
                     continue;
                 }
@@ -2389,7 +2442,12 @@ namespace OpenCAD2D
 
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(segment.Key), P3(segment.Value)), style.Dimclrd, style.Dimlwd),
+                        Lined(
+                            new DxfLine(P3(segment.Key), P3(segment.Value)),
+                            style.Dimclrd,
+                            style.Dimlwd,
+                            style.Dimltype
+                        ),
                         i >= jogFrom && i < jogTo
                             ? new[] { CadStylePart.Jog }
                             : LineParts(segment.Key, segment.Value, q1, along, (q2 - q1).Length)
@@ -2399,8 +2457,15 @@ namespace OpenCAD2D
 
             if (!layout.ArrowsSuppressed)
             {
-                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, q1, inside[0] ? -along : along, arrow);
-                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, q2, inside[1] ? along : -along, arrow);
+                if (!style.Dimsd1)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, q1, inside[0] ? -along : along, arrow);
+                }
+
+                if (!style.Dimsd2)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, q2, inside[1] ? along : -along, arrow);
+                }
             }
 
             if (!suppressedWords)
@@ -2553,9 +2618,13 @@ namespace OpenCAD2D
                 raised = 0.0;
             }
 
+            bool hasTicks = HasTicks(style);
             bool ticks =
-                CadArrowheads.TakesNoRoom(ArrowOf(style, DxfDimArrowFlag.FirstArrow))
-                && CadArrowheads.TakesNoRoom(ArrowOf(style, DxfDimArrowFlag.SecondArrow));
+                hasTicks
+                || (
+                    CadArrowheads.TakesNoRoom(ArrowOf(style, DxfDimArrowFlag.FirstArrow))
+                    && CadArrowheads.TakesNoRoom(ArrowOf(style, DxfDimArrowFlag.SecondArrow))
+                );
             double inside = wordsAngle ?? (style.Dimtih ? 0.0 : angle);
             bool level = Parallel(inside, angle);
 
@@ -2623,7 +2692,7 @@ namespace OpenCAD2D
 
             // Words above the line stand clear of it by the gap, and a box round them (DIMGAP below nought) by the gap again.
             double lift = tad != style.Dimtad ? style.Dimtvp * height : gap + height / 2.0 + (box ? gap : 0.0);
-            int outerSide = just == 1 ? 1 : 2;
+            int outerSide = just == 1 || style.Dimsd2 ? 1 : 2;
             double outward2 = style.Dimtoh || wordsAngle.HasValue ? 0.0 : angle;
 
             // Words moved out by the fit go over the line where DIMTMOVE is 1 or 2, not beside it past an extension line, level
@@ -2632,6 +2701,11 @@ namespace OpenCAD2D
 
             for (int end = 1; end <= 2 && arrowsOut; end++)
             {
+                if ((end == 1 && style.Dimsd1) || (end == 2 && style.Dimsd2))
+                {
+                    continue;
+                }
+
                 // The short line an arrowhead outside stands on, an arrowhead long; on the side of words outside the line run on
                 // to them is drawn instead.
                 if (textInside || over || end != outerSide)
@@ -2878,7 +2952,7 @@ namespace OpenCAD2D
             {
                 // Next to an extension line, an arrowhead and twice DIMGAP in from it, where the words and that much each side
                 // fit; else in the middle.
-                double from = (centred ? half : width / 2.0 + gap) + gap + (ticks ? 0.0 : arrow);
+                double from = (centred ? half : width / 2.0 + gap) + gap + (ticks && !hasTicks ? 0.0 : arrow);
                 GeoPoint2 on =
                     just == 1 && 2.0 * from <= length ? q1 + along * from
                     : just == 2 && 2.0 * from <= length ? q2 - along * from
@@ -2916,9 +2990,10 @@ namespace OpenCAD2D
             // words kept level off a slanting line stand on a level landing from the end of the line run on.
             GeoPoint2 start = outerSide == 1 ? q1 : q2;
             GeoVector2 away = outerSide == 1 ? -along : along;
+            bool outerSuppressed = (outerSide == 1 && style.Dimsd1) || (outerSide == 2 && style.Dimsd2);
             double clear =
                 arrowsOut ? 2.0 * arrow
-                : ticks ? 0.0
+                : ticks && !hasTicks ? 0.0
                 : arrow;
             layout.Angle = outward2;
 
@@ -2939,12 +3014,17 @@ namespace OpenCAD2D
                 );
                 var upright = new GeoVector2(0.0, 1.0);
                 layout.At = start + away * clear + runs * half + upright * Lifted(upright, false);
-                layout.Outside.Add(
-                    new KeyValuePair<GeoPoint2, GeoPoint2>(
-                        start + away * (arrowsOut ? arrow : 0.0),
-                        start + away * clear
-                    )
-                );
+
+                if (!outerSuppressed)
+                {
+                    layout.Outside.Add(
+                        new KeyValuePair<GeoPoint2, GeoPoint2>(
+                            start + away * (arrowsOut ? arrow : 0.0),
+                            start + away * clear
+                        )
+                    );
+                }
+
                 return layout;
             }
 
@@ -2971,16 +3051,19 @@ namespace OpenCAD2D
                     : tad == 0 ? arrow
                     : width + gap + (box ? gap : 0.0);
 
-                if (clear > (arrowsOut ? arrow : 0.0))
+                if (!outerSuppressed)
                 {
-                    layout.Outside.Add(
-                        new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * (arrowsOut ? arrow : 0.0), bend)
-                    );
-                }
+                    if (clear > (arrowsOut ? arrow : 0.0))
+                    {
+                        layout.Outside.Add(
+                            new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * (arrowsOut ? arrow : 0.0), bend)
+                        );
+                    }
 
-                if (landed)
-                {
-                    layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(bend, bend + flat * landing));
+                    if (landed)
+                    {
+                        layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(bend, bend + flat * landing));
+                    }
                 }
 
                 layout.At =
@@ -2995,9 +3078,17 @@ namespace OpenCAD2D
             double reach = onLine ? clear : centre + width / 2.0 + gap;
             layout.At =
                 start + away * centre + (onLine ? above * raised : above * (Side(tad, above, p1, p2, middle) * lift));
-            layout.Outside.Add(
-                new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * (arrowsOut ? arrow : 0.0), start + away * reach)
-            );
+
+            if (!outerSuppressed)
+            {
+                layout.Outside.Add(
+                    new KeyValuePair<GeoPoint2, GeoPoint2>(
+                        start + away * (arrowsOut ? arrow : 0.0),
+                        start + away * reach
+                    )
+                );
+            }
+
             return layout;
         }
 
@@ -3487,6 +3578,13 @@ namespace OpenCAD2D
             return kept;
         }
 
+        /// <summary>Whether the style draws oblique ticks of DIMTSZ instead of arrowheads (DIMTSZ &gt; 0).</summary>
+        private static bool HasTicks(DxfDimStyleTableRecord style) => style.Dimtsz > 0.0;
+
+        /// <summary>Effective arrowhead/tick size: 2 * DIMTSZ * scale when DIMTSZ &gt; 0, else DIMASZ * scale.</summary>
+        private static double ArrowSize(DxfDimStyleTableRecord style, double scale) =>
+            HasTicks(style) ? 2.0 * style.Dimtsz * scale : style.Dimasz * scale;
+
         /// <summary>The sizes of a picture: the style's times the scale of <paramref name="dimscale"/>, a DIMSCALE of nought or less drawn as 1.</summary>
         private static void Sizes(
             DxfDimStyleTableRecord style,
@@ -3501,7 +3599,7 @@ namespace OpenCAD2D
         )
         {
             scale = dimscale > 0.0 ? dimscale : 1.0;
-            arrow = style.Dimasz * scale;
+            arrow = ArrowSize(style, scale);
             height = textHeight * scale;
             gap = Math.Abs(style.Dimgap) * scale;
             offset = style.Dimexo * scale;
@@ -3541,11 +3639,33 @@ namespace OpenCAD2D
             DxfDimArrowFlag which,
             GeoPoint2 tip,
             GeoVector2 way,
-            double size
+            double size,
+            bool allowTicks = true
         )
         {
-            string name = ArrowOf(style, which);
             CadStylePart end = which == DxfDimArrowFlag.FirstArrow ? CadStylePart.Arrow1 : CadStylePart.Arrow2;
+
+            if (HasTicks(style))
+            {
+                if (allowTicks)
+                {
+                    double tickAngle = Readable(Math.Atan2(way.Y, way.X));
+                    var tickWay = new GeoVector2(Math.Cos(tickAngle), Math.Sin(tickAngle));
+
+                    foreach (DxfEntity part in CadArrowheads.Shape("_OBLIQUE", tip, tickWay, size))
+                    {
+                        picture.Add(Tag(Lined(part, style.Dimclrd, style.Dimlwd), end));
+                    }
+                }
+                else
+                {
+                    picture.Add(Tag(Lined(Arrowhead(tip, way, size), style.Dimclrd, DxfLineWeight.ByBlock), end));
+                }
+
+                return;
+            }
+
+            string name = ArrowOf(style, which);
             DxfBlockTableRecord user = UserArrowOf(style, which);
 
             if (user != null)
@@ -3561,7 +3681,7 @@ namespace OpenCAD2D
 
             if (name.Length == 0)
             {
-                picture.Add(Tag(Arrowhead(tip, way, size), end));
+                picture.Add(Tag(Lined(Arrowhead(tip, way, size), style.Dimclrd, DxfLineWeight.ByBlock), end));
                 return;
             }
 
@@ -3610,19 +3730,26 @@ namespace OpenCAD2D
             GeoPoint2 q2,
             GeoVector2 along,
             double scale,
-            double arrow
+            double arrow,
+            GeoPoint2? splitFirst = null,
+            GeoPoint2? splitSecond = null,
+            bool extendFirst = true,
+            bool extendSecond = true
         )
         {
             double dle = Math.Max(0.0, style.Dimdle) * scale;
+            bool hasTicks = HasTicks(style);
             string firstName = ArrowOf(style, DxfDimArrowFlag.FirstArrow);
             string secondName = ArrowOf(style, DxfDimArrowFlag.SecondArrow);
+            bool tickFirst = (hasTicks || CadArrowheads.IsTick(firstName)) && dle > 0.0 && extendFirst;
+            bool tickSecond = (hasTicks || CadArrowheads.IsTick(secondName)) && dle > 0.0 && extendSecond;
             GeoPoint2 a =
-                CadArrowheads.IsTick(firstName) && dle > 0.0 ? q1 - along * dle
-                : CadArrowheads.TakesNoRoom(firstName) ? q1
+                tickFirst ? q1 - along * dle
+                : hasTicks || CadArrowheads.TakesNoRoom(firstName) ? q1
                 : q1 + along * arrow;
             GeoPoint2 b =
-                CadArrowheads.IsTick(secondName) && dle > 0.0 ? q2 + along * dle
-                : CadArrowheads.TakesNoRoom(secondName) ? q2
+                tickSecond ? q2 + along * dle
+                : hasTicks || CadArrowheads.TakesNoRoom(secondName) ? q2
                 : q2 - along * arrow;
             bool first = !style.Dimsd1;
             bool second = !style.Dimsd2;
@@ -3634,19 +3761,53 @@ namespace OpenCAD2D
             }
             else if (first)
             {
-                segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(a, middle));
+                GeoPoint2 fromFirst = tickFirst ? q1 : a;
+
+                if (tickFirst)
+                {
+                    segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q1, q1 - along * dle));
+                }
+
+                GeoPoint2 stop = splitFirst ?? middle;
+                double limit = Dot(b - fromFirst, along);
+                double run = Math.Min(Dot(stop - fromFirst, along), limit);
+
+                if (run > 1E-12)
+                {
+                    segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(fromFirst, fromFirst + along * run));
+                }
             }
             else if (second)
             {
-                segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(middle, b));
+                GeoPoint2 toSecond = tickSecond ? q2 : b;
+
+                if (tickSecond)
+                {
+                    segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(q2, q2 + along * dle));
+                }
+
+                GeoPoint2 start = splitSecond ?? middle;
+                double limit = Dot(toSecond - a, along);
+                double from = Math.Max(Dot(start - a, along), 0.0);
+
+                if (limit - from > 1E-12)
+                {
+                    segments.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(a + along * from, toSecond));
+                }
             }
         }
 
         /// <summary>
-        /// Gives a line of the picture the colour and the lineweight of the style (DIMCLRD, DIMLWD; DIMCLRE, DIMLWE for the
-        /// extension lines) where the style sets one other than ByBlock, the default it is drawn with otherwise.
+        /// Gives a line of the picture the colour, lineweight and linetype of the style (DIMCLRD, DIMLWD, DIMLTYPE; DIMCLRE,
+        /// DIMLWE, DIMLTEX1/DIMLTEX2 for the extension lines) where the style sets one other than ByBlock, the default it is
+        /// drawn with otherwise.
         /// </summary>
-        private static T Lined<T>(T entity, DxfColor color, DxfLineWeight weight)
+        private static T Lined<T>(
+            T entity,
+            DxfColor color,
+            DxfLineWeight weight,
+            DxfLinetypeTableRecord linetype = null
+        )
             where T : DxfEntity
         {
             if (color != null && !color.IsByBlock)
@@ -3657,6 +3818,15 @@ namespace OpenCAD2D
             if (weight != DxfLineWeight.ByBlock)
             {
                 entity.LineWeight = weight;
+            }
+
+            if (
+                linetype != null
+                && !string.IsNullOrEmpty(linetype.Name)
+                && !string.Equals(linetype.Name, "ByBlock", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                entity.Linetype = linetype.Name;
             }
 
             return entity;

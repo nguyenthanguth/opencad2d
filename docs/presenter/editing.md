@@ -2018,6 +2018,21 @@ further out. DIMRADIUS and
 DIMDIAMETER write DIMUPT 1 (`1070 288, 1070 1`) where the style has it off, and DIMJOGGED writes DIMJOGANG whatever the
 style has (`1070 50, 1040 45`), so that a change of the style's jog angle leaves it as it was made.
 
+Dimension block styling follows AutoCAD 2021 across colour, linetype, suppression and ticks: `DIMCLRD` colours the default
+closed-filled arrowhead `SOLID` (without `DIMLWD`) while `DIMCLRE` and `DIMLWE` colour and weight radial and diameter centre
+marks and centre lines (`DIMCEN` `-0.5` styles all six centre-line segments). `DIMLTYPE`, `DIMLTEX1` and `DIMLTEX2` set the
+linetypes of dimension lines and arcs, extension lines and ordinate leaders (`DIMORDINATE` takes `DIMLTEX2`, and `DIMBREAK`
+preserves those linetypes). `DIMSD1` and `DIMSD2` drop each half's dimension line or arc and arrowhead on linear, aligned,
+inside-arrow angular and arc-length, inside diameter and inside radius (`DIMSD1` drops the centre-side half) dimensions, run
+the kept half under text off the line for `DIMTAD` 1–4, move tight-span linear text left when `DIMSD2` is on, keep both
+outside arrows and arcs on narrow angular and arc-length dimensions unless both are on, and leave outside radial and diameter
+dimensions unchanged. `DIMTSZ` (> 0) overrides `DIMBLK`/`DIMSAH` to draw oblique ticks oriented along the readable dimension
+direction — `DIMTSZ` `0.25` on a 10-long `DIMLINEAR` draws ticks from `(-0.25, 4.75)` to `(0.25, 5.25)` and `(9.75, 4.75)` to
+`(10.25, 5.25)` — extends linear, aligned and inside radial/diameter lines by `DIMDLE` (as a separate line starting at the
+tick when one half is suppressed by `DIMSD1`/`DIMSD2`), and uses `2 * DIMTSZ` for radial and diameter landings, `QDIM`
+radial/diameter leaders, `DIMTEDIT` left/right insets, ordinate jog legs and closed-filled arrowheads on angular and
+arc-length dimensions.
+
 A dimension made with DIMASSOC 2 (the default) whose points were picked with an object snap (or typed after an object-snap
 override such as `_end 1,0`, as measured for DIMLINEAR and DIM) is associative, as in AutoCAD
 2021: DIMLINEAR, DIMALIGNED and DIM tie each origin snapped with ENDpoint, MIDpoint, CENter, QUAdrant, NODe or NEArest to

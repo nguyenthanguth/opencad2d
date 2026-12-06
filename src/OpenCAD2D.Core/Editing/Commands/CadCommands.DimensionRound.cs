@@ -120,10 +120,11 @@ namespace OpenCAD2D
             DxfMText text = (DxfMText)Words(style, default, aligned, height, words, scale);
             // The words laid out as high as the font measures them, past the height their text is written with.
             double width = WordsWidth(style, words, height, out height);
+            bool hasTicks = HasTicks(style);
             string nearName = ArrowOf(style, DxfDimArrowFlag.FirstArrow);
             string farName = ArrowOf(style, DxfDimArrowFlag.SecondArrow);
-            double trim = CadArrowheads.TakesNoRoom(nearName) ? 0.0 : arrow;
-            double farTrim = CadArrowheads.TakesNoRoom(farName) ? 0.0 : arrow;
+            double trim = hasTicks || CadArrowheads.TakesNoRoom(nearName) ? 0.0 : arrow;
+            double farTrim = hasTicks || CadArrowheads.TakesNoRoom(farName) ? 0.0 : arrow;
 
             if (free)
             {
@@ -192,7 +193,7 @@ namespace OpenCAD2D
                 single = false;
                 textOut = pastRim;
                 double needArrows =
-                    CadArrowheads.TakesNoRoom(nearName) && CadArrowheads.TakesNoRoom(farName)
+                    hasTicks || (CadArrowheads.TakesNoRoom(nearName) && CadArrowheads.TakesNoRoom(farName))
                         ? 0.0
                         : 2.0 * arrow + 2.0 * gap;
                 arrowOut =
@@ -239,7 +240,7 @@ namespace OpenCAD2D
                         chordAlong,
                         diameter
                             ? (
-                                CadArrowheads.TakesNoRoom(nearName) && CadArrowheads.TakesNoRoom(farName)
+                                hasTicks || (CadArrowheads.TakesNoRoom(nearName) && CadArrowheads.TakesNoRoom(farName))
                                     ? 0.0
                                     : 2.0 * arrow + 2.0 * gap
                             )
@@ -301,7 +302,7 @@ namespace OpenCAD2D
                 // and two gaps more as well, through their middle, as AutoCAD 2021 draws them: "%%c6" 4.357 wide fits a diameter of 6
                 // under DIMATFIT 1, but with its arrowheads under DIMATFIT 0 not even one of 9.
                 double needArrows =
-                    CadArrowheads.TakesNoRoom(nearName) && CadArrowheads.TakesNoRoom(farName)
+                    hasTicks || (CadArrowheads.TakesNoRoom(nearName) && CadArrowheads.TakesNoRoom(farName))
                         ? 0.0
                         : 2.0 * arrow + 2.0 * gap;
                 bool both =
@@ -369,8 +370,66 @@ namespace OpenCAD2D
             else if (diameter && !arrowOut)
             {
                 // Inside between two arrowheads: the line from the back of one to the back of the other, broken about words on it.
-                GeoPoint2 farBack = far + u * farTrim;
-                wordsAt = words2.Centred(lines, farBack, back, knee, u, level, ref angle);
+                double dle = hasTicks ? Math.Max(0.0, style.Dimdle) * scale : 0.0;
+                GeoPoint2 farBack = dle > 0.0 ? far - u * dle : far + u * farTrim;
+                GeoPoint2 nearBack = dle > 0.0 ? chord + u * dle : back;
+
+                if (style.Dimsd1 && style.Dimsd2)
+                {
+                    var scratch = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
+                    wordsAt = words2.Centred(scratch, farBack, nearBack, knee, u, level, ref angle);
+                    nearArrow = false;
+                    farArrow = false;
+                }
+                else if (style.Dimsd1 || style.Dimsd2)
+                {
+                    var halves = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
+                    wordsAt = words2.Centred(
+                        halves,
+                        dle > 0.0 ? far : farBack,
+                        dle > 0.0 ? chord : nearBack,
+                        knee,
+                        u,
+                        level,
+                        ref angle
+                    );
+
+                    if (halves.Count == 2)
+                    {
+                        if (style.Dimsd1)
+                        {
+                            if (dle > 0.0)
+                            {
+                                lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(chord, chord + u * dle));
+                            }
+
+                            lines.Add(halves[1]);
+                            farArrow = false;
+                        }
+                        else
+                        {
+                            if (dle > 0.0)
+                            {
+                                lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(far, far - u * dle));
+                            }
+
+                            lines.Add(halves[0]);
+                            nearArrow = false;
+                        }
+                    }
+                    else if (dle > 0.0)
+                    {
+                        lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(farBack, nearBack));
+                    }
+                    else
+                    {
+                        lines.AddRange(halves);
+                    }
+                }
+                else
+                {
+                    wordsAt = words2.Centred(lines, farBack, nearBack, knee, u, level, ref angle);
+                }
             }
             else if (diameter)
             {
@@ -394,17 +453,34 @@ namespace OpenCAD2D
             {
                 // In the middle of the radius line, which runs whole from the centre to the arrowhead.
                 int before = lines.Count;
-                wordsAt = words2.Centred(lines, center, back, knee, u, level, ref angle);
+                double dle = hasTicks && !arrowOut ? Math.Max(0.0, style.Dimdle) * scale : 0.0;
+                bool splitDle = dle > 0.0 && !arrowOut && style.Dimsd1;
+                GeoPoint2 startAt = splitDle ? center : (dle > 0.0 ? center - u * dle : center);
+                GeoPoint2 endAt = splitDle ? chord : (dle > 0.0 ? chord + u * dle : back);
+                wordsAt = words2.Centred(lines, startAt, endAt, knee, u, level, ref angle);
 
                 // DIMTIX words on the line that take all of it leave it whole; the arrowhead outside, DIMTOFL off, no line at all.
                 if (style.Dimtix && lines.Count == before)
                 {
-                    lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(center, back));
+                    lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(startAt, endAt));
                 }
 
                 if (arrowOut && !style.Dimtofl)
                 {
                     lines.RemoveRange(before, lines.Count - before);
+                }
+                else if (!arrowOut && style.Dimsd1 && lines.Count - before == 2)
+                {
+                    lines.RemoveAt(before);
+
+                    if (dle > 0.0)
+                    {
+                        lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(chord, chord + u * dle));
+                    }
+                }
+                else if (splitDle && lines.Count - before == 1)
+                {
+                    lines[before] = new KeyValuePair<GeoPoint2, GeoPoint2>(center - u * dle, chord + u * dle);
                 }
             }
 
@@ -416,13 +492,13 @@ namespace OpenCAD2D
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(from, inner));
             }
 
-            if (farArrow && farOut && arrow > 1E-12 && !CadArrowheads.TakesNoRoom(farName))
+            if (farArrow && farOut && arrow > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(farName))
             {
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(far - u * arrow, far - u * (2.0 * arrow)));
             }
 
             // The short line the arrowhead outside stands on, where the words stand inside the diameter.
-            if (arrowOut && !textOut && arrow > 1E-12 && !CadArrowheads.TakesNoRoom(nearName))
+            if (arrowOut && !textOut && arrow > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(nearName))
             {
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(chord + u * arrow, chord + u * (2.0 * arrow)));
             }
@@ -436,7 +512,7 @@ namespace OpenCAD2D
 
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),
+                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd, style.Dimltype),
                         RadialParts(line.Key, line.Value, center, u, diameter)
                     )
                 );
@@ -631,7 +707,7 @@ namespace OpenCAD2D
 
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),
+                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd, style.Dimltype),
                         RadialParts(line.Key, line.Value, center, u, diameter)
                     )
                 );
@@ -683,13 +759,13 @@ namespace OpenCAD2D
             var y = new GeoVector2(0.0, 1.0);
             picture.Add(
                 Tag(
-                    Lined(new DxfLine(P3(center - x * mark), P3(center + x * mark)), style.Dimclrd, style.Dimlwd),
+                    Lined(new DxfLine(P3(center - x * mark), P3(center + x * mark)), style.Dimclre, style.Dimlwe),
                     CadStylePart.CentreMark
                 )
             );
             picture.Add(
                 Tag(
-                    Lined(new DxfLine(P3(center - y * mark), P3(center + y * mark)), style.Dimclrd, style.Dimlwd),
+                    Lined(new DxfLine(P3(center - y * mark), P3(center + y * mark)), style.Dimclre, style.Dimlwe),
                     CadStylePart.CentreMark
                 )
             );
@@ -702,8 +778,8 @@ namespace OpenCAD2D
                         Tag(
                             Lined(
                                 new DxfLine(P3(center + way * (2.0 * mark)), P3(center + way * (radius + mark))),
-                                style.Dimclrd,
-                                style.Dimlwd
+                                style.Dimclre,
+                                style.Dimlwe
                             ),
                             CadStylePart.CentreMark
                         )
@@ -814,7 +890,7 @@ namespace OpenCAD2D
 
             internal RoundWords(DxfDimStyleTableRecord style, double scale, double height, double gap, double width)
             {
-                _arrow = style.Dimasz * scale;
+                _arrow = ArrowSize(style, scale);
                 _bendRecorded = style.Dimtmove == 1;
                 _tad = style.Dimtad;
                 _box = style.Dimgap < 0.0;
@@ -1629,7 +1705,8 @@ namespace OpenCAD2D
                                 Lined(
                                     new DxfLine(P3(vertex + ray * start), P3(vertex + ray * (radius + beyond))),
                                     style.Dimclre,
-                                    style.Dimlwe
+                                    style.Dimlwe,
+                                    i == 0 ? style.Dimltex1 : style.Dimltex2
                                 ),
                                 i == 0 ? CadStylePart.ExtensionLine1 : CadStylePart.ExtensionLine2
                             )
@@ -1652,7 +1729,8 @@ namespace OpenCAD2D
                                     P3(vertex + ray * Math.Max(0.0, radius - beyond))
                                 ),
                                 style.Dimclre,
-                                style.Dimlwe
+                                style.Dimlwe,
+                                i == 0 ? style.Dimltex1 : style.Dimltex2
                             ),
                             i == 0 ? CadStylePart.ExtensionLine1 : CadStylePart.ExtensionLine2
                         )
@@ -1660,11 +1738,12 @@ namespace OpenCAD2D
                 }
             }
 
+            bool hasTicks = HasTicks(style);
             string firstName = ArrowOf(style, DxfDimArrowFlag.FirstArrow);
             string secondName = ArrowOf(style, DxfDimArrowFlag.SecondArrow);
-            bool noRoom = CadArrowheads.TakesNoRoom(firstName) && CadArrowheads.TakesNoRoom(secondName);
-            double trim1 = CadArrowheads.TakesNoRoom(firstName) ? 0.0 : arrow;
-            double trim2 = CadArrowheads.TakesNoRoom(secondName) ? 0.0 : arrow;
+            bool noRoom = hasTicks || (CadArrowheads.TakesNoRoom(firstName) && CadArrowheads.TakesNoRoom(secondName));
+            double trim1 = hasTicks || CadArrowheads.TakesNoRoom(firstName) ? 0.0 : arrow;
+            double trim2 = hasTicks || CadArrowheads.TakesNoRoom(secondName) ? 0.0 : arrow;
             double turn = ChordTurn(radius, arrow);
             double chord = sweep < Math.PI ? 2.0 * radius * Math.Sin(sweep / 2.0) : 2.0 * radius;
             // What the words and arrowheads are fitted against is the chord and a third of what the arc has beyond it, which
@@ -1850,6 +1929,11 @@ namespace OpenCAD2D
                 textInside = true;
                 arrowsInside = needArrows <= room;
             }
+            else if (style.Dimsd1 && style.Dimsd2)
+            {
+                textInside = true;
+                arrowsInside = false;
+            }
             else if (style.Dimtix)
             {
                 textInside = true;
@@ -1903,6 +1987,7 @@ namespace OpenCAD2D
             double middle = from + sweep / 2.0;
             double breakFrom = 0.0;
             double breakTo = 0.0;
+            double textTheta = middle;
             bool overArc = false;
 
             if (placed.HasValue && style.Dimtmove == 0)
@@ -2187,6 +2272,7 @@ namespace OpenCAD2D
                     side > 0.0 && style.Dimjust == 1 ? to - side
                     : side > 0.0 && style.Dimjust == 2 ? from + side
                     : middle;
+                textTheta = theta;
                 wordsFirst = theta < middle - 1E-9;
                 double tangent = Readable(theta + Math.PI / 2.0);
 
@@ -2397,7 +2483,7 @@ namespace OpenCAD2D
                 // the arc of 1 from 20 degrees through 181, put 0.3 out, has its landing 14.9 degrees before the first ray.
                 double clear =
                     !arrowsInside && !arrowsBeside ? 2.0 * arrow
-                    : noRoom ? 0.0
+                    : noRoom && !hasTicks ? 0.0
                     : arrow;
                 double run = clear > 0.0 ? ChordTurn(radius, clear) : 0.0;
                 double end = second ? to + run : from - run;
@@ -2509,17 +2595,52 @@ namespace OpenCAD2D
             {
                 double a = from + (trim1 > 0.0 ? ChordTurn(radius, trim1) : 0.0);
                 double b = to - (trim2 > 0.0 ? ChordTurn(radius, trim2) : 0.0);
+                bool keepFirst = !style.Dimsd1;
+                bool keepSecond = !style.Dimsd2;
 
-                if (b > a + 1E-12 && breakTo > breakFrom && breakTo > a && breakFrom < b)
+                if (!keepFirst && !keepSecond)
                 {
-                    if (breakFrom > a + 1E-12)
+                    // Both dimension arc halves suppressed by DIMSD1 and DIMSD2.
+                }
+                else if (b > a + 1E-12 && breakTo > breakFrom && breakTo > a && breakFrom < b)
+                {
+                    if (keepFirst && breakFrom > a + 1E-12)
                     {
                         arcs.Add(new KeyValuePair<double, double>(a, breakFrom));
                     }
 
-                    if (breakTo < b - 1E-12)
+                    if (keepSecond && breakTo < b - 1E-12)
                     {
                         arcs.Add(new KeyValuePair<double, double>(breakTo, b));
+                    }
+                }
+                else if (!keepFirst || !keepSecond)
+                {
+                    if (b > a + 1E-12)
+                    {
+                        double underHalf =
+                            textInside && !onInside && !turned.HasValue && radius > 1E-12
+                                ? ((width + before) / 2.0 + gap) / radius
+                                : 0.0;
+
+                        if (keepFirst)
+                        {
+                            double endArc = Math.Min(b, textTheta + underHalf);
+
+                            if (endArc > a + 1E-12)
+                            {
+                                arcs.Add(new KeyValuePair<double, double>(a, endArc));
+                            }
+                        }
+                        else
+                        {
+                            double startArc = Math.Max(a, textTheta - underHalf);
+
+                            if (b > startArc + 1E-12)
+                            {
+                                arcs.Add(new KeyValuePair<double, double>(startArc, b));
+                            }
+                        }
                     }
                 }
                 else if (Math.Abs(b - a) > 1E-12)
@@ -2532,20 +2653,24 @@ namespace OpenCAD2D
             else
             {
                 // The arrowheads outside on arcs of their own, back to back with them, and the arc between by DIMTOFL, or always
-                // under words over the arc, as AutoCAD 2021 draws it.
-                if (turn > 1E-12 && !CadArrowheads.TakesNoRoom(firstName))
+                // under words over the arc, as AutoCAD 2021 draws it. With arrowheads outside, AutoCAD 2021 suppresses them only
+                // when both DIMSD1 and DIMSD2 are on (a single DIMSD1/DIMSD2 keeps both arrows, both tails, and the DIMTOFL arc).
+                if (!(style.Dimsd1 && style.Dimsd2))
                 {
-                    arcs.Add(new KeyValuePair<double, double>(from - 2.0 * turn, from - turn));
-                }
+                    if (turn > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(firstName))
+                    {
+                        arcs.Add(new KeyValuePair<double, double>(from - 2.0 * turn, from - turn));
+                    }
 
-                if (turn > 1E-12 && !CadArrowheads.TakesNoRoom(secondName))
-                {
-                    arcs.Add(new KeyValuePair<double, double>(to + turn, to + 2.0 * turn));
-                }
+                    if (turn > 1E-12 && !hasTicks && !CadArrowheads.TakesNoRoom(secondName))
+                    {
+                        arcs.Add(new KeyValuePair<double, double>(to + turn, to + 2.0 * turn));
+                    }
 
-                if ((style.Dimtofl || overArc) && to - from > 1E-12)
-                {
-                    arcs.Add(new KeyValuePair<double, double>(from, to));
+                    if ((style.Dimtofl || overArc) && to - from > 1E-12)
+                    {
+                        arcs.Add(new KeyValuePair<double, double>(from, to));
+                    }
                 }
             }
 
@@ -2561,7 +2686,8 @@ namespace OpenCAD2D
                         Lined(
                             new DxfArc(P3(vertex), radius, Turned(arc.Key), Turned(arc.Value)),
                             style.Dimclrd,
-                            style.Dimlwd
+                            style.Dimlwd,
+                            style.Dimltype
                         ),
                         ArcParts(arc.Key, arc.Value, middle)
                     )
@@ -2572,7 +2698,7 @@ namespace OpenCAD2D
             {
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),
+                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd, style.Dimltype),
                         CadStylePart.TextLeader
                     )
                 );
@@ -2586,14 +2712,27 @@ namespace OpenCAD2D
                 // Each arrowhead along the chord from its back on the arc to its tip on the ray; one that takes no room, as a tick,
                 // along the arc at its tip, as AutoCAD 2021 turns it.
                 double sign = arrowsInside ? 1.0 : -1.0;
-                GeoVector2 firstWay = CadArrowheads.TakesNoRoom(firstName)
-                    ? new GeoVector2(Math.Sin(from), -Math.Cos(from)) * sign
-                    : UnitOf(start2 - (vertex + Heading(from + sign * turn) * radius));
-                GeoVector2 secondWay = CadArrowheads.TakesNoRoom(secondName)
-                    ? new GeoVector2(-Math.Sin(to), Math.Cos(to)) * sign
-                    : UnitOf(end2 - (vertex + Heading(to - sign * turn) * radius));
-                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, start2, firstWay, arrow);
-                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, end2, secondWay, arrow);
+                GeoVector2 firstWay =
+                    hasTicks || CadArrowheads.TakesNoRoom(firstName)
+                        ? new GeoVector2(Math.Sin(from), -Math.Cos(from)) * sign
+                        : UnitOf(start2 - (vertex + Heading(from + sign * turn) * radius));
+                GeoVector2 secondWay =
+                    hasTicks || CadArrowheads.TakesNoRoom(secondName)
+                        ? new GeoVector2(-Math.Sin(to), Math.Cos(to)) * sign
+                        : UnitOf(end2 - (vertex + Heading(to - sign * turn) * radius));
+
+                bool suppressFirst = arrowsInside ? style.Dimsd1 : (style.Dimsd1 && style.Dimsd2);
+                bool suppressSecond = arrowsInside ? style.Dimsd2 : (style.Dimsd1 && style.Dimsd2);
+
+                if (!suppressFirst)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, start2, firstWay, arrow, allowTicks: false);
+                }
+
+                if (!suppressSecond)
+                {
+                    AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, end2, secondWay, arrow, allowTicks: false);
+                }
             }
 
             text.Location = P3(at);

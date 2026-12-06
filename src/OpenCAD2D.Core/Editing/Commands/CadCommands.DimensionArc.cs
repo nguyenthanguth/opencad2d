@@ -535,7 +535,8 @@ namespace OpenCAD2D
                             Lined(
                                 new DxfLine(P3(ends[i] + way * first), P3(tips[i] + way * beyond)),
                                 style.Dimclre,
-                                style.Dimlwe
+                                style.Dimlwe,
+                                i == 0 ? style.Dimltex1 : style.Dimltex2
                             ),
                             i == 0 ? CadStylePart.ExtensionLine1 : CadStylePart.ExtensionLine2
                         )
@@ -586,11 +587,11 @@ namespace OpenCAD2D
                 led = true;
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(leaderFrom), P3(leaderTo)), style.Dimclrd, style.Dimlwd),
+                        Lined(new DxfLine(P3(leaderFrom), P3(leaderTo)), style.Dimclrd, style.Dimlwd, style.Dimltype),
                         CadStylePart.TextLeader
                     )
                 );
-                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, leaderTo, -at, style.Dimasz * scale);
+                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, leaderTo, -at, arrow, allowTicks: false);
             }
 
             picture.Add(Definition(center));
