@@ -48,9 +48,8 @@ namespace OpenCAD2D.UnitTest
             CadSpace layout1 = doc.Spaces.First(s => !s.IsModel);
             doc.CurrentSpace = layout1;
 
-            CadCommandSession session = Session(doc);
-            Run(session, "LIMMIN", "10,20");
-            Run(session, "LIMMAX", "200,150");
+            // LIMMIN/LIMMAX are read only on a layout showing its paper (as AutoCAD 2021), so the header is written directly.
+            CadLimits.SetPrimaryPaperLimits(db, new GeoPoint2(10.0, 20.0), new GeoPoint2(200.0, 150.0));
 
             var settings = new CadPlotSettings { Area = CadPlotArea.Limits, FitToPaper = true };
             CadPlotPage page = CadPlotPage.Compute(doc, layout1, settings, DisplayBox.Empty);

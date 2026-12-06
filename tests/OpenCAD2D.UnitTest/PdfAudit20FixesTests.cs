@@ -18,6 +18,7 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// Regression tests for audit20 findings in <c>src/OpenCAD2D.Core/Pdf/</c>.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public class PdfAudit20FixesTests : IDisposable
     {
         private readonly string _folder = Path.Combine(
@@ -170,6 +171,7 @@ namespace OpenCAD2D.UnitTest
 
         // #3 HIGH: PdfFunction Type 3 Stitching DAG exponential blowup and cycle
         [Fact]
+        [Trait("Category", "Timing")]
         public void High03_StitchingFunctionDag_MemoizesInsteadOfExponentialReParsing()
         {
             var file = new PdfTestFile();
@@ -523,6 +525,7 @@ namespace OpenCAD2D.UnitTest
 
         // #31 MEDIUM: /Contents array repeating a stream past 400 MB cap, while a single stream > 64 MB still draws
         [Fact]
+        [Trait("Category", "Timing")]
         public void Medium31_RepeatedContentsStreamsPastCap_DropsContentWhileLargeSingleStreamDraws()
         {
             // (a) Single stream > 64 MB (70 MB of spaces + one stroke) draws just as on main (bounded by PdfFilters.MostBytes = 400 MB).
