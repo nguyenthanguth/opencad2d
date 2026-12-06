@@ -956,10 +956,10 @@ hatched round a circle of radius 10 and given a closed polyline 100 by 60 elsewh
 Objects that are not closed are counted, `1 object is not closed and cannot be a hatch boundary.`, and where none is closed `Valid
 hatch boundary not found.` and nothing is changed.
 
--HATCHEDIT asks `Select hatch objects:` (those selected before it are taken instead) and `Enter hatch option
+-HATCHEDIT asks `Select hatch object:` (a single hatch selected before it is taken instead) and `Enter hatch option
 [DIsassociate/Style/Properties/DRaw order/ADd boundaries/Remove boundaries/recreate Boundary/ASsociate/separate
 Hatches/Origin/ANnotative/hatch COlor/LAyer/Transparency] <Properties>:`, the words of AutoCAD 2021's. Each option is one undo step on
-every hatch selected, except ADd boundaries, Remove boundaries and ASsociate, which work on the first. DIsassociate says `Hatch
+the hatch selected. DIsassociate says `Hatch
 boundary associativity removed.` Style asks Ignore, Outer or Normal. Properties asks the pattern, scale and angle as -HATCH's
 Properties does and lays them on each hatch, which keeps its own origin, association, island style and annotative state. DRaw order asks the five
 orders of -HATCH. ADd boundaries asks `Specify internal point or [Select objects]:` until Enter and adds each area found, or the
@@ -971,7 +971,7 @@ polyline round each loop (a loop that was a circle is a polyline of its arcs, as
 chosen, which the hatch does not follow); with Yes the hatch follows the polylines. ASsociate asks `Specify internal point or
 [Select objects]:` and makes the hatch follow the objects that make the areas found, each loop those of the loop with the same
 corners. separate Hatches makes one hatch of each area (an outer loop and the islands nested inside it, regardless of loop order), each following its own objects.
-Origin asks `Set new origin` (a point) or `Default to boundary extents` (the corner or the middle of the box round the outer loops).
+Origin asks `[Use current origin/Set new origin/Default to boundary extents] <Use current origin>:` (`Set new origin` asks `Select point:`, `Default to boundary extents` asks `[bottom Left/bottom Right/top rIght/top lEft/Center] <bottom Left>:`), then `Store as default origin? [Yes/No] <N>:` (updating `HPORIGIN` on Yes; `Use current origin` ends at once).
 ANnotative (changing only the annotative state while keeping each hatch's own pattern), hatch COlor (the colour and the background, the drawing's current colour for a dot, no background for a dot at the
 second), LAyer and Transparency ask as -HATCH asks them, but change the hatches, not the settings of the next hatch.
 

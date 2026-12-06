@@ -357,5 +357,83 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 9: -HATCHEDIT single-pick selection and Origin prompts
+
+        [Fact]
+        public void Row09_HatchEditTyped_SingleSelectsHatch_AndWorksFromAutoLispWithoutExtraEnter()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "100,100");
+            Run(session, "-HATCH", "50,50", Enter);
+            DxfHatch hatch = document.ModelSpace.Block.OfType<DxfHatch>().Single();
+
+            Run(session, "-HATCHEDIT");
+            Assert.Equal("Select hatch object:", session.PromptText);
+            session.FeedSelection(new[] { hatch.Handle });
+            Assert.StartsWith("Enter hatch option [", session.PromptText, StringComparison.Ordinal);
+            Run(session, Esc);
+
+            // AutoLISP (command "_.-HATCHEDIT" h "_DI") finishes without an extra Enter after entity pick
+            Run(session, "(command \"_.-HATCHEDIT\" (entlast) \"_DI\")");
+            Assert.False(session.IsRunning);
+            Assert.False(hatch.Associative);
+            Assert.Contains("Hatch boundary associativity removed.", session.History);
+        }
+
+        [Fact]
+        public void Row09_HatchEditTyped_OriginPrompts_AndStoreAsDefaultOrigin_MatchAutoCad2021()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "100,100");
+            Run(session, "-HATCH", "50,50", Enter);
+            DxfHatch hatch = document.ModelSpace.Block.OfType<DxfHatch>().Single();
+
+            // Set new origin -> Store as default origin? Yes -> updates HPORIGIN
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "O");
+            Assert.Equal(
+                "[Use current origin/Set new origin/Default to boundary extents] <Use current origin>:",
+                session.PromptText
+            );
+            Run(session, "S");
+            Assert.Equal("Select point:", session.PromptText);
+            Run(session, "15,25");
+            Assert.Equal("Store as default origin? [Yes/No] <N>:", session.PromptText);
+            Run(session, "Y");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(15.0, CadHatchOrigin.Of(hatch).X, 6);
+            Assert.Equal(25.0, CadHatchOrigin.Of(hatch).Y, 6);
+            Assert.Equal(new[] { 15.0, 25.0 }, (double[])LispGet(session, "HPORIGIN"));
+            Assert.Equal(0, LispGet(session, "HPORIGINMODE"));
+
+            // Default to boundary extents -> Center -> Store as default origin? Yes -> HPORIGIN=(50,50), MODE=0
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "O", "D");
+            Assert.Equal("[bottom Left/bottom Right/top rIght/top lEft/Center] <bottom Left>:", session.PromptText);
+            Run(session, "C");
+            Assert.Equal("Store as default origin? [Yes/No] <Y>:", session.PromptText);
+            Run(session, "Y");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(50.0, CadHatchOrigin.Of(hatch).X, 6);
+            Assert.Equal(50.0, CadHatchOrigin.Of(hatch).Y, 6);
+            Assert.Equal(new[] { 50.0, 50.0 }, (double[])LispGet(session, "HPORIGIN"));
+            Assert.Equal(0, LispGet(session, "HPORIGINMODE"));
+
+            // Set new origin -> Store as default origin? No -> keeps HPORIGIN unchanged
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "O", "S", "12,34", "N");
+            Assert.False(session.IsRunning);
+            Assert.Equal(12.0, CadHatchOrigin.Of(hatch).X, 6);
+            Assert.Equal(34.0, CadHatchOrigin.Of(hatch).Y, 6);
+            Assert.Equal(new[] { 50.0, 50.0 }, (double[])LispGet(session, "HPORIGIN"));
+
+            // Use current origin exits immediately without asking Store as default origin?
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "O", "U");
+            Assert.False(session.IsRunning);
+        }
+
+        #endregion
     }
 }

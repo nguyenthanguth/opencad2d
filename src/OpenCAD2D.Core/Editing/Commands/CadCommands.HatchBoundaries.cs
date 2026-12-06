@@ -251,39 +251,53 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// -HATCHEDIT: "Select hatch objects:" (the hatches selected before it are taken instead), then "Enter hatch option
+        /// -HATCHEDIT: "Select hatch object:" (a single hatch selected before it is taken instead), then "Enter hatch option
         /// [DIsassociate/Style/Properties/DRaw order/ADd boundaries/Remove boundaries/recreate Boundary/ASsociate/separate
         /// Hatches/Origin/ANnotative/hatch COlor/LAyer/Transparency] &lt;Properties&gt;:" (the words AutoCAD 2021 asks), and the
-        /// option's own questions; each option one undo step on every hatch selected, Add, Remove and Associate on the first alone.
+        /// option's own questions, each one undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> HatchEditTyped(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select hatch objects", e => e is DxfHatch))
+            foreach (
+                CadPrompt first in c.SelectOneFirst(
+                    CadPrompt
+                        .ForEntity("Select hatch object")
+                        .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon"),
+                    e => e is DxfHatch
+                )
+            )
             {
-                yield return prompt;
+                yield return first;
             }
 
-            var hatches = new List<DxfHatch>();
+            string handle = c.Input.Handles.FirstOrDefault();
 
-            foreach (string handle in c.Selected)
-            {
-                var hatch = (DxfHatch)c.Document.FindEntity(handle);
-                var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Hatch");
-
-                if (c.Document.EditGate.Allows(c.Document, hatch, record, out string reason))
-                {
-                    hatches.Add(hatch);
-                }
-                else
-                {
-                    c.Write(reason ?? "The hatch " + handle + " may not be changed.");
-                }
-            }
-
-            if (hatches.Count == 0)
+            if (handle == null)
             {
                 yield break;
             }
+
+            if (!(c.Document.FindEntity(handle) is DxfHatch hatch))
+            {
+                c.Write("Selected object is not a hatch.");
+                yield break;
+            }
+
+            if (CadLayerEditor.IsLocked(c.Database, hatch.Layer))
+            {
+                c.Write("1 was on a locked layer.");
+                yield break;
+            }
+
+            var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Hatch");
+
+            if (!c.Document.EditGate.Allows(c.Document, hatch, record, out string reason))
+            {
+                c.Write(reason ?? "The hatch " + handle + " may not be changed.");
+                yield break;
+            }
+
+            var hatches = new List<DxfHatch> { hatch };
 
             yield return CadPrompt.ForKeyword("Enter hatch option", HatchEditOptions, "Properties");
             IEnumerable<CadPrompt> option;
@@ -1003,18 +1017,30 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Origin: "[Use current origin/Set new origin/Default to boundary extents]": Set new origin asks "Select point:" and lays
-        /// the pattern of every hatch from it, Default to boundary extents asks the corner or the middle of the box round each
-        /// hatch's outer loops; a solid fill, a gradient and lines of the user's have no lines to lay.
+        /// Origin: "[Use current origin/Set new origin/Default to boundary extents] &lt;Use current origin&gt;:": Set new origin
+        /// asks "Select point:" and "Store as default origin? [Yes/No] &lt;N&gt;:", Default to boundary extents asks the corner or
+        /// middle of the box round the hatch's outer loops and "Store as default origin? [Yes/No] &lt;N&gt;:"; Yes stores the
+        /// resulting origin in HPORIGIN.
         /// </summary>
         private static IEnumerable<CadPrompt> HatchEditOrigin(CadCommandContext c, List<DxfHatch> hatches)
         {
             string[] choices = { "Use current origin", "Set new origin", "Default to boundary extents" };
-            yield return CadPrompt.ForKeyword("Specify hatch origin", choices, choices[0]);
+            string chosen = null;
+
+            foreach (CadPrompt prompt in AskHatchChoice(c, choices, choices[0], pick => chosen = pick))
+            {
+                yield return prompt;
+            }
+
+            if (chosen == null || chosen == choices[0])
+            {
+                yield break;
+            }
+
             GeoPoint2? point = null;
             CadHatchOriginMode mode = CadHatchOriginMode.Current;
 
-            if (c.Input.Is(choices[1]))
+            if (chosen == choices[1])
             {
                 yield return CadPrompt.ForPoint("Select point");
 
@@ -1025,17 +1051,29 @@ namespace OpenCAD2D
 
                 point = c.Input.Point;
             }
-            else if (c.Input.Is(choices[2]))
+            else if (chosen == choices[2])
             {
-                yield return CadPrompt.ForKeyword("Specify corner", HatchCorners, HatchCorners[0]);
-                int corner = Array.FindIndex(HatchCorners, o => c.Input.Is(o));
-                mode = (CadHatchOriginMode)(Math.Max(corner, 0) + 1);
-            }
-            else
-            {
-                yield break;
+                string corner = null;
+
+                foreach (CadPrompt prompt in AskHatchChoice(c, HatchCorners, HatchCorners[0], pick => corner = pick))
+                {
+                    yield return prompt;
+                }
+
+                if (corner == null)
+                {
+                    yield break;
+                }
+
+                mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
             }
 
+            foreach (CadPrompt prompt in YesNoKept(c, "Store as default origin?", HatchOriginStoreKey, 0.0))
+            {
+                yield return prompt;
+            }
+
+            GeoPoint2? storedOrigin = null;
             HatchEditApply(c, hatches, (s, h) =>
             {
                 GeoPoint2? origin = point;
@@ -1061,9 +1099,19 @@ namespace OpenCAD2D
 
                 if (origin.HasValue)
                 {
+                    storedOrigin = origin.Value;
                     CadHatchOrigin.MoveTo(h, origin.Value, c.Document);
                 }
             });
+
+            if (storedOrigin.HasValue && c.Remembered(HatchOriginStoreKey, 0.0) != 0.0)
+            {
+                CadHatchSettings settings = c.Document.HatchSettings.Clone();
+                settings.OriginX = storedOrigin.Value.X;
+                settings.OriginY = storedOrigin.Value.Y;
+                settings.OriginMode = CadHatchOriginMode.Current;
+                c.Document.HatchSettings = settings;
+            }
         }
 
         /// <summary>The colour and background colour of the hatches, asked as -HATCH asks them; the drawing's current colour where a dot is typed, no background for none.</summary>

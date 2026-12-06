@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-HATCHEDIT` now asks `Select hatch object:` (single-object selection matching AutoCAD 2021, accepting `L`/`Last` and a single pre-selected hatch without an extra Enter), uses AutoCAD's bracketed `Origin` prompts (`[Use current origin/Set new origin/Default to boundary extents]` and `[bottom Left/bottom Right/top rIght/top lEft/Center]`), and asks `Store as default origin? [Yes/No] <N>:` to update `HPORIGIN` on `Yes` (`docs/presenter/editing.md`).
+
 - **FIXED.** `HPNAME` and `-HATCH` -> `Properties` now accept `_U` for user-defined patterns, island-style suffixes `,N` / `,O` / `,I` (updating `HPISLANDDETECTION` and reprompting with AutoCAD 2021's `Improper hatch style.` message on invalid suffixes in `-HATCH`), and custom `.pat` files on the support path (`docs/presenter/editing.md`).
 
 - **FIXED.** Added the 17 missing hatch, boundary and gradient system variables (`HPSPACE`, `HPORIGIN`, `HPSEPARATE`, `HPDRAWORDER`, `HPTRANSPARENCY`, `HPBACKGROUNDCOLOR`, `HPANNOTATIVE`, `HPCOLOR`, `HPISLANDDETECTIONMODE`, `HPBOUND`, `GFANG`, `GFCLR1`, `GFCLR2`, `GFCLRLUM`, `GFCLRSTATE`, `GFNAME` and `GFSHIFT`) to `SETVAR`, AutoLISP `getvar`/`setvar` and `SYSVDLG`, matching AutoCAD 2021 defaults, bounds, formatting and `GFNAME` 1–9 order (`docs/presenter/editing.md`).

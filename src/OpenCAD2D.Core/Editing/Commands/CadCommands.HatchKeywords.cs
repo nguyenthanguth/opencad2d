@@ -512,6 +512,50 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Asks one of AutoCAD's bracket-only keyword lists (e.g. "[Use current origin/Set new origin/Default to boundary extents] &lt;...&gt;:"), repeating on unknown input.</summary>
+        private static IEnumerable<CadPrompt> AskHatchChoice(
+            CadCommandContext c,
+            string[] choices,
+            string offered,
+            Action<string> onChosen
+        )
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForString("[" + string.Join("/", choices) + "]", offered);
+
+                if (c.Input.IsNone)
+                {
+                    onChosen(offered);
+                    yield break;
+                }
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    onChosen(null);
+                    yield break;
+                }
+
+                string text = c.Input.Text.Trim();
+
+                if (text.Length == 0)
+                {
+                    onChosen(offered);
+                    yield break;
+                }
+
+                string matched = Matched(text, choices);
+
+                if (matched != null)
+                {
+                    onChosen(matched);
+                    yield break;
+                }
+
+                c.Write("Invalid option keyword.");
+            }
+        }
+
         /// <summary>
         /// Origin: "[Use current origin/Set new origin/Default to boundary extents] &lt;Use current origin&gt;:". Set new origin
         /// asks "Select point:" and "Store as default origin? [Yes/No] &lt;N&gt;:", the point kept for the next hatches where
@@ -522,39 +566,16 @@ namespace OpenCAD2D
         {
             string[] choices = { "Use current origin", "Set new origin", "Default to boundary extents" };
             string offered = settings.OriginMode == CadHatchOriginMode.Current ? choices[0] : choices[2];
-            string chosen;
+            string chosen = null;
 
-            while (true)
+            foreach (CadPrompt prompt in AskHatchChoice(c, choices, offered, pick => chosen = pick))
             {
-                yield return CadPrompt.ForString("[" + string.Join("/", choices) + "]", offered);
+                yield return prompt;
+            }
 
-                if (c.Input.IsNone)
-                {
-                    chosen = offered;
-                    break;
-                }
-
-                if (c.Input.Kind != CadInputKind.Text)
-                {
-                    yield break;
-                }
-
-                string text = c.Input.Text.Trim();
-
-                if (text.Length == 0)
-                {
-                    chosen = offered;
-                    break;
-                }
-
-                chosen = Matched(text, choices);
-
-                if (chosen != null)
-                {
-                    break;
-                }
-
-                c.Write("Invalid option keyword.");
+            if (chosen == null)
+            {
+                yield break;
             }
 
             if (chosen == choices[0])
@@ -599,38 +620,19 @@ namespace OpenCAD2D
                         ? CadHatchOriginMode.BottomLeft
                         : settings.OriginMode;
                 string offeredCorner = HatchCorners[(int)mode - 1];
+                string corner = null;
 
-                while (true)
+                foreach (CadPrompt prompt in AskHatchChoice(c, HatchCorners, offeredCorner, pick => corner = pick))
                 {
-                    yield return CadPrompt.ForString("[" + string.Join("/", HatchCorners) + "]", offeredCorner);
-
-                    if (c.Input.IsNone)
-                    {
-                        break;
-                    }
-
-                    if (c.Input.Kind != CadInputKind.Text)
-                    {
-                        yield break;
-                    }
-
-                    string text = c.Input.Text.Trim();
-
-                    if (text.Length == 0)
-                    {
-                        break;
-                    }
-
-                    string corner = Matched(text, HatchCorners);
-
-                    if (corner != null)
-                    {
-                        mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
-                        break;
-                    }
-
-                    c.Write("Invalid option keyword.");
+                    yield return prompt;
                 }
+
+                if (corner == null)
+                {
+                    yield break;
+                }
+
+                mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
 
                 foreach (CadPrompt prompt in YesNoKept(c, "Store as default origin?", HatchOriginStoreKey, 0.0))
                 {

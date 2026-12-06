@@ -1127,11 +1127,20 @@ namespace OpenCAD2D
                         }
                     }
 
-                    // entsel takes L for the object made last.
+                    // entsel and single-object prompts expecting Last (such as HATCHEDIT / -HATCHEDIT) take L for the object made last.
                     if (
                         Prompt.Kind == CadPromptKind.Entity
-                        && ReferenceEquals(Prompt, _lispAskPrompt)
-                        && string.Equals(typed, "L", StringComparison.OrdinalIgnoreCase)
+                        && (
+                            ReferenceEquals(Prompt, _lispAskPrompt)
+                            || (
+                                Prompt.Expected != null
+                                && Prompt.Expected.IndexOf("Last", StringComparison.OrdinalIgnoreCase) >= 0
+                            )
+                        )
+                        && (
+                            string.Equals(typed, "L", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(typed, "Last", StringComparison.OrdinalIgnoreCase)
+                        )
                     )
                     {
                         return AnswerLispLast(echo);
