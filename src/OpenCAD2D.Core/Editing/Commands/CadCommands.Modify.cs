@@ -32,19 +32,20 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> TrimOrExtend(CadCommandContext c, bool extend)
         {
             string[] projections = { "None", "UCS", "View" };
+            bool startQuick = c.Remembered(ModeKey, 1.0) != 0.0;
             c.Write(
                 "Current settings: Projection="
                     + projections[(int)c.Remembered(ProjectionKey, 1.0)]
                     + ", Edge="
-                    + (c.Remembered(EdgeKey, 0.0) != 0.0 ? "Extend" : "None")
+                    + (!startQuick && c.Remembered(EdgeKey, 0.0) != 0.0 ? "Extend" : "None")
                     + ", Mode="
-                    + (c.Remembered(ModeKey, 1.0) != 0.0 ? "Quick" : "Standard")
+                    + (startQuick ? "Quick" : "Standard")
             );
             c.OpenUndoStep();
             var edges = new Ref<IReadOnlyList<string>>();
             var undo = new List<CadGroupMark>();
 
-            if (c.Remembered(ModeKey, 1.0) == 0.0)
+            if (!startQuick)
             {
                 foreach (CadPrompt prompt in SelectEdges(c, extend, edges, true))
                 {

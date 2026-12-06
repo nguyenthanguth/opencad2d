@@ -1025,6 +1025,17 @@ namespace OpenCAD2D
                 {
                     string candidate = ReferenceEquals(Prompt, _lispAskPrompt) ? typed : typed.Trim();
                     string value = UnquoteToken(candidate, typed);
+
+                    if (
+                        !ReferenceEquals(Prompt, _lispAskPrompt)
+                        && value.Length == 0
+                        && !Prompt.TakesSpaces
+                        && IsQuotedToken(candidate)
+                    )
+                    {
+                        return AnswerEmpty(echo);
+                    }
+
                     return Answer(new CadInput(CadInputKind.Text, default, 0.0, value, null), echo, null);
                 }
                 case CadPromptKind.Integer:
@@ -1038,6 +1049,12 @@ namespace OpenCAD2D
                     if (Prompt.AcceptsText)
                     {
                         string value = Prompt.KeepsSpacesWhenTyped ? UnquoteToken(typed, typed) : typed;
+
+                        if (value.Length == 0 && Prompt.KeepsSpacesWhenTyped && IsQuotedToken(typed))
+                        {
+                            return AnswerEmpty(echo);
+                        }
+
                         return Answer(new CadInput(CadInputKind.Text, default, 0.0, value, null), echo, null);
                     }
 
@@ -1450,10 +1467,16 @@ namespace OpenCAD2D
                 return;
             }
 
+            AnswerEmpty(Prompt.Text);
+        }
+
+        /// <summary>Answers the current prompt with an empty answer (default keyword if any, else <see cref="CadInput.Nothing"/>).</summary>
+        private bool AnswerEmpty(string echo)
+        {
             string keyword = Prompt.MatchKeyword(Prompt.Default);
-            Answer(
+            return Answer(
                 keyword != null ? new CadInput(CadInputKind.Keyword, default, 0.0, keyword, null) : CadInput.Nothing,
-                Prompt.Text,
+                echo,
                 null
             );
         }

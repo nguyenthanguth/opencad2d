@@ -64,14 +64,29 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(pt.Lisp.Run("p").Value);
             Assert.Contains(pt.History, l => l.Contains("Unknown command \"10,20\""));
 
+            // AutoCAD 2021 (fu-acad/p6_lispask): "S 30d W" answers getangle with S (270 deg), then runs "30d" and "W"
+            // as two separate commands (in accoreconsole without acad.pgp both are unknown; in OpenCAD2D's default
+            // registry "30d" is unknown and "W" runs the WBLOCK alias).
             CadCommandSession ang = NewSession();
             ang.Document.Database.Aunits = 4;
             Run(ang, "(setq a (getangle \"A1: \"))", "S 30d W");
+            Assert.Equal("WBLOCK", ang.Current?.Name);
+            ang.Escape();
             Assert.False(ang.IsRunning);
             double radians = Convert.ToDouble(ang.Lisp.Run("a").Value);
             Assert.True(Math.Abs(radians - 3.0 * Math.PI / 2.0) < 1E-6, "Expected 270 deg (S), got " + radians);
             Assert.Contains(ang.History, l => l.Contains("A1: S 4.71239"));
-            Assert.Contains(ang.History, l => l.Contains("Unknown command \"30D W\""));
+            Assert.Contains(ang.History, l => l.Contains("Unknown command \"30D\""));
+            Assert.DoesNotContain(ang.History, l => l.Contains("Unknown command \"30D W\""));
+
+            // With two non-alias trailing words, both print separate "Unknown command" lines as AutoCAD 2021 does.
+            CadCommandSession angTwo = NewSession();
+            angTwo.Document.Database.Aunits = 4;
+            Run(angTwo, "(setq a (getangle \"A1: \"))", "S 30d WW");
+            Assert.False(angTwo.IsRunning);
+            Assert.Contains(angTwo.History, l => l.Contains("Unknown command \"30D\""));
+            Assert.Contains(angTwo.History, l => l.Contains("Unknown command \"WW\""));
+            Assert.DoesNotContain(angTwo.History, l => l.Contains("Unknown command \"30D WW\""));
 
             CadCommandSession dist = NewSession();
             dist.Document.Database.Lunits = 4;
@@ -81,12 +96,15 @@ namespace OpenCAD2D.UnitTest
             Assert.True(Math.Abs(inches - 12.0) < 1E-6, "Expected 12.0 (1'), got " + inches);
             Assert.Contains(dist.History, l => l.Contains("Unknown command \"6\"\""));
 
-            // Real fault fixed (probe1-lisp & probe2-misc): "ab cd" ef returns "ab cd" (len 5) and runs ef next.
+            // Real fault fixed (probe1-lisp & probe2-misc; fu-acad/p6_lispask): "ab cd" ef gh returns "ab cd" (len 5)
+            // and runs "ef" and "gh" as two separate commands.
             CadCommandSession str = NewSession();
-            Run(str, "(setq s (getstring \"S1: \"))", "\"ab cd\" ef");
+            Run(str, "(setq s (getstring \"S1: \"))", "\"ab cd\" ef gh");
             Assert.False(str.IsRunning);
             Assert.Equal("ab cd", str.Lisp.Run("s").Value);
             Assert.Contains(str.History, l => l.Contains("Unknown command \"EF\""));
+            Assert.Contains(str.History, l => l.Contains("Unknown command \"GH\""));
+            Assert.DoesNotContain(str.History, l => l.Contains("Unknown command \"EF GH\""));
         }
 
         #endregion

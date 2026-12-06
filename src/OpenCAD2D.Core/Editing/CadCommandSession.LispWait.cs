@@ -999,7 +999,7 @@ namespace OpenCAD2D
 
             if (!string.IsNullOrWhiteSpace(rest))
             {
-                taken = Feed(rest);
+                taken = FeedLine(rest);
             }
 
             return true;

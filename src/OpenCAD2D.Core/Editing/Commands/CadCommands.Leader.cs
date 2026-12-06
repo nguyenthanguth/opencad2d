@@ -666,7 +666,7 @@ namespace OpenCAD2D
 
                 if (string.IsNullOrEmpty(name))
                 {
-                    yield break;
+                    continue;
                 }
 
                 if (RejectQuotedBlockName(c, name))

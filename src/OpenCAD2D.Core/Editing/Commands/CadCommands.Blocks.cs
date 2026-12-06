@@ -202,6 +202,12 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                if (c.Input.IsNone)
+                {
+                    c.Write("Invalid block name.");
+                    continue;
+                }
+
                 if (c.Input.Kind != CadInputKind.Text)
                 {
                     yield break;
@@ -1162,6 +1168,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(typed))
             {
+                c.Write("Invalid block name.");
                 yield break;
             }
 

@@ -24,6 +24,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Context menus and command-list icons in the WPF presenter no longer fail when built on a separate UI thread or before an application instance has registered pack URIs.
 - **FIXED.** Download from Share now cancels and times out cleanly even when a stalled response stream does not stop reading on its own.
 
+- **FIXED.** Typing empty quotes `""` at name and block-name prompts (`SETVAR`, `-LAYER`, `-INSERT`, `MINSERT`, `-BLOCK`, `LEADER` `Block`) now behaves as an empty answer like Enter, accepting the offered default block or current value and writing `Invalid block name.` in `-INSERT`, `MINSERT` and `-BLOCK` when no default exists, matching AutoCAD 2021.
+- **FIXED.** Quick-mode `TRIM` and `EXTEND` now print `Edge=None` in their `Current settings:` header even when `Edge=Extend` is remembered from Standard mode, matching AutoCAD 2021.
+- **FIXED.** Under `ANGDIR 1`, `ARRAYPOLAR` and `ARRAYEDIT` `Angle between` now refuse a positive typed angle (such as `30`) with `Value must be positive and nonzero.`, accept `-30` counter-clockwise, and keep `EXpression` angles counter-clockwise, matching AutoCAD 2021.
+- **FIXED.** Multiple trailing words typed after a space at an AutoLISP `get*` prompt (such as `S 30d W` at `(getangle)`) now run as separate command-line words (`Unknown command "30D"` then `Unknown command "W"`) instead of one combined command name, matching AutoCAD 2021.
 - **NEW.** `CadRemoteDocument.Modify(string handle, DxfEntity entity)` queues a change to the object with that handle, so an
   object just added in the same batch can be changed before it is committed (`docs/presenter/remote.md`).
 - **FIXED.** Running a transparent command (such as `'ZOOM E`) during an AutoLISP `get*` prompt followed by `(command)` no longer leaves an undo group open, and a nested command that closes an undo step no longer throws when the outer command finishes.
