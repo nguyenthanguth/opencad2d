@@ -436,7 +436,7 @@ namespace OpenCAD2D
 
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),
+                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd, style.Dimltype),
                         RadialParts(line.Key, line.Value, center, u, diameter)
                     )
                 );
@@ -631,7 +631,7 @@ namespace OpenCAD2D
 
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),
+                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd, style.Dimltype),
                         RadialParts(line.Key, line.Value, center, u, diameter)
                     )
                 );
@@ -1629,7 +1629,8 @@ namespace OpenCAD2D
                                 Lined(
                                     new DxfLine(P3(vertex + ray * start), P3(vertex + ray * (radius + beyond))),
                                     style.Dimclre,
-                                    style.Dimlwe
+                                    style.Dimlwe,
+                                    i == 0 ? style.Dimltex1 : style.Dimltex2
                                 ),
                                 i == 0 ? CadStylePart.ExtensionLine1 : CadStylePart.ExtensionLine2
                             )
@@ -1652,7 +1653,8 @@ namespace OpenCAD2D
                                     P3(vertex + ray * Math.Max(0.0, radius - beyond))
                                 ),
                                 style.Dimclre,
-                                style.Dimlwe
+                                style.Dimlwe,
+                                i == 0 ? style.Dimltex1 : style.Dimltex2
                             ),
                             i == 0 ? CadStylePart.ExtensionLine1 : CadStylePart.ExtensionLine2
                         )
@@ -2561,7 +2563,8 @@ namespace OpenCAD2D
                         Lined(
                             new DxfArc(P3(vertex), radius, Turned(arc.Key), Turned(arc.Value)),
                             style.Dimclrd,
-                            style.Dimlwd
+                            style.Dimlwd,
+                            style.Dimltype
                         ),
                         ArcParts(arc.Key, arc.Value, middle)
                     )
@@ -2572,7 +2575,7 @@ namespace OpenCAD2D
             {
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),
+                        Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd, style.Dimltype),
                         CadStylePart.TextLeader
                     )
                 );

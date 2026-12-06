@@ -122,5 +122,112 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(6, diaCenter.Count);
             Assert.All(diaCenter, l => Assert.Equal(DxfLineWeight.LineWeight030, l.LineWeight));
         }
+
+        private static DxfLinetypeTableRecord AddLinetype(DxfDatabase db, string name)
+        {
+            if (db.LinetypeTable.Has(name))
+            {
+                return db.LinetypeTable[name];
+            }
+
+            var lt = new DxfLinetypeTableRecord { Name = name, PatternLength = 0.75 };
+            db.LinetypeTable.Add(lt);
+            return lt;
+        }
+
+        [Fact]
+        public void Row03_DimltypeDimltex1Dimltex2_AppliedAcrossAllDimensionBuilders()
+        {
+            CadCommandSession session = AcadStandard(
+                (db, style) =>
+                {
+                    style.Dimltype = AddLinetype(db, "DASHED");
+                    style.Dimltex1 = AddLinetype(db, "CENTER");
+                    style.Dimltex2 = AddLinetype(db, "HIDDEN");
+                    style.Dimgap = -0.09;
+                    style.Dimcen = -0.5;
+                }
+            );
+
+            // 1. Linear with text frame (DIMGAP < 0): ext1=CENTER, ext2=HIDDEN, dim lines=DASHED, frame & arrows unchanged.
+            Run(session, "DLI", P(0, 0), P(10, 0), P(5, 5));
+            DxfDimension linear = Assert.IsType<DxfRotatedDimension>(LastDim(session));
+            List<DxfLine> linLines = linear.DimBlock.OfType<DxfLine>().ToList();
+            Assert.Single(linLines, l => l.Linetype == "CENTER");
+            Assert.Single(linLines, l => l.Linetype == "HIDDEN");
+            Assert.Equal(2, linLines.Count(l => l.Linetype == "DASHED"));
+            Assert.Equal(
+                4,
+                linLines.Count(l => l.Linetype != "DASHED" && l.Linetype != "CENTER" && l.Linetype != "HIDDEN")
+            );
+            Assert.All(linear.DimBlock.OfType<DxfSolid>(), s => Assert.NotEqual("DASHED", s.Linetype));
+
+            Run(session, "SETVAR", "DIMGAP", "0.09");
+
+            // 2. Angular 90°: ext1=CENTER, ext2=HIDDEN, dim arcs=DASHED, arrows unchanged.
+            string a90 = AddArc(session, 40, 40, 50, 40, 40, 50);
+            Run(session, "DAN", new[] { a90 }, P(66, 66));
+            DxfDimension angular = Assert.IsType<DxfPoint3AngularDimension>(LastDim(session));
+            Assert.Single(angular.DimBlock.OfType<DxfLine>(), l => l.Linetype == "CENTER");
+            Assert.Single(angular.DimBlock.OfType<DxfLine>(), l => l.Linetype == "HIDDEN");
+            Assert.Equal(2, angular.DimBlock.OfType<DxfArc>().Count(a => a.Linetype == "DASHED"));
+            Assert.All(angular.DimBlock.OfType<DxfSolid>(), s => Assert.NotEqual("DASHED", s.Linetype));
+
+            // 3. Arc length >= 90° (radial ext lines), < 90° (bisector ext lines), and 120° with leader.
+            Run(session, "DIMARC", new[] { a90 }, P(68, 68));
+            DxfDimension arc90 = Assert.IsType<DxfArcDimension>(LastDim(session));
+            Assert.Single(arc90.DimBlock.OfType<DxfLine>(), l => l.Linetype == "CENTER");
+            Assert.Single(arc90.DimBlock.OfType<DxfLine>(), l => l.Linetype == "HIDDEN");
+            Assert.Equal(2, arc90.DimBlock.OfType<DxfArc>().Count(a => a.Linetype == "DASHED"));
+            // Arc symbol stays default linetype (not DASHED).
+            Assert.Single(arc90.DimBlock.OfType<DxfArc>(), a => a.Linetype != "DASHED");
+
+            string a45 = AddArc(session, 40, 80, 50, 80, 47.0710678, 87.0710678);
+            Run(session, "DIMARC", new[] { a45 }, P(54, 86));
+            DxfDimension arc45 = Assert.IsType<DxfArcDimension>(LastDim(session));
+            Assert.Single(arc45.DimBlock.OfType<DxfLine>(), l => l.Linetype == "CENTER");
+            Assert.Single(arc45.DimBlock.OfType<DxfLine>(), l => l.Linetype == "HIDDEN");
+            Assert.Equal(2, arc45.DimBlock.OfType<DxfArc>().Count(a => a.Linetype == "DASHED"));
+
+            string a120 = AddArc(session, 80, 40, 90, 40, 75, 48.660254);
+            Run(session, "DIMARC", new[] { a120 }, "L", P(80, 55));
+            DxfDimension arc120 = Assert.IsType<DxfArcDimension>(LastDim(session));
+            Assert.Single(arc120.DimBlock.OfType<DxfLine>(), l => l.Linetype == "CENTER");
+            Assert.Single(arc120.DimBlock.OfType<DxfLine>(), l => l.Linetype == "HIDDEN");
+            Assert.Single(arc120.DimBlock.OfType<DxfLine>(), l => l.Linetype == "DASHED");
+
+            // 4. Radius outside with DIMCEN=-0.5: dim lines=DASHED, center mark+lines stay default (not DASHED/CENTER/HIDDEN).
+            string circle = AddCircle(session, 0, 40, 10);
+            Run(session, "DRA", new[] { circle }, P(14, 54));
+            DxfDimension radius = Assert.IsType<DxfRadialDimension>(LastDim(session));
+            List<DxfLine> radLines = radius.DimBlock.OfType<DxfLine>().ToList();
+            Assert.Equal(2, radLines.Count(l => l.Linetype == "DASHED"));
+            Assert.Equal(
+                6,
+                radLines.Count(l => l.Linetype != "DASHED" && l.Linetype != "CENTER" && l.Linetype != "HIDDEN")
+            );
+
+            // 5. Jogged radius: all jogged dim lines=DASHED.
+            Run(session, "DIMJOGGED", new[] { a90 }, P(43, 43), P(52, 52), P(46, 46));
+            DxfDimension jogged = Assert.IsType<DxfRadialDimensionLarge>(LastDim(session));
+            List<DxfLine> jogLines = jogged.DimBlock.OfType<DxfLine>().ToList();
+            Assert.True(jogLines.Count >= 2);
+            Assert.All(jogLines, l => Assert.Equal("DASHED", l.Linetype));
+
+            // 6. Ordinate (straight X-datum, jogged X-datum, straight Y-datum): AutoCAD 2021 applies DIMLTEX2 (HIDDEN).
+            Run(session, "DIMORDINATE", P(10, 160), P(10, 170));
+            DxfDimension ordStraight = Assert.IsType<DxfOrdinateDimension>(LastDim(session));
+            Assert.All(ordStraight.DimBlock.OfType<DxfLine>(), l => Assert.Equal("HIDDEN", l.Linetype));
+
+            Run(session, "DIMORDINATE", P(20, 160), P(23, 170));
+            DxfDimension ordJogged = Assert.IsType<DxfOrdinateDimension>(LastDim(session));
+            List<DxfLine> ordJogLines = ordJogged.DimBlock.OfType<DxfLine>().ToList();
+            Assert.Equal(3, ordJogLines.Count);
+            Assert.All(ordJogLines, l => Assert.Equal("HIDDEN", l.Linetype));
+
+            Run(session, "DIMORDINATE", P(10, 20), P(20, 20));
+            DxfDimension ordY = Assert.IsType<DxfOrdinateDimension>(LastDim(session));
+            Assert.All(ordY.DimBlock.OfType<DxfLine>(), l => Assert.Equal("HIDDEN", l.Linetype));
+        }
     }
 }

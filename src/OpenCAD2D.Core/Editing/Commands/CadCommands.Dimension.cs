@@ -2100,7 +2100,8 @@ namespace OpenCAD2D
                             Lined(
                                 new DxfLine(P3(pair.Key + unit * start), P3(pair.Value + unit * (beyond + longer))),
                                 style.Dimclre,
-                                style.Dimlwe
+                                style.Dimlwe,
+                                side == 0 ? style.Dimltex1 : style.Dimltex2
                             ),
                             side == 0 ? CadStylePart.ExtensionLine1 : CadStylePart.ExtensionLine2
                         )
@@ -2220,7 +2221,12 @@ namespace OpenCAD2D
 
                 picture.Add(
                     Tag(
-                        Lined(new DxfLine(P3(segment.Key), P3(segment.Value)), style.Dimclrd, style.Dimlwd),
+                        Lined(
+                            new DxfLine(P3(segment.Key), P3(segment.Value)),
+                            style.Dimclrd,
+                            style.Dimlwd,
+                            style.Dimltype
+                        ),
                         i >= jogFrom && i < jogTo
                             ? new[] { CadStylePart.Jog }
                             : LineParts(segment.Key, segment.Value, q1, along, (q2 - q1).Length)
@@ -3449,10 +3455,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives a line of the picture the colour and the lineweight of the style (DIMCLRD, DIMLWD; DIMCLRE, DIMLWE for the
-        /// extension lines) where the style sets one other than ByBlock, the default it is drawn with otherwise.
+        /// Gives a line of the picture the colour, lineweight and linetype of the style (DIMCLRD, DIMLWD, DIMLTYPE; DIMCLRE,
+        /// DIMLWE, DIMLTEX1/DIMLTEX2 for the extension lines) where the style sets one other than ByBlock, the default it is
+        /// drawn with otherwise.
         /// </summary>
-        private static T Lined<T>(T entity, DxfColor color, DxfLineWeight weight)
+        private static T Lined<T>(
+            T entity,
+            DxfColor color,
+            DxfLineWeight weight,
+            DxfLinetypeTableRecord linetype = null
+        )
             where T : DxfEntity
         {
             if (color != null && !color.IsByBlock)
@@ -3463,6 +3475,15 @@ namespace OpenCAD2D
             if (weight != DxfLineWeight.ByBlock)
             {
                 entity.LineWeight = weight;
+            }
+
+            if (
+                linetype != null
+                && !string.IsNullOrEmpty(linetype.Name)
+                && !string.Equals(linetype.Name, "ByBlock", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                entity.Linetype = linetype.Name;
             }
 
             return entity;

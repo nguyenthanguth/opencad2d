@@ -297,7 +297,9 @@ namespace OpenCAD2D
             {
                 // Under DIMFXLON the line runs DIMFXL back from its end at the words, as AutoCAD 2021 draws it.
                 double start = ExtensionStart(style, scale, offset, (last - feature).Length);
-                picture.Add(Lined(new DxfLine(P3(feature + way * start), P3(last)), style.Dimclre, style.Dimlwe));
+                picture.Add(
+                    Lined(new DxfLine(P3(feature + way * start), P3(last)), style.Dimclre, style.Dimlwe, style.Dimltex2)
+                );
             }
             else
             {
@@ -305,10 +307,22 @@ namespace OpenCAD2D
                 // draws it: the jog at 939.28 and DIMFXL 10 start it at 929.28, DIMFXL 50 at DIMEXO off the point.
                 double from = ExtensionStart(style, scale, offset, first);
                 picture.Add(
-                    Lined(new DxfLine(P3(feature + way * from), P3(feature + way * first)), style.Dimclre, style.Dimlwe)
+                    Lined(
+                        new DxfLine(P3(feature + way * from), P3(feature + way * first)),
+                        style.Dimclre,
+                        style.Dimlwe,
+                        style.Dimltex2
+                    )
                 );
-                picture.Add(Lined(new DxfLine(P3(feature + way * first), P3(jogged)), style.Dimclre, style.Dimlwe));
-                picture.Add(Lined(new DxfLine(P3(jogged), P3(last)), style.Dimclre, style.Dimlwe));
+                picture.Add(
+                    Lined(
+                        new DxfLine(P3(feature + way * first), P3(jogged)),
+                        style.Dimclre,
+                        style.Dimlwe,
+                        style.Dimltex2
+                    )
+                );
+                picture.Add(Lined(new DxfLine(P3(jogged), P3(last)), style.Dimclre, style.Dimlwe, style.Dimltex2));
             }
 
             var above = new GeoVector2(-Math.Sin(angle), Math.Cos(angle));

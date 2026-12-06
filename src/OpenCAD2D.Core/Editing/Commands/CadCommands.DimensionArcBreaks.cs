@@ -347,6 +347,7 @@ namespace OpenCAD2D
                         Layer = arc.Layer,
                         Color = arc.Color,
                         LineWeight = arc.LineWeight,
+                        Linetype = arc.Linetype,
                     }
                 );
             }
