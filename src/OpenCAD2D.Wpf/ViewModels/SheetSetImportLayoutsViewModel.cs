@@ -129,7 +129,11 @@ namespace OpenCAD2D.Wpf
         public string ListCaption =>
             _drawingFile.Length == 0
                 ? "Select a drawing file containing layouts:"
-                : "Layouts in " + Path.GetFileName(_drawingFile) + " (" + Path.GetDirectoryName(_drawingFile) + "):";
+                : "Layouts in "
+                    + ViewModelPaths.GetFileName(_drawingFile)
+                    + " ("
+                    + ViewModelPaths.GetDirectoryName(_drawingFile)
+                    + "):";
 
         /// <summary>Gets the layouts of the drawing chosen, in tab order; empty before one is.</summary>
         public IReadOnlyList<SheetSetImportRow> Layouts => _layouts;

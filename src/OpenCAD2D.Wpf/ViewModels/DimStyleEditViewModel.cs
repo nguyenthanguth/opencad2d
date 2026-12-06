@@ -65,6 +65,7 @@ namespace OpenCAD2D.Wpf
         private StylePreviewViewModel _previewModel;
         private DimFieldViewModel _hovered;
         private DimFieldViewModel _focused;
+        private bool _deviation;
 
         /// <summary>Makes the dialog's view model.</summary>
         /// <param name="document">The document.</param>
@@ -732,8 +733,8 @@ namespace OpenCAD2D.Wpf
         private string Method =>
             Flag("Dimlim") ? "Limits"
             : !Flag("Dimtol") ? "None"
-            : Real("Dimtm") == Real("Dimtp") ? "Symmetrical"
-            : "Deviation";
+            : _deviation || Math.Abs(Real("Dimtm") - Real("Dimtp")) > 1E-12 ? "Deviation"
+            : "Symmetrical";
 
         /// <summary>
         /// The fields of the seven tabs, each a variable of the style, in the design's order and words, set in the group boxes
@@ -1159,6 +1160,7 @@ namespace OpenCAD2D.Wpf
                         v =>
                         {
                             string method = (string)v;
+                            _deviation = method == "Deviation";
                             Put("Dimlim", method == "Limits");
                             Put("Dimtol", method == "Symmetrical" || method == "Deviation");
 

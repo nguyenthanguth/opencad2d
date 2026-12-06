@@ -136,7 +136,8 @@ namespace OpenCAD2D.Wpf
         private static readonly string[] AngleNames = { "Any angle", "Horizontal", "90°", "45°", "30°", "15°" };
 
         private readonly CadQLeaderSettings _settings;
-        private readonly List<LeaderArrowChoiceViewModel> _choices = new List<LeaderArrowChoiceViewModel>();
+        private readonly System.Collections.ObjectModel.ObservableCollection<LeaderArrowChoiceViewModel> _choices =
+            new System.Collections.ObjectModel.ObservableCollection<LeaderArrowChoiceViewModel>();
         private string _tab;
         private string _maxPoints;
         private string _arrow;
@@ -532,13 +533,17 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether they were taken: false where Maximum is not a whole number from 2 up, said in <see cref="Notice"/>.</returns>
         public bool Ok()
         {
-            if (!TryPoints(_maxPoints, out int points))
+            if (!_settings.NoLimit)
             {
-                Notice = "The maximum number of points must be a whole number, 2 at least.";
-                return false;
+                if (!TryPoints(_maxPoints, out int points))
+                {
+                    Notice = "The maximum number of points must be a whole number, 2 at least.";
+                    return false;
+                }
+
+                _settings.MaxPoints = points;
             }
 
-            _settings.MaxPoints = points;
             _settings.Tab = Tabs.ToList().IndexOf(_tab);
             CadQLeaderSettings target = Request.Settings;
             target.Annotation = _settings.Annotation;
@@ -637,6 +642,7 @@ namespace OpenCAD2D.Wpf
             {
                 _choices.Insert(_choices.Count - 1, new LeaderArrowChoiceViewModel(name, PictureOf));
                 Raise(nameof(Arrows));
+                Raise(nameof(ArrowChoices));
             }
 
             _settings.UserArrow = name;

@@ -151,7 +151,13 @@ namespace OpenCAD2D.Wpf
         public string Selected
         {
             get => _selected;
-            set => Set(ref _selected, value);
+            set
+            {
+                if (Set(ref _selected, value))
+                {
+                    Raise(nameof(CanOk));
+                }
+            }
         }
 
         /// <summary>Gets whether OK is offered: a page setup is chosen.</summary>
@@ -678,7 +684,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>True where the list may be published; else <see cref="Message"/> says what is wrong.</returns>
         public bool Accept()
         {
-            if (!TryCopies(out _))
+            if (IsCopiesEnabled && !TryCopies(out _))
             {
                 Say("The number of copies must be between 1 and 99.");
                 return false;

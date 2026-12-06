@@ -102,6 +102,7 @@ namespace OpenCAD2D.Wpf
         private string _text;
         private bool _isActive;
         private bool _isLit;
+        private bool _editing;
 
         internal MLeaderFieldViewModel(
             MLeaderFieldKind kind,
@@ -250,7 +251,16 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                _changed();
+                _editing = true;
+
+                try
+                {
+                    _changed();
+                }
+                finally
+                {
+                    _editing = false;
+                }
             }
         }
 
@@ -311,23 +321,26 @@ namespace OpenCAD2D.Wpf
         /// <summary>Reads the value again, after another field set it.</summary>
         internal void Refresh()
         {
-            string now = TextOf(_get?.Invoke());
-            bool same =
-                Kind == MLeaderFieldKind.Text
-                    ? _text == now
-                    : double.TryParse(
-                        (_text ?? string.Empty).Trim(),
-                        NumberStyles.Float,
-                        CultureInfo.InvariantCulture,
-                        out double typed
-                    )
-                        && TextOf(typed) == now;
-
-            if (!same && Kind != MLeaderFieldKind.Header)
+            if (!_editing)
             {
-                _text = now;
-                Raise(nameof(Text));
-                Raise(nameof(IsValid));
+                string now = TextOf(_get?.Invoke());
+                bool same =
+                    Kind == MLeaderFieldKind.Text
+                        ? _text == now
+                        : double.TryParse(
+                            (_text ?? string.Empty).Trim(),
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out double typed
+                        )
+                            && TextOf(typed) == now;
+
+                if (!same && Kind != MLeaderFieldKind.Header)
+                {
+                    _text = now;
+                    Raise(nameof(Text));
+                    Raise(nameof(IsValid));
+                }
             }
 
             Raise(nameof(LeadChecked));
@@ -1468,7 +1481,14 @@ namespace OpenCAD2D.Wpf
                         MLeaderFieldKind.Number,
                         "Maximum leader points",
                         () => s.MaxLeaderPoints == 0 ? 2 : s.MaxLeaderPoints,
-                        v => s.MaxLeaderPoints = Math.Max(2, (int)Math.Round((double)v))
+                        v =>
+                        {
+                            double rounded = Math.Round((double)v);
+                            s.MaxLeaderPoints =
+                                rounded >= int.MaxValue ? int.MaxValue
+                                : rounded <= 2.0 ? 2
+                                : (int)rounded;
+                        }
                     )
                     .Checked(
                         () => s.MaxLeaderPoints != 0,

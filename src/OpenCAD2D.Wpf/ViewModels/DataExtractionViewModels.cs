@@ -318,9 +318,6 @@ namespace OpenCAD2D.Wpf
             {
                 if (Set(ref _selectedObjects, value))
                 {
-                    Raise(nameof(UseDrawingFiles));
-                    Raise(nameof(NumberSelected));
-
                     if (value)
                     {
                         _settings.SelectedHandles = _settings.SelectedHandles ?? new List<string>();
@@ -329,6 +326,9 @@ namespace OpenCAD2D.Wpf
                     {
                         _settings.SelectedHandles = null;
                     }
+
+                    Raise(nameof(UseDrawingFiles));
+                    Raise(nameof(NumberSelected));
                 }
             }
         }
@@ -1008,6 +1008,8 @@ namespace OpenCAD2D.Wpf
 
         private bool LeaveBegin()
         {
+            CadExtractionSettings loaded = null;
+
             if (_start != DataExtractionStart.CreateNew)
             {
                 string path = (_existingFile ?? string.Empty).Trim().Trim('"');
@@ -1017,13 +1019,13 @@ namespace OpenCAD2D.Wpf
                     Message =
                         path.Length == 0
                             ? "Choose a data extraction file (.dxe)."
-                            : "\"" + Path.GetFileName(path) + "\": Can't find file.";
+                            : "\"" + ViewModelPaths.GetFileName(path) + "\": Can't find file.";
                     return false;
                 }
 
                 try
                 {
-                    _settings = CadExtractionSettings.Load(path);
+                    loaded = CadExtractionSettings.Load(path);
                 }
                 catch (Exception exception)
                     when (exception is InvalidDataException
@@ -1034,7 +1036,40 @@ namespace OpenCAD2D.Wpf
                     Message = exception.Message;
                     return false;
                 }
+            }
 
+            string dxeFile = _request.DxeFile;
+
+            if (_start == DataExtractionStart.EditExisting)
+            {
+                string full = ViewModelPaths.TryFullPath((_existingFile ?? string.Empty).Trim().Trim('"'));
+
+                if (full == null)
+                {
+                    Message = "\"" + ViewModelPaths.GetFileName(_existingFile) + "\": Can't find file.";
+                    return false;
+                }
+
+                dxeFile = full;
+            }
+            else
+            {
+                string chosen = AskSaveAs?.Invoke(_request.DxeFile);
+
+                if (chosen == null && AskSaveAs != null)
+                {
+                    return false;
+                }
+
+                if (!string.IsNullOrWhiteSpace(chosen))
+                {
+                    dxeFile = chosen.EndsWith(".dxe", StringComparison.OrdinalIgnoreCase) ? chosen : chosen + ".dxe";
+                }
+            }
+
+            if (loaded != null)
+            {
+                _settings = loaded;
                 _selectedObjects = _settings.SelectedHandles != null;
                 _outputFile = _settings.OutputFile ?? string.Empty;
                 _title = _settings.Title ?? string.Empty;
@@ -1054,27 +1089,7 @@ namespace OpenCAD2D.Wpf
                 _request.Settings = _settings;
             }
 
-            if (_start == DataExtractionStart.EditExisting)
-            {
-                _request.DxeFile = Path.GetFullPath(_existingFile.Trim().Trim('"'));
-            }
-            else
-            {
-                string chosen = AskSaveAs?.Invoke(_request.DxeFile);
-
-                if (chosen == null && AskSaveAs != null)
-                {
-                    return false;
-                }
-
-                if (!string.IsNullOrWhiteSpace(chosen))
-                {
-                    _request.DxeFile = chosen.EndsWith(".dxe", StringComparison.OrdinalIgnoreCase)
-                        ? chosen
-                        : chosen + ".dxe";
-                }
-            }
-
+            _request.DxeFile = dxeFile;
             RaiseAllSettings();
             return true;
         }

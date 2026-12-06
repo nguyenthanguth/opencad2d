@@ -252,7 +252,7 @@ namespace OpenCAD2D.Wpf
                     name.Length == 0
                     || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
                     || folder.Length == 0
-                    || !Path.IsPathRooted(folder)
+                    || !ViewModelPaths.IsPathRooted(folder)
                 )
                 {
                     return null;
@@ -327,7 +327,7 @@ namespace OpenCAD2D.Wpf
                 return "Say where to store the sheet set data file.";
             }
 
-            if (!Path.IsPathRooted(folder))
+            if (!ViewModelPaths.IsPathRooted(folder))
             {
                 return "Give the whole path of the folder, as D:\\Projects\\Tower.";
             }
@@ -468,6 +468,15 @@ namespace OpenCAD2D.Wpf
 
                     if (have == null)
                     {
+                        set.AddCustomProperty(
+                            property.Name,
+                            property.Value,
+                            property.IsSheetProperty ? CadSheetSetPropertyFlags.Sheet : CadSheetSetPropertyFlags.Set
+                        );
+                    }
+                    else if (have.IsSheetProperty != property.IsSheetProperty)
+                    {
+                        set.DeleteCustomProperty(property.Name);
                         set.AddCustomProperty(
                             property.Name,
                             property.Value,

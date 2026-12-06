@@ -77,6 +77,8 @@ namespace OpenCAD2D.Wpf
         private bool _showDynamic;
         private string _distanceText;
         private string _angleText;
+        private readonly ShownNumber _shownDistance;
+        private readonly ShownNumber _shownAngle;
         private bool _tangentAtIntersection;
         private bool _perpendicularAtIntersection;
         private AutoConstrainRuleViewModel _selectedRule;
@@ -98,6 +100,8 @@ namespace OpenCAD2D.Wpf
             _showDynamic = s.DynamicMode != 0;
             _distanceText = s.AutoDistance.ToString("0.####", CultureInfo.InvariantCulture);
             _angleText = s.AutoAngle.ToString("0.####", CultureInfo.InvariantCulture);
+            _shownDistance = new ShownNumber(_distanceText, s.AutoDistance);
+            _shownAngle = new ShownNumber(_angleText, s.AutoAngle);
             _tangentAtIntersection = s.TangentAtIntersection;
             _perpendicularAtIntersection = s.PerpendicularAtIntersection;
             BarTypes = new ObservableCollection<BarTypeViewModel>(
@@ -333,24 +337,32 @@ namespace OpenCAD2D.Wpf
             int at = Rules.IndexOf(rule);
             Rules.Move(at, at + by);
             SelectedRule = rule;
+            (MoveUpCommand as DelegateCommand)?.RaiseCanExecuteChanged();
+            (MoveDownCommand as DelegateCommand)?.RaiseCanExecuteChanged();
         }
 
-        private bool TryNumber(string text, out double value) => BlockNumbers.TryRead(text, out value) && value >= 0.0;
+        private bool TryNumber(string text, ShownNumber shown, out double value) =>
+            BlockNumbers.TryRead(text, shown, out value) && value >= 0.0;
 
         /// <summary>Gets whether both tolerances are numbers of nought or more, which OK needs.</summary>
-        public bool IsValid => TryNumber(_distanceText, out _) && TryNumber(_angleText, out _);
+        public bool IsValid =>
+            TryNumber(_distanceText, _shownDistance, out _) && TryNumber(_angleText, _shownAngle, out _);
 
         /// <summary>Gets what is wrong with the dialog; empty where all is well.</summary>
         public string Message =>
-            !TryNumber(_distanceText, out _) ? "The distance tolerance must be a number, nought or more."
-            : !TryNumber(_angleText, out _) ? "The angle tolerance must be a number, nought or more."
+            !TryNumber(_distanceText, _shownDistance, out _)
+                ? "The distance tolerance must be a number, nought or more."
+            : !TryNumber(_angleText, _shownAngle, out _) ? "The angle tolerance must be a number, nought or more."
             : string.Empty;
 
         /// <summary>Gives the settings the dialog holds to the request, as OK does, and sets its action to OK.</summary>
         /// <exception cref="InvalidOperationException">Thrown when a tolerance is not valid.</exception>
         public void Commit()
         {
-            if (!TryNumber(_distanceText, out double distance) || !TryNumber(_angleText, out double angle))
+            if (
+                !TryNumber(_distanceText, _shownDistance, out double distance)
+                || !TryNumber(_angleText, _shownAngle, out double angle)
+            )
             {
                 throw new InvalidOperationException(Message);
             }

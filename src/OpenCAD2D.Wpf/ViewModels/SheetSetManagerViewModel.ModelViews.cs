@@ -683,6 +683,12 @@ namespace OpenCAD2D.Wpf
         private void Record(string sheetId, CadPlaceOnSheetPlan plan, CadPlaceOnSheetResult result)
         {
             CadDocument document = _main.Document;
+
+            if (_current == null || document == null || string.IsNullOrEmpty(document.FileName))
+            {
+                return;
+            }
+
             _lastScale[plan.DrawingFile + "|" + plan.View?.Name] = result.Scale;
             string number = null;
             string setFolder = _current.Folder;

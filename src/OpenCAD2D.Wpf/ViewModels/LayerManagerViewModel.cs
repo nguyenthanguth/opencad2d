@@ -959,7 +959,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 Change(
-                    index != _colorIndex
+                    (index != _colorIndex || Color.IsByColor)
                         && _owner.Each(this, name => CadLayerEditor.SetColor(_owner.Document, name, index)),
                     nameof(ColorName)
                 );

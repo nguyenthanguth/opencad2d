@@ -54,6 +54,9 @@ namespace OpenCAD2D.Wpf
         private string _scale;
         private string _angle;
         private string _spacing;
+        private readonly ShownNumber _shownScale;
+        private readonly ShownNumber _shownAngle;
+        private readonly ShownNumber _shownSpacing;
         private string _hatchType;
         private string _pattern;
         private string _gradient;
@@ -87,6 +90,9 @@ namespace OpenCAD2D.Wpf
             _scale = Number(tool.Scale);
             _angle = Number(tool.Angle);
             _spacing = Number(tool.Spacing);
+            _shownScale = new ShownNumber(_scale, tool.Scale);
+            _shownAngle = new ShownNumber(_angle, tool.Angle);
+            _shownSpacing = new ShownNumber(_spacing, tool.Spacing);
             PromptForScale = tool.PromptForScale;
             PromptForRotation = tool.PromptForRotation;
             Explode = tool.Explode;
@@ -318,17 +324,21 @@ namespace OpenCAD2D.Wpf
                     return "A block tool needs a block or a drawing.";
                 }
 
-                if ((IsBlock || IsHatch) && !TryPositive(_scale, out _) && (IsBlock || _hatchType == "Pattern"))
+                if (
+                    (IsBlock || IsHatch)
+                    && !TryPositive(_scale, _shownScale, out _)
+                    && (IsBlock || _hatchType == "Pattern")
+                )
                 {
                     return "The scale is a number above nought.";
                 }
 
-                if ((IsBlock || ShowsAngle) && !TryNumber(_angle, out _))
+                if ((IsBlock || ShowsAngle) && !BlockNumbers.TryRead(_angle, _shownAngle, out _))
                 {
                     return IsBlock ? "The rotation is a number of degrees." : "The angle is a number of degrees.";
                 }
 
-                if (ShowsSpacing && !TryPositive(_spacing, out _))
+                if (ShowsSpacing && !TryPositive(_spacing, _shownSpacing, out _))
                 {
                     return "The spacing is a number above nought.";
                 }
@@ -373,9 +383,9 @@ namespace OpenCAD2D.Wpf
             {
                 Tool.File = string.IsNullOrWhiteSpace(_file) ? null : _file.Trim();
                 Tool.BlockName = (_blockName ?? string.Empty).Trim();
-                TryPositive(_scale, out double scale);
+                TryPositive(_scale, _shownScale, out double scale);
                 Tool.Scale = scale;
-                TryNumber(_angle, out double angle);
+                BlockNumbers.TryRead(_angle, _shownAngle, out double angle);
                 Tool.Angle = angle;
                 Tool.PromptForScale = PromptForScale;
                 Tool.PromptForRotation = PromptForRotation;
@@ -393,17 +403,17 @@ namespace OpenCAD2D.Wpf
                 Tool.Gradient = _gradient;
                 Tool.Associative = Associative;
 
-                if (TryPositive(_scale, out double scale))
+                if (TryPositive(_scale, _shownScale, out double scale))
                 {
                     Tool.Scale = scale;
                 }
 
-                if (TryNumber(_angle, out double angle))
+                if (BlockNumbers.TryRead(_angle, _shownAngle, out double angle))
                 {
                     Tool.Angle = angle;
                 }
 
-                if (TryPositive(_spacing, out double spacing))
+                if (TryPositive(_spacing, _shownSpacing, out double spacing))
                 {
                     Tool.Spacing = spacing;
                 }
@@ -438,15 +448,14 @@ namespace OpenCAD2D.Wpf
 
         private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
-        private static bool TryNumber(string text, out double value) =>
-            double.TryParse((text ?? string.Empty).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && !double.IsNaN(value)
-            && !double.IsInfinity(value);
-
-        private static bool TryPositive(string text, out double value) => TryNumber(text, out value) && value > 0.0;
+        private static bool TryPositive(string text, ShownNumber shown, out double value) =>
+            BlockNumbers.TryRead(text, shown, out value) && value > 0.0;
 
         private static string WeightText(int weight) =>
-            (weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
+            weight == -1 ? "ByLayer"
+            : weight == -2 ? "ByBlock"
+            : weight == -3 ? "Default"
+            : (weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
 
         private static int? WeightOf(string text)
         {

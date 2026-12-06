@@ -1898,7 +1898,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the file was read; false, said in the notice, where it was not.</returns>
         public bool ImportPgp(string path)
         {
-            string name = Path.GetFileName(path ?? string.Empty);
+            string name = ViewModelPaths.GetFileName(path ?? string.Empty);
             string[] lines;
 
             try

@@ -486,7 +486,7 @@ namespace OpenCAD2D.Wpf
             green = Clamp(green, 0, 255);
             blue = Clamp(blue, 0, 255);
 
-            if (red != _red || green != _green || blue != _blue)
+            if (_color.IsByLayer || _color.IsByBlock || red != _red || green != _green || blue != _blue)
             {
                 Choose(Rgb(red, green, blue), false);
             }
@@ -499,7 +499,13 @@ namespace OpenCAD2D.Wpf
             saturation = Clamp(saturation, 0, 100);
             luminance = Clamp(luminance, 0, 100);
 
-            if (hue == _hue && saturation == _saturation && luminance == _luminance)
+            if (
+                !_color.IsByLayer
+                && !_color.IsByBlock
+                && hue == _hue
+                && saturation == _saturation
+                && luminance == _luminance
+            )
             {
                 return;
             }

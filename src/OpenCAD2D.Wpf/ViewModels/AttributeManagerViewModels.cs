@@ -438,6 +438,10 @@ namespace OpenCAD2D.Wpf
         private string _rotation;
         private string _width;
         private string _oblique;
+        private readonly ShownNumber _shownHeight;
+        private readonly ShownNumber _shownRotation;
+        private readonly ShownNumber _shownWidth;
+        private readonly ShownNumber _shownOblique;
         private string _message = string.Empty;
 
         /// <summary>Makes the dialog over a row, which it does not change: OK leaves the change in <see cref="Edited"/>.</summary>
@@ -458,6 +462,10 @@ namespace OpenCAD2D.Wpf
             _rotation = BlockNumbers.Plain(_row.Rotation * 180.0 / Math.PI);
             _width = BlockNumbers.Plain(_row.WidthFactor);
             _oblique = BlockNumbers.Plain(_row.Oblique * 180.0 / Math.PI);
+            _shownHeight = new ShownNumber(_height, _row.Height);
+            _shownRotation = new ShownNumber(_rotation, _row.Rotation);
+            _shownWidth = new ShownNumber(_width, _row.WidthFactor);
+            _shownOblique = new ShownNumber(_oblique, _row.Oblique);
             DxfDatabase database = document.Database;
             Styles = database
                 .TextStyleTable.Select(s => s.Name)
@@ -791,11 +799,14 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            bool rotationKept = _rotation == _shownRotation.Text;
+            bool obliqueKept = _oblique == _shownOblique.Text;
+
             if (
-                !BlockNumbers.TryRead(_height, out double height)
-                || !BlockNumbers.TryRead(_rotation, out double rotation)
-                || !BlockNumbers.TryRead(_width, out double width)
-                || !BlockNumbers.TryRead(_oblique, out double oblique)
+                !BlockNumbers.TryRead(_height, _shownHeight, out double height)
+                || (!rotationKept && !BlockNumbers.TryRead(_rotation, out _))
+                || !BlockNumbers.TryRead(_width, _shownWidth, out double width)
+                || (!obliqueKept && !BlockNumbers.TryRead(_oblique, out _))
             )
             {
                 Message = "Requires a number.";
@@ -810,12 +821,21 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            double rotation = rotationKept
+                ? _shownRotation.Value
+                : (
+                    BlockNumbers.TryRead(_rotation, out double rotDeg) ? rotDeg * Math.PI / 180.0 : _shownRotation.Value
+                );
+            double oblique = obliqueKept
+                ? _shownOblique.Value
+                : (BlockNumbers.TryRead(_oblique, out double oblDeg) ? oblDeg * Math.PI / 180.0 : _shownOblique.Value);
+
             CadAttributeDefinitionRow edited = _row.Clone();
             edited.Tag = edited.Tag.ToUpperInvariant();
             edited.Height = height;
-            edited.Rotation = rotation * Math.PI / 180.0;
+            edited.Rotation = rotation;
             edited.WidthFactor = width;
-            edited.Oblique = oblique * Math.PI / 180.0;
+            edited.Oblique = oblique;
             Edited = edited;
             Message = string.Empty;
             return true;

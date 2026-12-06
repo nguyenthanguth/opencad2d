@@ -963,13 +963,11 @@ namespace OpenCAD2D.Wpf
             set => Set(ref _alignment, TableCellViewModel.Alignments.Contains(value) ? value : _alignment);
         }
 
-        /// <summary>Gets the scale as a number; 1 where it is not one.</summary>
-        public double ScaleValue =>
-            double.TryParse(_scale, NumberStyles.Float, CultureInfo.InvariantCulture, out double s) ? s : 1.0;
+        /// <summary>Gets the scale as a number; 1 where it is not a positive finite number.</summary>
+        public double ScaleValue => BlockNumbers.TryRead(_scale, out double s) && s > 0.0 ? s : 1.0;
 
-        /// <summary>Gets the rotation as a number, in degrees; nought where it is not one.</summary>
-        public double RotationValue =>
-            double.TryParse(_rotation, NumberStyles.Float, CultureInfo.InvariantCulture, out double r) ? r : 0.0;
+        /// <summary>Gets the rotation as a number, in degrees; nought where it is not a finite number.</summary>
+        public double RotationValue => BlockNumbers.TryRead(_rotation, out double r) ? r : 0.0;
 
         /// <summary>Gets the alignment as the file holds it.</summary>
         public DxfCellAlignment AlignmentValue =>

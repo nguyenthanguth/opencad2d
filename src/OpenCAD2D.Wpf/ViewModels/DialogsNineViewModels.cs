@@ -223,7 +223,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (!System.IO.Path.HasExtension(file))
+            if (!ViewModelPaths.HasExtension(file))
             {
                 file += ".pdf";
             }

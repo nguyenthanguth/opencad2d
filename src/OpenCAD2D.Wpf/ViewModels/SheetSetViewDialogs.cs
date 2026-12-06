@@ -153,6 +153,8 @@ namespace OpenCAD2D.Wpf
                 {
                     Raise(nameof(Error));
                     Raise(nameof(CanOk));
+                    Raise(nameof(CanPrevious));
+                    Raise(nameof(CanNext));
                 }
             }
         }

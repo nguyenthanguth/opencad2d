@@ -280,6 +280,7 @@ namespace OpenCAD2D.Wpf
                 Request.SpecifyBasePointOnScreen = value;
                 Raise(nameof(SpecifyBasePointOnScreen));
                 Raise(nameof(IsBasePointTyped));
+                Raise(nameof(CanOk));
             }
         }
 
@@ -922,6 +923,7 @@ namespace OpenCAD2D.Wpf
             {
                 Request.BlockName = value ?? string.Empty;
                 Raise(nameof(BlockName));
+                Raise(nameof(CanOk));
             }
         }
 
@@ -1084,9 +1086,14 @@ namespace OpenCAD2D.Wpf
     {
         private string _height;
         private string _rotation;
-        private string _x = "0.00";
-        private string _y = "0.00";
-        private string _z = "0.00";
+        private string _x;
+        private string _y;
+        private string _z;
+        private readonly ShownNumber _shownHeight;
+        private readonly ShownNumber _shownRotation;
+        private readonly ShownNumber _shownX;
+        private readonly ShownNumber _shownY;
+        private readonly ShownNumber _shownZ;
 
         /// <summary>Makes the dialog over a request.</summary>
         /// <param name="request">The request of ATTDEF.</param>
@@ -1096,6 +1103,14 @@ namespace OpenCAD2D.Wpf
             Request = request ?? throw new ArgumentNullException(nameof(request));
             _height = BlockNumbers.Plain(request.Height);
             _rotation = BlockNumbers.Plain(request.Rotation * 180.0 / Math.PI);
+            _x = BlockNumbers.Text(request.Point.X);
+            _y = BlockNumbers.Text(request.Point.Y);
+            _z = BlockNumbers.Text(request.Point.Z);
+            _shownHeight = new ShownNumber(_height, request.Height);
+            _shownRotation = new ShownNumber(_rotation, request.Rotation);
+            _shownX = new ShownNumber(_x, request.Point.X);
+            _shownY = new ShownNumber(_y, request.Point.Y);
+            _shownZ = new ShownNumber(_z, request.Point.Z);
             Styles = request
                 .Document.Database.TextStyleTable.Select(s => s.Name)
                 .Where(n => n.Length > 0)
@@ -1228,6 +1243,7 @@ namespace OpenCAD2D.Wpf
                 Request.SpecifyOnScreen = value;
                 Raise(nameof(SpecifyOnScreen));
                 Raise(nameof(IsPointTyped));
+                Raise(nameof(CanOk));
             }
         }
 
@@ -1346,20 +1362,24 @@ namespace OpenCAD2D.Wpf
         /// <param name="action">OK, Cancel, or the height or rotation to pick.</param>
         public void Close(CadDialogAction action)
         {
-            if (BlockNumbers.TryRead(_height, out double h) && h > 0.0)
+            if (BlockNumbers.TryRead(_height, _shownHeight, out double h) && h > 0.0)
             {
                 Request.Height = h;
             }
 
-            if (BlockNumbers.TryRead(_rotation, out double degrees))
+            if (_rotation == _shownRotation.Text)
+            {
+                Request.Rotation = _shownRotation.Value;
+            }
+            else if (BlockNumbers.TryRead(_rotation, out double degrees))
             {
                 Request.Rotation = degrees * Math.PI / 180.0;
             }
 
             if (
-                BlockNumbers.TryRead(_x, out double x)
-                && BlockNumbers.TryRead(_y, out double y)
-                && BlockNumbers.TryRead(_z, out double z)
+                BlockNumbers.TryRead(_x, _shownX, out double x)
+                && BlockNumbers.TryRead(_y, _shownY, out double y)
+                && BlockNumbers.TryRead(_z, _shownZ, out double z)
             )
             {
                 Request.Point = new GeoPoint3(x, y, z);
@@ -1461,8 +1481,16 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets whether a height was typed that is nought or less, which the attribute cannot take.</summary>
-        internal bool HasWrongHeight => _height != _firstHeight && !(Row.Height > 0.0);
+        /// <summary>Gets whether a height was typed that is not a positive number.</summary>
+        internal bool HasWrongHeight =>
+            _height != _firstHeight && (!BlockNumbers.TryRead(_height, out double h) || !(h > 0.0));
+
+        /// <summary>Gets whether a width factor was typed that is not a positive number.</summary>
+        internal bool HasWrongWidth => !BlockNumbers.TryRead(_width, out double w) || !(w > 0.0);
+
+        /// <summary>Gets whether rotation or oblique angle is not a valid number.</summary>
+        internal bool HasWrongNumber =>
+            !BlockNumbers.TryRead(_rotation, out _) || !BlockNumbers.TryRead(_oblique, out _);
 
         /// <summary>Gets or sets the height, as typed.</summary>
         public string Height
@@ -1518,7 +1546,7 @@ namespace OpenCAD2D.Wpf
             get => _width;
             set
             {
-                if (Set(ref _width, value ?? string.Empty) && BlockNumbers.TryRead(_width, out double w))
+                if (Set(ref _width, value ?? string.Empty) && BlockNumbers.TryRead(_width, out double w) && w > 0.0)
                 {
                     Row.WidthFactor = w;
                 }
@@ -1803,9 +1831,26 @@ namespace OpenCAD2D.Wpf
         /// <summary>Whether what is typed can be kept; where it cannot, the message says why.</summary>
         private bool Check()
         {
-            bool wrong = Rows.Any(r => r.HasWrongHeight);
-            Message = wrong ? "Text height must be set to a positive value." : string.Empty;
-            return !wrong;
+            if (Rows.Any(r => r.HasWrongHeight))
+            {
+                Message = "Text height must be set to a positive value.";
+                return false;
+            }
+
+            if (Rows.Any(r => r.HasWrongWidth))
+            {
+                Message = "Value must be positive and nonzero.";
+                return false;
+            }
+
+            if (Rows.Any(r => r.HasWrongNumber))
+            {
+                Message = "Requires a number.";
+                return false;
+            }
+
+            Message = string.Empty;
+            return true;
         }
 
         internal static string ColorName(int index) =>

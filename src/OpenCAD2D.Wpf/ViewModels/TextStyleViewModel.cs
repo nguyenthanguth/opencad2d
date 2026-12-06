@@ -237,7 +237,18 @@ namespace OpenCAD2D.Wpf
             get => _filter;
             set
             {
-                if (Filters.Contains(value) && Set(ref _filter, value))
+                if (!Filters.Contains(value) || value == _filter)
+                {
+                    return;
+                }
+
+                if (!Settle())
+                {
+                    Raise(nameof(Filter));
+                    return;
+                }
+
+                if (Set(ref _filter, value))
                 {
                     Reload(_selected?.Name);
                 }
@@ -908,7 +919,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The installed family the system matches a name to where the name is not its own (a localized name); null for none.</summary>
         private FontItemViewModel Alias(string name)
         {
-            if (string.IsNullOrWhiteSpace(name) || Path.HasExtension(name))
+            if (string.IsNullOrWhiteSpace(name) || ViewModelPaths.HasExtension(name))
             {
                 return null;
             }
@@ -933,7 +944,7 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            string bare = Path.HasExtension(name) ? Path.GetFileNameWithoutExtension(name) : name;
+            string bare = ViewModelPaths.HasExtension(name) ? ViewModelPaths.GetFileNameWithoutExtension(name) : name;
             return trueType
                 && (
                     SkiaCanvasRenderer.MatchedFamily(bare) != null
@@ -945,7 +956,7 @@ namespace OpenCAD2D.Wpf
         private static bool IsFontFile(string name) =>
             name != null
             && !name.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
-            && Path.GetExtension(name).Length > 0;
+            && ViewModelPaths.GetExtension(name).Length > 0;
 
         /// <summary>A setting changed: Apply enabled where it differs from the style's, the preview drawn again.</summary>
         private void Changed()
@@ -1009,8 +1020,8 @@ namespace OpenCAD2D.Wpf
             if (IsTrueType)
             {
                 string family =
-                    Path.GetExtension(_fontName ?? string.Empty).Length > 0
-                        ? CadTrueTypeFonts.FamilyOf(_fontName) ?? Path.GetFileNameWithoutExtension(_fontName)
+                    ViewModelPaths.GetExtension(_fontName ?? string.Empty).Length > 0
+                        ? CadTrueTypeFonts.FamilyOf(_fontName) ?? ViewModelPaths.GetFileNameWithoutExtension(_fontName)
                         : _fontName;
                 bool bold = _fontStyle.StartsWith("Bold", StringComparison.Ordinal);
                 bool italic = _fontStyle.EndsWith("Italic", StringComparison.Ordinal);
@@ -1077,7 +1088,7 @@ namespace OpenCAD2D.Wpf
             {
                 return BuiltInFont;
             }
-            string extension = Path.GetExtension(file).ToLowerInvariant();
+            string extension = ViewModelPaths.GetExtension(file).ToLowerInvariant();
 
             if (extension == ".ttf" || extension == ".ttc" || extension == ".otf")
             {

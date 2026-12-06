@@ -82,6 +82,8 @@ namespace OpenCAD2D.Wpf
         private string _name = string.Empty;
         private string _height = string.Empty;
         private string _width = string.Empty;
+        private ShownNumber _shownHeight;
+        private ShownNumber _shownWidth;
 
         /// <summary>Makes the dialog over a request.</summary>
         /// <param name="request">The request of VIEW.</param>
@@ -252,25 +254,15 @@ namespace OpenCAD2D.Wpf
             }
 
             CadViewRow row = _selected.Row;
-
-            if (!string.Equals(_name.Trim(), row.Name, StringComparison.Ordinal) && !Changed(Request.Rename(_name)))
-            {
-                return false;
-            }
+            string wantedName = _name;
+            string heightText = _height;
+            string widthText = _width;
+            ShownNumber shownHeight = _shownHeight;
+            ShownNumber shownWidth = _shownWidth;
 
             if (
-                !double.TryParse(
-                    _height.Replace(" ", string.Empty),
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out double height
-                )
-                || !double.TryParse(
-                    _width.Replace(" ", string.Empty),
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out double width
-                )
+                !BlockNumbers.TryRead(heightText, shownHeight, out double height)
+                || !BlockNumbers.TryRead(widthText, shownWidth, out double width)
             )
             {
                 Request.Resize(double.NaN, double.NaN);
@@ -278,10 +270,22 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (
+                !string.Equals(wantedName.Trim(), row.Name, StringComparison.Ordinal)
+                && !Changed(Request.Rename(wantedName))
+            )
+            {
+                return false;
+            }
+
             CadViewRow now = Request.Views.FirstOrDefault(v =>
                 string.Equals(v.Name, Request.Selected, StringComparison.OrdinalIgnoreCase)
             ) ?? row;
-            bool same = Number(height) == Number(now.Height) && Number(width) == Number(now.Width);
+            bool same =
+                heightText == shownHeight.Text
+                && widthText == shownWidth.Text
+                && Math.Abs(height - now.Height) <= 1E-12
+                && Math.Abs(width - now.Width) <= 1E-12;
             return same || Changed(Request.Resize(height, width));
         }
 
@@ -357,6 +361,8 @@ namespace OpenCAD2D.Wpf
             _name = _selected?.Name ?? string.Empty;
             _height = row == null ? string.Empty : Number(row.Height).Replace(" ", string.Empty);
             _width = row == null ? string.Empty : Number(row.Width).Replace(" ", string.Empty);
+            _shownHeight = new ShownNumber(_height, row?.Height ?? 0.0);
+            _shownWidth = new ShownNumber(_width, row?.Width ?? 0.0);
             Raise(nameof(Properties));
             Raise(nameof(PropertiesTitle));
             Raise(nameof(IsNamedChosen));

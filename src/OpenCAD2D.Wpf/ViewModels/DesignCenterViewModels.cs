@@ -487,6 +487,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _selected = null;
                     Items.Clear();
+                    SetSelectedItems(Array.Empty<DesignCenterItemViewModel>());
                     Refill();
                     Raise(nameof(Location));
                     RaiseNavigationCommands();
@@ -1087,9 +1088,13 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            string folder = item.Path == null ? null : Path.GetDirectoryName(item.Path);
-            string full = Path.IsPathRooted(path) || folder == null ? path : Path.Combine(folder, path);
-            return File.Exists(full) ? Path.GetFullPath(full) : null;
+            string folder = item.Path == null ? null : ViewModelPaths.GetDirectoryName(item.Path);
+            string full =
+                ViewModelPaths.IsPathRooted(path) || string.IsNullOrEmpty(folder)
+                    ? path
+                    : ViewModelPaths.Combine(folder, path);
+            string resolved = ViewModelPaths.TryFullPath(full);
+            return resolved != null && File.Exists(resolved) ? resolved : null;
         }
 
         private static IEnumerable<string> DefaultRoots()
@@ -1340,7 +1345,8 @@ namespace OpenCAD2D.Wpf
                 .OrderByDescending(r => r.Path.Length)
                 .FirstOrDefault();
 
-            while (node != null && !string.Equals(node.Path, full, StringComparison.OrdinalIgnoreCase))
+            string target = TrimPathEnd(full);
+            while (node != null && !string.Equals(TrimPathEnd(node.Path), target, StringComparison.OrdinalIgnoreCase))
             {
                 node.IsExpanded = true;
                 node = node.Children.FirstOrDefault(c =>
@@ -1350,6 +1356,9 @@ namespace OpenCAD2D.Wpf
 
             return node;
         }
+
+        private static string TrimPathEnd(string path) =>
+            path == null ? null : path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         private static bool Under(string folder, string path) =>
             folder != null
