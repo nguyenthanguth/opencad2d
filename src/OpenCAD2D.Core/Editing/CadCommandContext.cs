@@ -84,6 +84,9 @@ namespace OpenCAD2D
         /// <summary>The objects selected before the command started, which BLOCK and WBLOCK put into their dialog's objects.</summary>
         internal IReadOnlyList<string> PreSelected => _preSelected;
 
+        /// <summary>Whether objects selected before the command started have not yet been taken.</summary>
+        internal bool HasPreSelection => _preSelected.Count > 0 && !_preSelectionTaken;
+
         /// <summary>Gets or sets whether the document's selection is cleared when the command ends, as AutoCAD clears it after MOVE.</summary>
         public bool ClearsSelection { get; set; }
 
@@ -111,8 +114,9 @@ namespace OpenCAD2D
         {
             IReadOnlyList<string> handles;
 
-            if (_preSelected.Count > 0)
+            if (HasPreSelection)
             {
+                _preSelectionTaken = true;
                 handles = _preSelected;
                 _pickedInOrder = handles;
                 Session.RememberSelection(handles);

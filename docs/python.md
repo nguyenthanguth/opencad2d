@@ -35,11 +35,12 @@ python -m venv .venv
 ```
 
 To have a change made after the last release, build the wheel from a checkout of the repository, in Git
-Bash, from its root. The first two lines build the libraries and the stub generator, the last
+Bash, from its root. The first three lines build the libraries and the stub generator, the last
 two write the stubs and the wheel:
 
 ```bash
 dotnet build src/OpenCAD2D.Core/OpenCAD2D.Core.csproj -c Release
+dotnet build src/OpenCAD2D.Rendering/OpenCAD2D.Rendering.csproj -c Release
 dotnet build tools/OpenCAD2D.PyStubs/OpenCAD2D.PyStubs.csproj -c Release
 bash tools/python/make-stubs.sh
 bash tools/python/build-wheel.sh
@@ -58,7 +59,7 @@ The wheel is 16 404 573 bytes. It holds the three assemblies (`GeometryHelper.dl
 `OpenCAD2D.Remote.dll`) and the seven files that draw with no window ([Rendering without a window](#rendering-without-a-window):
 `OpenCAD2D.Rendering.dll`, `SkiaSharp.dll`, the native `libSkiaSharp.dll` and four `System.*` libraries for .NET Framework), with the
 `Fonts`, `Hatches` and `Linetypes` folders the presenter finds beside them (16 files, 30 256 970 bytes unpacked), the Python module
-(13 files, 226 602 bytes), and the stubs (14 files, 3 478 850 bytes for `GeometryHelper`, 5 files, 1 192 157 bytes for `OpenCAD2D`,
+(16 files, 389 930 bytes), and the stubs (14 files, 3 478 850 bytes for `GeometryHelper`, 5 files, 1 192 157 bytes for `OpenCAD2D`,
 8 files, 9 162 bytes for `System`). It holds no XML documentation and no PDB: the XML is read once, when the stubs are written.
 
 `bash tools/python/verify-python.sh` does all of it, then makes a fresh virtual environment, installs the wheel there and
@@ -278,12 +279,12 @@ GeometryHelperLog.Warn("hello")                                 # messages == [(
 
 Assigning `None` puts the default writer back, and the stubs say so. `None` is `null` to .NET, and any reference-type
 property takes it, but the .NET assemblies carry no nullable annotations to say which ones the library means to take it.
-The stubs go by two things: a property, field or static of a delegate type, and a property whose summary says null, as
-`CadObjectFilter.Layer` does ("null for every layer"): `selection.Layer = None` is "every layer". A property whose comment
-says it throws `ArgumentNullException`, such as `DxfDatabase.Cmaterial` ("null where the header names none"), does not
-take `None` when it is set, whatever its summary says of what it gives. That makes 106 members, 10 of them delegates; the
-other 331 settable reference-type properties accept `None` at run time or not as their code says, and the editor reports
-an assignment of `None` to them. Only the value that is set takes `| None`: what a property gives back is typed as before.
+The stubs infer nullability from the XML documentation ([Stubs and an editor](#stubs-and-an-editor)): a settable reference-type
+property takes `None` unless its comment says it throws `ArgumentNullException`, or `ArgumentException` with a summary that does
+not speak of null (`DxfDatabase.Cmaterial`, "null where the header names none", throws `ArgumentNullException` when set, so its
+setter does not take `None`), giving 306 setters that accept `None` and 214 that do not. Getters, fields and static properties
+whose summary or `<returns>` says they can give null are typed `T | None` (359 members, such as
+`CadApplication.ActiveDocument: CadRemoteDocument | None`).
 
 An event is the exception: `+=` takes a plain function, with the .NET handler's two arguments, and `-=` takes it away:
 
@@ -350,7 +351,7 @@ with one `memmove`. It needs numpy (`pip install "<wheel>[numpy]"`); without it 
 
 | Function | Takes | Gives |
 |---|---|---|
-| `to_numpy(values)` | a .NET array, or an `IEnumerable<T>`, of `Double`, `GeoPoint2` or `GeoPoint3` | a new numpy array, float64: shape `(n,)`, `(n, 2)` or `(n, 3)` |
+| `to_numpy(values)` | a .NET array, or an `IEnumerable<T>`, of `Double`, `Byte`, `GeoPoint2` or `GeoPoint3` | a new numpy array: `float64` shape `(n,)`, `(n, 2)` or `(n, 3)` for doubles/points; `uint8` shape `(n,)` for bytes |
 | `to_doubles(array)` | a 1-D array-like, any length, 0 included | an `Array[Double]` |
 | `to_points2(array)` | an array-like of shape `(n, 2)` | an `Array[GeoPoint2]` |
 | `to_points3(array)` | an array-like of shape `(n, 3)` | an `Array[GeoPoint3]` |
@@ -548,8 +549,8 @@ len(drawing.commit())                          # 5
 ```
 
 `blocks.add(name, entities, base_point)` queues a block made of copies of the objects given (`GeometryHelper.Dxf` entities or
-`Entity` objects; they are not added to the drawing by this), and `add_insert(name, insert, scale, rotation)` places a block the
-drawing has or one made in the same commit. A commit that makes the styles, the linetype, the block and the objects that use them
+`Entity` objects; they are not added to the drawing by this), and `add_insert(name, insert, scale, rotation, layout, attributes)` places a block the
+drawing has or one made in the same commit, in model space or in `layout`, optionally filling block attributes by tag. A commit that makes the styles, the linetype, the block and the objects that use them
 is one undo step, and one `Undo()` takes all of it back:
 
 ```python
@@ -565,12 +566,12 @@ drawing.net.Undo()                                          # True
 ```
 
 The numbers above came from a run of the built wheel on .NET 8 and on .NET Framework 4.8; the code blocks of this section are run as
-a test, each line that ends in a comment with the value it gives checked against it (`test_k2_guide_examples.py`). Not in the calls: attributes on `add_insert`, an associative hatch, a custom `.pat` file, and a style of
+a test, each line that ends in a comment with the value it gives checked against it (`test_k2_guide_examples.py`). Not in the calls: an associative hatch, a custom `.pat` file, and a style of
 any other kind (multileader, table, multiline); for those below.
 
 #### Going below the calls
 
-`drawing.net` is the `CadDocument` for a drawing of a file and of the app, and the `GeometryHelper.Dxf` records and entities are
+`drawing.net` is the `CadDocument` for a drawing of a file (`open_file` and `new_file`), and the `GeometryHelper.Dxf` records and entities are
 there to use: `GeometryHelper.Dxf` for the objects, `OpenCAD2D` for the editing. A change made straight in
 `drawing.net.Database` is not an edit of the document: it is not in the undo list, and the canvas does not know of it. One made through
 `CadDocument.ApplyEdit` is, and so is every call above. `ApplyEdit(name, records, apply)` runs `apply(scope)` as one undo step called `name`,
@@ -591,7 +592,8 @@ result = drawing.net.ApplyEdit("TITLE STYLE", Array[CadEditRecord]([]), Action[C
 result.Succeeded                                   # True
 ```
 
-A drawing from `connect()` has no `Database`: `drawing.net` is a `CadRemoteDocument`, and the calls above are the way to write
+A drawing of the app — whether from `connect()` outside the app or from `active_drawing()` in a Python tool — has no `Database`
+or `ApplyEdit`: `drawing.net` is a `CadRemoteDocument`, and the calls above are the way to write
 there ([Driving a running app](#driving-a-running-app); `AddRecords` is the call of the client library that carries them).
 
 ### Typed entities
@@ -1675,7 +1677,8 @@ The same library runs in the app's tools. OpenCAD2D loads a Python tool, a folde
 and a `plugin.json`, from a Pythons folder at start, from APPLOAD and PYLOAD, and runs a lone `.py` with PYRUN; a function
 marked `@command("C1")` becomes a command that asks the user for points, distances and objects through `opencad2d.cad`, with
 one undo step for the whole run. Python does not run inside the app: each tool runs in a `python.exe` of its own, started at its
-first command, with a venv of its own made from a CPython 3.11 to 3.15 of your own, which Global settings can name; the wheel is
+first command, with a venv of its own made from the Python set in Global settings, a 64-bit CPython 3.11 to 3.15 installed on
+the machine, or the Python 3.12.10 runtime the setup ships in `python\runtime\python.exe`; the wheel is
 not installed there, as the app brings its own copy of the package. [Python commands and tools](presenter/python.md) is the guide.
 
 ## Stubs and an editor

@@ -17,7 +17,8 @@ namespace OpenCAD2D.Lisp
                         ToDouble(Number(a[0])),
                         a.Length > 1 ? Int(a[1]) : Setting("LUNITS", 2),
                         a.Length > 2 ? Int(a[2]) : Setting("LUPREC", 4),
-                        Setting("DIMZIN", 0)
+                        Setting("DIMZIN", 0),
+                        Setting("UNITMODE", 0) != 0
                     )
                 )
             );
@@ -29,7 +30,8 @@ namespace OpenCAD2D.Lisp
                         a.Length > 2 ? Int(a[2]) : Setting("AUPREC", 0),
                         Setting("DIMZIN", 0),
                         RealSetting("ANGBASE", 0.0),
-                        Setting("ANGDIR", 0) != 0
+                        Setting("ANGDIR", 0) != 0,
+                        Setting("UNITMODE", 0) != 0
                     )
                 )
             );

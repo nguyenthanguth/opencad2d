@@ -1759,7 +1759,15 @@ namespace OpenCAD2D
                 ? null
                 : "The parameter cannot be set to 0.  Enter a non-zero number or expression.";
 
-        /// <summary>Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR.</summary>
+        /// <summary>
+        /// Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR. When
+        /// <paramref name="positiveOnly"/> is true (Angle between), typed zero or negative angles are refused with
+        /// "Value must be positive and nonzero." and zero or negative expressions with "The parameter cannot be set to 0
+        /// or negative value.  Enter a positive number or expression."; otherwise (Fill angle), typed zero is refused with
+        /// "The parameter cannot be set to 0.  Enter a non-zero number or expression.", an EXpression of zero keeps the
+        /// current fill silently and returns to the option prompt, negative typed angles set clockwise, and negative
+        /// Fill angle expressions are normalised modulo 360 into (0, 360] while remembering the entered expression.
+        /// </summary>
         private static IEnumerable<CadPrompt> AskArrayAngle(
             CadCommandContext c,
             string message,
@@ -1783,31 +1791,21 @@ namespace OpenCAD2D
                 if (c.Input.Is("EXpression"))
                 {
                     var evaluated = new Ref<double?>();
-
-                    foreach (
-                        CadPrompt prompt in AskArrayExpression(
-                            c,
-                            offered,
+                    Func<double, string> validate = positiveOnly
+                        ? (Func<double, string>)(
                             v =>
-                                positiveOnly
-                                    ? (
-                                        v <= angleTolDeg
-                                            ? "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression."
-                                            : null
-                                    )
-                                    : (
-                                        Math.Abs(v) <= angleTolDeg
-                                            ? "The parameter cannot be set to 0.  Enter a non-zero number or expression."
-                                            : null
-                                    ),
-                            evaluated
+                                v <= angleTolDeg
+                                    ? "The parameter cannot be set to 0 or negative value.  Enter a positive number or expression."
+                                    : null
                         )
-                    )
+                        : null;
+
+                    foreach (CadPrompt prompt in AskArrayExpression(c, offered, validate, evaluated))
                     {
                         yield return prompt;
                     }
 
-                    if (evaluated.Value.HasValue)
+                    if (evaluated.Value.HasValue && (positiveOnly || Math.Abs(evaluated.Value.Value) > angleTolDeg))
                     {
                         double deg = evaluated.Value.Value;
 
