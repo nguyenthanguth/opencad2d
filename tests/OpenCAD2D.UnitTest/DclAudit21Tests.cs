@@ -99,13 +99,35 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Inc", k2.Get("label"));
             Assert.Equal(8, k2.GetInteger("width"));
             Assert.Equal(3, k2.GetInteger("height"));
+
+            // S1: self-extension written before a later non-cyclic definition parses as on base (last definition wins),
+            // while real self-extension cycles still report "Tile \"b\" loops.".
+            DclFile forward = Parse(
+                "b : b { key = \"bb\"; label = \"x\"; }\n"
+                    + "b : button { label = \"y\"; }\n"
+                    + "d : dialog { b; ok_only; }"
+            );
+            DclTile fb = forward.NewDialog("d").Children[0];
+            Assert.Equal("button", fb.Kind);
+            Assert.Equal("y", fb.Get("label"));
+
+            DclException singleLoop = Assert.Throws<DclException>(() => Parse("b : b { }"));
+            Assert.Equal("Tile \"b\" loops.", singleLoop.What);
+            DclException doubleLoop = Assert.Throws<DclException>(() =>
+                Parse("b : b { label = \"1\"; }\nb : b { label = \"2\"; }")
+            );
+            Assert.Equal("Tile \"b\" loops.", doubleLoop.What);
         }
 
-        // Row #56 (part 1): Definitions before @include in the main file are visible inside the included file.
+        // Row #56 (part 1) & S2: Definitions before @include are visible inside the included file and resolve in the outer file's scope.
         [Fact]
         public void DclParser_ExposesDefinitionsBeforeIncludeToIncludedFile()
         {
-            var files = new Dictionary<string, string> { ["dlg.dcl"] = "d : dialog { my_btn; ok_only; }" };
+            var files = new Dictionary<string, string>
+            {
+                ["dlg.dcl"] = "d : dialog { my_btn; ok_only; }",
+                ["inc.dcl"] = "base_x : toggle { label = \"inner\"; }\nk : my_btn { key = \"kk\"; }",
+            };
             DclFile file = Parse("my_btn : button { label = \"Before\"; width = 12; }\n@include \"dlg.dcl\"", files);
 
             DclTile dialog = file.NewDialog("d");
@@ -113,6 +135,22 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(dialog.Descendants(), t =>
                 t.Kind == "button" && t.Get("label") == "Before" && t.GetInteger("width") == 12
             );
+
+            // S2: my_btn defined in outer resolves its parent base_x in outer's scope (button/outer), not inc.dcl's (toggle/inner).
+            DclFile scoped = Parse(
+                "base_x : button { label = \"outer\"; }\n"
+                    + "my_btn : base_x { }\n"
+                    + "@include \"inc.dcl\"\n"
+                    + "d : dialog { k; : my_btn { key = \"mm\"; } ok_only; }",
+                files
+            );
+            DclTile scopedDialog = scoped.NewDialog("d");
+            DclTile kk = scopedDialog.Find("kk");
+            DclTile mm = scopedDialog.Find("mm");
+            Assert.Equal("button", kk.Kind);
+            Assert.Equal("outer", kk.Get("label"));
+            Assert.Equal("button", mm.Kind);
+            Assert.Equal("outer", mm.Get("label"));
         }
 
         // Row #57: radio_button initial value normalized to "0"/"1" and mutual exclusion enforced in radio_cluster.
@@ -160,6 +198,10 @@ namespace OpenCAD2D.UnitTest
                 Environment.CurrentDirectory = _root;
                 var libRoot = new DclLibrary(() => new[] { Path.Combine(_root, "other") });
                 Assert.Equal(-1, libRoot.Load(rootRelative));
+
+                // Drive-relative path (e.g. D:valid.dcl) resolves as on base (AutoCAD findfile resolves drive-relative paths).
+                string drivePrefix = Path.GetPathRoot(validPath).Substring(0, 2);
+                Assert.True(libRoot.Load(drivePrefix + "valid.dcl") > 0);
             }
             finally
             {

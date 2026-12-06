@@ -281,14 +281,22 @@ namespace OpenCAD2D.UnitTest
             doc.Ucs.Save("Valid");
             CadCommandSession session = Session(doc);
             CadUcsDialogError err = null;
+            CadUcsDialogError longInvalid = null;
+            CadUcsDialogError longValid = null;
             RunUcsman(session, r =>
             {
                 CadUcsDialogRow row = r.Rows.Single(x => x.Name == "Valid");
                 err = r.Rename(row, "A\r\nB");
+                longInvalid = r.Rename(row, new string('A', 290) + "<" + new string('B', 9));
+                longValid = r.Rename(row, new string('A', 300));
                 r.Action = CadDialogAction.Cancel;
             });
             Assert.NotNull(err);
             Assert.Equal("UCS - Unsupported Characters", err.Title);
+            Assert.NotNull(longInvalid);
+            Assert.Equal("UCS - Unsupported Characters", longInvalid.Title);
+            Assert.NotNull(longValid);
+            Assert.Equal("UCS - Text Length", longValid.Title);
         }
 
         // Row #54: UCS OBject preserves Origin.Z and refuses non-planar DxfDBPoint / DxfLine Normal (measured in AutoCAD 2021).

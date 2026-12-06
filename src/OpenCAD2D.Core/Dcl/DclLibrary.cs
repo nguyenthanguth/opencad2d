@@ -97,7 +97,7 @@ namespace OpenCAD2D.Dcl
                     return File.Exists(withExtension) ? Path.GetFullPath(withExtension) : null;
                 }
 
-                if (Path.IsPathRooted(withExtension))
+                if (withExtension[0] == '\\' || withExtension[0] == '/')
                 {
                     return null;
                 }

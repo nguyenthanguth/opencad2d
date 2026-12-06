@@ -282,21 +282,21 @@ namespace OpenCAD2D
                 );
             }
 
+            if (!HasValidCharacters(trimmed))
+            {
+                return new CadUcsDialogError(
+                    "UCS - Unsupported Characters",
+                    "The name contains unsupported characters.",
+                    "The following characters are not supported: \\ < > / ? \" : ; * | , = `"
+                );
+            }
+
             if (trimmed.Length > LongestName)
             {
                 return new CadUcsDialogError(
                     "UCS - Text Length",
                     "The name must be at most 255 characters long.",
                     string.Empty
-                );
-            }
-
-            if (!CadLayerEditor.IsLayerName(trimmed))
-            {
-                return new CadUcsDialogError(
-                    "UCS - Unsupported Characters",
-                    "The name contains unsupported characters.",
-                    "The following characters are not supported: \\ < > / ? \" : ; * | , = `"
                 );
             }
 
@@ -555,6 +555,22 @@ namespace OpenCAD2D
             _manager.ChangeIconSelectable(IconSelectable);
             _manager.ChangeSaveWithViewport(SaveWithViewport);
             _manager.ChangeFollowToPlan(FollowToPlan);
+        }
+
+        /// <summary>Checks every character of <paramref name="name"/> through <see cref="CadLayerEditor.IsLayerName"/> without rejecting names longer than 255 characters here, so unsupported characters are reported before length.</summary>
+        private static bool HasValidCharacters(string name)
+        {
+            for (int offset = 0; offset < name.Length; offset += LongestName)
+            {
+                int length = Math.Min(LongestName, name.Length - offset);
+
+                if (!CadLayerEditor.IsLayerName(name.Substring(offset, length)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Whether a name is taken: by World, Previous or Unnamed, by another named system, or by one of the drawing the presenter could not read.</summary>

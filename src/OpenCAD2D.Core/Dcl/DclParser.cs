@@ -44,7 +44,7 @@ namespace OpenCAD2D.Dcl
                 new[] { DclBase.Path },
                 new Dictionary<string, DclTile>(),
                 Array.Empty<DclTile>(),
-                Array.Empty<RawTile>(),
+                null,
                 new int[1]
             )
         );
@@ -86,7 +86,7 @@ namespace OpenCAD2D.Dcl
                 new[] { path },
                 predefined,
                 Array.Empty<DclTile>(),
-                Array.Empty<RawTile>(),
+                null,
                 new int[1]
             );
 
@@ -105,7 +105,7 @@ namespace OpenCAD2D.Dcl
             IReadOnlyList<string> chain,
             IReadOnlyDictionary<string, DclTile> predefined,
             IReadOnlyList<DclTile> priorIncluded,
-            IReadOnlyList<RawTile> priorRaw,
+            Resolver parentScope,
             int[] tileCount
         )
         {
@@ -134,6 +134,17 @@ namespace OpenCAD2D.Dcl
 
                     DclToken name = reader.Expect(DclTokenKind.String);
                     reader.ConsumeOptionalSemicolon();
+                    List<DclTile> includedSoFar = priorIncluded.Concat(included).ToList();
+                    Resolver scopeBeforeInclude =
+                        definitions.Count > 0
+                            ? new Resolver(
+                                new List<RawTile>(definitions),
+                                includedSoFar,
+                                parentScope,
+                                predefined,
+                                tileCount
+                            )
+                            : parentScope;
                     included.AddRange(
                         Include(
                             name.Text,
@@ -142,8 +153,8 @@ namespace OpenCAD2D.Dcl
                             include,
                             chain,
                             predefined,
-                            priorIncluded.Concat(included).ToList(),
-                            priorRaw.Concat(definitions).ToList(),
+                            includedSoFar,
+                            scopeBeforeInclude,
                             tileCount
                         )
                     );
@@ -186,10 +197,9 @@ namespace OpenCAD2D.Dcl
             }
 
             return new Resolver(
-                path,
                 definitions,
                 priorIncluded.Concat(included),
-                priorRaw,
+                parentScope,
                 predefined,
                 tileCount
             ).ResolveAll(included);
@@ -203,7 +213,7 @@ namespace OpenCAD2D.Dcl
             IReadOnlyList<string> chain,
             IReadOnlyDictionary<string, DclTile> predefined,
             IReadOnlyList<DclTile> priorIncluded,
-            IReadOnlyList<RawTile> priorRaw,
+            Resolver parentScope,
             int[] tileCount
         )
         {
@@ -250,7 +260,7 @@ namespace OpenCAD2D.Dcl
                 chain.Concat(new[] { foundPath }).ToArray(),
                 predefined,
                 priorIncluded,
-                priorRaw,
+                parentScope,
                 tileCount
             );
         }
@@ -428,12 +438,9 @@ namespace OpenCAD2D.Dcl
         /// <summary>Follows each definition's chain of parents down to a primitive, once.</summary>
         private sealed class Resolver
         {
-            private readonly string _path;
             private readonly List<RawTile> _definitions;
             private readonly Dictionary<string, RawTile> _own = new Dictionary<string, RawTile>(StringComparer.Ordinal);
-            private readonly Dictionary<string, RawTile> _prior = new Dictionary<string, RawTile>(
-                StringComparer.Ordinal
-            );
+            private readonly Resolver _parentScope;
             private readonly Dictionary<string, DclTile> _outer = new Dictionary<string, DclTile>(
                 StringComparer.Ordinal
             );
@@ -442,26 +449,20 @@ namespace OpenCAD2D.Dcl
             private readonly int[] _tileCount;
 
             internal Resolver(
-                string path,
                 List<RawTile> definitions,
                 IEnumerable<DclTile> included,
-                IEnumerable<RawTile> priorRaw,
+                Resolver parentScope,
                 IReadOnlyDictionary<string, DclTile> predefined,
                 int[] tileCount
             )
             {
-                _path = path;
                 _definitions = definitions;
+                _parentScope = parentScope;
                 _tileCount = tileCount;
 
                 foreach (RawTile definition in definitions)
                 {
                     _own[definition.Name] = definition;
-                }
-
-                foreach (RawTile definition in priorRaw)
-                {
-                    _prior[definition.Name] = definition;
                 }
 
                 // Of two definitions with one name the later wins: the predefined first, then the included, in order.
@@ -487,6 +488,26 @@ namespace OpenCAD2D.Dcl
                 }
 
                 return all;
+            }
+
+            private bool HasInScope(string name) =>
+                _own.ContainsKey(name) || (_parentScope != null && _parentScope.HasInScope(name));
+
+            private bool TryResolveInScope(string name, int depth, out DclTile resolved)
+            {
+                if (_own.TryGetValue(name, out RawTile raw))
+                {
+                    resolved = ResolveDefinition(raw, depth);
+                    return true;
+                }
+
+                if (_parentScope != null)
+                {
+                    return _parentScope.TryResolveInScope(name, depth, out resolved);
+                }
+
+                resolved = null;
+                return false;
             }
 
             private void CountTile(string file, int line)
@@ -553,13 +574,11 @@ namespace OpenCAD2D.Dcl
                     {
                         ownParent = raw.Shadowed;
                     }
-                    else if (_outer.ContainsKey(raw.Parent) || _prior.ContainsKey(raw.Parent))
+                    else if (
+                        _outer.ContainsKey(raw.Parent) || (_parentScope != null && _parentScope.HasInScope(raw.Parent))
+                    )
                     {
                         hasOwn = false;
-                    }
-                    else
-                    {
-                        ownParent = raw;
                     }
                 }
 
@@ -578,22 +597,15 @@ namespace OpenCAD2D.Dcl
                     children = outerParent.Children.Select(child => child.Copy(() => CountTile(raw.File, raw.Line)));
                     parentInheritanceDepth = outerParent.InheritanceDepth;
                 }
-                else if (_prior.TryGetValue(raw.Parent, out RawTile priorParent))
+                else if (
+                    _parentScope != null
+                    && _parentScope.TryResolveInScope(raw.Parent, depth + 1, out DclTile priorParent)
+                )
                 {
-                    if (
-                        isDefinitionRoot
-                        && string.Equals(raw.Name, raw.Parent, StringComparison.Ordinal)
-                        && ReferenceEquals(priorParent, raw)
-                    )
-                    {
-                        priorParent = raw.Shadowed ?? raw;
-                    }
-
-                    DclTile parent = ResolveDefinition(priorParent, depth + 1);
-                    kind = parent.Kind;
-                    attributes = parent.Attributes.Values;
-                    children = parent.Children.Select(child => child.Copy(() => CountTile(raw.File, raw.Line)));
-                    parentInheritanceDepth = parent.InheritanceDepth;
+                    kind = priorParent.Kind;
+                    attributes = priorParent.Attributes.Values;
+                    children = priorParent.Children.Select(child => child.Copy(() => CountTile(raw.File, raw.Line)));
+                    parentInheritanceDepth = priorParent.InheritanceDepth;
                 }
                 else if (Array.IndexOf(Primitives, raw.Parent) >= 0)
                 {
