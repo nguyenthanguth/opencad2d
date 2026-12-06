@@ -13,7 +13,8 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public class ViewportCommandsInMspaceTests
     {
-        private const string MviewPrompt = "Specify corner of viewport or [Fit/Object/Polygonal] <Fit>:";
+        private const string MviewPrompt =
+            "Specify corner of viewport or [ON/OFF/Fit/Shadeplot/Lock/NEw/NAmed/Object/Polygonal/Restore/LAyer/2/3/4] <Fit>:";
 
         /// <summary>A layout with a viewport 200 by 100 worked through, as MSPACE leaves it.</summary>
         private static CadDocument InsideAViewport(out CadCommandSession session, out string handle)

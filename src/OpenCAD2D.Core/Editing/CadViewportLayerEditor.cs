@@ -552,7 +552,7 @@ namespace OpenCAD2D
             string viewport
         ) => RemoveOverrides(document, layers, viewport, "LAYER");
 
-        private static CadEditResult RemoveOverrides(
+        internal static CadEditResult RemoveOverrides(
             CadDocument document,
             IEnumerable<string> layers,
             string viewport,

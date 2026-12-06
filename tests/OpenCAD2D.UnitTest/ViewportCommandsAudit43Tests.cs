@@ -224,5 +224,189 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(405.0, a3Vp.Width, 6);
             Assert.Equal(257.0, a3Vp.Height, 6);
         }
+
+        private const string ExpectedMviewPrompt =
+            "Specify corner of viewport or [ON/OFF/Fit/Shadeplot/Lock/NEw/NAmed/Object/Polygonal/Restore/LAyer/2/3/4] <Fit>:";
+
+        [Theory]
+        [InlineData("MVIEW")]
+        [InlineData("VPORTS")]
+        [InlineData("-VPORTS")]
+        public void Row1_MviewAndVportsOnLayout_ShowFullAutoCad2021Prompt(string command)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+
+            Run(session, command);
+            Assert.True(session.IsRunning);
+            Assert.Equal(ExpectedMviewPrompt, session.PromptText);
+            Run(session, Esc);
+        }
+
+        [Fact]
+        public void Row1_Mview_OnOffLockShadeplotAndLayerReset_MatchAutoCad2021()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "-LAYER", "N", "L1", Enter);
+            Run(session, "LINE", P(0, 0), P(100, 80), Enter);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MVIEW", P(10, 10), P(90, 70));
+            string vp = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number != 1).Handle;
+
+            // Lock: empty Enter refuses with "Invalid option keyword." and re-asks, then ON locks and OFF unlocks.
+            Run(session, "MVIEW", "L", Enter);
+            Assert.True(session.IsRunning);
+            Assert.Equal("Invalid option keyword.", session.History.Last());
+            Assert.Equal("Viewport View Locking [ON/OFF]:", session.PromptText);
+            Run(session, "ON", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.True(Entity<DxfViewport>(document, vp).Locked);
+
+            Run(session, "-VPORTS", "L", "OFF", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.False(Entity<DxfViewport>(document, vp).Locked);
+
+            // OFF and ON toggle viewport.On (and group 68 / 90 bit 0x20000).
+            Run(session, "MVIEW", "OFF", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.False(Entity<DxfViewport>(document, vp).On);
+
+            Run(session, "MVIEW", "ON", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.True(Entity<DxfViewport>(document, vp).On);
+
+            // Shadeplot: Hidden sets both ShadePlot=Hidden and HiddenLinesRemoved=true; Wireframe/AsDisplayed clear HiddenLinesRemoved.
+            Run(session, "MVIEW", "S", "H", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfShadePlotType.Hidden, Entity<DxfViewport>(document, vp).ShadePlot);
+            Assert.True(Entity<DxfViewport>(document, vp).HiddenLinesRemoved);
+
+            Run(session, "MVIEW", "S", "W", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfShadePlotType.Wireframe, Entity<DxfViewport>(document, vp).ShadePlot);
+            Assert.False(Entity<DxfViewport>(document, vp).HiddenLinesRemoved);
+
+            Run(session, "MVIEW", "S", "A", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfShadePlotType.AsDisplayed, Entity<DxfViewport>(document, vp).ShadePlot);
+            Assert.False(Entity<DxfViewport>(document, vp).HiddenLinesRemoved);
+
+            // LAyer: No returns to main MVIEW prompt; Yes removes viewport layer property overrides.
+            Assert.True(
+                CadViewportLayerEditor
+                    .SetColor(document, vp, "L1", DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1))
+                    .Succeeded
+            );
+            Assert.True(document.Database.LayerTable["L1"].HasViewportOverrides(Entity<DxfViewport>(document, vp)));
+
+            Run(session, "MVIEW", "LA", "N");
+            Assert.True(session.IsRunning);
+            Assert.Equal(ExpectedMviewPrompt, session.PromptText);
+            Run(session, Esc);
+
+            Run(session, "MVIEW", "LA", "Y", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.False(document.Database.LayerTable["L1"].HasViewportOverrides(Entity<DxfViewport>(document, vp)));
+        }
+
+        [Fact]
+        public void Row1_Mview_MultiViewport234RestoreNewAndNamed_CreateExpectedViewports()
+        {
+            CadDocument document = Blank();
+            CadSpace layout = document.Spaces[1];
+            layout.Layout.CanonicalMediaName = "Letter_(215.90_x_279.40_MM)";
+            layout.Layout.PlotPaperUnits = DxfPlotPaperUnit.Inches;
+            layout.Layout.PlotRotation = DxfPlotRotation.Degrees090;
+            layout.Layout.PlotPaperMargins = new DxfExtents2d(
+                new GeometryHelper.Geometry.GeoPoint2(6.35, 6.35),
+                new GeometryHelper.Geometry.GeoPoint2(6.35, 6.35)
+            );
+            layout.Layout.PlotOrigin = new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0);
+            layout.ForgetPaper();
+
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", P(0, 0), P(100, 80), Enter);
+
+            // Save a 2-vertical tiled config in Model space and a named model view.
+            Run(session, "-VPORTS", "2", "V");
+            Run(session, "-VPORTS", "SA", "My2V");
+            Run(session, "-VPORTS", "SI");
+            Run(session, "-VIEW", "S", "MyView");
+
+            document.CurrentSpace = layout;
+
+            // MVIEW 2 Vertical Fit -> two 5.25 x 8.0 viewports covering printable area (0,0)-(10.5,8.0).
+            Run(session, "MVIEW", "2", "V", "F");
+            DxfViewport[] two = All<DxfViewport>(layout).Where(v => v.Number != 1).ToArray();
+            Assert.Equal(2, two.Length);
+            Assert.Equal(5.25, two[0].Width, 6);
+            Assert.Equal(8.0, two[0].Height, 6);
+            Assert.Equal(2.625, two[0].CenterPoint.X, 6);
+            Assert.Equal(7.875, two[1].CenterPoint.X, 6);
+            Assert.True(document.Undo());
+            Assert.DoesNotContain(All<DxfViewport>(layout), v => v.Number != 1);
+
+            // MVIEW 3 Right on (0,0)-(10,6): two 5x3 left viewports and one 5x6 right viewport.
+            Run(session, "MVIEW", "3", "R", P(0, 0), P(10, 6));
+            DxfViewport[] three = All<DxfViewport>(layout).Where(v => v.Number != 1).ToArray();
+            Assert.Equal(3, three.Length);
+            Assert.Contains(three, v =>
+                System.Math.Abs(v.CenterPoint.X - 7.5) < 1e-6 && System.Math.Abs(v.Height - 6.0) < 1e-6
+            );
+            Assert.Contains(three, v =>
+                System.Math.Abs(v.CenterPoint.X - 2.5) < 1e-6 && System.Math.Abs(v.CenterPoint.Y - 4.5) < 1e-6
+            );
+            Assert.Contains(three, v =>
+                System.Math.Abs(v.CenterPoint.X - 2.5) < 1e-6 && System.Math.Abs(v.CenterPoint.Y - 1.5) < 1e-6
+            );
+            Assert.True(document.Undo());
+
+            // MVIEW 4 Fit -> four 5.25 x 4.0 viewports covering (0,0)-(10.5,8.0).
+            Run(session, "MVIEW", "4", "F");
+            DxfViewport[] four = All<DxfViewport>(layout).Where(v => v.Number != 1).ToArray();
+            Assert.Equal(4, four.Length);
+            Assert.All(four, v =>
+            {
+                Assert.Equal(5.25, v.Width, 6);
+                Assert.Equal(4.0, v.Height, 6);
+            });
+            Assert.True(document.Undo());
+
+            // MVIEW Restore: missing name refuses & re-asks, then My2V on (0,0)-(10,6) creates two 5x6 viewports.
+            Run(session, "MVIEW", "R", "NoSuch");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Cannot find viewport configuration \"NoSuch\".", session.History.Last());
+            Run(session, "My2V", P(0, 0), P(10, 6));
+            Assert.False(session.IsRunning);
+            DxfViewport[] restored = All<DxfViewport>(layout).Where(v => v.Number != 1).ToArray();
+            Assert.Equal(2, restored.Length);
+            Assert.All(restored, v =>
+            {
+                Assert.Equal(5.0, v.Width, 6);
+                Assert.Equal(6.0, v.Height, 6);
+            });
+            Assert.True(document.Undo());
+
+            // MVIEW NEw: model box (10,10)-(90,70), Enter to accept, placed at (5,4).
+            Run(session, "MVIEW", "NE", P(10, 10), P(90, 70), Enter, P(5, 4));
+            Assert.False(session.IsRunning);
+            DxfViewport fromNew = Assert.Single(All<DxfViewport>(layout), v => v.Number != 1);
+            Assert.Equal(5.0, fromNew.CenterPoint.X, 6);
+            Assert.Equal(4.0, fromNew.CenterPoint.Y, 6);
+            Assert.Equal(50.0, fromNew.ViewCenter.X, 6);
+            Assert.Equal(40.0, fromNew.ViewCenter.Y, 6);
+            Assert.Equal(60.0, fromNew.ViewHeight, 6);
+            Assert.Equal(80.0 / 60.0, fromNew.Width / fromNew.Height, 6);
+            Assert.True(document.Undo());
+
+            // MVIEW NAmed: named model view MyView placed at (2,2).
+            Run(session, "MVIEW", "NA", "MyView", P(2, 2));
+            Assert.False(session.IsRunning);
+            DxfViewport fromNamed = Assert.Single(All<DxfViewport>(layout), v => v.Number != 1);
+            Assert.Equal(2.0, fromNamed.CenterPoint.X, 6);
+            Assert.Equal(2.0, fromNamed.CenterPoint.Y, 6);
+        }
     }
 }
