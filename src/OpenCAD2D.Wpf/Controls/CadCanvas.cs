@@ -1966,7 +1966,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (
                 e.ChangedButton == MouseButton.Left
-                && ((KeysHeld?.Invoke() ?? Keyboard.Modifiers) & ModifierKeys.Control) != 0
+                && (Modifiers & ModifierKeys.Control) != 0
                 && !IsRunning
                 && HyperlinkClicked != null
                 && HyperlinkTooltip != null
@@ -2018,7 +2018,7 @@ namespace OpenCAD2D.Wpf
                     CancelGesture();
                     Session?.EndWindow();
                     _swallowUp = true;
-                    SelectBox(corner, from, end, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+                    SelectBox(corner, from, end, (Modifiers & ModifierKeys.Shift) != 0);
                 }
                 else if (CadPicking.WantsPoint(Session) || ReadsInput)
                 {
@@ -2033,7 +2033,7 @@ namespace OpenCAD2D.Wpf
                     CadGripKind kind = _grips[_hotGrip].Grip.Kind;
 
                     if (
-                        (Keyboard.Modifiers & ModifierKeys.Shift) == 0
+                        (Modifiers & ModifierKeys.Shift) == 0
                         && (
                             kind == CadGripKind.CustomFlip
                             || kind == CadGripKind.CustomList
@@ -2046,7 +2046,7 @@ namespace OpenCAD2D.Wpf
                         _swallowUp = true;
                         CustomGripClicked?.Invoke(this, new CadGripEventArgs(grip.Key, grip.Value));
                     }
-                    else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                    else if ((Modifiers & ModifierKeys.Shift) != 0)
                     {
                         if (!_hot.Remove(grip))
                         {
@@ -2181,7 +2181,7 @@ namespace OpenCAD2D.Wpf
                 List<GeoPoint2> lasso = _lasso;
                 _lasso = null;
                 ReleaseMouseCapture();
-                bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                bool shift = (Modifiers & ModifierKeys.Shift) != 0;
 
                 if (lasso != null && CadPicking.IsLoop(lasso))
                 {
@@ -2236,7 +2236,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (
                 e.ChangedButton == MouseButton.Right
-                && (Keyboard.Modifiers & ModifierKeys.Shift) != 0
+                && (Modifiers & ModifierKeys.Shift) != 0
                 && CadPicking.WantsModifiers(Session)
             )
             {
@@ -2399,8 +2399,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets where a mouse event happened; null for the mouse itself. A test sets it, having no mouse to move.</summary>
         internal Func<MouseEventArgs, Point> Pointer { get; set; }
 
-        /// <summary>The modifier keys held for a Ctrl+click on a hyperlink, which a test sets in the place of the keyboard's; null reads the keyboard.</summary>
+        /// <summary>The modifier keys held, which a test sets in place of the keyboard's; null reads the keyboard.</summary>
         internal Func<ModifierKeys> KeysHeld { get; set; }
+
+        private ModifierKeys Modifiers => KeysHeld != null ? KeysHeld() : Keyboard.Modifiers;
 
         private bool IsRunning => Session != null && Session.IsRunning;
 
@@ -4385,7 +4387,7 @@ namespace OpenCAD2D.Wpf
             }
 
             // TRIM and EXTEND preview the other's result while Shift is held, as a pick with it gives.
-            preview.Shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            preview.Shift = (Modifiers & ModifierKeys.Shift) != 0;
             double tolerance = 0.5 * scale / view.PixelsPerUnit;
             DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
             IReadOnlyList<Affine2> moves = preview.Moves(target);
@@ -5016,7 +5018,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (Snap != null && Snap.AcquiresWithShift && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
+            if (Snap != null && Snap.AcquiresWithShift && (Modifiers & ModifierKeys.Shift) == 0)
             {
                 return false;
             }
@@ -5368,7 +5370,7 @@ namespace OpenCAD2D.Wpf
             }
 
             // A field of dynamic input that holds a number gives the point, the click its direction or its distance.
-            bool control = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            bool control = (Modifiers & ModifierKeys.Control) != 0;
             GeoPoint2? fields =
                 HeldAt != null && CadPicking.WantsPoint(Session)
                     ? HeldAt(

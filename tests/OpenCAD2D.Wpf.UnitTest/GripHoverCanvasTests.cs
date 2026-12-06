@@ -2,12 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -38,35 +36,35 @@ namespace OpenCAD2D.Wpf.UnitTest
         /// Runs a test on an STA thread: a polyline of the vertices (x, y, bulge each) at handle "P" selected under a canvas of
         /// 800 by 600 showing -20,-20 to 120,120.
         /// </summary>
-        private static void OnCanvas(bool closed, double[] xyBulge, Action<MainViewModel, CadCanvas> test)
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
+        private static void OnCanvas(bool closed, double[] xyBulge, Action<MainViewModel, CadCanvas> test) =>
+            PythonWindowKit.OnWindowThread(() =>
             {
+                var database = new DxfDatabase("AC1027");
+                var polyline = new DxfPolyline();
+
+                for (int i = 0; i + 2 < xyBulge.Length; i += 3)
+                {
+                    polyline.AddVertexAt(i / 3, new GeoPoint2(xyBulge[i], xyBulge[i + 1]), xyBulge[i + 2], 0, 0);
+                }
+
+                polyline.Closed = closed;
+                database.ModelSpace.AppendEntity(polyline);
+                var line = new DxfLine(new GeoPoint3(0, 110, 0), new GeoPoint3(100, 110, 0));
+                database.ModelSpace.AppendEntity(line);
+                var model = new MainViewModel();
+                model.OpenDocument(CadDocument.From(database, "grips.dxf"), "grips.dxf");
+                var canvas = new CadCanvas
+                {
+                    Document = model.Document,
+                    Space = model.Space,
+                    View = model.View,
+                    Session = model.Session,
+                    Snap = model.Snap,
+                    KeysHeld = () => ModifierKeys.None,
+                };
+
                 try
                 {
-                    var database = new DxfDatabase("AC1027");
-                    var polyline = new DxfPolyline();
-
-                    for (int i = 0; i + 2 < xyBulge.Length; i += 3)
-                    {
-                        polyline.AddVertexAt(i / 3, new GeoPoint2(xyBulge[i], xyBulge[i + 1]), xyBulge[i + 2], 0, 0);
-                    }
-
-                    polyline.Closed = closed;
-                    database.ModelSpace.AppendEntity(polyline);
-                    var line = new DxfLine(new GeoPoint3(0, 110, 0), new GeoPoint3(100, 110, 0));
-                    database.ModelSpace.AppendEntity(line);
-                    var model = new MainViewModel();
-                    model.OpenDocument(CadDocument.From(database, "grips.dxf"), "grips.dxf");
-                    var canvas = new CadCanvas
-                    {
-                        Document = model.Document,
-                        Space = model.Space,
-                        View = model.View,
-                        Session = model.Session,
-                        Snap = model.Snap,
-                    };
                     canvas.PixelSizeChanged += (s, e) => model.SetCanvasSize(canvas.PixelWidth, canvas.PixelHeight);
                     canvas.Measure(new Size(Width, Height));
                     canvas.Arrange(new Rect(0, 0, Width, Height));
@@ -78,18 +76,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Document.Selection.Set(new[] { polyline.Handle });
                     canvas.RenderNow();
                     test(model, canvas);
+                }
+                finally
+                {
                     canvas.Dispose();
                 }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
 
         /// <summary>An open polyline (0, 0), (100, 0), (100, 100), all straight.</summary>
         private static void OnElbow(Action<MainViewModel, CadCanvas> test) =>
@@ -145,20 +137,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
 
             return right < left ? new Size(0, 0) : new Size(right - left + 1, bottom - top + 1);
-        }
-
-        /// <summary>Lets the dispatcher run for a time, as a window's does while the cursor rests.</summary>
-        private static void Rest(int milliseconds)
-        {
-            var frame = new DispatcherFrame();
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(milliseconds) };
-            timer.Tick += (s, e) =>
-            {
-                timer.Stop();
-                frame.Continue = false;
-            };
-            timer.Start();
-            Dispatcher.PushFrame(frame);
         }
 
         [Theory]
@@ -322,10 +300,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Point vertex = At(canvas, 100, 0);
                     Hover(canvas, vertex);
                     Assert.False(canvas.IsGripMenuOpen);
+                    Assert.True(canvas.IsGripMenuPending);
+                    Assert.Equal(TimeSpan.FromMilliseconds(400), canvas.GripMenuTimerInterval);
 
-                    Rest(150);
-                    Assert.False(canvas.IsGripMenuOpen);
-                    Rest(500);
+                    PythonWindowKit.Pump(() => canvas.IsGripMenuOpen, "The grip hover menu");
 
                     Assert.True(canvas.IsGripMenuOpen);
                     Assert.Equal(
@@ -406,20 +384,22 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     canvas.GripMultifunctional = 1;
                     Hover(canvas, vertex);
-                    Rest(700);
+                    Assert.False(canvas.IsGripMenuPending);
                     Assert.False(canvas.IsGripMenuOpen);
+                    Assert.False(canvas.OpenGripMenuNow());
 
                     canvas.GripMultifunctional = 0;
                     Hover(canvas, At(canvas, 0, 0));
                     Hover(canvas, vertex);
-                    Rest(700);
+                    Assert.False(canvas.IsGripMenuPending);
                     Assert.False(canvas.IsGripMenuOpen);
+                    Assert.False(canvas.OpenGripMenuNow());
 
                     canvas.GripMultifunctional = 3;
                     Hover(canvas, At(canvas, 0, 0));
                     model.Execute("LINE");
                     Hover(canvas, vertex);
-                    Rest(700);
+                    Assert.False(canvas.IsGripMenuPending);
                     Assert.False(canvas.IsGripMenuOpen);
                     Assert.False(canvas.OpenGripMenuNow());
                 }
@@ -669,29 +649,25 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void TheSettingsAppliedByTheWorkspace_GiveTheCanvasItsGripSize()
         {
-            Exception failure = null;
             int size = 0,
                 ways = 0;
-            var thread = new Thread(() =>
+            PythonWindowKit.OnWindowThread(() =>
             {
+                var model = new MainViewModel();
+                var workspace = new CadWorkspace { DataContext = model };
+
                 try
                 {
-                    var model = new MainViewModel();
-                    var workspace = new CadWorkspace { DataContext = model };
                     model.ApplySettings(new GlobalSettings { GripSize = 12, GripMultifunctional = 1 });
                     size = workspace.DrawingCanvas.GripSize;
                     ways = workspace.DrawingCanvas.GripMultifunctional;
                 }
-                catch (Exception ex)
+                finally
                 {
-                    failure = ex;
+                    workspace.DrawingCanvas.Dispose();
                 }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
 
-            Assert.Null(failure);
             Assert.Equal(12, size);
             Assert.Equal(1, ways);
         }

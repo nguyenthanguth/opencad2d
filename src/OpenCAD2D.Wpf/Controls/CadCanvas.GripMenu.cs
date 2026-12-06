@@ -35,6 +35,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the hover menu of a grip is open.</summary>
         internal bool IsGripMenuOpen => _menu != null;
 
+        /// <summary>Gets whether the hover timer before opening the grip menu is currently running.</summary>
+        internal bool IsGripMenuPending => _menuTimer != null && _menuTimer.IsEnabled;
+
+        /// <summary>Gets the configured interval of the grip hover timer, or <see cref="TimeSpan.Zero"/> before it has been created.</summary>
+        internal TimeSpan GripMenuTimerInterval => _menuTimer?.Interval ?? TimeSpan.Zero;
+
         /// <summary>Gets the box of the hover menu on the canvas, in device-independent pixels; empty where none is open.</summary>
         internal Rect GripMenuBox => _menu != null ? _menuBox : Rect.Empty;
 

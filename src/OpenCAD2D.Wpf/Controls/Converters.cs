@@ -79,6 +79,7 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class IconKeyConverter : IValueConverter
     {
+        [ThreadStatic]
         private static ResourceDictionary _icons;
 
         /// <summary>Finds the icon of a key.</summary>
@@ -94,14 +95,7 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            _icons = _icons
-                ?? new ResourceDictionary
-                {
-                    Source = new Uri(
-                        "pack://application:,,,/OpenCAD2D.Wpf;component/Themes/Icons.xaml",
-                        UriKind.Absolute
-                    ),
-                };
+            _icons = _icons ?? CadMenus.LoadResourceDictionary("Themes/Icons.xaml");
 
             if (_icons.Contains(key))
             {

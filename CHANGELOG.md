@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Context menus and command-list icons in the WPF presenter no longer fail when built on a separate UI thread or before an application instance has registered pack URIs.
 - **NEW.** `CadRemoteDocument.Modify(string handle, DxfEntity entity)` queues a change to the object with that handle, so an
   object just added in the same batch can be changed before it is committed (`docs/presenter/remote.md`).
 - **FIXED.** Running a transparent command (such as `'ZOOM E`) during an AutoLISP `get*` prompt followed by `(command)` no longer leaves an undo group open, and a nested command that closes an undo step no longer throws when the outer command finishes.
