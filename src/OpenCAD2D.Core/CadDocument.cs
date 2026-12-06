@@ -299,7 +299,9 @@ namespace OpenCAD2D
         private DisplayBuilder _builder;
 
         // The records of the entities by handle: an entity is made of its record where one is asked for, as a drawing read ahead
-        // for an undo holds no object for each of its million entities.
+        // for an undo holds no object for each of its million entities. Guarded by _handleLock together with space mutations
+        // during edits and rebinds so a Remote or MCP lookup cannot race with a UI edit or a half-built index.
+        private readonly object _handleLock = new object();
         private Dictionary<string, DxfItem> _byHandle;
         private Dictionary<string, DxfBlockTableRecord> _blockByHandle;
 
@@ -1022,14 +1024,17 @@ namespace OpenCAD2D
                 return null;
             }
 
-            IndexHandles();
+            lock (_handleLock)
+            {
+                IndexHandlesLocked();
 
-            return
-                _byHandle.TryGetValue(handle, out DxfItem item)
-                && DxfEntity.Of(item) is DxfEntity found
-                && !found.IsErased
-                ? found
-                : null;
+                return
+                    _byHandle.TryGetValue(handle, out DxfItem item)
+                    && DxfEntity.Of(item) is DxfEntity found
+                    && !found.IsErased
+                    ? found
+                    : null;
+            }
         }
 
         /// <summary>
@@ -1043,8 +1048,11 @@ namespace OpenCAD2D
                 return null;
             }
 
-            IndexHandles();
-            return _byHandle.TryGetValue(handle, out DxfItem item) ? DxfEntity.Of(item) : null;
+            lock (_handleLock)
+            {
+                IndexHandlesLocked();
+                return _byHandle.TryGetValue(handle, out DxfItem item) ? DxfEntity.Of(item) : null;
+            }
         }
 
         /// <summary>
@@ -1056,17 +1064,20 @@ namespace OpenCAD2D
         {
             entity = null;
 
-            if (_byHandle == null)
+            lock (_handleLock)
             {
-                return false;
-            }
+                if (_byHandle == null)
+                {
+                    return false;
+                }
 
-            if (!string.IsNullOrEmpty(handle))
-            {
-                _byHandle.TryGetValue(handle, out entity);
-            }
+                if (!string.IsNullOrEmpty(handle))
+                {
+                    _byHandle.TryGetValue(handle, out entity);
+                }
 
-            return true;
+                return true;
+            }
         }
 
         /// <summary>Gets the space an entity of a handle is in, or null where no space holds it.</summary>
@@ -1074,23 +1085,40 @@ namespace OpenCAD2D
         /// <returns>The space.</returns>
         public CadSpace FindSpace(string handle)
         {
-            if (FindEntity(handle) == null)
+            if (string.IsNullOrEmpty(handle))
             {
                 return null;
             }
 
-            return _blockByHandle.TryGetValue(handle, out DxfBlockTableRecord block)
-                ? AllSpaces.Find(s => ReferenceEquals(s.Block, block))
-                : null;
+            lock (_handleLock)
+            {
+                IndexHandlesLocked();
+
+                if (
+                    !_byHandle.TryGetValue(handle, out DxfItem item)
+                    || !(DxfEntity.Of(item) is DxfEntity found)
+                    || found.IsErased
+                )
+                {
+                    return null;
+                }
+
+                return _blockByHandle.TryGetValue(handle, out DxfBlockTableRecord block)
+                    ? AllSpaces.Find(s => ReferenceEquals(s.Block, block))
+                    : null;
+            }
         }
 
         internal void InvalidateHandles()
         {
-            _byHandle = null;
-            _blockByHandle = null;
+            lock (_handleLock)
+            {
+                _byHandle = null;
+                _blockByHandle = null;
+            }
         }
 
-        private void IndexHandles()
+        private void IndexHandlesLocked()
         {
             if (_byHandle != null)
             {
@@ -1104,7 +1132,13 @@ namespace OpenCAD2D
                 blocks.Add(space.Block);
             }
 
-            IndexHandles(blocks, out _byHandle, out _blockByHandle);
+            IndexHandles(
+                blocks,
+                out Dictionary<string, DxfItem> byHandle,
+                out Dictionary<string, DxfBlockTableRecord> blockByHandle
+            );
+            _byHandle = byHandle;
+            _blockByHandle = blockByHandle;
         }
 
         /// <summary>
