@@ -420,7 +420,8 @@ namespace OpenCAD2D
             public GeoPoint2? Start,
                 End;
             public List<GeoPoint2> Outline;
-            public List<List<GeoPoint2>> HatchLoops;
+            private List<List<GeoPoint2>> _hatchLoops;
+            private bool _hatchLoopsLoaded;
 
             public Item(CadFlatEntity flat)
             {
@@ -487,11 +488,17 @@ namespace OpenCAD2D
                         Curve = null;
                     }
                 }
-                else if (flat.Entity is DxfHatch hatch && HasBox)
+            }
+
+            public List<List<GeoPoint2>> GetHatchLoops(DxfHatch hatch)
+            {
+                if (!_hatchLoopsLoaded)
                 {
+                    _hatchLoopsLoaded = true;
+
                     try
                     {
-                        HatchLoops = LoopsOf(hatch);
+                        _hatchLoops = LoopsOf(hatch);
                     }
                     catch (Exception exception)
                         when (exception is InvalidOperationException
@@ -499,9 +506,11 @@ namespace OpenCAD2D
                             || exception is NotSupportedException
                         )
                     {
-                        HatchLoops = null;
+                        _hatchLoops = null;
                     }
                 }
+
+                return _hatchLoops;
             }
 
             public double Area
@@ -1356,14 +1365,16 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                if (item.HatchLoops == null)
+                List<List<GeoPoint2>> loops = item.GetHatchLoops(hatch);
+
+                if (loops == null)
                 {
                     return true;
                 }
 
                 int insideCount = 0;
 
-                foreach (List<GeoPoint2> loop in item.HatchLoops)
+                foreach (List<GeoPoint2> loop in loops)
                 {
                     for (int k = 0, prev = loop.Count - 1; k < loop.Count; prev = k++)
                     {

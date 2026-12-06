@@ -112,7 +112,7 @@ namespace OpenCAD2D
 
             long total = (long)width * height;
 
-            if (total > CadRasterReader.MostRawPixels || at >= d.Length)
+            if (total > CadRasterReader.MostRawPixels)
             {
                 raster = null;
                 return false;

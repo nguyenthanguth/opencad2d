@@ -600,8 +600,10 @@ namespace OpenCAD2D
                 case DxfMText mtext:
                 {
                     GeoVector3 direction = mtext.Direction;
+                    double xy = Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y);
+                    double len = direction.Length;
                     double rotation =
-                        direction.X * direction.X + direction.Y * direction.Y > 0.0
+                        len > 0.0 && xy > Tolerance.Default.EqualVector * len
                             ? Math.Atan2(direction.Y, direction.X)
                             : mtext.Rotation;
                     json.Name("position").Point(mtext.Location, s);
@@ -664,7 +666,7 @@ namespace OpenCAD2D
                 case DxfBlockReference insert:
                 {
                     GeoVector3 scale = insert.ScaleFactors;
-                    double insertRotation = insert.Normal.Z < 0.0 ? Math.PI - insert.Rotation : insert.Rotation;
+                    double insertRotation = PlanRotation(insert.Rotation, insert.Normal);
                     json.Name("name").Value(insert.Name);
                     json.Name("position").Point(insert.Position, s);
                     json.Name("scale").Pair(scale.X, scale.Y);
@@ -797,9 +799,12 @@ namespace OpenCAD2D
             json.EndArray();
         }
 
+        private static double PlanRotation(double rotation, GeoVector3 normal) =>
+            normal.Z < 0.0 && CadPrimitive.IsPlanarNormal(normal) ? Math.PI - rotation : rotation;
+
         private static void WriteText(CadJsonWriter json, DxfDBText text, double s, string plain)
         {
-            double rotation = text.Normal.Z < 0.0 ? Math.PI - text.Rotation : text.Rotation;
+            double rotation = PlanRotation(text.Rotation, text.Normal);
             json.Name("position").Point(text.Position, s);
             json.Name("alignmentPoint").Point(text.AlignmentPoint, s);
             json.Name("justify").Value(text.Justify.ToString());

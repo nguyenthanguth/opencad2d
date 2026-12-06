@@ -99,14 +99,29 @@ namespace OpenCAD2D.UnitTest
                 $"Expected kept pixels <= {CadRasterSink.MostPixels}, got {wide.KeptWidth} x {wide.KeptHeight}."
             );
 
-            // (b) 18-byte RLE TGA claiming 20000x15000 32-bit must not allocate a 1.2 GB raw buffer.
+            // (b) 18-byte RLE TGA claiming 20000x15000 32-bit streams transparently without allocating a 1.2 GB raw buffer,
+            // and small header-only TGAs (uncompressed and RLE) read as transparent as before.
             var tga = new byte[18];
             tga[2] = 10; // RLE true-color
             WriteLe16(tga, 12, 20000);
             WriteLe16(tga, 14, 15000);
             tga[16] = 32;
             tga[17] = 8;
-            Assert.False(CadRasterReader.TryRead(tga, "huge.tga", true, out _));
+            Assert.True(CadRasterReader.TryRead(tga, "huge.tga", true, out CadRaster hugeTga));
+            Assert.True((long)hugeTga.KeptWidth * hugeTga.KeptHeight <= (long)CadRasterSink.MostPixels);
+            Assert.Equal(0, hugeTga.Rgba[3]);
+
+            foreach (byte type in new byte[] { 2, 10 })
+            {
+                var emptyTga = new byte[18];
+                emptyTga[2] = type;
+                WriteLe16(emptyTga, 12, 4);
+                WriteLe16(emptyTga, 14, 4);
+                emptyTga[16] = 32;
+                emptyTga[17] = 8;
+                Assert.True(CadRasterReader.TryRead(emptyTga, "empty.tga", true, out CadRaster emptyRaster));
+                Assert.Equal(new byte[4 * 4 * 4], emptyRaster.Rgba);
+            }
 
             // (c) 54-byte BMP claiming 300_000_000 x 1 must be refused without allocating 2.4 GB.
             var bmp = new byte[54];
@@ -419,6 +434,50 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(CadTiffFile.Deflate(new byte[] { 0x78, 0x9C }, 0, 2, 1));
             Assert.True(CadRasterReader.TryRead(tiff, "trunc-deflate.tif", true, out CadRaster raster));
             Assert.Equal(new byte[] { 0, 0, 0, 255 }, raster.Rgba);
+        }
+
+        // Round 2 #2: A multi-strip TIFF with one corrupt strip leaves that strip blank while rendering the remaining strips.
+        [Fact]
+        public void Tiff_TwoStripsWithOneCorruptDeflateStrip_LeavesBadStripBlankAndRendersGoodStrip()
+        {
+            byte[] badStrip = { 0x78, 0x9C, 0xFF, 0xFF };
+            byte[] goodStrip = PdfTestFile.Zlib(new byte[] { 200, 100, 50 });
+            int ifdEnd = 8 + 2 + 9 * 12 + 4;
+            // Extra layout: BitsPerSample[3] (6 B) + StripOffsets[2] (8 B) + StripByteCounts[2] (8 B) + badStrip + goodStrip
+            int bitsAt = ifdEnd;
+            int offsetsAt = bitsAt + 6;
+            int countsAt = offsetsAt + 8;
+            int badAt = countsAt + 8;
+            int goodAt = badAt + badStrip.Length;
+            var extra = new byte[6 + 8 + 8 + badStrip.Length + goodStrip.Length];
+            WriteLe16(extra, 0, 8);
+            WriteLe16(extra, 2, 8);
+            WriteLe16(extra, 4, 8);
+            WriteLe32(extra, 6, (uint)badAt);
+            WriteLe32(extra, 10, (uint)goodAt);
+            WriteLe32(extra, 14, (uint)badStrip.Length);
+            WriteLe32(extra, 18, (uint)goodStrip.Length);
+            Buffer.BlockCopy(badStrip, 0, extra, 22, badStrip.Length);
+            Buffer.BlockCopy(goodStrip, 0, extra, 22 + badStrip.Length, goodStrip.Length);
+
+            byte[] tiff = MakeTiff(
+                new (ushort, ushort, uint, uint)[]
+                {
+                    (256, 4, 1, 1), // Width = 1
+                    (257, 4, 1, 2), // Height = 2
+                    (258, 3, 3, (uint)bitsAt), // BitsPerSample = [8, 8, 8]
+                    (259, 3, 1, 8), // Compression = Deflate
+                    (262, 3, 1, 2), // Photometric = RGB
+                    (273, 4, 2, (uint)offsetsAt), // StripOffsets = [badAt, goodAt]
+                    (277, 3, 1, 3), // SamplesPerPixel = 3
+                    (278, 4, 1, 1), // RowsPerStrip = 1
+                    (279, 4, 2, (uint)countsAt), // StripByteCounts
+                },
+                extra
+            );
+
+            Assert.True(CadRasterReader.TryRead(tiff, "one-bad-strip.tif", true, out CadRaster raster));
+            Assert.Equal(new byte[] { 0, 0, 0, 255, 200, 100, 50, 255 }, raster.Rgba);
         }
 
         // #55: (a) RLE DIB with negative height keeps bottom-up order; (b) BITMAPV2 (size 52) + BI_ALPHABITFIELDS (6) skips 4th mask.

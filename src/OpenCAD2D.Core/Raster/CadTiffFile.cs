@@ -454,7 +454,13 @@ namespace OpenCAD2D
 
                 return raw;
             }
-            catch (Exception exception) when (exception is InvalidDataException || exception is IOException)
+            catch (Exception exception)
+                when (exception is InvalidDataException
+                    || exception is IndexOutOfRangeException
+                    || exception is ArgumentException
+                    || exception is IOException
+                    || exception is OverflowException
+                )
             {
                 // A strip that cannot be unpacked is left blank; the others are still shown.
                 return null;

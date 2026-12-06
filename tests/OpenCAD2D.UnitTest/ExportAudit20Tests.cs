@@ -133,16 +133,58 @@ namespace OpenCAD2D.UnitTest
             };
             db.ModelSpace.AppendEntity(xref);
 
+            // (d) DBText with a non-planar tilted normal towards -Z keeps its own rotation (no 180-r flip).
+            var tiltedText = new DxfDBText
+            {
+                Position = new GeoPoint3(30, 0, 0),
+                Normal = new GeoVector3(0, 0.6, -0.8),
+                Rotation = Math.PI / 6.0,
+                Height = 2.5,
+                TextString = "TILT",
+            };
+            db.ModelSpace.AppendEntity(tiltedText);
+
+            // (e) MText whose direction is nearly along Z (XY projection within Tolerance.Default.EqualVector)
+            // falls back to mtext.Rotation instead of turning XY noise into a bogus angle.
+            var verticalMText = new DxfMText
+            {
+                Location = new GeoPoint3(40, 0, 0),
+                Normal = new GeoVector3(1, 0, 0),
+                Direction = new GeoVector3(0, 1e-12, 1),
+                TextHeight = 5.0,
+                Contents = "VERT",
+            };
+            double expectedVerticalDeg = verticalMText.Rotation * (180.0 / Math.PI);
+            expectedVerticalDeg %= 360.0;
+            if (expectedVerticalDeg < 0.0)
+            {
+                expectedVerticalDeg += 360.0;
+            }
+
+            db.ModelSpace.AppendEntity(verticalMText);
+
             CadDocument doc = CadDocument.From(db, "flipped-rot.dxf");
             Dictionary<string, object> root = Obj(Parse(CadDrawingJson.Write(doc, null)));
             List<Dictionary<string, object>> entities = Arr(root["entities"]).Select(Obj).ToList();
 
-            Dictionary<string, object> mtextJson = entities.Single(e => (string)e["kind"] == "MTEXT");
-            Dictionary<string, object> textJson = entities.Single(e => (string)e["kind"] == "TEXT");
+            Dictionary<string, object> mtextJson = entities.Single(e =>
+                (string)e["kind"] == "MTEXT" && (string)e["text"] == "HORIZ"
+            );
+            Dictionary<string, object> verticalMTextJson = entities.Single(e =>
+                (string)e["kind"] == "MTEXT" && (string)e["text"] == "VERT"
+            );
+            Dictionary<string, object> textJson = entities.Single(e =>
+                (string)e["kind"] == "TEXT" && (string)e["text"] == "FLIP"
+            );
+            Dictionary<string, object> tiltedTextJson = entities.Single(e =>
+                (string)e["kind"] == "TEXT" && (string)e["text"] == "TILT"
+            );
             Dictionary<string, object> insertJson = entities.Single(e => (string)e["kind"] == "INSERT");
 
             Assert.Equal(0.0, (double)mtextJson["rotation"], 4);
+            Assert.Equal(expectedVerticalDeg, (double)verticalMTextJson["rotation"], 4);
             Assert.Equal(150.0, (double)textJson["rotation"], 4);
+            Assert.Equal(30.0, (double)tiltedTextJson["rotation"], 4);
             Assert.Equal(150.0, (double)insertJson["rotation"], 4);
         }
 
@@ -229,13 +271,31 @@ namespace OpenCAD2D.UnitTest
                 new GeoPoint3(cx - 2.0 * tx / tLen, cy - 2.0 * ty / tLen, 0),
                 new GeoPoint3(cx + 2.0 * tx / tLen, cy + 2.0 * ty / tLen, 0)
             );
+            var crossingLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(15, 0, 0));
             db.ModelSpace.AppendEntity(ellipse);
             db.ModelSpace.AppendEntity(line);
+            db.ModelSpace.AppendEntity(crossingLine);
 
             CadDocument doc = CadDocument.From(db, "meters-ellipse.dxf");
             CadDrawingGraph graph = CadDrawingGraph.Build(doc, null, 0.01); // 0.01 mm tolerance
 
-            Assert.DoesNotContain(graph.Edges, e => e.Kind == CadGraphEdgeKind.Touches);
+            Assert.DoesNotContain(graph.Edges, e =>
+                e.Kind == CadGraphEdgeKind.Touches
+                && (graph.Flat.Entities[e.Source].Entity == line || graph.Flat.Entities[e.Target].Entity == line)
+            );
+            Assert.Contains(graph.Edges, e =>
+                e.Kind == CadGraphEdgeKind.Touches
+                && (
+                    (
+                        graph.Flat.Entities[e.Source].Entity == ellipse
+                        && graph.Flat.Entities[e.Target].Entity == crossingLine
+                    )
+                    || (
+                        graph.Flat.Entities[e.Source].Entity == crossingLine
+                        && graph.Flat.Entities[e.Target].Entity == ellipse
+                    )
+                )
+            );
         }
 
         // #44: Leader pointing into the concave cutout of an L-shaped hatch or the hole of a ring hatch does not annotate it.
@@ -333,13 +393,31 @@ namespace OpenCAD2D.UnitTest
 
             var db = new DxfDatabase("AC1032");
             db.Insunits = DxfUnits.Millimeters;
+            var missLine = new DxfLine(new GeoPoint3(6, 6, 0), new GeoPoint3(8, 6, 0));
+            var hitLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(15, 0, 0));
             db.ModelSpace.AppendEntity(circle);
-            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(6, 6, 0), new GeoPoint3(8, 6, 0)));
+            db.ModelSpace.AppendEntity(missLine);
+            db.ModelSpace.AppendEntity(hitLine);
 
             CadDocument doc = CadDocument.From(db, "tilted-circle.dxf");
             CadDrawingGraph graph = CadDrawingGraph.Build(doc, null, 0.01);
 
-            Assert.DoesNotContain(graph.Edges, e => e.Kind == CadGraphEdgeKind.Touches);
+            Assert.DoesNotContain(graph.Edges, e =>
+                e.Kind == CadGraphEdgeKind.Touches
+                && (
+                    graph.Flat.Entities[e.Source].Entity == missLine || graph.Flat.Entities[e.Target].Entity == missLine
+                )
+            );
+            Assert.Contains(graph.Edges, e =>
+                e.Kind == CadGraphEdgeKind.Touches
+                && (
+                    (graph.Flat.Entities[e.Source].Entity == circle && graph.Flat.Entities[e.Target].Entity == hitLine)
+                    || (
+                        graph.Flat.Entities[e.Source].Entity == hitLine
+                        && graph.Flat.Entities[e.Target].Entity == circle
+                    )
+                )
+            );
         }
 
         // #46: 3D tilted elliptical arc writes its true startParam and endParam instead of skewing via 2D XY projection.

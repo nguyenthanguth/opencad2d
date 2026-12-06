@@ -169,10 +169,11 @@ namespace OpenCAD2D
             return hi * Math.Sqrt(1.0 + lo * lo);
         }
 
-        private static bool IsPlanarNormal(GeoVector3 normal)
+        internal static bool IsPlanarNormal(GeoVector3 normal)
         {
             double length = normal.Length;
-            return !(length > 0.0) || (Math.Abs(normal.X) <= 1E-9 * length && Math.Abs(normal.Y) <= 1E-9 * length);
+            double tol = Tolerance.Default.EqualVector * length;
+            return !(length > 0.0) || (Math.Abs(normal.X) <= tol && Math.Abs(normal.Y) <= tol);
         }
 
         /// <summary>Appends interior points along a bulged polyline side from one corner to the next.</summary>
