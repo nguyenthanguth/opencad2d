@@ -109,7 +109,14 @@ namespace OpenCAD2D.Lisp
         /// the low two bits tell whether a zero feet (1 and 2) and a zero inches (1 and 3) are written.
         /// </param>
         /// <returns>The text.</returns>
-        public static string Rtos(double value, int mode, int precision, int dimzin)
+        public static string Rtos(double value, int mode, int precision, int dimzin) =>
+            Rtos(value, mode, precision, dimzin, unitmode: false);
+
+        /// <summary>
+        /// Writes a length as AutoLISP's rtos, applying <paramref name="unitmode"/> (AutoCAD's UNITMODE): when true,
+        /// compound feet-and-inches drop the hyphen after <c>'</c> and fractions join with <c>-</c> instead of a space.
+        /// </summary>
+        internal static string Rtos(double value, int mode, int precision, int dimzin, bool unitmode)
         {
             if (mode < 1 || mode > 5)
             {
@@ -137,9 +144,9 @@ namespace OpenCAD2D.Lisp
                     case 2:
                         return Zeros(Fixed(0.0, precision), dimzin);
                     case 3:
-                        return Engineering(false, double.NaN, precision, dimzin);
+                        return Engineering(false, double.NaN, precision, dimzin, unitmode);
                     default:
-                        return Fractional(false, double.NaN, precision, dimzin, false);
+                        return Fractional(false, double.NaN, precision, dimzin, false, unitmode);
                 }
             }
 
@@ -163,8 +170,8 @@ namespace OpenCAD2D.Lisp
             }
 
             return mode == 3
-                ? Engineering(negative, size, precision, dimzin)
-                : Fractional(negative, size, precision, dimzin, mode == 4);
+                ? Engineering(negative, size, precision, dimzin, unitmode)
+                : Fractional(negative, size, precision, dimzin, mode == 4, unitmode);
         }
 
         /// <summary>
@@ -195,7 +202,22 @@ namespace OpenCAD2D.Lisp
         /// <param name="angbase">ANGBASE: direction of angle zero, in radians counter-clockwise from east.</param>
         /// <param name="angdir">ANGDIR: true when angles grow clockwise.</param>
         /// <returns>The text.</returns>
-        public static string Angtos(double radians, int mode, int precision, int dimzin, double angbase, bool angdir)
+        public static string Angtos(double radians, int mode, int precision, int dimzin, double angbase, bool angdir) =>
+            Angtos(radians, mode, precision, dimzin, angbase, angdir, unitmode: false);
+
+        /// <summary>
+        /// Writes an angle as AutoLISP's angtos, applying <paramref name="angbase"/>, <paramref name="angdir"/> and
+        /// <paramref name="unitmode"/> (when true, surveyor bearings omit spaces around the bearing angle).
+        /// </summary>
+        internal static string Angtos(
+            double radians,
+            int mode,
+            int precision,
+            int dimzin,
+            double angbase,
+            bool angdir,
+            bool unitmode
+        )
         {
             if (mode < 0 || mode > 4)
             {
@@ -211,18 +233,21 @@ namespace OpenCAD2D.Lisp
             double turn = angbase == 0.0 && !angdir ? Turn(raw) : Turn(CadUnits.FromDirection(raw, angbase, angdir));
             double degrees = turn * RadiansToDegrees;
 
+            // AutoCAD 2021 caps decimal angle places at 20 (never switching decimal angtos modes to scientific).
+            int anglePlaces = Math.Min(ClampPrecision(precision), 20);
+
             switch (mode)
             {
                 case 1:
                     return Degrees(degrees, ClampPrecision(precision), SecondPlaces);
                 case 4:
-                    return Surveyor(turn, ClampPrecision(precision));
+                    return Surveyor(turn, ClampPrecision(precision), unitmode);
                 case 2:
-                    return Zeros(Fixed(turn * RadiansToGrads, precision), dimzin) + "g";
+                    return Zeros(Fixed(turn * RadiansToGrads, anglePlaces), dimzin) + "g";
                 case 3:
-                    return Zeros(Fixed(turn, precision), dimzin) + "r";
+                    return Zeros(Fixed(turn, anglePlaces), dimzin) + "r";
                 default:
-                    return Decimal(degrees, precision, dimzin);
+                    return Decimal(degrees, anglePlaces, dimzin);
             }
         }
 
@@ -271,12 +296,19 @@ namespace OpenCAD2D.Lisp
                 throw Refused("angtof mode: " + mode.ToString(CultureInfo.InvariantCulture));
             }
 
-            if (!CadUnits.TryAngle(text, mode, out double radians))
+            string typed = (text ?? string.Empty).Trim();
+            string candidate = typed;
+
+            // AutoCAD 2021 accepts a single leading '+' on DMS angles (+45d, +45d30') just as on decimal/grad/radian.
+            if (candidate.Length > 1 && candidate[0] == '+' && (char.IsDigit(candidate[1]) || candidate[1] == '.'))
+            {
+                candidate = candidate.Substring(1);
+            }
+
+            if (!CadUnits.TryAngle(candidate, mode, out double radians))
             {
                 return null;
             }
-
-            string typed = text.Trim();
 
             if (typed.Length > 1 && "NnSs".IndexOf(typed[0]) >= 0 && "EeWw".IndexOf(typed[typed.Length - 1]) >= 0)
             {
@@ -347,6 +379,7 @@ namespace OpenCAD2D.Lisp
                 {
                     double feet = 0.0;
                     string rest = body;
+                    bool hadDash = false;
 
                     if (footMark >= 0)
                     {
@@ -361,16 +394,12 @@ namespace OpenCAD2D.Lisp
 
                         if (rest.Length > 0 && rest[0] == '-')
                         {
+                            hadDash = true;
                             rest = rest.Substring(1);
-
-                            if (rest.Length == 0)
-                            {
-                                return false;
-                            }
                         }
                     }
 
-                    if (rest.Length > 0 && rest[rest.Length - 1] == '"')
+                    if (hasInchMark)
                     {
                         rest = rest.Substring(0, rest.Length - 1);
                     }
@@ -380,7 +409,7 @@ namespace OpenCAD2D.Lisp
 
                     if (inchText.Length == 0)
                     {
-                        if (footMark < 0)
+                        if (footMark < 0 || hadDash || hasInchMark)
                         {
                             return false;
                         }
@@ -845,6 +874,11 @@ namespace OpenCAD2D.Lisp
         /// <summary>DIMZIN on a decimal: bit 8 drops the trailing zeros and the point they leave, bit 4 the 0 of 0.5.</summary>
         private static string Zeros(string text, int dimzin)
         {
+            if (text.IndexOf('E') >= 0)
+            {
+                return text;
+            }
+
             if ((dimzin & 8) != 0 && text.IndexOf('.') >= 0)
             {
                 text = text.TrimEnd('0').TrimEnd('.');
@@ -860,10 +894,16 @@ namespace OpenCAD2D.Lisp
         private static int Int32Cast(double value) =>
             value >= -2147483648.0 && value < 2147483648.0 ? (int)value : int.MinValue;
 
-        private static string Engineering(bool negative, double size, int places, int dimzin)
+        private static string Engineering(bool negative, double size, int places, int dimzin, bool unitmode)
         {
             int feet = Int32Cast(size / 12.0);
-            string inches = Fixed(size - (double)feet * 12.0, places);
+            double inchValue = double.IsNaN(size) ? 0.0 : size - (double)feet * 12.0;
+            string inches = DecimalOrScientific(inchValue, places, out bool isScientific);
+
+            if (isScientific)
+            {
+                return Signed(negative, Scientific(double.IsNaN(size) ? 0.0 : size, places));
+            }
 
             // AutoCAD detects inches rounding up to 12" by checking the first two characters ("12").
             if (inches.Length >= 2 && inches[0] == '1' && inches[1] == '2')
@@ -872,16 +912,24 @@ namespace OpenCAD2D.Lisp
                 inches = Fixed(0.0, places);
             }
 
-            string text = FeetAndInches(negative, feet, Zeros(inches, dimzin), !HasDigit(inches), dimzin);
+            string text = FeetAndInches(negative, feet, Zeros(inches, dimzin), !HasDigit(inches), dimzin, unitmode);
             return text.Length > MaxCompoundLength
                 ? Signed(negative, Scientific(double.IsNaN(size) ? 0.0 : size, places))
                 : text;
         }
 
-        private static string Fractional(bool negative, double size, int power, int dimzin, bool feetAndInches)
+        private static string Fractional(
+            bool negative,
+            double size,
+            int power,
+            int dimzin,
+            bool feetAndInches,
+            bool unitmode
+        )
         {
             // AutoCAD shifts a 32-bit signed int by precision (wrapping mod 32, so prec 31 gives -2147483648 and prec 32 gives 1).
             int denominator = 1 << (power & 31);
+            string join = unitmode ? "-" : " ";
 
             if (!feetAndInches)
             {
@@ -899,7 +947,7 @@ namespace OpenCAD2D.Lisp
                 string body =
                     numerator == 0 ? whole.ToString(CultureInfo.InvariantCulture)
                     : whole == 0 ? fraction
-                    : whole.ToString(CultureInfo.InvariantCulture) + " " + fraction;
+                    : whole.ToString(CultureInfo.InvariantCulture) + join + fraction;
                 string text = Signed(negative, body);
                 return text.Length > MaxCompoundLength
                     ? Signed(negative, Scientific(double.IsNaN(size) ? 0.0 : size, power))
@@ -929,8 +977,15 @@ namespace OpenCAD2D.Lisp
             string inchText =
                 archNumerator == 0 ? inches.ToString(CultureInfo.InvariantCulture)
                 : inches == 0 && !feetShown ? archFraction
-                : inches.ToString(CultureInfo.InvariantCulture) + " " + archFraction;
-            string archText = FeetAndInches(negative, feet, inchText, inches == 0 && archNumerator == 0, dimzin);
+                : inches.ToString(CultureInfo.InvariantCulture) + join + archFraction;
+            string archText = FeetAndInches(
+                negative,
+                feet,
+                inchText,
+                inches == 0 && archNumerator == 0,
+                dimzin,
+                unitmode
+            );
             return archText.Length > MaxCompoundLength
                 ? Signed(negative, Scientific(double.IsNaN(size) ? 0.0 : size, power))
                 : archText;
@@ -949,10 +1004,17 @@ namespace OpenCAD2D.Lisp
             numerator.ToString(CultureInfo.InvariantCulture) + "/" + denominator.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>
-        /// Feet and inches as 1'-3.50": a zero feet is left out unless DIMZIN has its low bits 1 or 2, a zero inches unless
-        /// they are 1 or 3, and a number with both left out is its inches (0.00").
+        /// Feet and inches as 1'-3.50" (or 1'3.50" when UNITMODE is 1): a zero feet is left out unless DIMZIN has its low bits 1
+        /// or 2, a zero inches unless they are 1 or 3, and a number with both left out is its inches (0.00").
         /// </summary>
-        private static string FeetAndInches(bool negative, int feet, string inches, bool inchesZero, int dimzin)
+        private static string FeetAndInches(
+            bool negative,
+            int feet,
+            string inches,
+            bool inchesZero,
+            int dimzin,
+            bool unitmode
+        )
         {
             int zeros = dimzin & 3;
             bool showFeet = feet != 0 || zeros == 1 || zeros == 2;
@@ -969,7 +1031,7 @@ namespace OpenCAD2D.Lisp
                 text.Append(feet.ToString(CultureInfo.InvariantCulture)).Append('\'');
             }
 
-            if (showFeet && showInches)
+            if (showFeet && showInches && !unitmode)
             {
                 text.Append('-');
             }
@@ -1072,12 +1134,14 @@ namespace OpenCAD2D.Lisp
         /// <c>E</c>, 0.4 degrees <c>N 90d E</c>, 0.5042 degrees (0.0088 radians) <c>N 89d E</c>, and the quarters themselves
         /// 0 <c>N 90d E</c>, pi/2 <c>N 0d W</c>, pi <c>S 90d W</c> and 3 pi/2 <c>S 0d E</c>, as measured on a scan of 0 to 360 degrees.
         /// </summary>
-        private static string Surveyor(double turn, int precision)
+        private static string Surveyor(double turn, int precision, bool unitmode)
         {
             // The side is the raw bearing's own, as AutoCAD's: 3.14159265358979 (a hair under pi) is N 90d W and pi is S 90d W.
             bool north = turn < Math.PI;
             bool east = turn < HalfPi || turn >= ThreeHalfPi;
             double from = (north ? Math.Abs(HalfPi - turn) : Math.Abs(ThreeHalfPi - turn)) * RadiansToDegrees;
+            string nsPrefix = north ? (unitmode ? "N" : "N ") : (unitmode ? "S" : "S ");
+            string ewSuffix = east ? (unitmode ? "E" : " E") : (unitmode ? "W" : " W");
 
             if (precision == 0)
             {
@@ -1090,10 +1154,7 @@ namespace OpenCAD2D.Lisp
                     return east ? "E" : "W";
                 }
 
-                return (north ? "N " : "S ")
-                    + wholeDegrees.ToString(CultureInfo.InvariantCulture)
-                    + "d"
-                    + (east ? " E" : " W");
+                return nsPrefix + wholeDegrees.ToString(CultureInfo.InvariantCulture) + "d" + ewSuffix;
             }
 
             string bearing = Degrees(from, precision, SurveyorSecondPlaces);
@@ -1108,7 +1169,7 @@ namespace OpenCAD2D.Lisp
                 return east ? "E" : "W";
             }
 
-            return (north ? "N " : "S ") + bearing + (east ? " E" : " W");
+            return nsPrefix + bearing + ewSuffix;
         }
     }
 }

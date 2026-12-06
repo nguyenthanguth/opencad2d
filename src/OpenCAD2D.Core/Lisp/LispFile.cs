@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Security;
 using System.Text;
 
 namespace OpenCAD2D.Lisp
@@ -68,16 +67,7 @@ namespace OpenCAD2D.Lisp
 
                     if (encoding == null)
                     {
-                        Encoding detected = LispTextEncoding.Detect(bytes, out int bom);
-
-                        try
-                        {
-                            text = detected.GetString(bytes, bom, bytes.Length - bom);
-                        }
-                        catch (DecoderFallbackException)
-                        {
-                            text = new UTF8Encoding(false, false).GetString(bytes, bom, bytes.Length - bom);
-                        }
+                        text = LispTextEncoding.DecodeDetected(bytes);
                     }
                     else
                     {
@@ -117,23 +107,7 @@ namespace OpenCAD2D.Lisp
                     throw;
                 }
             }
-            catch (IOException)
-            {
-                return null;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return null;
-            }
-            catch (ArgumentException)
-            {
-                return null;
-            }
-            catch (NotSupportedException)
-            {
-                return null;
-            }
-            catch (SecurityException)
+            catch (Exception exception) when (LispInterpreter.IoFailure(exception))
             {
                 return null;
             }

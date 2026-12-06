@@ -39,8 +39,8 @@ namespace OpenCAD2D.Lisp
             Define(">", 1, -1, a => Chain(a, Greater));
             Define("<=", 1, -1, a => Chain(a, (x, y) => !Greater(x, y)));
             Define(">=", 1, -1, a => Chain(a, (x, y) => !Less(x, y)));
-            Define("MINUSP", 1, 1, a => Bool(Dbl(Number(a[0])) < 0.0));
-            Define("ZEROP", 1, 1, a => Bool(Dbl(Number(a[0])) == 0.0));
+            Define("MINUSP", 1, 1, a => Bool(ToDouble(Number(a[0])) < 0.0));
+            Define("ZEROP", 1, 1, a => Bool(ToDouble(Number(a[0])) == 0.0));
             Define("NUMBERP", 1, 1, a => Bool(a[0] is int || a[0] is double));
         }
 
@@ -69,8 +69,7 @@ namespace OpenCAD2D.Lisp
         private static object Number(object value) =>
             value is int || value is double ? value : throw TypeError("numberp", value, colon: true);
 
-        private static object Whole(object value) =>
-            value is int ? value : throw TypeError("fixnump", value, colon: true);
+        private static object Whole(object value) => Int(value);
 
         // (boole operator i1 i2 ...): bit 1 of the operator keeps a bit set in both, 2 one set only in the first, 4 one set
         // only in the second, 8 one set in neither (AutoCAD 2021: (boole 1 12 10) 8, (boole 6 5 3 1) 7, (boole 2 12) 12).
@@ -101,8 +100,6 @@ namespace OpenCAD2D.Lisp
         private static int Bits(object value) => value is int i ? i : throw TypeError("INT", value);
 
         private static double ToDouble(object number) => number is int i ? i : (double)number;
-
-        private static double Dbl(object number) => ToDouble(number);
 
         /// <summary>The result of mixing an int and a real is a real: the chosen one as the type of the pair says.</summary>
         private static object Promote(object x, object y, object chosen) =>

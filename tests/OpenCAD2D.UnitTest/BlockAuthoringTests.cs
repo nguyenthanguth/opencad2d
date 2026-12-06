@@ -387,5 +387,59 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Move", CadBlockAuthoring.ElementAt(editor, P(70.2, -30.2), 1.0)?.Name);
             Assert.Null(CadBlockAuthoring.ElementAt(editor, P(30, 20), 1.0));
         }
+
+        [Theory]
+        [InlineData("10,NaN")]
+        [InlineData("10,Infinity")]
+        [InlineData("10,-Infinity")]
+        public void ValueSetListWithNonFiniteNumber_IsRefusedWithoutThrowing(string list)
+        {
+            CadDocument document = Panel(out _);
+            CadCommandSession session = Start(document, "-BEDIT", "PANEL");
+
+            Run(session, "BPARAMETER", "Linear", "Value set", "List", list, Esc);
+
+            Assert.Contains("Requires numeric nonzero value.", session.History);
+            Assert.Empty(Elements(document));
+        }
+
+        [Fact]
+        public void DegenerateParameterAndArrayActionInputs_AreRefusedAtThePromptAndAskedAgain()
+        {
+            CadDocument document = Panel(out string[] lines);
+            CadCommandSession session = Start(document, "-BEDIT", "PANEL");
+
+            // Rotation: 0 or negative radius refused and asked again.
+            Run(session, "BPARAMETER", "Rotation", P(0, 0), Enter, "-5", "30", "0", P(0, 40));
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Single(Elements(document));
+
+            // Linear: coincident endpoint refused and asked again.
+            Run(session, "BPARAMETER", "Linear", P(0, 0), P(0, 0), P(100, 0), P(50, -20));
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Equal(2, Elements(document).Count);
+
+            // XY: collinear endpoint (same Y) refused and asked again.
+            Run(session, "BPARAMETER", "Xy", P(0, 0), P(100, 0), P(100, 50), P(100, 60));
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Equal(3, Elements(document).Count);
+
+            // Alignment: coincident direction refused and asked again.
+            Run(session, "BPARAMETER", "Alignment", P(0, 0), P(0, 0), P(50, 0));
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Equal(4, Elements(document).Count);
+
+            // Array action: 0 column spacing refused and asked again.
+            Run(session, "BACTION", "Array", P(50, 0), Enter, new[] { lines[0] }, Enter, "0", "60");
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Equal(5, Elements(document).Count);
+
+            // Flip (in a fresh block without existing parameters): coincident endpoint refused and asked again.
+            CadDocument fresh = Thing(out _, new DxfLine(GeoPoint3.Origin, new GeoPoint3(50, 0, 0)));
+            CadCommandSession flipSession = Start(fresh, "-BEDIT", "THING");
+            Run(flipSession, "BPARAMETER", "Flip", P(0, 0), P(0, 0), P(0, 50), P(10, 50));
+            Assert.DoesNotContain(flipSession.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Single(Elements(fresh));
+        }
     }
 }

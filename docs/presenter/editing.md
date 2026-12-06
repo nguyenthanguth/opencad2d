@@ -843,7 +843,7 @@ spline still refuses. AutoCAD's Boundary set is not built for -BOUNDARY.
 REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
 polyline each alone, and lines, arcs, elliptical arcs and open polylines (the old heavy 2D POLYLINE too) whose ends meet two and two (four LINEs round a
 rectangle are one loop). It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
-rectangle, two circles, four lines and a polyline of bulges), the regions made as one undo step on the current layer; a
+rectangle, two circles, four lines and a polyline of bulges), erases the source curves of extracted loops (matching AutoCAD 2021's default `DELOBJ = 3`), and makes the regions as one undo step on the current layer (selecting nothing exits quietly); a
 circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). Lines that meet three at
 a point, a loop out of one plane and a closed spline make none (the spline is said). The data is written for the
 drawing's version, SAT text up to R2010 and SAB in the data store of the file from R2013
@@ -859,8 +859,8 @@ circle) as its stretch points, and one inside the window moves the whole region,
 writer writes no R2000 or R2007 yet), and saved as another version of DXF (`SAVEAS`, `DXFOUT`) a region is written for that
 version, SAT text up to R2010 and the data store from R2013.
 
-UNION (`UNI`) asks `Select objects:` and makes of the regions chosen what any of them covers: the first, in the order of the
-handles, is a REGION still and takes the shape, the others are erased, and the result keeps the first's handle, layer,
+UNION (`UNI`) asks `Select objects:` and makes of the regions chosen what any of them covers: the first, in the order selected,
+is a REGION still and takes the shape, the others are erased, and the result keeps the first's handle, layer,
 linetype and lineweight but is ByLayer in colour, as AutoCAD 2021 leaves it (a box of colour 1 united with a circle of colour
 2 is ByLayer). A box 40 by 30 and a circle of radius 10 on its right edge give one region of area 1 357.08 whose circle is
 still an arc; two far apart give one region of two faces, which EXPLODE breaks into a region each. Objects that are not regions
@@ -2937,7 +2937,7 @@ them grey, and "Adjust colors for background" (on for a new underlay) turns the 
 black, its hue kept, so that a page of black on white shows white on black. Inside a block reference, dashed strokes scale their dash lengths and phase by the block transform's overall scale (`√|det|`, the geometric mean of its X and Y scales under non-uniform scaling — for example, a `(4, 9)` block scales dashes by `6`), text drawn with a font the PDF does not embed in a mirrored block or flipped underlay (`Normal = (0, 0, -1)`) draws mirrored backwards along its baseline rather than upside down, and `PDFCLIP` or internal PDF clip paths (`W`/`W*`) compose within any outer `XCLIP` boundary on the enclosing block. PDFADJUST and -PDFADJUST ask `Select PDF underlay:`, `Enter PDF underlay option
 [Fade/Contrast/Monochrome] <Fade>:`, `Enter fade value (0-100) <0>:`, `Enter contrast value (0-100) <100>:` or `Monochrome? [Yes/No] <No>:`; a value outside 0 to 100
 is refused, and underlays on locked layers are skipped (`1 was on a locked layer.`). PDFCLIP asks `Select PDF to clip:`, `Enter PDF clipping option [ON/OFF/Delete/New boundary] <New>:`, then `Specify clipping boundary or select invert
-option [Select polyline/Polygonal/Rectangular/Invert clip] <Rectangular>:` with `Outside mode - Objects outside boundary will be hidden.` or `Inside mode ...` and `Delete
+option: [Select polyline/Polygonal/Rectangular/Invert clip] <Rectangular>:` with `Outside mode - Objects outside boundary will be hidden.` or `Inside mode ...` and `Delete
 old boundary? [Yes/No] <Yes>:`, as IMAGECLIP; an underlay on a locked layer is refused (`The object is on a locked layer.`) and asked again, the boundary is kept in the page's inches (a rectangle along the page by two corners, the others as polygons), the
 frame follows it, a polygon that crosses itself is refused (`Self-intersecting clip boundaries are not acceptable.`), and a zero-area boundary, a 2-vertex closed polyline or an underlay with a degenerate (non-invertible) transform is refused (`Invalid clipping boundary.`, asking again for a polyline on an invalid pick; at `Select polyline:`, a miss pick prints `Nothing Selected.` and asks again, a non-polyline prints `Selected object is not a polyline.` and asks again, and Enter ends the command). PDFLAYERS asks `Select PDF underlay:` (refusing one on a locked layer with `The object is on a locked layer.` and asking again) and
 shows the PDF Layers dialog, the layers of the PDF (the optional content groups, in the PDF's own order) each On or Off, with All on and All off; with no window the
@@ -3438,13 +3438,14 @@ closed or of arcs with `The polyline must be closed and made up of only line seg
 type selected.`, each ending the command, and asks `Erase polyline? [Yes/No] <No>:`; the wipeout lies at the polyline's elevation
 (an elevation of 10 gives a wipeout at Z 10), and Yes erases the polyline in the same undo step, except a polyline on a locked layer:
 `Unable to erase polyline.` and the wipeout is made, as AutoCAD 2021 does (checked in its console). Frames asks `Enter mode [ON/OFF/Display but not
-plot] <ON>:` and sets WIPEOUTFRAME 1, 0 or 2, which is the variable of the same name, one undo step. The wipeout is
+plot] <ON>:` and sets WIPEOUTFRAME 1, 0 or 2, which is the variable of the same name, one undo step (refusing R12
+drawings that have no named object dictionary). The wipeout is
 written as AutoCAD's command writes it: the frame the square on the box of the points at their lowest corner (the rectangle
 from (10, 10) to (50, 40) has the frame of side 40 at (10, 10), where `DxfWipeout.SetFrom` lays it on the origin too), the
 points in it from -0.5 to 0.5 as written, the first again at the end, and the variables of wipeouts made with the first
 one (`DxfWipeoutVariables`, group 70 of 1). The frames of the wipeouts are drawn in the entity's colour over their mask while
 WIPEOUTFRAME is 1 or 2 and left out at 0; "Display but not plot" is written as 1, as AutoCAD 2021 writes it, and kept by
-the session, and the plot draws the frames as the screen does.
+the session (restored across UNDO and REDO), and the plot draws the frames as the screen does.
 
 OOPS brings back the objects the last ERASE, BLOCK or WBLOCK took out, with no question and no message, in the space they
 were erased from, one undo step. Only the last set comes back: a second OOPS does nothing, and neither does one after an
@@ -3544,7 +3545,7 @@ and ARRAYEDIT offering `[Expression]`, `[EXpression]` or `[Expresson]` (spelt `[
 in all four commands, with `Expression` typed in full also accepted, and offering the current numeric row elevation as
 default on re-entry) asks `Enter expression<default>:` (or `Enter expression:` for column spacing in ARRAYRECT and
 ARRAYEDIT) and evaluates arithmetic expressions and drawing parameters, refusing invalid syntax, out-of-range counts or
-disallowed zero values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
+disallowed zero and negative values with AutoCAD 2021's messages. The parameters live in the drawing's associative network, in an
 `ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
 own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows`, `RowSpacing`, `RowElevation`, `Levels`,
 `LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and
@@ -3840,7 +3841,7 @@ selection) is never refused. In a layout the limits are those of its sheet, whic
 
 **TIME** shows `Current time:`, the times of the drawing (Created and Last updated from `$TDCREATE` and `$TDUPDATE`, Total editing time
 from `$TDINDWG` and the time since the drawing was opened, the user's Elapsed timer, and Next automatic save in, which is
-`<no modifications yet>` until the drawing has a change not saved and then counts SAVETIME minutes down from it) in AutoCAD's columns,
+`<disabled>` when `SAVETIME = 0`, `<no modifications yet>` until the drawing has a change not saved, and otherwise counts SAVETIME minutes down from it) in AutoCAD's columns,
 a time as `Tuesday, November 17, 2026  8:34:00:000 AM` and a span as `0 days 00:09:59:999`, then asks `Enter option
 [Display/ON/OFF/Reset]:` until Enter or Esc: Display shows it again, OFF and ON stop and start the elapsed timer (`Timer off.`,
 `Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables DATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and
@@ -4441,7 +4442,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 
 | Kept in | Variables | A change |
 |---|---|---|
-| the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE, PSLTSCALE, MSLTSCALE, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE, FILLETRAD, CHAMFERA, CHAMFERB, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX | one undo step |
+| the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE, PSLTSCALE, MSLTSCALE, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE, FILLETRAD, CHAMFERA, CHAMFERB, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX (read-only in a layout: read the layout's limits and refuse writes with AutoCAD's paper-margins message) | one undo step |
 | the drawing's named objects dictionary (`ACAD_IMAGE_VARS`, `ACAD_WIPEOUT_VARS`; refused on R12 DXF) | IMAGEFRAME, WIPEOUTFRAME | one undo step |
 | the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDAPPROXARCLEN, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEFRAME, OLEHIDE, OLEQUALITY | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them |
 | the window: the status bar, the snaps and Global settings | OSMODE, POLARANG, POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP (window session only, not written to the settings file), DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except POLARADDANG (not undone in AutoCAD 2021) and SMALLTEXTBARS (OpenCAD2D's own); kept in the settings file except AUTOSNAP |
@@ -5174,13 +5175,16 @@ New boundary asks `Delete old boundary(s)? [Yes/No] <Yes>:` where a reference ha
 changes nothing), writes `Outside mode - Objects outside boundary will be hidden.`, and asks `Specify clipping boundary or
 select invert option: [Select polyline/Polygonal/Rectangular/Invert clip] <Rectangular>:`. Rectangular asks `Specify first
 corner:` and `Specify opposite corner:`, the sides along the axes of the current UCS. Polygonal asks `Specify first
-point:` and `Specify next point or [Undo]:` until Enter, refusing a point that makes a side of no length (`Invalid point,
-polygon segment is zero length.`) or crosses another (`Invalid point, polygon segments cannot intersect.`); fewer than three
-points or no area say `Boundaries with zero area are not acceptable.`. Select polyline takes the vertices of a polyline or a
-2D polyline, open or closed, its arcs left out, a rectangle of four corners square to the UCS kept as its two corners, and
+point:` and `Specify next point or [Undo]:` until Enter (repeating the first point after three corners also closes the
+boundary, as AutoCAD 2021 accepts), refusing a point that makes a side of no length (`Invalid point,
+polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`);
+on Enter, fewer than three points or no area say `Boundaries with zero area are not acceptable.` and touching
+T-junctions or collinear fold-backs say `Self-intersecting clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
+2D polyline, open or closed, its arcs left out, a rectangle of four corners square to the UCS kept as its two corners,
+refuses self-intersecting boundaries with `Self-intersecting clip boundaries are not acceptable.`, and
 says `Selected object is not a polyline.` for another object. Invert clip says `Inside mode - Objects inside boundary will be
 hidden.` (and the first words again when chosen twice) and keeps the part cut away, as AutoCAD does: a polygon that goes out
-along a slit from the vertex nearest the edge of the block's box, 5 per cent beyond its extents, round it against the turn of
+along a slit from the vertex nearest the edge of the block's 3D box (or the boundary's own box for an empty block), 5 per cent beyond its extents, round it against the turn of
 the polygon, and back in, 4E-5 wide. A rectangle inverted on a block 100 by 100 at (1000, 500), scaled by 2 and turned by 30
 degrees, is the eleven points AutoCAD wrote. The boundary is kept in the UCS that is current, with its matrices, so that
 it goes with the reference when that is moved, turned, scaled or copied, as AutoCAD keeps it. Each run is one undo step,

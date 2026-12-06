@@ -101,7 +101,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Select text object to align to [Point]:", session.PromptText);
 
             Run(session, "P");
-            Assert.Equal("Pick first point:", session.PromptText);
+            Assert.Equal("Pick first point", session.PromptText);
             Run(session, P(0, 100));
             Assert.Contains("Spacing mode: Current Vertical", session.History);
             Assert.Equal("Pick second point or [Options]:", session.PromptText);

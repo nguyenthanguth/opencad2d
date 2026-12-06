@@ -834,8 +834,17 @@ namespace OpenCAD2D
             }
 
             // The underscore AutoCAD takes in front of an option whatever the language, as a routine types "_A" and "_O".
-            string answer = typed.Trim();
-            answer = answer.Length > 1 && answer[0] == '_' ? answer.Substring(1) : answer;
+            // When localized and global keywords are both given (initget "local _ global", where global entries carry a leading
+            // underscore), plain input matches only local keywords and "_..." input matches only global keywords.
+            string raw = typed.Trim();
+            bool explicitGlobal = raw.Length > 1 && raw[0] == '_';
+
+            if (HasGlobalKeywords())
+            {
+                return MatchLocalized(explicitGlobal ? raw.Substring(1) : raw, explicitGlobal);
+            }
+
+            string answer = explicitGlobal ? raw.Substring(1) : raw;
             string found = Match(Keywords, answer);
 
             if (found == null && _hidden.Count > 0)
@@ -844,6 +853,91 @@ namespace OpenCAD2D
             }
 
             return found ?? MatchAbbreviated(answer);
+        }
+
+        private bool HasGlobalKeywords() => HasPrefixed(Keywords) || HasPrefixed(_hidden) || HasPrefixed(_abbreviated);
+
+        private static bool HasPrefixed(IReadOnlyList<string> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i].Length > 1 && list[i][0] == '_')
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private string MatchLocalized(string answer, bool global)
+        {
+            string found = MatchFiltered(Keywords, answer, global);
+
+            if (found == null && _hidden.Count > 0)
+            {
+                found = MatchFiltered(_hidden, answer, global);
+            }
+
+            return found ?? MatchAbbreviatedFiltered(answer, global);
+        }
+
+        private static string MatchFiltered(IReadOnlyList<string> keywords, string answer, bool global)
+        {
+            var candidates = new List<string>();
+
+            for (int i = 0; i < keywords.Count; i++)
+            {
+                string keyword = keywords[i];
+                bool isGlobal = keyword.Length > 1 && keyword[0] == '_';
+
+                if (isGlobal == global)
+                {
+                    candidates.Add(isGlobal ? keyword.Substring(1) : keyword);
+                }
+            }
+
+            string matched = Match(candidates, answer);
+            return matched == null ? null : (global ? "_" + matched : matched);
+        }
+
+        private string MatchAbbreviatedFiltered(string answer, bool global)
+        {
+            for (int i = 0; i < _abbreviated.Count && i < _abbreviations.Count; i++)
+            {
+                string rawKeyword = _abbreviated[i];
+                bool isGlobal = rawKeyword.Length > 1 && rawKeyword[0] == '_';
+
+                if (isGlobal != global)
+                {
+                    continue;
+                }
+
+                string rawAbbreviation = _abbreviations[i];
+
+                if (string.IsNullOrEmpty(rawAbbreviation))
+                {
+                    continue;
+                }
+
+                string keyword = isGlobal ? rawKeyword.Substring(1) : rawKeyword;
+                string abbreviation =
+                    isGlobal && rawAbbreviation.Length > 1 && rawAbbreviation[0] == '_'
+                        ? rawAbbreviation.Substring(1)
+                        : rawAbbreviation;
+
+                if (
+                    abbreviation.Length > 0
+                    && answer.Length >= abbreviation.Length
+                    && keyword.StartsWith(abbreviation, StringComparison.OrdinalIgnoreCase)
+                    && keyword.StartsWith(answer, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return rawKeyword;
+                }
+            }
+
+            return null;
         }
 
         // For each keyword, the shortest start of it that is enough, as an initget keyword with a comma gives ("LTYPE,LT").
@@ -1032,6 +1126,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets the keyword of a keyword answer, as the prompt writes it, or the text of a text answer.</summary>
         public string Text { get; }
+
+        /// <summary>The trimmed text the user typed before keyword matching expanded an abbreviation; null when not set.</summary>
+        internal string Typed { get; set; }
 
         /// <summary>Gets the handles of a selection, in ordinal order, or of the one object picked.</summary>
         public IReadOnlyList<string> Handles { get; }

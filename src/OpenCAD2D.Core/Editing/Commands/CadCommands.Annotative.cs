@@ -270,17 +270,31 @@ namespace OpenCAD2D
         /// <summary>-OBJECTSCALE once the objects are picked: "Enter an option [Add/Delete/?] &lt;Add&gt;:" and the named scales.</summary>
         private static IEnumerable<CadPrompt> ObjectScaleOptions(CadCommandContext c, List<string> handles)
         {
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Add", "Delete", "?" }, "Add");
-            bool add = !c.Input.Is("Delete");
+            bool add;
 
-            if (!c.Input.IsNone && !c.Input.Is("Add") && !c.Input.Is("Delete"))
+            while (true)
             {
-                if (!c.Input.Is("?"))
+                yield return CadPrompt.ForKeyword("Enter an option", new[] { "Add", "Delete", "?" }, "Add");
+
+                if (c.Input.Is("?"))
                 {
-                    yield break;
+                    ListScales(c);
+                    continue;
                 }
 
-                add = true;
+                if (c.Input.IsNone || c.Input.Is("Add"))
+                {
+                    add = true;
+                    break;
+                }
+
+                if (c.Input.Is("Delete"))
+                {
+                    add = false;
+                    break;
+                }
+
+                yield break;
             }
 
             bool first = true;
