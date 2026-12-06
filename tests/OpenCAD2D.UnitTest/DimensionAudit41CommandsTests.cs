@@ -1,0 +1,163 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// Regression tests for the dimension-command rows of audit41 (package dim41b: rows 6, 7, 8, 10, 11, 12, 13, 15),
+    /// verified against AutoCAD 2021 headless accoreconsole.
+    /// </summary>
+    public class DimensionAudit41CommandsTests
+    {
+        private static CadCommandSession Start(CadDocument document, params object[] inputs)
+        {
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            return Run(session, inputs);
+        }
+
+        private static int? DimjustOverride(DxfDimension dimension)
+        {
+            IReadOnlyList<DxfTypedValue> xdata = dimension.GetXDataForApplication("ACAD");
+
+            if (xdata == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i + 1 < xdata.Count; i++)
+            {
+                if (xdata[i].TypeCode == 1070 && xdata[i].Value.Trim() == "280")
+                {
+                    return int.Parse(xdata[i + 1].Value.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+
+            return null;
+        }
+
+        [Fact]
+        public void Row06_DimTEdit_HomeResetsTextRotation_LeftRightCenterUseDimjustOnLinearAngularArcAndRadial()
+        {
+            // 1. Linear L->R: Left sets DIMJUST=1 with UsingDefaultTextPosition=true, Right sets 2, Center removes override
+            // while keeping TextRotation; Home resets TextRotation to 0 without clearing DIMJUST.
+            CadDocument doc = Blank();
+            CadCommandSession s = Start(doc, "DLI", P(0, 0), P(100, 0), P(50, 20));
+            string lin = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace)).Handle;
+
+            Run(s, "DIMTEDIT", new[] { lin }, "Left");
+            DxfRotatedDimension d = Entity<DxfRotatedDimension>(doc, lin);
+            Assert.True(d.UsingDefaultTextPosition);
+            Assert.Equal(1, DimjustOverride(d));
+            Assert.True(d.TextPosition.X < 50.0);
+
+            Run(s, "DIMTEDIT", new[] { lin }, "Right");
+            d = Entity<DxfRotatedDimension>(doc, lin);
+            Assert.True(d.UsingDefaultTextPosition);
+            Assert.Equal(2, DimjustOverride(d));
+            Assert.True(d.TextPosition.X > 50.0);
+
+            Run(s, "DIMTEDIT", new[] { lin }, "Angle", "45");
+            Assert.Equal(Math.PI / 4.0, Entity<DxfRotatedDimension>(doc, lin).TextRotation, 6);
+
+            // Center clears DIMJUST override back to 0 but preserves TextRotation.
+            Run(s, "DIMTEDIT", new[] { lin }, "Center");
+            d = Entity<DxfRotatedDimension>(doc, lin);
+            Assert.True(d.UsingDefaultTextPosition);
+            Assert.Null(DimjustOverride(d));
+            Assert.Equal(Math.PI / 4.0, d.TextRotation, 6);
+
+            // Home resets TextRotation to 0.
+            Run(s, "DIMTEDIT", new[] { lin }, "Home");
+            d = Entity<DxfRotatedDimension>(doc, lin);
+            Assert.True(d.UsingDefaultTextPosition);
+            Assert.Equal(0.0, d.TextRotation, 9);
+
+            // 2. Linear R->L reverses DIMJUST so Left stays visually left (DIMJUST=2) and Right stays visually right (1).
+            Run(s, "DLI", P(100, 40), P(0, 40), P(50, 60));
+            string linRl = All<DxfRotatedDimension>(doc.ModelSpace).Last().Handle;
+            Run(s, "DIMTEDIT", new[] { linRl }, "Left");
+            d = Entity<DxfRotatedDimension>(doc, linRl);
+            Assert.True(d.UsingDefaultTextPosition);
+            Assert.Equal(2, DimjustOverride(d));
+            Assert.True(d.TextPosition.X < 50.0);
+
+            // 3. Style with DIMJUST=1: DIMTEDIT Center writes DIMJUST=0 override; Home keeps it.
+            doc.Database.DimStyleTable["Standard"].Dimjust = 1;
+            StandardCurrent(doc.Database);
+            Run(s, "DLI", P(0, 80), P(100, 80), P(50, 100));
+            string linJ1 = All<DxfRotatedDimension>(doc.ModelSpace).Last().Handle;
+            Run(s, "DIMTEDIT", new[] { linJ1 }, "Center");
+            d = Entity<DxfRotatedDimension>(doc, linJ1);
+            Assert.Equal(0, DimjustOverride(d));
+            Assert.Equal(50.0, d.TextPosition.X, 2);
+            doc.Database.DimStyleTable["Standard"].Dimjust = 0;
+            StandardCurrent(doc.Database);
+
+            // 4. Angular dimension accepts Left (DIMJUST=1), Right (DIMJUST=2), Center (removes override).
+            Run(s, "DAN", Enter, P(100, 0), P(110, 0), P(100, 10), P(105, 5));
+            string ang = Assert.Single(All<DxfPoint3AngularDimension>(doc.ModelSpace)).Handle;
+            Run(s, "DIMTEDIT", new[] { ang }, "Left");
+            DxfPoint3AngularDimension da = Entity<DxfPoint3AngularDimension>(doc, ang);
+            Assert.True(da.UsingDefaultTextPosition);
+            Assert.Equal(1, DimjustOverride(da));
+            Run(s, "DIMTEDIT", new[] { ang }, "Right");
+            da = Entity<DxfPoint3AngularDimension>(doc, ang);
+            Assert.Equal(2, DimjustOverride(da));
+            Run(s, "DIMTEDIT", new[] { ang }, "Center");
+            da = Entity<DxfPoint3AngularDimension>(doc, ang);
+            Assert.Null(DimjustOverride(da));
+
+            // 5. Arc length dimension accepts Left (DIMJUST=2), Right (DIMJUST=1), Center (removes override), matching AutoCAD 2021.
+            Run(s, "ARC", "C", P(150, 0), P(160, 0), P(150, 10));
+            string arcHandle = Assert.Single(All<DxfArc>(doc.ModelSpace)).Handle;
+            Run(s, "DIMARC", new[] { arcHandle }, P(166, 16));
+            string darc = Assert.Single(All<DxfArcDimension>(doc.ModelSpace)).Handle;
+            Run(s, "DIMTEDIT", new[] { darc }, "Left");
+            DxfArcDimension arcDim = Entity<DxfArcDimension>(doc, darc);
+            Assert.True(arcDim.UsingDefaultTextPosition);
+            Assert.Equal(2, DimjustOverride(arcDim));
+            Run(s, "DIMTEDIT", new[] { darc }, "Right");
+            arcDim = Entity<DxfArcDimension>(doc, darc);
+            Assert.Equal(1, DimjustOverride(arcDim));
+            Run(s, "DIMTEDIT", new[] { darc }, "Center");
+            arcDim = Entity<DxfArcDimension>(doc, darc);
+            Assert.Null(DimjustOverride(arcDim));
+
+            // 6. Radial dimension accepts Left (DIMJUST=1), Right (DIMJUST=2), Center (removes override).
+            Run(s, "CIRCLE", P(200, 0), "10");
+            string circleHandle = Assert.Single(All<DxfCircle>(doc.ModelSpace)).Handle;
+            Run(s, "DIMRADIUS", new[] { circleHandle }, P(215, 0));
+            string rad = Assert.Single(All<DxfRadialDimension>(doc.ModelSpace)).Handle;
+            Run(s, "DIMTEDIT", new[] { rad }, "Left");
+            DxfRadialDimension dr = Entity<DxfRadialDimension>(doc, rad);
+            Assert.True(dr.UsingDefaultTextPosition);
+            Assert.Equal(1, DimjustOverride(dr));
+            Run(s, "DIMTEDIT", new[] { rad }, "Center");
+            dr = Entity<DxfRadialDimension>(doc, rad);
+            Assert.Null(DimjustOverride(dr));
+
+            // 7. Ordinate dimension: Home resets TextRotation to 0; Left/Right/Center refuse with "Cannot justify text.".
+            Run(s, "DIMORDINATE", P(50, 10), P(50, 20));
+            string ord = Assert.Single(All<DxfOrdinateDimension>(doc.ModelSpace)).Handle;
+            Run(s, "DIMTEDIT", new[] { ord }, "Angle", "45");
+            Assert.Equal(Math.PI / 4.0, Entity<DxfOrdinateDimension>(doc, ord).TextRotation, 6);
+            Run(s, "DIMTEDIT", new[] { ord }, "Home");
+            Assert.Equal(0.0, Entity<DxfOrdinateDimension>(doc, ord).TextRotation, 9);
+
+            foreach (string side in new[] { "Left", "Right", "Center" })
+            {
+                int before = s.History.Count;
+                Run(s, "DIMTEDIT", new[] { ord }, side);
+                Assert.Contains("Cannot justify text.", s.History.Skip(before));
+                Assert.Null(DimjustOverride(Entity<DxfOrdinateDimension>(doc, ord)));
+            }
+        }
+    }
+}

@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `DIMTEDIT` `Home` now resets rotated dimension text back to its style's default angle (including on ordinate dimensions), `Left`, `Right` and `Center` now write `DIMJUST` overrides with default text placement on linear, angular, arc length, radial and diametric dimensions (and refuse ordinate dimensions with `Cannot justify text.`), and `Center` clears any `DIMJUST` override back to centred (`0`) while keeping explicit text rotation, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).
