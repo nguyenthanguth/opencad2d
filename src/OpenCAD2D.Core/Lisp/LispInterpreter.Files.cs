@@ -474,16 +474,44 @@ namespace OpenCAD2D.Lisp
             return dot < 0 ? file : file.Substring(0, dot);
         }
 
+        private static bool IsPathSeparator(char c) => c == '\\' || c == '/';
+
         private static string FileNameDirectory(string name)
         {
             int separator = name.LastIndexOfAny(Separators);
 
-            if (separator >= 0)
+            if (separator < 0)
             {
-                return name.Substring(0, separator);
+                return name.Length > 2 && name[1] == ':' ? name.Substring(0, 2) : "";
             }
 
-            return name.Length >= 2 && name[1] == ':' ? name.Substring(0, 2) : "";
+            int start = separator;
+
+            while (start > 0 && IsPathSeparator(name[start - 1]))
+            {
+                start--;
+            }
+
+            if (separator == name.Length - 1)
+            {
+                return name.Substring(0, start);
+            }
+
+            if (
+                (start == 0 && separator != 1)
+                || (start == 2 && name[1] == ':')
+                || (
+                    name.Length >= 2
+                    && IsPathSeparator(name[0])
+                    && IsPathSeparator(name[1])
+                    && name.IndexOfAny(Separators, 2) == start
+                )
+            )
+            {
+                return name.Substring(0, start + 1);
+            }
+
+            return name.Substring(0, start);
         }
 
         private static object FileNameExtension(string name)
