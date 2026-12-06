@@ -796,7 +796,7 @@ namespace OpenCAD2D
             }
 
             double measured = diameter ? 2.0 * radius : radius;
-            string prefix = diameter ? "\u2205" : "R";
+            string prefix = diameter ? "%%c" : "R";
             DxfDimension probe = diameter
                 ? (DxfDimension)new DxfDiametricDimension(P3(center), P3(center), 0.0, string.Empty, null)
                 : new DxfRadialDimension(P3(center), P3(center), 0.0, string.Empty, null);
@@ -903,7 +903,7 @@ namespace OpenCAD2D
         )
         {
             double measured = diameter ? 2.0 * radius : radius;
-            string prefix = diameter ? "\u2205" : "R";
+            string prefix = diameter ? "%%c" : "R";
             int move = style.Dimtmove;
             GeoVector2 toward =
                 move != 0 && pickedAt.HasValue && (pickedAt.Value - center).Length > c.Session.Tolerance.EqualPoint
@@ -1930,10 +1930,9 @@ namespace OpenCAD2D
         ) => FormatDimensionWords(dimension, measured, typed, prefix, style);
 
         /// <summary>
-        /// Formats a dimension's displayed text, optionally using a detached copy with <paramref name="style"/> applied
-        /// (for creation before the dimension is in a drawing), with a narrowed fallback in degrees for angular dimensions.
-        /// Matches AutoCAD 2021 for single-space suppression, first-only <c>&lt;&gt;</c> / <c>[]</c> substitution, space before
-        /// alternate brackets, and DIMTOL / DIMLIM tolerance formatting.
+        /// Formats a dimension's displayed text via GeometryHelper's <see cref="DxfDimension.FormatMeasurement"/>,
+        /// optionally using a detached copy with <paramref name="style"/> applied (for creation before the dimension is
+        /// in a drawing), suppressing text on a single space (<c>" "</c>) and replacing only the first <c>&lt;&gt;</c>.
         /// </summary>
         internal static string FormatDimensionWords(
             DxfDimension dimension,
@@ -1948,215 +1947,42 @@ namespace OpenCAD2D
                 return string.Empty;
             }
 
-            DxfDimStyleTableRecord effective = style;
-
-            if (style != null)
-            {
-                dimension.DimensionStyleName = style.Name;
-            }
-            else
-            {
-                try
-                {
-                    effective = dimension.GetDimstyleData();
-                }
-                catch (Exception ex)
-                    when (ex is ArgumentException || ex is InvalidOperationException || ex is FormatException)
-                {
-                    effective = null;
-                }
-            }
-
-            bool angular = dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2;
-            bool paperSpace =
-                dimension.Owner is DxfBlockTableRecord owner
-                && owner.IsLayout
-                && !string.Equals(owner.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase);
-            string primary;
-            string alternate = null;
+            string number;
 
             try
             {
-                if (effective != null && !angular)
+                if (style != null)
                 {
-                    double scaledLength = DxfDimFormat.ScaleLength(measured, effective.Dimlfac, paperSpace);
-                    char separator = effective.Dimdsep == '\0' ? '.' : effective.Dimdsep;
-                    int fraction = effective.Dimfrac;
-                    double tfac = effective.Dimtfac;
-                    double textHeight = effective.Dimtxt * PositiveScale(effective.Dimscale);
-                    string tolAlign =
-                        effective.Dimtolj == 1 ? "\\A1;"
-                        : effective.Dimtolj == 2 ? "\\A2;"
-                        : string.Empty;
+                    dimension.DimensionStyleName = style.Name;
 
-                    if (effective.Dimlim)
-                    {
-                        double upper = DxfDimFormat.Round(scaledLength + effective.Dimtp, effective.Dimrnd);
-                        double lower = DxfDimFormat.Round(scaledLength - effective.Dimtm, effective.Dimrnd);
-                        string upperText = DxfDimFormat.Length(
-                            upper,
-                            effective.Dimlunit,
-                            effective.Dimdec,
-                            effective.Dimzin,
-                            separator,
-                            fraction,
-                            tfac
-                        );
-                        string lowerText = DxfDimFormat.Length(
-                            lower,
-                            effective.Dimlunit,
-                            effective.Dimdec,
-                            effective.Dimzin,
-                            separator,
-                            fraction,
-                            tfac
-                        );
-                        string stack = "\\S" + upperText + "^" + lowerText + ";";
-                        string body = WrapToleranceHeight(stack, textHeight, tfac);
-                        primary = tolAlign + prefix + ApplyDimPost(body, effective.Dimpost, "<>");
-                    }
-                    else
-                    {
-                        string baseNumber = DxfDimFormat.Length(
-                            DxfDimFormat.Round(scaledLength, effective.Dimrnd),
-                            effective.Dimlunit,
-                            effective.Dimdec,
-                            effective.Dimzin,
-                            separator,
-                            fraction,
-                            tfac
-                        );
-                        primary = prefix + ApplyDimPost(baseNumber, effective.Dimpost, "<>");
-
-                        if (effective.Dimtol)
-                        {
-                            int tdec = effective.Dimtdec >= 0 ? effective.Dimtdec : effective.Dimdec;
-                            double tp = effective.Dimtp;
-                            double tm = effective.Dimtm;
-                            string tolCore;
-
-                            if (Math.Abs(tp - tm) <= 1E-12)
-                            {
-                                string sym = DxfDimFormat.Length(
-                                    Math.Abs(tp),
-                                    effective.Dimlunit,
-                                    tdec,
-                                    effective.Dimtzin,
-                                    separator,
-                                    fraction,
-                                    tfac
-                                );
-                                tolCore = "\u00B1" + sym;
-                            }
-                            else
-                            {
-                                string upNum = DxfDimFormat.Length(
-                                    Math.Abs(tp),
-                                    effective.Dimlunit,
-                                    tdec,
-                                    effective.Dimtzin,
-                                    separator,
-                                    fraction,
-                                    tfac
-                                );
-                                string loNum = DxfDimFormat.Length(
-                                    Math.Abs(tm),
-                                    effective.Dimlunit,
-                                    tdec,
-                                    effective.Dimtzin,
-                                    separator,
-                                    fraction,
-                                    tfac
-                                );
-                                string upSign = tp >= 0.0 ? "+" : "-";
-                                string loSign = tm >= 0.0 ? "-" : "+";
-                                tolCore = "\\S" + upSign + upNum + "^" + loSign + loNum + ";";
-                            }
-
-                            primary = tolAlign + primary + WrapToleranceHeight(tolCore, textHeight, tfac);
-                        }
-                    }
-
-                    if (effective.Dimalt)
-                    {
-                        int altU = effective.Dimaltu;
-                        int units =
-                            altU == 6 ? 4
-                            : altU == 7 ? 5
-                            : altU == 8 ? 6
-                            : altU;
-                        int altFrac =
-                            altU == 6 || altU == 7 ? 2
-                            : fraction == 2 ? 0
-                            : fraction;
-                        double altSize = DxfDimFormat.Round(scaledLength * effective.Dimaltf, effective.Dimaltrnd);
-                        string altText = DxfDimFormat.Length(
-                            altSize,
-                            units,
-                            effective.Dimaltd,
-                            effective.Dimaltz,
-                            separator,
-                            altFrac,
-                            tfac
-                        );
-                        alternate = " [" + ApplyDimPost(altText, effective.Dimapost, "[]") + "]";
-                    }
-                }
-                else if (style != null)
-                {
+                    // A dimension in no drawing yet reads AutoCAD's own variables, not its style's: the measurement is written by a
+                    // copy given the style's variables as its own, as the dimension reads them once it is in the drawing.
                     var probe = (DxfDimension)dimension.Clone();
                     probe.SetDimstyleData(style);
-                    primary = prefix + probe.FormatMeasurement(measured, string.Empty);
+                    number = probe.FormatMeasurement(measured, string.Empty);
                 }
                 else
                 {
-                    primary = prefix + dimension.FormatMeasurement(measured, string.Empty);
+                    number = dimension.FormatMeasurement(measured, string.Empty);
                 }
             }
             catch (Exception ex)
                 when (ex is ArgumentException || ex is InvalidOperationException || ex is FormatException)
             {
+                bool angular = dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2;
                 double fallback = angular ? measured * 180.0 / Math.PI : measured;
-                primary = prefix + fallback.ToString("0.##", CultureInfo.InvariantCulture);
+                number = fallback.ToString("0.##", CultureInfo.InvariantCulture);
             }
+
+            number = prefix + number;
 
             if (string.IsNullOrEmpty(typed))
             {
-                return alternate != null ? primary + alternate : primary;
+                return number;
             }
 
-            bool hasAltSlot = alternate != null && typed.IndexOf("[]", StringComparison.Ordinal) >= 0;
-            string primaryValue = alternate == null || hasAltSlot ? primary : primary + alternate;
-            string written = ReplaceFirst(typed, "<>", primaryValue);
-            return hasAltSlot ? ReplaceFirst(written, "[]", alternate) : written;
-        }
-
-        private static string ReplaceFirst(string text, string mark, string replacement)
-        {
-            int at = text.IndexOf(mark, StringComparison.Ordinal);
-            return at < 0 ? text : text.Substring(0, at) + replacement + text.Substring(at + mark.Length);
-        }
-
-        private static string ApplyDimPost(string measurement, string post, string mark)
-        {
-            if (string.IsNullOrEmpty(post) || post == ".")
-            {
-                return measurement;
-            }
-
-            int at = post.IndexOf(mark, StringComparison.Ordinal);
-            return at < 0 ? measurement + post : post.Substring(0, at) + measurement + post.Substring(at + mark.Length);
-        }
-
-        private static string WrapToleranceHeight(string tolText, double textHeight, double tfac)
-        {
-            if (!(tfac > 0.0) || Math.Abs(tfac - 1.0) <= 1E-6 || !(textHeight > 0.0))
-            {
-                return tolText;
-            }
-
-            double scaled = textHeight * tfac;
-            return "{\\H" + scaled.ToString("0.####", CultureInfo.InvariantCulture) + ";" + tolText + "}";
+            int at = typed.IndexOf("<>", StringComparison.Ordinal);
+            return at < 0 ? typed : typed.Substring(0, at) + number + typed.Substring(at + 2);
         }
 
         private static bool TrySplitDimensionX(string words, out string above, out string below)
@@ -2300,7 +2126,7 @@ namespace OpenCAD2D
                 turned
             );
 
-            if (suppressedWords || splitX)
+            if (suppressedWords)
             {
                 layout.Break = 0.0;
             }
@@ -2381,7 +2207,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!suppressedWords && !splitX && layout.Break > 0.0)
+            if (!suppressedWords && layout.Break > 0.0)
             {
                 segments = Broken(segments, layout.Middle, along, layout.Break);
             }
@@ -2504,9 +2330,8 @@ namespace OpenCAD2D
                 {
                     var textUp = new GeoVector2(-Math.Sin(layout.Angle), Math.Cos(layout.Angle));
                     double step = Math.Abs(gap);
-                    GeoPoint2 center = placed.HasValue
-                        ? layout.At
-                        : new GeoPoint2((q1.X + q2.X) / 2.0, (q1.Y + q2.Y) / 2.0);
+                    GeoPoint2 center =
+                        placed.HasValue || layout.Start.HasValue ? layout.At : q1 + along * Dot(layout.At - q1, along);
                     mtext.Location = P3(center + textUp * (step + aboveHeight / 2.0));
                     picture.Add(mtext);
 

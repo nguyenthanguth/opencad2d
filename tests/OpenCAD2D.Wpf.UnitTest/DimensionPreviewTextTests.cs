@@ -131,7 +131,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         [InlineData("DIMLINEAR|0,500|4000,500", 2000, 1200, "4000", 150)]
         [InlineData("DIMALIGNED|0,500|4000,500", 2000, 1200, "4000", 150)]
         [InlineData("DIMRADIUS|2100,1500", 2600, 2200, "R100", 400)]
-        [InlineData("DIMDIAMETER|2100,1500", 2600, 2200, "\u2205200", 400)]
+        [InlineData("DIMDIAMETER|2100,1500", 2600, 2200, "Ø200", 400)]
         [InlineData("DIMANGULAR||1000,1000|3000,1000|1000,2500", 2000, 1900, "", 200)]
         [InlineData("DIMORDINATE|1000,1000", 1000, 2200, "1000", 150)]
         public void TheWordsOfADimensionBeingPlaced_AreDrawnAsLetters_NotAsTheirBox(

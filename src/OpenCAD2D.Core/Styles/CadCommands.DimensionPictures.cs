@@ -614,7 +614,7 @@ namespace OpenCAD2D
                 far,
                 location,
                 diameter,
-                Formatted(dimension, diameter ? 2.0 * radius : radius, diameter ? "\u2205" : "R"),
+                Formatted(dimension, diameter ? 2.0 * radius : radius, diameter ? "%%c" : "R"),
                 !dimension.UsingDefaultTextPosition,
                 free,
                 outward
@@ -692,7 +692,7 @@ namespace OpenCAD2D
         {
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
             double scale = PositiveScale(data.Dimscale);
-            string prefix = dimension is DxfDiametricDimension ? "\u2205" : "R";
+            string prefix = dimension is DxfDiametricDimension ? "%%c" : "R";
             return WordsWidth(data, Formatted(dimension, measured, prefix), data.Dimtxt * scale, out _);
         }
 

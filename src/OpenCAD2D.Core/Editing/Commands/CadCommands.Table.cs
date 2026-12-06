@@ -254,6 +254,7 @@ namespace OpenCAD2D
                     + " line(s)"
             );
             int columns = (int)c.Remembered("table.columns", 5);
+            bool autoColumns = false;
 
             while (true)
             {
@@ -265,9 +266,18 @@ namespace OpenCAD2D
                     )
                     .Refusing("Requires a positive nonzero integer or option keyword.");
 
-                if (c.Input.Is("Auto") || c.Input.Is("from Style"))
+                if (c.Input.Is("Auto"))
                 {
+                    autoColumns = true;
                     break;
+                }
+
+                if (c.Input.Is("from Style"))
+                {
+                    c.Write(
+                        "There are no table styles containing tables.  Add a table to a table style by using the TABLESTYLE command."
+                    );
+                    yield break;
                 }
 
                 if (c.Input.Is("data Link"))
@@ -351,6 +361,7 @@ namespace OpenCAD2D
             }
 
             int rows = (int)c.Remembered("table.rows", 1);
+            bool autoRows = false;
 
             while (true)
             {
@@ -360,6 +371,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Auto"))
                 {
+                    autoRows = true;
                     break;
                 }
 
@@ -391,15 +403,28 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            bool windowPick = autoColumns || autoRows;
+            string pointMessage = windowPick ? "Specify first corner" : "Specify insertion point";
+            string[] pointKeywords =
+                autoColumns && autoRows ? null
+                : autoColumns ? new[] { "Style", "Width" }
+                : autoRows ? new[] { "Style", "Height" }
+                : new[] { "Style", "Width", "Height" };
+
             while (true)
             {
-                yield return CadPrompt
-                    .ForPoint("Specify insertion point", null, new[] { "Style", "Width", "Height" })
-                    .Previewing(
+                CadPrompt pointPrompt = CadPrompt.ForPoint(pointMessage, null, pointKeywords);
+
+                if (!windowPick)
+                {
+                    pointPrompt = pointPrompt.Previewing(
                         CadPreview.MakingOne(c, input =>
                             TableOutline(c, style, input.Point, null, columns, width, rows, lines)
                         )
                     );
+                }
+
+                yield return pointPrompt;
 
                 if (c.Input.Is("Style"))
                 {
@@ -484,11 +509,72 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            GeoPoint2 firstCorner = c.Input.Point;
+
+            if (windowPick)
+            {
+                yield return CadPrompt.ForPoint("Specify second corner", firstCorner);
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                GeoPoint2 secondCorner = c.Input.Point;
+                double winW = Math.Abs(secondCorner.X - firstCorner.X);
+                double winH = Math.Abs(secondCorner.Y - firstCorner.Y);
+                var topLeft = new GeoPoint2(
+                    Math.Min(firstCorner.X, secondCorner.X),
+                    Math.Max(firstCorner.Y, secondCorner.Y)
+                );
+
+                if (autoColumns)
+                {
+                    columns = Math.Max(1, Math.Min(MaxTableCount, (int)Math.Floor(winW / width)));
+                }
+                else if (winW > c.Session.Tolerance.EqualPoint)
+                {
+                    width = winW / columns;
+                }
+
+                if (autoRows)
+                {
+                    DxfTableStyle styleRecord = CadTableStyleEditor.Find(c.Database, style)
+                        ?? CadTableStyleEditor.Find(c.Database, "Standard")
+                        ?? CadTableStyleEditor.StandardApart(c.Database);
+                    double margin = styleRecord.VerticalCellMargin;
+                    double titleH = styleRecord.TextHeight(DxfRowType.TitleRow) * 4.0 / 3.0 + 2.0 * margin;
+                    double headerH = styleRecord.TextHeight(DxfRowType.HeaderRow) * 4.0 / 3.0 + 2.0 * margin;
+                    double dataH = lines * styleRecord.TextHeight(DxfRowType.DataRow) * 4.0 / 3.0 + 2.0 * margin;
+                    double remaining = winH - titleH - headerH;
+                    rows =
+                        dataH > 1E-9 && remaining > 0.0
+                            ? Math.Max(1, Math.Min(MaxTableCount, (int)Math.Floor(remaining / dataH)))
+                            : 1;
+                    c.Remember("table.columns", columns);
+                    c.Remember("table.width", width);
+                    c.Remember("table.rows", rows);
+                    c.Remember("table.lines", lines);
+                    MakeTable(c, style, topLeft, null, columns, width, rows, lines, PointElevation(c));
+                }
+                else
+                {
+                    c.Remember("table.columns", columns);
+                    c.Remember("table.width", width);
+                    c.Remember("table.rows", rows);
+                    c.Remember("table.lines", lines);
+                    var fitted = new GeoPoint2(topLeft.X + columns * width, topLeft.Y - winH);
+                    MakeTable(c, style, topLeft, fitted, columns, width, rows, lines, PointElevation(c));
+                }
+
+                yield break;
+            }
+
             c.Remember("table.columns", columns);
             c.Remember("table.width", width);
             c.Remember("table.rows", rows);
             c.Remember("table.lines", lines);
-            MakeTable(c, style, c.Input.Point, null, columns, width, rows, lines, PointElevation(c));
+            MakeTable(c, style, firstCorner, null, columns, width, rows, lines, PointElevation(c));
         }
 
         private static IEnumerable<CadPrompt> TableStyleDialog(CadCommandContext c)

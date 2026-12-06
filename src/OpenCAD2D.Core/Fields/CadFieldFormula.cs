@@ -155,6 +155,7 @@ namespace OpenCAD2D
 
         private double Power()
         {
+            int depth = _depth;
             Nest();
 
             try
@@ -163,6 +164,7 @@ namespace OpenCAD2D
 
                 while (Take('^'))
                 {
+                    Nest();
                     _real = true;
                     value = Math.Pow(value, Unary());
                 }
@@ -171,7 +173,7 @@ namespace OpenCAD2D
             }
             finally
             {
-                _depth--;
+                _depth = depth;
             }
         }
 

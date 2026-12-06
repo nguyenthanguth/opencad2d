@@ -903,7 +903,7 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("<-5.0000>:", session.PromptText);
             Run(session, Esc);
 
-            // Reference = 0 must not leave factor remembered as 0.0.
+            // Reference = 0 repeats the reference-length prompt (AutoCAD 2021 probe8a_scaletext.txt) and must not leave factor remembered as 0.0.
             CadCommandSession s2 = Run(
                 session,
                 "SCALETEXT",
@@ -912,11 +912,12 @@ namespace OpenCAD2D.UnitTest
                 "Existing",
                 "Scale factor",
                 "Reference",
-                "0",
-                "5"
+                "0"
             );
-            Assert.Contains("<2.5000>:", s2.PromptText);
-            Run(s2, "Scale factor");
+            Assert.Contains("Value must be positive and nonzero.", s2.History);
+            Assert.Contains("reference length", s2.PromptText);
+            Run(s2, Esc);
+            Run(s2, "SCALETEXT", new[] { handle }, Enter, "Existing", "Scale factor");
             Assert.Contains("<1.0000>:", s2.PromptText);
             Run(s2, Esc);
         }

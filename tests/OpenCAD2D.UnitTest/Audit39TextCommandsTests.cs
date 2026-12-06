@@ -26,7 +26,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = BuiltInFontDocument();
             CadCommandSession session = Session(doc);
 
-            // Align from (10,20) to (50,20): span = 40.0, text must start at x~10 (not 50) and fit inside [10, 50].
+            // Align from (10,20) to (50,20): span = 40.0 in opencad2d.shx (unit width 2.5 -> exact Height = 16.0).
             Run(session, "-TEXT", "J", "A", P(10, 20), P(50, 20), "Align");
             DxfDBText aligned = doc.Database.ModelSpace.OfType<DxfDBText>().Single();
             Assert.Equal(DxfTextHorizontalMode.TextAlign, aligned.HorizontalMode);
@@ -34,7 +34,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(20.0, aligned.Position.Y, 4);
             Assert.Equal(50.0, aligned.AlignmentPoint.X, 4);
             Assert.Equal(20.0, aligned.AlignmentPoint.Y, 4);
-            Assert.NotEqual(2.5, aligned.Height, 2);
+            Assert.Equal(16.0, aligned.Height, 3);
 
             DisplayText2 alignedDisp = doc.GetDisplay(doc.ModelSpace)
                 .Items.OfType<DisplayText2>()
@@ -45,12 +45,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(10.0, alignedDisp.X, 3);
             Assert.Equal(50.0, alignedInkMaxX, 2);
 
-            // Fit from (10,50) to (50,50) with H=10: Height=10, WidthFactor != 1.0, drawn from x=10 to ink x=50.
+            // Fit from (10,50) to (50,50) with H=10: Height=10, exact WidthFactor = 40 / 13.0 in opencad2d.shx.
             Run(session, "-TEXT", "J", "F", P(10, 50), P(50, 50), "10", "Fit");
             DxfDBText fitted = doc.Database.ModelSpace.OfType<DxfDBText>().Single(t => t.Handle != aligned.Handle);
             Assert.Equal(DxfTextHorizontalMode.TextFit, fitted.HorizontalMode);
             Assert.Equal(10.0, fitted.Height, 4);
-            Assert.NotEqual(1.0, fitted.WidthFactor, 2);
+            Assert.Equal(40.0 / 13.0, fitted.WidthFactor, 3);
 
             DisplayText2 fitDisp = doc.GetDisplay(doc.ModelSpace)
                 .Items.OfType<DisplayText2>()
@@ -71,11 +71,11 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-TEXT", "J", "C", P(10, 20), "10", "0", "Center");
             DxfDBText text = doc.Database.ModelSpace.OfType<DxfDBText>().Single();
 
-            // Group 11 is (10,20,0), while group 10 (baseline start) must lie strictly left of x=10.
+            // Group 11 is (10,20,0), while group 10 (baseline start) matches exact opencad2d.shx Realign origin (-8.9783, 20).
             Assert.Equal(10.0, text.AlignmentPoint.X, 4);
             Assert.Equal(20.0, text.AlignmentPoint.Y, 4);
-            Assert.True(text.Position.X < 5.0, $"Expected baseline Position.X < 5.0, got {text.Position.X}");
-            Assert.Equal(20.0, text.Position.Y, 4);
+            Assert.Equal(-8.9783, text.Position.X, 3);
+            Assert.Equal(20.0, text.Position.Y, 3);
 
             // JUSTIFYTEXT back to Left must reset AlignmentPoint (11) to (0,0,0).
             Run(session, "JUSTIFYTEXT", new[] { text.Handle }, Enter, "Left");
@@ -103,29 +103,42 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", EvalLisp(session, "(textbox (entget (entlast)))"));
             Assert.Equal("nil", EvalLisp(session, "(textbox '((0 . \"MTEXT\") (1 . \"Hello\") (40 . 10.0)))"));
 
-            // (b) Group 71 flags: 2=backwards (X negated), 4=upside-down (Y negated), 6=both.
-            Assert.Equal(
-                "T",
-                EvalLisp(session, "(< (car (car (textbox '((1 . \"Hello\") (40 . 10.0) (71 . 2))))) -10.0)")
-            );
-            Assert.Equal(
-                "T",
-                EvalLisp(session, "(< (cadr (car (textbox '((1 . \"Hello\") (40 . 10.0) (71 . 4))))) -5.0)")
-            );
+            // (b) Group 71 flags: pin exact box reflection against baseline box (AutoCAD 05a-textbox-mtext-edges.txt:50-82).
+            EvalLisp(session, "(setq tb0 (textbox '((1 . \"Hello\") (40 . 10.0))))");
+            EvalLisp(session, "(setq tb2 (textbox '((1 . \"Hello\") (40 . 10.0) (71 . 2))))");
+            EvalLisp(session, "(setq tb4 (textbox '((1 . \"Hello\") (40 . 10.0) (71 . 4))))");
+            EvalLisp(session, "(setq tb6 (textbox '((1 . \"Hello\") (40 . 10.0) (71 . 6))))");
+            // 71=2 negates X: minX = -tb0.maxX, maxX = -tb0.minX, Y unchanged.
             Assert.Equal(
                 "T",
                 EvalLisp(
                     session,
-                    "(and (< (car (car (textbox '((1 . \"Hello\") (40 . 10.0) (71 . 6))))) -10.0) (< (cadr (car (textbox '((1 . \"Hello\") (40 . 10.0) (71 . 6))))) -5.0))"
+                    "(and (equal (car (car tb2)) (- (car (cadr tb0))) 0.001) (equal (car (cadr tb2)) (- (car (car tb0))) 0.001) (equal (cadr (car tb2)) (cadr (car tb0)) 0.001) (equal (cadr (cadr tb2)) (cadr (cadr tb0)) 0.001))"
+                )
+            );
+            // 71=4 negates Y: minY = -tb0.maxY, maxY = -tb0.minY, X unchanged.
+            Assert.Equal(
+                "T",
+                EvalLisp(
+                    session,
+                    "(and (equal (car (car tb4)) (car (car tb0)) 0.001) (equal (car (cadr tb4)) (car (cadr tb0)) 0.001) (equal (cadr (car tb4)) (- (cadr (cadr tb0))) 0.001) (equal (cadr (cadr tb4)) (- (cadr (car tb0))) 0.001))"
+                )
+            );
+            // 71=6 negates both X and Y.
+            Assert.Equal(
+                "T",
+                EvalLisp(
+                    session,
+                    "(and (equal (car (car tb6)) (- (car (cadr tb0))) 0.001) (equal (car (cadr tb6)) (- (car (car tb0))) 0.001) (equal (cadr (car tb6)) (- (cadr (cadr tb0))) 0.001) (equal (cadr (cadr tb6)) (- (cadr (car tb0))) 0.001))"
                 )
             );
 
-            // (c) Aligned TEXT with mismatched Position/AlignmentPoint returns local baseline box starting near (0, 0).
+            // (c) Aligned TEXT with mismatched Position/AlignmentPoint returns exact local baseline box equal to tb0.
             EvalLisp(
                 session,
                 "(setq tb (textbox '((0 . \"TEXT\") (1 . \"Hello\") (40 . 10.0) (72 . 1) (10 50.0 50.0 0.0) (11 50.0 50.0 0.0))))"
             );
-            Assert.Equal("T", EvalLisp(session, "(and (>= (car (car tb)) -0.01) (> (car (cadr tb)) 10.0))"));
+            Assert.Equal("T", EvalLisp(session, "(equal tb tb0 0.001)"));
         }
 
         [Fact]

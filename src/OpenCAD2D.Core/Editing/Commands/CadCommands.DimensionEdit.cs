@@ -155,24 +155,17 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimTextEdit(CadCommandContext c)
         {
-            DxfDimension picked;
+            yield return CadPrompt.ForEntity("Select dimension");
 
-            while (true)
+            if (c.Input.Kind != CadInputKind.Selection)
             {
-                yield return CadPrompt.ForEntity("Select dimension");
+                yield break;
+            }
 
-                if (c.Input.Kind != CadInputKind.Selection)
-                {
-                    yield break;
-                }
-
-                if (c.Document.FindEntity(c.Input.Handles[0]) is DxfDimension found)
-                {
-                    picked = found;
-                    break;
-                }
-
-                c.Write("Selected object is not a dimension.");
+            if (!(c.Document.FindEntity(c.Input.Handles[0]) is DxfDimension picked))
+            {
+                c.Write("Object selected is not a dimension.");
+                yield break;
             }
 
             if (Changeable(c, new[] { picked.Handle }, "Text position", d => true).Count == 0)
@@ -829,7 +822,7 @@ namespace OpenCAD2D
                 far,
                 at,
                 diameter,
-                Formatted(dimension, diameter ? 2.0 * radius : radius, diameter ? "\u2205" : "R"),
+                Formatted(dimension, diameter ? 2.0 * radius : radius, diameter ? "%%c" : "R"),
                 true,
                 false,
                 out bool atPoint

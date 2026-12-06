@@ -1455,7 +1455,11 @@ DIMLFAC (negative factors applying only in paper space), DIMLUNIT (6 as decimal)
 DIMLUNIT 3 DIMDEC 2), and angles follow DIMAUNIT, DIMADEC (DIMDEC at -1) and DIMZIN (`<45>` at DIMAUNIT 0
 DIMADEC 0, `<45d30'>` at DIMAUNIT 1 DIMADEC 2, `<50.00g>` at DIMAUNIT 2 DIMADEC 2, `<0.785r>` at DIMAUNIT 3
 DIMADEC 3), omitting DIMPOST, DIMDSEP, DIMRND, DIMALT and prefix/degree symbols as AutoCAD 2021 does
-(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Angle turns the words
+(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Typing a single space (`" "`)
+suppresses the dimension text and leaves the dimension line unbroken; `<>` is replaced only at its first occurrence;
+`\X` splits the override into separate texts above and below the dimension line (breaking the line under `DIMTAD 0` and
+following the layout when the words move outside, as in AutoCAD 2021); and `DIMRADIUS`/`DIMDIAMETER` print the plain
+measurement (`Dimension text = 10.0000`) on the command line. Angle turns the words
 (`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`):
 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
 Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
@@ -2267,7 +2271,7 @@ four rows of data of AutoCAD's Standard make a table 317.5 wide and 56 high, its
 A table is drawn with its first row in the Title cell style of its table style, its second in the Header and the rest in
 the Data, each look a cell does not give of its own; where the table or its style leaves the title out, the first row is
 the header, and where the header is left out too, every row is data, as AutoCAD 2021 reads such a table.
--TABLE prints the current style banner (`Current table style: Standard  Cell width: 63.5000  Cell height: 1 line(s)`), asks the columns (`Auto`/`from Style`), the rows of data (`Auto`, each 1 to 32767, re-prompting with `Value must be positive and nonzero.` on non-positive values, as in AutoCAD 2021) and the point (`Style`, `Width` — `Enter cell width`, `Height` — `Enter minimum cell height`) on the command line, setting `CTABLESTYLE` in the same undo step as the new table, and TABLEDIT a cell
+-TABLE prints the current style banner (`Current table style: Standard  Cell width: 63.5000  Cell height: 1 line(s)`), asks the columns (`Auto` to fit columns across a picked window, `from Style`, or `data Link`), the rows of data (`Auto` to fit rows into the picked window, or 1 to 32767, re-prompting with `Value must be positive and nonzero.` on non-positive values, as in AutoCAD 2021) and the insertion point or first/second corner (`Style`, `Width` — `Enter cell width`, `Height` — `Enter minimum cell height`) on the command line, setting `CTABLESTYLE` in the same undo step as the new table, and TABLEDIT a cell
 to type in (refusing tables on locked layers and stopping rather than opening a content-locked cell); a double click or F2 on a cell runs it. TABLESTYLE (TS) shows the Table Style dialog
 ([`CadTableStyleEditor`](xref:OpenCAD2D.CadTableStyleEditor)); a style changed draws its tables anew. A double click on a style in the list of the Table Style dialog, as in the Text Style, Dimension Style, Multileader Style and Multiline Style dialogs, makes it current, as Set Current does; Modify… is its own button. The Format of a cell style in the Modify Table Style dialog opens the Table Cell Format dialog and keeps the kind of data, its unit and the format string in the style (`DxfTableStyle.DataType`, `SetDataType`, `Format` and `SetFormat`, groups 90, 91 and 1 of each cell style, written by a file of AutoCAD 2007 or later); the starting table and the type of a cell style stay grey. A
 click in a cell selects it with the Table Cell tab ([`CadTableEditor`](xref:OpenCAD2D.CadTableEditor)):
@@ -4209,7 +4213,7 @@ justified Middle (BaseMid) is drawn about the middle of its height, as AutoCAD d
 
 TXT2MTXT combines the TEXT and MTEXT selected ("Select objects or [Settings]:") into one MTEXT at the top left of the top
 text, as high, in the style, on the layer and turned as the first, each text a paragraph of its own from the top down (a
-text level with another, the left one first, the handle breaking a tie), preserving and merging any `ACAD_FIELD` objects from the source texts, a backslash and a brace of a TEXT written as their
+text level with another, the left one first, the handle breaking a tie), keeping the fields of the source texts, a backslash and a brace of a TEXT written as their
 codes, `3 text objects combined into 1 MTEXT.`; the originals are erased, all one undo step. Settings asks the four choices in
 turn, each the default of the next run (re-prompting on negative widths): "Specify the width of the MTEXT, 0 for no limit <0.0000>:", "Keep each text as a paragraph of its own?
 [Yes/No] <Yes>:" (No runs them together by spaces, wrapped at the width), "Erase the original texts? [Yes/No] <Yes>:" and

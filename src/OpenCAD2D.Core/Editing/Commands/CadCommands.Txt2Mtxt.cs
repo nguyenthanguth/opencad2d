@@ -313,17 +313,15 @@ namespace OpenCAD2D
         /// <summary>TXT2MTXT's Settings: the width, whether each text is a paragraph, whether the originals are erased, and the order; each kept for the next run.</summary>
         private static IEnumerable<CadPrompt> TextToMTextSettings(CadCommandContext c)
         {
-            do
-            {
-                yield return CadPrompt
-                    .ForDistance(
-                        "Specify the width of the MTEXT, 0 for no limit",
-                        null,
-                        null,
-                        Length(c.Remembered("txt2mtxt.width", 0.0))
-                    )
-                    .Refusing("Requires numeric distance or two points.");
-            } while (IsNegative(c));
+            yield return CadPrompt
+                .ForDistance(
+                    "Specify the width of the MTEXT, 0 for no limit",
+                    null,
+                    null,
+                    Length(c.Remembered("txt2mtxt.width", 0.0))
+                )
+                .RefusingNumbers(4)
+                .Refusing("Requires numeric distance or two points.");
 
             if (c.Input.Kind == CadInputKind.Number)
             {

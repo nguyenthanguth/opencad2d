@@ -118,8 +118,17 @@ namespace OpenCAD2D
             }
             else if (entity is DxfDimension dimension)
             {
-                dimension.DimensionText = words;
-                CadCommands.Redraw(dimension);
+                if (
+                    !string.Equals(
+                        dimension.DimensionText ?? string.Empty,
+                        words ?? string.Empty,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    dimension.DimensionText = words;
+                    CadCommands.Redraw(dimension);
+                }
             }
         }
 

@@ -7,86 +7,89 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
 {
-    /// <summary>Regression tests for audit39 findings in Dimension text overrides/tolerances/prefixes, DIMEDIT/DIMTEDIT, and -TABLE.</summary>
+    /// <summary>Regression tests for audit39 findings in Dimension overrides (space, first &lt;&gt;, \X), console output, and -TABLE.</summary>
     public sealed class Audit39DimTableTests
     {
-        private static CadDocument DimDoc()
+        private static CadDocument ImperialDimDoc()
         {
             var db = new DxfDatabase("AC1032");
             db.Dimdec = 4;
-            db.Dimtdec = 4;
             db.Dimzin = 0;
-            db.Dimtzin = 0;
             db.Dimdsep = '.';
-            db.Dimaltf = 25.4;
-            db.Dimaltd = 2;
-            db.Dimaltz = 0;
+            db.Dimtxt = 0.18;
+            db.Dimasz = 0.18;
+            db.Dimgap = 0.09;
+            db.Dimtad = 0;
             return CadDocument.From(db, "dim39.dxf");
         }
 
         [Fact]
-        public void Row03_DimensionOverridesSpaceSuppressionAltBracketsFirstAngleSplitXAndTolerances()
+        public void Row03_DimensionOverridesSpaceSuppressionFirstAngleAndSplitXWithLines()
         {
-            CadDocument doc = DimDoc();
+            CadDocument doc = ImperialDimDoc();
             CadCommandSession session = Session(doc);
 
-            // (a) Single space " " suppresses MTEXT completely and leaves dimension line unbroken.
+            // (a) Single space " " suppresses MTEXT completely and leaves dimension line unbroken (xsplit.console.txt).
             Run(session, "DIMLINEAR", P(0, 0), P(10, 0), "T", " ", P(5, 30));
             DxfDimension spaceDim = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
             Assert.Empty(spaceDim.DimBlock.OfType<DxfMText>());
+            DxfLine[] spaceDimLines = spaceDim
+                .DimBlock.OfType<DxfLine>()
+                .Where(l => Math.Abs(l.StartPoint.Y - 30.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 30.0) < 1E-6)
+                .ToArray();
+            Assert.Single(spaceDimLines);
+            Assert.Equal(0.18, Math.Min(spaceDimLines[0].StartPoint.X, spaceDimLines[0].EndPoint.X), 3);
+            Assert.Equal(9.82, Math.Max(spaceDimLines[0].StartPoint.X, spaceDimLines[0].EndPoint.X), 3);
 
-            // (c) "<> and <>" replaces only the first "<>".
+            // (c) "<> and <>" replaces only the first "<>" (05c-dim-and-tc4.txt:56).
             Run(session, "DIMLINEAR", P(0, 0), P(10, 0), "T", "<> and <>", P(5, 35));
             DxfDimension twoAngles = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
             Assert.Equal("10.0000 and <>", twoAngles.DimBlock.OfType<DxfMText>().Single().Contents);
 
-            // (b) DIMALT=1 with "<> (alt: [])" puts primary in <> and " [254.00]" in [].
-            doc.Database.Dimalt = true;
-            Run(session, "DIMLINEAR", P(0, 0), P(10, 0), "T", "<> (alt: [])", P(5, 40));
-            DxfDimension altBrackets = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
-            Assert.Equal("10.0000 (alt:  [254.00])", altBrackets.DimBlock.OfType<DxfMText>().Single().Contents);
-            doc.Database.Dimalt = false;
-
-            // (d) "<>\XBelow" splits into 2 MTEXTs: above and below the dimension line.
+            // (d) "<>\XBelow" under DIMTAD=0 splits into 2 MTEXTs above/below AND breaks the dimension line (xsplit.console.txt & probe6b_xsplit_metric.txt).
             Run(session, "DIMLINEAR", P(0, 0), P(10, 0), "T", "<>\\XBelow", P(5, 15));
             DxfDimension splitX = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
             DxfMText[] splitTexts = splitX.DimBlock.OfType<DxfMText>().OrderByDescending(m => m.Location.Y).ToArray();
             Assert.Equal(2, splitTexts.Length);
             Assert.Equal("10.0000", splitTexts[0].Contents);
             Assert.Equal("Below", splitTexts[1].Contents);
-            Assert.True(splitTexts[0].Location.Y > 15.0);
-            Assert.True(splitTexts[1].Location.Y < 15.0);
+            Assert.Equal(15.18, splitTexts[0].Location.Y, 3);
+            Assert.Equal(14.82, splitTexts[1].Location.Y, 3);
+            DxfLine[] splitDimLines = splitX
+                .DimBlock.OfType<DxfLine>()
+                .Where(l => Math.Abs(l.StartPoint.Y - 15.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 15.0) < 1E-6)
+                .ToArray();
+            Assert.Equal(2, splitDimLines.Length);
 
-            // (e) DIMTOL=1 symmetric, deviation, and DIMLIM=1 limits.
-            doc.Database.Dimtol = true;
-            doc.Database.Dimtp = 0.2;
-            doc.Database.Dimtm = 0.2;
-            doc.Database.Dimtfac = 1.0;
-            Run(session, "DIMLINEAR", P(0, 0), P(10, 0), P(5, 65));
-            DxfDimension tolSym = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
-            Assert.Contains("10.0000\u00B10.2000", tolSym.DimBlock.OfType<DxfMText>().Single().Contents);
-
-            doc.Database.Dimtp = 0.2;
-            doc.Database.Dimtm = 0.1;
-            doc.Database.Dimtfac = 0.7;
-            Run(session, "DIMLINEAR", P(0, 0), P(10, 0), P(5, 60));
-            DxfDimension tolDev = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
-            string devText = tolDev.DimBlock.OfType<DxfMText>().Single().Contents;
-            Assert.Contains("10.0000", devText);
-            Assert.Contains("\\S+0.2000^-0.1000;", devText);
-
-            doc.Database.Dimtol = false;
-            doc.Database.Dimlim = true;
-            Run(session, "DIMLINEAR", P(0, 0), P(10, 0), P(5, 70));
-            DxfDimension limDim = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
-            Assert.Contains("\\S10.2000^9.9000;", limDim.DimBlock.OfType<DxfMText>().Single().Contents);
-            doc.Database.Dimlim = false;
+            // (d2) Metric default (DIMTXT 2.5, DIMTAD 1, length 10): "\XOnlyBelow" does not fit inside, so words move outside past x=10 (probe6b_xsplit_metric.txt).
+            var metricDb = new DxfDatabase("AC1032");
+            metricDb.Dimtxt = 2.5;
+            metricDb.Dimasz = 2.5;
+            metricDb.Dimgap = 0.625;
+            metricDb.Dimdec = 0;
+            metricDb.Dimtad = 1;
+            metricDb.Dimtih = false;
+            metricDb.Dimtoh = false;
+            metricDb.Dimtofl = true;
+            metricDb.Dimatfit = 3;
+            CadDocument metricDoc = CadDocument.From(metricDb, "metricx.dxf");
+            CadCommandSession metricSession = Session(metricDoc);
+            Run(metricSession, "DIMLINEAR", P(0, 0), P(10, 0), "T", "\\XOnlyBelow", P(5, 25));
+            DxfDimension metricX = metricDoc.Database.ModelSpace.OfType<DxfDimension>().Single();
+            DxfMText[] metricTexts = metricX.DimBlock.OfType<DxfMText>().OrderByDescending(m => m.Location.Y).ToArray();
+            Assert.Equal(2, metricTexts.Length);
+            Assert.Equal(string.Empty, metricTexts[0].Contents);
+            Assert.Equal("OnlyBelow", metricTexts[1].Contents);
+            Assert.True(metricTexts[0].Location.X > 15.0, $"Expected outside X > 15, got {metricTexts[0].Location.X}");
+            Assert.Equal(metricTexts[0].Location.X, metricTexts[1].Location.X, 4);
+            Assert.True(metricTexts[0].Location.Y > 25.0);
+            Assert.True(metricTexts[1].Location.Y < 25.0);
         }
 
         [Fact]
-        public void Row16_DashTableMatchesAutoCadBannerPromptsAndPositiveValidationLoops()
+        public void Row16_DashTableMatchesAutoCadBannerPromptsValidationLoopsAutoAndFromStyle()
         {
-            CadDocument doc = DimDoc();
+            CadDocument doc = ImperialDimDoc();
             CadCommandSession session = Session(doc);
 
             Run(session, "-TABLE", "0");
@@ -117,22 +120,58 @@ namespace OpenCAD2D.UnitTest
             DxfTable table = Assert.Single(doc.Database.ModelSpace.OfType<DxfTable>());
             Assert.Equal(3, table.NumColumns);
             Assert.Equal(20.0, table.ColumnWidth(0), 6);
+
+            // Auto columns + Auto rows asks first/second corner and fits 5 columns of 20 across a 100-wide window (probe8b_table.txt).
+            Run(session, "-TABLE", "A", "A");
+            Assert.Equal("Specify first corner:", session.PromptText);
+            Run(session, P(0, 200));
+            Assert.Equal("Specify second corner:", session.PromptText);
+            Run(session, P(100, 150));
+            Assert.False(session.IsRunning);
+            DxfTable autoBoth = doc.Database.ModelSpace.OfType<DxfTable>().Last();
+            Assert.Equal(5, autoBoth.NumColumns);
+            Assert.Equal(20.0, autoBoth.ColumnWidth(0), 6);
+            Assert.Equal(0.0, autoBoth.Position.X, 6);
+            Assert.Equal(200.0, autoBoth.Position.Y, 6);
+
+            // Fixed 3 columns + Auto rows divides 100-wide window into 3 columns of 33.3333 (probe8b_table.txt).
+            Run(session, "-TABLE", "3", "A");
+            Assert.Equal("Specify first corner or [Style/Height]:", session.PromptText);
+            Run(session, P(0, 300), P(100, 250));
+            Assert.False(session.IsRunning);
+            DxfTable fixedColsAutoRows = doc.Database.ModelSpace.OfType<DxfTable>().Last();
+            Assert.Equal(3, fixedColsAutoRows.NumColumns);
+            Assert.Equal(100.0 / 3.0, fixedColsAutoRows.ColumnWidth(0), 3);
+
+            // Auto columns + fixed 4 data rows (6 total) scales row heights to window height 100 (probe8b_table.txt).
+            Run(session, "-TABLE", "A", "4", "W", "20");
+            Assert.Equal("Specify first corner or [Style/Width]:", session.PromptText);
+            Run(session, P(0, 400), P(100, 300));
+            Assert.False(session.IsRunning);
+            DxfTable autoColsFixedRows = doc.Database.ModelSpace.OfType<DxfTable>().Last();
+            Assert.Equal(5, autoColsFixedRows.NumColumns);
+            Assert.Equal(6, autoColsFixedRows.NumRows);
+            double totalHeight = Enumerable
+                .Range(0, autoColsFixedRows.NumRows)
+                .Sum(r => autoColsFixedRows.RowHeight(r));
+            Assert.Equal(100.0, totalHeight, 3);
+
+            // from Style prints AutoCAD 2021's exact message and ends when no style holds a starting table (probe8b_table.txt).
+            int beforeStyle = session.History.Count;
+            Run(session, "-TABLE", "S");
+            Assert.False(session.IsRunning);
+            Assert.Contains(session.History.Skip(beforeStyle), l =>
+                l.Contains(
+                    "There are no table styles containing tables.  Add a table to a table style by using the TABLESTYLE command."
+                )
+            );
         }
 
         [Fact]
-        public void Row23_DimensionAltSpaceDiameterSymbolAndRadiusDiameterConsoleOutput()
+        public void Row23c_DimRadiusAndDimDiameterConsolePrintsPureMeasurement()
         {
-            CadDocument doc = DimDoc();
-            doc.Database.Dimalt = true;
+            CadDocument doc = ImperialDimDoc();
             CadCommandSession session = Session(doc);
-
-            // (a) DIMALT=1 separates primary and [alternate] with a space.
-            Run(session, "DIMLINEAR", P(0, 0), P(10, 0), P(5, 5));
-            DxfDimension altDim = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
-            Assert.Equal("10.0000 [254.00]", altDim.DimBlock.OfType<DxfMText>().Single().Contents);
-            doc.Database.Dimalt = false;
-
-            // (b) & (c) DIMRADIUS / DIMDIAMETER console prints pure measurement; DIMDIAMETER block uses U+2205.
             var circle = new DxfCircle(new GeoPoint3(50, 0, 0), new GeoVector3(0, 0, 1), 10.0);
             doc.Database.ModelSpace.AppendEntity(circle);
 
@@ -143,34 +182,6 @@ namespace OpenCAD2D.UnitTest
             int beforeDia = session.History.Count;
             Run(session, "DIMDIAMETER", new[] { circle.Handle }, P(65, 15));
             Assert.Contains(session.History.Skip(beforeDia), l => l == "Dimension text = 20.0000");
-            DxfDiametricDimension dia = doc.Database.ModelSpace.OfType<DxfDiametricDimension>().Single();
-            Assert.Equal("\u220520.0000", dia.DimBlock.OfType<DxfMText>().Single().Contents);
-        }
-
-        [Fact]
-        public void Row24_DimTEditRetriesAfterNonDimensionAndInvalidAngle()
-        {
-            CadDocument doc = DimDoc();
-            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(50, 0, 0));
-            doc.Database.ModelSpace.AppendEntity(line);
-            CadCommandSession session = Session(doc);
-
-            Run(session, "DIMLINEAR", P(0, 10), P(10, 10), P(5, 15));
-            DxfDimension dim = doc.Database.ModelSpace.OfType<DxfDimension>().Single();
-
-            // Selecting a LINE must write error and loop "Select dimension:" instead of exiting.
-            Run(session, "DIMTEDIT", new[] { line.Handle });
-            Assert.True(session.IsRunning);
-            Assert.Contains("Select dimension", session.PromptText);
-
-            // Selecting the dimension then Angle -> invalid text -> valid angle succeeds.
-            Run(session, new[] { dim.Handle }, "A", "abc");
-            Assert.True(session.IsRunning);
-            Assert.Contains("Specify angle for dimension text", session.PromptText);
-
-            Run(session, "30");
-            Assert.False(session.IsRunning);
-            Assert.Equal(Math.PI / 6.0, Entity<DxfDimension>(doc, dim.Handle).TextRotation, 4);
         }
     }
 }

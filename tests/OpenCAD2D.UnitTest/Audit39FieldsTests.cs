@@ -63,6 +63,22 @@ namespace OpenCAD2D.UnitTest
                 CadCommands.FieldContext(session, CadFieldContexts.Demand)
             );
             Assert.Equal("10.00", mt.Contents);
+
+            // Finding 4: reopening a drawing with an unchanged dimension field leaves its *D block untouched.
+            Run(session, "DIMLINEAR", P(0, 30), P(10, 30), "T", "%<\\AcExpr (2+3) \\f \"%lu2%pr0\">%", P(5, 35));
+            DxfDimension exprDim = doc.Database.ModelSpace.OfType<DxfDimension>().Last();
+            Assert.Equal("5", exprDim.DimensionText);
+            DxfMText markerMText = exprDim.DimBlock.OfType<DxfMText>().Single();
+            markerMText.Contents = "UNCHANGED_MARKER";
+            string blockNameBefore = exprDim.DimBlock.Name;
+            string markerHandle = markerMText.Handle;
+
+            CadDocument reopened = CadDocument.From(doc.Database, "dimfield.dxf");
+            DxfDimension afterOpen = Entity<DxfDimension>(reopened, exprDim.Handle);
+            Assert.Equal(blockNameBefore, afterOpen.DimBlock.Name);
+            DxfMText afterMText = afterOpen.DimBlock.OfType<DxfMText>().Single();
+            Assert.Equal(markerHandle, afterMText.Handle);
+            Assert.Equal("UNCHANGED_MARKER", afterMText.Contents);
         }
 
         [Fact]
@@ -213,6 +229,15 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(7.5, second.TextHeight, 6);
             Assert.Equal("L_TXT", second.Layer);
             Assert.Equal(5.0, second.Location.Z, 6);
+
+            // Annotative text style marks the created field MTEXT annotative.
+            var annoStyle = new DxfTextStyleTableRecord { Name = "ANNO", FileName = "txt.shx" };
+            db.TextStyleTable.Add(annoStyle);
+            annoStyle.Annotative = DxfAnnotativeStates.True;
+            db.Textstyle = "ANNO";
+            Run(session, "FIELD", P(50, 60));
+            DxfMText third = doc.Database.ModelSpace.OfType<DxfMText>().Last();
+            Assert.Equal(DxfAnnotativeStates.True, third.Annotative);
         }
 
         [Fact]

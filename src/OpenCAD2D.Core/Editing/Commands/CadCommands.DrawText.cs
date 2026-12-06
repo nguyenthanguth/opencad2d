@@ -949,12 +949,10 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Width"))
                 {
-                    do
-                    {
-                        yield return CadPrompt
-                            .ForDistance("Specify width", a)
-                            .Refusing("Requires numeric distance or second point.");
-                    } while (IsNegative(c));
+                    yield return CadPrompt
+                        .ForDistance("Specify width", a)
+                        .RefusingNumbers(4)
+                        .Refusing("Requires numeric distance or second point.");
 
                     if (c.Input.Kind != CadInputKind.Number)
                     {
@@ -1029,12 +1027,10 @@ namespace OpenCAD2D
                         columnWidth = c.Input.Kind == CadInputKind.Number ? c.Input.Number : columnWidth;
                     }
 
-                    do
-                    {
-                        yield return CadPrompt
-                            .ForDistance("Specify gutter width:", a, null, Length(gutter))
-                            .Refusing("Requires numeric distance or second point.");
-                    } while (IsNegative(c));
+                    yield return CadPrompt
+                        .ForDistance("Specify gutter width:", a, null, Length(gutter))
+                        .RefusingNumbers(4)
+                        .Refusing("Requires numeric distance or second point.");
 
                     gutter = c.Input.Kind == CadInputKind.Number ? c.Input.Number : gutter;
 

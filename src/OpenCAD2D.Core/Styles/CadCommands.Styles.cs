@@ -92,12 +92,9 @@ namespace OpenCAD2D
             // holds no such flag), and the height is asked again.
             while (true)
             {
-                yield return CadPrompt.ForDistance(
-                    "Specify height of text",
-                    null,
-                    new[] { "Annotative" },
-                    Length(settings.Height)
-                );
+                yield return CadPrompt
+                    .ForDistance("Specify height of text", null, new[] { "Annotative" }, Length(settings.Height))
+                    .RefusingNumbers(4);
 
                 if (c.Input.Is("Annotative"))
                 {
@@ -113,11 +110,6 @@ namespace OpenCAD2D
                             .Refusing("Yes or No, please.");
                     }
 
-                    continue;
-                }
-
-                if (IsNegative(c))
-                {
                     continue;
                 }
 
