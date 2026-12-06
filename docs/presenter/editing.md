@@ -935,7 +935,7 @@ same questions as -HATCH's, taking the loops of the objects selected out of the 
 settings the next hatch is made with), which the Hatch Creation tab starts. Select objects takes the closed objects and
 goes back to the point prompt, as AutoCAD does, Enter making the hatch (it ended the command before). The Options that -HATCH keeps
 are HATCH's too: island detection off keeps the outer loop of each area alone, Create separate hatches makes one hatch of
-each area picked, Retain Boundary Objects keeps a polyline of each boundary found (the variable HPBOUNDRETAIN, 0 or 1), and the
+each area picked, Retain Boundary Objects keeps a polyline of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
 draw order is the one -HATCH's DRaw order set. HPDLGMODE (0 to 2, 2 at the start, as AutoCAD) says how HATCH shows its settings:
 2 the Hatch Creation tab of the window, 1 the Hatch dialog first (shown where a window shows it, nothing where there is none),
 0 the command line alone.

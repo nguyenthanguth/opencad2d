@@ -657,13 +657,30 @@ namespace OpenCAD2D
                 {
                     List<CadBoundaryLoop> loops = KeptLoops(group);
 
-                    // The polylines of the shapes drawn are made before the hatch, as AutoCAD makes them, so that it can follow them.
+                    // The polylines of the shapes drawn and the derived boundaries kept under HPBOUNDRETAIN are made before
+                    // the hatch, as AutoCAD makes them, so that an associative hatch follows them. Selected objects are never
+                    // duplicated by HPBOUNDRETAIN.
                     Dictionary<CadBoundaryLoop, DxfPolyline> polylines = AppendDrawnPolylines(
                         c,
                         s,
                         run,
                         group.SelectMany(p => p)
                     );
+
+                    if (retain)
+                    {
+                        foreach (CadBoundaryLoop loop in loops)
+                        {
+                            // A loop of an ellipse or a spline has no corners to make a polyline of; selected objects are kept as-is.
+                            if (!loop.Selected && loop.Vertices.Count > 0 && !run.Drawn.Contains(loop))
+                            {
+                                DxfPolyline kept = Current(c, LoopPolyline(loop));
+                                s.Append(c.Space, kept);
+                                polylines[loop] = kept;
+                            }
+                        }
+                    }
+
                     DxfHatch hatch = AppendHatch(
                         c,
                         s,
@@ -675,17 +692,6 @@ namespace OpenCAD2D
                         out string made
                     );
                     fault = fault ?? made;
-
-                    // The polylines of the loops derived are kept where asked.
-                    foreach (CadBoundaryLoop loop in loops)
-                    {
-                        // A loop of an ellipse or a spline has no corners to make a polyline of.
-                        if (retain && loop.Vertices.Count > 0 && !run.Drawn.Contains(loop))
-                        {
-                            DxfPolyline kept = Current(c, LoopPolyline(loop));
-                            s.Append(c.Space, kept);
-                        }
-                    }
 
                     PlaceHatch(c, s, hatch, loops, order);
                 }

@@ -109,5 +109,37 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 14: HPBOUNDRETAIN Select objects no-dup and Pick associates with retained polyline
+
+        [Fact]
+        public void Hatch_HpboundretainOn_DoesNotDuplicateSelectedObject_AndAssociatesPickedHatchWithRetainedPolyline()
+        {
+            // 1) Select objects with HPBOUNDRETAIN = 1: no duplicate polyline (2 entities total: original rect + hatch).
+            var dbSelect = new DxfDatabase("AC1027");
+            DxfPolyline origSelect = ClosedRect(dbSelect, 0, 0, 50, 50);
+            CadDocument docSelect = CadDocument.From(dbSelect, "r14-select.dxf");
+            CadCommandSession sSelect = Fresh(docSelect);
+
+            Run(sSelect, "HPBOUNDRETAIN", "1", "-HATCH", "S", new[] { origSelect.Handle }, Enter, Enter);
+            Assert.Single(All<DxfPolyline>(docSelect.ModelSpace));
+            DxfHatch hSelect = Assert.Single(All<DxfHatch>(docSelect.ModelSpace));
+            Assert.Same(origSelect, Assert.Single(hSelect.GetAssociatedObjectsAt(0)));
+
+            // 2) Pick internal point with HPBOUNDRETAIN = 1: retains 1 new polyline and associates hatch with it, not original.
+            var dbPick = new DxfDatabase("AC1027");
+            DxfPolyline origPick = ClosedRect(dbPick, 0, 0, 50, 50);
+            CadDocument docPick = CadDocument.From(dbPick, "r14-pick.dxf");
+            CadCommandSession sPick = Fresh(docPick);
+
+            Run(sPick, "HPBOUNDRETAIN", "1", "-HATCH", P(25, 25), Enter);
+            List<DxfPolyline> polylines = All<DxfPolyline>(docPick.ModelSpace);
+            Assert.Equal(2, polylines.Count);
+            DxfPolyline retained = Assert.Single(polylines, p => !ReferenceEquals(p, origPick));
+            DxfHatch hPick = Assert.Single(All<DxfHatch>(docPick.ModelSpace));
+            Assert.Same(retained, Assert.Single(hPick.GetAssociatedObjectsAt(0)));
+        }
+
+        #endregion
     }
 }

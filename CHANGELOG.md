@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `HATCH` / `-HATCH` with `HPBOUNDRETAIN = 1` no longer duplicates boundaries chosen with `Select objects`, and associates hatches picked by internal point with the newly retained polyline rather than the original boundary (`docs/presenter/editing.md`).
+
 - **FIXED.** `HATCHSETBOUNDARY` now keeps all selected island loops regardless of the hatch's island style (`Outer`, `Ignore`, `Normal`) and replaces the old seed points with those of the new boundary (`docs/presenter/editing.md`).
 
 - **FIXED.** `-HATCHEDIT` `ADd boundaries` now appends seed points for each newly picked or selected area (`docs/presenter/editing.md`).
