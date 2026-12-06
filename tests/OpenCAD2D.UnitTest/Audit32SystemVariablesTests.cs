@@ -615,5 +615,170 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before, LispGet(session, "HPNAME"));
             Assert.False(LispSet(session, "HPNAME", "GR_LINEAR"));
         }
+
+        [Fact]
+        public void Round2_Hpname_AfterGradient_AgreesWithAutoCad_RoundTripsInLisp_AndUndoesCleanly()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+
+            // Activate a gradient the same way GRADIENT does.
+            CadHatchSettings grad = document.HatchSettings.Clone();
+            grad.Type = CadHatchType.Gradient;
+            grad.GradientName = "GR_LINEAR";
+            document.HatchSettings = grad;
+
+            // AutoCAD 2021 (probe_r2b.out.txt): HPNAME stays the pattern name after gradient, never GR_*.
+            string afterGrad = (string)LispGet(session, "HPNAME");
+            Assert.Equal("ANSI31", afterGrad);
+
+            // AutoLISP save-and-restore round-trip succeeds.
+            Assert.True(LispSet(session, "HPNAME", afterGrad));
+            Assert.True(LispSet(session, "HPNAME", "SOLID"));
+            Assert.Equal("SOLID", LispGet(session, "HPNAME"));
+            Assert.True(LispSet(session, "HPNAME", afterGrad));
+            Assert.Equal(afterGrad, LispGet(session, "HPNAME"));
+
+            // SETVAR HPNAME SOLID then U restores the previous HPNAME.
+            Run(session, "SETVAR", "HPNAME", "SOLID");
+            Assert.Equal("SOLID", LispGet(session, "HPNAME"));
+            Run(session, "U");
+            Assert.Equal(afterGrad, LispGet(session, "HPNAME"));
+
+            // GR_LINEAR remains refused.
+            Assert.False(LispSet(session, "HPNAME", "GR_LINEAR"));
+        }
+
+        private CadDocument OpenDxfText(string fileName, string dxf)
+        {
+            Directory.CreateDirectory(_folder);
+            string path = Path.Combine(_folder, fileName);
+            File.WriteAllText(path, dxf);
+            return CadDocument.Open(path);
+        }
+
+        private CadDocument MinimalEntitiesOnlyDxf() =>
+            OpenDxfText("minimal.dxf", "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n");
+
+        private CadDocument MinimalR12Dxf() =>
+            OpenDxfText(
+                "r12.dxf",
+                "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"
+            );
+
+        [Theory]
+        [InlineData("HPLAYER", "0", ".")]
+        [InlineData("DIMLAYER", "0", ".")]
+        [InlineData("TEXTLAYER", "0", ".")]
+        [InlineData("MIRRHATCH", "1", 0)]
+        [InlineData("REVCLOUDAPPROXARCLEN", "5", 0.0)]
+        [InlineData("SKTOLERANCE", "0.25", 0.5)]
+        [InlineData("OLEFRAME", "1", 2)]
+        [InlineData("PDFFRAME", "2", 1)]
+        public void Round2_DrawingDictionaryVariables_UndoAndRedoOnDrawingsWithoutDictionary(
+            string name,
+            string typed,
+            object expectedInitial
+        )
+        {
+            foreach (CadDocument document in new[] { MinimalEntitiesOnlyDxf(), MinimalR12Dxf() })
+            {
+                CadCommandSession session = StartSession(document);
+                Assert.False(CadCommands.CanWriteDictionaryVariable(document.Database));
+                Assert.Equal(expectedInitial, LispGet(session, name));
+
+                Run(session, "SETVAR", name, typed);
+                Assert.False(session.IsRunning);
+                Assert.NotEqual(expectedInitial, LispGet(session, name));
+                object changed = LispGet(session, name);
+
+                Run(session, "U");
+                Assert.Equal(expectedInitial, LispGet(session, name));
+
+                Run(session, "REDO");
+                Assert.Equal(changed, LispGet(session, name));
+            }
+        }
+
+        [Fact]
+        public void Round2_M7_DrawingVariables_SurviveDwgSaveAndReopen_AndSkpolyOneBitLimitIsObserved()
+        {
+            Directory.CreateDirectory(_folder);
+            string dwgPath = Path.Combine(_folder, "m7-vars.dwg");
+
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+
+            Run(session, "SETVAR", "DIMLAYER", "0");
+            Run(session, "SETVAR", "HPLAYER", "0");
+            Run(session, "SETVAR", "TEXTLAYER", "0");
+            Run(session, "SETVAR", "MIRRHATCH", "1");
+            Run(session, "SETVAR", "REVCLOUDAPPROXARCLEN", "5");
+            Run(session, "SETVAR", "OLEFRAME", "1");
+            Run(session, "SETVAR", "PDFFRAME", "2");
+            Run(session, "SETVAR", "SKPOLY", "1");
+            Run(session, "SETVAR", "SKTOLERANCE", "0.25");
+
+            document.SaveAs(dwgPath);
+            CadDocument reopened = CadDocument.Open(dwgPath);
+            CadCommandSession again = StartSession(reopened);
+
+            Assert.Equal("0", LispGet(again, "DIMLAYER"));
+            Assert.Equal("0", LispGet(again, "HPLAYER"));
+            Assert.Equal("0", LispGet(again, "TEXTLAYER"));
+            Assert.Equal(1, LispGet(again, "MIRRHATCH"));
+            Assert.Equal(5.0, (double)LispGet(again, "REVCLOUDAPPROXARCLEN"), 12);
+            Assert.Equal(1, LispGet(again, "OLEFRAME"));
+            Assert.Equal(2, LispGet(again, "PDFFRAME"));
+            Assert.Equal(1, LispGet(again, "SKPOLY"));
+            Assert.Equal(0.25, (double)LispGet(again, "SKTOLERANCE"), 12);
+        }
+
+        [Fact]
+        public void Round2_ConstraintBarMode_LispSetZero_DoesNotWriteRefusalToHistory()
+        {
+            CadCommandSession session = StartSession();
+            int before = session.History.Count;
+
+            Assert.False(LispSet(session, "CONSTRAINTBARMODE", 0));
+            Assert.Equal(before, session.History.Count);
+        }
+
+        [Fact]
+        public void Round2_HatchLayer_WritesHplayerInsideUndoStep_AndHatchEditLayerLeavesHplayerUnchanged()
+        {
+            // -HATCH LAyer writes HPLAYER inside an undoable step and marks the drawing modified.
+            CadDocument doc1 = Blank();
+            doc1.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "HL", ColorIndex = 7 });
+            CadCommandSession s1 = StartSession(doc1);
+            Assert.False(doc1.IsModified);
+
+            Run(s1, "-HATCH", "LA", "HL", Enter);
+            Assert.Equal("HL", LispGet(s1, "HPLAYER"));
+            Assert.True(doc1.IsModified);
+            Assert.True(doc1.CanUndo);
+
+            Run(s1, "U");
+            Assert.Equal(".", LispGet(s1, "HPLAYER"));
+
+            // -HATCHEDIT LAyer changes only the hatch and does not touch HPLAYER or add a DICTIONARYVAR.
+            Directory.CreateDirectory(_folder);
+            string beforePath = Path.Combine(_folder, "hatchedit-before.dxf");
+            string afterPath = Path.Combine(_folder, "hatchedit-after.dxf");
+            CadDocument doc2 = Blank();
+            doc2.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "HL", ColorIndex = 7 });
+            CadCommandSession s2 = StartSession(doc2);
+            Run(s2, "RECTANG", "0,0", "10,10");
+            Run(s2, "-HATCH", "5,5", Enter);
+            doc2.SaveAs(beforePath);
+            Assert.DoesNotContain("HPLAYER", File.ReadAllText(beforePath));
+
+            DxfHatch hatch = doc2.Database.ModelSpace.OfType<DxfHatch>().Single();
+            Run(s2, "-HATCHEDIT", "L", Enter, "LA", "HL");
+            Assert.Equal("HL", hatch.Layer);
+            Assert.Equal(".", LispGet(s2, "HPLAYER"));
+            doc2.SaveAs(afterPath);
+            Assert.DoesNotContain("HPLAYER", File.ReadAllText(afterPath));
+        }
     }
 }

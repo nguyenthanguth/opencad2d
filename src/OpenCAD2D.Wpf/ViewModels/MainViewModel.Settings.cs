@@ -314,6 +314,7 @@ namespace OpenCAD2D.Wpf
                     if (file.Document != null && !ReferenceEquals(file.Document, session.Document))
                     {
                         file.Document.DefaultLineWeight = lwDefault / 100.0;
+                        file.Document.Regen();
                     }
                 }
             }

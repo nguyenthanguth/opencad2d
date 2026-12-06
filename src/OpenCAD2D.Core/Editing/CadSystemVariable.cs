@@ -50,6 +50,7 @@ namespace OpenCAD2D
         private bool _alsoAlone;
         private bool _noUndo;
         private bool _selfRecorded;
+        private bool _dictionaryBacked;
 
         private CadSystemVariable(
             string name,
@@ -98,6 +99,20 @@ namespace OpenCAD2D
             _selfRecorded = selfRecorded;
             return this;
         }
+
+        /// <summary>
+        /// Marks a drawing variable backed by <c>AcDbVariableDictionary</c> where the drawing can hold one, falling back to
+        /// lightweight in-memory replay undo (without marking the drawing modified) on drawings without a variable dictionary
+        /// (such as minimal DXF files without OBJECTS/CLASSES or R12 files).
+        /// </summary>
+        internal CadSystemVariable StoredInDictionary()
+        {
+            _dictionaryBacked = true;
+            return this;
+        }
+
+        private bool IsInDrawingNow(DxfDatabase database) =>
+            IsInDrawing && (!_dictionaryBacked || CadCommands.CanWriteDictionaryVariable(database));
 
         /// <summary>The words the System Variables window gives a variable that can only be read.</summary>
         internal const string ReadOnlyRule = "Read only: OpenCAD2D works this value out; it cannot be set.";
@@ -768,7 +783,7 @@ namespace OpenCAD2D
             return !double.IsNaN(number) && !double.IsInfinity(number);
         }
 
-        private static bool TryWhole(object value, out int number)
+        internal static bool TryWhole(object value, out int number)
         {
             number = 0;
 
@@ -1327,7 +1342,11 @@ namespace OpenCAD2D
 
                 if (refused != null)
                 {
-                    c.Write(refused);
+                    foreach (string line in refused.Split('\n'))
+                    {
+                        c.Write(line);
+                    }
+
                     yield break;
                 }
 
@@ -1776,9 +1795,17 @@ namespace OpenCAD2D
             Action revert
         )
         {
-            if (!IsInDrawing)
+            if (!IsInDrawingNow(c.Database))
             {
-                return StoreMemory(c, record, old, value, () => set(null), revert);
+                return StoreMemory(
+                    c,
+                    record,
+                    old,
+                    value,
+                    () => set(null),
+                    revert,
+                    !IsInDrawing && Storage == CadVariableStorage.Drawing
+                );
             }
 
             var main = new CadEditRecord(_recordKind, null, record ?? "$" + Name, old, value);
@@ -1794,14 +1821,15 @@ namespace OpenCAD2D
             ).Succeeded;
         }
 
-        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="Storage"/> is <see cref="CadVariableStorage.Drawing"/>, or applies it directly when <see cref="_noUndo"/> is set.</summary>
+        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when requested, or applies it directly when <see cref="_noUndo"/> is set.</summary>
         private bool StoreMemory(
             CadCommandContext c,
             string record,
             string old,
             string value,
             Action applyNew,
-            Action applyOld
+            Action applyOld,
+            bool marksModified
         )
         {
             if (_noUndo)
@@ -1830,7 +1858,7 @@ namespace OpenCAD2D
                     false,
                     true,
                     true,
-                    Storage == CadVariableStorage.Drawing
+                    marksModified
                 )
                 .Succeeded;
         }
@@ -1842,7 +1870,7 @@ namespace OpenCAD2D
             Func<CadCommandContext, string, string> take
         )
         {
-            if (IsInDrawing || _noUndo)
+            if (IsInDrawingNow(c.Database) || _noUndo)
             {
                 return take(c, typed);
             }
@@ -1866,7 +1894,7 @@ namespace OpenCAD2D
                 false,
                 false,
                 true,
-                Storage == CadVariableStorage.Drawing
+                !IsInDrawing && Storage == CadVariableStorage.Drawing
             );
             return refused ?? (recorded.Succeeded ? null : recorded.Message);
         }

@@ -67,17 +67,21 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Number(
-                    "SKTOLERANCE",
-                    true,
-                    CadSystemVariable.RealBound.Finite,
-                    false,
-                    s => SketchTolerance(s),
-                    (c, v) =>
-                        WriteDrawingRealVariable(c.Database, "SKTOLERANCE", v, n => c.Remember(SketchToleranceKey, n)),
-                    "SKTOLERANCE",
-                    check: v => v >= 0.0 && v <= 1.0 ? null : "Cannot set SKTOLERANCE to that value."
-                )
+                CadSystemVariable
+                    .Number(
+                        "SKTOLERANCE",
+                        true,
+                        CadSystemVariable.RealBound.Finite,
+                        false,
+                        s => SketchTolerance(s),
+                        (c, v) =>
+                            WriteDrawingRealVariable(c.Database, "SKTOLERANCE", v, n =>
+                                c.Remember(SketchToleranceKey, n)
+                            ),
+                        "SKTOLERANCE",
+                        check: v => v >= 0.0 && v <= 1.0 ? null : "Cannot set SKTOLERANCE to that value."
+                    )
+                    .StoredInDictionary()
             );
         }
 

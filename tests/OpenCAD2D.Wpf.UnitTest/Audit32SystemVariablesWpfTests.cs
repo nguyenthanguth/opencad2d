@@ -152,5 +152,36 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(model.IsCommandRunning);
             }
         }
+
+        [Fact]
+        public void Round2_Lwdefault_RegeneratesOtherOpenDrawings()
+        {
+            var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "lw-regen.json") };
+            CadDocument first = CadDocument.From(TestFiles.Room(out _, out _), "room1.dxf");
+            CadDocument second = CadDocument.From(TestFiles.Room(out _, out _), "room2.dxf");
+            model.OpenDocument(first);
+            model.OpenDocument(second);
+
+            // Warm the first drawing's display list and watch for a Regen notification.
+            var before = first.GetDisplay(first.ModelSpace);
+            bool regened = false;
+            first.Changed += (_, e) =>
+            {
+                if (e.Kind == CadChangeKind.Regen)
+                {
+                    regened = true;
+                }
+            };
+
+            // Change LWDEFAULT on the second (active) drawing.
+            model.Execute("SETVAR");
+            model.Execute("LWDEFAULT");
+            model.Execute("50");
+            Assert.False(model.IsCommandRunning);
+
+            Assert.Equal(0.50, first.DefaultLineWeight, 6);
+            Assert.True(regened);
+            Assert.NotSame(before, first.GetDisplay(first.ModelSpace));
+        }
     }
 }

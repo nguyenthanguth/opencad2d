@@ -1325,7 +1325,7 @@ Command: (trans '(1 2 0) 1 0 T)
 `(osnap pt modes)` gives the nearest snap of the modes, comma separated and with or without the `_` (`end`, `mid`, `cen`, `nod`,
 `qua`, `int`, `ins`, `per`, `tan`, `nea`, `app`, `non`), from any object whose visible geometry enters a square box of
 `APERTURE` pixels around `pt` at the current view's scale (`APERTURE / PixelsPerUnit`, returning the snap point however far
-from `pt` it lies), or `nil`. A session with no window registers `APERTURE` (2 to 50, 10 by default) and starts its 942 by
+from `pt` it lies), or `nil`. A session with no window registers `APERTURE` (1 to 50, 10 by default) and starts its 942 by
 534 console view from the drawing's saved `*Active` VPORT centre and height (falling back to 10 units high about the origin
 when none is saved), as AutoCAD 2021's console does, so `(osnap)` on an opened drawing uses the saved view scale without
 zooming first (for example, with `*Active` VPORT at `(5000, 5000)` and height `1000`, `(osnap '(5050 5005) "_end")` returns

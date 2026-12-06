@@ -784,8 +784,14 @@ namespace OpenCAD2D
         /// <summary>
         /// LAyer: "Specify layer or [. (for use current)] &lt;use current&gt;:", a layer of the drawing by its name in either case,
         /// or a dot for the current layer; a name the drawing has not is said so, "Cannot find layer "NOSUCH".", and asked again.
+        /// When <paramref name="persistToDocument"/> is true (-HATCH), updates HPLAYER inside the command's undo step; when false
+        /// (-HATCHEDIT), updates only <paramref name="settings"/> without touching HPLAYER.
         /// </summary>
-        private static IEnumerable<CadPrompt> HatchLayer(CadCommandContext c, CadHatchSettings settings)
+        private static IEnumerable<CadPrompt> HatchLayer(
+            CadCommandContext c,
+            CadHatchSettings settings,
+            bool persistToDocument = true
+        )
         {
             while (true)
             {
@@ -800,14 +806,15 @@ namespace OpenCAD2D
                 }
 
                 string name = c.Input.Text.Trim();
+                string next;
 
                 if (name == ".")
                 {
-                    settings.Layer = null;
+                    next = null;
                 }
                 else if (c.Database.LayerTable.Has(name))
                 {
-                    settings.Layer = c.Database.LayerTable[name].Name;
+                    next = c.Database.LayerTable[name].Name;
                 }
                 else
                 {
@@ -815,7 +822,40 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                c.Document.HatchSettings = settings.Clone();
+                settings.Layer = next;
+
+                if (persistToDocument)
+                {
+                    if (CanWriteDictionaryVariable(c.Database))
+                    {
+                        WriteDrawingLayerVariable(c, "HPLAYER", next ?? ".", v =>
+                            c.Document.HatchSettings.SetLayerMemory(v)
+                        );
+                    }
+                    else
+                    {
+                        string oldLayer = c.Document.HatchSettings.Layer;
+
+                        if (!string.Equals(oldLayer, next, StringComparison.Ordinal))
+                        {
+                            c.OpenUndoStep();
+                            c.Document.RecordSetting(
+                                c.Command.Name,
+                                "HPLAYER",
+                                () => c.Document.HatchSettings.Layer ?? ".",
+                                () => c.Document.HatchSettings.SetLayerMemory(next),
+                                (_, forward) => c.Document.HatchSettings.SetLayerMemory(forward ? next : oldLayer),
+                                false,
+                                false,
+                                true,
+                                false
+                            );
+                        }
+                    }
+
+                    c.Document.HatchSettings = settings.Clone();
+                }
+
                 yield break;
             }
         }

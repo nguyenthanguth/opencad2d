@@ -37,6 +37,7 @@ namespace OpenCAD2D
                         "OLEFRAME"
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
+                    .StoredInDictionary()
             );
 
             // Which OLE objects are shown and plotted: those of both spaces, of paper space only, of model space only, none.

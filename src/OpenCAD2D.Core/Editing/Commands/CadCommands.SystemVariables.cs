@@ -149,23 +149,25 @@ namespace OpenCAD2D
 
             // Whether MIRROR mirrors the pattern of a hatch (1) or keeps it as it was (0), kept in the drawing.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "MIRRHATCH",
-                    true,
-                    0,
-                    1,
-                    s =>
-                        ReadDrawingIntVariable(
-                            s.Document.Database,
-                            "MIRRHATCH",
-                            0,
-                            (int)Kept(s, "mirrhatch", 0.0),
-                            0,
-                            1
-                        ),
-                    (c, v) => WriteDrawingIntVariable(c.Database, "MIRRHATCH", v, n => c.Remember("mirrhatch", n)),
-                    "MIRRHATCH"
-                )
+                CadSystemVariable
+                    .Whole(
+                        "MIRRHATCH",
+                        true,
+                        0,
+                        1,
+                        s =>
+                            ReadDrawingIntVariable(
+                                s.Document.Database,
+                                "MIRRHATCH",
+                                0,
+                                (int)Kept(s, "mirrhatch", 0.0),
+                                0,
+                                1
+                            ),
+                        (c, v) => WriteDrawingIntVariable(c.Database, "MIRRHATCH", v, n => c.Remember("mirrhatch", n)),
+                        "MIRRHATCH"
+                    )
+                    .StoredInDictionary()
             );
 
             // NOMUTT, 0 or 1, kept by the session as AutoCAD keeps it per session: AutoCAD's 1 mutes the prompts a routine's
@@ -447,24 +449,26 @@ namespace OpenCAD2D
             // REVCLOUD's approximate arc length (nought until set, kept in the drawing), whether its arcs vary about it (1) or keep to it (0), and the
             // type it starts with, 0 Freehand, 1 Rectangular, 2 Polygonal.
             registry.AddVariable(
-                CadSystemVariable.Number(
-                    "REVCLOUDAPPROXARCLEN",
-                    true,
-                    CadSystemVariable.RealBound.Finite,
-                    false,
-                    s =>
-                        ReadDrawingRealVariable(
-                            s.Document.Database,
-                            "REVCLOUDAPPROXARCLEN",
-                            0.0,
-                            Kept(s, "revcloud.approx", 0.0)
-                        ),
-                    (c, v) =>
-                        WriteDrawingRealVariable(c.Database, "REVCLOUDAPPROXARCLEN", v, n =>
-                            c.Remember("revcloud.approx", n)
-                        ),
-                    "REVCLOUDAPPROXARCLEN"
-                )
+                CadSystemVariable
+                    .Number(
+                        "REVCLOUDAPPROXARCLEN",
+                        true,
+                        CadSystemVariable.RealBound.Finite,
+                        false,
+                        s =>
+                            ReadDrawingRealVariable(
+                                s.Document.Database,
+                                "REVCLOUDAPPROXARCLEN",
+                                0.0,
+                                Kept(s, "revcloud.approx", 0.0)
+                            ),
+                        (c, v) =>
+                            WriteDrawingRealVariable(c.Database, "REVCLOUDAPPROXARCLEN", v, n =>
+                                c.Remember("revcloud.approx", n)
+                            ),
+                        "REVCLOUDAPPROXARCLEN"
+                    )
+                    .StoredInDictionary()
             );
             registry.AddVariable(
                 CadSystemVariable

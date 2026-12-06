@@ -4,22 +4,21 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `POLARANG` now behaves as an angle variable in radians in AutoLISP (`(getvar "POLARANG")` returns `1.5708` for `90°`), accepts `0`, wraps negative values and values above `360°`, and uses the angle refusal prompt, matching AutoCAD 2021.
-
-- **FIXED.** `CETRANSPARENCY` is now an integer variable in AutoLISP (`-1` for `ByLayer`, `-2` for `ByBlock`, `0`–`90` for per cent), shows unquoted defaults (`<ByLayer>`), accepts `-1`/`-2` in `SETVAR`, and uses AutoCAD 2021's refusal message (`Requires an integer between 0 and 90 or ByLayer/ByBlock.`).
-
-- **FIXED.** `DIMLAYER`, `HPLAYER`, `TEXTLAYER` and `CENTERLAYER` now return `"."` in AutoLISP when set to use the current layer while still prompting `<"use current">` in `SETVAR`, and `DIMLAYER`, `HPLAYER`, `TEXTLAYER`, `MIRRHATCH`, `REVCLOUDAPPROXARCLEN`, `OLEFRAME`, `PDFFRAME`, `SKPOLY`, `SKTOLERANCE`, `TILEMODE` and `CTAB` are now saved in the drawing and shown as drawing-stored in `SYSVDLG`.
-
-- **FIXED.** `LISPINIT` is now writable (`0` or `1`, undone by `U`), and `USRTIMER` is no longer registered as a system variable (matching AutoCAD 2021, where the user timer is controlled by `TIME`).
-
-- **FIXED.** `CENTERMARKEXE`, `LEGACYCODESEARCH`, `SHOWPAGESETUPFORNEWLAYOUTS`, `WMFBKGND` and `WMFFOREGND` now behave as `ON`/`OFF` switches in `SETVAR`, matching AutoCAD 2021.
-
-- **FIXED.** `CECOLOR` now reports colour indices `1`–`7` as digits (`"1"`..`"7"`) instead of English colour names, accepts `0` (`BYBLOCK`) and `256` (`BYLAYER`), and refuses unknown values with `Cannot set CECOLOR to that value.`.
-
-- **FIXED.** Dimension real variables (`DIMRND`, `DIMALTRND`, `DIMALTF`, `DIMTFAC`, `DIMTXT`, `DIMLFAC`), integer bounds (`APERTURE` `1`–`50`, `PICKBOX` `0`–`50`, `PICKADD` `0`–`3`, `PARAMETERCOPYMODE` `0`–`4`, `CONSTRAINTSOLVEMODE` `0`–`1`, `CONSTRAINTBARMODE` refusing `0`, `PDMODE` `0`–`100`, `ERRNO` `0`–`32767` in `SETVAR`, `MENUECHO` `0`–`15`), center-mark variables (`CENTERCROSSSIZE`, `CENTERCROSSGAP`, `CENTERLTYPE`, `CENTERLTSCALE`, `CENTERLAYER`), real sign handling (`SKETCHINC`, `REVCLOUDAPPROXARCLEN`, `TEXTSIZE`), 2D point variables (`LIMMIN`, `LIMMAX`, `SNAPBASE`, `SNAPUNIT`, `GRIDUNIT` refusing 3D `x,y,z` coordinates), and `HPNAME` (refusing `.` and gradient names `GR_*`) now match AutoCAD 2021.
-
-- **FIXED.** New metric and imperial template drawings now match AutoCAD 2021 defaults for `XCLIPFRAME` (`2`, so `FRAME` reads `3`), `CENTEREXE` (`3.5` metric), and imperial `CMLSCALE` (`1.0`), `SKETCHINC` (`0.1`), `SNAPUNIT` (`0.5,0.5`) and `GRIDUNIT` (`0.5,0.5`), and all registry-stored system variables (including `LWUNITS`, `LWDEFAULT`, `AUTOSNAP`, `PDFOSNAP`, `PICKADD`, `FILEDIA`, `TRIMEXTENDMODE`, `QPMODE` and `QPLOCATION`) are now saved across sessions in settings and reported as app-stored in `SYSVDLG`.
-
+- **FIXED.** `POLARANG` now acts as an angle variable in radians in AutoLISP, accepts `0`, wraps negative values and values above `360°`, and uses the angle refusal prompt.
+- **FIXED.** `CETRANSPARENCY` now reads as an integer in AutoLISP (`-1` ByLayer, `-2` ByBlock, `0`–`90`), prompts unquoted defaults (`<ByLayer>`), accepts `-1`/`-2` in `SETVAR`, and uses AutoCAD 2021's refusal message.
+- **FIXED.** `DIMLAYER`, `HPLAYER`, `TEXTLAYER` and `CENTERLAYER` now return `"."` in AutoLISP when set to use the current layer while prompting `<"use current">` in `SETVAR`, and `-HATCH` `LAyer` records `HPLAYER` in its undo step.
+- **FIXED.** `DIMLAYER`, `HPLAYER`, `TEXTLAYER`, `MIRRHATCH`, `REVCLOUDAPPROXARCLEN`, `OLEFRAME`, `PDFFRAME`, `SKPOLY` (`2` survives DXF only; DWG keeps one bit), `SKTOLERANCE`, `TILEMODE` and `CTAB` are now saved in the drawing and shown as drawing-stored in `SYSVDLG`.
+- **FIXED.** `LISPINIT` is now writable (`0` or `1`, undone by `U`), and `USRTIMER` is no longer registered as a system variable (matching AutoCAD 2021, where `TIME` controls the user timer).
+- **FIXED.** `CENTERMARKEXE`, `LEGACYCODESEARCH`, `SHOWPAGESETUPFORNEWLAYOUTS`, `WMFBKGND` and `WMFFOREGND` now behave as `ON`/`OFF` switches in `SETVAR`.
+- **FIXED.** `CECOLOR` now reports colour indices `1`–`7` as digits (`"1"`..`"7"`), accepts `0` (`BYBLOCK`) and `256` (`BYLAYER`), and refuses invalid values with `Cannot set CECOLOR to that value.`.
+- **FIXED.** Dimension real variables (`DIMRND`, `DIMALTRND`, `DIMALTF`, `DIMTFAC`, `DIMTXT`, `DIMLFAC`) now enforce AutoCAD 2021's sign and zero limits.
+- **FIXED.** Integer system variable bounds now match AutoCAD 2021 for `APERTURE` (`1`–`50`), `PICKBOX` (`0`–`50`), `PICKADD` (`0`–`3`), `PARAMETERCOPYMODE` (`0`–`4`), `CONSTRAINTSOLVEMODE` (`0`–`1`), `CONSTRAINTBARMODE` (refusing `0`), `PDMODE` (`0`–`100`), `ERRNO` (`0`–`32767` in `SETVAR`) and `MENUECHO` (`0`–`15`).
+- **FIXED.** Center-mark variables (`CENTERCROSSSIZE`, `CENTERCROSSGAP`, `CENTERLTYPE`, `CENTERLTSCALE`, `CENTERLAYER`) now match AutoCAD 2021's prompts, `.` handling, validation and re-prompt messages.
+- **FIXED.** `SKETCHINC` and `REVCLOUDAPPROXARCLEN` now accept zero and negative values, and `TEXTSIZE` takes the absolute value of negative input while refusing `0`.
+- **FIXED.** 2D point system variables (`LIMMIN`, `LIMMAX`, `SNAPBASE`, `SNAPUNIT`, `GRIDUNIT`) now refuse 3D `x,y,z` input with `Invalid 2D point.`.
+- **FIXED.** `HPNAME` now refuses `.` and gradient names (`GR_*`) and keeps the hatch pattern name after a gradient, matching AutoCAD 2021.
+- **FIXED.** New metric and imperial template drawings now match AutoCAD 2021 defaults for `XCLIPFRAME` (`2`, so `FRAME` reads `3`), metric `CENTEREXE` (`3.5`), and imperial `CMLSCALE` (`1.0`), `SKETCHINC` (`0.1`), `SNAPUNIT` (`0.5,0.5`) and `GRIDUNIT` (`0.5,0.5`).
+- **FIXED.** Registry-stored system variables (including `LWUNITS`, `LWDEFAULT`, `AUTOSNAP`, `PDFOSNAP`, `PICKADD`, `FILEDIA`, `TRIMEXTENDMODE`, `QPMODE` and `QPLOCATION`) are now saved across sessions, shown as app-stored in `SYSVDLG`, and regenerate other open drawings when `LWDEFAULT` changes.
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

@@ -246,6 +246,7 @@ namespace OpenCAD2D
                         true,
                         lispNone: "."
                     )
+                    .StoredInDictionary()
                     .AllowingSpaces()
             );
             registry.AddVariable(
@@ -318,6 +319,7 @@ namespace OpenCAD2D
                         true,
                         lispNone: "."
                     )
+                    .StoredInDictionary()
                     .AllowingSpaces()
             );
 
@@ -333,6 +335,7 @@ namespace OpenCAD2D
                         true,
                         lispNone: "."
                     )
+                    .StoredInDictionary()
                     .AllowingSpaces()
             );
 
@@ -373,27 +376,11 @@ namespace OpenCAD2D
                     .AllowingLispSet(
                         (c, v) =>
                         {
-                            int number;
-
-                            if (v is int i)
-                            {
-                                number = i;
-                            }
-                            else if (
-                                v is double d
-                                && !double.IsNaN(d)
-                                && Math.Abs(d) <= int.MaxValue
-                                && d == Math.Floor(d)
+                            if (
+                                !CadSystemVariable.TryWhole(v, out int number)
+                                || number < short.MinValue
+                                || number > short.MaxValue
                             )
-                            {
-                                number = (int)d;
-                            }
-                            else
-                            {
-                                return false;
-                            }
-
-                            if (number < short.MinValue || number > short.MaxValue)
                             {
                                 return false;
                             }
@@ -652,20 +639,8 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Reads a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) from AcDbVariableDictionary, returning null for "." or absent; falls back to in-memory storage on drawings without DICTIONARYVAR.</summary>
-        internal static string ReadDrawingLayerVariable(DxfDatabase database, string name, string fallback)
-        {
-            if (CanWriteDictionaryVariable(database))
-            {
-                string stored = database.Variable(name);
-                return string.IsNullOrEmpty(stored) || stored == "." ? null : stored;
-            }
-
-            return fallback;
-        }
-
-        /// <summary>Writes a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) into AcDbVariableDictionary as one drawing undo step, or into session memory on drawings without DICTIONARYVAR.</summary>
-        private static string WriteDrawingLayerVariable(
+        /// <summary>Writes a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) into <c>AcDbVariableDictionary</c> as one drawing undo step, or into session memory on drawings without <c>DICTIONARYVAR</c>.</summary>
+        internal static string WriteDrawingLayerVariable(
             CadCommandContext c,
             string name,
             string typed,
@@ -677,128 +652,18 @@ namespace OpenCAD2D
             if (CanWriteDictionaryVariable(c.Database))
             {
                 string previous = ReadDrawingLayerVariable(c.Database, name, null);
-
-                if (!string.Equals(previous, next, StringComparison.Ordinal))
-                {
-                    c.Apply(
-                        new[]
-                        {
-                            new CadEditRecord(
-                                CadEditRecordKind.SettingChanged,
-                                null,
-                                name,
-                                previous ?? ".",
-                                next ?? "."
-                            ),
-                        },
-                        s => s.Database.SetVariable(name, next ?? ".")
-                    );
-                }
-
-                setMemory(next);
-                return null;
+                WriteDictionaryVariableStep(c, name, previous ?? ".", next ?? ".");
             }
 
             setMemory(next);
             return null;
         }
 
-        /// <summary>HPNAME as the next hatch holds it: SOLID, a gradient's name, _USER for lines made by the user, else the pattern's.</summary>
+        /// <summary>HPNAME as the next hatch holds it: SOLID, _USER for lines made by the user, else the pattern's (gradient settings stay in GradientName and do not alter HPNAME, matching AutoCAD 2021).</summary>
         private static string HatchNameOf(CadHatchSettings settings) =>
             settings.Type == CadHatchType.Solid ? "SOLID"
-            : settings.Type == CadHatchType.Gradient ? settings.GradientName
             : settings.Type == CadHatchType.UserDefined ? "_USER"
             : settings.PatternName;
-
-        /// <summary>Reads an integer drawing variable from AcDbVariableDictionary (using <paramref name="defaultValue"/> when absent), falling back to <paramref name="fallback"/> only on drawings without DICTIONARYVAR.</summary>
-        internal static int ReadDrawingIntVariable(
-            DxfDatabase database,
-            string name,
-            int defaultValue,
-            int fallback,
-            int least,
-            int most
-        )
-        {
-            if (CanWriteDictionaryVariable(database))
-            {
-                return
-                    int.TryParse(
-                        database.Variable(name),
-                        NumberStyles.Integer,
-                        CultureInfo.InvariantCulture,
-                        out int value
-                    )
-                    && value >= least
-                    && value <= most
-                    ? value
-                    : defaultValue;
-            }
-
-            return fallback;
-        }
-
-        /// <summary>Writes an integer drawing variable into AcDbVariableDictionary (when supported), or into the session/memory fallback on older versions.</summary>
-        internal static void WriteDrawingIntVariable(
-            DxfDatabase database,
-            string name,
-            int value,
-            Action<int> setMemory
-        )
-        {
-            if (CanWriteDictionaryVariable(database))
-            {
-                database.SetVariable(name, value.ToString(CultureInfo.InvariantCulture));
-            }
-            else
-            {
-                setMemory?.Invoke(value);
-            }
-        }
-
-        /// <summary>Reads a real drawing variable from AcDbVariableDictionary (using <paramref name="defaultValue"/> when absent), falling back to <paramref name="fallback"/> only on drawings without DICTIONARYVAR.</summary>
-        internal static double ReadDrawingRealVariable(
-            DxfDatabase database,
-            string name,
-            double defaultValue,
-            double fallback
-        )
-        {
-            if (CanWriteDictionaryVariable(database))
-            {
-                return
-                    double.TryParse(
-                        database.Variable(name),
-                        NumberStyles.Float,
-                        CultureInfo.InvariantCulture,
-                        out double value
-                    )
-                    && !double.IsNaN(value)
-                    && !double.IsInfinity(value)
-                    ? value
-                    : defaultValue;
-            }
-
-            return fallback;
-        }
-
-        /// <summary>Writes a real drawing variable into AcDbVariableDictionary (when supported), or into the session/memory fallback on older versions.</summary>
-        internal static void WriteDrawingRealVariable(
-            DxfDatabase database,
-            string name,
-            double value,
-            Action<double> setMemory
-        )
-        {
-            if (CanWriteDictionaryVariable(database))
-            {
-                database.SetVariable(name, (value + 0.0).ToString("R", CultureInfo.InvariantCulture));
-            }
-            else
-            {
-                setMemory?.Invoke(value);
-            }
-        }
 
         /// <summary>
         /// HPNAME set: SOLID, U or _USER for lines made by the user, or a pattern of the presenter's

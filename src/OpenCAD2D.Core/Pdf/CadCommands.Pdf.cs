@@ -61,6 +61,7 @@ namespace OpenCAD2D
                         "PDFFRAME"
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
+                    .StoredInDictionary()
             );
 
             // Whether object snaps find the geometry of PDF underlays; kept by the app (AutoCAD Registry, DBMOD = 0).

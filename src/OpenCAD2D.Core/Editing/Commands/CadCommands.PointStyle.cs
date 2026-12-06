@@ -15,7 +15,7 @@ namespace OpenCAD2D
             c.Session.Request("PTYPE", c.Document) ? Array.Empty<CadPrompt>() : PointStyleTyped(c);
 
         /// <summary>
-        /// PDMODE, "Enter new value for PDMODE &lt;0&gt;:", a whole number from -32768 to 32767 (0 a dot, 1 nothing, 2 a plus, 3
+        /// PDMODE, "Enter new value for PDMODE &lt;0&gt;:", a whole number from 0 to 100 (0 a dot, 1 nothing, 2 a plus, 3
         /// a cross, 4 a tick, plus 32 for a circle and 64 for a square); then PDSIZE, "Enter new value for PDSIZE &lt;0.0000&gt;:",
         /// a size in drawing units above nought, a percentage of the view below it, or nought for five per cent of the view.
         /// </summary>
