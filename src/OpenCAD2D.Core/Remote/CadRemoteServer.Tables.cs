@@ -154,7 +154,7 @@ namespace OpenCAD2D
                 throw new Refusal("Cannot freeze layer \"" + layer.Name + "\".  It is the CURRENT layer.");
             }
 
-            CheckLook(document, look, linetypesAdded);
+            CheckLook(document, look, linetypesAdded, layer);
             planned.Add(
                 new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer " + layer.Name, null, "Modified")
                 {
@@ -168,7 +168,12 @@ namespace OpenCAD2D
         /// Refuses a look the drawing cannot give a layer, in words, before anything is applied: its linetype is one the drawing has
         /// or the same commit adds, and its colour and lineweight are valid for a layer in this drawing's version.
         /// </summary>
-        private static void CheckLook(CadDocument document, JsonObject look, HashSet<string> linetypesAdded)
+        private static void CheckLook(
+            CadDocument document,
+            JsonObject look,
+            HashSet<string> linetypesAdded,
+            DxfLayerTableRecord existing = null
+        )
         {
             string linetype = look.GetString("linetype") ?? "Continuous";
 
@@ -217,10 +222,13 @@ namespace OpenCAD2D
                 var lineWeight = (DxfLineWeight)(int)weight;
 
                 if (
-                    lineWeight == DxfLineWeight.ByLayer
-                    || lineWeight == DxfLineWeight.ByBlock
-                    || lineWeight == DxfLineWeight.ByDIPs
-                    || !Enum.IsDefined(typeof(DxfLineWeight), lineWeight)
+                    (existing == null || lineWeight != existing.LineWeight)
+                    && (
+                        lineWeight == DxfLineWeight.ByLayer
+                        || lineWeight == DxfLineWeight.ByBlock
+                        || lineWeight == DxfLineWeight.ByDIPs
+                        || !Enum.IsDefined(typeof(DxfLineWeight), lineWeight)
+                    )
                 )
                 {
                     throw new Refusal(

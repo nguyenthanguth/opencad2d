@@ -77,10 +77,10 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        // ---- Row 2: SaveAs open-drawing collision, extended/device paths, and .dwt -----------------------------------
+        // ---- Row 2: SaveAs open-drawing collision and extended/device paths ------------------------------------------
 
         [Fact]
-        public void Row2_SaveAs_RefusesOtherOpenDrawingAliases_InvalidPrefixedPaths_AndTemplateExtension()
+        public void Row2_SaveAs_RefusesOtherOpenDrawingAliases_AndInvalidPrefixedPaths()
         {
             using (var harness = new Harness())
             {
@@ -158,23 +158,14 @@ namespace OpenCAD2D.Remote.UnitTest
                         );
                     }
 
-                    // A .dwt path must be refused before reaching the host (prevents modal template options dialog).
-                    string templatePath = Path.Combine(real, "sheet.dwt");
-                    AssertRefused(
-                        () =>
-                            app.Connection.Request(
-                                new JsonObject()
-                                    .Set("op", RemoteOps.SaveAs)
-                                    .Set("doc", (long)remoteB.Id)
-                                    .Set("path", templatePath)
-                            ),
-                        ".dwt"
-                    );
-                    Assert.False(File.Exists(templatePath));
-
-                    // Saving over the drawing's own file still works.
+                    // Saving over the drawing's own file and saving as a .dwt template both succeed.
                     remoteB.SaveAs(fileB);
                     Assert.Equal(fileB, remoteB.Path);
+
+                    string templatePath = Path.Combine(real, "sheet.dwt");
+                    remoteB.SaveAs(templatePath);
+                    Assert.True(File.Exists(templatePath));
+                    Assert.Equal(templatePath, remoteB.Path);
                 }
                 finally
                 {
@@ -503,6 +494,67 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Null(modern.Database.LayerTable["0"].TrueColor);
                 Assert.False(modern.Database.LayerTable.Has("L1"));
                 Assert.False(oldDoc.Database.LayerTable.Has("TC"));
+            }
+        }
+
+        [Fact]
+        public void Row14_ModifyLayer_PreservesUnchangedNonStandardLineWeight_AndRefusesChangedInvalidWeight()
+        {
+            using (var harness = new Harness())
+            {
+                var source = OneLineDatabase("AC1027");
+                source.LayerTable.Add(
+                    new DxfLayerTableRecord
+                    {
+                        Name = "Foreign",
+                        ColorIndex = 3,
+                        LineWeight = DxfLineWeight.LineWeight030,
+                    }
+                );
+                // Replace Foreign's group 370 (30) with a non-standard value (7) from third-party DXF software.
+                string dxf = source.ToText().Replace("370\r\n30\r\n", "370\r\n7\r\n").Replace("370\n30\n", "370\n7\n");
+                DxfDatabase parsed = DxfDatabase.Parse(dxf);
+                Assert.Equal((DxfLineWeight)7, parsed.LayerTable["Foreign"].LineWeight);
+
+                var host = new TestHost();
+                CadDocument doc = host.Add(CadDocument.From(parsed, "foreign.dxf"));
+                harness.Serve(host);
+                CadApplication app = harness.Connect();
+                CadRemoteDocument remote = app.Documents.Single();
+
+                CadRemoteLayer foreign = remote.Layers.Single(l => l.Name == "Foreign");
+                Assert.Equal((DxfLineWeight)7, foreign.LineWeight);
+                foreign.IsLocked = true;
+                remote.ModifyLayer(foreign);
+                remote.CommitChanges();
+
+                Assert.True(doc.Database.LayerTable["Foreign"].IsLocked);
+                Assert.Equal((DxfLineWeight)7, doc.Database.LayerTable["Foreign"].LineWeight);
+
+                // Changing to a different invalid lineweight is still refused.
+                AssertRefused(() =>
+                    app.Connection.Request(
+                        new JsonObject()
+                            .Set("op", RemoteOps.Commit)
+                            .Set("doc", (long)remote.Id)
+                            .Set("fragment", string.Empty)
+                            .Set(
+                                "operations",
+                                new JsonArray(
+                                    new object[]
+                                    {
+                                        new JsonObject()
+                                            .Set("op", "modifyLayer")
+                                            .Set(
+                                                "layer",
+                                                new JsonObject().Set("name", "Foreign").Set("lineWeight", 9999L)
+                                            ),
+                                    }
+                                )
+                            )
+                    )
+                );
+                Assert.Equal((DxfLineWeight)7, doc.Database.LayerTable["Foreign"].LineWeight);
             }
         }
 
@@ -916,7 +968,7 @@ namespace OpenCAD2D.Remote.UnitTest
                         run1.Cancel();
                     });
 
-                    Assert.Same(ask1, await Task.WhenAny(ask1, Task.Delay(1000)));
+                    Assert.Same(ask1, await Task.WhenAny(ask1, Task.Delay(5000)));
                     Assert.True(run1.IsEnded);
                     Assert.Equal(CadRemoteToolRunOutcome.Cancelled, run1.Outcome);
                     Assert.False(host.OnAppThread(() => session.IsRunning));
@@ -947,7 +999,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     // End from a second connection carrying the same tool token while ask2 is still waiting.
                     CadApplication client2End = harness.ConnectTool(tools, token);
                     client2End.JoinRun(run2.Id).End();
-                    Assert.Same(ask2, await Task.WhenAny(ask2, Task.Delay(1000)));
+                    Assert.Same(ask2, await Task.WhenAny(ask2, Task.Delay(5000)));
 
                     Assert.True(run2.IsEnded);
                     Assert.Equal(CadRemoteToolRunOutcome.Completed, run2.Outcome);

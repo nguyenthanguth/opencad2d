@@ -495,12 +495,6 @@ namespace OpenCAD2D
         {
             string path = request.GetString("path");
             string full = ValidateFullPath(path, ".dxf", "SaveAs needs the path of a file.");
-
-            if (CadDrawingFile.IsTemplateName(full))
-            {
-                throw new Refusal("SaveAs does not write a drawing template (.dwt): give a .dxf or .dwg path.");
-            }
-
             CheckNotOtherOpenDrawing(document, full);
 
             try
