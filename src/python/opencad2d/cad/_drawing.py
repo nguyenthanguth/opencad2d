@@ -606,9 +606,11 @@ class Entity(Generic[E]):
     run time: ``net`` is always the copy of its own class.
 
     ``layer``, ``color`` (the colour index: 256 ByLayer, 0 ByBlock) and ``linetype`` are set here and committed by
-    ``Drawing.commit()`` without ``modify``. ``net`` is one copy for the life of the ``Entity``: a change made to it reaches
-    the drawing only through ``Drawing.modify(entity)``. An entity just added has the handle ``~1``, ``~2``... until
-    ``commit()`` gives it the real one, and its layer, colour and linetype are given to ``add`` until then::
+    ``Drawing.commit()`` without ``modify``. ``net`` keeps the same copy across reads, property changes and ``modify()``,
+    and is replaced with a fresh copy after an in-place edit (``move``, ``rotate``, ``scale``, ``mirror(erase_source=True)``):
+    a change made to it reaches the drawing only through ``Drawing.modify(entity)``. An entity just added has the handle
+    ``~1``, ``~2``... until ``commit()`` gives it the real one, and its layer, colour and linetype are given to ``add``
+    until then::
 
         line = drawing.entities(type="LINE")[0]
         line.layer = "Steel"      # a line from (0, 0) to (100, 0) now on Steel
@@ -1210,7 +1212,7 @@ class Drawing:
         self._backend = backend
         self._on_queue = on_queue
         self._ops: list[Op] = []
-        self._changed_entities: list[Entity] = []
+        self._changed_entities: dict[int, Entity] = {}
         self._changed_layers: list[Layer] = []
         self._tickets = 0
         self._drafts: list[Any] | None = None
@@ -1234,8 +1236,7 @@ class Drawing:
         self._note()
 
     def _changed(self, entity: Entity) -> None:
-        if not any(entity is known for known in self._changed_entities):
-            self._changed_entities.append(entity)
+        self._changed_entities.setdefault(id(entity), entity)
         self._note()
 
     def _layer_changed(self, layer: Layer) -> None:
@@ -2380,6 +2381,7 @@ class Drawing:
             self._own(entity, how)
         if not entities:
             return []
+        self._check_orphans()
         ops, changed_layers = self._take()
         try:
             handles, found = self._backend.edit(self._staged(ops), how, entities, args)
@@ -2477,10 +2479,49 @@ class Drawing:
         positive("An offset distance", distance)
         return self._edit("offset", [curve], (float(distance), point), False)
 
+    def _check_orphans(self) -> None:
+        """Checks that every queued modify on a newly added entity names only text styles, dimension styles and linetypes
+        the drawing has (or this commit adds). On failure, drops only that entity's modify ops and raises ``ValueError``
+        before anything is taken from the queue so the rest of the queue survives."""
+        orphan_entities = [
+            op.entity
+            for op in self._ops
+            if op.kind == "modify" and op.entity is not None and op.entity._orphan  # pyright: ignore[reportPrivateUsage]
+        ]
+        orphan_entities.extend(
+            entity for entity in self._changed_entities.values() if entity._orphan  # pyright: ignore[reportPrivateUsage]
+        )
+        if not orphan_entities:
+            return
+        wanted: dict[str, dict[str, list[str]]] = {"STYLE": {}, "DIMSTYLE": {}, "LTYPE": {}}
+        for entity in orphan_entities:
+            for kind, name in needs(entity.net):
+                if kind in wanted and name:
+                    wanted[kind].setdefault(name, []).append(entity.handle)
+        added = {"text_style": "STYLE", "dim_style": "DIMSTYLE", "linetype": "LTYPE"}
+        for kind, by_name in wanted.items():
+            if not by_name:
+                continue
+            have = {n.upper() for n in self._backend.names(kind)}
+            have |= {op.spec.name.upper() for op in self._ops if added.get(op.kind) == kind}
+            for name in sorted(by_name, key=lambda n: (n.upper(), n)):
+                if name.upper() not in have:
+                    bad_handles = set(by_name[name])
+                    self._ops = [
+                        op
+                        for op in self._ops
+                        if not (op.kind == "modify" and op.entity is not None and op.entity.handle in bad_handles)
+                    ]
+                    for key in [k for k, e in self._changed_entities.items() if e.handle in bad_handles]:
+                        del self._changed_entities[key]
+                    raise ValueError(
+                        f'The {_WORDS[kind]} "{name}" is not in the drawing: add it with {_ADDED_BY[kind]} first.'
+                    )
+
     def _take(self) -> tuple[list[Op], list[Layer]]:
         """What is queued as the ops a backend applies, the queue emptied; with the layers that were changed."""
         ops = list(self._ops)
-        for entity in self._changed_entities:
+        for entity in self._changed_entities.values():
             ops.append(Op("modify", entity=entity))
         for layer in self._changed_layers:
             ops.append(Op("modify_layer", layer=layer))
@@ -2558,6 +2599,7 @@ class Drawing:
             drawing.add_circle((50, 50), 25)
             drawing.commit()                              # ['101', '102']; a second commit with nothing queued gives []
         """
+        self._check_orphans()
         ops, changed_layers = self._take()
         if not ops:
             return []

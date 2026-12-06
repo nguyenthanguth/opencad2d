@@ -46,7 +46,7 @@ namespace OpenCAD2D.Remote
         /// Asks the user for objects and waits for the answer, as a command asks "Select objects:": the user clicks them or
         /// drags a window and presses Enter. Objects the user had selected before the call are taken at once, as the app's
         /// commands take them. The objects are copies as <see cref="GetObjects"/> gives them, so <see cref="HandleOf"/> and
-        /// <see cref="Modify"/> work on them.
+        /// <see cref="Modify(DxfEntity)"/> work on them.
         /// </summary>
         /// <param name="prompt">What the command line asks, such as <c>Select the bars to dimension</c>.</param>
         /// <param name="timeout">How long to wait for the user; null for as long as it takes.</param>

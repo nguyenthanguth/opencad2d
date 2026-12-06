@@ -19,117 +19,13 @@ from collections.abc import Callable
 from types import TracebackType
 from typing import Any
 
-from ._drawing import Backend, Box, Documents, Drawing, Entity, Look, Op, RenderOptions, look_color, needs, provide
+from ._drawing import Backend, Box, Documents, Drawing, Entity, Look, Op, RenderOptions, look_color
 
 _net: Any = importlib.import_module("System")
-_reflection: Any = importlib.import_module("System.Reflection")
 _dxf: Any = importlib.import_module("GeometryHelper.Dxf")
 _geo: Any = importlib.import_module("GeometryHelper.Geometry")
 _remote: Any = importlib.import_module("OpenCAD2D.Remote")
 _cad: Any = importlib.import_module("OpenCAD2D")
-
-
-_BASE_ENTITY_PROPS = frozenset(
-    {
-        "Annotative",
-        "Color",
-        "ColorIndex",
-        "DimBlock",
-        "Layer",
-        "LineWeight",
-        "Linetype",
-        "LinetypeScale",
-        "PaperOrientation",
-        "Transparency",
-        "TrueColor",
-        "Visible",
-        "XData",
-    }
-)
-_ALIAS_PROPS = frozenset({"Circumference", "Diameter"})
-
-
-def _entity_dxf_section(entity: Any) -> str:
-    """The ENTITIES section text of a cloned entity in a fresh database, for verifying state transfer."""
-    db = _dxf.DxfDatabase("AC1027")
-    clone: Any = entity.Clone()
-    if isinstance(clone, _dxf.DxfDimension):
-        picture = _dxf.DxfBlockTableRecord()
-        picture.Name = "*D"
-        db.BlockTable.Add(picture)
-        clone.DimBlock = picture
-    provide(db, needs(clone), lambda _k, _n: True)
-    db.ModelSpace.AppendEntity(clone)
-    text = str(db.ToText())
-    start = text.find("\nENTITIES\n")
-    if start < 0:
-        return text
-    end = text.find("\nENDSEC\n", start)
-    return text[start:end] if end >= 0 else text[start:]
-
-
-def _carry_orphan(orphan: Any, live: Any, handle: str) -> None:
-    """Copies the state of an orphan pre-commit entity onto the live remote read copy; refuses with ``ValueError`` if any
-    DXF group could not be carried over so no edit is ever silently dropped."""
-    if str(orphan.Layer) != str(live.Layer):
-        live.Layer = orphan.Layer
-    if orphan.Color != live.Color:
-        live.Color = orphan.Color
-    if str(orphan.Linetype) != str(live.Linetype):
-        live.Linetype = orphan.Linetype
-    if float(orphan.LinetypeScale) != float(live.LinetypeScale):
-        live.LinetypeScale = orphan.LinetypeScale
-    if orphan.LineWeight != live.LineWeight:
-        live.LineWeight = orphan.LineWeight
-    if bool(orphan.Visible) != bool(live.Visible):
-        live.Visible = orphan.Visible
-    if orphan.Transparency != live.Transparency:
-        live.Transparency = orphan.Transparency
-    if list(orphan.XData) != list(live.XData):
-        live.XData = orphan.XData
-
-    if isinstance(orphan, _dxf.DxfPolyline) and isinstance(live, _dxf.DxfPolyline):
-        while int(live.NumberOfVertices) > 0:
-            live.RemoveVertexAt(int(live.NumberOfVertices) - 1)
-        for index in range(int(orphan.NumberOfVertices)):
-            live.AddVertexAt(
-                index,
-                orphan.GetPoint2dAt(index),
-                float(orphan.GetBulgeAt(index)),
-                float(orphan.GetStartWidthAt(index)),
-                float(orphan.GetEndWidthAt(index)),
-            )
-
-    flags = _reflection.BindingFlags.Public | _reflection.BindingFlags.Instance
-    props = list(orphan.GetType().GetProperties(flags))
-    # Set Justify before Position/AlignmentPoint so text alignment sticks.
-    props.sort(key=lambda p: (0 if str(p.Name) == "Justify" else 1, str(p.Name)))
-    for prop in props:
-        name = str(prop.Name)
-        if name in _BASE_ENTITY_PROPS or name in _ALIAS_PROPS:
-            continue
-        if not prop.CanRead or not prop.CanWrite or prop.GetIndexParameters().Length > 0:
-            continue
-        try:
-            wanted = prop.GetValue(orphan)
-            current = prop.GetValue(live)
-        except _reflection.TargetInvocationException as exc:
-            if isinstance(exc.InnerException, _net.NotSupportedException):
-                continue
-            raise
-        if wanted != current:
-            try:
-                prop.SetValue(live, wanted)
-            except _reflection.TargetInvocationException as exc:
-                if isinstance(exc.InnerException, _net.NotSupportedException):
-                    continue
-                raise
-
-    if _entity_dxf_section(live) != _entity_dxf_section(orphan):
-        raise ValueError(
-            f"The {orphan.DxfName} {handle} has changes on its pre-commit .net copy that could not be carried over: "
-            f"read it back with drawing.entity({handle!r}) before editing .net and calling modify()."
-        )
 
 
 def _layer_of(look: Look) -> Any:
@@ -206,38 +102,37 @@ class _RemoteBackend:
     def select(self, handles: list[str]) -> None:
         self._document.Select(_net.Array[_net.String](handles))
 
-    def _live(self, entity: Entity, cache: dict[str, Any]) -> Any:
-        """The ``DxfEntity`` registered with ``CadRemoteDocument`` for ``entity`` (fetching once when orphan)."""
-        if not entity._orphan:  # pyright: ignore[reportPrivateUsage]
-            return entity.net
-        handle = entity.handle
-        live = cache.get(handle)
-        if live is None:
-            live = self._document.GetObject(handle)
-            if live is None:
-                raise RuntimeError(f"The drawing {self.name} has no object {handle}.")
-            cache[handle] = live
-        return live
+    def _live_items(self, items: list[Entity]) -> list[Any]:
+        """The ``DxfEntity`` copies registered with ``CadRemoteDocument`` for ``items``, fetching any orphan handles in one batch."""
+        orphan_handles = list(
+            dict.fromkeys(item.handle for item in items if item._orphan)  # pyright: ignore[reportPrivateUsage]
+        )
+        fetched: dict[str, Any] = {}
+        if orphan_handles:
+            found = self._document.GetObjectsByHandle(_net.Array[_net.String](orphan_handles))
+            for obj in found:
+                fetched[str(self._document.HandleOf(obj))] = obj
+            for handle in orphan_handles:
+                if handle not in fetched:
+                    raise RuntimeError(f"The drawing {self.name} has no object {handle}.")
+        return [
+            fetched[item.handle] if item._orphan else item.net  # pyright: ignore[reportPrivateUsage]
+            for item in items
+        ]
 
-    def _enqueue(self, ops: list[Op], live_cache: dict[str, Any] | None = None) -> list[str]:
+    def _enqueue(self, ops: list[Op]) -> list[str]:
         """Queues the ops in the document, which sends them with the next commit or edit; the tickets of the inserts."""
         document = self._document
-        cache = {} if live_cache is None else live_cache
-        carried: set[str] = set()
-        for op in ops:
-            if op.kind == "modify" and op.entity is not None and op.entity._orphan:  # pyright: ignore[reportPrivateUsage]
-                handle = op.entity.handle
-                if handle not in carried:
-                    target = self._live(op.entity, cache)
-                    _carry_orphan(op.entity.net, target, handle)
-                    carried.add(handle)
         tickets: list[str] = []
         for op in ops:
             if op.kind == "insert":
                 tickets.append(str(document.Insert(op.copy, op.layout)))
             elif op.kind == "modify":
                 assert op.entity is not None
-                document.Modify(self._live(op.entity, cache))
+                if op.entity._orphan:  # pyright: ignore[reportPrivateUsage]
+                    document.Modify(op.entity.handle, op.entity.net)
+                else:
+                    document.Modify(op.entity.net)
             elif op.kind == "erase":
                 document.Delete(op.handle)
             elif op.kind == "records":
@@ -261,9 +156,8 @@ class _RemoteBackend:
         """What is queued and an edit call of the document as one commit: one undo step for the app (REMOTE, or the run's own).
         The handles of the inserts are read from their tickets, which the commit's answer filled: no request is made for them."""
         document = self._document
-        cache: dict[str, Any] = {}
-        tickets = self._enqueue(ops, cache)
-        live_items = [self._live(item, cache) for item in items]
+        tickets = self._enqueue(ops)
+        live_items = self._live_items(items)
         given: Any = _net.Array[_dxf.DxfEntity](live_items)
         if how == "move":
             found = document.Move[_dxf.DxfEntity](given, args[0])

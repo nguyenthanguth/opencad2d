@@ -19,7 +19,7 @@ what it makes in code it can put in the drawing.
 | `model.GetConnectionStatus()` | the constructor throws [`CadRemoteException`](xref:OpenCAD2D.Remote.CadRemoteException) when no app takes it | |
 | the model open | `app.ActiveDocument`, `app.Documents`, `app.Open(path)`, `app.New()` | an app holds several drawings; each is a [`CadRemoteDocument`](xref:OpenCAD2D.Remote.CadRemoteDocument) |
 | `beam.Insert()` | `drawing.Insert(entity)` | queued; returns a ticket such as `~1` until the commit |
-| `beam.Modify()` | `drawing.Modify(entity)` | queued, on an object read from the drawing |
+| `beam.Modify()` | `drawing.Modify(entity)` or `Modify(handle, entity)` | queued, on an object read from the drawing or by handle |
 | `beam.Delete()` | `drawing.Delete(handle)` or `Delete(entity)` | queued |
 | `model.CommitChanges()` | `drawing.CommitChanges()` | applies everything queued as one undo step, `REMOTE` |
 | `ModelObjectSelector` | `drawing.GetObjects(filter)`, `GetObject(handle)`, `GetSelectedObjects()` | copies, not live objects |

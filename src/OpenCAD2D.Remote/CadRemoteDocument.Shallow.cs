@@ -70,7 +70,7 @@ namespace OpenCAD2D.Remote
         /// What is left to attribute definitions is each named block an INSERT places; an anonymous block (a <c>*U</c> of an array or of a
         /// dynamic block) and a dynamic block's definition are carried whole, the named blocks they insert stubbed, and more than 100 000
         /// objects in those refuse the read. An INSERT read this way goes back only into a drawing that has its block: <see cref="Insert"/>
-        /// or <see cref="Modify"/> of it, committed to a drawing that has no block of that name (another drawing, or this one after the
+        /// or <see cref="Modify(DxfEntity)"/> of it, committed to a drawing that has no block of that name (another drawing, or this one after the
         /// block was renamed), is refused, because the block there would hold no objects. Read the object with <see cref="GetObject"/> or
         /// <see cref="GetObjects"/> to put it into such a drawing.
         /// </para>

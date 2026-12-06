@@ -76,6 +76,82 @@ def row2_tool():
     assert data["moved_start"] == [10.0, 5.0]
 
 
+def test_row2_round4_polyline_text_mtext_dimension_and_queue_survival_in_tool(
+    start_tool: Started,
+    tool_folder: Make,
+    run_command: Run,
+    drawing: Any,
+    tmp_path: Path,
+) -> None:
+    """Round 4 Lead #1 in a Python tool: added LWPOLYLINE (.color), TEXT and MTEXT (style change), DIMENSION,
+    and a line queued in the same batch (including survival after a carry ValueError)."""
+    out = tmp_path / "row2_r4.json"
+    source = f'''
+import json
+from GeometryHelper.Geometry import GeoPoint2, GeoPoint3
+from opencad2d.cad import active_drawing, command
+
+@command("ROW2R4TOOL")
+def row2_r4_tool():
+    d = active_drawing()
+    d.text_styles.add("NOTE", font="romans.shx")
+    d.commit()
+
+    poly = d.add_polyline([(0.0, 0.0), (10.0, 0.0)], closed=False)
+    txt = d.add_text("hi", (0.0, 20.0), 2.5)
+    mt = d.add_mtext("hello", (0.0, 40.0), 2.5)
+    dim = d.add_aligned_dim((0.0, 0.0), (10.0, 0.0), (5.0, 5.0))
+    d.commit()
+
+    poly.color = 3
+    txt.net.TextStyleName = "NOTE"
+    d.modify(txt)
+    mt.net.TextStyleName = "NOTE"
+    d.modify(mt)
+    dim.color = 5
+    dim.net.XLine2Point = GeoPoint3(20.0, 0.0, 0.0)
+    d.modify(dim)
+    batch_line = d.add_line((0.0, 60.0), (20.0, 60.0))
+    batch_handles = d.commit()
+
+    surviving = d.add_line((0.0, 100.0), (30.0, 100.0))
+    txt.net.TextStyleName = "NO_SUCH_STYLE"
+    d.modify(txt)
+    try:
+        d.commit()
+        err = "no error"
+    except Exception as exc:
+        err = type(exc).__name__
+    survived_handles = d.commit()
+
+    with open({str(out)!r}, "w", encoding="utf-8") as fh:
+        json.dump({{
+            "poly_color": d.entity(poly.handle).color,
+            "text_style": d.entity(txt.handle).net.TextStyleName,
+            "mtext_style": d.entity(mt.handle).net.TextStyleName,
+            "dim_color": d.entity(dim.handle).color,
+            "dim_meas": d.entity(dim.handle).net.Measurement,
+            "batch_ok": batch_handles == [batch_line.handle],
+            "err": err,
+            "survived_ok": survived_handles == [surviving.handle],
+        }}, fh)
+'''
+    tool, _, token = start_tool(tool_folder("Row2R4Tool", source))
+    tool.receive("ready")
+    run_command(tool, "ROW2R4TOOL", token)
+    tool.receive("ended", timeout=30.0)
+
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["poly_color"] == 3
+    assert data["text_style"] == "NOTE"
+    assert data["mtext_style"] == "NOTE"
+    assert data["dim_color"] == 5
+    assert data["dim_meas"] == pytest.approx(20.0)
+    assert data["batch_ok"] is True
+    assert data["err"] == "ValueError"
+    assert data["survived_ok"] is True
+
+
 def test_row25_cmd_with_no_arguments_raises_value_error_in_tool(
     start_tool: Started,
     tool_folder: Make,
