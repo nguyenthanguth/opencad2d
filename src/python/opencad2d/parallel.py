@@ -19,6 +19,7 @@ import hashlib
 import importlib
 import math
 import multiprocessing
+import numbers
 import os
 import pickle
 import time
@@ -173,8 +174,8 @@ def _run_timed(
 
     def hire() -> _Slot:
         mine, theirs = context.Pipe()
-        process = context.Process(target=_serve, args=(theirs, function), daemon=True)
         try:
+            process = context.Process(target=_serve, args=(theirs, function), daemon=True)
             process.start()
         except BaseException:
             mine.close()
@@ -328,16 +329,18 @@ def run_many(
             [o.ok for o in outcomes]                                  # [True, True, True, True]
             [o.value for o in outcomes] == [o.value for o in run_many(work, [1, 2, 3, 4], workers=1, seed=42)]   # True
     """
-    if workers is not None and (isinstance(workers, bool) or not isinstance(workers, int) or workers < 1):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise ValueError(f"workers is 1 or more, not {workers}.")
-    if isinstance(seed, bool) or not isinstance(seed, int):  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise ValueError(f"seed is a whole number, not {seed!r}.")
-    if timeout is not None and (
-        isinstance(timeout, bool)
-        or not isinstance(timeout, (int, float))  # pyright: ignore[reportUnnecessaryIsInstance]
-        or not (timeout > 0.0 and math.isfinite(timeout))
-    ):
-        raise ValueError(f"timeout is above 0 seconds and finite, not {timeout}.")
+    if workers is not None:
+        if isinstance(workers, bool) or not isinstance(workers, numbers.Integral):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ValueError(f"workers is 1 or more, not {workers}.")
+        workers = int(workers)
+        if workers < 1:
+            raise ValueError(f"workers is 1 or more, not {workers}.")
+    if timeout is not None:
+        if isinstance(timeout, bool) or not isinstance(timeout, numbers.Real):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise ValueError(f"timeout is above 0 seconds and finite, not {timeout}.")
+        timeout = float(timeout)
+        if not (timeout > 0.0 and math.isfinite(timeout)):
+            raise ValueError(f"timeout is above 0 seconds and finite, not {timeout}.")
     listed = list(items)
     count = min(workers or os.cpu_count() or 1, len(listed), MAX_WORKERS)
     seeds = [item_seed(seed, index) for index in range(len(listed))]

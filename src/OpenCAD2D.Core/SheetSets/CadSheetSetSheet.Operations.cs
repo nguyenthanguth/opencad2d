@@ -198,13 +198,23 @@ namespace OpenCAD2D.SheetSets
                 throw new IOException("The file " + newPath + " is there already.");
             }
 
-            List<CadSheetSetSheet> followers = AllSheetsOf()
+            List<CadSheetSetSheet> allSheets = AllSheetsOf().ToList();
+            List<CadSheetSetSheet> followers = allSheets
                 .Where(s =>
                     s.Element != Element
                     && s.Layout != null
                     && CadSheetSetDrawings.Same(s.Layout.File.Resolve(File.Folder) ?? string.Empty, oldPath)
                 )
                 .ToList();
+            List<CadSheetView> viewFollowers = moves
+                ? allSheets
+                    .SelectMany(s => s.Views)
+                    .Where(v =>
+                        v.NamedView != null
+                        && CadSheetSetDrawings.Same(v.NamedView.File.Resolve(File.Folder) ?? string.Empty, oldPath)
+                    )
+                    .ToList()
+                : new List<CadSheetView>();
             DxfDatabase database = CadDrawingFile.Open(oldPath);
             DxfLayout layout = CadSheetSetDrawings.Find(database, found.LayoutHandle, found.LayoutName, out _);
             if (layout == null)
@@ -258,6 +268,12 @@ namespace OpenCAD2D.SheetSets
             {
                 CadDrawingReference theirs = follower.Layout;
                 follower.Layout = new CadDrawingReference(moved, theirs.Name, theirs.Handle, theirs.OwnerHandle);
+            }
+
+            foreach (CadSheetView view in viewFollowers)
+            {
+                CadDrawingReference theirs = view.NamedView;
+                view.SetNamedView(new CadDrawingReference(moved, theirs.Name, theirs.Handle, theirs.OwnerHandle));
             }
         }
 

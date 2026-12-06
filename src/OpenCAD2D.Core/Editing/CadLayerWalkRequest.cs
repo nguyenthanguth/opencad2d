@@ -85,7 +85,7 @@ namespace OpenCAD2D
         {
             CadEditResult result = _showing.Show(
                 (names ?? Array.Empty<string>())
-                    .Where(n => Document.Database.LayerTable.Has(n))
+                    .Where(n => !string.IsNullOrEmpty(n) && Document.Database.LayerTable.Has(n))
                     .Select(n => Document.Database.LayerTable[n].Name)
                     .ToList()
             );
@@ -106,7 +106,11 @@ namespace OpenCAD2D
             {
                 DxfEntity entity = Document.FindEntity(handle);
 
-                if (entity != null && Document.Database.LayerTable.Has(entity.Layer))
+                if (
+                    entity != null
+                    && !string.IsNullOrEmpty(entity.Layer)
+                    && Document.Database.LayerTable.Has(entity.Layer)
+                )
                 {
                     names.Add(Document.Database.LayerTable[entity.Layer].Name);
                 }
@@ -131,7 +135,7 @@ namespace OpenCAD2D
 
             foreach (string name in names ?? Array.Empty<string>())
             {
-                if (!Document.Database.LayerTable.Has(name))
+                if (string.IsNullOrEmpty(name) || !Document.Database.LayerTable.Has(name))
                 {
                     continue;
                 }

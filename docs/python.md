@@ -447,7 +447,7 @@ the paper in millimetres, so a length on the layout is a length in millimetres w
 written in: a layout of inches stays one of inches.
 
 An `Entity` is a copy with a `handle`, a `dxf_type` (`"LINE"`, `"CIRCLE"`, `"LWPOLYLINE"`, the `DxfName` of its `net`) and the `DxfEntity` as `net`; after
-changing `net`, `drawing.modify(entity)` and `drawing.commit()` write it back. The numbers above came from a run of the built
+changing `net`, `drawing.modify(entity)` and `drawing.commit()` write it back (an in-place edit such as `move`, `rotate`, `scale` or `mirror(..., erase_source=True)` refreshes `net` with a new copy). The numbers above came from a run of the built
 wheel on .NET 8 (`new_file`, the three adds, `commit`, `save_as`, `open_file`). `pick_point` and the other picks need somebody
 to ask, so on a drawing of a file they raise `RuntimeError`. `make_drawing.py` and `list_layers.py` of
 [Python examples](python-examples.md) are written this way.
@@ -1686,7 +1686,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 717 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 720 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with
@@ -1741,7 +1741,7 @@ to a command-line check; an editor's language server reads them once. The packag
 with no error in pyright's strict mode, and `py.typed` says its annotations are for use.
 
 A script that imports `opencad2d` freezes with PyInstaller as it is, `pyinstaller script.py`: the package brings a hook
-(the `pyinstaller40` entry point, `opencad2d._pyinstaller`) that names `pythonnet`, `clr_loader` and `opencad2d.cad`, which the package imports by
+(the `pyinstaller40` entry point, `opencad2d._pyinstaller`) that names pythonnet, clr_loader, `opencad2d.cad` and `opencad2d.arrays`, which the package imports by
 name when it runs, and takes the .NET libraries and `opencad2d.runtimeconfig.json` into the frozen folder (40 MB for a script that
 prints a point's X). The frozen program needs the .NET 8 runtime (or .NET Framework 4.8, with `OPENCAD2D_RUNTIME=netfx`) on the
 machine, as the script does.

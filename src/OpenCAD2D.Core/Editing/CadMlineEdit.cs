@@ -463,6 +463,12 @@ namespace OpenCAD2D
         )
         {
             selfIntersecting = false;
+
+            if (first.ElementCount == 0 || second.ElementCount == 0)
+            {
+                return;
+            }
+
             Outer(first, out int firstLeast, out int firstMost);
             List<int> secondOuter = Outer(second, out int secondLeast, out int secondMost);
             var all = new List<int>();
@@ -1484,6 +1490,11 @@ namespace OpenCAD2D
             bool weld
         )
         {
+            if (mline.ElementCount == 0 || (!allElements && (element < 0 || element >= mline.ElementCount)))
+            {
+                return;
+            }
+
             if (mline.IsClosed ? GoesTheLongWay(mline, firstPick, secondPick) : secondSegment < segment)
             {
                 int swap = segment;

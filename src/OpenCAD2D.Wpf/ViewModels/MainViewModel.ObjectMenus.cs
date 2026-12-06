@@ -255,21 +255,39 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void SaveDimensionStyleOf(string handle)
         {
-            if (_current == null || _current.Session.IsRunning)
+            if (_current == null || _current.Session.IsRunning || RefusedWhileOpening("-DIMSTYLE"))
             {
                 return;
             }
 
             CadCommandSession session = _current.Session;
             StartCommand("-DIMSTYLE");
+
+            if (!session.IsRunning)
+            {
+                return;
+            }
+
             session.Feed("Restore");
-            session.Feed(string.Empty);
-            session.FeedSelection(new[] { handle });
+
+            if (session.IsRunning)
+            {
+                session.Feed(string.Empty);
+            }
+
+            if (session.IsRunning)
+            {
+                session.FeedSelection(new[] { handle });
+            }
 
             if (!session.IsRunning)
             {
                 StartCommand("-DIMSTYLE");
-                session.Feed("Save");
+
+                if (session.IsRunning)
+                {
+                    session.Feed("Save");
+                }
             }
 
             SyncHistory();
@@ -318,15 +336,24 @@ namespace OpenCAD2D.Wpf
         /// <summary>Edit Constraint: -PARAMETERS Edit on the parameter, the new expression left to be typed.</summary>
         private void EditConstraint(string name)
         {
-            if (_current == null || _current.Session.IsRunning)
+            if (_current == null || _current.Session.IsRunning || RefusedWhileOpening("-PARAMETERS"))
             {
                 return;
             }
 
             CadCommandSession session = _current.Session;
             StartCommand("-PARAMETERS");
-            session.Feed("Edit");
-            session.Feed(name);
+
+            if (session.IsRunning)
+            {
+                session.Feed("Edit");
+            }
+
+            if (session.IsRunning)
+            {
+                session.Feed(name);
+            }
+
             SyncHistory();
             RunAfterCommand();
         }
@@ -334,7 +361,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>An edit of dimensional constraints from the menu, refused or failed said on the command line.</summary>
         private void ConstraintsEdit(Func<CadEditResult> edit)
         {
-            if (_current == null || _current.Session.IsRunning)
+            if (_current == null || _current.Session.IsRunning || RefusedWhileOpening(string.Empty))
             {
                 return;
             }

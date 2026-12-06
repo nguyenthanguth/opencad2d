@@ -529,7 +529,7 @@ namespace OpenCAD2D
                         _format.Skip = Math.Max(0, number);
                         break;
                     case "u":
-                        Flush();
+                        FlushBytes();
                         char unicode = (char)(number < 0 ? number + 65536 : number);
 
                         if (_baseSize == 0 && !char.IsWhiteSpace(unicode))
@@ -602,7 +602,8 @@ namespace OpenCAD2D
                     return;
                 }
 
-                int page = PageOf(_format.Font >= 0 ? _format.Font : _defaultFont);
+                int font = _format.Destination == "fonttbl" ? _tableFont : _format.Font;
+                int page = PageOf(font >= 0 ? font : _defaultFont);
                 Encoding encoding = page == 1252 ? null : CadCodePages.Get(page);
 
                 if (encoding == null)
@@ -788,10 +789,12 @@ namespace OpenCAD2D
             private CadMTextLook LookOf(Format format)
             {
                 CadMTextLook look = CadMTextLook.Plain;
+                int fontId = format.Font >= 0 ? format.Font : _defaultFont;
                 string font =
                     format.Font >= 0 && format.Font != _defaultFont && _fonts.TryGetValue(format.Font, out string name)
                         ? name
-                        : null;
+                    : (format.Bold || format.Italic) && _fonts.TryGetValue(fontId, out string defName) ? defName
+                    : null;
 
                 if (font != null || format.Bold || format.Italic)
                 {

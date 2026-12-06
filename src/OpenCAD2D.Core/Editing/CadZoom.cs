@@ -505,9 +505,22 @@ namespace OpenCAD2D
         internal static void Pan(CadView view, GeoVector2 move) =>
             view.Pan(move.X * view.PixelsPerUnit, -move.Y * view.PixelsPerUnit);
 
-        /// <summary>A displacement of model space through a locked viewport, the paper moving by it at the viewport's scale.</summary>
-        internal static GeoVector2 OnPaper(DxfViewport through, GeoVector2 move) =>
-            move * (through.Height / through.ViewHeight);
+        /// <summary>A displacement of model space through a locked viewport, the paper moving by it at the viewport's scale and twist.</summary>
+        internal static GeoVector2 OnPaper(DxfViewport through, GeoVector2 move)
+        {
+            if (
+                !(through.ViewHeight > 0.0)
+                || !Guard.IsFinite(through.ViewHeight)
+                || !(through.Height > 0.0)
+                || !Guard.IsFinite(through.Height)
+            )
+            {
+                return default;
+            }
+
+            GeoVector2 scaled = Turn(through.TwistAngle, move) * (through.Height / through.ViewHeight);
+            return Guard.IsFinite(scaled.X) && Guard.IsFinite(scaled.Y) ? scaled : default;
+        }
 
         // ---- through a viewport ----
 
@@ -554,18 +567,21 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The view centre a viewport has once model space is panned by a shift, kept turned by its twist.</summary>
-        internal static GeoPoint2 PannedCenter(DxfViewport viewport, GeoVector2 shift)
+        private static GeoVector2 Turn(double twist, GeoVector2 move)
         {
-            if (viewport.TwistAngle != 0.0)
+            if (twist == 0.0)
             {
-                double cos = Math.Cos(viewport.TwistAngle);
-                double sin = Math.Sin(viewport.TwistAngle);
-                shift = new GeoVector2(cos * shift.X - sin * shift.Y, sin * shift.X + cos * shift.Y);
+                return move;
             }
 
-            return viewport.ViewCenter - shift;
+            double cos = Math.Cos(twist);
+            double sin = Math.Sin(twist);
+            return new GeoVector2(cos * move.X - sin * move.Y, sin * move.X + cos * move.Y);
         }
+
+        /// <summary>The view centre a viewport has once model space is panned by a shift, kept turned by its twist.</summary>
+        internal static GeoPoint2 PannedCenter(DxfViewport viewport, GeoVector2 shift) =>
+            viewport.ViewCenter - Turn(viewport.TwistAngle, shift);
 
         /// <summary>
         /// Gives a viewport a view, one undo step named <paramref name="step"/>, and keeps the view it showed on its ZOOM
@@ -582,6 +598,13 @@ namespace OpenCAD2D
         )
         {
             CadDocument document = session.Document;
+            string refused = document.ViewRefused(handle, center, height);
+
+            if (refused != null)
+            {
+                return CadEditResult.Refuse(refused);
+            }
+
             CadEditResult moved = session.Apply(
                 step,
                 document.ViewRecord(handle, center, height),
@@ -599,11 +622,15 @@ namespace OpenCAD2D
         /// <summary>ZOOM Previous through a viewport: each viewport goes back through views of its own, as AutoCAD's; false where its list is empty.</summary>
         internal static bool PreviousOfViewport(CadCommandSession session, string step, string handle)
         {
-            if (!session.Views.TryTake(handle, out GeoPoint2 center, out double height))
+            KeyValuePair<GeoPoint2, double>[] saved = session.Views.Views(handle);
+
+            if (saved.Length == 0)
             {
                 return false;
             }
 
+            GeoPoint2 center = saved[saved.Length - 1].Key;
+            double height = saved[saved.Length - 1].Value;
             CadDocument document = session.Document;
             CadEditResult taken = session.Apply(
                 step,
@@ -613,6 +640,7 @@ namespace OpenCAD2D
 
             if (taken.Succeeded)
             {
+                session.Views.TryTake(handle, out _, out _);
                 document.TookViewportView(taken, handle, center, height);
             }
 

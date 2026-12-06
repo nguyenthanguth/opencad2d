@@ -99,6 +99,7 @@ namespace OpenCAD2D.Wpf
             _files
                 .Values.Where(f => f.Document != null && f.Document.IsModified)
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Path, StringComparer.Ordinal)
                 .Select(f => f.Document)
                 .ToList();
 
@@ -206,6 +207,8 @@ namespace OpenCAD2D.Wpf
             {
                 return false;
             }
+
+            CancelOpening();
 
             List<KnownFile> open = _files
                 .Values.Where(f => f.Document != null)
@@ -436,6 +439,17 @@ namespace OpenCAD2D.Wpf
             CadDocument document = file.Document;
             Say("Closed " + document.Title + ".");
             LetGoOfDocument(file);
+            if (file == _calcWaitingFile)
+            {
+                ClearCalcWaiting();
+            }
+
+            if (file == _hatchKeptFile)
+            {
+                _hatchKept = null;
+                _hatchKeptFile = null;
+            }
+
             bool wasCurrent = file == _current;
 
             if (wasCurrent)
@@ -466,6 +480,7 @@ namespace OpenCAD2D.Wpf
             KnownFile next = _files
                 .Values.Where(f => f.Document != null)
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Path, StringComparer.Ordinal)
                 .FirstOrDefault();
 
             if (next != null)

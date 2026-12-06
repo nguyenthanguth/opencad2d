@@ -176,6 +176,14 @@ namespace OpenCAD2D
             return before;
         }
 
+        /// <summary>Pushes a pre-built clip region directly onto the list until <see cref="PopClip"/>.</summary>
+        internal DisplayClipRegion PushClipRegion(DisplayClipRegion region)
+        {
+            DisplayClipRegion before = _clip;
+            _clip = region;
+            return before;
+        }
+
         /// <summary>Gets the clip region currently pushed onto the list, or null when unclipped.</summary>
         internal DisplayClipRegion CurrentClip => _clip;
 
@@ -447,12 +455,19 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the height of the view the points of a relative size were sized by when the list was made.</summary>
         internal double PointViewHeight { get; set; }
 
+        private WeakReference<object> _sourceSpace;
+
         /// <summary>
         /// Gets or sets the list of entities of the space the runs were drawn from, one run for each, in their order, and its
         /// version then (<see cref="DxfSpace.Version"/>): where the space is the same and its version is, the runs and the
         /// entities still stand in the same places, whatever the entities say. Null where the runs were not drawn so.
+        /// Held weakly so a retained display list never pins a closed database in memory.
         /// </summary>
-        internal object SourceSpace { get; set; }
+        internal object SourceSpace
+        {
+            get => _sourceSpace != null && _sourceSpace.TryGetTarget(out object target) ? target : null;
+            set => _sourceSpace = value == null ? null : new WeakReference<object>(value);
+        }
 
         /// <summary>Gets or sets the version of <see cref="SourceSpace"/> when the runs were drawn.</summary>
         internal int SourceVersion { get; set; }
@@ -1643,6 +1658,38 @@ namespace OpenCAD2D
             }
 
             return insideY ? dx : Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        /// <inheritdoc/>
+        public override bool Touches(DisplayBox box)
+        {
+            if (box.IsEmpty)
+            {
+                return false;
+            }
+
+            if (Clip != null)
+            {
+                return Clip.EdgeTouches(box);
+            }
+
+            if (!box.Intersects(_bounds))
+            {
+                return false;
+            }
+
+            // A crossing box lying strictly inside the viewport rectangle does not touch its border.
+            if (
+                box.MinX > _bounds.MinX
+                && box.MaxX < _bounds.MaxX
+                && box.MinY > _bounds.MinY
+                && box.MaxY < _bounds.MaxY
+            )
+            {
+                return false;
+            }
+
+            return true;
         }
     }
 }

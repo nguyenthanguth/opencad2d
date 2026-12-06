@@ -356,19 +356,17 @@ namespace OpenCAD2D
             GeoPoint2 b = At(vertices[(after + 1) % n]);
             double endWidth = from.EndWidth;
 
-            // The width at the point is where its foot falls along the segment.
-            GeoVector2 chord = b - a;
-            double square = chord.X * chord.X + chord.Y * chord.Y;
-            double along = square > 0.0 ? ((own.X - a.X) * chord.X + (own.Y - a.Y) * chord.Y) / square : 0.0;
-            double width = from.StartWidth + (endWidth - from.StartWidth) * Math.Min(1.0, Math.Max(0.0, along));
-
-            double first = 0.0;
-            double second = 0.0;
-
-            if (Math.Abs(from.Bulge) >= 1E-12)
-            {
-                SplitBulge(a, own, b, out first, out second);
-            }
+            SplitSegment(
+                a,
+                own,
+                b,
+                from.Bulge,
+                from.StartWidth,
+                endWidth,
+                out double first,
+                out double second,
+                out double width
+            );
 
             from.Bulge = first;
 

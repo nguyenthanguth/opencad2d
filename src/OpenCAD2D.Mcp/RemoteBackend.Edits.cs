@@ -376,25 +376,24 @@ namespace OpenCAD2D.Mcp
             IReadOnlyList<DxfEntity> add,
             string layout,
             IReadOnlyList<string> erase
-        )
-        {
-            if (records != null)
+        ) =>
+            CommitQueued(() =>
             {
-                Document.AddRecords(records);
-            }
+                if (records != null)
+                {
+                    Document.AddRecords(records);
+                }
 
-            foreach (DxfEntity entity in add)
-            {
-                Document.Insert(entity, string.IsNullOrEmpty(layout) ? null : layout);
-            }
+                foreach (DxfEntity entity in add)
+                {
+                    Document.Insert(entity, string.IsNullOrEmpty(layout) ? null : layout);
+                }
 
-            foreach (string handle in erase)
-            {
-                Document.Delete(handle);
-            }
-
-            return Document.CommitChanges();
-        }
+                foreach (string handle in erase)
+                {
+                    Document.Delete(handle);
+                }
+            });
 
         public void ModifyLayer(LayerRow look)
         {
@@ -408,7 +407,8 @@ namespace OpenCAD2D.Mcp
             }
 
             // A colour the tool did not change stays as it is: a true colour is not an index.
-            if (layer.Color.ColorIndex != look.Color)
+            // When an ACI colour is set explicitly, replace any true colour even if its fallback ACI matches.
+            if (layer.Color.ColorIndex != look.Color || (look.ColorExplicit && layer.Color.IsByColor))
             {
                 layer.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)look.Color);
             }
@@ -419,8 +419,7 @@ namespace OpenCAD2D.Mcp
             layer.IsFrozen = look.IsFrozen;
             layer.IsLocked = look.IsLocked;
             layer.IsPlottable = look.IsPlottable;
-            Document.ModifyLayer(layer);
-            Document.CommitChanges();
+            CommitQueued(() => Document.ModifyLayer(layer));
         }
 
         public void SetVariable(string name, object value) => Document.SetVariable(name, value);

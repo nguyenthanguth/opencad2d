@@ -295,11 +295,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(entity));
             }
 
-            DxfColor color = entity.Color;
-            int index =
-                color == null || color.IsByLayer ? 256
-                : color.IsByBlock ? 0
-                : color.ColorIndex;
+            int index = CadFilterLine.EntityColorIndex(entity);
             var lines = new List<CadFilterLine>
             {
                 new CadFilterLine(CadFilterProperty.Object, CadFilterEntities.KindName(entity)),

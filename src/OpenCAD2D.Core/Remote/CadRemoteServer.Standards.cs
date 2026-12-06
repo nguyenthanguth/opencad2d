@@ -23,7 +23,7 @@ namespace OpenCAD2D
             }
             catch (ArgumentException exception)
             {
-                throw new Refusal(exception.Message.Split('\n')[0].TrimEnd('\r'));
+                throw new Refusal(FirstLine(exception));
             }
 
             var rules = new JsonArray();

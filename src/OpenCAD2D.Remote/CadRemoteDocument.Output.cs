@@ -134,19 +134,19 @@ namespace OpenCAD2D.Remote
         {
             JsonObject answer = Ask(RemoteOps.Audit);
             var kinds = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            object rawKinds = answer.Get("kinds");
 
-            foreach (
-                KeyValuePair<string, object> member in ((JsonObject)answer.Get("kinds") ?? new JsonObject()).Members
-            )
+            if (rawKinds != null && !(rawKinds is JsonObject))
             {
-                kinds[member.Key] = member.Value is long count ? (int)count : 0;
+                throw new CadRemoteException("The app sent a malformed audit kinds answer.");
             }
 
-            return new CadRemoteAuditReport(
-                (int)answer.GetLong("found"),
-                kinds,
-                StringsOf(answer.GetArray("messages"))
-            );
+            foreach (KeyValuePair<string, object> member in ((JsonObject)rawKinds ?? new JsonObject()).Members)
+            {
+                kinds[member.Key] = JsonObject.ClampInt(JsonObject.ToLong(member.Value));
+            }
+
+            return new CadRemoteAuditReport(answer.GetInt("found"), kinds, StringsOf(answer.GetArray("messages")));
         }
 
         /// <summary>
@@ -201,8 +201,10 @@ namespace OpenCAD2D.Remote
                 throw new ArgumentNullException(nameof(path));
             }
 
+            Finite(nameof(tolerance), tolerance);
+
             // An app that does not know the member would build the whole text and send it: it is not asked.
-            if (!_app.Features.Contains("exportPath"))
+            if (!AppAnnounces("exportPath"))
             {
                 throw new CadRemoteException(
                     "This app is of a version that does not write an export to a file: update OpenCAD2D, or read the text with ExportJson or ExportGraph."
@@ -224,8 +226,16 @@ namespace OpenCAD2D.Remote
                 : new CadRemoteFileResult(written, answer.GetLong("bytes"));
         }
 
-        private static JsonObject SetRender(JsonObject request, CadRemoteRenderRequest render) =>
-            request
+        private static JsonObject SetRender(JsonObject request, CadRemoteRenderRequest render)
+        {
+            Finite(nameof(render), render.Dpi);
+
+            if (render.Box != null)
+            {
+                Finite(nameof(render), render.Box);
+            }
+
+            return request
                 .Set("layout", render.Layout)
                 .Set("box", render.Box == null ? null : new JsonArray(render.Box.Cast<object>()))
                 .Set("width", (long)render.Width)
@@ -235,15 +245,23 @@ namespace OpenCAD2D.Remote
                 .Set("text", render.Text)
                 .Set("plotPreview", render.PlotPreview)
                 .Set("plotStyle", render.PlotStyle);
+        }
 
-        private static JsonObject SetPlot(JsonObject request, CadRemotePlotRequest plot) =>
-            request
+        private static JsonObject SetPlot(JsonObject request, CadRemotePlotRequest plot)
+        {
+            if (plot.Box != null)
+            {
+                Finite(nameof(plot), plot.Box);
+            }
+
+            return request
                 .Set("layout", plot.Layout)
                 .Set("box", plot.Box == null ? null : new JsonArray(plot.Box.Cast<object>()))
                 .Set("paper", plot.Paper)
                 .Set("scale", plot.Scale)
                 .Set("fit", plot.Fit)
                 .Set("plotStyle", plot.PlotStyle);
+        }
 
         private static CadRemotePlotResult PlotResultOf(JsonObject answer)
         {
@@ -251,7 +269,7 @@ namespace OpenCAD2D.Remote
 
             foreach (object item in answer.GetArray("pages"))
             {
-                var page = (JsonObject)item;
+                JsonObject page = RequireObject(item, "plotted page");
                 JsonArray area = page.GetArray("area");
                 pages.Add(
                     new CadRemotePlottedPage(

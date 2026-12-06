@@ -126,19 +126,41 @@ namespace OpenCAD2D.SheetSets
                 }
 
                 GeoPoint2 c = view.Center;
+                if (
+                    !Guard.IsFinite(c.X)
+                    || !Guard.IsFinite(c.Y)
+                    || !Guard.IsFinite(view.Width)
+                    || !Guard.IsFinite(view.Height)
+                    || !(view.Width > 0.0)
+                    || !(view.Height > 0.0)
+                )
+                {
+                    throw new InvalidOperationException(
+                        "The view \"" + view.Name + "\" in " + Path.GetFileName(full) + " has no valid extent to place."
+                    );
+                }
+
                 var around = new DisplayBox(
                     c.X - view.Width / 2.0,
                     c.Y - view.Height / 2.0,
                     c.X + view.Width / 2.0,
                     c.Y + view.Height / 2.0
                 );
+
+                if (!IsValidBox(around))
+                {
+                    throw new InvalidOperationException(
+                        "The view \"" + view.Name + "\" in " + Path.GetFileName(full) + " has no valid extent to place."
+                    );
+                }
+
                 return new CadPlaceOnSheetPlan(full, view, view.Name, around);
             }
 
             CadDocument document = CadDocument.Open(full);
             DisplayBox bounds = document.GetDisplay(document.ModelSpace).Bounds;
 
-            if (bounds.IsEmpty || !(bounds.Width > 0.0) || !(bounds.Height > 0.0))
+            if (!IsValidBox(bounds))
             {
                 throw new InvalidOperationException(
                     "The drawing " + Path.GetFileName(full) + " has nothing in model space to place."
@@ -271,6 +293,17 @@ namespace OpenCAD2D.SheetSets
         }
 
         private static bool Near(double a, double b, Tolerance tolerance) => Math.Abs(a - b) <= tolerance.EqualPoint;
+
+        private static bool IsValidBox(DisplayBox box) =>
+            !box.IsEmpty
+            && Guard.IsFinite(box.MinX)
+            && Guard.IsFinite(box.MinY)
+            && Guard.IsFinite(box.MaxX)
+            && Guard.IsFinite(box.MaxY)
+            && Guard.IsFinite(box.Width)
+            && Guard.IsFinite(box.Height)
+            && box.Width > 0.0
+            && box.Height > 0.0;
 
         /// <summary>
         /// The command Place on Sheet runs on the command line: "Specify insertion point or [Scale]:" with the outline of the

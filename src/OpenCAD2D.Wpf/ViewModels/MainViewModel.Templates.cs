@@ -222,8 +222,24 @@ namespace OpenCAD2D.Wpf
 
             if (file == null)
             {
-                string stem = Path.GetFileNameWithoutExtension(typed);
-                bool builtIn = !Path.IsPathRooted(typed) && (typed == stem || typed == stem + ".dwt");
+                string stem = null;
+                bool builtIn = false;
+
+                try
+                {
+                    stem = Path.GetFileNameWithoutExtension(typed);
+                    builtIn =
+                        !Path.IsPathRooted(typed)
+                        && (
+                            string.Equals(typed, stem, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(typed, stem + ".dwt", StringComparison.OrdinalIgnoreCase)
+                        );
+                }
+                catch (Exception ex)
+                    when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+                {
+                    builtIn = false;
+                }
 
                 if (builtIn && string.Equals(stem, MetricTemplateName, StringComparison.OrdinalIgnoreCase))
                 {
@@ -235,11 +251,19 @@ namespace OpenCAD2D.Wpf
                 }
                 else
                 {
-                    c.Write(
-                        "\""
-                            + Path.GetFileName(Path.HasExtension(typed) ? typed : typed + ".dwt")
-                            + "\": Can't find file."
-                    );
+                    string display = typed;
+
+                    try
+                    {
+                        display = Path.GetFileName(Path.HasExtension(typed) ? typed : typed + ".dwt");
+                    }
+                    catch (Exception ex)
+                        when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+                    {
+                        // A name that is no valid path is echoed as typed.
+                    }
+
+                    c.Write("\"" + display + "\": Can't find file.");
                 }
 
                 yield break;

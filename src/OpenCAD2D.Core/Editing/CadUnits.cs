@@ -135,14 +135,34 @@ namespace OpenCAD2D
                         return "S";
                     }
 
-                    string ns = turned < 180.0 ? "N" : "S";
-                    string ew = turned < 90.0 || turned > 270.0 ? "E" : "W";
-                    double bearing = ns == "N" ? Math.Abs(90.0 - turned) : Math.Abs(270.0 - turned);
+                    SurveyorBearing(turned, out string ns, out string ew, out double bearing);
                     return ns + " " + Sexagesimal(bearing, places) + " " + ew;
                 }
                 default:
                     return degrees.ToString("F" + Whole(places), CultureInfo.InvariantCulture);
             }
+        }
+
+        /// <summary>Wraps an angle in radians into <c>[0, 2*pi)</c>, avoiding negative drift on huge magnitudes.</summary>
+        internal static double NormalizeAngle(double radians)
+        {
+            double turn = 2.0 * Math.PI;
+            double value = radians % turn;
+
+            if (value < 0.0)
+            {
+                value += turn;
+            }
+
+            return value >= turn ? 0.0 : value + 0.0;
+        }
+
+        /// <summary>Splits an east-based degree angle in <c>[0, 360)</c> into surveyor quadrant labels and bearing degrees from north/south.</summary>
+        internal static void SurveyorBearing(double turned, out string ns, out string ew, out double bearing)
+        {
+            ns = turned < 180.0 ? "N" : "S";
+            ew = turned < 90.0 || turned > 270.0 ? "E" : "W";
+            bearing = ns == "N" ? Math.Abs(90.0 - turned) : Math.Abs(270.0 - turned);
         }
 
         /// <summary>
@@ -172,32 +192,36 @@ namespace OpenCAD2D
             {
                 Match feet = Regex.Match(
                     typed,
-                    "^(?<sign>-?)(?:(?<feet>(?:\\d+(?:\\.\\d*)?|\\.\\d+))'-?)?(?:(?<inches>[0-9./ -]+)\"?)?$"
+                    "^(?<sign>-?)(?:(?<feet>(?:\\d+(?:\\.\\d*)?|\\.\\d+))'(?<dash>-)?)?(?:(?<inches>[0-9./ -]+)\"?)?$"
                 );
 
-                if (feet.Success && (feet.Groups["feet"].Success || typed.EndsWith("\"", StringComparison.Ordinal)))
+                if (feet.Success)
                 {
-                    double inches = 0.0;
+                    bool hasFeet = feet.Groups["feet"].Success;
+                    string inchText = feet.Groups["inches"].Success ? feet.Groups["inches"].Value.Trim() : string.Empty;
+                    bool hasInches = inchText.Length > 0;
+                    bool danglingDash = feet.Groups["dash"].Success && !hasInches;
 
-                    if (
-                        feet.Groups["inches"].Success
-                        && feet.Groups["inches"].Value.Trim().Length > 0
-                        && !TryFraction(feet.Groups["inches"].Value.Trim(), out inches)
-                    )
+                    if (!danglingDash && (hasFeet || (hasInches && typed.EndsWith("\"", StringComparison.Ordinal))))
                     {
-                        return false;
+                        double inches = 0.0;
+
+                        if (hasInches && !TryFraction(inchText, out inches))
+                        {
+                            return false;
+                        }
+
+                        double whole = hasFeet ? Digits(feet.Groups["feet"].Value) : 0.0;
+                        value = (whole * 12.0 + inches) * (feet.Groups["sign"].Value == "-" ? -1.0 : 1.0);
+
+                        if (double.IsInfinity(value))
+                        {
+                            value = 0.0;
+                            return false;
+                        }
+
+                        return true;
                     }
-
-                    double whole = feet.Groups["feet"].Success ? Digits(feet.Groups["feet"].Value) : 0.0;
-                    value = (whole * 12.0 + inches) * (feet.Groups["sign"].Value == "-" ? -1.0 : 1.0);
-
-                    if (double.IsInfinity(value))
-                    {
-                        value = 0.0;
-                        return false;
-                    }
-
-                    return true;
                 }
             }
 
@@ -350,8 +374,7 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                angle -= Math.Floor(angle / (2.0 * Math.PI)) * 2.0 * Math.PI;
-                read[i] = angle >= 2.0 * Math.PI ? 0.0 : angle;
+                read[i] = NormalizeAngle(angle);
             }
 
             radians = read;
@@ -381,11 +404,10 @@ namespace OpenCAD2D
         /// <returns>The angle counted, in radians, from nought up to a whole turn.</returns>
         public static double FromDirection(double direction, double angbase, bool clockwise)
         {
-            double counted = clockwise ? angbase - direction : direction - angbase;
-            counted -= Math.Floor(counted / (2.0 * Math.PI)) * 2.0 * Math.PI;
+            double counted = NormalizeAngle(clockwise ? angbase - direction : direction - angbase);
 
             // An angle a rounding short of a whole turn is nought: north counted from north, clockwise.
-            return counted > 2.0 * Math.PI - 1E-9 ? 0.0 : counted + 0.0;
+            return counted > 2.0 * Math.PI - 1E-9 ? 0.0 : counted;
         }
 
         /// <summary>Degrees with minutes and seconds, 45d30'15", or a plain number of degrees.</summary>

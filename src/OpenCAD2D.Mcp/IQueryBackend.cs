@@ -85,9 +85,6 @@ namespace OpenCAD2D.Mcp
         /// <summary>The table styles of the drawing, by name: the drawing file's own, or an app's asked for with no copy of its drawing.</summary>
         IReadOnlyList<TableStyleInfo> TableStyles();
 
-        /// <summary>Sets a system variable as <c>setvar</c> does; one undo step where the drawing keeps it.</summary>
-        void SetVariable(string name, object value);
-
         /// <summary>Keeps the drawing as it stands and gives what <see cref="ResetTo"/> takes.</summary>
         object TakeSnapshot();
 

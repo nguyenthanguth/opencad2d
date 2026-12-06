@@ -574,12 +574,17 @@ namespace OpenCAD2D
             GatherWhole(found);
         }
 
-        /// <summary>With PICKADD 0, forgets the objects gathered so far, so that those an option takes next replace them.</summary>
+        // With PICKADD 0, the handles cleared by ReplaceWithPickAdd0 so the next Gather step can record them for Undo.
+        private List<string> _pickAdd0Replaced;
+
+        /// <summary>With PICKADD 0, forgets the objects gathered so far while keeping them for Undo, so those an option takes next replace them.</summary>
         private void ReplaceWithPickAdd0()
         {
             if (Document.PickAdd == 0)
             {
+                List<string> prior = _pickOrder.Count > 0 ? new List<string>(_pickOrder) : null;
                 ClearGathering();
+                _pickAdd0Replaced = prior;
             }
         }
 

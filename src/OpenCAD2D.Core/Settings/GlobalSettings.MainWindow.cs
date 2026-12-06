@@ -1,8 +1,6 @@
 using System;
 using System.IO;
-using System.Runtime.Serialization.Json;
-using System.Xml;
-using System.Xml.Linq;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D
 {
@@ -30,36 +28,24 @@ namespace OpenCAD2D
         /// <returns>The placement; null where the file is missing, does not read, or keeps none that is valid.</returns>
         internal static CadWindowPlacement PeekMainWindow(string path)
         {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            string target = string.IsNullOrEmpty(path) ? null : CadSettingsFile.LongIfNeeded(path);
+
+            if (target == null || !File.Exists(target))
             {
                 return null;
             }
 
-            XElement root;
+            JsonObject root;
 
             try
             {
-                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(path));
-
-                if (!CadSettingsFile.IsWhole(bytes))
-                {
-                    return null;
-                }
-
-                using (
-                    XmlDictionaryReader reader = JsonReaderWriterFactory.CreateJsonReader(
-                        bytes,
-                        XmlDictionaryReaderQuotas.Max
-                    )
-                )
-                {
-                    root = XElement.Load(reader);
-                }
+                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(target));
+                root = ParseJsonObject(bytes);
             }
             catch (Exception exception)
                 when (exception is IOException
                     || exception is UnauthorizedAccessException
-                    || exception is XmlException
+                    || exception is FormatException
                     || exception is ArgumentException
                     || exception is InvalidOperationException
                 )

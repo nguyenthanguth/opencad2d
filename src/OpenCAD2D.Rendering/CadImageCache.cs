@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper;
@@ -16,7 +18,8 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     internal static class CadImageCache
     {
-        private const double MostPixels = 16E6;
+        // Reject extreme header sizes (> 2 billion pixels, > 8 GB raw RGBA) that cannot fit in memory before decoding.
+        private const double MaxDecodedPixels = 2E9;
 
         // The pictures by file and time. Listed only to let the least recently used go, chosen by its number from the clock, never by order.
         private static readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(
@@ -90,7 +93,7 @@ namespace OpenCAD2D.Wpf
         internal static event EventHandler Decoded;
 
         /// <summary>Gets a number that grows each time a picture is ready, so that a picture kept of the drawing is drawn again.</summary>
-        internal static int Version => _version;
+        internal static int Version => Volatile.Read(ref _version);
 
         /// <summary>
         /// The picture of a file: decoded at once where <paramref name="wait"/> is true; else as decoded, null while it is being
@@ -113,15 +116,19 @@ namespace OpenCAD2D.Wpf
         {
             if (CadRasterReader.IsDecodedByThePlatform(path))
             {
-                SKBitmap bitmap = SKBitmap.Decode(path);
-
-                if (bitmap != null)
+                using (var stream = File.OpenRead(path))
+                using (var codec = SKCodec.Create(stream))
                 {
-                    return bitmap;
+                    SKBitmap bitmap = DecodeCodec(codec, null, path, out bool rejectedTooLarge);
+
+                    if (bitmap != null || rejectedTooLarge)
+                    {
+                        return bitmap;
+                    }
                 }
             }
 
-            byte[] bytes = System.IO.File.ReadAllBytes(path);
+            byte[] bytes = File.ReadAllBytes(path);
 
             if (!CadRasterReader.TryRead(bytes, path, true, out CadRaster raster))
             {
@@ -131,8 +138,104 @@ namespace OpenCAD2D.Wpf
             var made = new SKBitmap(
                 new SKImageInfo(raster.KeptWidth, raster.KeptHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul)
             );
-            System.Runtime.InteropServices.Marshal.Copy(raster.Rgba, 0, made.GetPixels(), raster.Rgba.Length);
-            return made;
+
+            try
+            {
+                IntPtr target = made.GetPixels();
+
+                if (target == IntPtr.Zero)
+                {
+                    made.Dispose();
+                    return null;
+                }
+
+                Marshal.Copy(raster.Rgba, 0, target, raster.Rgba.Length);
+                return made;
+            }
+            catch
+            {
+                made.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Decodes a codec's picture: pictures up to <see cref="CadRasterReader.MostRawPixels"/> decode with the platform's
+        /// exact path (so the caller's resize produces byte-identical pixels); larger pictures try codec-native downscaling
+        /// where available (JPEG), fall back to a full decode up to <see cref="MaxDecodedPixels"/>, and refuse extreme
+        /// header dimensions above that cap before allocating pixels.
+        /// </summary>
+        private static SKBitmap DecodeCodec(
+            SKCodec codec,
+            SKAlphaType? alphaType,
+            string name,
+            out bool rejectedTooLarge
+        )
+        {
+            rejectedTooLarge = false;
+
+            if (codec == null)
+            {
+                return null;
+            }
+
+            SKImageInfo info = codec.Info;
+
+            if (info.Width <= 0 || info.Height <= 0)
+            {
+                return null;
+            }
+
+            if (alphaType.HasValue)
+            {
+                info = info.WithAlphaType(alphaType.Value);
+            }
+            else if (info.AlphaType == SKAlphaType.Unpremul)
+            {
+                info = info.WithAlphaType(SKAlphaType.Premul);
+            }
+
+            double pixels = (double)info.Width * info.Height;
+
+            if (pixels <= CadRasterReader.MostRawPixels)
+            {
+                return alphaType.HasValue ? SKBitmap.Decode(codec, info) : SKBitmap.Decode(codec);
+            }
+
+            float scale = (float)Math.Sqrt(CadRasterSink.MostPixels / pixels);
+            SKSizeI scaled = codec.GetScaledDimensions(scale);
+
+            if (
+                scaled.Width > 0
+                && scaled.Height > 0
+                && (scaled.Width < info.Width || scaled.Height < info.Height)
+                && (double)scaled.Width * scaled.Height <= CadRasterReader.MostRawPixels
+            )
+            {
+                SKBitmap decoded = SKBitmap.Decode(codec, info.WithSize(scaled.Width, scaled.Height));
+
+                if (decoded != null)
+                {
+                    return decoded;
+                }
+            }
+
+            if (pixels > MaxDecodedPixels || (long)info.Width * 4L > 64L * 1024 * 1024)
+            {
+                rejectedTooLarge = true;
+                GeometryHelperLog.Warn(
+                    "CadImageCache: the picture "
+                        + name
+                        + " ("
+                        + info.Width
+                        + " by "
+                        + info.Height
+                        + " pixels) exceeds the maximum decoded size."
+                );
+                return null;
+            }
+
+            return alphaType.HasValue ? SKBitmap.Decode(codec, info) : SKBitmap.Decode(codec);
         }
 
         /// <summary>
@@ -148,9 +251,7 @@ namespace OpenCAD2D.Wpf
                 {
                     using (var codec = SKCodec.Create(new SKMemoryStream(bytes)))
                     {
-                        return codec == null
-                            ? null
-                            : SKBitmap.Decode(codec, codec.Info.WithAlphaType(SKAlphaType.Opaque));
+                        return DecodeCodec(codec, SKAlphaType.Opaque, key, out _);
                     }
                 },
                 wait,
@@ -182,12 +283,21 @@ namespace OpenCAD2D.Wpf
 
             if (wait)
             {
+                bool decoded = false;
+
                 lock (entry)
                 {
                     if (!entry.Ready)
                     {
                         Decode(name, read, entry);
+                        decoded = true;
                     }
+                }
+
+                if (decoded)
+                {
+                    Interlocked.Increment(ref _version);
+                    Decoded?.Invoke(null, EventArgs.Empty);
                 }
 
                 return entry.Image;
@@ -197,16 +307,22 @@ namespace OpenCAD2D.Wpf
             {
                 Task.Run(() =>
                 {
+                    bool decoded = false;
+
                     lock (entry)
                     {
                         if (!entry.Ready)
                         {
                             Decode(name, read, entry);
+                            decoded = true;
                         }
                     }
 
-                    System.Threading.Interlocked.Increment(ref _version);
-                    Decoded?.Invoke(null, EventArgs.Empty);
+                    if (decoded)
+                    {
+                        Interlocked.Increment(ref _version);
+                        Decoded?.Invoke(null, EventArgs.Empty);
+                    }
                 });
             }
 
@@ -215,6 +331,8 @@ namespace OpenCAD2D.Wpf
 
         private static void Decode(string name, Func<SKBitmap> read, Entry entry)
         {
+            SKImage decoded = null;
+
             try
             {
                 using (SKBitmap bitmap = read())
@@ -223,9 +341,9 @@ namespace OpenCAD2D.Wpf
                     {
                         double pixels = (double)bitmap.Width * bitmap.Height;
 
-                        if (pixels > MostPixels)
+                        if (pixels > CadRasterSink.MostPixels)
                         {
-                            double shrink = Math.Sqrt(MostPixels / pixels);
+                            double shrink = Math.Sqrt(CadRasterSink.MostPixels / pixels);
                             var info = new SKImageInfo(
                                 Math.Max(1, (int)(bitmap.Width * shrink)),
                                 Math.Max(1, (int)(bitmap.Height * shrink)),
@@ -240,27 +358,29 @@ namespace OpenCAD2D.Wpf
                                 )
                             )
                             {
-                                entry.Image = smaller == null ? null : SKImage.FromBitmap(smaller);
+                                decoded = smaller == null ? null : SKImage.FromBitmap(smaller);
                             }
                         }
                         else
                         {
-                            entry.Image = SKImage.FromBitmap(bitmap);
+                            decoded = SKImage.FromBitmap(bitmap);
                         }
                     }
+                }
+
+                if (decoded != null)
+                {
+                    Track(decoded);
                 }
             }
             catch (Exception exception)
             {
                 GeometryHelperLog.Warn("CadImageCache: the picture " + name + " cannot be read.", exception);
-                entry.Image = null;
+                decoded?.Dispose();
+                decoded = null;
             }
 
-            if (entry.Image != null)
-            {
-                Track(entry.Image);
-            }
-
+            entry.Image = decoded;
             entry.Ready = true;
             Trim(entry);
         }
@@ -384,8 +504,20 @@ namespace OpenCAD2D.Wpf
 
             public SKImage Image { get; set; }
 
-            /// <summary>Gets what the picture weighs in memory: four bytes a pixel.</summary>
-            public long Weight => Image == null ? 0 : (long)Image.Width * Image.Height * 4;
+            /// <summary>Gets what the picture weighs in memory: four bytes a pixel once ready, zero while still decoding.</summary>
+            public long Weight
+            {
+                get
+                {
+                    if (!Ready)
+                    {
+                        return 0;
+                    }
+
+                    SKImage image = Image;
+                    return image == null ? 0 : (long)image.Width * image.Height * 4;
+                }
+            }
         }
     }
 }

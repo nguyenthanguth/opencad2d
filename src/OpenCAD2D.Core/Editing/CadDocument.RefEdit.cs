@@ -1018,6 +1018,7 @@ namespace OpenCAD2D
             {
                 // The file written, or a session resumed from a file already in REFEDIT, cannot be taken back to before it.
                 _undoLimit = Math.Max(_undoLimit, _position);
+                ForgetUndoMarks();
             }
 
             RefEditNotes = (IReadOnlyList<string>)notes ?? Array.Empty<string>();
@@ -1049,7 +1050,7 @@ namespace OpenCAD2D
             }
 
             DxfBlockTableRecord block = levels[levels.Count - 1].Insert.BlockTableRecord;
-            GeoTransform3 inverse = ChainTransform(levels).Inverse();
+            GeoTransform3 inverse = save ? ChainTransform(levels).Inverse() : null;
             var originals = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfEntity entity in block)
@@ -2039,7 +2040,7 @@ namespace OpenCAD2D
             return new RefEditHeader(
                 data[0].Value,
                 first,
-                data[2].Value.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries),
+                (data[2].Value ?? string.Empty).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries),
                 flags.IndexOf('L') >= 0,
                 flags.IndexOf('A') >= 0,
                 flags.IndexOf('U') >= 0,

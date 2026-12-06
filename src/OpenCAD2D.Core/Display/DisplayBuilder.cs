@@ -173,6 +173,9 @@ namespace OpenCAD2D
         /// <summary>Whether the frames of wipeouts are drawn (WIPEOUTFRAME 1 or 2), as AutoCAD 2021 draws them until set off.</summary>
         private readonly bool _wipeoutFrames = true;
 
+        /// <summary>Whether the frames of wipeouts are shown but not plotted (WIPEOUTFRAME 2).</summary>
+        private readonly bool _wipeoutFramesNotPlotted;
+
         /// <summary>The document's VISRETAIN: whether the records of the layers of its references give every property (1), or only those changed since they were last read (0).</summary>
         private readonly bool _visretain;
 
@@ -224,7 +227,8 @@ namespace OpenCAD2D
             try
             {
                 _pdmode = database.Pdmode;
-                _pdsize = database.Pdsize;
+                double pdsize = database.Pdsize;
+                _pdsize = double.IsNaN(pdsize) || double.IsInfinity(pdsize) ? 0.0 : pdsize;
                 _fill = database.Fillmode;
                 _quick = database.Qtextmode;
             }
@@ -276,11 +280,29 @@ namespace OpenCAD2D
                 )
                 {
                     _wipeoutFrames = wipeouts.ShowFrames;
+
+                    foreach (DxfTypedValue group in wipeouts.Item.File.ObjectGroupsOf(wipeouts.Item))
+                    {
+                        if (
+                            group.TypeCode == 70
+                            && int.TryParse(
+                                group.Value?.Trim(),
+                                NumberStyles.Integer,
+                                CultureInfo.InvariantCulture,
+                                out int mode
+                            )
+                        )
+                        {
+                            _wipeoutFramesNotPlotted = mode == 2;
+                            break;
+                        }
+                    }
                 }
             }
             catch (Exception)
             {
                 _wipeoutFrames = true;
+                _wipeoutFramesNotPlotted = false;
             }
         }
 
@@ -550,13 +572,20 @@ namespace OpenCAD2D
         {
             try
             {
+                int count = 0;
+
                 foreach (DxfEntity entity in entities)
                 {
+                    if ((count++ & ReportEvery) == 0)
+                    {
+                        Cancellation.ThrowIfCancellationRequested();
+                    }
+
                     try
                     {
                         Draw(entity, frame, list, null);
                     }
-                    catch (Exception)
+                    catch (Exception exception) when (!IsBuildCancellation(exception))
                     {
                         // One entity that cannot be drawn never stops the others.
                     }
@@ -575,6 +604,11 @@ namespace OpenCAD2D
         /// </summary>
         internal IReadOnlyList<DisplayItem2> BuildTable(DxfTable table, IEnumerable<DxfEntity> picture)
         {
+            if (_pdmode != 0 && _pdsize <= 0.0)
+            {
+                _pointViewHeight = ViewHeightOf(_database, _document);
+            }
+
             var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
             var root = new Frame(Affine2.Identity, _defaultWeight);
             string layerName = LayerOf(table, root);
@@ -599,6 +633,11 @@ namespace OpenCAD2D
         /// <summary>Draws entities as <see cref="BuildLoose(IEnumerable{DxfEntity})"/> does, each moved by a transformation, as the objects of a paste are drawn where the cursor would put them.</summary>
         internal IReadOnlyList<DisplayItem2> BuildLoose(IEnumerable<DxfEntity> entities, Affine2 under)
         {
+            if (_pdmode != 0 && _pdsize <= 0.0)
+            {
+                _pointViewHeight = ViewHeightOf(_database, _document);
+            }
+
             var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
             var root = new Frame(under, _defaultWeight);
 
@@ -660,6 +699,7 @@ namespace OpenCAD2D
 
             // The per-build caches are kept for this build only: an edit between two builds may have changed a hatch or a block.
             ClearBuildCaches();
+            _sawAnnotative = false;
             _lastNamed = null;
             _lastState = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
@@ -770,21 +810,17 @@ namespace OpenCAD2D
                         // are walked along with them, and looked up by handle only once the two part.
                         int found = Locate(older, handle, next, ref skipped, ref byHandle, out bool twice);
 
-                        if (twice)
+                        if (twice || (found >= 0 && met[found]))
                         {
-                            // Two entities of one handle out of their order: the runs cannot be told apart.
+                            // Two entities of one handle out of their order, or a duplicate handle matching an already-taken run.
                             return Patch(space, isModel, null, null, 0);
                         }
 
                         if (found >= 0)
                         {
                             next = found + 1;
-
-                            if (!met[found])
-                            {
-                                met[found] = true;
-                                metCount++;
-                            }
+                            met[found] = true;
+                            metCount++;
 
                             if (
                                 (older.RunLayers(found) & layers) == 0
@@ -965,7 +1001,16 @@ namespace OpenCAD2D
             }
 
             _runReads = _runReads ?? new List<string>();
-            int at = _runReads.IndexOf(handle);
+            int at = -1;
+
+            for (int i = 0; i < _runReads.Count; i++)
+            {
+                if (string.Equals(_runReads[i], handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    at = i;
+                    break;
+                }
+            }
 
             if (at < 0)
             {
@@ -1226,6 +1271,15 @@ namespace OpenCAD2D
 
                         existing.Add(new KeyValuePair<int, DxfItem>(place, item));
                     }
+                }
+            }
+
+            // Any newly appended entity with linked columns requires a full walk so its column MTEXTs are not drawn twice.
+            for (int i = head; i < entities.Count; i++)
+            {
+                if (DxfBlockTableRecord.ListsLinkedColumns(entities[i]))
+                {
+                    return false;
                 }
             }
 
@@ -1649,6 +1703,28 @@ namespace OpenCAD2D
                 int weight = (int)look.LineWeight;
                 LineWeight = weight >= 0 ? weight / 100.0 : defaultWeight;
                 Linetype = look.Linetype ?? "Continuous";
+
+                int vpOverrides = Overrides ?? 0;
+
+                if (look.IsColorOverridden)
+                {
+                    vpOverrides |= CadXrefLayers.Color;
+                }
+
+                if (look.IsLineWeightOverridden)
+                {
+                    vpOverrides |= CadXrefLayers.LineWeight;
+                }
+
+                if (look.IsLinetypeOverridden)
+                {
+                    vpOverrides |= CadXrefLayers.Linetype;
+                }
+
+                if (vpOverrides != 0)
+                {
+                    Overrides = vpOverrides;
+                }
             }
 
             public bool Visible { get; }
@@ -1900,9 +1976,15 @@ namespace OpenCAD2D
             string linetype = LinetypeOf(entity, frame, layer, out DisplayBuilder linetypeSource);
 
             // The entity's own linetype scale is read only for a linetype that has dashes to scale.
-            double[] dashes = IsContinuous(linetype)
-                ? null
-                : (linetypeSource ?? this).DashesOf(linetype, entity.LinetypeScale * frame.Matrix.Scale);
+            double[] dashes = null;
+
+            if (!IsContinuous(linetype))
+            {
+                double entityScale = entity.LinetypeScale;
+                double resolvedScale =
+                    (entityScale > 0.0 && !double.IsInfinity(entityScale) ? entityScale : 1.0) * frame.Matrix.Scale;
+                dashes = (linetypeSource ?? this).DashesOf(linetype, resolvedScale);
+            }
 
             if (dashes != null)
             {
@@ -1984,11 +2066,57 @@ namespace OpenCAD2D
 
                     if (n > 0)
                     {
-                        pattern = new double[n];
+                        var runs = new List<double>(n);
+                        bool firstOn = true;
+                        bool lastOn = true;
+                        bool valid = true;
 
                         for (int i = 0; i < n; i++)
                         {
-                            pattern[i] = record.DashLengthAt(i);
+                            double raw = record.DashLengthAt(i);
+
+                            if (double.IsNaN(raw) || double.IsInfinity(raw))
+                            {
+                                valid = false;
+                                break;
+                            }
+
+                            bool on = raw >= 0.0;
+                            double length = Math.Abs(raw);
+
+                            if (runs.Count == 0)
+                            {
+                                firstOn = on;
+                                lastOn = on;
+                                runs.Add(length);
+                            }
+                            else if (on == lastOn)
+                            {
+                                runs[runs.Count - 1] += length;
+                            }
+                            else
+                            {
+                                lastOn = on;
+                                runs.Add(length);
+                            }
+                        }
+
+                        if (valid && runs.Count >= 2)
+                        {
+                            if (runs.Count % 2 != 0)
+                            {
+                                runs[0] += runs[runs.Count - 1];
+                                runs.RemoveAt(runs.Count - 1);
+                            }
+
+                            if (!firstOn)
+                            {
+                                double firstOff = runs[0];
+                                runs.RemoveAt(0);
+                                runs.Add(firstOff);
+                            }
+
+                            pattern = runs.ToArray();
                         }
                     }
                 }
@@ -2005,8 +2133,12 @@ namespace OpenCAD2D
                 return null;
             }
 
-            double entityScale = scale > 0.0 && !double.IsInfinity(scale) ? scale : 1.0;
-            double factor = _ltScale * entityScale;
+            if (!(scale > 0.0) || double.IsInfinity(scale))
+            {
+                return null;
+            }
+
+            double factor = _ltScale * scale;
 
             if (!(factor > 0.0) || double.IsInfinity(factor))
             {
@@ -2017,7 +2149,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < pattern.Length; i++)
             {
-                double dash = Math.Abs(pattern[i]) * factor;
+                double dash = pattern[i] * factor;
 
                 if (double.IsNaN(dash) || double.IsInfinity(dash))
                 {
@@ -2256,7 +2388,18 @@ namespace OpenCAD2D
             if (entity is DxfPolyline polyline)
             {
                 // Only a polyline that has a width is drawn by its own code, as the last case below does.
-                if (polyline.HasWidth && AddWide(polyline, frame.Matrix, list, style, handle, layerName))
+                if (
+                    polyline.HasWidth
+                    && AddWide(
+                        polyline,
+                        frame.Matrix,
+                        frame.Depth == 0 ? _projection : null,
+                        list,
+                        style,
+                        handle,
+                        layerName
+                    )
+                )
                 {
                     return;
                 }
@@ -2528,7 +2671,15 @@ namespace OpenCAD2D
 
                     return;
                 case DxfDBPoint point when _pdmode != 0:
-                    AddPoint(point, frame.Matrix, list, style, handle, layerName);
+                    AddPoint(
+                        point,
+                        frame.Matrix,
+                        frame.Depth == 0 ? _projection : null,
+                        list,
+                        style,
+                        handle,
+                        layerName
+                    );
                     return;
                 case DxfRasterImage picture when !(picture is DxfWipeout):
                     DrawImage(picture, frame, list, style, handle, layerName);
@@ -2664,7 +2815,15 @@ namespace OpenCAD2D
 
                 if (scaled != 1.0)
                 {
-                    own = Affine2.ScaleRotate(scaled, scaled, 0.0).Then(own);
+                    GeoPoint3 origin = block.Origin;
+                    own = new Affine2(
+                        scaled,
+                        0.0,
+                        0.0,
+                        scaled,
+                        origin.X * (1.0 - scaled),
+                        origin.Y * (1.0 - scaled)
+                    ).Then(own);
                 }
             }
 
@@ -2926,7 +3085,10 @@ namespace OpenCAD2D
             {
                 string key = block.Name + "|" + content.FullPath;
 
-                if (!_referenced.TryGetValue(key, out DisplayBuilder builder))
+                if (
+                    !_referenced.TryGetValue(key, out DisplayBuilder builder)
+                    || !ReferenceEquals(builder._database, content.Database)
+                )
                 {
                     builder = new DisplayBuilder(
                         content.Database,
@@ -3035,13 +3197,33 @@ namespace OpenCAD2D
         /// <summary>The model space of a drawing referenced, drawn into the list of the drawing showing it under a frame.</summary>
         private void DrawReferenced(Frame frame, DisplayList2 list, HashSet<string> hidden, SectionLevels levels = null)
         {
-            BlockContent content = ContentOf(_database.ModelSpace);
+            DrawBlockEntities(
+                _database.ModelSpace,
+                ContentOf(_database.ModelSpace),
+                frame,
+                list,
+                hidden,
+                frame.Slabs,
+                levels
+            );
+        }
 
+        /// <summary>Shared entity loop for drawing either a block or a referenced model space with cancellation, culling, prism cuts and slabs.</summary>
+        private void DrawBlockEntities(
+            DxfBlockTableRecord block,
+            BlockContent content,
+            Frame frame,
+            DisplayList2 list,
+            HashSet<string> hidden,
+            IReadOnlyList<DxfSpatialFilter.Slab> slabs,
+            SectionLevels levels
+        )
+        {
             if (content == null)
             {
                 int count = 0;
 
-                foreach (DxfEntity entity in _database.ModelSpace)
+                foreach (DxfEntity entity in block)
                 {
                     if ((count++ & ReportEvery) == 0)
                     {
@@ -3060,24 +3242,24 @@ namespace OpenCAD2D
                         if (prism != null)
                         {
                             levels.Leave(list);
-                            DrawParts(prism, frame.Slabs, frame, list, false);
+                            DrawParts(prism, slabs, frame, list, false);
                             continue;
                         }
 
                         levels?.Enter(entity, list);
 
-                        if (frame.Slabs == null)
+                        if (slabs == null)
                         {
                             Draw(entity, frame, list, null);
                         }
                         else
                         {
-                            DrawSliced(frame.Slabs, entity, frame, list, false);
+                            DrawSliced(slabs, entity, frame, list, false);
                         }
                     }
                     catch (Exception exception) when (!IsBuildCancellation(exception))
                     {
-                        // One entity of a drawing referenced that cannot be drawn never stops the others.
+                        // One entity of a block or drawing referenced that cannot be drawn never stops the others.
                     }
                 }
 
@@ -3101,7 +3283,6 @@ namespace OpenCAD2D
                 {
                     DxfEntity entity = entities[i];
 
-                    // The objects of the drawing the copies of an edit in place stand for are not drawn while it lasts.
                     if (hidden != null && hidden.Contains(HandleOf(entity) ?? string.Empty))
                     {
                         continue;
@@ -3127,24 +3308,24 @@ namespace OpenCAD2D
                     if (prism != null)
                     {
                         levels.Leave(list);
-                        DrawParts(prism, frame.Slabs, frame, list, shown[i] > 0);
+                        DrawParts(prism, slabs, frame, list, shown[i] > 0);
                         continue;
                     }
 
                     levels?.Enter(entity, list);
 
-                    if (frame.Slabs == null)
+                    if (slabs == null)
                     {
                         Draw(entity, frame, list, null, shown[i] > 0);
                     }
                     else
                     {
-                        DrawSliced(frame.Slabs, entity, frame, list, shown[i] > 0);
+                        DrawSliced(slabs, entity, frame, list, shown[i] > 0);
                     }
                 }
                 catch (Exception exception) when (!IsBuildCancellation(exception))
                 {
-                    // One entity of a drawing referenced that cannot be drawn never stops the others.
+                    // One entity of a block or drawing referenced that cannot be drawn never stops the others.
                 }
             }
         }
@@ -3383,11 +3564,17 @@ namespace OpenCAD2D
         )
         {
             Frame inner = ChildFrame(frame, frame.Matrix, reference, handle, layerName, LayerNamed(layerName), style);
+            int count = 0;
 
             foreach (DxfAttributeReference attribute in reference.AttributeCollection)
             {
                 try
                 {
+                    if ((count++ & ReportEvery) == 0)
+                    {
+                        Cancellation.ThrowIfCancellationRequested();
+                    }
+
                     if (!attribute.IsErased && (_attmode == 2 || (_attmode == 1 && !attribute.Invisible)))
                     {
                         Draw(
@@ -3398,7 +3585,7 @@ namespace OpenCAD2D
                         );
                     }
                 }
-                catch (Exception)
+                catch (Exception exception) when (!IsBuildCancellation(exception))
                 {
                     // One attribute that cannot be drawn never stops the others.
                 }
@@ -3480,104 +3667,7 @@ namespace OpenCAD2D
                 Read(block.Handle, own: frame.Depth == 0);
             }
 
-            HashSet<string> hide = _refHidden;
-
-            if (content == null)
-            {
-                foreach (DxfEntity entity in block)
-                {
-                    if (hide != null && hide.Contains(HandleOf(entity) ?? string.Empty))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        List<DxfEntity> prism = levels?.Cut(entity);
-
-                        if (prism != null)
-                        {
-                            levels.Leave(list);
-                            DrawParts(prism, slabs, inner, list, false);
-                            continue;
-                        }
-
-                        levels?.Enter(entity, list);
-
-                        if (slabs == null)
-                        {
-                            Draw(entity, inner, list, null);
-                        }
-                        else
-                        {
-                            DrawSliced(slabs, entity, inner, list, false);
-                        }
-                    }
-                    catch (Exception exception) when (!IsBuildCancellation(exception))
-                    {
-                        // One entity of a block that cannot be drawn never stops the others.
-                    }
-                }
-
-                return;
-            }
-
-            IReadOnlyList<DxfEntity> entities = content.Entities;
-            sbyte[] shown = content.Shown;
-            DisplayClipRegion clip = list.CurrentClip;
-            bool canCull = clip != null && levels == null;
-            bool similarity = canCull && inner.Matrix.IsSimilarity;
-
-            for (int i = 0; i < entities.Count; i++)
-            {
-                try
-                {
-                    // Whether an entity of the block is shown is read once a build, not once an INSERT.
-                    DxfEntity entity = entities[i];
-
-                    if (hide != null && hide.Contains(HandleOf(entity) ?? string.Empty))
-                    {
-                        continue;
-                    }
-
-                    if (shown[i] == 0 && entity != null)
-                    {
-                        shown[i] = entity.Visible ? (sbyte)1 : (sbyte)-1;
-                    }
-
-                    if (shown[i] >= 0)
-                    {
-                        if (canCull && ShouldCullEntity(content, i, inner.Matrix, similarity, clip))
-                        {
-                            continue;
-                        }
-
-                        List<DxfEntity> prism = levels?.Cut(entity);
-
-                        if (prism != null)
-                        {
-                            levels.Leave(list);
-                            DrawParts(prism, slabs, inner, list, shown[i] > 0);
-                            continue;
-                        }
-
-                        levels?.Enter(entity, list);
-
-                        if (slabs == null)
-                        {
-                            Draw(entity, inner, list, null, shown[i] > 0);
-                        }
-                        else
-                        {
-                            DrawSliced(slabs, entity, inner, list, shown[i] > 0);
-                        }
-                    }
-                }
-                catch (Exception exception) when (!IsBuildCancellation(exception))
-                {
-                    // One entity of a block that cannot be drawn never stops the others.
-                }
-            }
+            DrawBlockEntities(block, content, inner, list, _refHidden, slabs, levels);
         }
 
         /// <summary>
@@ -3869,7 +3959,7 @@ namespace OpenCAD2D
             DxfDBText.DisplayRead read = text.ReadForDisplay();
             string value = TextMarks(Trimmed(CleanText(read.TextString, false), '\n', '\n'), out byte[] marks);
 
-            if (string.IsNullOrWhiteSpace(value) || read.Height <= 0.0)
+            if (string.IsNullOrWhiteSpace(value) || !(read.Height > 0.0) || double.IsInfinity(read.Height))
             {
                 return;
             }
@@ -4784,7 +4874,7 @@ namespace OpenCAD2D
         {
             string value = CleanText(text.Text);
 
-            if (value.Length == 0 || text.TextHeight <= 0.0)
+            if (value.Length == 0 || !(text.TextHeight > 0.0) || double.IsInfinity(text.TextHeight))
             {
                 return;
             }
@@ -5147,9 +5237,22 @@ namespace OpenCAD2D
                 }
 
                 GeoAabb3 extents = hatch.GeometricExtents;
+
+                if (extents.IsEmpty)
+                {
+                    return HatchPattern.Empty;
+                }
+
                 double dx = extents.Max.X - extents.Min.X;
                 double dy = extents.Max.Y - extents.Min.Y;
-                double diagonal = Math.Sqrt(dx * dx + dy * dy);
+                double dz = extents.Max.Z - extents.Min.Z;
+                double diagonal = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+
+                if (double.IsNaN(diagonal) || double.IsInfinity(diagonal))
+                {
+                    return HatchPattern.Empty;
+                }
+
                 double estimate = 0.0;
 
                 for (int i = 0; i < definitions; i++)
@@ -5163,7 +5266,12 @@ namespace OpenCAD2D
                             - Math.Sin(definition.Angle) * definition.OffsetX
                     );
 
-                    if (offset <= 0.0 || spacing <= offset * 1E-12)
+                    if (
+                        !(offset > 0.0)
+                        || double.IsInfinity(offset)
+                        || !(spacing > offset * 1E-12)
+                        || double.IsInfinity(spacing)
+                    )
                     {
                         return HatchPattern.Empty;
                     }
@@ -5182,10 +5290,15 @@ namespace OpenCAD2D
 
                         foreach (double dash in dashes)
                         {
+                            if (double.IsNaN(dash) || double.IsInfinity(dash))
+                            {
+                                return HatchPattern.Empty;
+                            }
+
                             period += Math.Abs(dash);
                         }
 
-                        if (period <= 0.0)
+                        if (!(period > 0.0) || double.IsInfinity(period))
                         {
                             return HatchPattern.Empty;
                         }
@@ -5197,6 +5310,11 @@ namespace OpenCAD2D
                     }
 
                     estimate += (diagonal / spacing + 1.0) * perLine;
+                }
+
+                if (double.IsNaN(estimate))
+                {
+                    return HatchPattern.Empty;
                 }
 
                 if (estimate > 4.0 * MaxHatchLines)

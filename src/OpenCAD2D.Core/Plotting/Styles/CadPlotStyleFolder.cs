@@ -149,7 +149,13 @@ namespace OpenCAD2D
                         );
                     }
                 }
-                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+                catch (Exception exception)
+                    when (exception is IOException
+                        || exception is UnauthorizedAccessException
+                        || exception is ArgumentException
+                        || exception is NotSupportedException
+                        || exception is PathTooLongException
+                    )
                 {
                     GeometryHelperLog.Warn(
                         "CadPlotStyleFolder: the folder " + folder + " could not be read.",
@@ -200,6 +206,9 @@ namespace OpenCAD2D
                     when (exception is IOException
                         || exception is UnauthorizedAccessException
                         || exception is InvalidDataException
+                        || exception is ArgumentException
+                        || exception is NotSupportedException
+                        || exception is PathTooLongException
                     )
                 {
                     GeometryHelperLog.Warn(
@@ -263,7 +272,13 @@ namespace OpenCAD2D
                     }
                 }
             }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
             {
                 GeometryHelperLog.Warn(
                     "CadPlotStyleFolder: the folder " + folder + " could not be written to.",

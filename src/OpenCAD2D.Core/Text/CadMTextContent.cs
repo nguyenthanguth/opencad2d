@@ -659,6 +659,34 @@ namespace OpenCAD2D
         }
 
         /// <summary>Reads the codes of an MTEXT's words, as the class says.</summary>
+        /// <summary>Brings an oblique angle in degrees into (-180, 180] and clamps it to AutoCAD 2021's [-85, 85] range.</summary>
+        internal static double ClampObliqueDegrees(double degrees)
+        {
+            if (double.IsNaN(degrees) || double.IsInfinity(degrees))
+            {
+                return 0.0;
+            }
+
+            if (degrees >= -85.0 && degrees <= 85.0)
+            {
+                return degrees == 0.0 ? 0.0 : degrees;
+            }
+
+            double wrapped = degrees % 360.0;
+
+            if (wrapped > 180.0)
+            {
+                wrapped -= 360.0;
+            }
+            else if (wrapped <= -180.0)
+            {
+                wrapped += 360.0;
+            }
+
+            double clamped = Math.Max(-85.0, Math.Min(85.0, wrapped));
+            return clamped == 0.0 ? 0.0 : clamped;
+        }
+
         private sealed class Reader
         {
             private readonly string _text;
@@ -866,7 +894,7 @@ namespace OpenCAD2D
                     case 'Q':
                         if (hasNumber && !double.IsNaN(number) && !double.IsInfinity(number))
                         {
-                            _look = _look.WithOblique(number);
+                            _look = _look.WithOblique(ClampObliqueDegrees(number));
                         }
 
                         break;
@@ -974,27 +1002,19 @@ namespace OpenCAD2D
             /// <summary>Reads a field, its code from <c>%&lt;</c> to the <c>&gt;%</c> that closes it, markers inside it counted; false where none closes it.</summary>
             private bool Field()
             {
-                int depth = 0;
+                int close = CadFields.Closing(_text, _at);
 
-                for (int i = _at; i + 1 < _text.Length; i++)
+                if (close < 0)
                 {
-                    if (_text[i] == '%' && _text[i + 1] == '<')
-                    {
-                        depth++;
-                        i++;
-                    }
-                    else if (_text[i] == '>' && _text[i + 1] == '%' && --depth == 0)
-                    {
-                        string code = _text.Substring(_at, i + 2 - _at);
-                        string shown = FieldShown != null && _fieldAt < FieldShown.Count ? FieldShown[_fieldAt] : code;
-                        _fieldAt++;
-                        Symbol(shown, code);
-                        _at = i + 2;
-                        return true;
-                    }
+                    return false;
                 }
 
-                return false;
+                string code = _text.Substring(_at, close + 2 - _at);
+                string shown = FieldShown != null && _fieldAt < FieldShown.Count ? FieldShown[_fieldAt] : code;
+                _fieldAt++;
+                Symbol(shown, code);
+                _at = close + 2;
+                return true;
             }
 
             private void Percent()

@@ -67,7 +67,7 @@ namespace OpenCAD2D
         /// </summary>
         public void Cancel()
         {
-            if (!IsEnded && Session.IsRunning)
+            for (int guard = 0; guard < 16 && !IsEnded && Session.IsRunning; guard++)
             {
                 Session.Escape();
             }

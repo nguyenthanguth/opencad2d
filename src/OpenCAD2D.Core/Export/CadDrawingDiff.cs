@@ -306,24 +306,37 @@ namespace OpenCAD2D
         /// <summary>The names of the members that differ, in alphabetical order: a member one has and the other has not differs.</summary>
         private static List<string> Differences(JsonObject a, JsonObject b, double epsilon)
         {
+            var mapA = new Dictionary<string, object>(StringComparer.Ordinal);
+            var mapB = new Dictionary<string, object>(StringComparer.Ordinal);
             var names = new SortedSet<string>(StringComparer.Ordinal);
 
             foreach (KeyValuePair<string, object> member in a.Members)
             {
+                mapA[member.Key] = member.Value;
                 names.Add(member.Key);
             }
 
             foreach (KeyValuePair<string, object> member in b.Members)
             {
+                mapB[member.Key] = member.Value;
                 names.Add(member.Key);
             }
 
             names.Remove("handle");
+            bool angularDim = IsAngularDimension(mapA) && IsAngularDimension(mapB);
             var differ = new List<string>();
 
             foreach (string name in names)
             {
-                if (!Same(a.Get(name), b.Get(name), epsilon))
+                bool hasA = mapA.TryGetValue(name, out object va);
+                bool hasB = mapB.TryGetValue(name, out object vb);
+                bool isAngle =
+                    name == "rotation"
+                    || name == "startAngle"
+                    || name == "endAngle"
+                    || (angularDim && name == "measurement");
+
+                if (hasA != hasB || !Same(va, vb, epsilon, isAngle))
                 {
                     differ.Add(name);
                 }
@@ -332,7 +345,12 @@ namespace OpenCAD2D
             return differ;
         }
 
-        private static bool Same(object a, object b, double epsilon)
+        private static bool IsAngularDimension(Dictionary<string, object> members) =>
+            members.TryGetValue("dimType", out object dimType)
+            && dimType is string text
+            && text.StartsWith("angular", StringComparison.Ordinal);
+
+        private static bool Same(object a, object b, double epsilon, bool isAngle = false)
         {
             if (a == null || b == null)
             {
@@ -341,7 +359,19 @@ namespace OpenCAD2D
 
             if ((a is long || a is double) && (b is long || b is double))
             {
-                return Math.Abs(Number(a) - Number(b)) <= epsilon;
+                double diff = Math.Abs(Number(a) - Number(b));
+
+                if (isAngle)
+                {
+                    diff %= 360.0;
+
+                    if (diff > 180.0)
+                    {
+                        diff = 360.0 - diff;
+                    }
+                }
+
+                return diff <= epsilon;
             }
 
             if (a is JsonArray listA && b is JsonArray listB)

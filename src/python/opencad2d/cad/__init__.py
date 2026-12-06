@@ -152,7 +152,7 @@ def get_angle(
     keywords: Sequence[str] | None = None,
     default: str | None = None,
 ) -> float | str | None:
-    """Ask for an angle, typed in degrees or as a direction; return radians, a keyword, the default (degrees, as the prompt shows it) on Enter, else None.
+    """Ask for an angle, typed in degrees or as a direction; return radians (a numeric default, given in degrees as the prompt shows it, is returned in radians on Enter), a keyword, else None.
 
         turn = get_angle("Specify rotation")   # the user types 90 and gets 1.5707963267948966
 
@@ -215,8 +215,8 @@ def get_string(message: str = "Enter text", default: str | None = None, spaces: 
     text = str(answer.Text)
     if spaces:
         return text
-    for index, character in enumerate(text):
-        if character.isspace():
+    for index, char in enumerate(text):
+        if char.isspace():
             return text[:index]
     return text
 
@@ -274,6 +274,8 @@ def get_selection() -> list[Entity]:
 
 
 def _number_text(value: float) -> str:
+    if isinstance(value, bool):  # pyright: ignore[reportUnnecessaryIsInstance]
+        raise TypeError("cmd takes text, numbers, points and lists of handles, not a bool.")
     text = repr(float(value))
     if "inf" in text or "nan" in text:
         raise ValueError(f"{value} cannot be typed at a prompt.")
@@ -291,26 +293,18 @@ def _answer(value: object) -> Any:
     if isinstance(value, float):
         return _number_text(value)
     if isinstance(value, tuple):
-        numbers: tuple[Any, ...] = tuple(value)  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-        if len(numbers) not in (2, 3):
-            raise ValueError("A point is (x, y) or (x, y, z).")
-        for number in numbers:
-            if isinstance(number, bool):
-                raise TypeError("cmd takes text, numbers, points and lists of handles, not a bool.")
-        x_text = _number_text(numbers[0])
-        y_text = _number_text(numbers[1])
+        numbers: tuple[float, ...] = tuple(value)  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
         if len(numbers) == 2:
+            _number_text(numbers[0])
+            _number_text(numbers[1])
             return _geo.GeoPoint2(float(numbers[0]), float(numbers[1]))
-        _number_text(numbers[2])
-        return f"{x_text},{y_text}"
+        if len(numbers) == 3:
+            _number_text(numbers[2])
+            return f"{_number_text(numbers[0])},{_number_text(numbers[1])}"
+        raise ValueError("A point is (x, y) or (x, y, z).")
     if isinstance(value, list):
         handles = cast(list[Any], value)
         return _net.Array[_net.String]([str(getattr(handle, "handle", handle)) for handle in handles])
-    if isinstance(value, _geo.GeoPoint2):
-        point2: Any = value
-        _number_text(point2.X)
-        _number_text(point2.Y)
-        return point2
     if isinstance(value, _geo.GeoPoint3):
         point: Any = value
         _number_text(point.Z)
@@ -335,7 +329,7 @@ def cmd(*answers: object) -> None:
     """
     _need("cmd")
     if not answers:
-        raise ValueError("cmd needs a command name as its first argument.")
+        raise ValueError("cmd needs a command name.")
     _tool.cmd([_answer(answer) for answer in answers])
 
 

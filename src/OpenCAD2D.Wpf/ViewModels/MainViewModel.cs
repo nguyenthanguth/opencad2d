@@ -1976,24 +1976,38 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (_current.Document.RefEdit != null)
+            {
+                Say(_current.Document.RefEdit.NotAllowedFor("QSAVE"));
+                return false;
+            }
+
             // The type AutoCAD Drawing Template, or a name ending in .dwt: a template, after its Template Options.
             CadTemplateOptionsRequest template = null;
 
-            if (
-                fileType == CadExportJob.Template
-                || (
-                    CadDrawingFile.IsTemplateName(path)
-                    && (fileType == null || CadExportJob.DwgVersionOfType(fileType) != null)
-                )
-            )
+            try
             {
-                path = CadDrawingFile.IsTemplateName(path) ? path : System.IO.Path.ChangeExtension(path, ".dwt");
-                template = AskTemplateOptions(path);
+                bool isTemplateName = CadDrawingFile.IsTemplateName(path);
 
-                if (template == null)
+                if (
+                    fileType == CadExportJob.Template
+                    || (isTemplateName && (fileType == null || CadExportJob.DwgVersionOfType(fileType) != null))
+                )
                 {
-                    return false;
+                    path = isTemplateName ? path : System.IO.Path.ChangeExtension(path, ".dwt");
+                    template = AskTemplateOptions(path);
+
+                    if (template == null)
+                    {
+                        return false;
+                    }
                 }
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException || ex is NotSupportedException || ex is System.IO.PathTooLongException)
+            {
+                Say("Cannot save " + path + ": " + ex.Message);
+                return false;
             }
 
             return SaveAs(path, fileType, template);
@@ -2773,6 +2787,19 @@ namespace OpenCAD2D.Wpf
             SyncTableCell();
             SyncBlockEditor();
             SyncHatchTab();
+
+            if (
+                _calcWaiting != null
+                && (
+                    _current != _calcWaitingFile
+                    || !_current.Session.IsRunning
+                    || _current.Session.Current?.Name != "CAL"
+                )
+            )
+            {
+                ClearCalcWaiting();
+            }
+
             Revision++;
 
             // PICKSTYLE typed or switched by its key: Group Selection follows. A split button's option answers its prompt.
@@ -3473,6 +3500,7 @@ namespace OpenCAD2D.Wpf
 
             if (old != file.Document)
             {
+                ClearCalcWaiting();
                 HideTableCell();
                 file.Document.Selection.Changed += OnSelectionChanged;
             }

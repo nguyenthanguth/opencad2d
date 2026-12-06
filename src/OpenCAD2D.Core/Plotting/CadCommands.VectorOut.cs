@@ -448,7 +448,7 @@ namespace OpenCAD2D
                     Math.Max(first.Y, second.Y)
                 );
 
-                if (!(window.Width > 0.0) || !(window.Height > 0.0))
+                if (!CadPlotPage.IsFiniteBox(window) || !(window.Width > 0.0) || !(window.Height > 0.0))
                 {
                     c.Write("Invalid window - output canceled.");
                     yield break;
@@ -486,7 +486,12 @@ namespace OpenCAD2D
             DisplayBox display = c.Session.View?.VisibleBox ?? DisplayBox.Empty;
             DisplayBox plotted = CadPlotPage.Compute(c.Document, space, settings, display).Area;
 
-            if (plotted.IsEmpty || !(plotted.Width > 0.0) || !(plotted.Height > 0.0))
+            if (
+                plotted.IsEmpty
+                || !CadPlotPage.IsFiniteBox(plotted)
+                || !(plotted.Width > 0.0)
+                || !(plotted.Height > 0.0)
+            )
             {
                 c.Write("Nothing to export: the area to plot is empty.");
                 yield break;
@@ -610,14 +615,21 @@ namespace OpenCAD2D
             }
 
             double points = PostScriptPointsPerUnit(millimetres);
+            double epsScale = scale * points;
+            double epsWidth = outWidth * points;
+            double epsHeight = outHeight * points;
+            double epsOffsetX = (epsWidth - plotted.Width * epsScale) / 2.0 - plotted.MinX * epsScale;
+            double epsOffsetY = (epsHeight - plotted.Height * epsScale) / 2.0 - plotted.MinY * epsScale;
 
             if (
-                !Guard.IsFinite(scale * points)
-                || !(scale * points > 0.0)
-                || !Guard.IsFinite(outWidth * points)
-                || !Guard.IsFinite(outHeight * points)
-                || outWidth * points > 1E15
-                || outHeight * points > 1E15
+                !Guard.IsFinite(epsScale)
+                || !(epsScale > 0.0)
+                || !Guard.IsFinite(epsWidth)
+                || !Guard.IsFinite(epsHeight)
+                || epsWidth > 1E15
+                || epsHeight > 1E15
+                || !Guard.IsFinite(epsOffsetX)
+                || !Guard.IsFinite(epsOffsetY)
             )
             {
                 c.Write("Invalid size label");

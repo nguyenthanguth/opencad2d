@@ -181,7 +181,11 @@ namespace OpenCAD2D
                 default:
                     GeoPoint2 inUcs = Ucs.ToUcs(answer.Point);
                     return LispInterpreter.ListOf(
-                        new object[] { answer.Type, LispInterpreter.ListOf(new object[] { inUcs.X, inUcs.Y, 0.0 }) }
+                        new object[]
+                        {
+                            answer.Type,
+                            LispInterpreter.ListOf(new object[] { inUcs.X, inUcs.Y, CurrentElevation }),
+                        }
                     );
             }
         }

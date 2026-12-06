@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from opencad2d.cad import LABEL_CLASSES, Drawing, RenderMasks, new_file
-from opencad2d.cad._drawing import class_numbers
+from opencad2d.cad._drawing import _class_numbers  # pyright: ignore[reportPrivateUsage]
 
 SHEET = "Plate A3"
 """The name of the layout of every drawing."""
@@ -189,7 +189,7 @@ def make_drawing(seed: int, crowding: float = 0.0) -> Drawing:
     drawing.commit()
 
     sheet = drawing.layouts.add(SHEET, paper="ISO_A3")
-    for side in [*_box(400.0, 277.0, (10.0, 10.0)), *_box(160.0, 35.0, (250.0, 10.0))]:
+    for side in _box(400.0, 277.0, (10.0, 10.0)):
         side.Layer = "S-SHEET"
         drawing.add(side, layout=sheet)
     _title_block(drawing, sheet.name, {"DRAWING": f"PLATE PL{thickness}", "NUMBER": number, "SCALE": f"1:{scale}"})
@@ -247,7 +247,7 @@ def generate(
     """
     if isinstance(width, bool) or not isinstance(width, int) or width < 1:  # pyright: ignore[reportUnnecessaryIsInstance]
         raise ValueError(f"width is a whole number of pixels above nought, not {width!r}.")
-    class_numbers(classes)
+    _class_numbers(classes)
     drawing = make_drawing(seed, crowding)
     if layout is not None and layout not in drawing.layouts:
         raise ValueError(f"The drawing has no layout named {layout}.")

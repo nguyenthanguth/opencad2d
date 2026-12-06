@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -130,10 +131,7 @@ namespace OpenCAD2D
 
             string name = (styleSheet ?? string.Empty).Trim();
             CadPlotStyleSheet sheet = name.Length == 0 ? null : CadPlotStyleFolder.Load(document.PlotStyleFolder, name);
-            CadPlotStyleTable legacy =
-                name.IndexOf("monochrome", StringComparison.OrdinalIgnoreCase) >= 0 ? CadPlotStyleTable.Monochrome
-                : name.IndexOf("grayscale", StringComparison.OrdinalIgnoreCase) >= 0 ? CadPlotStyleTable.Grayscale
-                : CadPlotStyleTable.None;
+            CadPlotStyleTable legacy = CadPlotStyles.LegacyTable(name);
             return new CadPlotStyleResolver(document, sheet, legacy);
         }
 
@@ -432,7 +430,14 @@ namespace OpenCAD2D
                 return null;
             }
 
-            double unit = (patternSizeInches > 0.0 ? patternSizeInches : 0.5) * 25.4 / 4.0;
+            double size = Guard.IsFinite(patternSizeInches) && patternSizeInches > 0.0 ? patternSizeInches : 0.5;
+            double unit = size * 25.4 / 4.0;
+
+            if (!Guard.IsFinite(unit) || !Guard.IsFinite(unit * 8.0))
+            {
+                unit = 0.5 * 25.4 / 4.0;
+            }
+
             double[] pattern = Patterns[linetype];
             var dashes = new double[pattern.Length];
 

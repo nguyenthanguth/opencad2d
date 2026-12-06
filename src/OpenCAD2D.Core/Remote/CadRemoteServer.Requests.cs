@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -168,7 +169,7 @@ namespace OpenCAD2D
                     ran = true;
                     result = work();
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (!(ex is OutOfMemoryException))
                 {
                     failure = ex;
                 }
@@ -181,15 +182,18 @@ namespace OpenCAD2D
 
             if (failure != null)
             {
-                if (failure is Refusal refused)
-                {
-                    throw new Refusal(refused.Message, refused.Cancelled);
-                }
-
-                throw new InvalidOperationException(failure.Message, failure);
+                ExceptionDispatchInfo.Capture(failure).Throw();
             }
 
             return result;
+        }
+
+        /// <summary>The first line of an exception's message, without trailing carriage return or the framework's parameter-name line.</summary>
+        private static string FirstLine(Exception exception)
+        {
+            string message = exception.Message ?? string.Empty;
+            int end = message.IndexOfAny(new[] { '\r', '\n' });
+            return end < 0 ? message : message.Substring(0, end);
         }
 
         private static JsonObject Hello(string title) =>
@@ -201,6 +205,8 @@ namespace OpenCAD2D
 
         private JsonObject Execute(string op, JsonObject request)
         {
+            ForgetClosedSnapshots();
+
             switch (op)
             {
                 case RemoteOps.Hello:
@@ -455,6 +461,7 @@ namespace OpenCAD2D
             if (!known.Document.TryGetTarget(out CadDocument document) || !_host.Documents.Contains(document))
             {
                 known.Document.SetTarget(null);
+                ForgetClosedSnapshots();
                 throw new Refusal("The drawing " + known.Name + " is no longer open.");
             }
 
@@ -487,15 +494,12 @@ namespace OpenCAD2D
         private JsonObject SaveAs(CadDocument document, JsonObject request)
         {
             string path = request.GetString("path");
-
-            if (string.IsNullOrEmpty(path))
-            {
-                throw new Refusal("SaveAs needs the path of a file.");
-            }
+            string full = ValidateFullPath(path, ".dxf", "SaveAs needs the path of a file.");
+            CheckNotOtherOpenDrawing(document, full);
 
             try
             {
-                _host.SaveAs(document, path, request.GetString("version"));
+                _host.SaveAs(document, full, request.GetString("version"));
             }
             catch (Exception ex)
                 when (ex is InvalidOperationException
@@ -505,7 +509,7 @@ namespace OpenCAD2D
                     || ex is NotSupportedException
                 )
             {
-                throw new Refusal("The drawing " + document.Title + " could not be saved: " + ex.Message);
+                throw new Refusal("The drawing " + document.Title + " could not be saved: " + FirstLine(ex));
             }
 
             return Shown(document);
@@ -637,27 +641,35 @@ namespace OpenCAD2D
                 Thread.Sleep(CommandPoll);
             }
 
-            var output = new JsonArray();
+            JsonArray output = null;
             bool running = false;
             Dispatch(() =>
             {
                 running = session.IsRunning;
-
-                for (int i = before; i < session.History.Count; i++)
-                {
-                    output.Add(session.History[i]);
-                }
-
-                // A command left waiting shows its prompt on the command line, which the history does not hold yet.
-                if (running && session.PromptText.Length > 0)
-                {
-                    output.Add(session.PromptText);
-                }
-
+                output = OutputSince(session, before, running);
                 return 0;
             });
             JsonObject answer = new JsonObject().Set("completed", !running).Set("output", output);
             return skipped == 0 ? answer : answer.Set("skipped", (long)skipped);
+        }
+
+        /// <summary>The command-line history written since <paramref name="before"/>, plus the live prompt while a command is still waiting.</summary>
+        private static JsonArray OutputSince(CadCommandSession session, int before, bool running)
+        {
+            var output = new JsonArray();
+
+            for (int i = before; i < session.History.Count; i++)
+            {
+                output.Add(session.History[i]);
+            }
+
+            // A command left waiting shows its prompt on the command line, which the history does not hold yet.
+            if (running && session.PromptText.Length > 0)
+            {
+                output.Add(session.PromptText);
+            }
+
+            return output;
         }
 
         /// <summary>The lines of the text to type: parted at line feeds, the last one dropped where the text ends with one.</summary>
@@ -674,13 +686,14 @@ namespace OpenCAD2D
 
         // ---- Selection -----------------------------------------------------------------------------------------------
 
-        private JsonObject Selected(CadDocument document)
+        private JsonObject Selected(CadDocument document) => PackByHandles(document, document.Selection.Handles);
+
+        /// <summary>Packs the live entities named by <paramref name="handles"/>, ordered by handle number then ordinally.</summary>
+        private static JsonObject PackByHandles(CadDocument document, IEnumerable<string> handles)
         {
             var entities = new List<DxfEntity>();
 
-            foreach (
-                string handle in document.Selection.Handles.OrderBy(HandleNumber).ThenBy(h => h, StringComparer.Ordinal)
-            )
+            foreach (string handle in handles.OrderBy(HandleNumber).ThenBy(h => h, StringComparer.Ordinal))
             {
                 DxfEntity entity = document.FindEntity(handle);
 

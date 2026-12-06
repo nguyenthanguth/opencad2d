@@ -169,27 +169,36 @@ namespace OpenCAD2D.SheetSets
 
             try
             {
-                if (held == null)
+                for (int attempt = 0; attempt < 5; attempt++)
                 {
-                    if (!CadSheetSetLock.TryCreate(file.Path))
+                    if (CadSheetSetLock.TryCreate(file.Path))
                     {
-                        held = CadSheetSetLock.Read(file.Path);
-
-                        if (held != null && !held.IsMine)
-                        {
-                            file.LockedBy = held;
-                            return file;
-                        }
-
-                        CadSheetSetLock.Take(file.Path);
+                        file.HoldsLock = true;
+                        return file;
                     }
+
+                    if (CadSheetSetLock.TryTakeIfMine(file.Path, out held))
+                    {
+                        file.HoldsLock = true;
+                        return file;
+                    }
+
+                    if (held != null)
+                    {
+                        file.LockedBy = held;
+                        return file;
+                    }
+                }
+
+                CadSheetSetLock current = CadSheetSetLock.Read(file.Path);
+                if (current != null && !current.IsMine)
+                {
+                    file.LockedBy = current;
                 }
                 else
                 {
-                    CadSheetSetLock.Take(file.Path);
+                    file._unwritable = "The lock file of the sheet set could not be acquired.";
                 }
-
-                file.HoldsLock = true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {

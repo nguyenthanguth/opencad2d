@@ -78,13 +78,9 @@ namespace OpenCAD2D
                         throw new Refusal("The sheets request has no action " + action + ".");
                 }
             }
-            catch (ArgumentException exception)
+            catch (Exception exception) when (exception is ArgumentException || exception is InvalidOperationException)
             {
-                throw new Refusal(exception.Message.Split('\n')[0].TrimEnd('\r'));
-            }
-            catch (InvalidOperationException exception)
-            {
-                throw new Refusal(exception.Message.Split('\n')[0].TrimEnd('\r'));
+                throw new Refusal(FirstLine(exception));
             }
         }
 

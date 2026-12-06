@@ -20,8 +20,8 @@ import traceback
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
-from ._drawing import Documents, Drawing, Entity, drawing_by_id, point3
-from ._remote import _RemoteBackend, tool_channel  # pyright: ignore[reportPrivateUsage]
+from ._drawing import Documents, Drawing, Entity, point3
+from ._remote import _RemoteBackend, _cached_drawing, tool_channel  # pyright: ignore[reportPrivateUsage]
 
 _net: Any = importlib.import_module("System")
 _geo: Any = importlib.import_module("GeometryHelper.Geometry")
@@ -124,7 +124,9 @@ class Runtime:
 
     def drawing_of(self, document: Any) -> Drawing:
         """The ``Drawing`` of a ``CadRemoteDocument``: one for each, for the whole run."""
-        return drawing_by_id(self._drawings, document, lambda doc: Drawing(_ToolBackend(self.app, doc), self._remember))
+        return _cached_drawing(
+            self._drawings, document, lambda: Drawing(_ToolBackend(self.app, document), self._remember)
+        )
 
     def _remember(self, drawing: Drawing) -> None:
         if not any(drawing is queued for queued in self._queued):
@@ -215,9 +217,9 @@ def write(text: str) -> None:
 
 def cmd(answers: Any) -> None:
     """Runs a command inside the run, with the answers ``cmd`` turned into what the channel takes."""
-    run = _run("cmd")
     if not answers:
-        raise ValueError("cmd needs a command name as its first argument.")
+        raise ValueError("cmd needs a command name.")
+    run = _run("cmd")
     _call(run.RunCommand, answers[0], _net.Array[_net.Object](list(answers[1:])))
 
 
@@ -301,7 +303,7 @@ def put_setting(name: str, value: object) -> None:
         try:
             wire = _net.Int64(value)
         except OverflowError:
-            raise ValueError(f"The setting {name} is out of range: {value!r}.") from None
+            raise ValueError(f"The setting {name} is out of range for a 64-bit integer: {value!r}.") from None
     elif isinstance(value, float):
         wire = _net.Double(value)
     elif isinstance(value, str):

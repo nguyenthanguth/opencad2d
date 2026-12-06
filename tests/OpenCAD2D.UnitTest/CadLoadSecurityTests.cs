@@ -167,12 +167,12 @@ namespace OpenCAD2D.UnitTest
         [InlineData(@"{R}\trus*", false, false, false, false, false, false)] // M4: no wildcards (a literal name no folder has)
         [InlineData(@"{R}", false, false, false, false, false, true)] // M4: the parent trusts its own files, not the child's
         [InlineData(@"", false, false, false, false, false, false)] // M4: "" trusts nothing (the install folder still is)
-        [InlineData(@"{T}/...", true, false, false, false, false, false)] // M2: forward slashes, the folder only
+        [InlineData(@"{T}/...", true, false, false, false, false, false)] // Stricter than AutoCAD 2021 (which recurses on backslash-prefix D:\...\trusted/... while refusing subfolders on all-forward-slash D:/.../trusted/...); OpenCAD2D fails safe and trusts the folder only.
         [InlineData(@"{T}/sub\...", false, true, true, false, false, false)] // D904: the folder part goes through GetFullPath
         [InlineData(@"{R}\other\..\trusted", true, false, false, false, false, false)] // D904: x\.. is the parent
         [InlineData(@"{R}\a|b;{T}", true, false, false, false, false, false)] // GetFullPath refuses the first, the second stays
         [InlineData(@"{R}\...", true, true, true, true, true, true)] // everything under the root, siblings too
-        public void ATrustedPathsEntry_TrustsTheFilesAutoCadTrusts(
+        public void ATrustedPathsEntry_TrustsOnlyTheConfiguredFolders(
             string entry,
             bool top,
             bool sub,

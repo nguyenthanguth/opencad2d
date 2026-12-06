@@ -384,6 +384,11 @@ namespace OpenCAD2D
 
             string name = (PatternName ?? string.Empty).Trim();
 
+            if (name.Length == 0 || name.IndexOf('\n') >= 0 || name.IndexOf('\r') >= 0)
+            {
+                return "A pattern must have a name on one line.";
+            }
+
             if (string.Equals(name, "SOLID", StringComparison.OrdinalIgnoreCase))
             {
                 hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
@@ -413,6 +418,16 @@ namespace OpenCAD2D
                         "CadHatchSettings: pattern file " + PatternFile + " was not read (" + e.Message + ")."
                     );
                 }
+            }
+            else if (
+                PatternFile == null
+                && hatch.PatternType == DxfHatchPatternType.CustomDefined
+                && string.Equals(hatch.PatternName, name, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                // Keep a custom pattern from the support path when editing settings without picking a new file,
+                // even if its name collides with a built-in pattern.
+                pattern = CadHatchOrigin.FindOnSupportPath(name, document);
             }
 
             bool custom = pattern != null;

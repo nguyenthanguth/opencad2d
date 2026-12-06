@@ -9,12 +9,15 @@ namespace OpenCAD2D.Remote
     /// </summary>
     public sealed class CadRemoteBlockPage
     {
-        internal CadRemoteBlockPage(DxfBlockTableRecord block, int total, int skip)
+        internal CadRemoteBlockPage(DxfBlockTableRecord block, int total, int skip, DxfDatabase source = null)
         {
             Block = block;
             Total = total;
             Skip = skip;
+            Source = source;
         }
+
+        internal DxfDatabase Source { get; }
 
         /// <summary>
         /// Gets the block, a copy in a small drawing of its own: its name, base point, units and flags, all its attribute

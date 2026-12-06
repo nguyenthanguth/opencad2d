@@ -326,7 +326,7 @@ namespace OpenCAD2D
                 // A start of frame, not of the Huffman (C4), arithmetic (CC) tables or JPG (C8): its height, then width.
                 if (marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC)
                 {
-                    if (at + 9 > b.Length)
+                    if (length < 7 || at + 9 > b.Length)
                     {
                         return false;
                     }

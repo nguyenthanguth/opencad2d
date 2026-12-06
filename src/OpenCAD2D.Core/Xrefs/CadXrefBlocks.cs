@@ -63,9 +63,14 @@ namespace OpenCAD2D
 
             foreach (CadExternalReference row in document.Xrefs.GetReferences())
             {
+                if (row.IsImage || row.IsPdf)
+                {
+                    continue;
+                }
+
                 string word = Word(row, document.Xrefs);
 
-                if (row.IsImage || row.IsPdf || word == null || !seen.Add(row.Name))
+                if (word == null || !seen.Add(row.Name))
                 {
                     continue;
                 }

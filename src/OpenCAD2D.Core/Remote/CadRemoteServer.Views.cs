@@ -30,9 +30,7 @@ namespace OpenCAD2D
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
                 // The name of the parameter that .NET adds on a second line is the server's, not the client's.
-                string message = ex.Message;
-                int line = message.IndexOfAny(new[] { '\r', '\n' });
-                throw new Refusal(line < 0 ? message : message.Substring(0, line));
+                throw new Refusal(FirstLine(ex));
             }
         }
 

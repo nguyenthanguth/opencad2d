@@ -141,50 +141,51 @@ namespace OpenCAD2D
                 list.Add(frameItem);
             }
 
-            // PDFFRAME 2 shows the frame and leaves it out of a plot; a frame that stands for an underlay not drawn is left off a plot too.
+            if (scene == null && shown && found == null && saved.Length > 0 && ring.Length >= 6)
+            {
+                // Reuse AddCornerLabel; use exact edge vectors for a 4-corner frame and the bounding box for polygonal clips.
+                double x,
+                    y,
+                    ux,
+                    uy,
+                    vx,
+                    vy;
+
+                if (ring.Length == 8)
+                {
+                    x = ring[0];
+                    y = ring[1];
+                    ux = ring[2] - ring[0];
+                    uy = ring[3] - ring[1];
+                    vx = ring[6] - ring[0];
+                    vy = ring[7] - ring[1];
+                }
+                else
+                {
+                    DisplayBox box = DisplayBox.Empty;
+
+                    for (int i = 0; i + 1 < ring.Length; i += 2)
+                    {
+                        box = box.Add(ring[i], ring[i + 1]);
+                    }
+
+                    x = box.MinX;
+                    y = box.MinY;
+                    ux = box.Width;
+                    uy = 0.0;
+                    vx = 0.0;
+                    vy = box.Height;
+                }
+
+                AddCornerLabel(saved, x, y, ux, uy, vx, vy, list, style, handle, layerName);
+            }
+
+            // PDFFRAME 2 shows the frame and leaves it out of a plot; a frame (and missing-file label) for an underlay not drawn is left off a plot too.
             if (frames != 1 || scene == null)
             {
                 for (int k = framesFrom; k < list.Items.Count; k++)
                 {
                     list.Items[k].IsNotPlotted = true;
-                }
-            }
-
-            if (scene == null && shown && found == null && saved.Length > 0 && ring.Length >= 8)
-            {
-                // The file's name in the corner of the frame, a tenth of its shorter side high.
-                double ux = ring[2] - ring[0];
-                double uy = ring[3] - ring[1];
-                double vx = ring[6] - ring[0];
-                double vy = ring[7] - ring[1];
-                double width = Math.Sqrt(ux * ux + uy * uy);
-                double height = Math.Sqrt(vx * vx + vy * vy);
-                double size = Math.Min(width, height) / 10.0;
-
-                if (size > 0.0)
-                {
-                    double ax = ux / width;
-                    double ay = uy / width;
-                    double bx = vx / height;
-                    double by = vy / height;
-                    list.Add(
-                        Text(
-                            FaceOf(null),
-                            saved,
-                            ring[0] + (ax + bx) * size / 2.0,
-                            ring[1] + (ay + by) * size / 2.0,
-                            size,
-                            Math.Atan2(uy, ux),
-                            1.0,
-                            0,
-                            0,
-                            style,
-                            handle,
-                            layerName,
-                            0.0,
-                            false
-                        )
-                    );
                 }
             }
         }
@@ -274,16 +275,29 @@ namespace OpenCAD2D
             {
                 double w = widthPoints * placement.InchesPerPoint;
                 double h = heightPoints * placement.InchesPerPoint;
+                DisplayBox bounds = DisplayBox
+                    .Empty.Add(placement.XInches(0.0, 0.0), placement.YInches(0.0, 0.0))
+                    .Add(placement.XInches(w, 0.0), placement.YInches(w, 0.0))
+                    .Add(placement.XInches(w, h), placement.YInches(w, h))
+                    .Add(placement.XInches(0.0, h), placement.YInches(0.0, h));
+
+                for (int i = 0; i + 1 < ring.Length; i += 2)
+                {
+                    bounds = bounds.Add(ring[i], ring[i + 1]);
+                }
+
+                double pad = Math.Max(Math.Max(bounds.Width, bounds.Height), 1.0);
+                bounds = bounds.Inflate(pad);
                 double[] outer =
                 {
-                    placement.XInches(-w, -h),
-                    placement.YInches(-w, -h),
-                    placement.XInches(2 * w, -h),
-                    placement.YInches(2 * w, -h),
-                    placement.XInches(2 * w, 2 * h),
-                    placement.YInches(2 * w, 2 * h),
-                    placement.XInches(-w, 2 * h),
-                    placement.YInches(-w, 2 * h),
+                    bounds.MinX,
+                    bounds.MinY,
+                    bounds.MaxX,
+                    bounds.MinY,
+                    bounds.MaxX,
+                    bounds.MaxY,
+                    bounds.MinX,
+                    bounds.MaxY,
                 };
                 var slit = new List<double>(outer);
                 slit.Add(outer[0]);
@@ -398,20 +412,27 @@ namespace OpenCAD2D
                 }
 
                 int before = list.Count;
-                AddPdfItem(item, placement, look, styles, list, handle, layerName, underlay);
+                DisplayClipRegion beforeClip = region != null ? list.PushClipRegion(region) : null;
+
+                try
+                {
+                    AddPdfItem(item, placement, look, styles, list, handle, layerName, underlay);
+                }
+                finally
+                {
+                    if (region != null)
+                    {
+                        list.PopClip(beforeClip);
+                    }
+                }
 
                 // The snaps take the lines of a PDF (End, Mid, Int of its strokes) while PDFOSNAP is on; its filled shapes and letters
                 // give none, and with PDFOSNAP off nothing does.
                 bool snaps = (_document?.PdfOsnap ?? true) && !(item is PdfFill) && !(item is PdfWords);
 
-                for (int k = before; k < list.Count; k++)
+                if (!snaps)
                 {
-                    if (region != null)
-                    {
-                        list.Items[k].BlockClip = region;
-                    }
-
-                    if (!snaps)
+                    for (int k = before; k < list.Count; k++)
                     {
                         list.Items[k].IsFrameInside = true;
                     }
@@ -518,15 +539,31 @@ namespace OpenCAD2D
                 case PdfStroke stroke:
                 {
                     double[] dashes = null;
+                    double unit = placement.Unit;
 
-                    if (stroke.Dash != null && placement.Unit > 0.0)
+                    if (stroke.Dash != null && unit > 0.0 && !double.IsInfinity(unit))
                     {
                         dashes = new double[stroke.Dash.Length % 2 == 1 ? stroke.Dash.Length * 2 : stroke.Dash.Length];
 
                         for (int i = 0; i < dashes.Length; i++)
                         {
-                            dashes[i] = stroke.Dash[i % stroke.Dash.Length] * placement.Unit;
+                            double d = stroke.Dash[i % stroke.Dash.Length] * unit;
+
+                            if (double.IsNaN(d) || double.IsInfinity(d))
+                            {
+                                dashes = null;
+                                break;
+                            }
+
+                            dashes[i] = d;
                         }
+                    }
+
+                    double phase = stroke.Phase * unit;
+
+                    if (double.IsNaN(phase) || double.IsInfinity(phase))
+                    {
+                        phase = 0.0;
                     }
 
                     DisplayStyle style = PdfStyle(
@@ -535,7 +572,7 @@ namespace OpenCAD2D
                         stroke.Rgb,
                         Math.Round(stroke.Width * 25.4 / 72.0, 2),
                         dashes,
-                        stroke.Phase * placement.Unit
+                        phase
                     );
 
                     for (int i = 0; i < stroke.Lines.Count; i++)

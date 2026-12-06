@@ -67,22 +67,22 @@ def _start_runtime() -> None:
         pythonnet.load("coreclr", runtime_config=str(_FOLDER / "opencad2d.runtimeconfig.json"))
 
 
-def _lib_dir() -> Path:
-    """The folder holding the .NET assemblies: ``OPENCAD2D_LIB`` when set, else ``lib`` beside this package."""
+def _lib_folder() -> Path:
+    """The folder that holds our .NET assemblies: ``OPENCAD2D_LIB`` where set, else ``lib`` beside this package."""
     return Path(os.environ.get("OPENCAD2D_LIB", "").strip() or _FOLDER / "lib")
 
 
 def _loaded_assemblies() -> set[str]:
-    """The simple names of the assemblies already loaded in the current AppDomain."""
+    """The simple names of the .NET assemblies currently loaded in the AppDomain."""
     app_domain = importlib.import_module("System").AppDomain
-    return {assembly.GetName().Name for assembly in app_domain.CurrentDomain.GetAssemblies()}
+    return {str(assembly.GetName().Name) for assembly in app_domain.CurrentDomain.GetAssemblies()}
 
 
 def _load_assemblies() -> None:
     """Adds each of our assemblies from ``OPENCAD2D_LIB`` where it is set, else from ``lib``, unless one of that name is
     already loaded in the AppDomain."""
     clr = importlib.import_module("clr")
-    lib = _lib_dir()
+    lib = _lib_folder()
     loaded = _loaded_assemblies()
     for name in _ASSEMBLIES:
         if name not in loaded:

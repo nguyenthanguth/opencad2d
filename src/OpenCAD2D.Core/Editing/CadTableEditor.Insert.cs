@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -74,6 +75,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("A block is put in a cell at a scale above nought.");
             }
 
+            if (!Guard.IsFinite(rotation))
+            {
+                return CadEditResult.Refuse("A block's rotation must be a finite angle.");
+            }
+
             var one = new DxfCellRange(row, column, row, column);
             refused = LockedIn(table, one, true, false);
 
@@ -91,7 +97,7 @@ namespace OpenCAD2D
                     t.SetBlockScale(row, column, scale);
                 }
 
-                t.SetBlockRotation(row, column, rotation * Math.PI / 180.0);
+                t.SetBlockRotation(row, column, rotation * (Math.PI / 180.0));
 
                 if (alignment.HasValue)
                 {

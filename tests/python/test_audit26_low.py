@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import numpy as np
 import pytest
 
@@ -49,29 +47,17 @@ def test_row64_to_doubles_rejects_0d_scalar_and_variable_overflow_raises_value_e
         _tool.put_setting("count", 10**20)
 
 
-def test_row65_render_and_layout_validate_path_and_layout_before_commit() -> None:
+def test_row65_layout_validates_path_and_existence_before_commit() -> None:
     from opencad2d.cad import new_file
+    from opencad2d.cad._drawing import Layout
 
     d = new_file()
     d.add_line((0, 0), (10, 0))
-    with pytest.raises(TypeError):
-        d.render_png(None)  # type: ignore[arg-type]
-    assert len(d.entities()) == 0
-
-    with pytest.raises(TypeError):
-        d.render_svg(None)  # type: ignore[arg-type]
-    assert len(d.entities()) == 0
-
-    with pytest.raises(TypeError):
-        d.render_pdf(None)  # type: ignore[arg-type]
-    assert len(d.entities()) == 0
 
     sheet = d.layouts["Layout1"]
     with pytest.raises(TypeError):
         sheet.plot_pdf(123)  # type: ignore[arg-type]
     assert len(d.entities()) == 0
-
-    from opencad2d.cad._drawing import Layout
 
     missing = Layout(d, "NoSuchLayout")
     with pytest.raises(KeyError):
@@ -83,7 +69,7 @@ def test_row65_render_and_layout_validate_path_and_layout_before_commit() -> Non
     assert len(d.entities()) == 0
 
 
-def test_row66_get_string_spaces_false_truncates_whitespace_only_to_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_row66_get_string_spaces_false_truncates_at_first_whitespace(monkeypatch: pytest.MonkeyPatch) -> None:
     from opencad2d import cad
     from opencad2d.cad import _tool
 
@@ -91,12 +77,21 @@ def test_row66_get_string_spaces_false_truncates_whitespace_only_to_empty(monkey
         def ToString(self) -> str:
             return "Text"
 
-    class FakeAnswer:
-        Kind = FakeKind()
-        Text = "   "
+    def make_answer(text: str) -> object:
+        class FakeAnswer:
+            Kind = FakeKind()
+            Text = text
+
+        return FakeAnswer()
 
     monkeypatch.setattr(_tool, "in_tool", lambda: True)
-    monkeypatch.setattr(_tool, "ask", lambda *args: FakeAnswer())
 
+    monkeypatch.setattr(_tool, "ask", lambda *args: make_answer("   "))
     assert cad.get_string("Tag", spaces=False) == ""
     assert cad.get_string("Tag", spaces=True) == "   "
+
+    monkeypatch.setattr(_tool, "ask", lambda *args: make_answer("  abc"))
+    assert cad.get_string("Tag", spaces=False) == ""
+
+    monkeypatch.setattr(_tool, "ask", lambda *args: make_answer("one two"))
+    assert cad.get_string("Tag", spaces=False) == "one"

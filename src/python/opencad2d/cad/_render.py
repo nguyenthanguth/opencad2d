@@ -12,7 +12,7 @@ import ctypes
 import importlib
 from typing import Any
 
-from opencad2d import _lib_dir, _loaded_assemblies, runtime  # pyright: ignore[reportPrivateUsage]
+from opencad2d import _lib_folder, _loaded_assemblies, runtime  # pyright: ignore[reportPrivateUsage]
 
 _NATIVE = "libSkiaSharp.dll"
 # On .NET Framework python.exe has no binding redirects, so these load first, in the order each needs the one before.
@@ -34,7 +34,7 @@ def load() -> Any:
     global _loaded
     if _loaded is not None:
         return _loaded
-    lib = _lib_dir()
+    lib = _lib_folder()
     # The native library is loaded by its full path: once a module of that name is in the process, SkiaSharp's DllImport binds to
     # it on both runtimes, where .NET Framework would look only beside python.exe, in System32 and on the PATH.
     native = next((p for p in (lib / _NATIVE, lib / "runtimes" / "win-x64" / "native" / _NATIVE) if p.is_file()), None)
