@@ -157,6 +157,16 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>Gets whether a point prompt accepts only 2D coordinates (x,y), refusing 3D x,y,z (as AutoCAD's LIMMIN, LIMMAX, SNAPBASE, SNAPUNIT, GRIDUNIT).</summary>
+        internal bool IsPlanar { get; private set; }
+
+        /// <summary>Restricts a point prompt to 2D coordinates (<see cref="IsPlanar"/>).</summary>
+        internal CadPrompt Planar()
+        {
+            IsPlanar = true;
+            return this;
+        }
+
         /// <summary>Makes a number typed a distance from the last point (<see cref="FromLastPoint"/>).</summary>
         internal CadPrompt MeasuringFromLastPoint()
         {

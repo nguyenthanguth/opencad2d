@@ -1279,12 +1279,12 @@ Variables added for routines:
 | `PROGRAM` | `"acad"`, read-only (as in AutoCAD 2021, so routines that test `PROGRAM` take AutoCAD's path) |
 | `PLATFORM` | `"Microsoft Windows NT Version 6.2 (x64)"`, read-only (as in AutoCAD 2021) |
 | `ACADVER` | `"24.0"`, read-only: the AutoCAD version whose behaviour the presenter follows, so a routine that checks the version takes AutoCAD 2021's path |
-| `ERRNO` | `-32768` to `32767`, 0 at first, kept for the session without undo |
+| `ERRNO` | `0` to `32767` in `SETVAR` (`-32768` to `32767` in AutoLISP `setvar`), 0 at first, kept for the session without undo |
 | `OSMODE` (headless) | `0` to `32767`, `167` at first, registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
 | `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script |
 | `CMDNAMES` | read-only: the name of the command running, `""` for none |
 | `UCSXDIR`, `UCSYDIR` | read-only: the axes of the UCS |
-| `LISPINIT` | read-only, 1 |
+| `LISPINIT` | `0` or `1`, 1 at first, undone by `U`, persisted in settings |
 | `BLIPMODE`, `MENUECHO` | kept and without effect |
 | `NOMUTT` | 0 or 1, kept for the session, 0 at first; with 1 and CMDECHO on, a routine's `command` writes [one line](#nomutt) and no prompts |
 | every dimension variable | `DIMASZ`, `DIMTXSTY`, `DIMSAH`, `DIMBLK1` and the rest, as system variables of the drawing's header, typed alone or set with SETVAR with AutoCAD's prompts (`Enter new value for DIMSAH <OFF>:` takes ON or OFF); the name of an arrowhead (`DIMBLK`, `DIMBLK1`, `DIMBLK2`, `DIMLDRBLK`) is read without its underscore, `"_None"` as `"None"` and `"_DOT"` as `"Dot"`, a period is the default, `""` is refused and an unknown block writes `Block "nosuch" not defined` before the refusal |

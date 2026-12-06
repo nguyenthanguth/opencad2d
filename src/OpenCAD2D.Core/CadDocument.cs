@@ -790,13 +790,19 @@ namespace OpenCAD2D
         /// </summary>
         public double DefaultLineWeight { get; set; } = 0.25;
 
+        private int _oleFrame = 2;
+
         /// <summary>
         /// Gets or sets whether the frames of OLE objects are drawn and plotted, as AutoCAD's OLEFRAME: 0 for no frame, 1 for
-        /// frames shown and plotted, 2, the default, for frames shown and left off a plot. AutoCAD saves it in the drawing;
-        /// a DXF has no place for it, so it lasts as long as the document is open. A display list already made keeps its
-        /// frames until <see cref="Regen"/>.
+        /// frames shown and plotted, 2, the default, for frames shown and left off a plot. Kept in the drawing's
+        /// <c>AcDbVariableDictionary</c> where supported, falling back to memory on older versions. A display list already made
+        /// keeps its frames until <see cref="Regen"/>.
         /// </summary>
-        public int OleFrame { get; set; } = 2;
+        public int OleFrame
+        {
+            get => CadCommands.ReadDrawingIntVariable(Database, "OLEFRAME", 2, _oleFrame, 0, 2);
+            set => CadCommands.WriteDrawingIntVariable(Database, "OLEFRAME", value, v => _oleFrame = v);
+        }
 
         /// <summary>
         /// Gets or sets AutoCAD's REVCLOUDGRIPS: whether a revision cloud shows the few grips of the shape it goes round, the

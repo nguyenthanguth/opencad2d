@@ -569,7 +569,7 @@ namespace OpenCAD2D
                 ? value
                 : 0;
 
-        private static bool CanWriteDictionaryVariable(DxfDatabase database) =>
+        internal static bool CanWriteDictionaryVariable(DxfDatabase database) =>
             database.NamedObjectsDictionary != null
             && (database.File.HasClass("DICTIONARYVAR") || database.File.ListsClasses());
 

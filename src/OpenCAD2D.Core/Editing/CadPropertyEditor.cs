@@ -1201,6 +1201,12 @@ namespace OpenCAD2D
                 : color.ColorIndex.ToString(CultureInfo.InvariantCulture);
         }
 
+        /// <summary>Builds a transparency from AutoCAD's CETRANSPARENCY code: -1 ByLayer, -2 ByBlock, or 0 to 90 per cent.</summary>
+        internal static DxfTransparency TransparencyFromCode(int code) =>
+            code == -1 ? DxfTransparency.ByLayer
+            : code == -2 ? DxfTransparency.ByBlock
+            : new DxfTransparency((byte)Math.Floor(255.0 * (100 - code) / 100.0));
+
         /// <summary>
         /// A transparency as the palette writes it: ByLayer, ByBlock, or the per cent a whole number from 0, solid, to 90, which
         /// is the alpha 255 for 0 and 178 for 30 (255 times the part left, kept whole), as AutoCAD keeps it.
@@ -1226,7 +1232,7 @@ namespace OpenCAD2D
                 && percent <= 90
             )
             {
-                transparency = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
+                transparency = TransparencyFromCode(percent);
                 return null;
             }
 

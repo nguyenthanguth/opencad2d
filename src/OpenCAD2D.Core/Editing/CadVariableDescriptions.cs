@@ -45,7 +45,6 @@ namespace OpenCAD2D
             ["TRUSTEDPATHS"] = "The folders a routine file may load from without a question, parted by semicolons.",
             ["LEGACYCODESEARCH"] =
                 "1 lets a routine be found in the old way, by the folder you are in; 0 searches only the trusted ones.",
-            ["USRTIMER"] = "1 runs the user timer, 0 stops it. TDUSRTIMER shows how long it has run.",
             ["UNDOCTL"] =
                 "The state of Undo, as a sum: 1 on, 2 one step only, 4 automatic, 8 a group open, 16 combine, 32 layer.",
             ["DATE"] =

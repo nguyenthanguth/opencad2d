@@ -1612,11 +1612,42 @@ namespace OpenCAD2D
         /// <summary>The block INSERT placed last, which -INSERT offers next, as AutoCAD's INSNAME.</summary>
         internal string LastBlock { get; set; }
 
+        private string _dimLayer;
+        private string _textLayer;
+
         /// <summary>The layer new dimensions are put on, as AutoCAD's DIMLAYER that DIM's LAyer sets; null for the current layer.</summary>
-        internal string DimLayer { get; set; }
+        internal string DimLayer
+        {
+            get => CadCommands.ReadDrawingLayerVariable(Document.Database, "DIMLAYER", _dimLayer);
+            set
+            {
+                _dimLayer = string.IsNullOrEmpty(value) || value == "." ? null : value;
+
+                if (CadCommands.CanWriteDictionaryVariable(Document.Database))
+                {
+                    Document.Database.SetVariable("DIMLAYER", _dimLayer ?? ".");
+                }
+            }
+        }
 
         /// <summary>The layer new text (TEXT and MTEXT) is put on, as AutoCAD's TEXTLAYER; null for the current layer.</summary>
-        internal string TextLayer { get; set; }
+        internal string TextLayer
+        {
+            get => CadCommands.ReadDrawingLayerVariable(Document.Database, "TEXTLAYER", _textLayer);
+            set
+            {
+                _textLayer = string.IsNullOrEmpty(value) || value == "." ? null : value;
+
+                if (CadCommands.CanWriteDictionaryVariable(Document.Database))
+                {
+                    Document.Database.SetVariable("TEXTLAYER", _textLayer ?? ".");
+                }
+            }
+        }
+
+        internal void SetDimLayerMemory(string value) => _dimLayer = value;
+
+        internal void SetTextLayerMemory(string value) => _textLayer = value;
 
         /// <summary>
         /// REVCLOUDARCSTYLE: the style of the arcs REVCLOUD draws, "Normal" or "Calligraphy" as its Style option sets it. SETVAR
@@ -2722,10 +2753,11 @@ namespace OpenCAD2D
             else
             {
                 string[] parts = text.Split(',');
+                bool planar = Prompt?.IsPlanar == true;
 
                 if (
                     parts.Length < 2
-                    || parts.Length > 3
+                    || parts.Length > (planar ? 2 : 3)
                     || !TryLength(parts[0], out double x)
                     || !TryLength(parts[1], out double y)
                     || (parts.Length == 3 && !TryLength(parts[2], out _))

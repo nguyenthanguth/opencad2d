@@ -154,8 +154,32 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the colour behind the lines of a new hatch's pattern; null for none, as HPBACKGROUNDCOLOR's "." says.</summary>
         public DxfColor BackgroundColor { get; set; }
 
+        private string _layer;
+
+        /// <summary>The owning document's database accessor when these settings belong to an open document, so <see cref="Layer"/> stays backed by <c>HPLAYER</c> in <c>AcDbVariableDictionary</c>.</summary>
+        internal Func<DxfDatabase> LayerDatabase { get; set; }
+
         /// <summary>Gets or sets the layer a new hatch is on; null for the current layer, as HPLAYER's "." says. A layer the drawing has not (any more) leaves the hatch on the current one.</summary>
-        public string Layer { get; set; }
+        public string Layer
+        {
+            get
+            {
+                DxfDatabase db = LayerDatabase?.Invoke();
+                return db != null ? CadCommands.ReadDrawingLayerVariable(db, "HPLAYER", _layer) : _layer;
+            }
+            set
+            {
+                _layer = string.IsNullOrEmpty(value) || value == "." ? null : value;
+                DxfDatabase db = LayerDatabase?.Invoke();
+
+                if (db != null && CadCommands.CanWriteDictionaryVariable(db))
+                {
+                    db.SetVariable("HPLAYER", _layer ?? ".");
+                }
+            }
+        }
+
+        internal void SetLayerMemory(string value) => _layer = value;
 
         /// <summary>Gets or sets how much a new hatch lets show through; null for the current setting, as HPTRANSPARENCY's "." says.</summary>
         public DxfTransparency? Transparency { get; set; }
@@ -171,7 +195,13 @@ namespace OpenCAD2D
 
         /// <summary>Gets a copy.</summary>
         /// <returns>The copy.</returns>
-        public CadHatchSettings Clone() => (CadHatchSettings)MemberwiseClone();
+        public CadHatchSettings Clone()
+        {
+            var copy = (CadHatchSettings)MemberwiseClone();
+            copy._layer = Layer;
+            copy.LayerDatabase = null;
+            return copy;
+        }
 
         /// <summary>
         /// Reads the settings of a hatch, as HATCHEDIT shows them: its type, pattern, angle in degrees, scale, spacing, double,
@@ -476,8 +506,49 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the value is null.</exception>
         public CadHatchSettings HatchSettings
         {
-            get => _hatchSettings;
-            set => _hatchSettings = value ?? throw new ArgumentNullException(nameof(value));
+            get
+            {
+                if (_hatchSettings.LayerDatabase == null)
+                {
+                    _hatchSettings.LayerDatabase = () => Database;
+                }
+
+                return _hatchSettings;
+            }
+            set
+            {
+                if (value == null)
+                {
+                    throw new ArgumentNullException(nameof(value));
+                }
+
+                if (ReferenceEquals(_hatchSettings, value))
+                {
+                    return;
+                }
+
+                if (_hatchSettings != null && _hatchSettings.LayerDatabase != null)
+                {
+                    _hatchSettings.SetLayerMemory(_hatchSettings.Layer);
+                    _hatchSettings.LayerDatabase = null;
+                }
+
+                string layer = value.Layer;
+                _hatchSettings = value;
+                _hatchSettings.LayerDatabase = () => Database;
+
+                if (
+                    CadCommands.CanWriteDictionaryVariable(Database)
+                    && !string.Equals(
+                        CadCommands.ReadDrawingLayerVariable(Database, "HPLAYER", null),
+                        layer,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    Database.SetVariable("HPLAYER", layer ?? ".");
+                }
+            }
         }
 
         /// <summary>
