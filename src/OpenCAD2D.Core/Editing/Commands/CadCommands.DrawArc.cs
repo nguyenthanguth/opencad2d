@@ -29,6 +29,7 @@ namespace OpenCAD2D
                 if (going == null)
                 {
                     c.Write("No line or arc to continue.");
+                    c.Write("*Invalid*");
                     yield break;
                 }
 
@@ -92,56 +93,46 @@ namespace OpenCAD2D
                     GeoPoint2 second = c.Input.Point;
                     GeoPoint2 first = start;
 
-                    while (true)
+                    yield return CadPrompt
+                        .ForPoint("Specify end point of arc", second)
+                        .Previewing(
+                            CadPreview.MakingOne(c, input => ArcThrough(c, first, second, input.Point, elevation))
+                        );
+
+                    if (!c.Input.IsPoint)
                     {
-                        yield return CadPrompt
-                            .ForPoint("Specify end point of arc", second)
-                            .Previewing(
-                                CadPreview.MakingOne(c, input => ArcThrough(c, first, second, input.Point, elevation))
-                            );
+                        yield break;
+                    }
 
-                        if (!c.Input.IsPoint)
-                        {
-                            yield break;
-                        }
+                    GeoPoint2 last = c.Input.Point;
 
-                        GeoPoint2 last = c.Input.Point;
-
+                    if (
+                        CadGrips.ArcThrough(start, second, last, out GeoPoint2 through, out double radius, out _, out _)
+                    )
+                    {
                         if (
-                            CadGrips.ArcThrough(
-                                start,
-                                second,
-                                last,
-                                out GeoPoint2 through,
-                                out double radius,
-                                out _,
-                                out _
-                            )
+                            AddedHandle(
+                                c.Apply(null, s => s.Append(c.Space, ArcThrough(c, first, second, last, elevation)))
+                            ) != null
                         )
                         {
-                            if (
-                                AddedHandle(
-                                    c.Apply(null, s => s.Append(c.Space, ArcThrough(c, first, second, last, elevation)))
-                                ) != null
-                            )
-                            {
-                                // Drawn counter-clockwise where the second point lies left of the way from the start to the end.
-                                GeoVector2 outward = (last - through) / radius;
-                                bool ccw = Cross(last - start, second - start) < 0.0;
-                                RememberLast(
-                                    c,
-                                    last,
-                                    ccw ? new GeoVector2(-outward.Y, outward.X) : new GeoVector2(outward.Y, -outward.X),
-                                    true,
-                                    elevation
-                                );
-                            }
-
-                            yield break;
+                            // Drawn counter-clockwise where the second point lies left of the way from the start to the end.
+                            GeoVector2 outward = (last - through) / radius;
+                            bool ccw = Cross(last - start, second - start) < 0.0;
+                            RememberLast(
+                                c,
+                                last,
+                                ccw ? new GeoVector2(-outward.Y, outward.X) : new GeoVector2(outward.Y, -outward.X),
+                                true,
+                                elevation
+                            );
                         }
 
-                        c.Write("*Invalid* The three points lie in a line.");
+                        yield break;
                     }
+
+                    c.Write("*Invalid*");
+                    yield break;
                 }
 
                 if (!c.Input.Is("Center"))
@@ -201,13 +192,14 @@ namespace OpenCAD2D
 
             if (radius <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("*Invalid* The start point is the center.");
+                c.Write("*Invalid*");
                 yield break;
             }
 
             double a0 = Math.Atan2(start.Y - center.Y, start.X - center.X);
             yield return CadPrompt
                 .ForPoint("Specify end point of arc" + HoldCtrl, center, new[] { "Angle", "chord Length" })
+                .Refusing("2D point or option keyword required.")
                 .Previewing(
                     CadPreview.MakingOne(
                         c,
@@ -248,6 +240,8 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForDistance("Specify length of chord" + HoldCtrl, start)
+                    .Refusing("Requires numeric distance or second point.")
+                    .RefusingNumbers(2)
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
@@ -360,7 +354,7 @@ namespace OpenCAD2D
 
             if (length <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("*Invalid* The start and end points are one point.");
+                c.Write("*Invalid*");
                 yield break;
             }
 
@@ -430,6 +424,8 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForDistance("Specify radius of arc" + HoldCtrl, end)
+                    .Refusing("Requires numeric distance or second point.")
+                    .RefusingNumbers(2)
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
@@ -630,7 +626,7 @@ namespace OpenCAD2D
         {
             if (!Leaving(c, start, way, end, out GeoPoint2 center, out double radius, out double sweep))
             {
-                c.Write("*Invalid* The end point lies on the tangent.");
+                c.Write("*Invalid*");
                 return;
             }
 

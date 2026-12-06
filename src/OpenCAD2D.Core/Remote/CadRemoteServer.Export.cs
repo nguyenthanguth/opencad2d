@@ -25,6 +25,11 @@ namespace OpenCAD2D
 
             double tolerance = NumberMember(request, "tolerance", 0.001);
             double cap = NumberMember(request, "maxEdges", int.MaxValue);
+            if (TextMember(request, "path") != null && document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             string file = TextMember(request, "path") == null ? null : OutputTarget(document, request, ".json");
 
             try

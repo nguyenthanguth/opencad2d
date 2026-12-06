@@ -213,7 +213,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { 200.0, 210.0, 240.0, 280.0 }, Centres(document));
             Run(session, "U");
             Assert.Equal(new[] { 200.0, 210.0 }, Centres(document));
-            Run(session, "U", Enter);
+            Run(session, "U");
+            Assert.Contains("Command has been completely undone.", session.History);
+            Assert.Equal("Specify second point or [Array] <use first point as displacement>:", session.PromptText);
+            Run(session, Esc);
             Assert.Equal(new[] { 200.0 }, Centres(document));
         }
 

@@ -65,12 +65,12 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "TR");
             Assert.Contains("Current settings: Projection=UCS, Edge=None, Mode=Quick", session.History);
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/eRase]:",
+                "Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase]:",
                 session.PromptText
             );
             Run(session, P(50, 0));
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/eRase/Undo]:",
+                "Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase/Undo]:",
                 session.PromptText
             );
             Run(session, Enter);
@@ -184,11 +184,16 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "TR", "O");
             Assert.Equal("Enter a trim mode option [Quick/Standard] <Quick>:", session.PromptText);
             Run(session, "S");
+            Assert.Equal(
+                "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/Edge/eRase]:",
+                session.PromptText
+            );
+            Run(session, "T");
             Assert.Contains("Select cutting edges ...", session.History);
             Assert.Equal("Select objects or <select all>:", session.PromptText);
             Run(session, new[] { near.Handle }, Enter);
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [Fence/Crossing/mOde/Project/Edge/eRase]:",
+                "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/Edge/eRase]:",
                 session.PromptText
             );
             Run(session, P(90, 0), Enter);
@@ -212,7 +217,7 @@ namespace OpenCAD2D.UnitTest
             DxfLine edge = Line(50, 5, 50, 10);
             CadDocument document = Drawing(h, edge);
 
-            Start(document, "TR", "O", "S", new[] { edge.Handle }, Enter, "E", "E", P(80, 0), Enter);
+            Start(document, "TR", "O", "S", "T", new[] { edge.Handle }, Enter, "E", "E", P(80, 0), Enter);
             NearLine(Entity<DxfLine>(document, h.Handle), 0, 0, 50, 0);
         }
 
@@ -225,7 +230,7 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "EX");
             Assert.Equal(
-                "Select object to extend or shift-select to trim or [Boundary edges/Fence/Crossing/mOde/Project/Edge]:",
+                "Select object to extend or shift-select to trim or [Boundary edges/Crossing/mOde/Project]:",
                 session.PromptText
             );
             Run(session, P(35, 0), Enter);
@@ -282,7 +287,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Drawing(v1, v2, v3, Line(0, 5, 40, 5));
 
             CadCommandSession session = Start(document, "TR", "F");
-            Assert.Equal("Specify first fence point:", session.PromptText);
+            Assert.Equal("Specify first fence point or pick/drag cursor:", session.PromptText);
             Run(session, P(15, 8));
             Assert.Equal("Specify next fence point or [Undo]:", session.PromptText);
             Run(session, P(35, 8), Enter, Enter);
@@ -321,7 +326,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
             NearLine(Entity<DxfLine>(document, h.Handle), 0, 0, 100, 0);
             Assert.Equal(
-                "Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/eRase]:",
+                "Select object to trim or shift-select to extend or [cuTting edges/Crossing/mOde/Project/eRase]:",
                 session.PromptText
             );
             Run(session, Enter);
@@ -543,7 +548,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DE");
             Assert.Equal("Enter delta length or [Angle] <0.0000>:", session.PromptText);
             Run(session, "10");
-            Assert.Equal("Select an object to change:", session.PromptText);
+            Assert.Equal("Select an object to change or [Undo]:", session.PromptText);
             Run(session, P(90, 0));
             NearLine(Entity<DxfLine>(document, line.Handle), 0, 0, 110, 0);
             Assert.Equal("Select an object to change or [Undo]:", session.PromptText);
@@ -568,7 +573,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "LEN", P(10 * Math.Sqrt(0.5), 10 * Math.Sqrt(0.5)));
             Assert.Contains("Current length: 15.7080, included angle: 90", session.History);
             Run(session, "T", "A");
-            Assert.Equal("Specify total angle <57.2958>:", session.PromptText);
+            Assert.Equal("Specify total angle <57>:", session.PromptText);
             Run(session, "180", P(1, 10), Enter);
             DxfArc run = Entity<DxfArc>(document, arc.Handle);
             Assert.Equal(0.0, run.StartAngle, 9);

@@ -115,16 +115,10 @@ namespace OpenCAD2D.UnitTest
 
             string[] said = session.History.Skip(before).ToArray();
             Assert.Equal(
-                new[]
-                {
-                    "Select objects: 60,5",
-                    "No Endpoint found for specified point.",
-                    "*Invalid selection*",
-                    "Expects a point or",
-                },
-                said.Take(4)
+                new[] { "Select objects: 60,5", "No Endpoint found for specified point.", "*Invalid selection*" },
+                said.Take(3)
             );
-            Assert.StartsWith("Window/Last/Crossing/BOX/ALL", said[4]);
+            Assert.StartsWith("Expects a point or Window/Last/Crossing/BOX/ALL", said[3]);
             Assert.Equal("Select objects:", session.PromptText);
             Assert.False(session.IsWindowOpen);
 
@@ -147,8 +141,7 @@ namespace OpenCAD2D.UnitTest
                     "Select object: 60,5",
                     "No Endpoint found for specified point.",
                     "*Invalid selection*",
-                    "Expects a point or",
-                    "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon",
+                    "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon",
                 },
                 session.History.Skip(before)
             );

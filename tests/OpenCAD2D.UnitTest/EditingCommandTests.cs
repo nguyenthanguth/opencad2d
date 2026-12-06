@@ -320,7 +320,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "X", new[] { "A7", "A1" }, Enter);
 
-            Assert.Equal("1 was not able to be exploded.", session.History.Last());
+            Assert.Contains("1 was not able to be exploded.", session.History);
             Assert.Null(document.FindEntity("A7"));
             List<DxfLine> lines = All<DxfLine>(document.ModelSpace);
             Assert.Equal(7, lines.Count);

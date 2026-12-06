@@ -424,14 +424,17 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     memory (a taskhostw at 14 GB, stopped at the maintainer's word), rerun 4909/4912 (StylePreview speed under load,
     26/26 twice alone; GrRead 15/15 three times alone), plugins 170+135, remote 482, pystubs 77, mcp 810, python 1862
     (both), csharpier green. MERGED to main.
-  - (running, 2026-12-06 evening) int28 next: a31mod (approved r2), fadefix (r3 running), a31draw, fu5, fu6, a32var
-    (in rounds/review). Gemini: a34lisp (audit34: 33 AutoLISP differences from AutoCAD), a35io (audit35: safe saves and
-    file errors, 7 HIGH), p33core (audit33 speed rows in Display/Spatial/PickIndex/Remote/MCP), audit36 (Python local vs
-    remote backends). Later: p33ren (audit33 canvas rows, after fadefix), p33lisp (audit33 LISP rows, after a34lisp).
-    GeometryHelper ghint2 (ghdw2, ghdx2a, ghdx2b, ghgeo2, ghdx2c, ghcore2 + lead fixes): full GH suite 20166/20170, one
-    red test (a layer name cut at 255 before or after escaping) waiting on an AutoCAD measurement; then GH main, Lib
-    update. ghfu1 (GH follow-ups) running. Waiting on the maintainer: a viewport 2 on a layout's first visit
-    (LAYOUTCREATEVIEWPORT) vs MCP/API-built sheets.
+  - fix3/int28 (from main 90793e77): a31mod, a31draw, fu6, fadefix, Lib 13.17.3 from GeometryHelper 080d12cd (ghint2:
+    audit29 DXF and audit30 DWG/2D geometry fixes; the R11 layer-name escape cut reverted after measuring AutoCAD),
+    dbg28 (tests on the new Lib's overflow inputs, REGION skips zero-length lines), lead fixes 1778bd4e. F3INT28:
+    build, unit 20521/20527 (5 fixed by dbg28), wpf 4917/4919, plugins 170+135, remote 482, pystubs 77, mcp 821; the
+    machine crashed (BSOD 0x3B, NVIDIA container crash loop before it) during python; after dbg28: build, unit
+    20523/20527 (3 timing tests under load, each 2/2 alone), wpf Region 3/3, python 1862 (both), csharpier green.
+    MERGED to main.
+  - (running, 2026-12-06 night) int29 next: fu5, fu7, a37mcp, a32var, p33lisp (approved). In rounds/review: p33ren r2,
+    p33core r2, a35io r3, a36py, a39txt. Gemini: plot40a/plot40b (audit40 PDF plots vs AutoCAD), dim41a/dim41b/ghdim41
+    (audit41 dimensions), ghdw3 (GH DWG writer). GeometryHelper ghint3: ghdx3, ghfu1 approved, ghdw3 to come. Waiting
+    on the maintainer: a viewport 2 on a layout's first visit (LAYOUTCREATEVIEWPORT) vs MCP/API-built sheets.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

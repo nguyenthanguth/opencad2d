@@ -103,14 +103,17 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LineEnterAtTheFirstPoint_WithNoLineOrArcDrawn_EndsTheCommand()
+        public void LineEnterAtTheFirstPoint_WithNoLineOrArcDrawn_ReportsNothingToContinueAndReasks()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
             Run(session, "LINE", Enter);
 
-            Assert.False(session.IsRunning);
+            Assert.True(session.IsRunning);
+            Assert.Equal("No line or arc to continue.", session.History.Last());
+            Assert.Equal("Specify first point:", session.PromptText);
+            Run(session, Esc);
             Assert.Empty(All<DxfLine>(document.ModelSpace));
         }
 
@@ -182,8 +185,11 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LINE", P(0, 0), P(0, 0), P(10, 5), "U", Enter);
             Run(session, "LINE", Enter);
 
-            // Nothing was drawn before and the line of no length left nothing to go on from: Enter ends the command.
-            Assert.False(session.IsRunning);
+            // Nothing was drawn before and the line of no length left nothing to go on from: Enter reports and re-asks.
+            Assert.True(session.IsRunning);
+            Assert.Equal("No line or arc to continue.", session.History.Last());
+            Assert.Equal("Specify first point:", session.PromptText);
+            Run(session, Esc);
         }
 
         [Fact]
