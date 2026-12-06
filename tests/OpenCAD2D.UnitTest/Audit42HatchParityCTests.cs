@@ -435,5 +435,79 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 18: LIST on hatches
+
+        [Fact]
+        public void Row18_ListOnPatternSolidUserAndGradientHatches_MatchesAutoCad2021Format()
+        {
+            CadDocument document = Blank();
+            document.Database.Auprec = 0;
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "40,30");
+
+            // 1. Pattern hatch: ANSI31, scale 2, angle 30, origin (10,5), associative
+            Run(session, "SETVAR", "HPORIGIN", "10,5");
+            Run(session, "-HATCH", "P", "ANSI31", "2", "30", "20,15", Enter);
+            DxfHatch patternHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+
+            Run(session, "LIST", new[] { patternHatch.Handle }, Enter);
+            Assert.Contains("                 Hatch pattern ANSI31", session.History);
+            Assert.Contains("                 Annotative: No", session.History);
+            Assert.Contains("                 Hatch scale    2.0000", session.History);
+            Assert.Contains("                 Hatch angle     30", session.History);
+            Assert.Contains("                 Associative", session.History);
+            Assert.Contains("                 Area      1200.0000", session.History);
+            Assert.Contains("                 Origin    X=  10.0000  Y=   5.0000  Z=   0.0000", session.History);
+
+            // Non-associative pattern hatch reports "Not associative"
+            Run(session, "-HATCHEDIT", new[] { patternHatch.Handle }, "DI");
+            int mark = session.History.Count;
+            Run(session, "LIST", new[] { patternHatch.Handle }, Enter);
+            Assert.Contains("                 Not associative", session.History.Skip(mark));
+
+            // 2. Gradient hatch: angle 45, Not Centered vs Centered
+            Run(session, "-HATCH", "P", "G", "GR_LINEAR", "45", "N", "20,15", Enter);
+            DxfHatch gradNotCentered = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            mark = session.History.Count;
+            Run(session, "LIST", new[] { gradNotCentered.Handle }, Enter);
+            List<string> gradLines = session.History.Skip(mark).ToList();
+            Assert.Contains("                 Hatch pattern GRADIENT", gradLines);
+            Assert.Contains("                 Annotative: No", gradLines);
+            Assert.Contains("                 Gradient Angle     45", gradLines);
+            Assert.Contains("                 Gradient Not Centered", gradLines);
+            Assert.Contains("                 Associative", gradLines);
+            Assert.Contains("                 Area      1200.0000", gradLines);
+
+            Run(session, "-HATCH", "P", "G", "GR_LINEAR", "45", "Y", "20,15", Enter);
+            DxfHatch gradCentered = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            mark = session.History.Count;
+            Run(session, "LIST", new[] { gradCentered.Handle }, Enter);
+            Assert.Contains("                 Gradient Centered", session.History.Skip(mark));
+
+            // 3. User-defined hatch: angle 15, spacing 4
+            Run(session, "-HATCH", "P", "U", "15", "4", "N", "20,15", Enter);
+            DxfHatch userHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            mark = session.History.Count;
+            Run(session, "LIST", new[] { userHatch.Handle }, Enter);
+            List<string> userLines = session.History.Skip(mark).ToList();
+            Assert.Contains("                 Hatch pattern U", userLines);
+            Assert.Contains("                 Annotative: No", userLines);
+            Assert.Contains("                 Hatch spacing for user pattern    4.0000", userLines);
+            Assert.Contains("                 Hatch angle     15", userLines);
+
+            // 4. Solid hatch
+            Run(session, "-HATCH", "P", "S", "20,15", Enter);
+            DxfHatch solidHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            mark = session.History.Count;
+            Run(session, "LIST", new[] { solidHatch.Handle }, Enter);
+            List<string> solidLines = session.History.Skip(mark).ToList();
+            Assert.Contains("                 Hatch pattern SOLID", solidLines);
+            Assert.Contains("                 Associative", solidLines);
+            Assert.Contains("                 Area      1200.0000", solidLines);
+            Assert.DoesNotContain(solidLines, l => l.Contains("Hatch scale"));
+        }
+
+        #endregion
     }
 }

@@ -2730,7 +2730,7 @@ settings (`@100<<30` ends at 86.6, 50), and `<<<` the same in the drawing's angl
 Properties palette (with the text rotation of a dimension and the start and end angles of an ellipse, from its major
 axis), the tip by the cursor and the coordinate readout write are counted the same way, east as 90 there; MEASUREGEOM's
 Angle writes the angle it measures as AutoCAD 2021 does, as the direction of that many degrees is written, so 30 degrees
-between two lines reads 60 with ANGBASE 90 and ANGDIR 1. LIST writes an ellipse and a dimension line for line as AutoCAD
+between two lines reads 60 with ANGBASE 90 and ANGDIR 1. LIST writes an ellipse, a dimension and a hatch (pattern name or `GRADIENT`/`SOLID`/`U`, annotative state, scale/spacing/angle or gradient angle and centring, associativity, area and OCS origin) line for line as AutoCAD
 2021 does: an elliptical arc from 30 to 120 degrees "Start Angle: 60" and "End Angle: 330" with ANGBASE 90 and ANGDIR 1,
 the obliquing and text angles of a dimension as directions (30 reads 60), and the rotation of a rotated dimension as an
 amount turned, by ANGDIR alone (30 reads 330 clockwise, whatever ANGBASE is). In a UCS turned 30 degrees a dimension's

@@ -390,6 +390,13 @@ namespace OpenCAD2D
                     }
 
                     yield break;
+                case DxfHatch hatch:
+                    foreach (string line in ListedHatch(c, hatch))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
             }
 
             foreach (CadPropertyGroup group in CadProperties.Describe(c.Document, space, new[] { handle }).Groups)
@@ -805,6 +812,85 @@ namespace OpenCAD2D
             return text == 360.0.ToString(format, CultureInfo.InvariantCulture)
                 ? 0.0.ToString(format, CultureInfo.InvariantCulture)
                 : text;
+        }
+
+        /// <summary>
+        /// The lines LIST writes of a hatch, as AutoCAD 2021 writes them: pattern name (or GRADIENT / SOLID / U), annotative
+        /// state, scale/spacing/angle or gradient angle/centring, associativity, filled area, and OCS origin.
+        /// </summary>
+        private static IEnumerable<string> ListedHatch(CadCommandContext c, DxfHatch hatch)
+        {
+            const string pad = "                 ";
+            string patternName =
+                hatch.IsGradient ? "GRADIENT"
+                : hatch.IsSolidFill ? "SOLID"
+                : hatch.PatternType == DxfHatchPatternType.UserDefined ? "U"
+                : hatch.PatternName;
+            yield return pad + "Hatch pattern " + patternName;
+
+            bool annotative = hatch.Annotative == DxfAnnotativeStates.True;
+
+            if (!hatch.IsSolidFill || hatch.IsGradient || annotative)
+            {
+                yield return pad + "Annotative: " + (annotative ? "Yes" : "No");
+
+                if (annotative)
+                {
+                    foreach (var scale in hatch.GetContexts())
+                    {
+                        yield return pad + "Annotative scale:  " + scale.Name;
+                    }
+                }
+            }
+
+            if (hatch.IsGradient)
+            {
+                yield return pad + "Gradient Angle " + Degrees(c, hatch.GradientAngle).PadLeft(6);
+                yield return pad + (hatch.GradientShift == 0.0f ? "Gradient Centered" : "Gradient Not Centered");
+            }
+            else if (!hatch.IsSolidFill)
+            {
+                if (hatch.PatternType == DxfHatchPatternType.UserDefined)
+                {
+                    yield return pad + "Hatch spacing for user pattern " + Length(hatch.PatternSpace).PadLeft(9);
+                }
+                else
+                {
+                    yield return pad + "Hatch scale " + Length(hatch.PatternScale).PadLeft(9);
+                }
+
+                yield return pad + "Hatch angle " + Degrees(c, hatch.PatternAngle).PadLeft(6);
+            }
+
+            yield return pad + (hatch.Associative ? "Associative" : "Not associative");
+
+            if (hatch.NumberOfLoops > 0)
+            {
+                double? area = null;
+
+                try
+                {
+                    area = hatch.Area;
+                }
+                catch (InvalidOperationException)
+                {
+                    // A hatch with an invalid edge has no area to report.
+                }
+
+                if (area.HasValue)
+                {
+                    yield return pad + "Area      " + Length(area.Value);
+                }
+            }
+
+            GeoPoint2 origin = CadHatchOrigin.Of(hatch, c.Document);
+            yield return pad
+                + "Origin    X="
+                + Length(origin.X).PadLeft(9)
+                + "  Y="
+                + Length(origin.Y).PadLeft(9)
+                + "  Z="
+                + Length(hatch.Elevation).PadLeft(9);
         }
 
         /// <summary>
