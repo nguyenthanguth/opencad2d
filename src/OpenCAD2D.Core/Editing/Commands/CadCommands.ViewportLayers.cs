@@ -289,15 +289,27 @@ namespace OpenCAD2D
                     : "change viewport visibility";
                 var layersRef = new Ref<List<string>>();
 
-                foreach (
-                    CadPrompt prompt in AskViewportLayers(
-                        c,
-                        "Enter layer name(s) to " + what + " or <specify layers by object selection>",
-                        layersRef
-                    )
-                )
+                if (thaw)
                 {
-                    yield return prompt;
+                    yield return CadPrompt.ForString("Enter layer name(s) to thaw");
+
+                    if (!c.Input.IsNone && !string.IsNullOrWhiteSpace(c.Input.Text))
+                    {
+                        layersRef.Value = LayersNamed(c, c.Input.Text);
+                    }
+                }
+                else
+                {
+                    foreach (
+                        CadPrompt prompt in AskViewportLayers(
+                            c,
+                            "Enter layer name(s) to " + what + " or <specify layers by object selection>",
+                            layersRef
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
                 }
 
                 List<string> layers = layersRef.Value;
@@ -494,10 +506,19 @@ namespace OpenCAD2D
             c.Write(
                 "Layers currently frozen in viewport " + listed.Number.ToString(CultureInfo.InvariantCulture) + ":"
             );
+            c.Write(string.Empty);
+            IReadOnlyList<DxfLayerTableRecord> frozen = listed.GetFrozenLayers();
 
-            foreach (DxfLayerTableRecord layer in listed.GetFrozenLayers())
+            if (frozen.Count == 0)
             {
-                c.Write("  \"" + layer.Name + "\"");
+                c.Write("  *NONE*");
+            }
+            else
+            {
+                foreach (DxfLayerTableRecord layer in frozen)
+                {
+                    c.Write("\"" + layer.Name + "\"");
+                }
             }
         }
 

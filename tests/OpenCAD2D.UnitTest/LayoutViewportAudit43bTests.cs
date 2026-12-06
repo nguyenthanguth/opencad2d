@@ -299,5 +299,81 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
             Assert.False(session.IsRunning);
         }
+
+        [Fact]
+        public void PromptsAndMessages_VplayerQueryThawAndLayoutSpacesDuplicate_MatchAutoCAD2021()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Assert.True(CadLayerEditor.Add(document, "L1").Succeeded);
+
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(110, 90));
+            DxfViewport vp = All<DxfViewport>(document.CurrentSpace).Single(v => v.Number != 1);
+
+            // (a) VPLAYER ? with no frozen layers prints blank line then "  *NONE*".
+            int mark = session.History.Count;
+            Run(session, "VPLAYER", "?", P(10, 10));
+            string[] emptyListing = session.History.Skip(mark).ToArray();
+            int headerAt = Array.IndexOf(emptyListing, "Layers currently frozen in viewport " + vp.Number + ":");
+            Assert.True(headerAt >= 0);
+            Assert.Equal(string.Empty, emptyListing[headerAt + 1]);
+            Assert.Equal("  *NONE*", emptyListing[headerAt + 2]);
+
+            // (a) VPLAYER ? with frozen layer prints blank line then "\"L1\"" (no leading spaces).
+            Run(session, "F", "L1", "A");
+            mark = session.History.Count;
+            Run(session, "?", P(10, 10));
+            string[] frozenListing = session.History.Skip(mark).ToArray();
+            headerAt = Array.IndexOf(frozenListing, "Layers currently frozen in viewport " + vp.Number + ":");
+            Assert.True(headerAt >= 0);
+            Assert.Equal(string.Empty, frozenListing[headerAt + 1]);
+            Assert.Equal("\"L1\"", frozenListing[headerAt + 2]);
+
+            // (b) VPLAYER Thaw asks "Enter layer name(s) to thaw:" without object selection fallback.
+            Run(session, "T");
+            Assert.Equal("Enter layer name(s) to thaw:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal(
+                "Enter an option [?/Color/Ltype/LWeight/TRansparency/Freeze/Thaw/Reset/reMoveoverrides/Newfrz/Vpvisdflt]:",
+                session.PromptText
+            );
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+
+            // (d) LAYOUT New with duplicate name is silent and does not create a duplicate.
+            int beforeCount = document.Spaces.Count;
+            int beforeHistory = session.History.Count;
+            Run(session, "LAYOUT", "N", "Layout1");
+            Assert.Equal(beforeCount, document.Spaces.Count);
+            Assert.DoesNotContain(session.History.Skip(beforeHistory), line =>
+                line.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+
+            // (c) LAYOUT and CTAB keep spaces when run from a .scr script.
+            string scriptPath = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "oc2d-lay43b-spaces-" + Guid.NewGuid().ToString("N") + ".scr"
+            );
+            System.IO.File.WriteAllText(
+                scriptPath,
+                "LAYOUT\nN\nMy Sheet\nCTAB\nMy Sheet\nLAYOUT\nC\nMy Sheet\nMy Sheet (2)\nLAYOUT\nR\nMy Sheet (2)\nMy Sheet Final\nLAYOUT\nD\nMy Sheet Final\n"
+            );
+
+            try
+            {
+                Run(session, "SCRIPT", scriptPath);
+                Assert.Equal("My Sheet", document.CurrentSpace.Name);
+                Assert.Contains(document.Spaces, s => s.Name == "My Sheet");
+                Assert.DoesNotContain(document.Spaces, s => s.Name == "My Sheet Final");
+            }
+            finally
+            {
+                if (System.IO.File.Exists(scriptPath))
+                {
+                    System.IO.File.Delete(scriptPath);
+                }
+            }
+        }
     }
 }

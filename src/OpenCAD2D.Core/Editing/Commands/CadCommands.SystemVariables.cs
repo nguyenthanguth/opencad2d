@@ -606,6 +606,7 @@ namespace OpenCAD2D
             registry.AddVariable(
                 CadSystemVariable
                     .Text("CTAB", false, s => s.Document.CurrentSpace.Name, CurrentLayoutTab)
+                    .AllowingSpaces()
                     .WithoutUndo(selfRecorded: true)
             );
             registry.AddVariable(HeaderWhole("MAXACTVP", 2, 64, d => d.Maxactvp, (d, v) => d.Maxactvp = v));
@@ -1121,8 +1122,9 @@ namespace OpenCAD2D
         /// </summary>
         private static string CurrentLayoutTab(CadCommandContext c, string typed)
         {
+            string name = typed == null ? string.Empty : typed.Trim().Trim('"');
             CadSpace space = c.Document.Spaces.FirstOrDefault(s =>
-                !s.IsBlockEditor && string.Equals(s.Name, typed, StringComparison.OrdinalIgnoreCase)
+                !s.IsBlockEditor && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)
             );
 
             if (space == null)

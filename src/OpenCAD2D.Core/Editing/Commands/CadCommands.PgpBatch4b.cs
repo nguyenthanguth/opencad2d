@@ -115,7 +115,7 @@ namespace OpenCAD2D
 
             if (option == "Set")
             {
-                yield return CadPrompt.ForString("Enter layout to make current", offered);
+                yield return CadPrompt.ForString("Enter layout to make current", offered).AllowingSpaces();
                 string typed = Typed(c, offered);
                 CadSpace space = FindLayout(c, typed);
 
@@ -137,7 +137,7 @@ namespace OpenCAD2D
                 }
 
                 string proposed = "Layout" + next.ToString(CultureInfo.InvariantCulture);
-                yield return CadPrompt.ForString("Enter new Layout name", proposed);
+                yield return CadPrompt.ForString("Enter new Layout name", proposed).AllowingSpaces();
                 string name = Typed(c, proposed);
 
                 if (!LayoutNameFits(c, name))
@@ -147,7 +147,6 @@ namespace OpenCAD2D
 
                 if (FindLayout(c, name) != null)
                 {
-                    c.Write("Layout \"" + name + "\" already exists, not created.");
                     yield break;
                 }
 
@@ -158,7 +157,7 @@ namespace OpenCAD2D
             }
             else if (option == "Rename")
             {
-                yield return CadPrompt.ForString("Enter layout to rename", offered);
+                yield return CadPrompt.ForString("Enter layout to rename", offered).AllowingSpaces();
                 string old = Typed(c, offered);
                 CadSpace space = FindLayout(c, old);
 
@@ -168,7 +167,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                yield return CadPrompt.ForString("Enter new layout name");
+                yield return CadPrompt.ForString("Enter new layout name").AllowingSpaces();
                 string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (!LayoutNameFits(c, name))
@@ -200,7 +199,7 @@ namespace OpenCAD2D
             }
             else if (option == "Copy")
             {
-                yield return CadPrompt.ForString("Enter name of layout to copy", offered);
+                yield return CadPrompt.ForString("Enter name of layout to copy", offered).AllowingSpaces();
                 string from = Typed(c, offered);
                 CadSpace space = FindLayout(c, from);
 
@@ -211,7 +210,7 @@ namespace OpenCAD2D
                 }
 
                 string proposed = NextCopyLayoutName(c.Database, from);
-                yield return CadPrompt.ForString("Enter layout name for copy", proposed);
+                yield return CadPrompt.ForString("Enter layout name for copy", proposed).AllowingSpaces();
                 string name = Typed(c, proposed);
 
                 if (!LayoutNameFits(c, name))
@@ -238,7 +237,7 @@ namespace OpenCAD2D
             }
             else if (option == "Delete")
             {
-                yield return CadPrompt.ForString("Enter name of layout to delete", offered);
+                yield return CadPrompt.ForString("Enter name of layout to delete", offered).AllowingSpaces();
                 string typed = Typed(c, offered);
                 CadSpace space = FindLayout(c, typed);
 

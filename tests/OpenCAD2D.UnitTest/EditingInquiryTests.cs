@@ -218,7 +218,8 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
 
             CadCommandSession session = Measure(document, "LAYOUT", "N", "layout1");
-            Assert.Equal("Layout \"layout1\" already exists, not created.", session.History.Last());
+            Assert.Equal(new[] { "Model", "Layout1" }, document.Spaces.Select(s => s.Name));
+            Assert.DoesNotContain(session.History, l => l.Contains("already exists"));
 
             Run(session, "LAYOUT", "N", "Plan 1-50");
             Assert.Equal("Plan 1-50", document.Spaces.Last().Name);

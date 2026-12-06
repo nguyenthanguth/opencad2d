@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `VPLAYER ?` now prints a blank line followed by `  *NONE*` when no layers are frozen or unindented `"<name>"` lines when frozen layers exist, `VPLAYER Thaw` prompts `Enter layer name(s) to thaw:` without object selection, `LAYOUT` (`Set`, `New`, `Rename`, `Copy`, `Delete`) and `CTAB` keep spaces in layout names when run from `.scr` scripts, and `LAYOUT New` with an existing layout name returns silently, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `CHSPACE` now skips the `Set the SOURCE/TARGET viewport active` prompt when the layout has only one active viewport, moves objects in place keeping their original entity handles (instead of erasing and cloning with new handles), and records the space switch inside the undo step so `UNDO` restores both the objects and `MSPACE`/`PSPACE`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `TILEMODE 0` and the default layout offered by `LAYOUT` (`Set`, `Delete`, `Copy`, `Rename`, `SAveas`) from the Model tab now return to the last active paper-space layout rather than always jumping back to `Layout1`, switching tabs keeps `$TILEMODE` updated in the drawing header, and opening a drawing saved with `$TILEMODE = 0` now opens directly on its paper-space layout, matching AutoCAD 2021 (`docs/presenter/editing.md`).
