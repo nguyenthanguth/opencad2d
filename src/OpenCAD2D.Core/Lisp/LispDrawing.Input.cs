@@ -45,7 +45,11 @@ namespace OpenCAD2D.Lisp
                     fourByFour: false
                 )
             );
-            lisp.Define("GETSTRING", 0, 2, a => Ask(lisp, state, WithText(lisp, a)));
+            lisp.Define("GETSTRING", 0, 2, a =>
+            {
+                state.KeywordMap = null;
+                return lisp.Ask(WithText(lisp, a));
+            });
         }
 
         private static object Ask(LispInterpreter lisp, DrawingState state, LispAsk ask)
@@ -519,10 +523,13 @@ namespace OpenCAD2D.Lisp
 
                 for (int i = 0; i < globalNames.Count; i++)
                 {
-                    if (!names.Exists(n => string.Equals(n, globalNames[i], StringComparison.OrdinalIgnoreCase)))
+                    string key = "_" + globalNames[i];
+                    map[key] = globalNames[i];
+
+                    if (!names.Exists(n => string.Equals(n, key, StringComparison.OrdinalIgnoreCase)))
                     {
-                        names.Add(globalNames[i]);
-                        abbreviations.Add(globalAbbreviations[i]);
+                        names.Add(key);
+                        abbreviations.Add(globalAbbreviations[i] == null ? null : "_" + globalAbbreviations[i]);
                     }
                 }
             }

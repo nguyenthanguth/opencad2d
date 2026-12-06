@@ -46,25 +46,50 @@ namespace OpenCAD2D
         internal static void RememberErased(CadCommandContext c, IReadOnlyList<string> handles)
         {
             LastErased.Remove(c.Document);
+            ErasedSet set = CaptureErased(c, handles);
 
+            if (set != null)
+            {
+                LastErased.Add(c.Document, set);
+            }
+        }
+
+        private static ErasedSet CaptureErased(CadCommandContext c, IReadOnlyList<string> handles)
+        {
             if (handles.Count == 0)
             {
-                return;
+                return null;
             }
 
             try
             {
                 CadClipboardData data = CopyToClipboard(c.Document, handles, null);
-
-                if (data != null)
-                {
-                    LastErased.Add(c.Document, new ErasedSet(data, handles.ToList(), c.Document.WorkingSpace.Name));
-                }
+                return data != null ? new ErasedSet(data, handles.ToList(), c.Document.WorkingSpace.Name) : null;
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadCommands: the objects erased could not be kept for OOPS.", exception);
+                return null;
             }
+        }
+
+        private static void CommitErased(CadCommandContext c, ErasedSet captured)
+        {
+            LastErased.Remove(c.Document);
+
+            if (captured == null)
+            {
+                return;
+            }
+
+            List<string> gone = captured.Handles.Where(h => c.Document.FindEntity(h) == null).ToList();
+
+            if (gone.Count == 0)
+            {
+                return;
+            }
+
+            LastErased.Add(c.Document, new ErasedSet(captured.Data, gone, captured.Space));
         }
 
         private static IEnumerable<CadPrompt> Oops(CadCommandContext c)

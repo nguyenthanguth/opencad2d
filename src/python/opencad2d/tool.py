@@ -145,7 +145,11 @@ def _execute(runtime: _tool.Runtime, interrupt: _Interrupt, control: _Control, m
             elif command is None:
                 failure = f"{name} is declared by the tool, but it has no @command of that name."
             else:
-                command.function()
+                try:
+                    command.function()
+                except SystemExit as stop:
+                    if not _is_normal_exit(stop):
+                        raise
                 _tool_flush()
                 interrupt.leave()
                 runtime.end()
@@ -176,12 +180,17 @@ def _run_script(path: Path) -> None:
     try:
         runpy.run_path(str(path), run_name="__main__")
     except SystemExit as stop:
-        if stop.code not in (None, 0):
+        if not _is_normal_exit(stop):
             raise
     finally:
         sys.argv = saved
         if str(path.parent) in sys.path:
             sys.path.remove(str(path.parent))
+
+
+def _is_normal_exit(stop: SystemExit) -> bool:
+    """Whether ``stop`` is a clean exit (``sys.exit()``, ``sys.exit(0)``, ``exit()``, ``quit()``)."""
+    return stop.code in (None, 0)
 
 
 def _tool_flush() -> None:

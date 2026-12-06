@@ -21,7 +21,7 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     internal static partial class LispDrawing
     {
-        /// <summary>The selection sets <c>vlax-ldata-put</c> was given, by the dictionary and the key: AutoCAD keeps them for the session and not in the drawing.</summary>
+        /// <summary>The selection sets <c>vlax-ldata-put</c> was given, keyed by datum XRECORD handle: AutoCAD keeps them for the session and not in the drawing.</summary>
         private static readonly ConditionalWeakTable<LispInterpreter, Dictionary<string, object>> KeptSets =
             new ConditionalWeakTable<LispInterpreter, Dictionary<string, object>>();
 
@@ -30,7 +30,9 @@ namespace OpenCAD2D.Lisp
 
         private static void RegisterLdata(LispInterpreter lisp, CadCommandSession session, DrawingState state)
         {
-            Dictionary<string, object> sets = KeptSets.GetValue(lisp, _ => new Dictionary<string, object>());
+            Dictionary<string, object> sets = KeptSets.GetValue(lisp, _ => new Dictionary<string, object>(
+                StringComparer.OrdinalIgnoreCase
+            ));
 
             lisp.Define("VLAX-LDATA-PUT", 3, 4, a =>
             {
@@ -108,10 +110,10 @@ namespace OpenCAD2D.Lisp
             var reals = new List<double>();
             var names = new List<string>();
             string text = data is LispSelectionSet ? string.Empty : Serialize(lisp, data, reals, names);
-            string dictionaryHandle = null;
+            string datumHandle = null;
 
             // A dictionary that cannot be made, or an object that is not there, is refused before anything is done.
-            DataDictionary(session.Document, state, owner, false, out string refused);
+            DataDictionary(session.Document, state, owner, false, true, out string refused);
 
             if (refused != null)
             {
@@ -127,14 +129,13 @@ namespace OpenCAD2D.Lisp
                 }
 
                 DxfFile file = s.Database.File;
-                DxfItem dictionary = DataDictionary(s.Document, state, owner, true, out _);
+                DxfItem dictionary = DataDictionary(s.Document, state, owner, true, true, out _);
 
                 if (dictionary == null)
                 {
                     return;
                 }
 
-                dictionaryHandle = dictionary.Handle;
                 DictEntry old = EntriesOf(file, dictionary)
                     .Find(e => string.Equals(e.Name, key, StringComparison.OrdinalIgnoreCase));
 
@@ -175,21 +176,13 @@ namespace OpenCAD2D.Lisp
                         b.Group(300, text);
                     }
                 }).Handle;
+                datumHandle = handle;
                 InsertEntry(file, dictionary, key, handle);
             });
 
-            if (dictionaryHandle != null)
+            if (datumHandle != null && data is LispSelectionSet)
             {
-                string kept = dictionaryHandle + "/" + key.ToLowerInvariant();
-
-                if (data is LispSelectionSet)
-                {
-                    sets[kept] = data;
-                }
-                else
-                {
-                    sets.Remove(kept);
-                }
+                sets[datumHandle] = data;
             }
 
             return data;
@@ -210,7 +203,7 @@ namespace OpenCAD2D.Lisp
         )
         {
             DxfFile file = session.Document.Database.File;
-            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out string refused);
+            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, false, out string refused);
 
             if (refused != null)
             {
@@ -229,10 +222,7 @@ namespace OpenCAD2D.Lisp
                 return otherwise;
             }
 
-            if (
-                IsSelectionSetPlaceholder(file, datum)
-                && sets.TryGetValue(dictionary.Handle + "/" + key.ToLowerInvariant(), out object kept)
-            )
+            if (IsSelectionSetPlaceholder(file, datum) && sets.TryGetValue(datum.Handle, out object kept))
             {
                 return kept;
             }
@@ -254,7 +244,7 @@ namespace OpenCAD2D.Lisp
         )
         {
             DxfFile file = session.Document.Database.File;
-            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out string refused);
+            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, false, out string refused);
 
             if (refused != null)
             {
@@ -282,7 +272,6 @@ namespace OpenCAD2D.Lisp
                     dictionaryObject.Remove(entry.Name);
                 }
             });
-            sets.Remove(handle + "/" + key.ToLowerInvariant());
             return lisp.Intern("T");
         }
 
@@ -299,7 +288,7 @@ namespace OpenCAD2D.Lisp
         )
         {
             DxfFile file = session.Document.Database.File;
-            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, out string refused);
+            DxfItem dictionary = DataDictionary(session.Document, state, owner, false, false, out string refused);
 
             if (refused != null)
             {
@@ -318,9 +307,8 @@ namespace OpenCAD2D.Lisp
 
                     if (datum != null && IsLdataRecord(file, datum))
                     {
-                        string kept = dictionary.Handle + "/" + entries[i].Name.ToLowerInvariant();
                         object value =
-                            IsSelectionSetPlaceholder(file, datum) && sets.TryGetValue(kept, out object set)
+                            IsSelectionSetPlaceholder(file, datum) && sets.TryGetValue(datum.Handle, out object set)
                                 ? set
                                 : Deserialize(lisp, file, datum);
                         pairs.Add(new LispCons(entries[i].Name, value));
@@ -345,6 +333,7 @@ namespace OpenCAD2D.Lisp
             DrawingState state,
             object owner,
             bool create,
+            bool requireOwner,
             out string refused
         )
         {
@@ -357,7 +346,11 @@ namespace OpenCAD2D.Lisp
 
                 if (root == null)
                 {
-                    refused = "can't create dictionary: " + LispInterpreter.Print(name, true);
+                    if (requireOwner)
+                    {
+                        refused = "can't create dictionary: " + LispInterpreter.Print(name, true);
+                    }
+
                     return null;
                 }
 
@@ -372,7 +365,11 @@ namespace OpenCAD2D.Lisp
 
                 if (!IsDictionaryName(name) || entry != null)
                 {
-                    refused = "can't create dictionary: " + LispInterpreter.Print(name, true);
+                    if (requireOwner)
+                    {
+                        refused = "can't create dictionary: " + LispInterpreter.Print(name, true);
+                    }
+
                     return null;
                 }
 
@@ -412,9 +409,17 @@ namespace OpenCAD2D.Lisp
 
             if (item == null)
             {
-                if (create)
+                if (requireOwner)
                 {
-                    refused = "bad argument type: must be VLA-OBJECT/lentity or dictionary name: nil";
+                    long number = long.TryParse(
+                        handle,
+                        NumberStyles.HexNumber,
+                        CultureInfo.InvariantCulture,
+                        out long parsed
+                    )
+                        ? parsed
+                        : 0;
+                    refused = "can't create dictionary: " + number.ToString(CultureInfo.InvariantCulture);
                 }
 
                 return null;
@@ -448,6 +453,7 @@ namespace OpenCAD2D.Lisp
                 case LispEntityName _:
                     return true;
                 case LispCons cons:
+                    LispPrinter.CheckStack();
                     for (object cell = cons; cell != null; )
                     {
                         if (cell is LispCons item)
@@ -507,6 +513,7 @@ namespace OpenCAD2D.Lisp
                     names.Add(name.Handle);
                     break;
                 case LispCons cons:
+                    LispPrinter.CheckStack();
                     text.Append('(');
                     object cell = cons;
 

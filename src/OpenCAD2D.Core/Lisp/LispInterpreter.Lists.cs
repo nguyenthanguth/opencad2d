@@ -76,15 +76,7 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>The items of the list an argument is, for a function that takes the arguments of a call as one.</summary>
-        private static object[] ArgumentsOf(object list)
-        {
-            if (list != null && !(list is LispCons))
-            {
-                throw TypeError("listp", list);
-            }
-
-            return ItemsOf(list).ToArray();
-        }
+        private static object[] ArgumentsOf(object list) => ListArgument(list).ToArray();
 
         private static List<object> ListArgument(object value)
         {

@@ -123,6 +123,8 @@ namespace OpenCAD2D
             double scale = database.Celtscale;
             DxfLineWeight weight = database.Celweight;
 
+            c.Session.OpenUndoStep();
+
             try
             {
                 if (database.LayerTable.Has(source.Layer) && !database.LayerTable[source.Layer].IsFrozen)
@@ -136,7 +138,16 @@ namespace OpenCAD2D
                         ? DxfColor.OfIndex(sourceColor.ColorIndex)
                         : sourceColor;
                 database.Celtype = source.Linetype;
-                database.Celtscale = source.LinetypeScale;
+
+                if (
+                    source.LinetypeScale > 0.0
+                    && !double.IsNaN(source.LinetypeScale)
+                    && !double.IsInfinity(source.LinetypeScale)
+                )
+                {
+                    database.Celtscale = source.LinetypeScale;
+                }
+
                 database.Celweight = source.LineWeight;
 
                 foreach (CadPrompt prompt in draw.Body(c))

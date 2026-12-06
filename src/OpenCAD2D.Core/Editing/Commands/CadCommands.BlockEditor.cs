@@ -68,7 +68,7 @@ namespace OpenCAD2D
             string offered = c
                 .PreSelected.Select(h => c.Document.FindEntity(h))
                 .OfType<DxfBlockReference>()
-                .Select(r => r.Name)
+                .Select(r => r.DynamicBlockTableRecord?.Name ?? r.Name)
                 .FirstOrDefault(n =>
                     NamedBlocks(c.Database).Exists(b => string.Equals(b.Name, n, StringComparison.OrdinalIgnoreCase))
                 );

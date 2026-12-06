@@ -28,6 +28,11 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
+            if (c.Selected.Count == 0)
+            {
+                yield break;
+            }
+
             List<List<DxfCurve>> loops = RegionLoops(c.Document, c.Selected, c.Session.Tolerance, out int splines);
             c.Write(Count(loops.Count, "loop", "loops") + " extracted.");
 
@@ -42,7 +47,8 @@ namespace OpenCAD2D
 
             int made = MakeRegions(
                 c,
-                loops.Select(l => new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(l, null))
+                loops.Select(l => new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(l, null)),
+                eraseSources: true
             );
             c.Write(Count(made, "Region", "Regions") + " created.");
         }
@@ -53,16 +59,30 @@ namespace OpenCAD2D
         /// </summary>
         private static int MakeRegions(
             CadCommandContext c,
-            IEnumerable<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>> loops
+            IEnumerable<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>> loops,
+            bool eraseSources = false
         )
         {
             var shapes = new List<DxfRegionShape>();
+            var sourceHandles = eraseSources ? new List<string>() : null;
+            var seenSources = eraseSources ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
 
             foreach (KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>> loop in loops)
             {
                 try
                 {
                     shapes.Add(DxfRegionShape.Create(loop.Key, loop.Value, c.Session.Tolerance));
+
+                    if (eraseSources)
+                    {
+                        foreach (DxfCurve curve in loop.Key)
+                        {
+                            if (!string.IsNullOrEmpty(curve.Handle) && seenSources.Add(curve.Handle))
+                            {
+                                sourceHandles.Add(curve.Handle);
+                            }
+                        }
+                    }
                 }
                 catch (ArgumentException)
                 {
@@ -90,11 +110,34 @@ namespace OpenCAD2D
                 return 0;
             }
 
-            CadEditResult result = c.Apply(null, s =>
+            List<CadEditRecord> planned = null;
+
+            if (eraseSources && sourceHandles.Count > 0)
+            {
+                planned = new List<CadEditRecord>(sourceHandles.Count);
+
+                foreach (string handle in sourceHandles)
+                {
+                    planned.Add(new CadEditRecord(CadEditRecordKind.Erased, handle));
+                }
+            }
+
+            CadEditResult result = c.Apply(planned, s =>
             {
                 foreach (DxfUnknownEntity region in regions)
                 {
                     s.Append(c.Space, region);
+                }
+
+                if (eraseSources)
+                {
+                    foreach (string handle in sourceHandles)
+                    {
+                        if (!s.IsHandled(handle) && s.Document.FindEntity(handle) is DxfEntity source)
+                        {
+                            source.Erase();
+                        }
+                    }
                 }
             });
 
@@ -182,7 +225,41 @@ namespace OpenCAD2D
             }
 
             double cell = Math.Max(tolerance, 1E-9);
-            var grid = new Dictionary<(long, long, long), List<int>>();
+            const double MaxCells = 1E15;
+            bool FitsGrid(GeoPoint3 anchor)
+            {
+                foreach (DxfCurve curve in curves)
+                {
+                    GeoPoint3 a = curve.StartPoint;
+                    GeoPoint3 b = curve.EndPoint;
+
+                    if (
+                        Math.Abs((a.X - anchor.X) / cell) > MaxCells
+                        || Math.Abs((a.Y - anchor.Y) / cell) > MaxCells
+                        || Math.Abs((a.Z - anchor.Z) / cell) > MaxCells
+                        || Math.Abs((b.X - anchor.X) / cell) > MaxCells
+                        || Math.Abs((b.Y - anchor.Y) / cell) > MaxCells
+                        || Math.Abs((b.Z - anchor.Z) / cell) > MaxCells
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            // Keep cells anchored at the world origin for ordinary drawings; shift only when coordinates would overflow long.
+            GeoPoint3 origin = GeoPoint3.Origin;
+            bool useGrid = FitsGrid(origin);
+
+            if (!useGrid)
+            {
+                origin = curves[0].StartPoint;
+                useGrid = FitsGrid(origin);
+            }
+
+            var grid = useGrid ? new Dictionary<(long, long, long), List<int>>() : null;
             var points = new List<GeoPoint3>();
             var parent = new List<int>();
             int Find(int i)
@@ -198,9 +275,25 @@ namespace OpenCAD2D
 
             int Node(GeoPoint3 p)
             {
-                long cx = (long)Math.Floor(p.X / cell);
-                long cy = (long)Math.Floor(p.Y / cell);
-                long cz = (long)Math.Floor(p.Z / cell);
+                if (!useGrid)
+                {
+                    for (int n = 0; n < points.Count; n++)
+                    {
+                        if (points[n].DistanceTo(p) <= tolerance)
+                        {
+                            return n;
+                        }
+                    }
+
+                    int added = points.Count;
+                    points.Add(p);
+                    parent.Add(added);
+                    return added;
+                }
+
+                long cx = (long)Math.Floor((p.X - origin.X) / cell);
+                long cy = (long)Math.Floor((p.Y - origin.Y) / cell);
+                long cz = (long)Math.Floor((p.Z - origin.Z) / cell);
 
                 for (long x = cx - 1; x <= cx + 1; x++)
                 {

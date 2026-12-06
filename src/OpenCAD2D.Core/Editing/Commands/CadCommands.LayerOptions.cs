@@ -118,7 +118,7 @@ namespace OpenCAD2D
         /// <c>S &lt; Ş &lt; Ș</c>, <c>ΑA &lt; ΆA &lt; ΑB &lt; ΈA</c>, <c>Ι &lt; Ί &lt; Ϊ &lt; ΐ</c>), and
         /// the final tie-break compares original length then <see cref="string.CompareOrdinal(string, string)"/>.
         /// </summary>
-        private static int CompareRegAppNames(string a, string b)
+        internal static int CompareRegAppNames(string a, string b)
         {
             string na = NormalizeRegApp(a);
             string nb = NormalizeRegApp(b);
@@ -186,16 +186,16 @@ namespace OpenCAD2D
         {
             string composed = text;
 
-            if (!text.IsNormalized(NormalizationForm.FormC))
+            try
             {
-                try
+                if (!text.IsNormalized(NormalizationForm.FormC))
                 {
                     composed = text.Normalize(NormalizationForm.FormC);
                 }
-                catch (ArgumentException)
-                {
-                    return text;
-                }
+            }
+            catch (ArgumentException)
+            {
+                return text;
             }
 
             // Characters composed into Latin Extended Additional (such as X + U+0307 -> Ẋ or X + U+0308 -> Ẍ) or Greek
@@ -947,6 +947,44 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Lists the loaded linetypes matching a wildcard pattern, as AutoCAD 2021's -LAYER / VPLAYER Ltype ? does.</summary>
+        private static IEnumerable<CadPrompt> ListLoadedLinetypes(CadCommandContext c)
+        {
+            yield return CadPrompt.ForString("Enter linetype name(s) to list", "*");
+
+            if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
+            {
+                yield break;
+            }
+
+            string pattern =
+                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
+            var listed = new List<DxfLinetypeTableRecord>();
+
+            foreach (DxfLinetypeTableRecord record in c.Database.LinetypeTable)
+            {
+                if (
+                    !string.Equals(record.Name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(record.Name, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                    && CadWildcard.IsMatch(record.Name, pattern, true)
+                )
+                {
+                    listed.Add(record);
+                }
+            }
+
+            listed.Sort((a, b) => CompareListedNames(a.Name, b.Name));
+            c.Write("Loaded linetypes:");
+            c.Write(string.Empty);
+            c.Write("      Name          Description");
+            c.Write("---------------- ------------------");
+
+            foreach (DxfLinetypeTableRecord record in listed)
+            {
+                c.Write(("\"" + record.Name + "\"").PadRight(16) + " " + (record.AsciiDescription ?? string.Empty));
+            }
+        }
+
         /// <summary>
         /// -LAYER Ltype: "Enter loaded linetype name or [?] &lt;Continuous&gt;:", a linetype the drawing lacks loaded from the
         /// presenter's own set, then "Enter name list of layer(s) for linetype "HIDDEN" &lt;current&gt;:". One no set has is
@@ -962,6 +1000,16 @@ namespace OpenCAD2D
 
             if (typed == null || typed.Length == 0)
             {
+                yield break;
+            }
+
+            if (typed == "?")
+            {
+                foreach (CadPrompt prompt in ListLoadedLinetypes(c))
+                {
+                    yield return prompt;
+                }
+
                 yield break;
             }
 
