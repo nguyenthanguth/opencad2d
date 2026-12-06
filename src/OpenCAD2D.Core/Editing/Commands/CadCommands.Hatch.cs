@@ -290,37 +290,36 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    break;
-                }
-
-                if (c.Input.Is("Single color") || c.Input.Is("Two color"))
-                {
-                    // Either goes back to the first prompt with the gradient as it was: its name and angle are not asked again.
-                    bool one = c.Input.Is("Single color");
-                    settings.GradientOneColor = one;
-
-                    foreach (CadPrompt prompt in GradientColorsTyped(c, settings, one))
+                    if (c.Input.Is("Single color") || c.Input.Is("Two color"))
                     {
-                        yield return prompt;
+                        // Either goes back to the first prompt with the gradient as it was: its name and angle are not asked again.
+                        bool one = c.Input.Is("Single color");
+                        settings.GradientOneColor = one;
+
+                        foreach (CadPrompt prompt in GradientColorsTyped(c, settings, one))
+                        {
+                            yield return prompt;
+                        }
+
+                        yield break;
                     }
 
-                    yield break;
-                }
-
-                if (c.Input.Kind == CadInputKind.Text)
-                {
-                    string name = CadHatchSettings.GradientNames.FirstOrDefault(n =>
-                        string.Equals(n, c.Input.Text.Trim(), StringComparison.OrdinalIgnoreCase)
-                    );
-
-                    if (name == null)
+                    if (c.Input.Kind == CadInputKind.Text)
                     {
-                        c.Write("Unknown gradient: " + string.Join(", ", CadHatchSettings.GradientNames) + ".");
-                    }
-                    else
-                    {
+                        string name = CadHatchSettings.GradientNames.FirstOrDefault(n =>
+                            string.Equals(n, c.Input.Text.Trim(), StringComparison.OrdinalIgnoreCase)
+                        );
+
+                        if (name == null)
+                        {
+                            c.Write("Unknown gradient: " + string.Join(", ", CadHatchSettings.GradientNames) + ".");
+                            continue;
+                        }
+
                         settings.GradientName = name;
                     }
+
+                    break;
                 }
 
                 yield return CadPrompt.ForAngle(
@@ -549,10 +548,17 @@ namespace OpenCAD2D
                 {
                     if (run.Open.Contains(loop))
                     {
-                        var corners = loop.Vertices.Select(v => new GeoPoint3(v.X, v.Y, 0.0)).ToList();
-                        var up = new GeoVector3(0.0, 0.0, 1.0);
-                        var chain = new GeoPolylineArc3(corners, loop.Bulges, loop.Bulges.Select(b => up));
-                        hatch.AppendLoop(new DxfHatchLoop(type | DxfHatchLoopTypes.NotClosed, new object[] { chain }));
+                        try
+                        {
+                            var corners = loop.Vertices.Select(v => new GeoPoint3(v.X, v.Y, 0.0)).ToList();
+                            var up = new GeoVector3(0.0, 0.0, 1.0);
+                            var chain = new GeoPolylineArc3(corners, loop.Bulges, loop.Bulges.Select(b => up));
+                            hatch.AppendLoop(
+                                new DxfHatchLoop(type | DxfHatchLoopTypes.NotClosed, new object[] { chain })
+                            );
+                        }
+                        catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+
                         continue;
                     }
                 }
@@ -687,29 +693,34 @@ namespace OpenCAD2D
             CadHatchSettings settings = HatchSettingsOf(hatch, c.Document);
             c.Document.HatchBeingEdited = settings;
 
-            CadUiRequestEventArgs asked = c.Session.Ask("HATCHEDIT", c.Document);
+            try
+            {
+                CadUiRequestEventArgs asked = c.Session.Ask("HATCHEDIT", c.Document);
 
-            // Click to set new origin closes the dialog here as it does in HATCH: the point is asked and the dialog shown again.
-            while (asked.Handled && asked.Answer == HatchOriginAnswer)
-            {
-                yield return CadPrompt.ForPoint("Specify origin point");
-                object picked = c.Input.IsPoint ? (object)c.Input.Point : null;
-                asked = c.Session.Ask("HATCHEDIT", c.Document, picked ?? HatchOriginAnswer);
-            }
-
-            if (asked.Handled)
-            {
-                settings = c.Document.HatchBeingEdited;
-            }
-            else
-            {
-                foreach (CadPrompt prompt in HatchPropertiesTyped(c, settings))
+                // Click to set new origin closes the dialog here as it does in HATCH: the point is asked and the dialog shown again.
+                while (asked.Handled && asked.Answer == HatchOriginAnswer)
                 {
-                    yield return prompt;
+                    yield return CadPrompt.ForPoint("Specify origin point");
+                    object picked = c.Input.IsPoint ? (object)c.Input.Point : null;
+                    asked = c.Session.Ask("HATCHEDIT", c.Document, picked ?? HatchOriginAnswer);
+                }
+
+                if (asked.Handled)
+                {
+                    settings = c.Document.HatchBeingEdited;
+                }
+                else
+                {
+                    foreach (CadPrompt prompt in HatchPropertiesTyped(c, settings))
+                    {
+                        yield return prompt;
+                    }
                 }
             }
-
-            c.Document.HatchBeingEdited = null;
+            finally
+            {
+                c.Document.HatchBeingEdited = null;
+            }
 
             if (settings == null)
             {

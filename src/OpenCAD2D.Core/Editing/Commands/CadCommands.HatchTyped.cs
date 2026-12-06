@@ -560,6 +560,61 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Splits a pick containing multiple disjoint outer loops into one area per outer loop (with its enclosed islands), for HPSEPARATE = 1.</summary>
+        private static IEnumerable<IReadOnlyList<CadBoundaryLoop>> SplitSeparateAreas(
+            IReadOnlyList<CadBoundaryLoop> pick,
+            double tolerance
+        )
+        {
+            var outers = new List<CadBoundaryLoop>();
+
+            foreach (CadBoundaryLoop loop in pick)
+            {
+                if (loop.Depth == 0)
+                {
+                    outers.Add(loop);
+                }
+            }
+
+            if (outers.Count <= 1)
+            {
+                yield return pick;
+                yield break;
+            }
+
+            var areas = outers.Select(o => new List<CadBoundaryLoop> { o }).ToList();
+
+            foreach (CadBoundaryLoop loop in pick)
+            {
+                if (loop.Depth == 0)
+                {
+                    continue;
+                }
+
+                int owner = -1;
+                double smallest = double.PositiveInfinity;
+
+                for (int i = 0; i < outers.Count; i++)
+                {
+                    if (Nested(loop, outers[i], tolerance) && outers[i].Area < smallest)
+                    {
+                        smallest = outers[i].Area;
+                        owner = i;
+                    }
+                }
+
+                if (owner >= 0)
+                {
+                    areas[owner].Add(loop);
+                }
+            }
+
+            foreach (List<CadBoundaryLoop> area in areas)
+            {
+                yield return area.AsReadOnly();
+            }
+        }
+
         /// <summary>
         /// Makes the hatches of the picks as one undo step: one hatch of every pick, or one of each pick where they are to be
         /// separate; the loops of each kept as its island style keeps them; polylines of the loops kept as well where the
@@ -580,7 +635,15 @@ namespace OpenCAD2D
 
             if (separate)
             {
-                groups.AddRange(picks.Select(p => new List<IReadOnlyList<CadBoundaryLoop>> { p }));
+                double tol = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
+
+                foreach (IReadOnlyList<CadBoundaryLoop> pick in picks)
+                {
+                    foreach (IReadOnlyList<CadBoundaryLoop> area in SplitSeparateAreas(pick, tol))
+                    {
+                        groups.Add(new List<IReadOnlyList<CadBoundaryLoop>> { area });
+                    }
+                }
             }
             else
             {

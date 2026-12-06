@@ -114,11 +114,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            file = Path.HasExtension(file) ? file : file + ".lin";
-
-            if (!Path.IsPathRooted(file) && folder != null)
+            if (!IsUsablePathText(file))
             {
-                file = Path.Combine(folder, file);
+                c.Write("Cannot read linetype file \"" + file + "\": Invalid file name.");
+                yield break;
+            }
+
+            file = WithDefaultExtension(file, ".lin", ".lin");
+
+            if (!TryResolveAgainstFolder(file, folder, out file))
+            {
+                c.Write("Cannot read linetype file \"" + file + "\": Invalid file name.");
+                yield break;
             }
 
             c.Write("Wait, checking if linetype already defined...");
@@ -367,7 +374,13 @@ namespace OpenCAD2D
                 return CadLinetypeFile.BuiltIn;
             }
 
-            path = CadSupportFiles.Find(c.Document, name.Length > 0 && !Path.HasExtension(name) ? name + ".lin" : name);
+            if (!IsUsablePathText(name))
+            {
+                c.Write("Cannot find linetype file \"" + name + "\".");
+                return null;
+            }
+
+            path = CadSupportFiles.Find(c.Document, WithDefaultExtension(name, ".lin", ".lin"));
 
             if (path == null)
             {

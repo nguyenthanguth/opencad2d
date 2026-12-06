@@ -97,13 +97,34 @@ namespace OpenCAD2D
                 file = c.Input.Text.Trim().Trim('"');
             }
 
+            if (!IsUsablePathText(file))
+            {
+                c.Write("Can't find file.");
+                yield break;
+            }
+
+            if (!File.Exists(file) && TryResolveAgainstFolder(file, c.Document.DrawingFolder, out string inFolder))
+            {
+                file = inFolder;
+            }
+
             if (!File.Exists(file))
             {
                 c.Write("Can't find file.");
                 yield break;
             }
 
-            string extension = Path.GetExtension(file);
+            string extension;
+
+            try
+            {
+                extension = Path.GetExtension(file);
+            }
+            catch (ArgumentException)
+            {
+                c.Write("Can't find file.");
+                yield break;
+            }
 
             if (
                 !string.Equals(extension, ".bmp", StringComparison.OrdinalIgnoreCase)

@@ -84,7 +84,7 @@ namespace OpenCAD2D
 
                 if (file == null)
                 {
-                    string leaf = Path.GetFileName(Path.HasExtension(typed) ? typed : typed + ".dwt");
+                    string leaf = SafeLeafName(WithDefaultExtension(typed, ".dwt", ".dwt", ".dwg", ".dxf"));
                     c.Write("\"" + leaf + "\": Can't find file.");
                     yield break;
                 }
@@ -186,10 +186,15 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>The file a template is typed as: as typed, else from the drawing's folder, a name with no extension given .dwt; null where there is none.</summary>
+        /// <summary>The file a template is typed as: as typed, else from the drawing's folder, a name with no drawing extension given .dwt; null where there is none.</summary>
         private static string ResolveTemplate(CadCommandContext c, string typed)
         {
-            string name = Path.HasExtension(typed) ? typed : typed + ".dwt";
+            if (!IsUsablePathText(typed))
+            {
+                return null;
+            }
+
+            string name = WithDefaultExtension(typed, ".dwt", ".dwt", ".dwg", ".dxf");
 
             try
             {
@@ -216,6 +221,92 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        /// <summary>Whether typed path text has no characters forbidden in Windows paths (such as &lt; &gt; | " * ?), avoiding unguarded Path exceptions on .NET Framework 4.8.</summary>
+        private static bool IsUsablePathText(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            if (path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < path.Length; i++)
+            {
+                char ch = path[i];
+
+                if (ch == '<' || ch == '>' || ch == '|' || ch == '"' || ch == '*' || ch == '?')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Appends <paramref name="defaultExtension"/> unless <paramref name="path"/> already ends with one of <paramref name="knownExtensions"/> (keeps dotted stems like plan.v2 intact).</summary>
+        private static string WithDefaultExtension(
+            string path,
+            string defaultExtension,
+            params string[] knownExtensions
+        )
+        {
+            foreach (string known in knownExtensions)
+            {
+                if (path.EndsWith(known, StringComparison.OrdinalIgnoreCase))
+                {
+                    return path;
+                }
+            }
+
+            return path + defaultExtension;
+        }
+
+        /// <summary>Gets the file name portion of a path safely, returning the input itself when Path.GetFileName rejects it.</summary>
+        private static string SafeLeafName(string path)
+        {
+            try
+            {
+                return Path.GetFileName(path);
+            }
+            catch (ArgumentException)
+            {
+                return path;
+            }
+        }
+
+        /// <summary>Resolves a relative path against <paramref name="folder"/> when rooted check succeeds; returns false on invalid path characters.</summary>
+        private static bool TryResolveAgainstFolder(string path, string folder, out string resolved)
+        {
+            resolved = path;
+
+            if (!IsUsablePathText(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                if (!Path.IsPathRooted(path) && !string.IsNullOrEmpty(folder))
+                {
+                    resolved = Path.Combine(folder, path);
+                }
+
+                return TryFullPath(resolved, out _);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                return false;
+            }
         }
 
         /// <summary>The names of the drawing's layouts.</summary>
@@ -427,7 +518,23 @@ namespace OpenCAD2D
                 }
             }
 
-            string extension = Path.GetExtension(file);
+            if (!IsUsablePathText(file))
+            {
+                c.Write("Cannot write " + file + ": Invalid file name.");
+                yield break;
+            }
+
+            string extension;
+
+            try
+            {
+                extension = Path.GetExtension(file);
+            }
+            catch (ArgumentException)
+            {
+                c.Write("Cannot write " + file + ": Invalid file name.");
+                yield break;
+            }
 
             if (extension.Length == 0)
             {
@@ -460,9 +567,10 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!Path.IsPathRooted(file) && c.Document.HasFile)
+            if (!TryResolveAgainstFolder(file, c.Document.HasFile ? c.Document.DrawingFolder : null, out file))
             {
-                file = Path.Combine(c.Document.DrawingFolder, file);
+                c.Write("Cannot write " + file + ": Invalid file name.");
+                yield break;
             }
 
             // A .dwt chosen in the dialog: Template Options, its description and measurement; Cancel writes nothing.
@@ -519,7 +627,8 @@ namespace OpenCAD2D
                             "Left out of the DWG, not written yet: "
                                 + string.Join(
                                     ", ",
-                                    left.Select(p => p.Key + " " + p.Value.ToString(CultureInfo.InvariantCulture))
+                                    left.OrderBy(p => p.Key, StringComparer.Ordinal)
+                                        .Select(p => p.Key + " " + p.Value.ToString(CultureInfo.InvariantCulture))
                                 )
                                 + "."
                         );

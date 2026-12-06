@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -127,6 +128,23 @@ namespace OpenCAD2D
                 }
 
                 c.Write(MInsertCounts);
+            }
+
+            long cells = (long)rows * columns;
+
+            if (cells > CadAssocArray.MostItems)
+            {
+                c.Write("Request rejected.");
+                c.Write(
+                    "This would create approximately " + cells.ToString(CultureInfo.InvariantCulture) + " objects,"
+                );
+                c.Write(
+                    "exceeding the limit of "
+                        + CadAssocArray.MostItems.ToString(CultureInfo.InvariantCulture)
+                        + " objects imposed"
+                );
+                c.Write("by the MaxArray setting.");
+                yield break;
             }
 
             double rowSpacing = 0.0;

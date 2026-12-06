@@ -223,7 +223,8 @@ namespace OpenCAD2D
                 }
             }
 
-            // The shoelace sum of the polygon closed back to its first point, and the length round it.
+            // The shoelace sum of the polygon closed back to its first point (shifted to origin to avoid catastrophic cancellation at large coordinates), and the length round it.
+            GeoPoint2 origin = points[0];
             double twice = 0.0;
             double perimeter = 0.0;
 
@@ -231,7 +232,7 @@ namespace OpenCAD2D
             {
                 GeoPoint2 p = points[i];
                 GeoPoint2 q = points[(i + 1) % points.Count];
-                twice += p.X * q.Y - q.X * p.Y;
+                twice += (p.X - origin.X) * (q.Y - origin.Y) - (q.X - origin.X) * (p.Y - origin.Y);
                 perimeter += (q - p).Length;
             }
 
@@ -243,14 +244,22 @@ namespace OpenCAD2D
         /// <summary>LIST: each object selected as AutoCAD lists it, its kind, layer, space and handle, then its shape.</summary>
         private static IEnumerable<CadPrompt> ListObjects(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjects())
+            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection()))
             {
                 yield return prompt;
             }
 
-            foreach (string handle in c.Selected)
+            c.ClearsSelection = true;
+
+            foreach (string handle in c.Input.Handles)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
                 CadSpace space = c.Document.FindSpace(handle);
                 // The kind set in eight places and two more before its layer, as AutoCAD 2021 writes it: "LINE      Layer:",
                 // "DIMENSION  Layer:", "MULTILEADER  Layer:".

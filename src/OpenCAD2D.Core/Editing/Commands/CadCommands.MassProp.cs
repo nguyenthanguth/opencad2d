@@ -19,12 +19,14 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> MassProperties(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjects())
+            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection()))
             {
                 yield return prompt;
             }
 
-            if (c.Selected.Count == 0)
+            c.ClearsSelection = true;
+
+            if (c.Input.Handles.Count == 0)
             {
                 c.Write("Nothing selected.");
                 yield break;
@@ -32,7 +34,7 @@ namespace OpenCAD2D
 
             var shapes = new List<DxfRegionShape>();
 
-            foreach (string handle in c.Selected)
+            foreach (string handle in c.Input.Handles)
             {
                 if (
                     c.Document.FindEntity(handle) is DxfUnknownEntity region
@@ -79,16 +81,32 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string fallback =
-                c.Document.HasFile && Path.IsPathRooted(c.Document.FileName)
-                    ? Path.ChangeExtension(c.Document.FileName, ".mpr")
-                    : Path.Combine(
-                        Environment.CurrentDirectory,
-                        Path.GetFileNameWithoutExtension(c.Document.Title) + ".mpr"
-                    );
+            string fallback = null;
+
+            try
+            {
+                fallback =
+                    c.Document.HasFile && Path.IsPathRooted(c.Document.FileName)
+                        ? Path.ChangeExtension(c.Document.FileName, ".mpr")
+                        : Path.Combine(
+                            Environment.CurrentDirectory,
+                            Path.GetFileNameWithoutExtension(c.Document.Title) + ".mpr"
+                        );
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                fallback = Path.Combine(Environment.CurrentDirectory, "drawing.mpr");
+            }
+
             yield return CadPrompt.ForString("Enter file name", fallback);
-            string path =
-                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : fallback;
+            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
+            string path = typed.Length > 0 ? typed : fallback;
+
+            if (!TryResolveAgainstFolder(path, c.Document.DrawingFolder, out path))
+            {
+                c.Write("Cannot write the file " + path + ": Invalid file name.");
+                yield break;
+            }
 
             try
             {

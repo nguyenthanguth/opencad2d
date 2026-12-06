@@ -62,8 +62,8 @@ namespace OpenCAD2D
         {
             var mline = (DxfUnknownEntity)c.Document.FindEntity(handle);
             var builder = new DxfMlineBuilder(mline);
-            bool extendEdges = c.Remembered(EdgeKey, 0.0) != 0.0;
             bool quick = c.Remembered(ModeKey, 1.0) != 0.0 && edges == null;
+            bool extendEdges = !quick && c.Remembered(EdgeKey, 0.0) != 0.0;
             double eps = Slack(c);
             GeoPoint3 pick = new GeoPoint3(at.X, at.Y, builder.Points[0].Z);
             double[] starts = SegmentStarts(builder);
@@ -75,7 +75,7 @@ namespace OpenCAD2D
             DisplayBox box = extend
                 ? BoxOf(c, new DxfRay { BasePoint = builder.Points[0], UnitDir = builder.SegmentDirection(0) })
                 : MlineBox(c, builder, mline);
-            List<DxfEntity> near = Near(c, box, handle, edges);
+            List<DxfEntity> near = Near(c, box, handle, edges, extendEdges);
 
             if (extend)
             {

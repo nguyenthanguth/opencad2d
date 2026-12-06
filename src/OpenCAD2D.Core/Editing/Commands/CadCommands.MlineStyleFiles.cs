@@ -107,9 +107,16 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> LoadMlineStyle(CadCommandContext c)
         {
             yield return CadPrompt.ForString("Enter name of multiline style file", MlineStyleFile);
-            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
+            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             string file = typed.Length == 0 ? MlineStyleFile : typed;
-            string path = MlineStyleFileFor(c, Path.HasExtension(file) ? file : file + ".mln");
+
+            if (!IsUsablePathText(file))
+            {
+                c.Write("Cannot find multiline style file \"" + file + "\".");
+                yield break;
+            }
+
+            string path = MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
 
             if (!File.Exists(path))
             {
@@ -163,7 +170,16 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                // A style drawn with a linetype the drawing has not is refused, and the edit taken back.
+                // Validate on a scratch database before c.Apply so missing linetypes or R12 refusal never triggers TakeBack()
+                // on earlier edits made in the same MLSTYLE session.
+                string loadRefusal = ValidateMlineStyleLoad(c.Database, name, path);
+
+                if (loadRefusal != null)
+                {
+                    c.Write(loadRefusal);
+                    yield break;
+                }
+
                 CadEditResult loaded = c.Apply(
                     WithStandardMlineStyleRecord(
                         c.Database,
@@ -182,6 +198,78 @@ namespace OpenCAD2D
                 }
 
                 yield break;
+            }
+        }
+
+        /// <summary>Validates that adding or modifying a multiline style with <paramref name="settings"/> will succeed on <paramref name="database"/> before entering <c>c.Apply</c>.</summary>
+        private static string ValidateMlineStyleSettings(DxfDatabase database, DxfMlineStyleSettings settings)
+        {
+            if (string.CompareOrdinal(database.Version, "AC1012") < 0)
+            {
+                return "Multiline styles are not supported in R12 drawings.";
+            }
+
+            if (
+                settings == null
+                || settings.Elements.Count == 0
+                || settings.Elements.Count > DxfMlineStyleSettings.MostElements
+            )
+            {
+                return "A multiline style requires between 1 and " + DxfMlineStyleSettings.MostElements + " elements.";
+            }
+
+            foreach (DxfMlineStyleElement element in settings.Elements)
+            {
+                string lt = element.Linetype ?? string.Empty;
+
+                if (
+                    lt.Length > 0
+                    && !string.Equals(lt, "BYLAYER", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(lt, "BYBLOCK", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(lt, "CONTINUOUS", StringComparison.OrdinalIgnoreCase)
+                    && !database.LinetypeTable.Has(lt)
+                )
+                {
+                    return "Linetype \"" + lt + "\" is not loaded in the drawing.";
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Trial-loads a multiline style from <paramref name="path"/> against <paramref name="database"/>'s linetypes so failures are refused before entering <c>c.Apply</c>.</summary>
+        private static string ValidateMlineStyleLoad(DxfDatabase database, string name, string path)
+        {
+            if (string.CompareOrdinal(database.Version, "AC1012") < 0)
+            {
+                return "Multiline styles are not supported in R12 drawings.";
+            }
+
+            var probe = new DxfDatabase("AC1027");
+
+            foreach (DxfLinetypeTableRecord lt in database.LinetypeTable)
+            {
+                if (!probe.LinetypeTable.Has(lt.Name))
+                {
+                    probe.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = lt.Name });
+                }
+            }
+
+            try
+            {
+                probe.LoadMlineStyleFile(name, path);
+                return null;
+            }
+            catch (Exception e)
+                when (e is ArgumentException
+                    || e is InvalidOperationException
+                    || e is IOException
+                    || e is UnauthorizedAccessException
+                    || e is FormatException
+                    || e is NotSupportedException
+                )
+            {
+                return e.Message.Split('\r', '\n')[0];
             }
         }
 
@@ -251,7 +339,14 @@ namespace OpenCAD2D
             yield return CadPrompt.ForString("Enter name of multiline style file", MlineStyleFile);
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             string file = typed.Length == 0 ? MlineStyleFile : typed;
-            file = Path.HasExtension(file) ? file : file + ".mln";
+
+            if (!IsUsablePathText(file))
+            {
+                c.Write("Cannot save to multiline style file \"" + file + "\": Invalid file name.");
+                yield break;
+            }
+
+            file = WithDefaultExtension(file, ".mln", ".mln");
             string path = MlineStyleFileFor(c, file);
 
             try

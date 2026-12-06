@@ -118,8 +118,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Undo"))
                 {
-                    c.Document.BackTo(undo[undo.Count - 1]);
-                    undo.RemoveAt(undo.Count - 1);
+                    TakeBackLast(c, undo);
                 }
                 else if (c.Input.Is("Fence") || c.Input.Is("Crossing"))
                 {
@@ -254,8 +253,11 @@ namespace OpenCAD2D
                     if (erased.Count > 0)
                     {
                         CadGroupMark mark = c.Document.MarkGroup();
-                        EraseAll(c, erased);
-                        undo.Add(mark);
+
+                        if (EraseAll(c, erased))
+                        {
+                            undo.Add(mark);
+                        }
                     }
                 }
                 else
@@ -369,8 +371,6 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                var segment = new DxfLine(P3(a), P3(b));
-
                 foreach (
                     DxfEntity entity in Near(
                         c,
@@ -389,7 +389,7 @@ namespace OpenCAD2D
                     {
                         foreach (DxfCurve part in DimensionEdges((DxfDimension)entity))
                         {
-                            foreach (GeoPoint3 point in Meet(part, segment, false))
+                            foreach (GeoPoint3 point in MeetPlanSegment(part, a, b))
                             {
                                 var flat = new GeoPoint2(point.X, point.Y);
                                 found.Add(Tuple.Create(along + (flat - a).Length, entity.Handle, flat));
@@ -399,7 +399,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    foreach (GeoPoint3 point in Meet(entity, segment, false))
+                    foreach (GeoPoint3 point in MeetPlanSegment(entity, a, b))
                     {
                         var flat = new GeoPoint2(point.X, point.Y);
                         found.Add(Tuple.Create(along + (flat - a).Length, entity.Handle, flat));
@@ -537,7 +537,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < 4 && pick == null; i++)
             {
-                foreach (GeoPoint3 point in Meet(curve, new DxfLine(P3(corners[i]), P3(corners[(i + 1) % 4])), false))
+                foreach (GeoPoint3 point in MeetPlanSegment(curve, corners[i], corners[(i + 1) % 4]))
                 {
                     var flat = new GeoPoint2(point.X, point.Y);
 
@@ -551,12 +551,75 @@ namespace OpenCAD2D
             return pick;
         }
 
+        /// <summary>The points where an entity meets a horizontal XY fence/crossing segment, matching constant elevation Z so elevated curves are not missed.</summary>
+        private static IReadOnlyList<GeoPoint3> MeetPlanSegment(DxfEntity entity, GeoPoint2 a, GeoPoint2 b)
+        {
+            double z = 0.0;
+            bool sloped = false;
+
+            try
+            {
+                GeoAabb3 extents = entity.GeometricExtents;
+
+                if (!extents.IsEmpty)
+                {
+                    if (Math.Abs(extents.Max.Z - extents.Min.Z) <= Tolerance.Default.EqualPoint)
+                    {
+                        z = 0.5 * (extents.Min.Z + extents.Max.Z);
+                    }
+                    else
+                    {
+                        sloped = true;
+                    }
+                }
+            }
+            catch (Exception exception)
+                when (exception is InvalidOperationException || exception is NotSupportedException)
+            {
+                return Array.Empty<GeoPoint3>();
+            }
+
+            if (sloped && entity is DxfLine slopedLine)
+            {
+                var flatLine = new DxfLine(P3(P2(slopedLine.StartPoint)), P3(P2(slopedLine.EndPoint)));
+                return Meet(flatLine, new DxfLine(P3(a), P3(b)), false);
+            }
+
+            return Meet(entity, new DxfLine(new GeoPoint3(a.X, a.Y, z), new GeoPoint3(b.X, b.Y, z)), false);
+        }
+
+        /// <summary>Whether a curve still passes within <paramref name="limit"/> of <paramref name="at"/> in the XY plan.</summary>
+        private static bool IsNearCurvePlan(DxfCurve curve, GeoPoint2 at, double limit)
+        {
+            if (curve is DxfPolyline lw && lw.NumberOfVertices == 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                GeoPoint3 closest = curve.GetClosestPointTo(P3(at), false);
+                return (new GeoPoint2(closest.X, closest.Y) - at).Length <= limit;
+            }
+            catch (Exception exception)
+                when (exception is InvalidOperationException || exception is NotSupportedException)
+            {
+                return false;
+            }
+        }
+
         /// <summary>The object a fence or crossing found at a point, or what took its place there after an earlier cut; null where none is.</summary>
         private static string Repick(CadCommandContext c, string handle, GeoPoint2 at)
         {
-            if (c.Document.FindEntity(handle) != null)
+            double limit = 10.0 * Slack(c);
+            DxfEntity existing = c.Document.FindEntity(handle);
+
+            if (existing != null)
             {
-                return handle;
+                if (!(existing is DxfCurve existingCurve) || IsNearCurvePlan(existingCurve, at, limit))
+                {
+                    return handle;
+                }
             }
 
             foreach (
@@ -565,10 +628,7 @@ namespace OpenCAD2D
                     .Pick(at.X, at.Y, Math.Max(c.Session.PickAperture, Slack(c)))
             )
             {
-                if (
-                    c.Document.FindEntity(other) is DxfCurve curve
-                    && curve.GetClosestPointTo(P3(at), false).DistanceTo(P3(at)) <= 10.0 * Slack(c)
-                )
+                if (c.Document.FindEntity(other) is DxfCurve curve && IsNearCurvePlan(curve, at, limit))
                 {
                     return other;
                 }
@@ -664,8 +724,7 @@ namespace OpenCAD2D
                     }
 
                     // AutoCAD 2021's Quick mode erases an object that no other object cuts.
-                    EraseAll(c, new[] { handle });
-                    return true;
+                    return EraseAll(c, new[] { handle });
                 }
 
                 c.Write("Object does not intersect an edge.");
@@ -1528,6 +1587,11 @@ namespace OpenCAD2D
 
                     pieces = parameters.Count == 0 ? Array.Empty<DxfCurve>() : curve.GetSplitCurves(parameters);
 
+                    if (parameters.Count > 0 && pieces.Count != parameters.Count + 1)
+                    {
+                        return false;
+                    }
+
                     if (lowInside)
                     {
                         kept.Add(pieces[0]);
@@ -1627,99 +1691,109 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            List<CadEditRecord> planned = PlanJoinEdits(c, usable, source);
+
+            if (planned.Count == 0)
+            {
+                discarded += usable.Count;
+                c.Write(
+                    discarded.ToString(CultureInfo.InvariantCulture)
+                        + (discarded == 1 ? " object" : " objects")
+                        + " discarded from the operation"
+                );
+                yield break;
+            }
+
             var said = new List<string>();
             var joinedAll = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            CadEditResult result = c.Apply(
-                source != null ? new[] { new CadEditRecord(CadEditRecordKind.Reshaped, source, "Join") } : null,
-                s =>
+            CadEditResult result = c.Apply(planned, s =>
+            {
+                CadSpace space = s.Document.FindSpace(usable[0]);
+                var alive = new List<DxfCurve>(usable.Select(h => (DxfCurve)s.Document.FindEntity(h)));
+
+                if (source != null)
                 {
-                    CadSpace space = s.Document.FindSpace(usable[0]);
-                    var alive = new List<DxfCurve>(usable.Select(h => (DxfCurve)s.Document.FindEntity(h)));
+                    JoinInto(s, space, alive[0], alive, null, said, joinedAll);
+                    PolylinesLightweight(c, s, space, joinedAll, false);
+                    return;
+                }
 
-                    if (source != null)
+                foreach (Type kind in new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) })
+                {
+                    foreach (DxfCurve seed in alive.Where(e => e.GetType() == kind).ToList())
                     {
-                        JoinInto(s, space, alive[0], alive, null, said, joinedAll);
-                        PolylinesLightweight(c, s, space, joinedAll, false);
-                        return;
-                    }
-
-                    foreach (Type kind in new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) })
-                    {
-                        foreach (DxfCurve seed in alive.Where(e => e.GetType() == kind).ToList())
+                        if (alive.Contains(seed))
                         {
-                            if (alive.Contains(seed))
-                            {
-                                JoinInto(s, space, seed, alive, kind, said, joinedAll);
-                            }
+                            JoinInto(s, space, seed, alive, kind, said, joinedAll);
                         }
                     }
+                }
 
-                    // What is left joins end to end: into a spline where a spline or an elliptical arc is among it, else a polyline.
-                    foreach (
-                        DxfCurve seed in alive
-                            .Where(e => e is DxfSpline || e is DxfEllipse)
-                            .Concat(alive.Where(e => e is DxfPolyline || e is DxfPolyline2d))
-                            .Concat(alive.Where(e => e is DxfLine || e is DxfArc))
-                            .ToList()
-                    )
+                // What is left joins end to end: into a spline where a spline or an elliptical arc is among it, else a polyline.
+                foreach (
+                    DxfCurve seed in alive
+                        .Where(e => e is DxfSpline || e is DxfEllipse)
+                        .Concat(alive.Where(e => e is DxfPolyline || e is DxfPolyline2d))
+                        .Concat(alive.Where(e => e is DxfLine || e is DxfArc))
+                        .ToList()
+                )
+                {
+                    if (!alive.Contains(seed))
                     {
-                        if (!alive.Contains(seed))
+                        continue;
+                    }
+
+                    bool spline = seed is DxfEllipse;
+
+                    if (seed is DxfSpline || seed is DxfPolyline || seed is DxfPolyline2d)
+                    {
+                        int told = said.Count;
+                        JoinInto(s, space, seed, alive, null, said, joinedAll);
+
+                        // A POLYLINE picked at once is converted: AutoCAD 2021 says "2 objects converted to 1 polyline".
+                        if (seed is DxfPolyline2d && said.Count > told)
+                        {
+                            string last = said[said.Count - 1];
+                            said[said.Count - 1] =
+                                last.Substring(0, last.IndexOf(' ')) + " objects converted to 1 polyline";
+                        }
+                    }
+                    else
+                    {
+                        DxfCurve made = spline ? seed.Spline : PolylineOf(seed);
+
+                        if (made == null)
                         {
                             continue;
                         }
 
-                        bool spline = seed is DxfEllipse;
+                        made.SetPropertiesFrom(seed);
+                        var others = alive.Where(e => e != seed).Cast<DxfEntity>().ToList();
+                        IReadOnlyList<int> taken = made.JoinEntities(others);
 
-                        if (seed is DxfSpline || seed is DxfPolyline || seed is DxfPolyline2d)
+                        if (taken.Count == 0)
                         {
-                            int told = said.Count;
-                            JoinInto(s, space, seed, alive, null, said, joinedAll);
-
-                            // A POLYLINE picked at once is converted: AutoCAD 2021 says "2 objects converted to 1 polyline".
-                            if (seed is DxfPolyline2d && said.Count > told)
-                            {
-                                string last = said[said.Count - 1];
-                                said[said.Count - 1] =
-                                    last.Substring(0, last.IndexOf(' ')) + " objects converted to 1 polyline";
-                            }
+                            continue;
                         }
-                        else
+
+                        s.Append(space, made);
+                        Gone(s, seed, alive, joinedAll);
+
+                        foreach (int i in taken)
                         {
-                            DxfCurve made = spline ? seed.Spline : PolylineOf(seed);
-
-                            if (made == null)
-                            {
-                                continue;
-                            }
-
-                            made.SetPropertiesFrom(seed);
-                            var others = alive.Where(e => e != seed).Cast<DxfEntity>().ToList();
-                            IReadOnlyList<int> taken = made.JoinEntities(others);
-
-                            if (taken.Count == 0)
-                            {
-                                continue;
-                            }
-
-                            s.Append(space, made);
-                            Gone(s, seed, alive, joinedAll);
-
-                            foreach (int i in taken)
-                            {
-                                Gone(s, (DxfCurve)others[i], alive, joinedAll);
-                            }
-
-                            said.Add(
-                                (taken.Count + 1).ToString(CultureInfo.InvariantCulture)
-                                    + " objects converted to 1 "
-                                    + (spline ? "spline" : "polyline")
-                            );
+                            Gone(s, (DxfCurve)others[i], alive, joinedAll);
                         }
+
+                        said.Add(
+                            (taken.Count + 1).ToString(CultureInfo.InvariantCulture)
+                                + " objects converted to 1 "
+                                + (spline ? "spline" : "polyline")
+                        );
                     }
-
-                    PolylinesLightweight(c, s, space, joinedAll, true);
                 }
-            );
+
+                PolylinesLightweight(c, s, space, joinedAll, true);
+            });
 
             if (!result.Succeeded)
             {
@@ -1834,6 +1908,135 @@ namespace OpenCAD2D
                 alive.Add(seed);
                 alive.Sort((a, b) => string.CompareOrdinal(a.Handle, b.Handle));
             }
+        }
+
+        private static List<CadEditRecord> PlanJoinEdits(CadCommandContext c, List<string> usable, string source)
+        {
+            var records = new List<CadEditRecord>();
+            var clones = new List<Tuple<string, DxfCurve>>();
+
+            foreach (string h in usable)
+            {
+                if (c.Document.FindEntity(h) is DxfCurve curve)
+                {
+                    clones.Add(Tuple.Create(h, (DxfCurve)curve.Clone()));
+                }
+            }
+
+            if (clones.Count < 2)
+            {
+                return records;
+            }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void AddRecord(CadEditRecordKind kind, string handle, string detail)
+            {
+                if (seen.Add(handle))
+                {
+                    records.Add(new CadEditRecord(kind, handle, detail));
+                }
+            }
+
+            void DryJoin(Tuple<string, DxfCurve> seed, Type kind)
+            {
+                List<Tuple<string, DxfCurve>> others = clones
+                    .Where(e => e != seed && (kind == null || e.Item2.GetType() == kind))
+                    .ToList();
+
+                if (others.Count == 0)
+                {
+                    return;
+                }
+
+                IReadOnlyList<int> taken = seed.Item2.JoinEntities(others.Select(o => (DxfEntity)o.Item2).ToList());
+
+                if (taken.Count == 0)
+                {
+                    return;
+                }
+
+                AddRecord(CadEditRecordKind.Reshaped, seed.Item1, "Join");
+                clones.Remove(seed);
+
+                foreach (int i in taken)
+                {
+                    AddRecord(CadEditRecordKind.Erased, others[i].Item1, null);
+                    clones.Remove(others[i]);
+                }
+
+                if (!(seed.Item2 is DxfSpline))
+                {
+                    clones.Add(seed);
+                    clones.Sort((a, b) => string.CompareOrdinal(a.Item1, b.Item1));
+                }
+            }
+
+            if (source != null)
+            {
+                DryJoin(clones[0], null);
+                return records;
+            }
+
+            foreach (Type kind in new[] { typeof(DxfLine), typeof(DxfArc), typeof(DxfEllipse) })
+            {
+                foreach (Tuple<string, DxfCurve> seed in clones.Where(e => e.Item2.GetType() == kind).ToList())
+                {
+                    if (clones.Contains(seed))
+                    {
+                        DryJoin(seed, kind);
+                    }
+                }
+            }
+
+            foreach (
+                Tuple<string, DxfCurve> seed in clones
+                    .Where(e => e.Item2 is DxfSpline || e.Item2 is DxfEllipse)
+                    .Concat(clones.Where(e => e.Item2 is DxfPolyline || e.Item2 is DxfPolyline2d))
+                    .Concat(clones.Where(e => e.Item2 is DxfLine || e.Item2 is DxfArc))
+                    .ToList()
+            )
+            {
+                if (!clones.Contains(seed))
+                {
+                    continue;
+                }
+
+                bool spline = seed.Item2 is DxfEllipse;
+
+                if (seed.Item2 is DxfSpline || seed.Item2 is DxfPolyline || seed.Item2 is DxfPolyline2d)
+                {
+                    DryJoin(seed, null);
+                }
+                else
+                {
+                    DxfCurve made = spline ? seed.Item2.Spline : PolylineOf(seed.Item2);
+
+                    if (made == null)
+                    {
+                        continue;
+                    }
+
+                    List<Tuple<string, DxfCurve>> others = clones.Where(e => e != seed).ToList();
+                    IReadOnlyList<int> taken = made.JoinEntities(others.Select(o => (DxfEntity)o.Item2).ToList());
+
+                    if (taken.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    AddRecord(CadEditRecordKind.Erased, seed.Item1, null);
+                    clones.Remove(seed);
+
+                    foreach (int i in taken)
+                    {
+                        AddRecord(CadEditRecordKind.Erased, others[i].Item1, null);
+                        clones.Remove(others[i]);
+                    }
+                }
+            }
+
+            return records;
         }
 
         private static void Gone(CadEditScope s, DxfCurve entity, List<DxfCurve> alive, HashSet<string> joinedAll)
@@ -2078,8 +2281,7 @@ namespace OpenCAD2D
 
                     if (c.Input.Is("Undo"))
                     {
-                        c.Document.BackTo(undo[undo.Count - 1]);
-                        undo.RemoveAt(undo.Count - 1);
+                        TakeBackLast(c, undo);
                         continue;
                     }
 
@@ -2517,6 +2719,13 @@ namespace OpenCAD2D
                 return false;
             }
 
+            Func<string, bool> held = c.Document.RefEditLockTest();
+
+            if (held != null && held(handle))
+            {
+                return false;
+            }
+
             if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
             {
                 c.Write(
@@ -2525,6 +2734,20 @@ namespace OpenCAD2D
                         + " belongs to the model and cannot be "
                         + done
                         + " here."
+                );
+                return false;
+            }
+
+            if (
+                entity is DxfPolyline emptyPoly
+                && emptyPoly.NumberOfVertices == 0
+                && (done == "trimmed" || done == "extended" || done == "broken" || done == "lengthened")
+            )
+            {
+                c.Write(
+                    done == "extended"
+                        ? "Cannot EXTEND this object."
+                        : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
                 );
                 return false;
             }
@@ -2710,8 +2933,7 @@ namespace OpenCAD2D
                         return true;
                     }
 
-                    EraseAll(c, new[] { handle });
-                    return true;
+                    return EraseAll(c, new[] { handle });
                 }
 
                 c.Write("Does not intersect with the cutting edge.");
@@ -3265,7 +3487,8 @@ namespace OpenCAD2D
             {
                 return cut();
             }
-            catch (NotSupportedException)
+            catch (Exception exception)
+                when (exception is NotSupportedException || exception is InvalidOperationException)
             {
                 c.Write("This object cannot be " + done + ".");
                 return false;

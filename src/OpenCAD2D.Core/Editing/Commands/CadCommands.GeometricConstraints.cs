@@ -36,10 +36,13 @@ namespace OpenCAD2D
         #region Picking
 
         /// <summary>The work on the constraints of the working space, or null with the reason written where the drawing cannot hold them.</summary>
-        private static CadConstraints.Work ConstraintWork(CadCommandContext c)
+        private static CadConstraints.Work ConstraintWork(CadCommandContext c, bool beginCommand = true)
         {
-            // The bars of what the last constraint command made show until this one starts.
-            c.Document.ConstraintBars.EndCommand();
+            if (beginCommand)
+            {
+                // The bars of what the last constraint command made show until this one starts.
+                c.Document.ConstraintBars.EndCommand();
+            }
 
             if (!CadConstraints.CanHold(c.Database))
             {
@@ -67,6 +70,17 @@ namespace OpenCAD2D
             reference = null;
             string handle = c.Input.Handles[0];
             DxfEntity entity = c.Document.FindEntity(handle);
+
+            if (entity != null)
+            {
+                Func<string, bool> held = c.Document.RefEditLockTest();
+
+                if (CadLayerEditor.IsLocked(c.Database, entity.Layer) || (held != null && held(handle)))
+                {
+                    c.Write("Object is on a locked layer and cannot be constrained.");
+                    return false;
+                }
+            }
 
             if (entity == null || !work.Take(entity.Handle))
             {
@@ -342,15 +356,25 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Object") || c.Input.IsNone)
                 {
-                    yield return CadPrompt.ForEntity("Select object");
-
-                    if (c.Input.Kind == CadInputKind.Selection && PickedRef(c, work, false, out CadRef curve2))
+                    while (true)
                     {
-                        ApplyGeometric(c, work, new CadGeoConstraint(CadGeoKind.PointOnCurve, new[] { first, curve2 }));
-                        yield break;
-                    }
+                        yield return CadPrompt.ForEntity("Select object");
 
-                    continue;
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            yield break;
+                        }
+
+                        if (PickedRef(c, work, false, out CadRef curve2))
+                        {
+                            ApplyGeometric(
+                                c,
+                                work,
+                                new CadGeoConstraint(CadGeoKind.PointOnCurve, new[] { first, curve2 })
+                            );
+                            yield break;
+                        }
+                    }
                 }
 
                 if (c.Input.Kind != CadInputKind.Selection)
@@ -378,7 +402,8 @@ namespace OpenCAD2D
             CadGeoKind kind,
             string name,
             Func<CadConstraints.Work, CadRef, bool> fits,
-            string rule
+            string rule,
+            Func<CadConstraints.Work, CadRef, CadRef, string> pairRefusal = null
         )
         {
             CadConstraints.Work work = ConstraintWork(c);
@@ -438,6 +463,14 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                string bothRefused = pairRefusal?.Invoke(work, first, second);
+
+                if (bothRefused != null)
+                {
+                    c.Write("Invalid selection for " + name + ". " + bothRefused);
+                    continue;
+                }
+
                 ApplyGeometric(c, work, new CadGeoConstraint(kind, new[] { first, second }));
                 yield break;
             }
@@ -458,7 +491,8 @@ namespace OpenCAD2D
                 CadGeoKind.Tangent,
                 "Tangent",
                 (w, r) => IsLine(w, r) || IsRound(w, r),
-                "Select a line, circle or arc."
+                "Select a line, circle or arc.",
+                (w, a, b) => IsLine(w, a) && IsLine(w, b) ? "Select a circle, arc or ellipse." : null
             );
 
         private static IEnumerable<CadPrompt> GcSmooth(CadCommandContext c)
@@ -607,7 +641,7 @@ namespace OpenCAD2D
                 }
 
                 // The work is read again: the objects moved.
-                work = ConstraintWork(c);
+                work = ConstraintWork(c, beginCommand: false);
 
                 if (work == null || !work.Take(first.Handle))
                 {
@@ -666,9 +700,9 @@ namespace OpenCAD2D
                             c,
                             work,
                             new CadGeoConstraint(CadGeoKind.Fix, new[] { whole.Of(part) }),
-                            allowPartialRank: shape.Kind == CadShapeKind.Arc && part == CadPart.End
+                            allowPartialRank: true
                         );
-                        work = ConstraintWork(c);
+                        work = ConstraintWork(c, beginCommand: false);
 
                         if (work == null || !work.Take(whole.Handle))
                         {

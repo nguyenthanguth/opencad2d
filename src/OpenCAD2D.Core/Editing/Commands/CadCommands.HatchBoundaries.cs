@@ -49,19 +49,25 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchGenerateBoundary(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select hatch objects", e => e is DxfHatch))
+            foreach (
+                CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select hatch objects"), e => e is DxfHatch)
+            )
             {
                 yield return prompt;
             }
 
+            c.ClearsSelection = true;
             var made = new List<DxfEntity>();
             int passed = 0;
 
-            foreach (string handle in c.Selected)
+            foreach (string handle in c.Input.Handles)
             {
-                foreach (
-                    CadGrips.HatchBoundary shape in CadHatchBoundaries.Shapes((DxfHatch)c.Document.FindEntity(handle))
-                )
+                if (!(c.Document.FindEntity(handle) is DxfHatch hatch))
+                {
+                    continue;
+                }
+
+                foreach (CadGrips.HatchBoundary shape in CadHatchBoundaries.Shapes(hatch))
                 {
                     if (shape == null)
                     {
@@ -193,7 +199,7 @@ namespace OpenCAD2D
             {
                 var edited = (DxfHatch)s.Document.FindEntity(handle);
                 bool follow = edited.Associative && !erase;
-                List<CadBoundaryLoop> kept = CadBoundaryFinder.Kept(loops, edited.HatchStyle).ToList();
+                List<CadBoundaryLoop> kept = loops.ToList();
 
                 for (int i = edited.NumberOfLoops - 1; i >= 0; i--)
                 {
@@ -597,7 +603,36 @@ namespace OpenCAD2D
                 out _
             );
             Tolerance tolerance = c.Session.Tolerance;
+            CadGrips.HatchBoundary[] preShapes = CadHatchBoundaries.Shapes(hatch);
+            int[] preOwners = HatchLoopOwners(hatch, preShapes, Math.Max(tolerance.EqualPoint, 1E-9));
+            var preHit = new bool[hatch.NumberOfLoops];
+
+            for (int i = 0; i < hatch.NumberOfLoops; i++)
+            {
+                IReadOnlyList<DxfEntity> followed = hatch.GetAssociatedObjectsAt(i);
+                preHit[i] =
+                    followed.Any(e => wanted.Contains(e.Handle))
+                    || (followed.Count == 0 && made.Any(l => CadHatchBoundaries.Same(preShapes[i], l, tolerance)));
+            }
+
             bool any = false;
+
+            for (int i = 0; i < hatch.NumberOfLoops; i++)
+            {
+                int owner = preOwners[i];
+
+                if (preHit[i] || (owner >= 0 && preHit[owner]))
+                {
+                    any = true;
+                    break;
+                }
+            }
+
+            if (!any)
+            {
+                c.Write("No boundary of the hatch is made of the objects selected.");
+                yield break;
+            }
 
             HatchEditApply(c, new List<DxfHatch> { hatch }, (s, h) =>
             {
@@ -624,7 +659,7 @@ namespace OpenCAD2D
                     drop.Add(hit[i] || (owner >= 0 && hit[owner]));
                 }
 
-                any = drop.Contains(true);
+                bool dropped = drop.Contains(true);
 
                 for (int i = drop.Count - 1; i >= 0; i--)
                 {
@@ -634,16 +669,11 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (follow && any)
+                if (follow && dropped)
                 {
                     h.SetAssociatedObjects(objects.Where((o, i) => !drop[i]).ToList());
                 }
             });
-
-            if (!any)
-            {
-                c.Write("No boundary of the hatch is made of the objects selected.");
-            }
         }
 
         /// <summary>
@@ -745,7 +775,14 @@ namespace OpenCAD2D
 
             List<CadBoundaryLoop> found = picks.SelectMany(p => p).ToList();
             Tolerance tolerance = c.Session.Tolerance;
-            bool matched = false;
+            CadGrips.HatchBoundary[] preShapes = CadHatchBoundaries.Shapes(hatch);
+            bool matched = preShapes.Any(shape => found.Any(l => CadHatchBoundaries.Same(shape, l, tolerance)));
+
+            if (!matched)
+            {
+                c.Write("Valid hatch boundary not found.");
+                yield break;
+            }
 
             HatchEditApply(c, new List<DxfHatch> { hatch }, (s, h) =>
             {
@@ -755,20 +792,11 @@ namespace OpenCAD2D
                 foreach (CadGrips.HatchBoundary shape in shapes)
                 {
                     CadBoundaryLoop loop = found.FirstOrDefault(l => CadHatchBoundaries.Same(shape, l, tolerance));
-                    matched |= loop != null;
                     objects.Add(loop == null ? new List<DxfEntity>() : FollowedBy(s.Document, new[] { loop })[0]);
                 }
 
-                if (matched)
-                {
-                    h.SetAssociatedObjects(objects);
-                }
+                h.SetAssociatedObjects(objects);
             });
-
-            if (!matched)
-            {
-                c.Write("Valid hatch boundary not found.");
-            }
         }
 
         /// <summary>
@@ -778,7 +806,25 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> HatchSeparate(CadCommandContext c, List<DxfHatch> hatches)
         {
             double tolerance = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
-            HatchEditApply(c, hatches, (s, h) =>
+            var separable = new List<DxfHatch>();
+
+            foreach (DxfHatch h in hatches)
+            {
+                CadGrips.HatchBoundary[] shapes = CadHatchBoundaries.Shapes(h);
+                int[] owners = HatchLoopOwners(h, shapes, tolerance);
+
+                if (owners.Distinct().Count() >= 2)
+                {
+                    separable.Add(h);
+                }
+            }
+
+            if (separable.Count == 0)
+            {
+                yield break;
+            }
+
+            HatchEditApply(c, separable, (s, h) =>
             {
                 CadGrips.HatchBoundary[] shapes = CadHatchBoundaries.Shapes(h);
                 int[] owners = HatchLoopOwners(h, shapes, tolerance);
@@ -861,6 +907,11 @@ namespace OpenCAD2D
 
             if (outers.Count == 0)
             {
+                for (int i = 0; i < count; i++)
+                {
+                    owners[i] = i;
+                }
+
                 return owners;
             }
 

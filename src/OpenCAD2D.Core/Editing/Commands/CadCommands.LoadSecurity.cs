@@ -22,6 +22,7 @@ namespace OpenCAD2D
                         s => s.LoadSecurity.SecureLoad,
                         (c, v) => c.Session.LoadSecurity.SecureLoad = v
                     )
+                    .WithoutUndo()
                     .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
@@ -37,6 +38,7 @@ namespace OpenCAD2D
                         }
                     )
                     .AllowingSpaces()
+                    .WithoutUndo()
                     .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
@@ -49,6 +51,7 @@ namespace OpenCAD2D
                         s => s.LoadSecurity.LegacyCodeSearch ? 1 : 0,
                         (c, v) => c.Session.LoadSecurity.LegacyCodeSearch = v == 1
                     )
+                    .WithoutUndo()
                     .KeptIn(CadVariableStorage.App)
             );
         }

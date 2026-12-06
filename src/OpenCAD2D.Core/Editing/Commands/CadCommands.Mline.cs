@@ -197,7 +197,23 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Close"))
                 {
-                    AppendMline(c, style, just, scale, points, true, elevation);
+                    while (
+                        points.Count > 2
+                        && (points[points.Count - 1] - points[0]).Length <= c.Session.Tolerance.EqualPoint
+                    )
+                    {
+                        points.RemoveAt(points.Count - 1);
+                    }
+
+                    if (points.Count >= 3)
+                    {
+                        AppendMline(c, style, just, scale, points, true, elevation);
+                    }
+                    else if (points.Count == 2)
+                    {
+                        AppendMline(c, style, just, scale, points, false, elevation);
+                    }
+
                     yield break;
                 }
 

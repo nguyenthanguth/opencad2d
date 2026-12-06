@@ -22,16 +22,24 @@ namespace OpenCAD2D
         /// <summary>The objects a document's last erase took, with the handles they had and the space they stood in.</summary>
         private sealed class ErasedSet
         {
-            public ErasedSet(CadClipboardData data, IReadOnlyList<string> handles, string space)
+            public ErasedSet(
+                CadClipboardData data,
+                IReadOnlyList<string> handles,
+                IReadOnlyList<string> originalHandles,
+                string space
+            )
             {
                 Data = data;
                 Handles = handles;
+                OriginalHandles = originalHandles;
                 Space = space;
             }
 
             public CadClipboardData Data { get; }
 
             public IReadOnlyList<string> Handles { get; }
+
+            public IReadOnlyList<string> OriginalHandles { get; }
 
             public string Space { get; }
         }
@@ -48,7 +56,7 @@ namespace OpenCAD2D
             LastErased.Remove(c.Document);
             ErasedSet set = CaptureErased(c, handles);
 
-            if (set != null)
+            if (set != null && set.Data != null)
             {
                 LastErased.Add(c.Document, set);
             }
@@ -61,35 +69,114 @@ namespace OpenCAD2D
                 return null;
             }
 
+            List<string> originalHandles = handles.ToList();
+            string space = c.Document.WorkingSpace.Name;
+            var capturedHandles = new List<string>(handles.Count);
+
+            foreach (string handle in originalHandles)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity != null && !(entity is DxfViewport viewport && viewport.Number == 1))
+                {
+                    capturedHandles.Add(handle);
+                }
+            }
+
+            if (capturedHandles.Count == 0)
+            {
+                return new ErasedSet(null, capturedHandles, originalHandles, space);
+            }
+
             try
             {
-                CadClipboardData data = CopyToClipboard(c.Document, handles, null);
-                return data != null ? new ErasedSet(data, handles.ToList(), c.Document.WorkingSpace.Name) : null;
+                CadClipboardData data = CopyToClipboard(c.Document, capturedHandles, null);
+                return new ErasedSet(data, capturedHandles, originalHandles, space);
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadCommands: the objects erased could not be kept for OOPS.", exception);
-                return null;
+                return new ErasedSet(null, capturedHandles, originalHandles, space);
             }
         }
 
         private static void CommitErased(CadCommandContext c, ErasedSet captured)
         {
-            LastErased.Remove(c.Document);
-
             if (captured == null)
             {
                 return;
             }
 
-            List<string> gone = captured.Handles.Where(h => c.Document.FindEntity(h) == null).ToList();
+            bool anyErased = captured.OriginalHandles.Any(h => c.Document.FindEntity(h) == null);
+
+            if (!anyErased)
+            {
+                return;
+            }
+
+            LastErased.Remove(c.Document);
+
+            if (captured.Data == null)
+            {
+                return;
+            }
+
+            var gone = new List<string>();
+            var survivedIndices = new List<int>();
+
+            for (int i = 0; i < captured.Handles.Count; i++)
+            {
+                if (c.Document.FindEntity(captured.Handles[i]) == null)
+                {
+                    gone.Add(captured.Handles[i]);
+                }
+                else
+                {
+                    survivedIndices.Add(i);
+                }
+            }
 
             if (gone.Count == 0)
             {
                 return;
             }
 
-            LastErased.Add(c.Document, new ErasedSet(captured.Data, gone, captured.Space));
+            CadClipboardData data = captured.Data;
+
+            if (survivedIndices.Count > 0)
+            {
+                try
+                {
+                    DxfDatabase fragment = DxfDatabase.Parse(data.Drawing);
+                    List<DxfEntity> held = Held(fragment);
+
+                    if (held.Count == captured.Handles.Count)
+                    {
+                        foreach (int index in survivedIndices)
+                        {
+                            held[index].Erase();
+                        }
+
+                        data = new CadClipboardData(
+                            fragment.ToText(),
+                            data.Text,
+                            data.Source,
+                            data.SourceName,
+                            data.SpaceName,
+                            gone.Count
+                        );
+                    }
+                }
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
+                {
+                    GeometryHelperLog.Warn(
+                        "CadCommands: could not trim surviving objects from the OOPS set.",
+                        exception
+                    );
+                }
+            }
+
+            LastErased.Add(c.Document, new ErasedSet(data, gone, gone, captured.Space));
         }
 
         private static IEnumerable<CadPrompt> Oops(CadCommandContext c)
