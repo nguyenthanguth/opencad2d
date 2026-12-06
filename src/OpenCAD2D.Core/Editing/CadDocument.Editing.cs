@@ -2480,6 +2480,7 @@ namespace OpenCAD2D
             _entityCount = null;
             ModelSpace.Rebind(database.ModelSpace, null);
             var spaces = new List<CadSpace> { ModelSpace };
+            CadSpace renamedCurrent = null;
 
             foreach (DxfLayout layout in LayoutsOf(database))
             {
@@ -2511,11 +2512,18 @@ namespace OpenCAD2D
                     if (sameLayout != null)
                     {
                         kept.ShownView = sameLayout.ShownView;
+                        kept.Through = sameLayout.Through;
+                        kept.LastThrough = sameLayout.LastThrough;
                         ViewHistory.MoveSpace(sameLayout, kept);
 
                         if (ReferenceEquals(_lastPaperSpace, sameLayout))
                         {
                             _lastPaperSpace = kept;
+                        }
+
+                        if (ReferenceEquals(CurrentSpace, sameLayout))
+                        {
+                            renamedCurrent = kept;
                         }
                     }
                     else if (
@@ -2560,7 +2568,11 @@ namespace OpenCAD2D
 
             if (!_spaces.Contains(CurrentSpace) && !(CurrentSpace != null && CurrentSpace.IsBlockEditor))
             {
-                AssignCurrentSpace(ModelSpace, true, clearViewHistory: _blockEditor == null);
+                AssignCurrentSpace(
+                    renamedCurrent ?? ModelSpace,
+                    true,
+                    clearViewHistory: _blockEditor == null && renamedCurrent == null
+                );
             }
 
             foreach (CadSpace space in drop)
@@ -2648,6 +2660,8 @@ namespace OpenCAD2D
                     )
                     {
                         ShownView = space.ShownView,
+                        Through = space.Through,
+                        LastThrough = space.LastThrough,
                     };
                     ViewHistory.MoveSpace(space, replaced);
                     _spaces[i] = replaced;

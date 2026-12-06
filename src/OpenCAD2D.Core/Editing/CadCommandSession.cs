@@ -212,18 +212,26 @@ namespace OpenCAD2D
 
         private readonly ConditionalWeakTable<CadSpace, CadView> _consoleViews =
             new ConditionalWeakTable<CadSpace, CadView>();
+        private readonly Dictionary<string, CadView> _layoutConsoleViews = new Dictionary<string, CadView>(
+            StringComparer.OrdinalIgnoreCase
+        );
 
         /// <summary>Gets or initializes the headless console view of <paramref name="space"/> without applying any pending view.</summary>
         internal CadView ConsoleViewOf(CadSpace space)
         {
             if (!_consoleViews.TryGetValue(space, out CadView view))
             {
-                view = space.ShownView;
+                string layoutHandle = !space.IsModel ? space.Layout?.Handle : null;
 
-                if (view == null)
+                if (string.IsNullOrEmpty(layoutHandle) || !_layoutConsoleViews.TryGetValue(layoutHandle, out view))
                 {
                     view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
                     CadZoom.FitInitialView(Document, space, view, headless: true);
+
+                    if (!string.IsNullOrEmpty(layoutHandle))
+                    {
+                        _layoutConsoleViews[layoutHandle] = view;
+                    }
                 }
 
                 _consoleViews.Add(space, view);
