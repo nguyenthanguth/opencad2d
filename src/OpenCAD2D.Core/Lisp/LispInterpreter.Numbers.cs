@@ -16,8 +16,8 @@ namespace OpenCAD2D.Lisp
             Define("1+", 1, 1, a => Add(Number(a[0]), 1));
             Define("1-", 1, 1, a => Subtract(Number(a[0]), 1));
             Define("ABS", 1, 1, a => Absolute(Number(a[0])));
-            Define("MIN", 0, -1, a => Fold(a, 0, (x, y) => Compare(x, y) <= 0 ? Promote(x, y, x) : Promote(x, y, y)));
-            Define("MAX", 0, -1, a => Fold(a, 0, (x, y) => Compare(x, y) >= 0 ? Promote(x, y, x) : Promote(x, y, y)));
+            Define("MIN", 0, -1, a => Fold(a, 0, (x, y) => Less(y, x) ? Promote(x, y, y) : Promote(x, y, x)));
+            Define("MAX", 0, -1, a => Fold(a, 0, (x, y) => Greater(y, x) ? Promote(x, y, y) : Promote(x, y, x)));
             Define("FIX", 1, 1, a => Fix(Number(a[0])));
             Define("FLOAT", 1, 1, a => ToDouble(Number(a[0])));
             Define("GCD", 2, 2, a => Gcd(a[0], a[1]));
@@ -114,8 +114,7 @@ namespace OpenCAD2D.Lisp
         private static object Multiply(object x, object y) =>
             x is int a && y is int b ? (object)unchecked(a * b) : ToDouble(x) * ToDouble(y);
 
-        private static object Negate(object x) =>
-            x is int a ? (a == int.MinValue ? (object)2147483648.0 : (object)(-a)) : (object)(-(double)x);
+        private static object Negate(object x) => x is int a ? (object)unchecked(-a) : (object)(-(double)x);
 
         private static object Absolute(object x) => x is int a ? (a < 0 ? Negate(x) : x) : (object)Math.Abs((double)x);
 
@@ -204,12 +203,6 @@ namespace OpenCAD2D.Lisp
             throw new LispException("bad argument type for compare: " + Print(x, true) + " " + Print(y, true));
         }
 
-        private static int Compare(object x, object y)
-        {
-            TryCompare(x, y, out int order);
-            return order;
-        }
-
         private static bool Less(object x, object y) => TryCompare(x, y, out int order) && order < 0;
 
         private static bool Greater(object x, object y) => TryCompare(x, y, out int order) && order > 0;
@@ -292,7 +285,7 @@ namespace OpenCAD2D.Lisp
         {
             if (ToDouble(x) == 0.0 && ToDouble(y) <= 0.0)
             {
-                throw new LispException("function undefined for " + Print(x, true) + " in negative power");
+                throw new LispException("function undefined for 0 in negative power");
             }
 
             if (x is int b && y is int e)

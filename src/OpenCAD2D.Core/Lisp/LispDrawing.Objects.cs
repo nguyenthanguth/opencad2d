@@ -22,10 +22,7 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object EntMakeX(LispInterpreter lisp, CadCommandSession session, object list)
         {
-            if (list != null && !(list is LispCons))
-            {
-                throw new LispException("bad list in entity tail: " + LispInterpreter.Print(list, true));
-            }
+            EnsureEntityList(list);
 
             if (TryMakeObject(session, list, true, out object madeObject))
             {

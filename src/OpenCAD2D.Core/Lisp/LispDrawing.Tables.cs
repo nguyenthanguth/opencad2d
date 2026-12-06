@@ -106,42 +106,60 @@ namespace OpenCAD2D.Lisp
 
             lisp.Define("TBLSEARCH", 2, 3, a =>
             {
-                string table = TableArgument(a, 0);
+                string tableText = LispInterpreter.Str(a[0]);
                 string name = LispPrinter.Store(LispInterpreter.Str(a[1]));
+                string table = RequireTableName(tableText, a);
                 bool setNext = a.Length > 2 && a[2] != null;
                 return lisp.OnOwner(() => TableSearch(session, walk, a, table, name, setNext));
             });
             lisp.Define("TBLNEXT", 1, 2, a =>
             {
-                string table = TableArgument(a, 0);
+                string tableText = LispInterpreter.Str(a[0]);
                 bool rewind = a.Length > 1 && a[1] != null;
+                string table = RequireTableName(tableText, new object[] { a[0], lisp.Bool(rewind) });
                 return lisp.OnOwner(() => TableNext(session, walk, a, table, rewind));
             });
             lisp.Define("TBLOBJNAME", 2, 2, a =>
             {
-                string table = TableArgument(a, 0);
+                string tableText = LispInterpreter.Str(a[0]);
                 string name = LispPrinter.Store(LispInterpreter.Str(a[1]));
+
+                if (!TryTableName(tableText, out string table))
+                {
+                    return null;
+                }
+
                 return lisp.OnOwner(() => TableObject(session, a, table, name));
             });
         }
 
-        /// <summary>The upper case name of the table an argument gives; the error of AutoCAD 2021 for one it has not.</summary>
-        private static string TableArgument(object[] arguments, int at)
+        private static bool TryTableName(string text, out string table)
         {
-            string text = LispInterpreter.Str(arguments[at]);
-
             foreach (string[] names in TableNames)
             {
                 if (string.Equals(names[0], text, StringComparison.OrdinalIgnoreCase))
                 {
-                    return names[0];
+                    table = names[0];
+                    return true;
                 }
             }
 
-            // AutoCAD 2021 (q5): (tblsearch "FOO" "x") gives AutoCAD rejected function: invalid table function argument(s): "FOO" "x"
+            table = null;
+            return false;
+        }
+
+        /// <summary>The upper case name of the table an argument gives; the error of AutoCAD 2021 for one it has not.</summary>
+        private static string RequireTableName(string text, object[] shownArguments)
+        {
+            if (TryTableName(text, out string table))
+            {
+                return table;
+            }
+
+            // AutoCAD 2021 (q5, audit34): (tblsearch "FOO" "x") gives AutoCAD rejected function: invalid table function argument(s): "FOO" "x"
             var shown = new List<string>();
 
-            foreach (object argument in arguments)
+            foreach (object argument in shownArguments)
             {
                 shown.Add(LispInterpreter.Print(argument, true));
             }

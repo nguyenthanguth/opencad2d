@@ -445,19 +445,23 @@ namespace OpenCAD2D.Lisp
             if (a.Length > 1 && a[1] != null)
             {
                 applications = new List<string>();
+                object cell = a[1];
 
-                // AutoCAD 2021 (C4b, probe x2): a list of the names of applications, nothing else.
-                if (!(a[1] is LispCons))
-                {
-                    throw new LispException("bad list (or tail): " + LispInterpreter.Print(a[1], true));
-                }
-
-                foreach (object item in LispInterpreter.ItemsOf(a[1]))
+                // AutoCAD 2021 (C4b, probe x2, audit34): a proper list of application names; any non-nil tail is "bad list (or tail)".
+                while (cell is LispCons cons)
                 {
                     applications.Add(
-                        item as string
-                            ?? throw new LispException("not a string in the list: " + LispInterpreter.Print(item, true))
+                        cons.Car as string
+                            ?? throw new LispException(
+                                "not a string in the list: " + LispInterpreter.Print(cons.Car, true)
+                            )
                     );
+                    cell = cons.Cdr;
+                }
+
+                if (cell != null)
+                {
+                    throw new LispException("bad list (or tail): " + LispInterpreter.Print(cell, true));
                 }
             }
 
@@ -1259,8 +1263,26 @@ namespace OpenCAD2D.Lisp
         /// subclass markers. Gives the list, or nil where the list has no name, the entity is not there, its type is changed,
         /// or a value is of the wrong kind.
         /// </summary>
+        /// <summary>Ensures an entity data list passed to <c>entmake</c>, <c>entmakex</c> or <c>entmod</c> is nil or a proper list.</summary>
+        private static void EnsureEntityList(object list)
+        {
+            object cell = list;
+
+            while (cell is LispCons cons)
+            {
+                cell = cons.Cdr;
+            }
+
+            if (cell != null)
+            {
+                throw new LispException("bad list in entity tail: " + LispInterpreter.Print(cell, true));
+            }
+        }
+
         private static object EntMod(LispInterpreter lisp, CadCommandSession session, DrawingState state, object list)
         {
+            EnsureEntityList(list);
+
             // Check for an XRECORD before LispEntityData.TryRead so invalid XRECORD group values raise "bad DXF group" (AutoCAD 2021).
             DxfItem earlyItem = TryFindNamedItem(session.Document, state, list);
 
@@ -1809,6 +1831,8 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object EntMake(LispInterpreter lisp, CadCommandSession session, object list)
         {
+            EnsureEntityList(list);
+
             // A dictionary and an XRECORD are objects, not entities: they are made with no owner (see TryMakeObject).
             if (TryMakeObject(session, list, false, out object madeObject))
             {

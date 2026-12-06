@@ -52,7 +52,9 @@ namespace OpenCAD2D.Lisp
             Define("NULL", 1, 1, a => Bool(a[0] == null));
             Define("NOT", 1, 1, a => Bool(a[0] == null));
             Define("MAPCAR", 2, -1, Mapcar);
-            Define("APPLY", 2, 2, a => Apply(Callable(a[0], catchAll: false), ArgumentsOf(a[1])));
+            Define("APPLY", 2, 2, a =>
+                Apply(Callable(a[0], catchAll: false), CallArgumentsOf(a[1], "bad argument list tail: "))
+            );
         }
 
         private static object Car(object value)
@@ -75,8 +77,25 @@ namespace OpenCAD2D.Lisp
             return value is LispCons cons ? cons.Cdr : throw TypeError("consp", value);
         }
 
-        /// <summary>The items of the list an argument is, for a function that takes the arguments of a call as one.</summary>
-        private static object[] ArgumentsOf(object list) => ListArgument(list).ToArray();
+        /// <summary>The items of the list an argument is, for <c>apply</c> and <c>vl-catch-all-apply</c>.</summary>
+        private static object[] CallArgumentsOf(object list, string tailErrorPrefix)
+        {
+            var items = new List<object>();
+            object cell = list;
+
+            while (cell is LispCons cons)
+            {
+                items.Add(cons.Car);
+                cell = cons.Cdr;
+            }
+
+            if (cell != null)
+            {
+                throw new LispException(tailErrorPrefix + Print(cell, true));
+            }
+
+            return items.ToArray();
+        }
 
         private static List<object> ListArgument(object value)
         {
@@ -148,14 +167,9 @@ namespace OpenCAD2D.Lisp
 
             for (; cell is LispCons c; cell = c.Cdr)
             {
-                if (c.Car == null)
-                {
-                    continue;
-                }
-
                 if (!(c.Car is LispCons entry))
                 {
-                    throw new LispException("bad association list: " + Print(list, true));
+                    throw new LispException("bad association list: " + Print(cell, true));
                 }
 
                 if (Equal(key, entry.Car, 0.0))
@@ -174,16 +188,16 @@ namespace OpenCAD2D.Lisp
 
         private object Nth(object index, object list)
         {
+            if (!(list is LispCons cell))
+            {
+                throw TypeError("consp", list);
+            }
+
             int n = Int(index);
 
             if (n < 0)
             {
                 throw new LispException("bad argument value: non-negative: " + Inv(n));
-            }
-
-            if (!(list is LispCons cell))
-            {
-                throw TypeError("consp", list);
             }
 
             for (int i = 0; i < n; i++)
@@ -203,11 +217,6 @@ namespace OpenCAD2D.Lisp
 
         private object Member(object item, object list)
         {
-            if (list != null && !(list is LispCons))
-            {
-                throw TypeError("listp", list);
-            }
-
             object cell = list;
 
             while (cell != null)
@@ -251,11 +260,6 @@ namespace OpenCAD2D.Lisp
         /// <summary><c>(subst new old list)</c> replaces each item of the list, at its top level, that equals <c>old</c>.</summary>
         private object Subst(object replacement, object old, object list)
         {
-            if (list != null && !(list is LispCons))
-            {
-                throw TypeError("listp", list);
-            }
-
             var items = new List<object>();
             object cell = list;
 
@@ -275,17 +279,27 @@ namespace OpenCAD2D.Lisp
 
         private object Mapcar(object[] a)
         {
-            LispFunction function = Callable(a[0], catchAll: false);
+            LispFunction function = a[0] is LispSymbol ? null : Callable(a[0], catchAll: false);
             var cells = new object[a.Length - 1];
 
             for (int i = 0; i < cells.Length; i++)
             {
-                if (a[i + 1] != null && !(a[i + 1] is LispCons))
+                if (a[i + 1] == null)
+                {
+                    return null;
+                }
+
+                if (!(a[i + 1] is LispCons))
                 {
                     throw TypeError("listp", a[i + 1]);
                 }
 
                 cells[i] = a[i + 1];
+            }
+
+            if (function == null)
+            {
+                function = Callable(a[0], catchAll: false);
             }
 
             var results = new List<object>();
@@ -337,7 +351,7 @@ namespace OpenCAD2D.Lisp
             }
             else if (value == null)
             {
-                throw new LispException(catchAll ? "bad function: nil" : "no function definition: nil");
+                throw new LispException("bad function: nil");
             }
 
             return AsFunction(resolved) ?? throw new LispException("bad function: " + Print(resolved, true));

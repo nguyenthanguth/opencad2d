@@ -35,9 +35,9 @@ namespace OpenCAD2D.Lisp
                 return lisp.OnOwner(() => target.IsReleased || ax.IsErased(target) ? null : ax.NameOf(target));
             });
 
-            lisp.Define("VLAX-GET-PROPERTY", 2, 2, a => GetProperty(lisp, ax, a, legacy: false));
+            lisp.Define("VLAX-GET-PROPERTY", 2, -1, a => GetProperty(lisp, ax, a, legacy: false));
             lisp.Define("VLAX-GET", 2, 2, a => GetProperty(lisp, ax, a, legacy: true));
-            lisp.Define("VLAX-PUT-PROPERTY", 3, 3, a => PutProperty(lisp, ax, a, legacy: false));
+            lisp.Define("VLAX-PUT-PROPERTY", 2, -1, a => PutProperty(lisp, ax, a, legacy: false));
             lisp.Define("VLAX-PUT", 3, 3, a => PutProperty(lisp, ax, a, legacy: true));
             lisp.Define("VLAX-INVOKE-METHOD", 2, -1, a => InvokeMethod(lisp, ax, a, legacy: false));
             lisp.Define("VLAX-INVOKE", 2, -1, a => InvokeMethod(lisp, ax, a, legacy: true));
@@ -243,12 +243,29 @@ namespace OpenCAD2D.Lisp
         {
             LispVlaObject target = LispActiveX.ObjectOf(a[0]);
             string name = LispActiveX.NameOfMember(a[1]);
+
+            if (a.Length > 2)
+            {
+                throw new LispException("Too many actual parameters");
+            }
+
             return lisp.OnOwner(() => ax.GetProperty(target, name, legacy, name));
         }
 
         private static object PutProperty(LispInterpreter lisp, LispActiveX ax, object[] a, bool legacy)
         {
             LispVlaObject target = LispActiveX.ObjectOf(a[0]);
+
+            if (a.Length < 3)
+            {
+                throw new LispException("too few arguments");
+            }
+
+            if (a.Length > 3)
+            {
+                throw new LispException("too many arguments");
+            }
+
             string name = LispActiveX.NameOfMember(a[1]);
             object value = a[2];
             lisp.OnOwner(() =>

@@ -23,7 +23,7 @@ namespace OpenCAD2D.Lisp
             lisp.Define("SSNAME", 2, 2, a =>
             {
                 LispSelectionSet set = SetOf(a[0]);
-                int at = SelectionIndex(a[1], "fixnump");
+                int at = SelectionIndex(a[1]);
                 return at < 0 || at >= set.Handles.Count ? null : new LispEntityName(set.Handles[at]);
             });
             lisp.Define("SSADD", 0, 2, a => SsAdd(lisp, session, state, a));
@@ -336,12 +336,12 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>Converts an <c>ssname</c>/<c>ssnamex</c> index argument (integer or real, truncated toward zero) and rejects non-numbers, NaN, infinity or out-of-range values.</summary>
-        private static int SelectionIndex(object value, string expectedType)
+        private static int SelectionIndex(object value)
         {
             double number =
                 value is int whole ? whole
                 : value is double real ? real
-                : throw LispInterpreter.TypeError(expectedType, value, colon: true);
+                : throw LispInterpreter.TypeError("numberp", value, colon: true);
 
             if (!Guard.IsFinite(number) || number < int.MinValue || number > int.MaxValue)
             {
@@ -363,7 +363,7 @@ namespace OpenCAD2D.Lisp
         private static object SsNameX(object[] a)
         {
             LispSelectionSet set = SetOf(a[0]);
-            int index = a.Length > 1 && a[1] != null ? SelectionIndex(a[1], "numberp") : -1;
+            int index = a.Length > 1 && a[1] != null ? SelectionIndex(a[1]) : -1;
 
             if (set.Handles.Count == 0 || index >= set.Handles.Count)
             {
@@ -424,10 +424,10 @@ namespace OpenCAD2D.Lisp
                 request.Mode = mode;
                 next = 1;
 
-                // Unmeasured empty / underscore-only mode strings ("", "_") return nil as in base behaviour.
+                // AutoCAD 2021 (audit34 / a34lisp): empty, whitespace-only or underscore-only mode strings raise "too few arguments".
                 if (mode.Length == 0)
                 {
-                    return false;
+                    throw new LispException("too few arguments");
                 }
 
                 if (mode.StartsWith("+.", StringComparison.Ordinal))
@@ -465,12 +465,6 @@ namespace OpenCAD2D.Lisp
 
                     if (!IsValidColonMode(mode))
                     {
-                        // Unmeasured 2-char unknown colon strings (e.g. ":X") keep base nil; longer invalid strings (":FOOL", ":PASS") raise "bad ssget mode string".
-                        if (mode.Length == 2)
-                        {
-                            return false;
-                        }
-
                         throw new LispException("bad ssget mode string");
                     }
 
@@ -496,6 +490,11 @@ namespace OpenCAD2D.Lisp
                     case "L":
                     case "P":
                     case "I":
+                        if (a.Length > 2)
+                        {
+                            throw new LispException("too many arguments");
+                        }
+
                         filter = a.Length > 1 ? a[1] : null;
                         break;
                     case "W":
@@ -506,7 +505,17 @@ namespace OpenCAD2D.Lisp
                             || (request.Corner = Point2(a[2])) == null
                         )
                         {
-                            return false;
+                            throw new LispException("bad point argument");
+                        }
+
+                        if (a.Length > 3 && a[3] != null && !(a[3] is LispCons))
+                        {
+                            throw new LispException("bad argument type");
+                        }
+
+                        if (a.Length > 4 && a[3] == null)
+                        {
+                            throw new LispException("too many arguments");
                         }
 
                         filter = a.Length > 3 ? a[3] : null;
@@ -514,12 +523,17 @@ namespace OpenCAD2D.Lisp
                     case "WP":
                     case "CP":
                     case "F":
-                        if (a.Length < 2 || !TryPoints(a[1], out List<GeoPoint2> ring))
+                        if (a.Length < 2 || a[1] == null)
                         {
-                            return false;
+                            throw new LispException("bad list of points");
                         }
 
-                        request.Points = ring;
+                        if (a.Length > 3)
+                        {
+                            throw new LispException("too many arguments");
+                        }
+
+                        request.Points = ReadPoints(a[1]);
                         filter = a.Length > 2 ? a[2] : null;
                         break;
                     case "M":
@@ -532,10 +546,10 @@ namespace OpenCAD2D.Lisp
                         // AutoCAD 2021 (probe-high / probe-high2 / probe-high3): "Q" and "Z" raise "too few arguments".
                         throw new LispException("too few arguments");
                     default:
-                        // Unmeasured single-letter strings (e.g. "Y", "K") keep base nil; multi-char invalid strings ("BOGUS", "XY") raise "bad ssget mode string".
+                        // AutoCAD 2021 (audit34 / a34lisp): unknown single-letter strings ("Y", "K") raise "too few arguments"; multi-char invalid strings ("BOGUS", "XY") raise "bad ssget mode string".
                         if (mode.Length == 1)
                         {
-                            return false;
+                            throw new LispException("too few arguments");
                         }
 
                         throw new LispException("bad ssget mode string");
@@ -554,6 +568,11 @@ namespace OpenCAD2D.Lisp
                     }
 
                     throw new LispException("bad point argument");
+                }
+
+                if (a.Length > 2)
+                {
+                    throw new LispException("too many arguments");
                 }
 
                 request.Point = picked;
@@ -609,28 +628,35 @@ namespace OpenCAD2D.Lisp
             return point.HasValue ? new GeoPoint2(point.Value.X, point.Value.Y) : (GeoPoint2?)null;
         }
 
-        private static bool TryPoints(object list, out List<GeoPoint2> points)
+        private static List<GeoPoint2> ReadPoints(object list)
         {
-            points = new List<GeoPoint2>();
-
             if (!(list is LispCons))
             {
-                return false;
+                throw new LispException("bad point argument");
             }
 
-            foreach (object item in LispInterpreter.ItemsOf(list))
+            var points = new List<GeoPoint2>();
+            object cell = list;
+
+            while (cell is LispCons cons)
             {
-                GeoPoint2? point = Point2(item);
+                GeoPoint2? point = Point2(cons.Car);
 
                 if (!point.HasValue)
                 {
-                    return false;
+                    throw new LispException("bad point argument");
                 }
 
                 points.Add(point.Value);
+                cell = cons.Cdr;
             }
 
-            return true;
+            if (cell != null)
+            {
+                throw LispInterpreter.TypeError("consp", cell);
+            }
+
+            return points;
         }
 
         /// <summary>The set an <c>ssget</c> gives for the handles it found: nil for none, else the set, which is the Previous selection from now on.</summary>

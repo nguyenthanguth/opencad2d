@@ -88,9 +88,26 @@ namespace OpenCAD2D.Lisp
             new[] { 0.0, 0.0, 1.0 }
         );
 
+        private static readonly Frame Zero = new Frame(
+            new[] { 0.0, 0.0, 0.0 },
+            new[] { 0.0, 0.0, 0.0 },
+            new[] { 0.0, 0.0, 0.0 },
+            new[] { 0.0, 0.0, 0.0 }
+        );
+
         private static object Trans(LispInterpreter lisp, CadCommandSession session, object[] a)
         {
             GeoPoint3 point = PointOf(a[0]) ?? throw LispInterpreter.TypeError("2D/3D point", a[0], colon: true);
+
+            if (
+                LispInterpreter.IsInvalidPointCoordinate(point.X)
+                || LispInterpreter.IsInvalidPointCoordinate(point.Y)
+                || LispInterpreter.IsInvalidPointCoordinate(point.Z)
+            )
+            {
+                throw new LispException("invalid point: " + LispInterpreter.Print(a[0], true));
+            }
+
             bool displacement = a.Length > 3 && a[3] != null;
             object from = a[1];
             object to = a[2];
@@ -99,8 +116,8 @@ namespace OpenCAD2D.Lisp
 
             return lisp.OnOwner(() =>
             {
-                Frame source = FrameOf(session, from, state);
-                Frame target = FrameOf(session, to, state);
+                Frame source = FrameOf(session, from, state, isTarget: false);
+                Frame target = FrameOf(session, to, state, isTarget: true);
 
                 if (source == null || target == null)
                 {
@@ -114,7 +131,12 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>The system a <c>trans</c> argument names: 0 world, 1 UCS, 2 and 3 the display (the world, as every view of the presenter is a plan), an entity (its extrusion) or an extrusion vector.</summary>
-        private static Frame FrameOf(CadCommandSession session, object system, DrawingState state = null)
+        private static Frame FrameOf(
+            CadCommandSession session,
+            object system,
+            DrawingState state = null,
+            bool isTarget = false
+        )
         {
             switch (system)
             {
@@ -129,7 +151,7 @@ namespace OpenCAD2D.Lisp
                         new[] { ucs.ZAxis.X, ucs.ZAxis.Y, ucs.ZAxis.Z }
                     );
                 case int _:
-                    return null;
+                    return isTarget ? World : null;
                 case LispEntityName name:
                     string handle = state == null ? name.Handle : state.Resolve(name.Handle, session.Document);
                     DxfItem item = FindItem(session.Document, handle);
@@ -154,9 +176,9 @@ namespace OpenCAD2D.Lisp
                 default:
                     GeoPoint3? vector = PointOf(system);
 
-                    if (!vector.HasValue || LispInterpreter.ItemsOf(system).Count != 3)
+                    if (!vector.HasValue)
                     {
-                        throw LispInterpreter.TypeError("fixnump", system, colon: true);
+                        throw LispInterpreter.TypeError("coordinate system specification", system, colon: true);
                     }
 
                     return Extrusion(new[] { vector.Value.X, vector.Value.Y, vector.Value.Z });
@@ -168,9 +190,9 @@ namespace OpenCAD2D.Lisp
         {
             double length = Math.Sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
 
-            if (length < 1E-12)
+            if (!GeometryHelper.Guard.IsFinite(length) || length < 1E-12)
             {
-                return World;
+                return Zero;
             }
 
             double nx = normal[0] / length;
