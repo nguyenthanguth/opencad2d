@@ -42,7 +42,7 @@ import os
 import time
 
 if os.getpid() != {parent}:
-    time.sleep(1.5)
+    time.sleep(4.0)
 
 
 def scaled(item, seed):
@@ -51,7 +51,7 @@ def scaled(item, seed):
 
 
 @pytest.mark.timing
-@pytest.mark.parametrize("timeout", [None, 1.0])
+@pytest.mark.parametrize("timeout", [None, 2.5])
 def test_a_slow_import_of_the_tool_folder_in_the_worker_is_not_counted_in_the_time_of_an_item(
     tmp_path: Path, timeout: float | None
 ) -> None:
@@ -64,4 +64,4 @@ def test_a_slow_import_of_the_tool_folder_in_the_worker_is_not_counted_in_the_ti
 
     assert [o.value for o in outcomes] == [2, 4, 6]
     assert [o.error for o in outcomes] == [None, None, None]
-    assert all(o.seconds < 1.0 for o in outcomes)
+    assert all(o.seconds < 2.5 for o in outcomes)

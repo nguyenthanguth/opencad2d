@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -35,7 +36,10 @@ namespace OpenCAD2D.Remote.UnitTest
             return db;
         }
 
-        private static async Task<bool> WaitUntil(Func<bool> condition, int timeoutMs = 3000)
+        private static async Task<bool> WaitUntil(
+            Func<bool> condition,
+            int timeoutMs = RemoteChannelTests.WaitTimeoutMs
+        )
         {
             var wait = Stopwatch.StartNew();
 
@@ -853,7 +857,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     if (Interlocked.Increment(ref _reads) == 1)
                     {
                         _entered.Set();
-                        _release.Wait(3000);
+                        _release.Wait(RemoteChannelTests.WaitTimeoutMs);
                     }
 
                     return "Ready Title";
@@ -901,25 +905,27 @@ namespace OpenCAD2D.Remote.UnitTest
                 try
                 {
                     Task starting = Task.Run(() => tools.Start());
-                    Assert.True(host.Entered.Wait(3000));
+                    Assert.True(host.Entered.Wait(RemoteChannelTests.WaitTimeoutMs));
 
-                    // While Start is still inside reading Title, a client must NOT already get an empty title from Hello.
-                    Task<string> connectTitle = Task.Run(() =>
+                    // While Start is still inside reading Title, the listener must not be running or accepting clients yet.
+                    Assert.False(tools.IsRunning);
+
+                    using (var probe = new NamedPipeClientStream(".", tools.PipeName, PipeDirection.InOut))
                     {
-                        using (var client = new CadApplication(tools.PipeName, token))
-                        {
-                            return client
-                                .Connection.Request(new JsonObject().Set("op", RemoteOps.Hello))
-                                .GetString("title");
-                        }
-                    });
+                        Assert.Throws<TimeoutException>(() => probe.Connect(0));
+                    }
 
-                    // Give the buggy listener a brief chance to accept before Title finishes.
-                    await Task.Delay(100);
                     host.Release.Set();
+                    Assert.Same(starting, await Task.WhenAny(starting, Task.Delay(RemoteChannelTests.WaitTimeoutMs)));
                     await starting;
 
-                    Assert.Equal("Ready Title", await connectTitle);
+                    using (var client = new CadApplication(tools.PipeName, token))
+                    {
+                        string title = client
+                            .Connection.Request(new JsonObject().Set("op", RemoteOps.Hello))
+                            .GetString("title");
+                        Assert.Equal("Ready Title", title);
+                    }
                 }
                 finally
                 {
@@ -968,7 +974,7 @@ namespace OpenCAD2D.Remote.UnitTest
                         run1.Cancel();
                     });
 
-                    Assert.Same(ask1, await Task.WhenAny(ask1, Task.Delay(5000)));
+                    Assert.Same(ask1, await Task.WhenAny(ask1, Task.Delay(RemoteChannelTests.WaitTimeoutMs)));
                     Assert.True(run1.IsEnded);
                     Assert.Equal(CadRemoteToolRunOutcome.Cancelled, run1.Outcome);
                     Assert.False(host.OnAppThread(() => session.IsRunning));
@@ -999,7 +1005,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     // End from a second connection carrying the same tool token while ask2 is still waiting.
                     CadApplication client2End = harness.ConnectTool(tools, token);
                     client2End.JoinRun(run2.Id).End();
-                    Assert.Same(ask2, await Task.WhenAny(ask2, Task.Delay(5000)));
+                    Assert.Same(ask2, await Task.WhenAny(ask2, Task.Delay(RemoteChannelTests.WaitTimeoutMs)));
 
                     Assert.True(run2.IsEnded);
                     Assert.Equal(CadRemoteToolRunOutcome.Completed, run2.Outcome);
@@ -1015,11 +1021,11 @@ namespace OpenCAD2D.Remote.UnitTest
                             session.Escape();
                         }
                     });
-                    await Task.WhenAny(ask1, Task.Delay(1000));
+                    await Task.WhenAny(ask1, Task.Delay(RemoteChannelTests.WaitTimeoutMs));
 
                     if (ask2 != null)
                     {
-                        await Task.WhenAny(ask2, Task.Delay(1000));
+                        await Task.WhenAny(ask2, Task.Delay(RemoteChannelTests.WaitTimeoutMs));
                     }
                 }
             }

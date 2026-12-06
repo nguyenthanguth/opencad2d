@@ -178,6 +178,7 @@ def test_a_busy_loop_is_ended_by_the_cancel_message_at_once(
     start_tool: Started, tool_folder: Make, run_command: Run, drawing: Any, server: Any
 ) -> None:
     source = '''
+import sys
 from opencad2d.cad import active_drawing, command
 
 @command("SPIN")
@@ -185,19 +186,24 @@ def spin():
     drawing = active_drawing()
     drawing.add_line((0, 0), (100, 0))
     drawing.commit()
+    print("spinning", file=sys.stderr, flush=True)
     while True:
         pass
 '''
     tool, _, token = start_tool(tool_folder("Spin", source))
     tool.receive("ready")
     run = run_command(tool, "SPIN", token)
-    time.sleep(1.0)
+    deadline = time.monotonic() + 30.0
+    while "spinning" not in tool.stderr:
+        if time.monotonic() >= deadline:
+            pytest.fail(f"SPIN never reached its busy loop: {tool.stderr}")
+        time.sleep(0.02)
 
     assert server.send("escape") == "DONE"
     tool.send({"op": "cancel", "run": run})
     start = time.perf_counter()
 
-    assert tool.receive("ended", 5.0)["run"] == run
+    assert tool.receive("ended", 10.0)["run"] == run
     assert time.perf_counter() - start < 2.0
     assert _lines(drawing) == 0
     assert tool.process.poll() is None
