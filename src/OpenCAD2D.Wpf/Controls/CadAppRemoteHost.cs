@@ -130,12 +130,13 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The canvas's own bitmap as last drawn (what the user sees under the overlays), made smaller to a side of
-        /// <paramref name="maxSide"/> pixels where it is larger. The canvas is not drawn again: drawing it commits a viewport's view, a
-        /// change that a request to look must not make.
+        /// <paramref name="maxSide"/> pixels where it is larger. The canvas is not drawn again as a window draws it, which commits
+        /// a viewport's view, a change that a request to look must not make; a frame it drew in bands is drawn once more by one
+        /// thread without that, so that the picture is the one <c>CadRender</c> gives.
         /// </summary>
         public CadRemotePicture CanvasPicture(int maxSide)
         {
-            byte[] png = _canvas?.Invoke()?.BitmapPng();
+            byte[] png = _canvas?.Invoke()?.BitmapPngOfOneBand();
 
             if (png == null)
             {

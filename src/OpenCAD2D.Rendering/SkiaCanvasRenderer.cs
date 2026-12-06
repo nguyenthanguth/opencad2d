@@ -133,7 +133,7 @@ namespace OpenCAD2D.Wpf
     /// its colour. A selected or hovered entity drawn by <see cref="Render"/> (<see cref="CanvasOptions.Selected"/>, <see cref="CanvasOptions.Hover"/>) is
     /// always drawn whole; the highlight laid over the scene (<c>RenderHighlight</c>) draws an item under half a pixel as one pixel.
     /// </summary>
-    public sealed class SkiaCanvasRenderer : IDisposable
+    public sealed partial class SkiaCanvasRenderer : IDisposable
     {
         /// <summary>The farthest, in pixels, a chord of the outline of a clipped viewport may lie from its arc.</summary>
         private const double OutlineTolerance = 0.1;
@@ -1101,11 +1101,7 @@ namespace OpenCAD2D.Wpf
                 y0 = Math.Min(Math.Min(ay, by), Math.Min(cy, dy));
                 x1 = Math.Max(Math.Max(ax, bx), Math.Max(cx, dx));
                 y1 = Math.Max(Math.Max(ay, by), Math.Max(cy, dy));
-                double width = Math.Max(
-                    2.0,
-                    options.ShowLineWeights ? item.Style.LineWeight * 96.0 / 25.4 * options.LineweightScale : 1.0
-                );
-                double reach = 2.0 * width + 3.0;
+                double reach = StrokeReach(item.Style.LineWeight, options, 2.0);
                 x0 -= reach;
                 y0 -= reach;
                 x1 += reach;
@@ -1173,6 +1169,13 @@ namespace OpenCAD2D.Wpf
         public void Dispose()
         {
             _scene.Dispose();
+
+            foreach (SkiaCanvasRenderer helper in _bandHelpers)
+            {
+                helper.Dispose();
+            }
+
+            _bandHelpers.Clear();
 
             foreach (SKTypeface face in _faces.Values)
             {
@@ -1264,7 +1267,24 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<DisplayItem2> items = list.Items;
-            IReadOnlyList<int> shown = IndexOf(document, list, model)?.IndicesIn(visible);
+
+            // A band of a scene looks only at what can reach its rows, through the clip the canvas is under: the items whose boxes
+            // meet the rows grown by a stroke's reach, and each text that may (its letters are not held by its box).
+            bool banded = _banded;
+            SKRectI rows = banded ? canvas.DeviceClipBounds : default;
+            PickIndex index = IndexOf(document, list, model);
+
+            // The texts are sorted out only for a list a band has an index of: it draws any other through the reach filter alone.
+            TextInks texts = banded && index != null ? TextsOf.GetValue(list, MakeTexts) : null;
+            IReadOnlyList<int> shown = index?.IndicesIn(
+                texts != null ? NarrowToRows(visible, rows, m, options, texts.MaxReach) : visible
+            );
+
+            if (texts != null)
+            {
+                shown = WithFewTexts(shown, texts, items, visible, m, options, rows);
+            }
+
             int count = shown?.Count ?? items.Count;
 
             // In id mode nothing is antialiased: a pixel holds the id of one item or none.
@@ -1316,7 +1336,16 @@ namespace OpenCAD2D.Wpf
 
                     if (!isSelected && !isHover && IsDot(item, options, zoom))
                     {
-                        AddDot(dots, canvas, item, m, options, false, false, background);
+                        if (!banded || DotReachesRows(item, m, rows))
+                        {
+                            AddDot(dots, canvas, item, m, options, false, false, background);
+                        }
+
+                        continue;
+                    }
+
+                    if (banded && !ReachesRows(item, m, options, rows))
+                    {
                         continue;
                     }
 
@@ -1342,15 +1371,32 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The pick index of the list of a space the document keeps, model space's for a viewport's; null for a list it no longer keeps.</summary>
-        private static PickIndex IndexOf(CadDocument document, DisplayList2 list, CadSpace space)
+        /// <summary>
+        /// The pick index of the list of a space the document keeps, model space's for a viewport's; null for a list it no longer
+        /// keeps. A band of a scene takes it from the indexes made before the bands started, and none for a space not among them,
+        /// as asking the document makes one, which only the window's thread may.
+        /// </summary>
+        private PickIndex IndexOf(CadDocument document, DisplayList2 list, CadSpace space)
         {
             if (document == null || space == null)
             {
                 return null;
             }
 
-            PickIndex index = document.GetPickIndex(space);
+            PickIndex index;
+
+            if (_bandIndexes != null)
+            {
+                if (!_bandIndexes.TryGetValue(space, out index))
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                index = document.GetPickIndex(space);
+            }
+
             return ReferenceEquals(index.List, list) ? index : null;
         }
 
@@ -2186,6 +2232,48 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// The box of the drawing that a rectangle of the canvas covers: its four corners taken back into the drawing by the
+        /// inverse of the view's matrix (the box of a view that is turned holds the whole rectangle). The matrix must have an
+        /// inverse.
+        /// </summary>
+        private static DisplayBox DrawingBoxOf(Affine2 m, double left, double top, double right, double bottom)
+        {
+            double det = m.Determinant;
+            DisplayBox box = DisplayBox.Empty;
+
+            foreach (
+                double[] corner in new[]
+                {
+                    new[] { left, top },
+                    new[] { right, top },
+                    new[] { right, bottom },
+                    new[] { left, bottom },
+                }
+            )
+            {
+                double sx = corner[0] - m.E;
+                double sy = corner[1] - m.F;
+                box = box.Add((m.D * sx - m.C * sy) / det, (m.A * sy - m.B * sx) / det);
+            }
+
+            return box;
+        }
+
+        /// <summary>
+        /// The farthest, in pixels, the stroke of a line of a lineweight (in millimetres) can lie beyond its box on the canvas:
+        /// the line is as wide as the lineweight shows (never under <paramref name="least"/>), half of that each side and four
+        /// times over at a mitred corner, and three pixels more for the shade of its edge: two widths and three pixels.
+        /// </summary>
+        private static double StrokeReach(double lineWeight, CanvasOptions options, double least)
+        {
+            double width = Math.Max(
+                least,
+                options.ShowLineWeights ? lineWeight * 96.0 / 25.4 * options.LineweightScale : 1.0
+            );
+            return 2.0 * width + 3.0;
+        }
+
+        /// <summary>
         /// An XLINE or a RAY: the part of it the canvas shows, its clip taken back into the drawing and grown by a few pixels.
         /// A dashed one starts a whole number of its patterns from its base point, so that its dashes stay put as the view
         /// pans, as AutoCAD's do.
@@ -2201,23 +2289,13 @@ namespace OpenCAD2D.Wpf
 
             SKRect clip = canvas.LocalClipBounds;
             double margin = stroke.StrokeWidth + 2.0;
-            DisplayBox box = DisplayBox.Empty;
-
-            foreach (
-                double[] corner in new[]
-                {
-                    new double[] { clip.Left - margin, clip.Top - margin },
-                    new double[] { clip.Right + margin, clip.Top - margin },
-                    new double[] { clip.Right + margin, clip.Bottom + margin },
-                    new double[] { clip.Left - margin, clip.Bottom + margin },
-                }
-            )
-            {
-                // The screen's corner taken back into the drawing by the inverse of the view's matrix.
-                double sx = corner[0] - m.E;
-                double sy = corner[1] - m.F;
-                box = box.Add((m.D * sx - m.C * sy) / det, (m.A * sy - m.B * sx) / det);
-            }
+            DisplayBox box = DrawingBoxOf(
+                m,
+                clip.Left - margin,
+                clip.Top - margin,
+                clip.Right + margin,
+                clip.Bottom + margin
+            );
 
             if (!ray.TryClip(box, out double x0, out double y0, out double x1, out double y1))
             {

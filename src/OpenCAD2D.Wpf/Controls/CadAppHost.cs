@@ -2695,9 +2695,17 @@ namespace OpenCAD2D.Wpf
             return (int)Math.Ceiling(root.DesiredSize.Height);
         }
 
-        /// <summary>Lays the content out at a size and draws the canvas at once, as no frame will come to draw it.</summary>
+        /// <summary>
+        /// Lays the content out at a size and draws the canvas at once, as no frame will come to draw it. A screenshot's canvas
+        /// draws its drawing with one band, as <c>CadRender</c> does, so that the two pictures are the same byte for byte.
+        /// </summary>
         private static void Layout(FrameworkElement root, int width, int height)
         {
+            if (root is CadWorkspace single)
+            {
+                single.DrawingCanvas.SceneBands = 1;
+            }
+
             root.Width = width;
             root.Height = height;
             root.Measure(new Size(width, height));

@@ -268,6 +268,12 @@ namespace OpenCAD2D
                     var hatch = new DxfHatch();
                     hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
                     hatch.PatternScale = 1.0;
+
+                    // ANSI31 at scale 1 placed as a hatch holds it: its one line at 45 degrees through the origin, the next
+                    // one (-2.245, 2.245) away; without it the hatch has no lines and draws nothing.
+                    hatch.SetPatternDefinitions(
+                        new[] { new DxfPatternDefinition(Math.PI / 4.0, 0.0, 0.0, -2.245, 2.245, new double[0]) }
+                    );
                     hatch.AppendLoop(
                         DxfHatchLoopTypes.External,
                         new[]
