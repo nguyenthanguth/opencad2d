@@ -655,11 +655,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchAnnotative(CadCommandContext c, CadHatchSettings settings)
         {
-            yield return CadPrompt.ForKeyword(
-                "Create annotative hatch",
-                new[] { "Yes", "No" },
-                settings.Annotative ? "Y" : "N"
-            );
+            yield return CadPrompt
+                .ForKeyword("Create annotative hatch", new[] { "Yes", "No" }, settings.Annotative ? "Y" : "N")
+                .Refusing("Yes or No, please.");
 
             if (c.Input.Is("Yes"))
             {

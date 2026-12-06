@@ -431,7 +431,7 @@ namespace OpenCAD2D
             switch (asked.Kind)
             {
                 case CadPromptKind.Selection:
-                    return InvalidSelection(echo);
+                    return InvalidSelection(echo, asked);
                 case CadPromptKind.Entity:
                     return InvalidObject(echo);
                 default:

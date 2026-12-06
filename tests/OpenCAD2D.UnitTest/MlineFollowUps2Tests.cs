@@ -502,11 +502,11 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>TRIM or EXTEND in Standard mode, every object an edge, picking at a point.</summary>
         private static CadCommandSession Cut(CadDocument document, string command, GeoPoint2 pick) =>
-            Edit(document, command, "O", "S", Enter, pick, Enter);
+            Edit(document, command, "O", "S", pick, Enter);
 
         /// <summary>TRIM or EXTEND in Standard mode with Edge set to Extend, every object an edge, picking at a point.</summary>
         private static CadCommandSession CutExtending(CadDocument document, string command, GeoPoint2 pick) =>
-            Edit(document, command, "O", "S", Enter, "Edge", "Extend", pick, Enter);
+            Edit(document, command, "O", "S", "Edge", "Extend", pick, Enter);
 
         [Fact]
         public void Extend_ToAnEdgeThatReachesOneElementOnlyUntilItIsExtended_RunsTheEndToTheFurthestElement()

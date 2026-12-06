@@ -88,6 +88,79 @@ namespace OpenCAD2D
 
         private ICadEditGate _gate;
         private ICadEditGate _ownerGate;
+        private int _dryRunDepth;
+
+        /// <summary>The message used when a save, export, or plot to a file is refused during a dry run.</summary>
+        internal const string DryRunRefusal =
+            "Saving, exporting, or plotting to a file is not allowed during a dry run.";
+
+        /// <summary>Gets whether the drawing is inside a dry run, during which every save, export, and plot to a file is refused.</summary>
+        internal bool IsDryRun => _dryRunDepth > 0;
+
+        /// <summary>Gets or sets the last dry-run refusal recorded while running commands on this drawing.</summary>
+        internal string LastDryRunRefusal { get; set; }
+
+        /// <summary>Enters a dry-run scope; pair with <see cref="EndDryRun"/> (or use <see cref="EnterDryRun"/>).</summary>
+        internal void BeginDryRun() => _dryRunDepth++;
+
+        /// <summary>Leaves a dry-run scope entered with <see cref="BeginDryRun"/>.</summary>
+        internal void EndDryRun()
+        {
+            if (_dryRunDepth > 0)
+            {
+                _dryRunDepth--;
+            }
+
+            if (_dryRunDepth == 0)
+            {
+                LastDryRunRefusal = null;
+            }
+        }
+
+        /// <summary>Enters a dry-run scope that ends when disposed.</summary>
+        internal IDisposable EnterDryRun()
+        {
+            BeginDryRun();
+            return new DryRunScope(this);
+        }
+
+        /// <summary>Records and throws the dry-run refusal when <see cref="IsDryRun"/> is true.</summary>
+        internal void ThrowIfDryRun()
+        {
+            if (_dryRunDepth > 0)
+            {
+                LastDryRunRefusal = DryRunRefusal;
+                throw new InvalidOperationException(DryRunRefusal);
+            }
+        }
+
+        /// <summary>Records a dry-run refusal and returns true when <see cref="IsDryRun"/> is true; false otherwise.</summary>
+        internal bool RefuseIfDryRun(out string message)
+        {
+            if (_dryRunDepth > 0)
+            {
+                LastDryRunRefusal = DryRunRefusal;
+                message = DryRunRefusal;
+                return true;
+            }
+
+            message = null;
+            return false;
+        }
+
+        private sealed class DryRunScope : IDisposable
+        {
+            private CadDocument _document;
+
+            public DryRunScope(CadDocument document) => _document = document;
+
+            public void Dispose()
+            {
+                CadDocument doc = _document;
+                _document = null;
+                doc?.EndDryRun();
+            }
+        }
 
         /// <summary>Gets the owners registered with this document: the code that owns entities it wrote (a model drawing, for one) and says how each may be edited.</summary>
         public CadOwnerRegistry Owners => _owners;
@@ -1211,6 +1284,8 @@ namespace OpenCAD2D
         /// </summary>
         internal void Save(bool keepBackup, Func<string, string> fieldVariable = null)
         {
+            ThrowIfDryRun();
+
             if (!_hasPath)
             {
                 throw new InvalidOperationException("The drawing has no file yet: save it with SaveAs.");
@@ -1236,6 +1311,8 @@ namespace OpenCAD2D
             {
                 throw new ArgumentNullException(nameof(save));
             }
+
+            ThrowIfDryRun();
 
             if (_groupDepth == 0)
             {
@@ -1342,6 +1419,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            ThrowIfDryRun();
+
             if (_groupDepth > 0)
             {
                 throw new InvalidOperationException("A command is running: end it before saving.");
@@ -1436,6 +1515,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            ThrowIfDryRun();
+
             if (_groupDepth > 0)
             {
                 throw new InvalidOperationException("A command is running: end it before saving.");
@@ -1484,6 +1565,8 @@ namespace OpenCAD2D
             {
                 throw new ArgumentNullException(nameof(path));
             }
+
+            ThrowIfDryRun();
 
             if (_groupDepth > 0)
             {

@@ -17,176 +17,37 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Stretch(CadCommandContext c)
         {
-            var boxes = new List<DisplayBox>();
-            var polygons = new List<List<GeoPoint2>>();
-            var gathered = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<DisplayBox> boxes = Array.Empty<DisplayBox>();
+            IReadOnlyList<IReadOnlyList<GeoPoint2>> polygons = Array.Empty<IReadOnlyList<GeoPoint2>>();
             var single = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-            string mode = null;
 
             // Objects selected before the command are taken whole, as AutoCAD moves them: no window is asked.
             IReadOnlyList<string> before = c.TakePreSelection();
+            List<string> selected;
 
-            foreach (string handle in before)
+            if (before.Count > 0)
             {
-                gathered.Add(handle);
-                single.Add(handle);
+                selected = before.ToList();
+                single.UnionWith(before);
             }
-
-            if (before.Count == 0)
+            else
             {
                 c.Write("Select objects to stretch by crossing-window or crossing-polygon...");
-            }
-
-            while (before.Count == 0)
-            {
-                yield return CadPrompt.ForPoint(
-                    mode == null ? "Select objects" : "Specify first corner",
-                    null,
-                    null,
-                    null,
-                    true
-                );
-
-                if (c.Input.IsNone)
-                {
-                    break;
-                }
-
-                if (c.Input.Kind == CadInputKind.Text)
-                {
-                    string typed = c.Input.Text.Trim().ToUpperInvariant();
-
-                    if (typed == "C" || typed == "W")
-                    {
-                        mode = typed;
-                        continue;
-                    }
-
-                    if (typed != "CP")
-                    {
-                        c.Write("*Invalid selection*");
-                        c.Write("Expects a point or Window/Crossing/CPolygon");
-                        continue;
-                    }
-
-                    var ring = new List<GeoPoint2>();
-                    yield return CadPrompt.ForPoint("First polygon point");
-
-                    if (c.Input.IsPoint)
-                    {
-                        ring.Add(c.Input.Point);
-                    }
-
-                    while (ring.Count > 0)
-                    {
-                        yield return CadPrompt
-                            .ForPoint("Specify endpoint of line", ring[ring.Count - 1], new[] { "Undo" })
-                            .Banding(CadSelectionBandKind.CrossingPolygon, ring);
-
-                        if (c.Input.Is("Undo"))
-                        {
-                            ring.RemoveAt(ring.Count - 1);
-                        }
-                        else if (c.Input.IsPoint)
-                        {
-                            ring.Add(c.Input.Point);
-                        }
-                        else
-                        {
-                            break;
-                        }
-                    }
-
-                    if (ring.Count < 3)
-                    {
-                        c.Write("A polygon needs three points.");
-                        continue;
-                    }
-
-                    polygons.Add(ring);
-                    Found(c, gathered, c.Document.GetPickIndex(c.Space).CrossingPolygon(ring));
-                    continue;
-                }
-
-                if (!c.Input.IsPoint)
-                {
-                    yield break;
-                }
-
-                GeoPoint2 first = c.Input.Point;
-
-                if (mode == null)
-                {
-                    IReadOnlyList<string> hit = c
-                        .Document.GetPickIndex(c.Space)
-                        .Pick(first.X, first.Y, c.Session.PickAperture);
-
-                    if (hit.Count > 0)
-                    {
-                        if (!gathered.Contains(hit[0]))
-                        {
-                            single.Add(hit[0]);
-                        }
-
-                        Found(c, gathered, new[] { hit[0] });
-                        continue;
-                    }
-                }
-
-                // The box of a window or a crossing drawn as at "Select objects:": a plain click takes it by the way it is dragged.
                 yield return CadPrompt
-                    .ForPoint("Specify opposite corner", first)
-                    .Banding(
-                        mode == "C" ? CadSelectionBandKind.Crossing
-                            : mode == "W" ? CadSelectionBandKind.Window
-                            : CadSelectionBandKind.Box,
-                        new[] { first }
-                    );
+                    .ForSelection("Select objects")
+                    .WhenFound(c.ReportLocked)
+                    .OpeningWindowOnMiss()
+                    .WithoutGroup();
 
-                if (!c.Input.IsPoint)
+                if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {
                     yield break;
                 }
 
-                GeoPoint2 second = c.Input.Point;
-                var box = new DisplayBox(
-                    Math.Min(first.X, second.X),
-                    Math.Min(first.Y, second.Y),
-                    Math.Max(first.X, second.X),
-                    Math.Max(first.Y, second.Y)
-                );
-                bool crossing = mode == "C" || (mode == null && second.X < first.X);
-                PickIndex index = c.Document.GetPickIndex(c.Space);
-                IReadOnlyList<string> found;
-
-                if (crossing)
-                {
-                    boxes.Add(box);
-                    found = index.Crossing(box);
-                }
-                else
-                {
-                    found = index.Window(box);
-
-                    // A duplicate keeps how it was first selected, as AutoCAD 2021 does (C then W stretches; W then C moves whole).
-                    foreach (string handle in found)
-                    {
-                        if (!gathered.Contains(handle))
-                        {
-                            single.Add(handle);
-                        }
-                    }
-                }
-
-                Found(c, gathered, found);
-                mode = null;
-            }
-
-            var selected = gathered.ToList();
-
-            if (before.Count == 0)
-            {
-                c.Session.RememberSelection(selected);
+                selected = c.Input.Handles.ToList();
+                boxes = c.Input.CrossingBoxes;
+                polygons = c.Input.CrossingPolygons;
+                single.UnionWith(c.Input.WholeByFirstPick);
             }
 
             IReadOnlyList<string> handles = c.Unlocked(selected);
@@ -340,29 +201,12 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>Adds what a selection found and says so as AutoCAD does: "2 found", with the total after the first, and any on a locked layer right after.</summary>
-        private static void Found(CadCommandContext c, SortedSet<string> gathered, IReadOnlyList<string> found)
-        {
-            int before = gathered.Count;
-
-            foreach (string handle in found)
-            {
-                gathered.Add(handle);
-            }
-
-            string line = CadCommandContext.Found(found.Count);
-
-            if (before > 0)
-            {
-                line += ", " + gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
-            }
-
-            c.Write(line);
-            c.ReportLocked(found);
-        }
-
         /// <summary>Whether a point lies inside one of the windows or the polygons of STRETCH.</summary>
-        private static bool InAny(List<DisplayBox> boxes, List<List<GeoPoint2>> polygons, GeoPoint3 point)
+        private static bool InAny(
+            IReadOnlyList<DisplayBox> boxes,
+            IReadOnlyList<IReadOnlyList<GeoPoint2>> polygons,
+            GeoPoint3 point
+        )
         {
             foreach (DisplayBox box in boxes)
             {
@@ -372,7 +216,7 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (List<GeoPoint2> ring in polygons)
+            foreach (IReadOnlyList<GeoPoint2> ring in polygons)
             {
                 bool odd = false;
 

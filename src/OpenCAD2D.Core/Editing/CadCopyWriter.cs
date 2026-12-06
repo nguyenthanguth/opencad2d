@@ -19,6 +19,8 @@ namespace OpenCAD2D
         /// <returns>What the file could not hold, a sentence each.</returns>
         public static IReadOnlyList<string> Write(CadDocument document, string full, string kind, string code)
         {
+            document?.ThrowIfDryRun();
+
             if (string.Equals(kind, "dxf", StringComparison.OrdinalIgnoreCase))
             {
                 return document.SaveCopy(full, code);
